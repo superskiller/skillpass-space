@@ -44,7 +44,9 @@ import type {
 import {
   ECOSYSTEM_WEB_APPS,
   ECOSYSTEM_WEBSHOPS,
+  fetchLiveMarketplaceRegistry,
   normalizeWebUrlInput,
+  type MarketplaceRegistryItem,
 } from "./ecosystemCatalog";
 import { SpaceRingGauge } from "./SpaceRingGauge";
 import { SpaceSyncCenter } from "./SpaceSyncCenter";
@@ -157,6 +159,8 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   const [showDevManifest, setShowDevManifest] = useState(false);
   const [devManifestJson, setDevManifestJson] = useState("");
   const [devPreview, setDevPreview] = useState<DevPluginManifestPreview | null>(null);
+  const [liveRegistryItems, setLiveRegistryItems] = useState<MarketplaceRegistryItem[]>([]);
+  const [liveRegistryLoaded, setLiveRegistryLoaded] = useState(false);
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const touchStartYRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -188,6 +192,15 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
       setDragOffsetY(0);
     }
   }, [isOpen, isMobile]);
+
+  useEffect(() => {
+    if (isOpen && activeTab === "marketplace" && !liveRegistryLoaded) {
+      setLiveRegistryLoaded(true);
+      void fetchLiveMarketplaceRegistry().then((items) => {
+        if (items.length > 0) setLiveRegistryItems(items);
+      });
+    }
+  }, [isOpen, activeTab, liveRegistryLoaded]);
 
   const allModules = useMemo(() => Object.values(PASS_MODULE_REGISTRY), []);
   const qLower = query.trim().toLowerCase();
@@ -239,6 +252,25 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
             item.descHu.toLowerCase().includes(qLower))
       ),
     [legoKind, qLower]
+  );
+
+  const filteredRegistry = useMemo(
+    () =>
+      liveRegistryItems.filter((item) => {
+        if (item.kind !== legoKind) return false;
+        if (capabilities.storeMobileRestricted && item.commerceKind === "digital_goods") return false;
+        if (capabilities.storeMobileRestricted && item.mobileSupported === false) return false;
+        if (
+          qLower &&
+          !item.name.toLowerCase().includes(qLower) &&
+          !(item.descriptionHu || "").toLowerCase().includes(qLower) &&
+          !(item.descriptionEn || "").toLowerCase().includes(qLower)
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [liveRegistryItems, legoKind, capabilities.storeMobileRestricted, qLower]
   );
 
   if (!isOpen) return null;
@@ -911,6 +943,60 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                               {pinned ? "✓ Kitűzve" : "+ Kitűzés"}
                             </button>
                           </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {filteredRegistry.map((reg) => {
+                  const entryUrl = reg.entryUrl;
+                  return (
+                    <div key={`reg-${reg.id}`} className="sp-deck-lego-card">
+                      <div className="sp-deck-lego-top">
+                        <strong className="truncate">{reg.name}</strong>
+                        <span className="pill-badge ok">Registry · v{reg.version}</span>
+                      </div>
+                      <div className="muted-sm sp-deck-lego-desc">
+                        {(isHu ? reg.descriptionHu : reg.descriptionEn) ||
+                          reg.descriptionEn ||
+                          reg.descriptionHu ||
+                          reg.id}
+                      </div>
+                      <div className="sp-deck-perm-row">
+                        <Lock size={10} />
+                        {reg.permissions.slice(0, 3).map((perm) => (
+                          <span key={perm} className="sp-deck-perm-chip">
+                            {perm}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="sp-deck-lego-actions">
+                        {entryUrl && (
+                          <button
+                            type="button"
+                            className="btn-xs primary"
+                            onClick={() => {
+                              onOpenWebApp(
+                                {
+                                  id: reg.id,
+                                  name: reg.name,
+                                  domain: new URL(entryUrl).host,
+                                  url: entryUrl,
+                                  tagHu: reg.descriptionHu || reg.kind,
+                                  tagEn: reg.descriptionEn || reg.kind,
+                                  category: reg.kind === "webshop" ? "webshop" : "ecosystem",
+                                  commerceKind: reg.commerceKind,
+                                  embedMode:
+                                    reg.runtimeMode === "external_browser" ? "external" : "iframe",
+                                  isFirstParty: false,
+                                },
+                                reg.runtimeMode === "external_browser" ? "external" : "webpass"
+                              );
+                              onClose();
+                            }}
+                          >
+                            <Globe size={11} /> {isHu ? "Megnyitás WebPass-ban" : "Open"}
+                          </button>
                         )}
                       </div>
                     </div>

@@ -8,6 +8,15 @@
 
 # SkillPass Space — Universal Data Transport & Operations Platform
 
+> [!NOTE]
+> **Central Hub Repository:** **[github.com/superskiller/skillpass-space](https://github.com/superskiller/skillpass-space)**  
+> **Modular Ecosystem Repositories (`github.com/superskiller/`):**
+> - [`superskiller/skillpass-space`](https://github.com/superskiller/skillpass-space) — Központi keretrendszer, munkaterek, Rust motor és egységes letöltőközpont
+> - [`superskiller/space-chrome`](https://github.com/superskiller/space-chrome) — `@skillpass/space-chrome` (hordozható fejléc & Space Deck Desktop/Mobil/`app.skillpass.space` felületre)
+> - [`superskiller/pass-sdk`](https://github.com/superskiller/pass-sdk) — `@skillpass/pass-sdk` (szerződések, jogosultságok, önálló Dev Mock Host külső és belső fejlesztőknek)
+> - [`superskiller/marketplace-registry`](https://github.com/superskiller/marketplace-registry) — Központi PR-alapú Marketplace katalógus automata QA/Store ellenőrzőkkel ([élő JSON](https://superskiller.github.io/marketplace-registry/index.json))
+> - [`superskiller/app-copypass`](https://github.com/superskiller/app-copypass) — Önálló Dual-Mode CopyPass referencia modul
+
 - **Official Website & Download Portal:** https://skillpass.space/
 - **Account, Vault & Cloud Data Backend:** https://skillpass.id/
 

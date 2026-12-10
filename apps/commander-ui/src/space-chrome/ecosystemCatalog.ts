@@ -176,3 +176,42 @@ export function normalizeWebUrlInput(raw: string): string | null {
     return null;
   }
 }
+
+export const MARKETPLACE_REGISTRY_URL =
+  "https://superskiller.github.io/marketplace-registry/index.json";
+
+export interface MarketplaceRegistryItem {
+  id: string;
+  kind: "app" | "widget" | "workspace" | "datasource" | "webshop";
+  name: string;
+  version: string;
+  runtimeMode: "native_bundled" | "web_iframe" | "external_browser" | "declarative_json";
+  commerceKind: "none" | "physical_goods" | "digital_goods";
+  entryUrl?: string;
+  repoUrl?: string;
+  permissions: string[];
+  author?: string;
+  descriptionHu?: string;
+  descriptionEn?: string;
+  mobileSupported?: boolean;
+  webSupported?: boolean;
+}
+
+export async function fetchLiveMarketplaceRegistry(
+  timeoutMs = 5000
+): Promise<MarketplaceRegistryItem[]> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const resp = await fetch(MARKETPLACE_REGISTRY_URL, {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    window.clearTimeout(timer);
+    if (!resp.ok) return [];
+    const data = (await resp.json()) as { items?: MarketplaceRegistryItem[] };
+    return Array.isArray(data?.items) ? data.items : [];
+  } catch {
+    return [];
+  }
+}
