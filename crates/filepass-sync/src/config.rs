@@ -34,7 +34,7 @@ impl Role {
     }
 }
 
-pub const DEFAULT_UPDATE_REPO: &str = "skillpass-id/skillpass";
+pub const DEFAULT_UPDATE_REPO: &str = "superskiller/skillpass-space";
 
 #[derive(Debug, Clone)]
 pub struct Config {

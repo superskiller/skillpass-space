@@ -3370,7 +3370,7 @@ impl VaultManager {
         } else if auth.connected {
             "https://skillpass.id/hu/account/tickets/add".to_string()
         } else {
-            "https://github.com/skillpass-id/skillpass/issues/new".to_string()
+            "https://github.com/superskiller/skillpass-space/issues/new".to_string()
         };
         let created_by = auth.account_email;
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -4275,7 +4275,7 @@ mod tests {
                 due_date: "2026-12-31".into(),
                 budget: "1.5M Ft".into(),
                 priority: "high".into(),
-                repository_url: "https://github.com/skillpass-id/skillpass".into(),
+                repository_url: "https://github.com/superskiller/skillpass-space".into(),
                 members: vec!["István".into(), "Anna".into()],
                 ..Default::default()
             })

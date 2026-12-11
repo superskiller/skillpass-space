@@ -47,7 +47,7 @@ case "${OS}" in
     if [ "${PURGE}" -eq 0 ]; then
       echo " Synced files & config were preserved."
       echo " To also wipe app caches/settings, run with --purge:"
-      echo "   curl -fsSL https://raw.githubusercontent.com/skillpass-id/skillpass/main/uninstall.sh | sh -s -- --purge"
+      echo "   curl -fsSL https://raw.githubusercontent.com/superskiller/skillpass-space/main/uninstall.sh | sh -s -- --purge"
     fi
     echo "=========================================================="
     ;;
@@ -81,7 +81,7 @@ case "${OS}" in
     ;;
 
   MINGW*|MSYS*|CYGWIN*)
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/skillpass-id/skillpass/main/uninstall.ps1 | iex"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/superskiller/skillpass-space/main/uninstall.ps1 | iex"
     ;;
 
   *)

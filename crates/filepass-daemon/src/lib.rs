@@ -115,7 +115,7 @@ impl Default for DaemonConfig {
             workspaces_dir: default_workspaces_dir(),
             vault_dir: default_vault_dir(),
             snapshots_dir: default_snapshots_dir(),
-            update_repo: "skillpass-id/skillpass".to_string(),
+            update_repo: PRIMARY_UPDATE_REPO.to_string(),
             enable_sync: false,
             use_memory_token_store: false,
         }
@@ -4293,11 +4293,21 @@ fn compare_semver(a: &str, b: &str) -> Ordering {
     }
 }
 
-async fn fetch_github_updates(repo: &str) -> Result<UpdateStatusDto> {
-    let client = filepass_auth::net::build_http_client(
-        Some(&format!("SkillPass/{CURRENT_VERSION}")),
-        std::time::Duration::from_secs(20),
-    );
+const PRIMARY_UPDATE_REPO: &str = "superskiller/skillpass-space";
+const ARCHIVE_UPDATE_REPO: &str = "skillpass-id/skillpass";
+
+fn is_allowed_update_url(url: &str) -> bool {
+    url.starts_with("https://github.com/superskiller/skillpass-space/releases/")
+        || url.starts_with("https://superskiller.github.io/skillpass-space/downloads/")
+        || url.starts_with("https://github.com/skillpass-id/skillpass/releases/")
+        || url.starts_with("https://skillpass-id.github.io/skillpass/downloads/")
+        || url.starts_with("https://updates.skillpass.space/")
+}
+
+async fn fetch_github_updates_single(
+    client: &reqwest::Client,
+    repo: &str,
+) -> Result<UpdateStatusDto> {
     let url = format!("https://api.github.com/repos/{repo}/releases?per_page=20");
     let resp = client
         .get(&url)
@@ -4316,7 +4326,9 @@ async fn fetch_github_updates(repo: &str) -> Result<UpdateStatusDto> {
         let is_current = ord == Ordering::Equal;
         let is_newer = ord == Ordering::Greater;
         let is_older = ord == Ordering::Less;
-        if latest_version.is_none() && (is_newer || is_current || r.tag_name.contains("2.")) {
+        if latest_version.is_none()
+            && (is_newer || is_current || r.tag_name.contains("2.") || r.tag_name.contains("3."))
+        {
             latest_version = Some(r.tag_name.clone());
             update_available = is_newer;
         }
@@ -4357,6 +4369,27 @@ async fn fetch_github_updates(repo: &str) -> Result<UpdateStatusDto> {
         last_error: None,
         releases,
     })
+}
+
+async fn fetch_github_updates(repo: &str) -> Result<UpdateStatusDto> {
+    let client = filepass_auth::net::build_http_client(
+        Some(&format!("SkillPass/{CURRENT_VERSION}")),
+        std::time::Duration::from_secs(20),
+    );
+    let primary = fetch_github_updates_single(&client, repo).await;
+    if repo == PRIMARY_UPDATE_REPO {
+        let needs_archive_fallback = match &primary {
+            Ok(st) => st.releases.is_empty(),
+            Err(_) => true,
+        };
+        if needs_archive_fallback
+            && let Ok(archive_st) = fetch_github_updates_single(&client, ARCHIVE_UPDATE_REPO).await
+            && !archive_st.releases.is_empty()
+        {
+            return Ok(archive_st);
+        }
+    }
+    primary
 }
 
 async fn updates_status_handler(State(state): State<AppState>) -> impl IntoResponse {
@@ -4906,12 +4939,10 @@ async fn perform_update_download_and_install(
     silent: bool,
 ) -> std::result::Result<InstallUpdateRes, (StatusCode, String)> {
     let url = url.trim().to_string();
-    if !url.starts_with("https://github.com/skillpass-id/skillpass/releases/")
-        && !url.starts_with("https://updates.skillpass.space/")
-    {
+    if !is_allowed_update_url(&url) {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Only official skillpass-id/skillpass or updates.skillpass.space URLs are permitted"
+            "Only official superskiller/skillpass-space, legacy skillpass-id/skillpass, or updates.skillpass.space URLs are permitted"
                 .to_string(),
         ));
     }
@@ -9513,7 +9544,7 @@ mod tests {
             workspaces_dir: base_tmp.join("workspaces"),
             vault_dir: base_tmp.join("vault"),
             snapshots_dir: base_tmp.join("snapshots"),
-            update_repo: "skillpass-id/skillpass".to_string(),
+            update_repo: PRIMARY_UPDATE_REPO.to_string(),
             enable_sync: false,
             use_memory_token_store: true,
         };
@@ -9673,7 +9704,7 @@ mod tests {
             workspaces_dir: base_tmp.join("workspaces"),
             vault_dir: base_tmp.join("vault"),
             snapshots_dir: base_tmp.join("snapshots"),
-            update_repo: "skillpass-id/skillpass".to_string(),
+            update_repo: PRIMARY_UPDATE_REPO.to_string(),
             enable_sync: false,
             use_memory_token_store: true,
         };
@@ -9761,6 +9792,21 @@ mod tests {
         assert_eq!(remaining.len(), 2);
         assert_eq!(remaining[0].version, "v2.8.0");
         assert_eq!(remaining[1].version, "v2.7.0");
+
+        assert!(is_allowed_update_url(
+            "https://github.com/superskiller/skillpass-space/releases/download/v2.10.0/SkillPass.dmg"
+        ));
+        assert!(is_allowed_update_url(
+            "https://superskiller.github.io/skillpass-space/downloads/v2.9.2/SkillPass-Space-Windows-x64-Setup.exe"
+        ));
+        assert!(is_allowed_update_url(
+            "https://github.com/skillpass-id/skillpass/releases/download/v2.9.2/SkillPass.dmg"
+        ));
+        assert!(is_allowed_update_url(
+            "https://skillpass-id.github.io/skillpass/downloads/v2.9.2/SkillPass-Space-Windows-x64-Setup.exe"
+        ));
+        assert!(is_allowed_update_url("https://updates.skillpass.space/SkillPass.exe"));
+        assert!(!is_allowed_update_url("https://evil.example.com/SkillPass.exe"));
 
         let _ = fs::remove_dir_all(&base_tmp);
     }

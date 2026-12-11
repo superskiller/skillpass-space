@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-REPO="skillpass-id/skillpass"
+REPO="superskiller/skillpass-space"
 BASE_URL="https://github.com/${REPO}/releases/latest/download"
 UNINSTALL_URL="https://raw.githubusercontent.com/${REPO}/main/uninstall.sh"
 
@@ -191,7 +191,7 @@ DESKTOP
         echo "=========================================================="
         echo " SkillPass CLI/Daemon installed: ${BIN_DIR}/skillpass"
         echo " For full Debian/Raspberry Pi APT service + updates run:"
-        echo "   curl -fsSL https://skillpass-id.github.io/skillpass/apt/install-apt.sh | sh"
+        echo "   curl -fsSL https://superskiller.github.io/skillpass-space/apt/install-apt.sh | sh"
         echo "   systemctl --user enable --now skillpass"
         echo "=========================================================="
         ;;

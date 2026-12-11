@@ -398,7 +398,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                   openExternalBrowserUrl(
                     isAuthenticated
                       ? "https://skillpass.id/hu/account/tickets/add"
-                      : "https://github.com/skillpass-id/skillpass/issues/new"
+                      : "https://github.com/superskiller/skillpass-space/issues/new"
                   )
                 }
               >

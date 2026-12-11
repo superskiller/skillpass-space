@@ -1204,6 +1204,11 @@ jobs:
           npx tauri android build --aab --target aarch64
       - name: Zipalign, Sign & Stage APK + AAB
         shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           mkdir -p out
           APK_PATH="$(find apps/commander-ui/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | sort | head -n 1)"
@@ -1293,6 +1298,8 @@ jobs:
             python3 - "$TAG" "$REPO" "$BASE_URL" <<'PY'
           import datetime, glob, json, sys
           tag, repo, base = sys.argv[1:4]
+          pages_owner, pages_repo = (repo.split("/", 1) + ["skillpass-space"])[:2]
+          pages_base = f"https://{pages_owner}.github.io/{pages_repo}"
           files = sorted(glob.glob("*"))
           def pick(ext, hint=None):
               for f in files:
@@ -1305,7 +1312,7 @@ jobs:
               "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "portal": "https://skillpass.space",
               "identity_backend": "https://skillpass.id",
-              "apt_install": "curl -fsSL https://skillpass-id.github.io/skillpass/apt/install-apt.sh | sh",
+              "apt_install": f"curl -fsSL {pages_base}/apt/install-apt.sh | sh",
               "platforms": {
                   "macos_arm64_dmg": pick("SkillPass-Space-macOS-AppleSilicon.dmg") or pick(".dmg"),
                   "macos_x64_dmg": pick("SkillPass-Space-macOS-Intel.dmg"),
@@ -1326,10 +1333,12 @@ jobs:
             ls -lh
           )
 
-          python3 - "$TAG" "$BASE_URL" <<'PY'
+          python3 - "$TAG" "$BASE_URL" "$REPO" <<'PY'
           import pathlib, re, sys
 
-          tag, base_url = sys.argv[1:3]
+          tag, base_url, repo = sys.argv[1:4]
+          pages_owner, pages_repo = (repo.split("/", 1) + ["skillpass-space"])[:2]
+          apt_install_url = f"https://{pages_owner}.github.io/{pages_repo}/apt/install-apt.sh"
           ver = tag.lstrip("vV")
           changelog_path = pathlib.Path("CHANGELOG.md")
           changelog_section = ""
@@ -1363,7 +1372,7 @@ jobs:
               "",
               "**Raspberry Pi / Debian / Ubuntu háttérszolgáltatás (CLI + daemon):**",
               "```sh",
-              "curl -fsSL https://skillpass-id.github.io/skillpass/apt/install-apt.sh | sh",
+              f"curl -fsSL {apt_install_url} | sh",
               "systemctl --user enable --now skillpass",
               "```",
           ])

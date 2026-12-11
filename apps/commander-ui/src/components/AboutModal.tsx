@@ -66,7 +66,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
               </a>{" "}
               ·{" "}
               <a
-                href="https://github.com/skillpass-id/skillpass"
+                href="https://github.com/superskiller/skillpass-space"
                 target="_blank"
                 rel="noreferrer"
               >

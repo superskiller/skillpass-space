@@ -504,7 +504,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     updateStatus?.releases?.find((r) => r.is_newer) || updateStatus?.releases?.[0] || null;
   const newestFallback = newestRelease
     ? guessOsAssetFallback(
-        updateStatus?.repo || "skillpass-id/skillpass",
+        updateStatus?.repo || "superskiller/skillpass-space",
         newestRelease.tag,
         updateStatus?.target || ""
       )
@@ -802,7 +802,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     `SkillPass Support (${diag?.version || ""})`
   )}&body=${encodeURIComponent(`\n\n---\n${diagText}`)}`;
 
-  const issueHref = `https://github.com/skillpass-id/skillpass/issues/new?title=${encodeURIComponent(
+  const issueHref = `https://github.com/superskiller/skillpass-space/issues/new?title=${encodeURIComponent(
     `SkillPass Issue`
   )}&body=${encodeURIComponent(diagText)}`;
 
@@ -3037,7 +3037,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 const isExpanded = expandedReleases[r.tag] ?? defaultExpanded;
                 const dateLabel = formatReleaseDate(r.published_at, bcp47);
                 const fallback = guessOsAssetFallback(
-                  updateStatus.repo || "skillpass-id/skillpass",
+                  updateStatus.repo || "superskiller/skillpass-space",
                   r.tag,
                   updateStatus.target
                 );

@@ -199,7 +199,7 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
                 openExternalBrowserUrl(
                   authAuthenticated
                     ? `https://skillpass.id/${locale}/account/tickets/add`
-                    : "https://github.com/skillpass-id/skillpass/issues/new"
+                    : "https://github.com/superskiller/skillpass-space/issues/new"
                 )
               }
             >

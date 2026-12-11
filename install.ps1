@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
 
-$Repo = "skillpass-id/skillpass"
+$Repo = "superskiller/skillpass-space"
 $AssetName = "SkillPass-Space-Windows-x64-Setup.exe"
 $BaseUrl = "https://github.com/$Repo/releases/latest/download"
 $InstallerUrl = "$BaseUrl/$AssetName"
