@@ -433,6 +433,26 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   </span>
                   <ChevronRight size={14} className="muted-ico" />
                 </button>
+                <button
+                  onClick={() =>
+                    openExternalBrowserUrl("https://superskiller.com/privacy")
+                  }
+                >
+                  <ShieldCheck size={15} />
+                  <span>{tr("Adatvédelmi tájékoztató", "Privacy Policy")}</span>
+                  <ChevronRight size={14} className="muted-ico" />
+                </button>
+                <button
+                  onClick={() =>
+                    openExternalBrowserUrl(
+                      "https://superskiller.com/privacy#account-deletion"
+                    )
+                  }
+                >
+                  <Trash2 size={15} color="#dc2626" />
+                  <span>{tr("Fiók és adatok törlése", "Delete Account & Data")}</span>
+                  <ChevronRight size={14} className="muted-ico" />
+                </button>
               </div>
 
               <button

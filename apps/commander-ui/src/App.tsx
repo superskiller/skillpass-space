@@ -62,6 +62,7 @@ import { FileInfoModal } from "./components/FileInfoModal";
 import { FolderPickerModal } from "./components/FolderPickerModal";
 import { FilePane, type FileViewMode, fmtBytes, type PaneTab } from "./components/FilePane";
 import { fmtShortcut } from "./utils/platform";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HelpFaqModal } from "./components/HelpFaqModal";
 import { InspectorPane } from "./components/InspectorPane";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -3212,14 +3213,20 @@ export const App: React.FC = () => {
           )}
 
           {activeApp !== "filepass" && (
-            <Suspense
-              fallback={
-                <div className="superapp-loading">
-                  <div className="loading-spinner" />
-                  <span>{tr("Modul betöltése…", "Loading module…")}</span>
-                </div>
-              }
+            <ErrorBoundary
+              key={activeApp}
+              scope="module"
+              moduleName={activeApp}
+              onReturnHome={() => setActiveApp("filepass")}
             >
+              <Suspense
+                fallback={
+                  <div className="superapp-loading">
+                    <div className="loading-spinner" />
+                    <span>{tr("Modul betöltése…", "Loading module…")}</span>
+                  </div>
+                }
+              >
               {activeApp === "sync" && (
                 <SyncView
                   onOpenInCommander={(uri) => {
@@ -3703,7 +3710,8 @@ export const App: React.FC = () => {
                   onShowToast={showToast}
                 />
               )}
-            </Suspense>
+              </Suspense>
+            </ErrorBoundary>
           )}
           {(webPassTabs.length > 0 || activeApp === "webpass") && (
             <div

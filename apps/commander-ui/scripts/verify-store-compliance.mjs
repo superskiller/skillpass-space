@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const SRC_DIR = path.join(ROOT, "src");
+
+let failed = false;
+
+function pass(msg) {
+  console.log(`PASS: ${msg}`);
+}
+
+function fail(msg) {
+  console.error(`FAIL: ${msg}`);
+  failed = true;
+}
+
+function readRel(rel) {
+  return fs.readFileSync(path.join(SRC_DIR, rel), "utf8");
+}
+
+// 1. Scan src/ for dangerous XSS / dynamic eval sinks
+const files = [];
+function walk(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full);
+    else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) files.push(full);
+  }
+}
+walk(SRC_DIR);
+
+const dangerHits = [];
+for (const f of files) {
+  const rel = path.relative(ROOT, f);
+  const lines = fs.readFileSync(f, "utf8").split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    const ln = lines[i];
+    if (/dangerouslySetInnerHTML|\beval\s*\(|document\.write\s*\(/.test(ln)) {
+      dangerHits.push(`${rel}:${i + 1}: ${ln.trim().slice(0, 100)}`);
+    }
+  }
+}
+if (dangerHits.length > 0) {
+  fail(`Dangerous DOM/eval sinks found:\n  ${dangerHits.join("\n  ")}`);
+} else {
+  pass("Zero dangerouslySetInnerHTML / eval() / document.write() patterns in src/");
+}
+
+// 2. Account deletion + Privacy Policy reachable in-app (Apple 5.1.1(v) + Google Play Data Safety)
+const accountMenu = readRel("components/AccountMenu.tsx");
+const settingsModal = readRel("components/SettingsModal.tsx");
+if (
+  accountMenu.includes("https://superskiller.com/privacy#account-deletion") &&
+  accountMenu.includes("https://superskiller.com/privacy") &&
+  settingsModal.includes("https://superskiller.com/privacy#account-deletion") &&
+  settingsModal.includes("https://superskiller.com/privacy")
+) {
+  pass("In-app Privacy Policy and Account Deletion URLs verified in AccountMenu and SettingsModal");
+} else {
+  fail("Missing Privacy Policy or Account Deletion link in AccountMenu.tsx or SettingsModal.tsx");
+}
+
+// 3. Mobile Store self-update guard (Google Play / Apple App Store compliance)
+if (
+  settingsModal.includes("isMobileStoreBuild") &&
+  settingsModal.includes("if (mobileStoreBuild)") &&
+  settingsModal.includes("!mobileStoreBuild &&")
+) {
+  pass("Mobile store self-update guard verified in SettingsModal.tsx");
+} else {
+  fail("SettingsModal.tsx must guard in-app APK/binary updates with isMobileStoreBuild()");
+}
+
+// 4. Digital goods & restricted content guards in SpaceDeckDrawer & StoreModal
+const deckDrawer = readRel("space-chrome/SpaceDeckDrawer.tsx");
+const storeModal = readRel("components/StoreModal.tsx");
+if (
+  deckDrawer.includes("capabilities.storeMobileRestricted") &&
+  deckDrawer.includes("digital_goods") &&
+  storeModal.includes("storeMobileRestricted") &&
+  storeModal.includes("digital_goods")
+) {
+  pass("Digital goods & Store compliance filtering verified in SpaceDeckDrawer and StoreModal");
+} else {
+  fail("Missing storeMobileRestricted/digital_goods filter in SpaceDeckDrawer or StoreModal");
+}
+
+// 5. Early Alpha Terms Gate & React ErrorBoundary wiring
+const mainTsx = readRel("main.tsx");
+const appTsx = readRel("App.tsx");
+if (
+  appTsx.includes("EarlyAlphaTermsGate") &&
+  mainTsx.includes("<ErrorBoundary") &&
+  appTsx.includes("<ErrorBoundary")
+) {
+  pass("EarlyAlphaTermsGate and ErrorBoundary crash isolation verified in main.tsx & App.tsx");
+} else {
+  fail("Missing EarlyAlphaTermsGate or ErrorBoundary in main.tsx / App.tsx");
+}
+
+if (failed) {
+  process.exit(1);
+}
+console.log("All Store compliance & security checks passed.");

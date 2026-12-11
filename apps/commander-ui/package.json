@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "verify:ui": "node scripts/verify-mobile-safety.mjs",
     "verify:i18n": "node scripts/verify-i18n.mjs",
+    "verify:store": "node scripts/verify-store-compliance.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

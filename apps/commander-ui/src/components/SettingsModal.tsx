@@ -38,6 +38,7 @@ import {
   api,
   getAutostartEnabled,
   getClientDiagnosticsSnapshot,
+  isMobileStoreBuild,
   openExternalBrowserUrl,
   requestAndroidStoragePermission,
   setAutostartEnabled,
@@ -379,6 +380,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { lang, bcp47, setLang, customLocales, t, tr, saveCustomLocale, deleteCustomLocale } =
     useI18n();
   const isHu = lang === "hu";
+  const mobileStoreBuild = isMobileStoreBuild();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
 
   // Unified Profile & Cloud Config Sync state
@@ -495,10 +497,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   useEffect(() => {
-    if (tab === "updates") {
+    if (tab === "updates" && !mobileStoreBuild) {
       void loadUpdaterMeta();
     }
-  }, [tab]);
+  }, [tab, mobileStoreBuild]);
 
   const newestRelease =
     updateStatus?.releases?.find((r) => r.is_newer) || updateStatus?.releases?.[0] || null;
@@ -521,6 +523,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   ) => {
     setInstallErrorMsg(null);
     setInstallStatusMsg(null);
+    if (mobileStoreBuild) {
+      setInstallStatusMsg(
+        tr(
+          "Mobil áruházi kiadásban a frissítéseket a Google Play / Apple App Store kezeli.",
+          "In mobile store builds, updates are managed by Google Play / Apple App Store."
+        )
+      );
+      return;
+    }
     if (!downloadUrl) return;
     const isAndroid =
       typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
@@ -554,6 +565,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setInstallingTag(null);
     }
   };
+
+  const privacyLegalCard = (
+    <div className="ws-subeditor-box" style={{ gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        <div>
+          <strong>
+            {tr("Adatvédelem, ÁSZF & Fióktörlés (GDPR / Store)", "Privacy, Terms & Account Deletion")}
+          </strong>
+          <div className="muted-sm">
+            {tr(
+              "A SkillPass.ID fiókod és felhős adataid bármikor áttekinthetők vagy véglegesen törölhetők.",
+              "Inspect or permanently delete your SkillPass.ID account and synced cloud data at any time."
+            )}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={() => openExternalBrowserUrl("https://superskiller.com/privacy")}
+          >
+            <ExternalLink size={12} /> {tr("Adatvédelem", "Privacy Policy")}
+          </button>
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={() => openExternalBrowserUrl("https://skillpass.space/aszf")}
+          >
+            <ExternalLink size={12} /> {tr("Early Alpha ÁSZF", "Alpha Terms")}
+          </button>
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={() => openExternalBrowserUrl("https://superskiller.com/terms")}
+          >
+            <ExternalLink size={12} /> {tr("ÁSZF", "Terms")}
+          </button>
+          <button
+            type="button"
+            className="btn-sm danger"
+            onClick={() =>
+              openExternalBrowserUrl("https://superskiller.com/privacy#account-deletion")
+            }
+          >
+            <Trash2 size={12} /> {tr("Fiók és adatok törlése", "Delete Account & Data")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   // Diagnostics state
   const [diag, setDiag] = useState<DiagnosticsPayload | null>(null);
@@ -1879,6 +1940,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
             </div>
+
+            {privacyLegalCard}
           </div>
         )}
 
@@ -2892,7 +2955,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                {updateStatus?.update_available && newestDownloadUrl && (
+                {!mobileStoreBuild && updateStatus?.update_available && newestDownloadUrl && (
                   <button
                     type="button"
                     className="btn-sm primary"
@@ -2940,6 +3003,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {installStatusMsg && <div className="dict-status">{installStatusMsg}</div>}
             {installErrorMsg && <div className="viewer-warn">{installErrorMsg}</div>}
 
+            {mobileStoreBuild ? (
+              <div className="release-rollback-hint">
+                <ShieldCheck size={14} style={{ flexShrink: 0 }} />
+                <span>
+                  {tr(
+                    "Az alkalmazás frissítéseit a Google Play / Apple App Store kezeli automatikusan. A kiadási jegyzék alább továbbra is megtekinthető.",
+                    "App updates are managed automatically via Google Play / Apple App Store. Release notes remain visible below."
+                  )}
+                </span>
+              </div>
+            ) : (
+              <>
             {/* Self-Updater Mode & Offline Rollback Preferences */}
             <div className="ws-subeditor-box" style={{ gap: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
@@ -3131,6 +3206,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   : "Updates verify SHA-256 checksums, back up the current app locally, swap cleanly in place, and relaunch — preserving all settings and data."}
               </span>
             </div>
+              </>
+            )}
 
             <div className="release-list">
               {(!updateStatus?.releases || updateStatus.releases.length === 0) && (
@@ -3188,7 +3265,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
 
                       <div className="release-actions">
-                        {r.is_newer && (
+                        {!mobileStoreBuild && r.is_newer && (
                           <button
                             type="button"
                             className="btn-sm primary"
@@ -3212,7 +3289,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 : "Install Update"}
                           </button>
                         )}
-                        {r.is_older && (
+                        {!mobileStoreBuild && r.is_older && (
                           <button
                             type="button"
                             className="btn-sm"
@@ -3226,7 +3303,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             {isHu ? "Visszaállás erre a verzióra" : "Roll back to this version"}
                           </button>
                         )}
-                        {r.is_current && (
+                        {!mobileStoreBuild && r.is_current && (
                           <button
                             type="button"
                             className="btn-sm"
@@ -3284,6 +3361,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <HelpCircle size={13} /> {t("settings.support.open_faq")}
               </button>
             </div>
+
+            {privacyLegalCard}
 
             <div className="ws-card">
               <div style={{ minWidth: 0, flex: 1 }}>
