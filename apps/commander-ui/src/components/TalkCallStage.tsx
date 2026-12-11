@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { TalkSyncStatusDto } from "../types/api";
 import { getPublicCallGuestUrl, openExternalBrowserUrl } from "../api/client";
+import { useI18n } from "../i18n/I18nContext";
 import {
   listCallMediaDevices,
   TalkCallEngine,
@@ -86,6 +87,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
   engine,
   onShowToast,
 }) => {
+  const { tr } = useI18n();
   const [callState, setCallState] = useState<TalkCallState>(() => engine.getState());
   const [devices, setDevices] = useState<MediaDeviceLists>({ audioInputs: [], videoInputs: [] });
   const [selectedAudioId, setSelectedAudioId] = useState("");
@@ -140,7 +142,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
   const copyGuestLink = async () => {
     const url = guestUrl || (await getPublicCallGuestUrl(channelId));
     await navigator.clipboard.writeText(url);
-    onShowToast("Vendég híváslink vágólapra másolva.");
+    onShowToast(tr("Vendég híváslink vágólapra másolva.", "Guest call link copied to clipboard."));
   };
 
   const openGuestWindow = async () => {
@@ -154,21 +156,29 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
         <div className="talk-call-status-left">
           {inThisRoom ? (
             <span className="pill-badge ok">
-              <Radio size={11} /> Élő hívás · {formatElapsed(callState.startedAtMs, nowMs)} ·{" "}
-              {callState.peers.length + 1} fő
+              <Radio size={11} /> {tr("Élő hívás", "Live call")} · {formatElapsed(callState.startedAtMs, nowMs)} ·{" "}
+              {callState.peers.length + 1} {tr("fő", "participants")}
             </span>
           ) : (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span className="muted-sm">TalkPass WebRTC Szoba · #{channelName}</span>
+              <span className="muted-sm">
+                {tr(`TalkPass WebRTC Szoba · #${channelName}`, `TalkPass WebRTC Room · #${channelName}`)}
+              </span>
               <span
                 className={`pill-badge ${syncStatus?.p2p_active && (syncStatus?.authorized_peers ?? 0) > 0 ? "ok" : ""}`}
-                title="Iroh P2P WebRTC jelzéshíd Windows / Mac gépek között"
+                title={tr(
+                  "Iroh P2P WebRTC jelzéshíd Windows / Mac gépek között",
+                  "Iroh P2P WebRTC signaling bridge between Windows / Mac"
+                )}
               >
                 {syncStatus?.p2p_active
                   ? (syncStatus?.authorized_peers ?? 0) > 0
-                    ? `P2P jelzés aktív (${syncStatus?.authorized_peers} gép)`
-                    : "P2P jelzés kész"
-                  : "Helyi hívás"}
+                    ? tr(
+                        `P2P jelzés aktív (${syncStatus?.authorized_peers} gép)`,
+                        `P2P signaling active (${syncStatus?.authorized_peers} peers)`
+                      )
+                    : tr("P2P jelzés kész", "P2P signaling ready")
+                  : tr("Helyi hívás", "Local call")}
               </span>
             </div>
           )}
@@ -183,32 +193,35 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                 className="btn-sm primary"
                 onClick={() => void startCall(true)}
               >
-                <Video size={14} /> Videóhívás indítása
+                <Video size={14} /> {tr("Videóhívás indítása", "Start Video Call")}
               </button>
               <button type="button" className="btn-sm" onClick={() => void startCall(false)}>
-                <Phone size={14} /> Hanghívás
+                <Phone size={14} /> {tr("Hanghívás", "Audio Call")}
               </button>
             </>
           ) : (
             <button type="button" className="btn-sm danger" onClick={() => void engine.leave()}>
-              <PhoneOff size={14} /> Kilépés
+              <PhoneOff size={14} /> {tr("Kilépés", "Leave")}
             </button>
           )}
           <button
             type="button"
             className="btn-sm"
             onClick={() => setShowInviteModal(true)}
-            title="Résztvevő vagy böngészős vendég meghívása"
+            title={tr("Résztvevő vagy böngészős vendég meghívása", "Invite participant or browser guest")}
           >
-            <UserPlus size={14} /> Meghívás / P2P
+            <UserPlus size={14} /> {tr("Meghívás / P2P", "Invite / P2P")}
           </button>
           <button
             type="button"
             className="btn-sm"
             onClick={() => void openGuestWindow()}
-            title="Második hívó fél megnyitása böngészőben teszthez"
+            title={tr(
+              "Második hívó fél megnyitása böngészőben teszthez",
+              "Open second caller in browser for testing"
+            )}
           >
-            <ExternalLink size={13} /> Vendég teszt
+            <ExternalLink size={13} /> {tr("Vendég teszt", "Guest Test")}
           </button>
           <button
             type="button"
@@ -217,7 +230,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               setShowDevices((v) => !v);
               void refreshDevices();
             }}
-            title="Kamera és mikrofon választása"
+            title={tr("Kamera és mikrofon választása", "Select camera and microphone")}
           >
             <Settings2 size={14} />
           </button>
@@ -227,7 +240,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
       {showDevices && (
         <div className="talk-device-bar">
           <label>
-            <span>Mikrofon:</span>
+            <span>{tr("Mikrofon:", "Microphone:")}</span>
             <select
               value={selectedAudioId}
               onChange={(e) => {
@@ -235,16 +248,17 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                 if (inThisRoom) void engine.switchInputDevice("audio", e.target.value);
               }}
             >
-              <option value="">Alapértelmezett</option>
+              <option value="">{tr("Alapértelmezett", "Default")}</option>
               {devices.audioInputs.map((d) => (
                 <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || `Mikrofon (${d.deviceId.slice(0, 6)})`}
+                  {d.label ||
+                    tr(`Mikrofon (${d.deviceId.slice(0, 6)})`, `Microphone (${d.deviceId.slice(0, 6)})`)}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            <span>Kamera:</span>
+            <span>{tr("Kamera:", "Camera:")}</span>
             <select
               value={selectedVideoId}
               onChange={(e) => {
@@ -252,10 +266,11 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                 if (inThisRoom) void engine.switchInputDevice("video", e.target.value);
               }}
             >
-              <option value="">Alapértelmezett</option>
+              <option value="">{tr("Alapértelmezett", "Default")}</option>
               {devices.videoInputs.map((d) => (
                 <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || `Kamera (${d.deviceId.slice(0, 6)})`}
+                  {d.label ||
+                    tr(`Kamera (${d.deviceId.slice(0, 6)})`, `Camera (${d.deviceId.slice(0, 6)})`)}
                 </option>
               ))}
             </select>
@@ -273,12 +288,12 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                 <StreamVideo stream={callState.localStream} muted mirrored />
               ) : (
                 <div className="talk-avatar-badge">
-                  {(currentUserLabel || "ÉN").slice(0, 2).toUpperCase()}
+                  {(currentUserLabel || tr("ÉN", "ME")).slice(0, 2).toUpperCase()}
                 </div>
               )}
               <div className="talk-tile-footer">
                 <span>
-                  {currentUserLabel} (Te) {!callState.micOn ? "· Némítva" : ""}
+                  {currentUserLabel} ({tr("Te", "You")}) {!callState.micOn ? `· ${tr("Némítva", "Muted")}` : ""}
                 </span>
                 {callState.micOn && (
                   <span
@@ -293,7 +308,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               <div className="talk-video-tile screen">
                 <StreamVideo stream={callState.screenStream} muted />
                 <div className="talk-tile-footer">
-                  <span>Megosztott képernyőd</span>
+                  <span>{tr("Megosztott képernyőd", "Your shared screen")}</span>
                 </div>
               </div>
             )}
@@ -324,7 +339,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               onClick={() => void engine.toggleMic()}
             >
               {callState.micOn ? <Mic size={16} /> : <MicOff size={16} />}
-              <span>{callState.micOn ? "Mikrofon" : "Némítva"}</span>
+              <span>{callState.micOn ? tr("Mikrofon", "Mic") : tr("Némítva", "Muted")}</span>
             </button>
             <button
               type="button"
@@ -332,7 +347,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               onClick={() => void engine.toggleCamera(selectedVideoId || undefined)}
             >
               {callState.camOn ? <Video size={16} /> : <VideoOff size={16} />}
-              <span>Kamera</span>
+              <span>{tr("Kamera", "Camera")}</span>
             </button>
             <button
               type="button"
@@ -340,7 +355,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               onClick={() => void engine.toggleScreenShare()}
             >
               <MonitorUp size={16} />
-              <span>Képernyő</span>
+              <span>{tr("Képernyő", "Screen")}</span>
             </button>
             <button
               type="button"
@@ -348,7 +363,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               onClick={onToggleTranscript}
             >
               <Mic size={16} />
-              <span>{transcribing ? "Átírás BE" : "Átirat"}</span>
+              <span>{transcribing ? tr("Átírás BE", "Transcript ON") : tr("Átirat", "Transcript")}</span>
             </button>
             <button
               type="button"
@@ -356,7 +371,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               onClick={onToggleRecord}
             >
               <Square size={14} />
-              <span>{recording ? "STOP" : "Felvétel"}</span>
+              <span>{recording ? "STOP" : tr("Felvétel", "Record")}</span>
             </button>
             <label className="talk-sub-select dock-sub">
               <Languages size={13} />
@@ -382,7 +397,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               onClick={() => void engine.leave()}
             >
               <PhoneOff size={16} />
-              <span>Befejezés</span>
+              <span>{tr("Befejezés", "End Call")}</span>
             </button>
           </div>
         </div>
@@ -394,7 +409,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
             <div className="modal-header">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Share2 size={18} color="#2563eb" />
-                <strong>Hívás megosztása & P2P kapcsolat</strong>
+                <strong>{tr("Hívás megosztása & P2P kapcsolat", "Share Call & P2P Connection")}</strong>
               </div>
               <button
                 type="button"
@@ -411,24 +426,30 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                   className={`seg-btn ${inviteTab === "guest" ? "active" : ""}`}
                   onClick={() => setInviteTab("guest")}
                 >
-                  <Link2 size={13} /> Böngészős Vendég Link
+                  <Link2 size={13} /> {tr("Böngészős Vendég Link", "Browser Guest Link")}
                 </button>
                 <button
                   type="button"
                   className={`seg-btn ${inviteTab === "manual" ? "active" : ""}`}
                   onClick={() => setInviteTab("manual")}
                 >
-                  Szerver nélküli Kézi P2P (SDP)
+                  {tr("Szerver nélküli Kézi P2P (SDP)", "Serverless Manual P2P (SDP)")}
                 </button>
               </div>
 
               {inviteTab === "guest" ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   <p className="muted-sm" style={{ margin: 0 }}>
-                    <strong>Másik SkillPass Space gépről (Windows / Mac):</strong> egyszerűen nyisd meg
-                    ugyanezt a szobát a TalkPass-ban és kattints a Videó/Hanghívásra — az Iroh P2P híd
-                    automatikusan összeköti a hívást! Az alábbi link ugyanazon a gépen futó böngészős
-                    vendéghez szól:
+                    <strong>
+                      {tr(
+                        "Másik SkillPass Space gépről (Windows / Mac):",
+                        "From another SkillPass Space machine (Windows / Mac):"
+                      )}
+                    </strong>{" "}
+                    {tr(
+                      "egyszerűen nyisd meg ugyanezt a szobát a TalkPass-ban és kattints a Videó/Hanghívásra — az Iroh P2P híd automatikusan összeköti a hívást! Az alábbi link ugyanazon a gépen futó böngészős vendéghez szól:",
+                      "simply open this same room in TalkPass and click Video/Audio Call — the Iroh P2P bridge connects automatically! The link below is for a browser guest on this same machine:"
+                    )}
                   </p>
                   <div style={{ display: "flex", gap: 8 }}>
                     <input readOnly value={guestUrl} style={{ flex: 1 }} />
@@ -437,21 +458,24 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                       className="btn-sm primary"
                       onClick={() => void copyGuestLink()}
                     >
-                      <Copy size={13} /> Másolás
+                      <Copy size={13} /> {tr("Másolás", "Copy")}
                     </button>
                     <button
                       type="button"
                       className="btn-sm"
                       onClick={() => void openGuestWindow()}
                     >
-                      <ExternalLink size={13} /> Megnyitás
+                      <ExternalLink size={13} /> {tr("Megnyitás", "Open")}
                     </button>
                   </div>
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   <p className="muted-sm" style={{ margin: 0 }}>
-                    Közvetlen SDP Offer/Answer csere jelzőszerver nélkül:
+                    {tr(
+                      "Közvetlen SDP Offer/Answer csere jelzőszerver nélkül:",
+                      "Direct SDP Offer/Answer exchange without signaling server:"
+                    )}
                   </p>
                   <button
                     type="button"
@@ -464,7 +488,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                       }
                     }}
                   >
-                    1. Kézi Offer kód generálása
+                    {tr("1. Kézi Offer kód generálása", "1. Generate Manual Offer Code")}
                   </button>
                   {manualOfferOut && (
                     <textarea
@@ -477,7 +501,10 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                   <input
                     value={manualRemoteAnswerIn}
                     onChange={(e) => setManualRemoteAnswerIn(e.target.value)}
-                    placeholder="2. Illeszd be a másik fél Answer kódját..."
+                    placeholder={tr(
+                      "2. Illeszd be a másik fél Answer kódját...",
+                      "2. Paste partner's Answer code..."
+                    )}
                   />
                   {manualRemoteAnswerIn && (
                     <button
@@ -486,18 +513,25 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                       onClick={() =>
                         engine
                           .acceptManualAnswerCode(manualRemoteAnswerIn)
-                          .then(() => onShowToast("Kézi P2P kapcsolat felépült!"))
+                          .then(() =>
+                            onShowToast(
+                              tr("Kézi P2P kapcsolat felépült!", "Manual P2P connection established!")
+                            )
+                          )
                           .catch((e) => onShowToast(String(e)))
                       }
                     >
-                      Answer elfogadása
+                      {tr("Answer elfogadása", "Accept Answer")}
                     </button>
                   )}
                   <hr style={{ border: "none", borderTop: "1px solid var(--border)", width: "100%" }} />
                   <input
                     value={manualRemoteOfferIn}
                     onChange={(e) => setManualRemoteOfferIn(e.target.value)}
-                    placeholder="Vagy: Partner Offer kód beillesztése válaszhoz..."
+                    placeholder={tr(
+                      "Vagy: Partner Offer kód beillesztése válaszhoz...",
+                      "Or: Paste partner's Offer code to answer..."
+                    )}
                   />
                   {manualRemoteOfferIn && (
                     <button
@@ -511,7 +545,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                         }
                       }}
                     >
-                      Answer kód generálása
+                      {tr("Answer kód generálása", "Generate Answer Code")}
                     </button>
                   )}
                   {manualAnswerOut && <textarea rows={3} readOnly value={manualAnswerOut} />}

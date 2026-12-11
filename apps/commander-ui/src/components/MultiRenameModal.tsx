@@ -15,13 +15,13 @@ interface MultiRenameModalProps {
 }
 
 const MASK_PRESETS = [
-  { label: "[N]", desc: "Fájlnév" },
-  { label: "[E]", desc: "Kiterjesztés" },
-  { label: "[C]", desc: "Számláló" },
-  { label: "[YMD]", desc: "Dátum" },
-  { label: "[EXIF_DATE]", desc: "EXIF dátum" },
-  { label: "[EXIF_MODEL]", desc: "Kamera" },
-  { label: "[P]", desc: "Szülőmappa" },
+  { label: "[N]", descHu: "Fájlnév", descEn: "Filename" },
+  { label: "[E]", descHu: "Kiterjesztés", descEn: "Extension" },
+  { label: "[C]", descHu: "Számláló", descEn: "Counter" },
+  { label: "[YMD]", descHu: "Dátum", descEn: "Date" },
+  { label: "[EXIF_DATE]", descHu: "EXIF dátum", descEn: "EXIF Date" },
+  { label: "[EXIF_MODEL]", descHu: "Kamera", descEn: "Camera" },
+  { label: "[P]", descHu: "Szülőmappa", descEn: "Parent folder" },
 ];
 
 export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
@@ -29,7 +29,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
   onClose,
   onRenamed,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tr, bcp47 } = useI18n();
   const isHu = lang === "hu";
   const [tab, setTab] = useState<"rename" | "snapshots">("rename");
 
@@ -157,7 +157,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
             <h3 style={{ margin: 0 }}>
               {isHu ? "Content-Aware Multi-Rename & Snapshot Undo" : "Content-Aware Multi-Rename"}
             </h3>
-            <span className="pill-badge">{uris.length} elem</span>
+            <span className="pill-badge">{uris.length} {tr("elem", "items")}</span>
           </div>
           <button className="icon-btn" onClick={onClose}>
             <X size={16} />
@@ -203,7 +203,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                       key={p.label}
                       type="button"
                       className="btn-sm"
-                      title={p.desc}
+                      title={tr(p.descHu, p.descEn)}
                       onClick={() => setMask((m) => (m === "[N].[E]" ? p.label + ".[E]" : m + p.label))}
                     >
                       {p.label}
@@ -214,7 +214,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                     className="btn-sm"
                     onClick={() => setMask("[EXIF_DATE]_[N].[E]")}
                   >
-                    EXIF Fotó minta
+                    {tr("EXIF Fotó minta", "EXIF Photo preset")}
                   </button>
                 </div>
               </label>
@@ -244,9 +244,9 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                     onChange={(e) => setCaseMode(e.target.value as RenameCaseMode)}
                   >
                     <option value="unchanged">{isHu ? "Változatlan" : "Unchanged"}</option>
-                    <option value="lower">kisbetűs</option>
-                    <option value="upper">NAGYBETŰS</option>
-                    <option value="title">Címsor (Title)</option>
+                    <option value="lower">{tr("kisbetűs", "lowercase")}</option>
+                    <option value="upper">{tr("NAGYBETŰS", "UPPERCASE")}</option>
+                    <option value="title">{tr("Címsor (Title)", "Title Case")}</option>
                     <option value="snake">snake_case</option>
                     <option value="kebab">kebab-case</option>
                   </select>
@@ -333,9 +333,9 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                             <AlertTriangle size={11} /> {it.conflict}
                           </span>
                         ) : it.changed ? (
-                          <span className="pill-badge">Módosul</span>
+                          <span className="pill-badge">{tr("Módosul", "Will change")}</span>
                         ) : (
-                          <span className="pill-badge muted">Változatlan</span>
+                          <span className="pill-badge muted">{tr("Változatlan", "Unchanged")}</span>
                         )}
                       </td>
                     </tr>
@@ -385,7 +385,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                   <div>
                     <strong>Snapshot #{s.id}</strong>
                     <div className="dict-ref">
-                      {new Date(s.created_at_ms).toLocaleString()} · {s.count} fájl (
+                      {new Date(s.created_at_ms).toLocaleString(bcp47)} · {s.count} {tr("fájl", "files")} (
                       {s.entries
                         .slice(0, 2)
                         .map((e) => e.old_path.split("/").pop())

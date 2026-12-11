@@ -61,7 +61,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onVolumesChanged,
   onAuthChanged,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tr, bcp47 } = useI18n();
   const isHu = lang === "hu";
 
   const [tab, setTab] = useState<"catalog" | "search" | "secrets" | "skillpass">(initialTab);
@@ -450,7 +450,13 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     type="button"
                     className="btn-primary"
                     disabled={scanning}
-                    onClick={() => void runCatalogScan(scanUri || "local:///", scanLabel || "Aktív tároló", scanIsCloud)}
+                    onClick={() =>
+                      void runCatalogScan(
+                        scanUri || "local:///",
+                        scanLabel || tr("Aktív tároló", "Active Volume"),
+                        scanIsCloud
+                      )
+                    }
                   >
                     <Sparkles size={15} />{" "}
                     {isHu ? "3-2-1 Szkennelés indítása most" : "Start 3-2-1 Scan Now"}
@@ -478,7 +484,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                       </span>
                     </div>
                     <div className="dict-ref" style={{ marginTop: 4 }}>
-                      {v.mount_path} · <strong>{v.file_count.toLocaleString("hu-HU")}</strong> {isHu ? "fájl" : "files"}
+                      {v.mount_path} · <strong>{v.file_count.toLocaleString(bcp47)}</strong> {isHu ? "fájl" : "files"}
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -680,10 +686,11 @@ export const VaultView: React.FC<VaultViewProps> = ({
                         setCopiedPhrase(true);
                       }}
                     >
-                      <Copy size={13} /> {copiedPhrase ? "Másolva!" : "Szavak másolása"}
+                      <Copy size={13} />{" "}
+                      {copiedPhrase ? tr("Másolva!", "Copied!") : tr("Szavak másolása", "Copy phrase")}
                     </button>
                     <button className="btn-sm" onClick={() => setGeneratedPhrase(null)}>
-                      Elrejtés
+                      {tr("Elrejtés", "Hide")}
                     </button>
                   </div>
                 </div>
@@ -703,9 +710,9 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   onChange={(e) => setSecKind(e.target.value)}
                 >
                   <option value="ai_api">AI API Key (BYOK)</option>
-                  <option value="ssh_key">SSH / SFTP Kulcs</option>
-                  <option value="folder_key">Mappakulcs (FP-FLD)</option>
-                  <option value="server_cred">Szerver jelszó / token</option>
+                  <option value="ssh_key">{tr("SSH / SFTP Kulcs", "SSH / SFTP Key")}</option>
+                  <option value="folder_key">{tr("Mappakulcs (FP-FLD)", "Folder Key (FP-FLD)")}</option>
+                  <option value="server_cred">{tr("Szerver jelszó / token", "Server password / token")}</option>
                 </select>
                 <input
                   type="password"
@@ -825,9 +832,12 @@ export const VaultView: React.FC<VaultViewProps> = ({
                         {sessionStatus.user?.email || "—"} · <code>{sessionStatus.user?.sub}</code>
                       </div>
                       <div style={{ fontSize: 11, opacity: 0.65, marginTop: 2 }}>
-                        Refresh token: {sessionStatus.has_refresh_token ? sessionStatus.storage_backend : "Memória"}
+                        Refresh token:{" "}
+                        {sessionStatus.has_refresh_token
+                          ? sessionStatus.storage_backend
+                          : tr("Memória", "Memory")}
                         {sessionStatus.access_token_expires_at_ms
-                          ? ` · Access token lejárat: ${new Date(sessionStatus.access_token_expires_at_ms).toLocaleTimeString()}`
+                          ? ` · ${tr("Access token lejárat:", "Access token expires:")} ${new Date(sessionStatus.access_token_expires_at_ms).toLocaleTimeString(bcp47)}`
                           : ""}
                       </div>
                     </div>
@@ -1009,7 +1019,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   })
                 }
               >
-                Éles (skillpass.id)
+                {tr("Éles (skillpass.id)", "Production (skillpass.id)")}
               </button>
               <button
                 className="btn-xs"
@@ -1022,7 +1032,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   })
                 }
               >
-                Lokális Dev (localhost:4444)
+                {tr("Lokális Dev (localhost:4444)", "Local Dev (localhost:4444)")}
               </button>
             </div>
 
@@ -1055,7 +1065,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 <span>{isHu ? "Szervezet UUID (org, opcionális)" : "Organization UUID (org, optional)"}</span>
                 <input
                   className="path-input"
-                  placeholder="pl. 550e8400-e29b-41d4-..."
+                  placeholder={tr("pl. 550e8400-e29b-41d4-...", "e.g. 550e8400-e29b-41d4-...")}
                   value={authCfg.org_id ?? ""}
                   onChange={(e) => setAuthCfg({ ...authCfg, org_id: e.target.value })}
                 />
@@ -1065,7 +1075,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 <input
                   className="path-input"
                   type="number"
-                  placeholder="pl. 53682"
+                  placeholder={tr("pl. 53682", "e.g. 53682")}
                   value={authCfg.fixed_redirect_port ?? ""}
                   onChange={(e) =>
                     setAuthCfg({
@@ -1175,7 +1185,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
           onSelect={(uri) => {
             setScanUri(uri);
             if (!scanLabel.trim()) {
-              setScanLabel(uri.replace(/\/+$/, "").split("/").pop() || "Mappa");
+              setScanLabel(uri.replace(/\/+$/, "").split("/").pop() || tr("Mappa", "Folder"));
             }
           }}
           onClose={() => setScanPickerOpen(false)}

@@ -59,8 +59,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
   onOpenCopyPass,
   onOpenHistory,
 }) => {
-  const { lang, t } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, t, bcp47 } = useI18n();
 
   const [collapsed, setCollapsed] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -211,8 +210,8 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 (latest.mode === "move" ? t("transfer.move") : t("transfer.copy"))}
             </strong>
             <span className="transfer-meta">
-              {pct}% · {latest.completed_files.toLocaleString()}/
-              {latest.total_files.toLocaleString()} {t("transfer.files")}
+              {pct}% · {latest.completed_files.toLocaleString(bcp47)}/
+              {latest.total_files.toLocaleString(bcp47)} {t("transfer.files")}
               {jobs.length > 1 ? ` · 1/${jobs.length}` : ""}
             </span>
           </div>
@@ -224,34 +223,34 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 </button>
               ) : (
                 <button className="btn-xs" onClick={() => onPause(latest.id)}>
-                  <Pause size={11} /> {isHu ? "Megállítás" : "Pause"}
+                  <Pause size={11} /> {tr("Megállítás", "Pause")}
                 </button>
               )
             ) : (
               <button
                 className="btn-xs"
                 onClick={() => onRestart(latest.id)}
-                title={isHu ? "Másolás teljes újraindítása" : "Restart job from 0%"}
+                title={tr("Másolás teljes újraindítása", "Restart job from 0%")}
               >
-                <RefreshCw size={11} /> {isHu ? "Újraindítás" : "Restart"}
+                <RefreshCw size={11} /> {tr("Újraindítás", "Restart")}
               </button>
             )}
             {onOpenHistory && (
               <button className="btn-xs" onClick={onOpenHistory}>
-                <ClipboardList size={11} /> {isHu ? "Előzmények" : "History"}
+                <ClipboardList size={11} /> {tr("Előzmények", "History")}
               </button>
             )}
             <button
               className="btn-xs"
               onClick={() => setCollapsed(false)}
-              title={isHu ? "Lábléc felnyitása" : "Expand transfer footer"}
+              title={tr("Lábléc felnyitása", "Expand transfer footer")}
             >
-              <ChevronUp size={12} /> {isHu ? "Felnyitás" : "Expand"}
+              <ChevronUp size={12} /> {tr("Felnyitás", "Expand")}
             </button>
             <button
               className="btn-xs danger"
               onClick={() => onDelete(latest.id)}
-              title={isHu ? "Eltávolítás a sávról (naplózva marad)" : "Remove (keeps audit log)"}
+              title={tr("Eltávolítás a sávról (naplózva marad)", "Remove (keeps audit log)")}
             >
               <Trash2 size={11} />
             </button>
@@ -275,12 +274,12 @@ export const TransferBar: React.FC<TransferBarProps> = ({
               </strong>
               {latest.status === "paused" && (
                 <span className="pill-badge warn" style={{ whiteSpace: "nowrap" }}>
-                  {isHu ? "Megállítva" : "Paused"}
+                  {tr("Megállítva", "Paused")}
                 </span>
               )}
               <span className="transfer-meta">
-                {latest.completed_files.toLocaleString()}/
-                {latest.total_files.toLocaleString()} {t("transfer.files")} ·{" "}
+                {latest.completed_files.toLocaleString(bcp47)}/
+                {latest.total_files.toLocaleString(bcp47)} {t("transfer.files")} ·{" "}
                 {fmtBytes(latest.bytes_done)} / {fmtBytes(latest.total_bytes)} ({pct}%)
                 {latest.speed_bps > 0 ? ` · ${fmtBytes(latest.speed_bps)}/s` : ""}
               </span>
@@ -294,17 +293,17 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                       className="btn-sm primary"
                       onClick={() => onResume(latest.id)}
                     >
-                      <Play size={12} /> {isHu ? "Folytatás" : t("transfer.resume")}
+                      <Play size={12} /> {tr("Folytatás", t("transfer.resume"))}
                     </button>
                   ) : (
                     <button className="btn-sm" onClick={() => onPause(latest.id)}>
-                      <Pause size={12} /> {isHu ? "Megállítás" : t("transfer.pause")}
+                      <Pause size={12} /> {tr("Megállítás", t("transfer.pause"))}
                     </button>
                   )}
                   <button
                     className="btn-sm"
                     onClick={() => onCancel(latest.id)}
-                    title={isHu ? "Művelet megszakítása (előzménybe kerül)" : "Stop / Cancel"}
+                    title={tr("Művelet megszakítása (előzménybe kerül)", "Stop / Cancel")}
                   >
                     <XCircle size={12} /> {t("transfer.cancel")}
                   </button>
@@ -317,18 +316,16 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 >
                   <RotateCcw size={12} />{" "}
                   {pendingCount > 0 && failedCount === 0
-                    ? isHu
-                      ? "Folytatás"
-                      : "Continue"
+                    ? tr("Folytatás", "Continue")
                     : t("transfer.retry_failed")}
                 </button>
               )}
               <button
                 className="btn-sm"
                 onClick={() => onRestart(latest.id)}
-                title={isHu ? "Másolás újraindítása elölről (naplózva)" : "Restart from 0%"}
+                title={tr("Másolás újraindítása elölről (naplózva)", "Restart from 0%")}
               >
-                <RefreshCw size={12} /> {isHu ? "Újraindítás" : "Restart"}
+                <RefreshCw size={12} /> {tr("Újraindítás", "Restart")}
               </button>
               {failedCount > 0 && (
                 <button
@@ -336,7 +333,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   onClick={() => openInspector(latest, "failed")}
                 >
                   <AlertTriangle size={12} /> {t("transfer.errors")} (
-                  {failedCount.toLocaleString()})
+                  {failedCount.toLocaleString(bcp47)})
                 </button>
               )}
               {jobs.length > 1 && (
@@ -347,7 +344,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                     const next = jobs[(curIdx + 1) % jobs.length];
                     if (next) setSelectedJobId(next.id);
                   }}
-                  title={isHu ? "Váltás a párhuzamos feladatok között" : "Switch between active jobs"}
+                  title={tr("Váltás a párhuzamos feladatok között", "Switch between active jobs")}
                 >
                   {jobs.findIndex((j) => j.id === latest.id) + 1}/{jobs.length}
                 </button>
@@ -356,7 +353,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 <button
                   className="btn-sm"
                   onClick={onOpenCopyPass}
-                  title={isHu ? "Megnyitás CopyPass-ben" : "Open in CopyPass"}
+                  title={tr("Megnyitás CopyPass-ben", "Open in CopyPass")}
                 >
                   <Copy size={12} /> CopyPass
                 </button>
@@ -366,9 +363,9 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 onClick={() =>
                   openInspector(latest, failedCount > 0 ? "failed" : "all")
                 }
-                title={isHu ? "Részletek és helyreállítás" : "Details & Recovery"}
+                title={tr("Részletek és helyreállítás", "Details & Recovery")}
               >
-                <ListFilter size={12} /> {isHu ? "Részletek" : "Details"}
+                <ListFilter size={12} /> {tr("Részletek", "Details")}
               </button>
               <button
                 className="btn-sm"
@@ -379,29 +376,27 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                     void openAudit("audit");
                   }
                 }}
-                title={
-                  isHu
-                    ? "Sikeres másolások, mozgások nyomkövetése és felhő mentések"
-                    : "Transfer History & Cloud Backups"
-                }
+                title={tr(
+                  "Sikeres másolások, mozgások nyomkövetése és felhő mentések",
+                  "Transfer History & Cloud Backups"
+                )}
               >
-                <ClipboardList size={12} /> {isHu ? "Előzmények" : "Audit"}
+                <ClipboardList size={12} /> {tr("Előzmények", "Audit")}
               </button>
               <button
                 className="btn-sm danger"
                 onClick={() => onDelete(latest.id)}
-                title={
-                  isHu
-                    ? "Törlés a sávról (minden előzmény megmarad az audit naplóban)"
-                    : "Delete job (preserved in audit log)"
-                }
+                title={tr(
+                  "Törlés a sávról (minden előzmény megmarad az audit naplóban)",
+                  "Delete job (preserved in audit log)"
+                )}
               >
-                <Trash2 size={12} /> {isHu ? "Törlés" : "Delete"}
+                <Trash2 size={12} /> {tr("Törlés", "Delete")}
               </button>
               <button
                 className="btn-sm"
                 onClick={() => setCollapsed(true)}
-                title={isHu ? "Lábléc összecsukása / bezárása" : "Collapse footer"}
+                title={tr("Lábléc összecsukása / bezárása", "Collapse footer")}
               >
                 <ChevronDown size={13} />
               </button>
@@ -414,9 +409,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
             title={statusLineText}
           >
             {statusLineText ||
-              (isHu
-                ? `${pendingCount.toLocaleString()} fájl várakozik · ${latest.skipped_files.toLocaleString()} kihagyva`
-                : `${pendingCount.toLocaleString()} pending · ${latest.skipped_files.toLocaleString()} skipped`)}
+              tr(
+                `${pendingCount.toLocaleString(bcp47)} fájl várakozik · ${latest.skipped_files.toLocaleString(bcp47)} kihagyva`,
+                `${pendingCount.toLocaleString(bcp47)} pending · ${latest.skipped_files.toLocaleString(bcp47)} skipped`
+              )}
           </div>
 
           <div className="transfer-progress-track">
@@ -451,7 +447,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                     (inspectorJob.mode === "move"
                       ? t("transfer.move")
                       : t("transfer.copy"))}{" "}
-                  — {isHu ? "Átvitel részletei és helyreállítás" : "Inspector & Recovery"}
+                  — {tr("Átvitel részletei és helyreállítás", "Inspector & Recovery")}
                 </h3>
                 <div className="muted-sm">
                   {inspectorJob.source_summary || "?"} →{" "}
@@ -470,19 +466,19 @@ export const TransferBar: React.FC<TransferBarProps> = ({
               {/* Counters strip */}
               <div className="transfer-stat-strip">
                 <div className="transfer-stat-chip">
-                  <span>{isHu ? "Összes" : "Total"}</span>
-                  <strong>{inspectorJob.total_files.toLocaleString()}</strong>
+                  <span>{tr("Összes", "Total")}</span>
+                  <strong>{inspectorJob.total_files.toLocaleString(bcp47)}</strong>
                 </div>
                 <div className="transfer-stat-chip ok">
-                  <span>{isHu ? "Kész" : "Done"}</span>
-                  <strong>{inspectorJob.completed_files.toLocaleString()}</strong>
+                  <span>{tr("Kész", "Done")}</span>
+                  <strong>{inspectorJob.completed_files.toLocaleString(bcp47)}</strong>
                 </div>
                 <div className="transfer-stat-chip err">
-                  <span>{isHu ? "Hibás" : "Failed"}</span>
-                  <strong>{inspectorJob.failed_files.toLocaleString()}</strong>
+                  <span>{tr("Hibás", "Failed")}</span>
+                  <strong>{inspectorJob.failed_files.toLocaleString(bcp47)}</strong>
                 </div>
                 <div className="transfer-stat-chip warn">
-                  <span>{isHu ? "Függőben" : "Pending"}</span>
+                  <span>{tr("Függőben", "Pending")}</span>
                   <strong>
                     {(
                       inspectorJob.pending_files ??
@@ -493,11 +489,11 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                           inspectorJob.failed_files -
                           inspectorJob.skipped_files
                       )
-                    ).toLocaleString()}
+                    ).toLocaleString(bcp47)}
                   </strong>
                 </div>
                 <div className="transfer-stat-chip">
-                  <span>{isHu ? "Átvitt adat" : "Transferred"}</span>
+                  <span>{tr("Átvitt adat", "Transferred")}</span>
                   <strong>
                     {fmtBytes(inspectorJob.bytes_done)} /{" "}
                     {fmtBytes(inspectorJob.total_bytes)}
@@ -509,7 +505,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 <div className="transfer-pause-banner">
                   <AlertTriangle size={16} />
                   <div>
-                    <strong>{isHu ? "Automatikus szünet oka:" : "Auto-Pause Reason:"}</strong>{" "}
+                    <strong>{tr("Automatikus szünet oka:", "Auto-Pause Reason:")}</strong>{" "}
                     {inspectorJob.pause_reason}
                   </div>
                 </div>
@@ -519,19 +515,17 @@ export const TransferBar: React.FC<TransferBarProps> = ({
               {(inspectorJob.error_groups?.length ?? 0) > 0 && (
                 <div className="faq-card">
                   <strong style={{ fontSize: 12.5 }}>
-                    {isHu
-                      ? "Csoportosított hibaokok"
-                      : "Grouped Error Root Causes"}
+                    {tr("Csoportosított hibaokok", "Grouped Error Root Causes")}
                   </strong>
                   <div className="transfer-err-groups">
                     {inspectorJob.error_groups!.map((grp, i) => (
                       <div key={i} className="transfer-err-group-row">
                         <div>
-                          <span className="pill-badge warn">{grp.count.toLocaleString()}x</span>{" "}
+                          <span className="pill-badge warn">{grp.count.toLocaleString(bcp47)}x</span>{" "}
                           <strong style={{ fontSize: 12 }}>{grp.message}</strong>
                           {grp.sample_paths.length > 0 && (
                             <div className="muted-sm" style={{ marginTop: 2 }}>
-                              {isHu ? "Példa:" : "Sample:"}{" "}
+                              {tr("Példa:", "Sample:")}{" "}
                               <code>{grp.sample_paths[0]}</code>
                             </div>
                           )}
@@ -558,9 +552,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   >
                     <strong style={{ fontSize: 12.5 }}>
                       <FolderOutput size={13} style={{ verticalAlign: "-2px" }} />{" "}
-                      {isHu
-                        ? "Folytatás vagy átirányítás másik meghajtóra"
-                        : "Continue or Redirect to Another Destination"}
+                      {tr(
+                        "Folytatás vagy átirányítás másik meghajtóra",
+                        "Continue or Redirect to Another Destination"
+                      )}
                     </strong>
                     <button
                       className="btn-sm"
@@ -573,9 +568,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                           const res = await api.backupTransferToCloud(inspectorJob.id);
                           setRecoveryMsg(
                             res.note ||
-                              (isHu
-                                ? "Állapot elmentve!"
-                                : "Transfer state backed up!")
+                              tr("Állapot elmentve!", "Transfer state backed up!")
                           );
                         } catch (err) {
                           setRecoveryErr(
@@ -587,16 +580,17 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                       }}
                     >
                       <Cloud size={12} />{" "}
-                      {isHu ? "Állapot mentése felhőbe" : "Backup State to Cloud"}
+                      {tr("Állapot mentése felhőbe", "Backup State to Cloud")}
                     </button>
                   </div>
 
                   <div className="transfer-options-grid" style={{ marginTop: 8 }}>
                     <label className="modal-field" style={{ marginBottom: 0 }}>
                       <span>
-                        {isHu
-                          ? "Cél mappa folytatáshoz (válthatsz új meghajtóra is):"
-                          : "Destination for continuation (can pick another drive):"}
+                        {tr(
+                          "Cél mappa folytatáshoz (válthatsz új meghajtóra is):",
+                          "Destination for continuation (can pick another drive):"
+                        )}
                       </span>
                       <input
                         value={continueDest}
@@ -671,9 +665,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                           });
                           onJobUpdated?.(updated);
                           setRecoveryMsg(
-                            isHu
-                              ? "Folytatás elindítva a megmaradt és hibás fájlokra!"
-                              : "Continuation started for pending & failed files!"
+                            tr(
+                              "Folytatás elindítva a megmaradt és hibás fájlokra!",
+                              "Continuation started for pending & failed files!"
+                            )
                           );
                         } catch (err) {
                           setRecoveryErr(
@@ -685,9 +680,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                       }}
                     >
                       <Play size={12} />{" "}
-                      {isHu
-                        ? "Folytatás (Hibás + Függőben lévő fájlok)"
-                        : "Continue (Failed + Pending Files)"}
+                      {tr(
+                        "Folytatás (Hibás + Függőben lévő fájlok)",
+                        "Continue (Failed + Pending Files)"
+                      )}
                     </button>
 
                     {(inspectorJob.pending_files ?? 0) > 0 &&
@@ -711,9 +707,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                               );
                               onJobUpdated?.(updated);
                               setRecoveryMsg(
-                                isHu
-                                  ? "Csak a még el nem indított fájlok folytatása elindítva!"
-                                  : "Continuing pending items only!"
+                                tr(
+                                  "Csak a még el nem indított fájlok folytatása elindítva!",
+                                  "Continuing pending items only!"
+                                )
                               );
                             } catch (err) {
                               setRecoveryErr(
@@ -724,9 +721,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                             }
                           }}
                         >
-                          {isHu
-                            ? "Csak a függőben lévők folytatása"
-                            : "Continue Pending Only"}
+                          {tr("Csak a függőben lévők folytatása", "Continue Pending Only")}
                         </button>
                       )}
                   </div>
@@ -749,11 +744,11 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                   {(
                     [
-                      ["failed", isHu ? "Hibás" : "Failed"],
-                      ["pending", isHu ? "Függőben" : "Pending"],
-                      ["done", isHu ? "Kész" : "Done"],
-                      ["skipped", isHu ? "Kihagyva" : "Skipped"],
-                      ["all", isHu ? "Összes" : "All"],
+                      ["failed", tr("Hibás", "Failed")],
+                      ["pending", tr("Függőben", "Pending")],
+                      ["done", tr("Kész", "Done")],
+                      ["skipped", tr("Kihagyva", "Skipped")],
+                      ["all", tr("Összes", "All")],
                     ] as const
                   ).map(([val, lbl]) => (
                     <button
@@ -778,9 +773,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                         setItemQuery(e.target.value);
                         setItemOffset(0);
                       }}
-                      placeholder={
-                        isHu ? "Keresés fájlnévre vagy hibára..." : "Filter files or errors..."
-                      }
+                      placeholder={tr("Keresés fájlnévre vagy hibára...", "Filter files or errors...")}
                     />
                   </div>
                   {inspectorJob.failed_files > 0 && (
@@ -791,7 +784,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                         window.open(url, "_blank", "noopener,noreferrer");
                       }}
                     >
-                      <Download size={12} /> {isHu ? "Hibák CSV" : "Errors CSV"}
+                      <Download size={12} /> {tr("Hibák CSV", "Errors CSV")}
                     </button>
                   )}
                 </div>
@@ -801,25 +794,23 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 <table className="sync-table">
                   <thead>
                     <tr>
-                      <th>{isHu ? "Forrás" : "Source"}</th>
-                      <th>{isHu ? "Állapot" : "Status"}</th>
-                      <th>{isHu ? "Méret" : "Size"}</th>
-                      <th>{isHu ? "Hiba / Üzenet" : "Error / Message"}</th>
+                      <th>{tr("Forrás", "Source")}</th>
+                      <th>{tr("Állapot", "Status")}</th>
+                      <th>{tr("Méret", "Size")}</th>
+                      <th>{tr("Hiba / Üzenet", "Error / Message")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {itemsLoading ? (
                       <tr>
                         <td colSpan={4} style={{ textAlign: "center" }}>
-                          {isHu ? "Betöltés..." : "Loading..."}
+                          {tr("Betöltés...", "Loading...")}
                         </td>
                       </tr>
                     ) : !itemsPage || itemsPage.items.length === 0 ? (
                       <tr>
                         <td colSpan={4} style={{ textAlign: "center", color: "var(--muted)" }}>
-                          {isHu
-                            ? "Nincs találat ebben a szűrőben."
-                            : "No matching files in this filter."}
+                          {tr("Nincs találat ebben a szűrőben.", "No matching files in this filter.")}
                         </td>
                       </tr>
                     ) : (
@@ -872,7 +863,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   <span className="muted-sm">
                     {itemOffset + 1}–
                     {Math.min(itemOffset + itemsPage.items.length, itemsPage.total)}{" "}
-                    / {itemsPage.total.toLocaleString()}
+                    / {itemsPage.total.toLocaleString(bcp47)}
                   </span>
                   <div style={{ display: "flex", gap: 6 }}>
                     <button
@@ -880,14 +871,14 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                       disabled={itemOffset === 0}
                       onClick={() => setItemOffset(Math.max(0, itemOffset - 50))}
                     >
-                      {isHu ? "Előző" : "Prev"}
+                      {tr("Előző", "Prev")}
                     </button>
                     <button
                       className="btn-sm"
                       disabled={itemOffset + 50 >= itemsPage.total}
                       onClick={() => setItemOffset(itemOffset + 50)}
                     >
-                      {isHu ? "Következő" : "Next"}
+                      {tr("Következő", "Next")}
                     </button>
                   </div>
                 </div>
@@ -903,7 +894,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   onRestart(id);
                 }}
               >
-                <RefreshCw size={12} /> {isHu ? "Teljes újraindítás" : "Restart"}
+                <RefreshCw size={12} /> {tr("Teljes újraindítás", "Restart")}
               </button>
               <button
                 className="btn-sm"
@@ -912,7 +903,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   setRecoveryBusy(true);
                   try {
                     const res = await api.backupTransferToCloud(inspectorJob.id);
-                    setRecoveryMsg(res.note || (isHu ? "Felhőbe mentve!" : "Backed up!"));
+                    setRecoveryMsg(res.note || tr("Felhőbe mentve!", "Backed up!"));
                   } catch (e) {
                     setRecoveryErr(e instanceof Error ? e.message : String(e));
                   } finally {
@@ -920,7 +911,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   }
                 }}
               >
-                <Cloud size={12} /> {isHu ? "Mentés felhőbe" : "Cloud Backup"}
+                <Cloud size={12} /> {tr("Mentés felhőbe", "Cloud Backup")}
               </button>
               <button
                 className="btn-sm danger"
@@ -930,13 +921,13 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   onDelete(id);
                 }}
               >
-                <Trash2 size={12} /> {isHu ? "Törlés (naplózva)" : "Delete (Logged)"}
+                <Trash2 size={12} /> {tr("Törlés (naplózva)", "Delete (Logged)")}
               </button>
               <button
                 className="btn-sm primary"
                 onClick={() => setInspectorJobId(null)}
               >
-                {isHu ? "Bezárás" : "Close"}
+                {tr("Bezárás", "Close")}
               </button>
             </div>
           </div>
@@ -952,9 +943,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
           >
             <div className="modal-head">
               <h3>
-                {isHu
-                  ? "SafeCopy Átviteli Napló és Felhő Állapotmentések"
-                  : "SafeCopy Audit Log & Cloud Transfer Backups"}
+                {tr(
+                  "SafeCopy Átviteli Napló és Felhő Állapotmentések",
+                  "SafeCopy Audit Log & Cloud Transfer Backups"
+                )}
               </h3>
               <button
                 className="icon-btn"
@@ -970,16 +962,17 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 onClick={() => setAuditTab("audit")}
               >
                 <ClipboardList size={13} />{" "}
-                {isHu ? "Helyi Audit Napló" : "Local Audit Log"}
+                {tr("Helyi Audit Napló", "Local Audit Log")}
               </button>
               <button
                 className={`tab-btn ${auditTab === "cloud" ? "active" : ""}`}
                 onClick={() => setAuditTab("cloud")}
               >
                 <Cloud size={13} />{" "}
-                {isHu
-                  ? `Felhőbe mentett átvitelek (${cloudBackups.length})`
-                  : `Cloud Saved Transfers (${cloudBackups.length})`}
+                {tr(
+                  `Felhőbe mentett átvitelek (${cloudBackups.length})`,
+                  `Cloud Saved Transfers (${cloudBackups.length})`
+                )}
               </button>
             </div>
 
@@ -991,11 +984,11 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 <table className="sync-table">
                   <thead>
                     <tr>
-                      <th>{isHu ? "Időpont" : "Finished"}</th>
-                      <th>{isHu ? "Művelet" : "Operation"}</th>
-                      <th>{isHu ? "Gép / Fiók" : "Device / User"}</th>
-                      <th>{isHu ? "Honnan → Hova" : "Source → Dest"}</th>
-                      <th>{isHu ? "Méret" : "Size"}</th>
+                      <th>{tr("Időpont", "Finished")}</th>
+                      <th>{tr("Művelet", "Operation")}</th>
+                      <th>{tr("Gép / Fiók", "Device / User")}</th>
+                      <th>{tr("Honnan → Hova", "Source → Dest")}</th>
+                      <th>{tr("Méret", "Size")}</th>
                       <th>BLAKE3</th>
                     </tr>
                   </thead>
@@ -1006,16 +999,17 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                           colSpan={6}
                           style={{ textAlign: "center", color: "var(--muted)" }}
                         >
-                          {isHu
-                            ? "Még nincs rögzített átviteli audit bejegyzés."
-                            : "No recorded transfers yet."}
+                          {tr(
+                            "Még nincs rögzített átviteli audit bejegyzés.",
+                            "No recorded transfers yet."
+                          )}
                         </td>
                       </tr>
                     ) : (
                       auditEntries.map((ev) => (
                         <tr key={ev.id}>
                           <td className="mono-num">
-                            {new Date(ev.finished_at_ms).toLocaleString()}
+                            {new Date(ev.finished_at_ms).toLocaleString(bcp47)}
                           </td>
                           <td>
                             <strong>{ev.label}</strong>{" "}
@@ -1054,10 +1048,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 <table className="sync-table">
                   <thead>
                     <tr>
-                      <th>{isHu ? "Mentve" : "Saved"}</th>
-                      <th>{isHu ? "Honnan → Hova" : "Source → Dest"}</th>
-                      <th>{isHu ? "Állapot" : "Progress"}</th>
-                      <th>{isHu ? "Megjegyzés" : "Note"}</th>
+                      <th>{tr("Mentve", "Saved")}</th>
+                      <th>{tr("Honnan → Hova", "Source → Dest")}</th>
+                      <th>{tr("Állapot", "Progress")}</th>
+                      <th>{tr("Megjegyzés", "Note")}</th>
                       <th></th>
                     </tr>
                   </thead>
@@ -1068,16 +1062,17 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                           colSpan={5}
                           style={{ textAlign: "center", color: "var(--muted)" }}
                         >
-                          {isHu
-                            ? "Még nincs felhőbe mentett átviteli állapot. A Részletek ablakból vagy a másolási opcióknál kapcsolható be."
-                            : "No saved cloud transfer states yet."}
+                          {tr(
+                            "Még nincs felhőbe mentett átviteli állapot. A Részletek ablakból vagy a másolási opcióknál kapcsolható be.",
+                            "No saved cloud transfer states yet."
+                          )}
                         </td>
                       </tr>
                     ) : (
                       cloudBackups.map((snap) => (
                         <tr key={snap.id}>
                           <td className="mono-num">
-                            {new Date(snap.updated_at_ms).toLocaleString()}
+                            {new Date(snap.updated_at_ms).toLocaleString(bcp47)}
                           </td>
                           <td>
                             <code>
@@ -1113,7 +1108,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                               }}
                             >
                               <Play size={12} />{" "}
-                              {isHu ? "Betöltés / Folytatás" : "Restore"}
+                              {tr("Betöltés / Folytatás", "Restore")}
                             </button>
                           </td>
                         </tr>
@@ -1140,7 +1135,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 className="btn-sm primary"
                 onClick={() => setAuditOpen(false)}
               >
-                {isHu ? "Bezárás" : "Close"}
+                {tr("Bezárás", "Close")}
               </button>
             </div>
           </div>

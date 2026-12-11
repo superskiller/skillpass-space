@@ -41,162 +41,217 @@ type FilterMode = "all" | "active" | "paused" | TriggerKind;
 const TRIGGER_OPTIONS: Array<{
   id: TriggerKind;
   titleHu: string;
+  titleEn: string;
   descHu: string;
-  badge: string;
+  descEn: string;
+  badgeHu: string;
+  badgeEn: string;
 }> = [
   {
     id: "watch",
     titleHu: "Mappa / Tárhely figyelő",
+    titleEn: "Folder / Storage Watcher",
     descHu: "Folyamatosan ellenőrzi a kijelölt mappát vagy szabad lemezhelyet (30 mp-ként).",
-    badge: "👁️ Figyelő",
+    descEn: "Continuously monitors the selected folder or free disk space (every 30s).",
+    badgeHu: "👁️ Figyelő",
+    badgeEn: "👁️ Watcher",
   },
   {
     id: "event",
     titleHu: "Esemény alapú",
+    titleEn: "Event-Driven",
     descHu: "Azonnal elindul, ha egy SafeCopy másolás vagy áthelyezés elkészül.",
-    badge: "⚡ Esemény",
+    descEn: "Runs immediately when a SafeCopy copy or move completes.",
+    badgeHu: "⚡ Esemény",
+    badgeEn: "⚡ Event",
   },
   {
     id: "schedule",
     titleHu: "Időzített ismétlés",
+    titleEn: "Scheduled Interval",
     descHu: "Megadott percenként, óránként vagy naponta automatikusan lefut.",
-    badge: "⏰ Időzített",
+    descEn: "Runs automatically every N minutes, hours, or days.",
+    badgeHu: "⏰ Időzített",
+    badgeEn: "⏰ Scheduled",
   },
   {
     id: "manual",
     titleHu: "Kézi gombnyomásra",
+    titleEn: "Manual Trigger",
     descHu: "Akkor fut le, amikor a „Futtatás most” gombra kattintasz.",
-    badge: "👆 Kézi",
+    descEn: "Runs only when you click the \"Run\" button.",
+    badgeHu: "👆 Kézi",
+    badgeEn: "👆 Manual",
   },
 ];
 
 const INTERVAL_PRESETS = [
-  { mins: 5, label: "5 perc" },
-  { mins: 15, label: "15 perc" },
-  { mins: 30, label: "30 perc" },
-  { mins: 60, label: "Óránként" },
-  { mins: 360, label: "6 óránként" },
-  { mins: 720, label: "12 óránként" },
-  { mins: 1440, label: "Naponta" },
-  { mins: 10080, label: "Hetente" },
+  { mins: 5, labelHu: "5 perc", labelEn: "5 min" },
+  { mins: 15, labelHu: "15 perc", labelEn: "15 min" },
+  { mins: 30, labelHu: "30 perc", labelEn: "30 min" },
+  { mins: 60, labelHu: "Óránként", labelEn: "Hourly" },
+  { mins: 360, labelHu: "6 óránként", labelEn: "Every 6h" },
+  { mins: 720, labelHu: "12 óránként", labelEn: "Every 12h" },
+  { mins: 1440, labelHu: "Naponta", labelEn: "Daily" },
+  { mins: 10080, labelHu: "Hetente", labelEn: "Weekly" },
 ];
 
 const COOLDOWN_PRESETS = [
-  { mins: 5, label: "5 perc" },
-  { mins: 15, label: "15 perc" },
-  { mins: 60, label: "1 óra" },
-  { mins: 360, label: "6 óra" },
-  { mins: 1440, label: "1 nap" },
+  { mins: 5, labelHu: "5 perc", labelEn: "5 min" },
+  { mins: 15, labelHu: "15 perc", labelEn: "15 min" },
+  { mins: 60, labelHu: "1 óra", labelEn: "1 hour" },
+  { mins: 360, labelHu: "6 óra", labelEn: "6 hours" },
+  { mins: 1440, labelHu: "1 nap", labelEn: "1 day" },
 ];
 
 const CONDITION_TYPES = [
   {
     id: "folder_size_exceeds",
     labelHu: "Mappa mérete meghaladja",
+    labelEn: "Folder size exceeds",
     defaultOp: "gt",
     defaultVal: "500",
-    unit: "MB",
+    unitHu: "MB",
+    unitEn: "MB",
   },
   {
     id: "folder_file_count",
     labelHu: "Fájlok száma a mappában",
+    labelEn: "File count in folder",
     defaultOp: "gt",
     defaultVal: "100",
-    unit: "db",
+    unitHu: "db",
+    unitEn: "files",
   },
   {
     id: "disk_low_space",
     labelHu: "Szabad lemezhely kevesebb mint",
+    labelEn: "Free disk space less than",
     defaultOp: "lt",
     defaultVal: "15",
-    unit: "GB",
+    unitHu: "GB",
+    unitEn: "GB",
   },
   {
     id: "path_exists",
     labelHu: "Útvonal / fájl létezik",
+    labelEn: "Path / file exists",
     defaultOp: "eq",
     defaultVal: "true",
-    unit: "",
+    unitHu: "",
+    unitEn: "",
   },
   {
     id: "transfer_completed",
     labelHu: "Átvitel neve tartalmazza",
+    labelEn: "Transfer name contains",
     defaultOp: "contains",
     defaultVal: "",
-    unit: "szöveg",
+    unitHu: "szöveg",
+    unitEn: "text",
   },
 ];
 
 const ACTION_TYPES = [
-  { id: "notify_in_app", labelHu: "🔔 Értesítés küldése", shortHu: "🔔 Értesítés" },
-  { id: "talk_message", labelHu: "💬 TalkPass üzenet", shortHu: "💬 TalkPass" },
-  { id: "create_task", labelHu: "📋 ProjectPass feladat", shortHu: "📋 Új feladat" },
-  { id: "create_note", labelHu: "📝 NotesPass jegyzet", shortHu: "📝 Új jegyzet" },
-  { id: "sync_now", labelHu: "🔄 Azonnali P2P Sync", shortHu: "🔄 P2P Sync" },
-  { id: "queue_job", labelHu: "🕸️ QueuePass feladat", shortHu: "🕸️ QueuePass" },
-  { id: "agent_prompt", labelHu: "🤖 AgentPass AI elemzés", shortHu: "🤖 AI Agent" },
-  { id: "cloud_probe", labelHu: "☁️ CloudPass ellenőrzés", shortHu: "☁️ Cloud teszt" },
+  { id: "notify_in_app", labelHu: "🔔 Értesítés küldése", labelEn: "🔔 Send Notification", shortHu: "🔔 Értesítés", shortEn: "🔔 Notify" },
+  { id: "talk_message", labelHu: "💬 TalkPass üzenet", labelEn: "💬 TalkPass Message", shortHu: "💬 TalkPass", shortEn: "💬 TalkPass" },
+  { id: "create_task", labelHu: "📋 ProjectPass feladat", labelEn: "📋 ProjectPass Task", shortHu: "📋 Új feladat", shortEn: "📋 New Task" },
+  { id: "create_note", labelHu: "📝 NotesPass jegyzet", labelEn: "📝 NotesPass Note", shortHu: "📝 Új jegyzet", shortEn: "📝 New Note" },
+  { id: "sync_now", labelHu: "🔄 Azonnali P2P Sync", labelEn: "🔄 Instant P2P Sync", shortHu: "🔄 P2P Sync", shortEn: "🔄 P2P Sync" },
+  { id: "queue_job", labelHu: "🕸️ QueuePass feladat", labelEn: "🕸️ QueuePass Job", shortHu: "🕸️ QueuePass", shortEn: "🕸️ QueuePass" },
+  { id: "agent_prompt", labelHu: "🤖 AgentPass AI elemzés", labelEn: "🤖 AgentPass AI Analysis", shortHu: "🤖 AI Agent", shortEn: "🤖 AI Agent" },
+  { id: "cloud_probe", labelHu: "☁️ CloudPass ellenőrzés", labelEn: "☁️ CloudPass Check", shortHu: "☁️ Cloud teszt", shortEn: "☁️ Cloud Check" },
 ];
 
 const TEMPLATE_VARS = [
-  { token: "{{folder}}", label: "+ Mappa" },
-  { token: "{{size_mb}}", label: "+ Méret (MB)" },
-  { token: "{{file_count}}", label: "+ Fájlszám" },
-  { token: "{{free_gb}}", label: "+ Szabad GB" },
-  { token: "{{transfer_name}}", label: "+ Átvitel neve" },
+  { token: "{{folder}}", labelHu: "+ Mappa", labelEn: "+ Folder" },
+  { token: "{{size_mb}}", labelHu: "+ Méret (MB)", labelEn: "+ Size (MB)" },
+  { token: "{{file_count}}", labelHu: "+ Fájlszám", labelEn: "+ File count" },
+  { token: "{{free_gb}}", labelHu: "+ Szabad GB", labelEn: "+ Free GB" },
+  { token: "{{transfer_name}}", labelHu: "+ Átvitel neve", labelEn: "+ Transfer name" },
 ];
 
-function formatMinutesHu(mins: number): string {
-  if (mins >= 10080 && mins % 10080 === 0) return `${mins / 10080} hetente`;
-  if (mins >= 1440 && mins % 1440 === 0) return `${mins / 1440} naponta`;
-  if (mins >= 60 && mins % 60 === 0) return `${mins / 60} óránként`;
-  return `${mins} percenként`;
+function formatMinutes(mins: number, tr: (hu: string, en: string) => string): string {
+  if (mins >= 10080 && mins % 10080 === 0) {
+    const w = mins / 10080;
+    return tr(`${w} hetente`, w === 1 ? "Weekly" : `Every ${w} weeks`);
+  }
+  if (mins >= 1440 && mins % 1440 === 0) {
+    const d = mins / 1440;
+    return tr(`${d} naponta`, d === 1 ? "Daily" : `Every ${d} days`);
+  }
+  if (mins >= 60 && mins % 60 === 0) {
+    const h = mins / 60;
+    return tr(`${h} óránként`, h === 1 ? "Hourly" : `Every ${h} hours`);
+  }
+  return tr(`${mins} percenként`, `Every ${mins} min`);
 }
 
-function shortConditionLabel(c: AutomationConditionDto): string {
+function shortConditionLabel(
+  c: AutomationConditionDto,
+  tr: (hu: string, en: string) => string
+): string {
   const ct = CONDITION_TYPES.find((x) => x.id === c.kind);
   const opSym =
     c.operator === "gt" ? ">" : c.operator === "lt" ? "<" : c.operator === "contains" ? "~" : "=";
-  if (c.kind === "path_exists") return "Fájl/mappa létezik";
+  if (c.kind === "path_exists") return tr("Fájl/mappa létezik", "File/folder exists");
   if (c.kind === "transfer_completed") {
-    return c.value ? `Átvitel ~ "${c.value}"` : "Bármely befejezett átvitel";
+    return c.value
+      ? tr(`Átvitel ~ "${c.value}"`, `Transfer ~ "${c.value}"`)
+      : tr("Bármely befejezett átvitel", "Any completed transfer");
   }
-  const unit = ct?.unit ? ` ${ct.unit}` : "";
-  return `${ct?.labelHu || c.kind} ${opSym} ${c.value}${unit}`;
+  const unit = ct?.unitHu ? ` ${tr(ct.unitHu, ct.unitEn)}` : "";
+  return `${ct ? tr(ct.labelHu, ct.labelEn) : c.kind} ${opSym} ${c.value}${unit}`;
 }
 
-function shortActionLabel(a: AutomationActionStepDto): string {
-  return ACTION_TYPES.find((x) => x.id === a.kind)?.shortHu || a.kind;
+function shortActionLabel(
+  a: AutomationActionStepDto,
+  tr: (hu: string, en: string) => string
+): string {
+  const found = ACTION_TYPES.find((x) => x.id === a.kind);
+  return found ? tr(found.shortHu, found.shortEn) : a.kind;
 }
 
-function describeSentence(params: {
-  triggerKind: TriggerKind;
-  watchPath: string;
-  intervalMin: number;
-  cooldownMin: number;
-  conditionLogic: "all" | "any";
-  conditions: AutomationConditionDto[];
-  actions: AutomationActionStepDto[];
-}): string {
+function describeSentence(
+  params: {
+    triggerKind: TriggerKind;
+    watchPath: string;
+    intervalMin: number;
+    cooldownMin: number;
+    conditionLogic: "all" | "any";
+    conditions: AutomationConditionDto[];
+    actions: AutomationActionStepDto[];
+  },
+  tr: (hu: string, en: string) => string
+): string {
   const whenPart =
     params.triggerKind === "watch"
-      ? `30 másodpercenként figyeli a(z) „${params.watchPath.trim() || "kiválasztott"}” útvonalat (${params.cooldownMin}p türelmi idővel)`
+      ? tr(
+          `30 másodpercenként figyeli a(z) „${params.watchPath.trim() || "kiválasztott"}” útvonalat (${params.cooldownMin}p türelmi idővel)`,
+          `Monitors "${params.watchPath.trim() || "selected"}" every 30s (${params.cooldownMin}m cooldown)`
+        )
       : params.triggerKind === "event"
-        ? "Amikor egy SafeCopy másolás / átvitel befejeződik"
+        ? tr(
+            "Amikor egy SafeCopy másolás / átvitel befejeződik",
+            "When a SafeCopy copy / transfer completes"
+          )
         : params.triggerKind === "schedule"
-          ? `Időzítve: ${formatMinutesHu(Math.max(1, params.intervalMin))}`
-          : "Kézi indításkor";
+          ? tr(
+              `Időzítve: ${formatMinutes(Math.max(1, params.intervalMin), tr)}`,
+              `Scheduled: ${formatMinutes(Math.max(1, params.intervalMin), tr)}`
+            )
+          : tr("Kézi indításkor", "When triggered manually");
 
   const condPart =
     params.conditions.length > 0
-      ? ` — HA ${params.conditions
-          .map(shortConditionLabel)
-          .join(params.conditionLogic === "any" ? " VAGY " : " ÉS ")}`
+      ? ` — ${tr("HA", "IF")} ${params.conditions
+          .map((c) => shortConditionLabel(c, tr))
+          .join(params.conditionLogic === "any" ? ` ${tr("VAGY", "OR")} ` : ` ${tr("ÉS", "AND")} `)}`
       : "";
 
   const actPart =
     params.actions.length > 0
-      ? ` ➔ AKKOR: ${params.actions.map(shortActionLabel).join(" → ")}`
+      ? ` ➔ ${tr("AKKOR:", "THEN:")} ${params.actions.map((a) => shortActionLabel(a, tr)).join(" → ")}`
       : "";
 
   return `${whenPart}${condPart}${actPart}.`;
@@ -217,140 +272,205 @@ interface RecipePreset {
   actions: AutomationActionStepDto[];
 }
 
-const RECIPES: RecipePreset[] = [
-  {
-    id: "folder_size",
-    emoji: "📁",
-    title: "Nagy mappa figyelő",
-    desc: "Szól és TalkPass-ba ír, ha egy mappa 500 MB fölé nő.",
-    name: "Mappa méret riasztás (> 500 MB)",
-    triggerKind: "watch",
-    eventType: "folder_size_exceeds",
-    intervalMin: 60,
-    cooldownMin: 15,
-    conditionLogic: "all",
-    conditions: [{ kind: "folder_size_exceeds", path: "", operator: "gt", value: "500" }],
-    actions: [
-      {
-        kind: "notify_in_app",
-        config: { message: "Figyelem: {{folder}} mérete {{size_mb}} MB ({{file_count}} fájl)!" },
-      },
-      {
-        kind: "talk_message",
-        config: { message: "📦 AutoPass: {{folder}} elérte a(z) {{size_mb}} MB méretet." },
-      },
-    ],
-  },
-  {
-    id: "transfer_done",
-    emoji: "✅",
-    title: "Másolás kész értesítő",
-    desc: "Azonnal jelez, amint egy nagyobb SafeCopy másolás lefutott.",
-    name: "Másolás elkészült ➔ Értesítés & TalkPass",
-    triggerKind: "event",
-    eventType: "transfer_completed",
-    intervalMin: 60,
-    cooldownMin: 5,
-    conditionLogic: "all",
-    conditions: [{ kind: "transfer_completed", path: "", operator: "contains", value: "" }],
-    actions: [
-      {
-        kind: "notify_in_app",
-        config: {
-          message: "✅ Másolás kész: {{transfer_name}} ({{file_count}} fájl, {{size_mb}} MB)",
+function getRecipes(tr: (hu: string, en: string) => string): RecipePreset[] {
+  return [
+    {
+      id: "folder_size",
+      emoji: "📁",
+      title: tr("Nagy mappa figyelő", "Large Folder Watcher"),
+      desc: tr(
+        "Szól és TalkPass-ba ír, ha egy mappa 500 MB fölé nő.",
+        "Notifies you and posts to TalkPass when a folder grows above 500 MB."
+      ),
+      name: tr("Mappa méret riasztás (> 500 MB)", "Folder size alert (> 500 MB)"),
+      triggerKind: "watch",
+      eventType: "folder_size_exceeds",
+      intervalMin: 60,
+      cooldownMin: 15,
+      conditionLogic: "all",
+      conditions: [{ kind: "folder_size_exceeds", path: "", operator: "gt", value: "500" }],
+      actions: [
+        {
+          kind: "notify_in_app",
+          config: {
+            message: tr(
+              "Figyelem: {{folder}} mérete {{size_mb}} MB ({{file_count}} fájl)!",
+              "Warning: {{folder}} size is {{size_mb}} MB ({{file_count}} files)!"
+            ),
+          },
         },
-      },
-      {
-        kind: "talk_message",
-        config: { message: "✅ Átvitel befejezve: {{transfer_name}} ({{size_mb}} MB)" },
-      },
-    ],
-  },
-  {
-    id: "disk_low",
-    emoji: "💾",
-    title: "Kevés tárhely riasztás",
-    desc: "Figyelmeztet és ProjectPass teendőt nyit 15 GB szabad hely alatt.",
-    name: "Kevés tárhely figyelmeztetés (< 15 GB)",
-    triggerKind: "watch",
-    eventType: "disk_low_space",
-    intervalMin: 60,
-    cooldownMin: 60,
-    conditionLogic: "all",
-    conditions: [{ kind: "disk_low_space", path: "/", operator: "lt", value: "15" }],
-    actions: [
-      { kind: "notify_in_app", config: { message: "⚠️ Kevés szabad hely ({{free_gb}} GB maradt)!" } },
-      {
-        kind: "create_task",
-        config: { project_id: "", title: "Lemezterület felszabadítása ({{free_gb}} GB szabad)" },
-      },
-    ],
-  },
-  {
-    id: "hourly_sync",
-    emoji: "🔄",
-    title: "Óránkénti P2P + Cloud",
-    desc: "Minden órában lefuttatja a P2P szinkront és Cloud ellenőrzést.",
-    name: "Óránkénti P2P Sync + Cloud próba",
-    triggerKind: "schedule",
-    eventType: "schedule",
-    intervalMin: 60,
-    cooldownMin: 15,
-    conditionLogic: "all",
-    conditions: [],
-    actions: [
-      { kind: "sync_now", config: {} },
-      { kind: "cloud_probe", config: {} },
-    ],
-  },
-  {
-    id: "agent_audit",
-    emoji: "🤖",
-    title: "Napi AI Agent riport",
-    desc: "12 óránként összefoglalót kér a választott AgentPass agenttől.",
-    name: "Ütemezett AgentPass összefoglaló",
-    triggerKind: "schedule",
-    eventType: "schedule",
-    intervalMin: 720,
-    cooldownMin: 15,
-    conditionLogic: "all",
-    conditions: [],
-    actions: [
-      {
-        kind: "agent_prompt",
-        config: {
-          agent_id: "",
-          project_id: "",
-          prompt:
-            "Készíts rövid, lényegretörő összefoglalót a projektek aktuális állapotáról és a közelgő határidőkről!",
+        {
+          kind: "talk_message",
+          config: {
+            message: tr(
+              "📦 AutoPass: {{folder}} elérte a(z) {{size_mb}} MB méretet.",
+              "📦 AutoPass: {{folder}} reached {{size_mb}} MB."
+            ),
+          },
         },
-      },
-    ],
-  },
-  {
-    id: "daily_note",
-    emoji: "📝",
-    title: "Napi jegyzet emlékeztető",
-    desc: "Minden nap létrehoz egy tiszta napi fókusz jegyzetet NotesPass-ban.",
-    name: "Napi NotesPass fókusz jegyzet",
-    triggerKind: "schedule",
-    eventType: "schedule",
-    intervalMin: 1440,
-    cooldownMin: 60,
-    conditionLogic: "all",
-    conditions: [],
-    actions: [
-      {
-        kind: "create_note",
-        config: { title: "Napi teendők & fókusz — {{folder}}" },
-      },
-    ],
-  },
-];
+      ],
+    },
+    {
+      id: "transfer_done",
+      emoji: "✅",
+      title: tr("Másolás kész értesítő", "Transfer Complete Notifier"),
+      desc: tr(
+        "Azonnal jelez, amint egy nagyobb SafeCopy másolás lefutott.",
+        "Alerts immediately as soon as a large SafeCopy transfer finishes."
+      ),
+      name: tr(
+        "Másolás elkészült ➔ Értesítés & TalkPass",
+        "Transfer Complete ➔ Notify & TalkPass"
+      ),
+      triggerKind: "event",
+      eventType: "transfer_completed",
+      intervalMin: 60,
+      cooldownMin: 5,
+      conditionLogic: "all",
+      conditions: [{ kind: "transfer_completed", path: "", operator: "contains", value: "" }],
+      actions: [
+        {
+          kind: "notify_in_app",
+          config: {
+            message: tr(
+              "✅ Másolás kész: {{transfer_name}} ({{file_count}} fájl, {{size_mb}} MB)",
+              "✅ Copy complete: {{transfer_name}} ({{file_count}} files, {{size_mb}} MB)"
+            ),
+          },
+        },
+        {
+          kind: "talk_message",
+          config: {
+            message: tr(
+              "✅ Átvitel befejezve: {{transfer_name}} ({{size_mb}} MB)",
+              "✅ Transfer completed: {{transfer_name}} ({{size_mb}} MB)"
+            ),
+          },
+        },
+      ],
+    },
+    {
+      id: "disk_low",
+      emoji: "💾",
+      title: tr("Kevés tárhely riasztás", "Low Disk Space Alert"),
+      desc: tr(
+        "Figyelmeztet és ProjectPass teendőt nyit 15 GB szabad hely alatt.",
+        "Warns and opens a ProjectPass task when free space drops below 15 GB."
+      ),
+      name: tr(
+        "Kevés tárhely figyelmeztetés (< 15 GB)",
+        "Low disk space warning (< 15 GB)"
+      ),
+      triggerKind: "watch",
+      eventType: "disk_low_space",
+      intervalMin: 60,
+      cooldownMin: 60,
+      conditionLogic: "all",
+      conditions: [{ kind: "disk_low_space", path: "/", operator: "lt", value: "15" }],
+      actions: [
+        {
+          kind: "notify_in_app",
+          config: {
+            message: tr(
+              "⚠️ Kevés szabad hely ({{free_gb}} GB maradt)!",
+              "⚠️ Low free disk space ({{free_gb}} GB remaining)!"
+            ),
+          },
+        },
+        {
+          kind: "create_task",
+          config: {
+            project_id: "",
+            title: tr(
+              "Lemezterület felszabadítása ({{free_gb}} GB szabad)",
+              "Free up disk space ({{free_gb}} GB free)"
+            ),
+          },
+        },
+      ],
+    },
+    {
+      id: "hourly_sync",
+      emoji: "🔄",
+      title: tr("Óránkénti P2P + Cloud", "Hourly P2P + Cloud"),
+      desc: tr(
+        "Minden órában lefuttatja a P2P szinkront és Cloud ellenőrzést.",
+        "Runs P2P sync and Cloud connection check every hour."
+      ),
+      name: tr("Óránkénti P2P Sync + Cloud próba", "Hourly P2P Sync + Cloud Check"),
+      triggerKind: "schedule",
+      eventType: "schedule",
+      intervalMin: 60,
+      cooldownMin: 15,
+      conditionLogic: "all",
+      conditions: [],
+      actions: [
+        { kind: "sync_now", config: {} },
+        { kind: "cloud_probe", config: {} },
+      ],
+    },
+    {
+      id: "agent_audit",
+      emoji: "🤖",
+      title: tr("Napi AI Agent riport", "Daily AI Agent Report"),
+      desc: tr(
+        "12 óránként összefoglalót kér a választott AgentPass agenttől.",
+        "Requests a summary from the selected AgentPass agent every 12 hours."
+      ),
+      name: tr("Ütemezett AgentPass összefoglaló", "Scheduled AgentPass Summary"),
+      triggerKind: "schedule",
+      eventType: "schedule",
+      intervalMin: 720,
+      cooldownMin: 15,
+      conditionLogic: "all",
+      conditions: [],
+      actions: [
+        {
+          kind: "agent_prompt",
+          config: {
+            agent_id: "",
+            project_id: "",
+            prompt: tr(
+              "Készíts rövid, lényegretörő összefoglalót a projektek aktuális állapotáról és a közelgő határidőkről!",
+              "Create a concise summary of the current project statuses and upcoming deadlines!"
+            ),
+          },
+        },
+      ],
+    },
+    {
+      id: "daily_note",
+      emoji: "📝",
+      title: tr("Napi jegyzet emlékeztető", "Daily Focus Note"),
+      desc: tr(
+        "Minden nap létrehoz egy tiszta napi fókusz jegyzetet NotesPass-ban.",
+        "Creates a clean daily focus note in NotesPass every day."
+      ),
+      name: tr("Napi NotesPass fókusz jegyzet", "Daily NotesPass Focus Note"),
+      triggerKind: "schedule",
+      eventType: "schedule",
+      intervalMin: 1440,
+      cooldownMin: 60,
+      conditionLogic: "all",
+      conditions: [],
+      actions: [
+        {
+          kind: "create_note",
+          config: {
+            title: tr(
+              "Napi teendők & fókusz — {{folder}}",
+              "Daily tasks & focus — {{folder}}"
+            ),
+          },
+        },
+      ],
+    },
+  ];
+}
 
 export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, bcp47 } = useI18n();
+  const recipes = useMemo(() => getRecipes(tr), [tr]);
 
   const [items, setItems] = useState<AutomationDto[]>([]);
   const [projects, setProjects] = useState<ProjectDto[]>([]);
@@ -384,7 +504,12 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
   const [actions, setActions] = useState<AutomationActionStepDto[]>([
     {
       kind: "notify_in_app",
-      config: { message: "Mappa méret túllépés: {{folder}} ({{size_mb}} MB)" },
+      config: {
+        message: tr(
+          "Mappa méret túllépés: {{folder}} ({{size_mb}} MB)",
+          "Folder size exceeded: {{folder}} ({{size_mb}} MB)"
+        ),
+      },
     },
   ]);
   const [targetProjectId, setTargetProjectId] = useState("");
@@ -429,7 +554,12 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
     setActions([
       {
         kind: "notify_in_app",
-        config: { message: "AutoPass riasztás: {{folder}} ({{size_mb}} MB)" },
+        config: {
+          message: tr(
+            "AutoPass riasztás: {{folder}} ({{size_mb}} MB)",
+            "AutoPass alert: {{folder}} ({{size_mb}} MB)"
+          ),
+        },
       },
     ]);
     setBuilderOpen(true);
@@ -465,7 +595,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
 
   const populateBuilderFromDto = (a: AutomationDto, asCopy: boolean) => {
     setEditingId(asCopy ? null : a.id);
-    setName(asCopy ? `${a.name} (másolat)` : a.name);
+    setName(asCopy ? tr(`${a.name} (másolat)`, `${a.name} (copy)`) : a.name);
     setDescription(a.description);
     setTriggerKind((a.trigger_kind as TriggerKind) || "schedule");
     setEventType(a.event_type || "folder_size_exceeds");
@@ -525,7 +655,11 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
       });
       setItems((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
       setBuilderOpen(false);
-      onShowToast(editingId ? "Automatizmus frissítve." : "Új automatizmus elindítva!");
+      onShowToast(
+        editingId
+          ? tr("Automatizmus frissítve.", "Automation updated.")
+          : tr("Új automatizmus elindítva!", "New automation started!")
+      );
     } catch (err) {
       onShowToast(String(err));
     }
@@ -556,7 +690,11 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         enabled: !a.enabled,
       });
       setItems((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
-      onShowToast(saved.enabled ? `${saved.name} bekapcsolva.` : `${saved.name} szüneteltetve.`);
+      onShowToast(
+        saved.enabled
+          ? tr(`${saved.name} bekapcsolva.`, `${saved.name} enabled.`)
+          : tr(`${saved.name} szüneteltetve.`, `${saved.name} paused.`)
+      );
     } catch (err) {
       onShowToast(String(err));
     }
@@ -580,7 +718,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
     try {
       await api.deleteAutomation(id);
       setItems((prev) => prev.filter((x) => x.id !== id));
-      onShowToast("Automatizmus törölve.");
+      onShowToast(tr("Automatizmus törölve.", "Automation deleted."));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -652,16 +790,19 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
 
   const liveSentence = useMemo(
     () =>
-      describeSentence({
-        triggerKind,
-        watchPath,
-        intervalMin,
-        cooldownMin,
-        conditionLogic,
-        conditions,
-        actions,
-      }),
-    [triggerKind, watchPath, intervalMin, cooldownMin, conditionLogic, conditions, actions]
+      describeSentence(
+        {
+          triggerKind,
+          watchPath,
+          intervalMin,
+          cooldownMin,
+          conditionLogic,
+          conditions,
+          actions,
+        },
+        tr
+      ),
+    [triggerKind, watchPath, intervalMin, cooldownMin, conditionLogic, conditions, actions, tr]
   );
 
   return (
@@ -673,11 +814,14 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
             <Zap size={20} color="#fff" />
           </div>
           <div>
-            <h2 style={{ margin: 0 }}>AutoPass — Automatizmus Stúdió</h2>
+            <h2 style={{ margin: 0 }}>
+              AutoPass — {tr("Automatizmus Stúdió", "Automation Studio")}
+            </h2>
             <div className="muted-sm">
-              {isHu
-                ? "Átlátható MIKOR → HA → AKKOR szabályok független háttérfutással, sablonokkal és 1-kattintásos kapcsolóval"
-                : "Visual WHEN → IF → THEN automation studio with independent background execution"}
+              {tr(
+                "Átlátható MIKOR → HA → AKKOR szabályok független háttérfutással, sablonokkal és 1-kattintásos kapcsolóval",
+                "Visual WHEN → IF → THEN rules with independent background execution, templates, and 1-click toggles"
+              )}
             </div>
           </div>
         </div>
@@ -688,7 +832,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={isHu ? "Keresés a szabályok közt..." : "Search rules..."}
+              placeholder={tr("Keresés a szabályok közt...", "Search rules...")}
             />
           </div>
           <button
@@ -696,12 +840,17 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
             className={`btn-sm ${showRecipes ? "primary" : ""}`}
             onClick={() => setShowRecipes((v) => !v)}
           >
-            <Sparkles size={14} /> Kész sablonok
+            <Sparkles size={14} /> {tr("Kész sablonok", "Templates")}
           </button>
           <button type="button" className="btn-primary btn-sm" onClick={openBlankBuilder}>
-            <Plus size={14} /> + Új automatizmus
+            <Plus size={14} /> {tr("+ Új automatizmus", "+ New Automation")}
           </button>
-          <button type="button" className="icon-btn" onClick={loadAll} title="Frissítés">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={loadAll}
+            title={tr("Frissítés", "Refresh")}
+          >
             <RefreshCw size={15} />
           </button>
         </div>
@@ -711,13 +860,13 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
       <div className="auto-filter-strip">
         {(
           [
-            { id: "all", label: `Összes (${counts.all})` },
-            { id: "active", label: `● Aktív (${counts.active})` },
-            { id: "paused", label: `⏸ Szünetel (${counts.paused})` },
-            { id: "watch", label: `👁️ Figyelők (${counts.watch})` },
-            { id: "event", label: `⚡ Események (${counts.event})` },
-            { id: "schedule", label: `⏰ Időzítettek (${counts.schedule})` },
-            { id: "manual", label: `👆 Kézi (${counts.manual})` },
+            { id: "all", label: `${tr("Összes", "All")} (${counts.all})` },
+            { id: "active", label: `${tr("● Aktív", "● Active")} (${counts.active})` },
+            { id: "paused", label: `${tr("⏸ Szünetel", "⏸ Paused")} (${counts.paused})` },
+            { id: "watch", label: `${tr("👁️ Figyelők", "👁️ Watchers")} (${counts.watch})` },
+            { id: "event", label: `${tr("⚡ Események", "⚡ Events")} (${counts.event})` },
+            { id: "schedule", label: `${tr("⏰ Időzítettek", "⏰ Scheduled")} (${counts.schedule})` },
+            { id: "manual", label: `${tr("👆 Kézi", "👆 Manual")} (${counts.manual})` },
           ] as Array<{ id: FilterMode; label: string }>
         ).map((f) => (
           <button
@@ -736,7 +885,10 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         <section className="drive-detail-card" style={{ gap: 10 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <strong style={{ fontSize: 13.5 }}>
-              ✨ Válassz egy kész receptet — egy kattintással testreszabhatod
+              {tr(
+                "✨ Válassz egy kész receptet — egy kattintással testreszabhatod",
+                "✨ Pick a ready-made recipe — customize it in one click"
+              )}
             </strong>
             {items.length > 0 && (
               <button
@@ -744,47 +896,54 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 className="btn-xs"
                 onClick={() => setShowRecipes(false)}
               >
-                Elrejtés
+                {tr("Elrejtés", "Hide")}
               </button>
             )}
           </div>
           <div className="auto-recipe-grid">
-            {RECIPES.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                className="auto-recipe-card"
-                onClick={() => openRecipeInBuilder(r)}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: 20 }}>{r.emoji}</span>
-                  <strong style={{ fontSize: 13.5 }}>{r.title}</strong>
-                </div>
-                <div className="muted-sm">{r.desc}</div>
-                <div className="auto-recipe-flow">
-                  <span className="auto-flow-pill trigger">
-                    {TRIGGER_OPTIONS.find((t) => t.id === r.triggerKind)?.badge}
-                  </span>
-                  <span className="auto-flow-arrow">→</span>
-                  {r.actions.map((act, i) => (
-                    <span key={i} className="auto-flow-pill action">
-                      {shortActionLabel(act)}
+            {recipes.map((r) => {
+              const tOpt = TRIGGER_OPTIONS.find((t) => t.id === r.triggerKind);
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className="auto-recipe-card"
+                  onClick={() => openRecipeInBuilder(r)}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontSize: 20 }}>{r.emoji}</span>
+                    <strong style={{ fontSize: 13.5 }}>{r.title}</strong>
+                  </div>
+                  <div className="muted-sm">{r.desc}</div>
+                  <div className="auto-recipe-flow">
+                    <span className="auto-flow-pill trigger">
+                      {tOpt ? tr(tOpt.badgeHu, tOpt.badgeEn) : r.triggerKind}
                     </span>
-                  ))}
-                </div>
-              </button>
-            ))}
+                    <span className="auto-flow-arrow">→</span>
+                    {r.actions.map((act, i) => (
+                      <span key={i} className="auto-flow-pill action">
+                        {shortActionLabel(act, tr)}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}
 
       {/* Rules List (Clean Visual Flow Cards) */}
       {loading ? (
-        <div className="superapp-empty">Automatizmusok betöltése...</div>
+        <div className="superapp-empty">
+          {tr("Automatizmusok betöltése...", "Loading automations...")}
+        </div>
       ) : filteredItems.length === 0 ? (
         <div className="superapp-empty">
-          Nincs szabály ebben a nézetben. Kattints felül a „+ Új automatizmus” gombra vagy válassz
-          egy sablont!
+          {tr(
+            "Nincs szabály ebben a nézetben. Kattints felül a „+ Új automatizmus” gombra vagy válassz egy sablont!",
+            "No rules in this view. Click \"+ New Automation\" above or pick a template!"
+          )}
         </div>
       ) : (
         <div className="suite-card-list">
@@ -798,12 +957,12 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
             const tKind = (a.trigger_kind as TriggerKind) || "schedule";
             const triggerLabel =
               tKind === "watch"
-                ? `👁️ Figyelő${a.watch_path ? ` · ${a.watch_path.split("/").filter(Boolean).pop() || a.watch_path}` : ""}`
+                ? `${tr("👁️ Figyelő", "👁️ Watcher")}${a.watch_path ? ` · ${a.watch_path.split("/").filter(Boolean).pop() || a.watch_path}` : ""}`
                 : tKind === "event"
-                  ? "⚡ SafeCopy átvitel kész"
+                  ? tr("⚡ SafeCopy átvitel kész", "⚡ SafeCopy transfer complete")
                   : tKind === "schedule"
-                    ? `⏰ ${formatMinutesHu(a.interval_minutes || 60)}`
-                    : "👆 Kézi indítás";
+                    ? `⏰ ${formatMinutes(a.interval_minutes || 60, tr)}`
+                    : tr("👆 Kézi indítás", "👆 Manual trigger");
 
             return (
               <article
@@ -818,7 +977,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                       aria-checked={a.enabled}
                       className={`auto-switch ${a.enabled ? "on" : ""}`}
                       onClick={() => void handleToggleEnabled(a)}
-                      title={a.enabled ? "Szüneteltetés" : "Bekapcsolás"}
+                      title={a.enabled ? tr("Szüneteltetés", "Pause") : tr("Bekapcsolás", "Enable")}
                     >
                       <span className="auto-switch-thumb" />
                     </button>
@@ -826,7 +985,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <strong style={{ fontSize: 15 }}>{a.name}</strong>
                         <span className={`pill-badge ${a.enabled ? "online" : ""}`}>
-                          {a.enabled ? "Aktív" : "Szünetel"}
+                          {a.enabled ? tr("Aktív", "Active") : tr("Szünetel", "Paused")}
                         </span>
                       </div>
                       {a.description && (
@@ -849,20 +1008,20 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                       ) : (
                         <Play size={13} />
                       )}{" "}
-                      Futtatás
+                      {tr("Futtatás", "Run")}
                     </button>
                     <button
                       type="button"
                       className="btn-sm"
                       onClick={() => populateBuilderFromDto(a, false)}
                     >
-                      <Edit3 size={13} /> Szerkesztés
+                      <Edit3 size={13} /> {tr("Szerkesztés", "Edit")}
                     </button>
                     <button
                       type="button"
                       className="icon-btn"
                       onClick={() => populateBuilderFromDto(a, true)}
-                      title="Szabály duplikálása"
+                      title={tr("Szabály duplikálása", "Duplicate rule")}
                     >
                       <Copy size={14} />
                     </button>
@@ -871,13 +1030,13 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                       className={`btn-sm ${expandedId === a.id ? "primary" : ""}`}
                       onClick={() => void toggleHistory(a.id)}
                     >
-                      <Clock size={13} /> Napló ({a.run_count})
+                      <Clock size={13} /> {tr("Napló", "Logs")} ({a.run_count})
                     </button>
                     <button
                       type="button"
                       className="icon-btn"
                       onClick={() => void handleDelete(a.id)}
-                      title="Törlés"
+                      title={tr("Törlés", "Delete")}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -894,10 +1053,12 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                         <React.Fragment key={ci}>
                           {ci > 0 && (
                             <span className="muted-sm" style={{ fontWeight: 700 }}>
-                              {a.condition_logic === "any" ? "VAGY" : "ÉS"}
+                              {a.condition_logic === "any" ? tr("VAGY", "OR") : tr("ÉS", "AND")}
                             </span>
                           )}
-                          <span className="auto-flow-pill cond">{shortConditionLabel(c)}</span>
+                          <span className="auto-flow-pill cond">
+                            {shortConditionLabel(c, tr)}
+                          </span>
                         </React.Fragment>
                       ))}
                     </>
@@ -906,7 +1067,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                   {acts.map((act, ai) => (
                     <React.Fragment key={ai}>
                       {ai > 0 && <span className="auto-flow-arrow">→</span>}
-                      <span className="auto-flow-pill action">{shortActionLabel(act)}</span>
+                      <span className="auto-flow-pill action">{shortActionLabel(act, tr)}</span>
                     </React.Fragment>
                   ))}
                 </div>
@@ -914,9 +1075,11 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 {/* Quiet Status Metadata Line */}
                 <div className="muted-sm" style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
                   {a.watch_path && <span>📁 {a.watch_path}</span>}
-                  <span>Utolsó állapot: <strong>{a.last_status}</strong></span>
+                  <span>
+                    {tr("Utolsó állapot:", "Last status:")} <strong>{a.last_status}</strong>
+                  </span>
                   {a.last_run_ms > 0 && (
-                    <span>🕒 {new Date(a.last_run_ms).toLocaleString()}</span>
+                    <span>🕒 {new Date(a.last_run_ms).toLocaleString(bcp47)}</span>
                   )}
                 </div>
 
@@ -924,7 +1087,12 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 {expandedId === a.id && (
                   <div className="auto-run-log-list">
                     {runs.length === 0 ? (
-                      <div className="muted-sm">Még nem futott ez az automatizmus.</div>
+                      <div className="muted-sm">
+                        {tr(
+                          "Még nem futott ez az automatizmus.",
+                          "This automation has not run yet."
+                        )}
+                      </div>
                     ) : (
                       runs.map((r) => (
                         <div
@@ -937,7 +1105,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                             <strong>{r.status}</strong> ({r.trigger_source}) — {r.output}
                           </span>
                           <span className="muted-sm" style={{ flexShrink: 0 }}>
-                            {r.duration_ms} ms · {new Date(r.started_at_ms).toLocaleTimeString()}
+                            {r.duration_ms} ms · {new Date(r.started_at_ms).toLocaleTimeString(bcp47)}
                           </span>
                         </div>
                       ))
@@ -963,8 +1131,8 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
             <div className="modal-head">
               <h3>
                 {editingId
-                  ? "⚡ Automatizmus szerkesztése"
-                  : "✨ Új automatizmus összeállítása"}
+                  ? tr("⚡ Automatizmus szerkesztése", "⚡ Edit Automation")
+                  : tr("✨ Új automatizmus összeállítása", "✨ Build New Automation")}
               </h3>
               <button type="button" className="icon-btn" onClick={() => setBuilderOpen(false)}>
                 <X size={16} />
@@ -972,7 +1140,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
             </div>
 
             <form onSubmit={handleSave} className="task-modal-form" style={{ overflowY: "auto" }}>
-              {/* Live Plain-Hungarian Summary */}
+              {/* Live Plain-Language Summary */}
               <div className="auto-sentence-preview">
                 <Bell size={15} style={{ flexShrink: 0, color: "#f59e0b" }} />
                 <span>{liveSentence}</span>
@@ -980,20 +1148,23 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
 
               <div className="task-meta-grid">
                 <label className="task-modal-field">
-                  <span>Szabály neve *</span>
+                  <span>{tr("Szabály neve *", "Rule Name *")}</span>
                   <input
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="pl. Letöltések mappa figyelése"
+                    placeholder={tr(
+                      "pl. Letöltések mappa figyelése",
+                      "e.g. Watch Downloads Folder"
+                    )}
                   />
                 </label>
                 <label className="task-modal-field">
-                  <span>Rövid megjegyzés (opcionális)</span>
+                  <span>{tr("Rövid megjegyzés (opcionális)", "Short note (optional)")}</span>
                   <input
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Mire szolgál ez a szabály?"
+                    placeholder={tr("Mire szolgál ez a szabály?", "What is this rule for?")}
                   />
                 </label>
               </div>
@@ -1002,7 +1173,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
               <div className="auto-step-box">
                 <div className="auto-step-title">
                   <span className="auto-step-num">1</span>
-                  <strong>MIKOR induljon el?</strong>
+                  <strong>{tr("MIKOR induljon el?", "WHEN should it trigger?")}</strong>
                 </div>
 
                 <div className="auto-trigger-grid">
@@ -1022,9 +1193,9 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                         {opt.id === "event" && <Zap size={14} />}
                         {opt.id === "schedule" && <Clock size={14} />}
                         {opt.id === "manual" && <Hand size={14} />}
-                        <span>{opt.titleHu}</span>
+                        <span>{tr(opt.titleHu, opt.titleEn)}</span>
                       </div>
-                      <span className="muted-sm">{opt.descHu}</span>
+                      <span className="muted-sm">{tr(opt.descHu, opt.descEn)}</span>
                     </button>
                   ))}
                 </div>
@@ -1032,12 +1203,15 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 {triggerKind === "watch" && (
                   <div className="task-meta-grid" style={{ marginTop: 6 }}>
                     <label className="task-modal-field">
-                      <span>Figyelt mappa vagy lemez</span>
+                      <span>{tr("Figyelt mappa vagy lemez", "Watched folder or drive")}</span>
                       <div style={{ display: "flex", gap: 6 }}>
                         <input
                           value={watchPath}
                           onChange={(e) => setWatchPath(e.target.value)}
-                          placeholder="/Users/... vagy válassz tallózóval"
+                          placeholder={tr(
+                            "/Users/... vagy válassz tallózóval",
+                            "/Users/... or browse"
+                          )}
                           style={{ flex: 1 }}
                         />
                         <button
@@ -1045,12 +1219,14 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           className="btn-sm"
                           onClick={() => setShowFolderPicker("main")}
                         >
-                          <FolderOpen size={13} /> Tallózás
+                          <FolderOpen size={13} /> {tr("Tallózás", "Browse")}
                         </button>
                       </div>
                     </label>
                     <div className="task-modal-field">
-                      <span>Türelmi idő két riasztás közt</span>
+                      <span>
+                        {tr("Türelmi idő két riasztás közt", "Cooldown between alerts")}
+                      </span>
                       <div className="auto-preset-pills">
                         {COOLDOWN_PRESETS.map((cp) => (
                           <button
@@ -1059,7 +1235,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                             className={`auto-preset-pill ${cooldownMin === cp.mins ? "active" : ""}`}
                             onClick={() => setCooldownMin(cp.mins)}
                           >
-                            {cp.label}
+                            {tr(cp.labelHu, cp.labelEn)}
                           </button>
                         ))}
                         <input
@@ -1068,7 +1244,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           value={cooldownMin}
                           onChange={(e) => setCooldownMin(Number(e.target.value) || 15)}
                           style={{ width: 68 }}
-                          title="Egyéni perc"
+                          title={tr("Egyéni perc", "Custom minutes")}
                         />
                       </div>
                     </div>
@@ -1077,7 +1253,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
 
                 {triggerKind === "schedule" && (
                   <div className="task-modal-field" style={{ marginTop: 6 }}>
-                    <span>Milyen gyakran fusson?</span>
+                    <span>{tr("Milyen gyakran fusson?", "How often should it run?")}</span>
                     <div className="auto-preset-pills">
                       {INTERVAL_PRESETS.map((ip) => (
                         <button
@@ -1086,7 +1262,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           className={`auto-preset-pill ${intervalMin === ip.mins ? "active" : ""}`}
                           onClick={() => setIntervalMin(ip.mins)}
                         >
-                          {ip.label}
+                          {tr(ip.labelHu, ip.labelEn)}
                         </button>
                       ))}
                       <input
@@ -1095,7 +1271,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                         value={intervalMin}
                         onChange={(e) => setIntervalMin(Number(e.target.value) || 60)}
                         style={{ width: 72 }}
-                        title="Egyéni perc"
+                        title={tr("Egyéni perc", "Custom minutes")}
                       />
                     </div>
                   </div>
@@ -1103,10 +1279,13 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
 
                 {triggerKind === "event" && (
                   <label className="task-modal-field" style={{ marginTop: 6 }}>
-                    <span>Esemény forrása</span>
+                    <span>{tr("Esemény forrása", "Event source")}</span>
                     <select value={eventType} onChange={(e) => setEventType(e.target.value)}>
                       <option value="transfer_completed">
-                        FilePass SafeCopy másolás / áthelyezés elkészült
+                        {tr(
+                          "FilePass SafeCopy másolás / áthelyezés elkészült",
+                          "FilePass SafeCopy copy / move completed"
+                        )}
                       </option>
                     </select>
                   </label>
@@ -1126,7 +1305,9 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 >
                   <div className="auto-step-title">
                     <span className="auto-step-num">2</span>
-                    <strong>HA milyen feltétel teljesül? (opcionális)</strong>
+                    <strong>
+                      {tr("HA milyen feltétel teljesül? (opcionális)", "IF what condition matches? (optional)")}
+                    </strong>
                   </div>
                   <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                     <div className="seg-group">
@@ -1135,14 +1316,14 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                         className={`seg-btn ${conditionLogic === "all" ? "active" : ""}`}
                         onClick={() => setConditionLogic("all")}
                       >
-                        Mind (ÉS)
+                        {tr("Mind (ÉS)", "All (AND)")}
                       </button>
                       <button
                         type="button"
                         className={`seg-btn ${conditionLogic === "any" ? "active" : ""}`}
                         onClick={() => setConditionLogic("any")}
                       >
-                        Bármely (VAGY)
+                        {tr("Bármely (VAGY)", "Any (OR)")}
                       </button>
                     </div>
                     <button
@@ -1155,13 +1336,18 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                         ])
                       }
                     >
-                      <Plus size={12} /> Feltétel
+                      <Plus size={12} /> {tr("Feltétel", "Condition")}
                     </button>
                   </div>
                 </div>
 
                 {conditions.length === 0 ? (
-                  <div className="muted-sm">Nincs feltétel megadva — az indítás után rögtön fut.</div>
+                  <div className="muted-sm">
+                    {tr(
+                      "Nincs feltétel megadva — az indítás után rögtön fut.",
+                      "No conditions set — executes immediately when triggered."
+                    )}
+                  </div>
                 ) : (
                   conditions.map((cond, idx) => {
                     const ct = CONDITION_TYPES.find((x) => x.id === cond.kind);
@@ -1188,7 +1374,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                         >
                           {CONDITION_TYPES.map((t) => (
                             <option key={t.id} value={t.id}>
-                              {t.labelHu}
+                              {tr(t.labelHu, t.labelEn)}
                             </option>
                           ))}
                         </select>
@@ -1202,7 +1388,10 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                                   prev.map((c, i) => (i === idx ? { ...c, path: e.target.value } : c))
                                 )
                               }
-                              placeholder="Útvonal (üres = fenti mappa)"
+                              placeholder={tr(
+                                "Útvonal (üres = fenti mappa)",
+                                "Path (empty = watched folder above)"
+                              )}
                               style={{ flex: 1 }}
                             />
                             <button
@@ -1224,10 +1413,10 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           }
                           style={{ width: 96 }}
                         >
-                          <option value="gt">&gt; nagyobb</option>
-                          <option value="lt">&lt; kisebb</option>
-                          <option value="eq">= egyenlő</option>
-                          <option value="contains">tartalmazza</option>
+                          <option value="gt">&gt; {tr("nagyobb", "greater")}</option>
+                          <option value="lt">&lt; {tr("kisebb", "less")}</option>
+                          <option value="eq">= {tr("egyenlő", "equals")}</option>
+                          <option value="contains">{tr("tartalmazza", "contains")}</option>
                         </select>
 
                         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -1238,10 +1427,12 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                                 prev.map((c, i) => (i === idx ? { ...c, value: e.target.value } : c))
                               )
                             }
-                            placeholder="Érték"
+                            placeholder={tr("Érték", "Value")}
                             style={{ width: 95 }}
                           />
-                          {ct?.unit && <span className="muted-sm">{ct.unit}</span>}
+                          {ct?.unitHu && (
+                            <span className="muted-sm">{tr(ct.unitHu, ct.unitEn)}</span>
+                          )}
                         </div>
 
                         <button
@@ -1270,7 +1461,9 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 >
                   <div className="auto-step-title">
                     <span className="auto-step-num">3</span>
-                    <strong>AKKOR mit csináljon? (lépésről lépésre)</strong>
+                    <strong>
+                      {tr("AKKOR mit csináljon? (lépésről lépésre)", "THEN what should happen? (step by step)")}
+                    </strong>
                   </div>
                   <button
                     type="button"
@@ -1280,12 +1473,17 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                         ...prev,
                         {
                           kind: "talk_message",
-                          config: { message: "AutoPass értesítés: {{folder}}" },
+                          config: {
+                            message: tr(
+                              "AutoPass értesítés: {{folder}}",
+                              "AutoPass notification: {{folder}}"
+                            ),
+                          },
                         },
                       ])
                     }
                   >
-                    <Plus size={12} /> Lépés hozzáadása
+                    <Plus size={12} /> {tr("Lépés hozzáadása", "Add Step")}
                   </button>
                 </div>
 
@@ -1303,7 +1501,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                       >
                         {ACTION_TYPES.map((at) => (
                           <option key={at.id} value={at.id}>
-                            {at.labelHu}
+                            {tr(at.labelHu, at.labelEn)}
                           </option>
                         ))}
                       </select>
@@ -1357,7 +1555,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           className="icon-btn"
                           disabled={idx === 0}
                           onClick={() => moveStep(idx, -1)}
-                          title="Feljebb"
+                          title={tr("Feljebb", "Move up")}
                         >
                           <ArrowUp size={12} />
                         </button>
@@ -1366,7 +1564,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           className="icon-btn"
                           disabled={idx === actions.length - 1}
                           onClick={() => moveStep(idx, 1)}
-                          title="Lejjebb"
+                          title={tr("Lejjebb", "Move down")}
                         >
                           <ArrowDown size={12} />
                         </button>
@@ -1407,10 +1605,13 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                               )
                             );
                           }}
-                          placeholder="Üzenet, feladat címe vagy AI prompt..."
+                          placeholder={tr(
+                            "Üzenet, feladat címe vagy AI prompt...",
+                            "Message, task title, or AI prompt..."
+                          )}
                         />
                         <div className="auto-var-chips">
-                          <span className="muted-sm">Beszúrás:</span>
+                          <span className="muted-sm">{tr("Beszúrás:", "Insert:")}</span>
                           {TEMPLATE_VARS.map((v) => (
                             <button
                               key={v.token}
@@ -1418,7 +1619,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                               className="auto-var-chip"
                               onClick={() => appendVarToStep(idx, v.token)}
                             >
-                              {v.label}
+                              {tr(v.labelHu, v.labelEn)}
                             </button>
                           ))}
                         </div>
@@ -1434,11 +1635,13 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                   className="btn-sm"
                   onClick={() => setBuilderOpen(false)}
                 >
-                  Mégse
+                  {tr("Mégse", "Cancel")}
                 </button>
                 <button type="submit" className="btn-primary">
                   <Zap size={14} />{" "}
-                  {editingId ? "Módosítások mentése" : "Automatizmus aktiválása"}
+                  {editingId
+                    ? tr("Módosítások mentése", "Save Changes")
+                    : tr("Automatizmus aktiválása", "Activate Automation")}
                 </button>
               </div>
             </form>
@@ -1448,7 +1651,10 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
 
       {showFolderPicker !== null && (
         <FolderPickerModal
-          title="Mappa kiválasztása AutoPass figyeléshez"
+          title={tr(
+            "Mappa kiválasztása AutoPass figyeléshez",
+            "Select folder for AutoPass watcher"
+          )}
           initialUri={watchPath || undefined}
           returnFormat="path"
           onSelect={(chosen) => {

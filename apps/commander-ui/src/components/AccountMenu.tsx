@@ -68,9 +68,8 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   onOpenFullAuthView,
   onShowToast,
 }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
-  const locale = isHu ? "hu" : "en";
+  const { lang, tr, bcp47 } = useI18n();
+  const locale = lang === "hu" ? "hu" : "en";
 
   const [accountOpen, setAccountOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -109,7 +108,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     user?.name ||
     user?.preferred_username ||
     user?.email ||
-    (isHu ? "Bejelentkezés" : "Sign In");
+    tr("Bejelentkezés", "Sign In");
   const handleText = user?.preferred_username
     ? `@${user.preferred_username.replace(/^@/, "")}`
     : user?.email
@@ -148,7 +147,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
       const reg = await api.listProfiles();
       onRegistryChanged(reg);
       setAccountOpen(false);
-      onShowToast(isHu ? "Kijelentkezve" : "Signed out");
+      onShowToast(tr("Kijelentkezve", "Signed out"));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -166,9 +165,10 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
       setSwitcherOpen(false);
       const target = res.registry.profiles.find((p) => p.sub === sub);
       onShowToast(
-        isHu
-          ? `Aktív profil: ${target?.name || target?.email || "Helyi mód"}`
-          : `Active profile: ${target?.name || target?.email || "Local Mode"}`
+        tr(
+          `Aktív profil: ${target?.name || target?.email || "Helyi mód"}`,
+          `Active profile: ${target?.name || target?.email || "Local Mode"}`
+        )
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -214,8 +214,8 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
             return next;
           });
         }}
-        title={isHu ? "Értesítések" : "Notifications"}
-        aria-label={isHu ? "Értesítések" : "Notifications"}
+        title={tr("Értesítések", "Notifications")}
+        aria-label={tr("Értesítések", "Notifications")}
       >
         <Bell size={16} />
         {unreadNotifs > 0 && (
@@ -230,8 +230,8 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           type="button"
           className="icon-btn sp-header-icon-btn"
           onClick={onOpenHelp}
-          title={isHu ? "Támogatás és Súgó" : "Support & Help"}
-          aria-label={isHu ? "Támogatás és Súgó" : "Support & Help"}
+          title={tr("Támogatás és Súgó", "Support & Help")}
+          aria-label={tr("Támogatás és Súgó", "Support & Help")}
         >
           <HelpCircle size={16} />
         </button>
@@ -250,7 +250,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
         }}
         title={
           user?.email ||
-          (isHu ? "SkillPass.ID — Fiók & Felhő összekötése" : "Connect SkillPass.ID")
+          tr("SkillPass.ID — Fiók & Felhő összekötése", "Connect SkillPass.ID")
         }
       >
         {renderAvatar(
@@ -271,7 +271,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           <div className="sp-popup-head">
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <Bell size={16} />
-              <strong>{isHu ? "Értesítések és Meghajtó-napló" : "Notifications & Drive Log"}</strong>
+              <strong>{tr("Értesítések és Meghajtó-napló", "Notifications & Drive Log")}</strong>
             </div>
             <button className="icon-btn" onClick={() => setNotifOpen(false)}>
               <X size={16} />
@@ -281,9 +281,10 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           <div className="sp-notif-list">
             {driveEvents.length === 0 ? (
               <div className="dict-ref" style={{ padding: 12, textAlign: "center" }}>
-                {isHu
-                  ? "Nincs új értesítés. A meghajtó-csatlakozások és profilváltások itt jelennek meg."
-                  : "No notifications yet. Drive mounts and profile switches appear here."}
+                {tr(
+                  "Nincs új értesítés. A meghajtó-csatlakozások és profilváltások itt jelennek meg.",
+                  "No notifications yet. Drive mounts and profile switches appear here."
+                )}
               </div>
             ) : (
               driveEvents.slice(0, 12).map((ev, idx) => (
@@ -295,7 +296,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                     </div>
                     <div className="sp-notif-sub">
                       {ev.device_name} ({ev.action}) ·{" "}
-                      {new Date(ev.timestamp_ms).toLocaleTimeString()}
+                      {new Date(ev.timestamp_ms).toLocaleTimeString(bcp47)}
                     </div>
                   </div>
                 </div>
@@ -312,11 +313,11 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <SkillPassLogo size={18} />
               <strong>SkillPass.ID</strong>
-              <span className="sp-beta-pill">Béta</span>
+              <span className="sp-beta-pill">{tr("Béta", "Beta")}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span className="sp-popup-subtitle">
-                {isHu ? "Adatok és alkalmazások" : "Data & Apps"}
+                {tr("Adatok és alkalmazások", "Data & Apps")}
               </span>
               <button className="icon-btn" onClick={() => setAccountOpen(false)}>
                 <X size={16} />
@@ -334,7 +335,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   {user.email && <div className="sp-hero-email">{user.email}</div>}
                   <div className="sp-hero-badges">
                     <span className="sp-protected-pill">
-                      <Check size={11} /> {isHu ? "Fiók védett" : "Account Protected"}
+                      <Check size={11} /> {tr("Fiók védett", "Account Protected")}
                     </span>
                     {handleText && (
                       <button
@@ -348,7 +349,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                             // ignore
                           }
                         }}
-                        title={isHu ? "Másolás" : "Copy"}
+                        title={tr("Másolás", "Copy")}
                       >
                         <span>{handleText}</span>
                         <Copy size={11} />
@@ -368,7 +369,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   }
                 >
                   <User size={15} />
-                  <span>{isHu ? "Személyes adatok" : "Personal Info"}</span>
+                  <span>{tr("Személyes adatok", "Personal Info")}</span>
                   <ChevronRight size={14} className="muted-ico" />
                 </button>
                 <button
@@ -379,7 +380,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   }
                 >
                   <KeyRound size={15} />
-                  <span>{isHu ? "Hozzáféréseim" : "Connected Apps"}</span>
+                  <span>{tr("Hozzáféréseim", "Connected Apps")}</span>
                   <ChevronRight size={14} className="muted-ico" />
                 </button>
                 <button
@@ -390,7 +391,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   }
                 >
                   <FileText size={15} />
-                  <span>{isHu ? "Dokumentumok" : "Documents"}</span>
+                  <span>{tr("Dokumentumok", "Documents")}</span>
                   <ChevronRight size={14} className="muted-ico" />
                 </button>
                 <button
@@ -402,7 +403,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 >
                   <ShieldCheck size={15} />
                   <span>
-                    {isHu ? "Biztonság és bejelentkezés" : "Security & Sign-in"}
+                    {tr("Biztonság és bejelentkezés", "Security & Sign-in")}
                   </span>
                   <ChevronRight size={14} className="muted-ico" />
                 </button>
@@ -415,7 +416,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 >
                   <LifeBuoy size={15} />
                   <span>
-                    {isHu ? "Hibajegy nyitása / Támogatás" : "Open Ticket / Support"}
+                    {tr("Hibajegy nyitása / Támogatás", "Open Ticket / Support")}
                   </span>
                   <ChevronRight size={14} className="muted-ico" />
                 </button>
@@ -427,7 +428,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 >
                   <Bell size={15} />
                   <span>
-                    {isHu ? "Értesítések" : "Notifications"}
+                    {tr("Értesítések", "Notifications")}
                     {unreadNotifs > 0 ? ` (${unreadNotifs})` : ""}
                   </span>
                   <ChevronRight size={14} className="muted-ico" />
@@ -444,24 +445,25 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 }
               >
                 <Settings size={15} />
-                <span>{isHu ? "SkillPass.ID kezelése" : "Manage SkillPass.ID"}</span>
+                <span>{tr("SkillPass.ID kezelése", "Manage SkillPass.ID")}</span>
               </button>
             </>
           ) : (
             <div className="sp-signedout-hero">
               <div className="sp-hero-name">
-                {isHu ? "Nincs aktív SkillPass.ID fiók" : "Not signed in"}
+                {tr("Nincs aktív SkillPass.ID fiók", "Not signed in")}
               </div>
               <p className="dict-ref" style={{ margin: "4px 0 10px" }}>
-                {isHu
-                  ? "Lépj be a profilbeállításaid, tárolód (100 MB ingyenes) és gépeid közötti azonosítás szinkronizálásához."
-                  : "Sign in to sync preferences, access 100 MB free cloud quota, and bind devices."}
+                {tr(
+                  "Lépj be a profilbeállításaid, tárolód (100 MB ingyenes) és gépeid közötti azonosítás szinkronizálásához.",
+                  "Sign in to sync preferences, access 100 MB free cloud quota, and bind devices."
+                )}
               </p>
               {authStatus?.login_in_progress ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <span className="pill-badge" style={{ alignSelf: "flex-start" }}>
                     <RefreshCw size={12} className="spin" />{" "}
-                    {isHu ? "Belépés folyamatban a böngészőben…" : "Waiting for browser…"}
+                    {tr("Belépés folyamatban a böngészőben…", "Waiting for browser…")}
                   </span>
                   {authStatus.pending_auth_url && (
                     <button
@@ -469,20 +471,20 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                       className="btn-sm primary"
                       onClick={() => openAuthBrowserUrl(authStatus.pending_auth_url!)}
                     >
-                      {isHu
-                        ? "Belépési oldal megnyitása böngészőben"
-                        : "Open Login in Browser"}
+                      {tr(
+                        "Belépési oldal megnyitása böngészőben",
+                        "Open Login in Browser"
+                      )}
                     </button>
                   )}
                   <div style={{ display: "flex", gap: 4 }}>
                     <input
                       value={manualCbUrl}
                       onChange={(e) => setManualCbUrl(e.target.value)}
-                      placeholder={
-                        isHu
-                          ? "127.0.0.1/?code=... (ha böngésző nem ért el ide)"
-                          : "Paste callback URL if blocked…"
-                      }
+                      placeholder={tr(
+                        "127.0.0.1/?code=... (ha böngésző nem ért el ide)",
+                        "Paste callback URL if blocked…"
+                      )}
                       style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}
                     />
                     <button
@@ -503,7 +505,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                         }
                       }}
                     >
-                      {isHu ? "Kész" : "Finish"}
+                      {tr("Kész", "Finish")}
                     </button>
                   </div>
                   <button
@@ -515,7 +517,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                       await onAuthChanged(st);
                     }}
                   >
-                    {isHu ? "Mégse / Újrapróbálás" : "Cancel / Reset"}
+                    {tr("Mégse / Újrapróbálás", "Cancel / Reset")}
                   </button>
                 </div>
               ) : (
@@ -526,7 +528,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   onClick={() => startLogin()}
                 >
                   <LogIn size={15} />
-                  <span>{isHu ? "Belépés SkillPass.ID-vel" : "Sign in with SkillPass.ID"}</span>
+                  <span>{tr("Belépés SkillPass.ID-vel", "Sign in with SkillPass.ID")}</span>
                 </button>
               )}
             </div>
@@ -538,7 +540,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
 
           {/* Data Location Section */}
           <div className="sp-data-section">
-            <div className="sp-data-label">{isHu ? "Adatok helye" : "Data Location"}</div>
+            <div className="sp-data-label">{tr("Adatok helye", "Data Location")}</div>
             <div
               className="sp-data-card"
               onClick={() => {
@@ -550,11 +552,12 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 <Globe size={16} />
               </span>
               <div>
-                <strong>{isHu ? "SkillPass.ID fiók" : "SkillPass.ID Account"}</strong>
+                <strong>{tr("SkillPass.ID fiók", "SkillPass.ID Account")}</strong>
                 <div className="dict-ref">
-                  {isHu
-                    ? "Profil, elérhetőség, hozzájárulások, jogosultságok"
-                    : "Profile, contacts, consents, permissions"}
+                  {tr(
+                    "Profil, elérhetőség, hozzájárulások, jogosultságok",
+                    "Profile, contacts, consents, permissions"
+                  )}
                 </div>
               </div>
             </div>
@@ -569,11 +572,12 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 <SkillPassLogo size={16} withBadge={false} />
               </span>
               <div>
-                <strong>SkillPass Space · 100 MB / Lokális</strong>
+                <strong>{tr("SkillPass Space · 100 MB / Lokális", "SkillPass Space · 100 MB / Local")}</strong>
                 <div className="dict-ref">
-                  {isHu
-                    ? "Beállítások, munkaterületek és szinkron-maszk"
-                    : "App settings, workspaces & sync mask"}
+                  {tr(
+                    "Beállítások, munkaterületek és szinkron-maszk",
+                    "App settings, workspaces & sync mask"
+                  )}
                 </div>
               </div>
               {authStatus?.authenticated && (
@@ -583,9 +587,10 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   onClick={() => void openExternalBrowserUrl("https://app.skillpass.id/account")}
                 >
                   <span>
-                    {isHu
-                      ? "Fiók kezelése & törlése (SkillPass.ID)"
-                      : "Manage & Delete Account (SkillPass.ID)"}
+                    {tr(
+                      "Fiók kezelése & törlése (SkillPass.ID)",
+                      "Manage & Delete Account (SkillPass.ID)"
+                    )}
                   </span>
                   <ExternalLink size={12} />
                 </button>
@@ -594,9 +599,10 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
             <div className="sp-data-hint">
               <Info size={13} />
               <span>
-                {isHu
-                  ? "A munkaterek és gépek csak a jóváhagyott adataidhoz férnek hozzá."
-                  : "Devices and workspaces only access data you explicitly enable."}
+                {tr(
+                  "A munkaterek és gépek csak a jóváhagyott adataidhoz férnek hozzá.",
+                  "Devices and workspaces only access data you explicitly enable."
+                )}
               </span>
             </div>
           </div>
@@ -605,7 +611,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           {switcherOpen && (
             <div className="sp-switcher-panel">
               <div className="sp-data-label">
-                {isHu ? "Profilok ezen az eszközön" : "Profiles on this device"}
+                {tr("Profilok ezen az eszközön", "Profiles on this device")}
               </div>
               <div className="sp-switcher-list">
                 {(profileRegistry?.profiles ?? []).map((p) => {
@@ -640,7 +646,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                       <button
                         type="button"
                         className="icon-btn"
-                        title={isHu ? "Profil eltávolítása innen" : "Remove profile"}
+                        title={tr("Profil eltávolítása innen", "Remove profile")}
                         onClick={async () => {
                           const reg = await api.removeProfile(p.sub);
                           onRegistryChanged(reg);
@@ -657,7 +663,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   onClick={() => handleSwitchProfile(null)}
                 >
                   <HardDrive size={15} />
-                  <span>{isHu ? "Helyi / Vendég profil" : "Local / Guest Profile"}</span>
+                  <span>{tr("Helyi / Vendég profil", "Local / Guest Profile")}</span>
                 </button>
               </div>
 
@@ -671,12 +677,12 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 <input
                   type="email"
                   className="path-input"
-                  placeholder={isHu ? "E-mail cím (login_hint)…" : "Email (login_hint)…"}
+                  placeholder={tr("E-mail cím (login_hint)…", "Email (login_hint)…")}
                   value={loginHint}
                   onChange={(e) => setLoginHint(e.target.value)}
                 />
                 <button type="submit" className="btn-sm primary" disabled={busy}>
-                  <Plus size={13} /> {isHu ? "Belépés" : "Add"}
+                  <Plus size={13} /> {tr("Belépés", "Add")}
                 </button>
               </form>
             </div>
@@ -690,7 +696,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
               onClick={() => setSwitcherOpen((s) => !s)}
             >
               <ArrowLeftRight size={14} />
-              <span>{isHu ? "Fiókváltás" : "Switch Account"}</span>
+              <span>{tr("Fiókváltás", "Switch Account")}</span>
             </button>
             <button
               type="button"
@@ -699,7 +705,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
               onClick={() => handleLogout(false)}
             >
               <LogOut size={14} />
-              <span>{isHu ? "Kijelentkezés" : "Sign Out"}</span>
+              <span>{tr("Kijelentkezés", "Sign Out")}</span>
             </button>
           </div>
         </div>

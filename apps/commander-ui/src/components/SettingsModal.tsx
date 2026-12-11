@@ -376,7 +376,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRestoreProfileHistory,
   onClose,
 }) => {
-  const { lang, bcp47, setLang, customLocales, t, saveCustomLocale, deleteCustomLocale } =
+  const { lang, bcp47, setLang, customLocales, t, tr, saveCustomLocale, deleteCustomLocale } =
     useI18n();
   const isHu = lang === "hu";
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -636,7 +636,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleCreateLanguage = async () => {
     const clean = newCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
     if (clean.length < 2) {
-      setDictStatus("Adj meg legalább 2 karakteres nyelvi kódot (pl. de, sk)!");
+      setDictStatus(
+        tr(
+          "Adj meg legalább 2 karakteres nyelvi kódot (pl. de, sk)!",
+          "Enter at least a 2-character language code (e.g., de, sk)!"
+        )
+      );
       return;
     }
     const name = newName.trim() || clean.toUpperCase();
@@ -682,7 +687,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       };
       const code = (parsed.code || file.name.replace(/\.json$/i, "")).toLowerCase();
       if (!code || !parsed.strings) {
-        setDictStatus("Érvénytelen nyelvi JSON fájl.");
+        setDictStatus(tr("Érvénytelen nyelvi JSON fájl.", "Invalid locale JSON file."));
         return;
       }
       await saveCustomLocale(code, parsed.name || code.toUpperCase(), parsed.strings);
@@ -690,7 +695,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setLang(code);
       setDictStatus(t("settings.i18n.saved"));
     } catch {
-      setDictStatus("Nem sikerült beolvasni a JSON fájlt.");
+      setDictStatus(tr("Nem sikerült beolvasni a JSON fájlt.", "Failed to read JSON file."));
     }
     e.target.value = "";
   };
@@ -1149,15 +1154,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="sp-auth-grid" style={{ marginTop: 8 }}>
                 {(
                   [
-                    ["projects", "ProjectPass (projektek, feladatok, mappák)"],
-                    ["notes", "NotesPass (jegyzetek, színek, címkék, feladatok)"],
-                    ["automations", "AutoPass (automatizálási szabályok)"],
-                    ["talkpass", "TalkPass (csatornák, jegyzetek, üzenetek)"],
-                    ["contacts", "ContactsPass (névjegyzék és partnerek)"],
-                    ["drives", "DrivePass (meghajtók, struktúra és fájl mentések)"],
-                    ["agents", "AgentPass & MCP (agentek és session naplók)"],
-                    ["remote_hosts", "RemotePass (mentett gépek és VPS végpontok)"],
-                    ["shares_tickets", "SharePass & TicketsPass (megosztások és jegyek)"],
+                    ["projects", tr("ProjectPass (projektek, feladatok, mappák)", "ProjectPass (projects, tasks, folders)")],
+                    ["notes", tr("NotesPass (jegyzetek, színek, címkék, feladatok)", "NotesPass (notes, colors, labels, tasks)")],
+                    ["automations", tr("AutoPass (automatizálási szabályok)", "AutoPass (automation rules)")],
+                    ["talkpass", tr("TalkPass (csatornák, jegyzetek, üzenetek)", "TalkPass (channels, notes, messages)")],
+                    ["contacts", tr("ContactsPass (névjegyzék és partnerek)", "ContactsPass (contacts & partners)")],
+                    ["drives", tr("DrivePass (meghajtók, struktúra és fájl mentések)", "DrivePass (drives, structure & file backups)")],
+                    ["agents", tr("AgentPass & MCP (agentek és session naplók)", "AgentPass & MCP (agents & session logs)")],
+                    ["remote_hosts", tr("RemotePass (mentett gépek és VPS végpontok)", "RemotePass (saved hosts & VPS endpoints)")],
+                    ["shares_tickets", tr("SharePass & TicketsPass (megosztások és jegyek)", "SharePass & TicketsPass (shares & tickets)")],
                   ] as const
                 ).map(([key, label]) => (
                   <label key={key} className="modal-check">
@@ -1181,7 +1186,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="faq-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <strong style={{ fontSize: 13 }}>
-                  3. DrivePass Meghajtók & Fájl-szintű SkillPass.space Szinkron
+                  {tr(
+                    "3. DrivePass Meghajtók & Fájl-szintű SkillPass.space Szinkron",
+                    "3. DrivePass Drives & File-Level SkillPass.space Sync"
+                  )}
                 </strong>
                 <button
                   type="button"
@@ -1193,15 +1201,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       .catch(() => {})
                   }
                 >
-                  <RefreshCw size={11} /> Frissítés
+                  <RefreshCw size={11} /> {tr("Frissítés", "Refresh")}
                 </button>
               </div>
               <p className="muted-sm" style={{ margin: "4px 0 10px" }}>
-                Állítsd be meghajtónként és akár egyedi fájlonként/mappánként is, hogy ne kerüljön fel, csak a könyvtár- és fájlstruktúra menjen fel, vagy teljes biztonsági mentés készüljön a SkillPass.space tárhelyedre.
+                {tr(
+                  "Állítsd be meghajtónként és akár egyedi fájlonként/mappánként is, hogy ne kerüljön fel, csak a könyvtár- és fájlstruktúra menjen fel, vagy teljes biztonsági mentés készüljön a SkillPass.space tárhelyedre.",
+                  "Configure per drive and per file/folder whether to skip upload, sync folder & file structure only, or run a full backup to your SkillPass.space storage."
+                )}
               </p>
 
               {drives.length === 0 ? (
-                <div className="muted-sm">Még nincs indexelt meghajtó a DrivePass-ban.</div>
+                <div className="muted-sm">
+                  {tr(
+                    "Még nincs indexelt meghajtó a DrivePass-ban.",
+                    "No indexed drives in DrivePass yet."
+                  )}
+                </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {drives.map((d) => {
@@ -1233,8 +1249,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               {d.is_online ? "Online" : "Offline"}
                             </span>
                             <div className="muted-sm">
-                              {d.file_count} fájl · <code>{d.last_mount_path}</code>
-                              {ruleCount > 0 && ` · ${ruleCount} egyedi fájlszabály`}
+                              {d.file_count} {tr("fájl", "files")} · <code>{d.last_mount_path}</code>
+                              {ruleCount > 0 && ` · ${ruleCount} ${tr("egyedi fájlszabály", "custom file rule(s)")}`}
                             </div>
                           </div>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -1263,7 +1279,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                     )
                                   );
                                   setDriveSyncMsg(
-                                    `${d.label}: ${nextMode === "backup" ? "Teljes biztonsági mentés" : nextMode === "structure_only" ? "Csak fájl struktúra" : "Kikapcsolva"}`
+                                    `${d.label}: ${
+                                      nextMode === "backup"
+                                        ? tr("Teljes biztonsági mentés", "Full backup")
+                                        : nextMode === "structure_only"
+                                          ? tr("Csak fájl struktúra", "Structure only")
+                                          : tr("Kikapcsolva", "Disabled")
+                                    }`
                                   );
                                 } catch (err) {
                                   setProfileErr(String(err));
@@ -1272,9 +1294,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 }
                               }}
                             >
-                              <option value="off">Nem kerül fel (Kikapcsolva)</option>
-                              <option value="structure_only">Csak a fájl struktúra</option>
-                              <option value="backup">Biztonsági mentés (fájlokkal)</option>
+                              <option value="off">
+                                {tr("Nem kerül fel (Kikapcsolva)", "Do not upload (Disabled)")}
+                              </option>
+                              <option value="structure_only">
+                                {tr("Csak a fájl struktúra", "File structure only")}
+                              </option>
+                              <option value="backup">
+                                {tr("Biztonsági mentés (fájlokkal)", "Full backup (with files)")}
+                              </option>
                             </select>
 
                             <button
@@ -1284,7 +1312,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 setExpandedDriveId((cur) => (cur === d.id ? null : d.id))
                               }
                             >
-                              Fájlok szabályai ({d.file_count})
+                              {tr("Fájlok szabályai", "File rules")} ({d.file_count})
                             </button>
 
                             <button
@@ -1303,7 +1331,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 try {
                                   const res = await api.driveCloudSync(d.id);
                                   setDriveSyncMsg(
-                                    `${res.drive_label}: ${res.structure_entries} struktúra bejegyzés, ${res.uploaded_files} fájl feltöltve (${res.uploaded_bytes} B).`
+                                    `${res.drive_label}: ${res.structure_entries} ${tr("struktúra bejegyzés", "structure entries")}, ${res.uploaded_files} ${tr("fájl feltöltve", "files uploaded")} (${res.uploaded_bytes} B).`
                                   );
                                 } catch (err) {
                                   setProfileErr(String(err));
@@ -1312,7 +1340,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 }
                               }}
                             >
-                              <Cloud size={12} /> Feltöltés most
+                              <Cloud size={12} /> {tr("Feltöltés most", "Upload now")}
                             </button>
                           </div>
                         </div>
@@ -1323,12 +1351,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               className="filter-input"
                               value={driveFileQuery}
                               onChange={(e) => setDriveFileQuery(e.target.value)}
-                              placeholder="Fájl vagy mappa szűrése (pl. dokumentumok/)…"
+                              placeholder={tr(
+                                "Fájl vagy mappa szűrése (pl. dokumentumok/)…",
+                                "Filter files or folders (e.g. documents/)…"
+                              )}
                             />
                             <div style={{ maxHeight: 210, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 6 }}>
                               {driveFiles.length === 0 ? (
                                 <div className="muted-sm" style={{ padding: 10 }}>
-                                  Nincs indexelt fájl (futtass Gyors szkennelést a DrivePass-ban).
+                                  {tr(
+                                    "Nincs indexelt fájl (futtass Gyors szkennelést a DrivePass-ban).",
+                                    "No indexed files (run a Quick Scan in DrivePass)."
+                                  )}
                                 </div>
                               ) : (
                                 driveFiles.map((f) => (
@@ -1350,10 +1384,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                     <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
                                       <span className={`pill-badge ${f.effective_mode === "backup" ? "ok" : ""}`}>
                                         {f.effective_mode === "backup"
-                                          ? "Mentés"
+                                          ? tr("Mentés", "Backup")
                                           : f.effective_mode === "structure_only"
-                                            ? "Struktúra"
-                                            : "Tiltva"}
+                                            ? tr("Struktúra", "Structure")
+                                            : tr("Tiltva", "Excluded")}
                                       </span>
                                       <select
                                         value={f.explicit_rule || "inherit"}
@@ -1381,10 +1415,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                           }
                                         }}
                                       >
-                                        <option value="inherit">Örökölt ({mode})</option>
-                                        <option value="off">Nem kerül fel</option>
-                                        <option value="structure_only">Csak struktúra</option>
-                                        <option value="backup">Biztonsági mentés</option>
+                                        <option value="inherit">{tr("Örökölt", "Inherited")} ({mode})</option>
+                                        <option value="off">{tr("Nem kerül fel", "Exclude")}</option>
+                                        <option value="structure_only">{tr("Csak struktúra", "Structure only")}</option>
+                                        <option value="backup">{tr("Biztonsági mentés", "Full backup")}</option>
                                       </select>
                                     </div>
                                   </div>
@@ -1780,7 +1814,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <span className="pill-badge">{sourceLabel}</span>
                             <strong style={{ fontSize: 12.5 }}>{entry.label}</strong>
                             <span className="muted-sm">
-                              {new Date(entry.created_at_ms).toLocaleString(bcp47 || "hu-HU")}
+                              {new Date(entry.created_at_ms).toLocaleString(bcp47)}
                             </span>
                           </div>
                           <div className="muted-sm" style={{ marginTop: 2 }}>
@@ -1862,7 +1896,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* FilePass */}
               <div className="settings-app-card">
                 <div className="settings-app-card-head">
-                  <HardDrive size={15} /> FilePass Fájlkezelő
+                  <HardDrive size={15} /> {tr("FilePass Fájlkezelő", "FilePass File Manager")}
                 </div>
                 <label className="modal-check">
                   <input
@@ -1870,7 +1904,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     checked={resolvedAppSettings.filepass.dual_pane_default}
                     onChange={(e) => updateAppSection("filepass", { dual_pane_default: e.target.checked })}
                   />
-                  <span>Kétpaneles mód alapértelmezettként</span>
+                  <span>{tr("Kétpaneles mód alapértelmezettként", "Dual-pane mode by default")}</span>
                 </label>
                 <label className="modal-check">
                   <input
@@ -1881,7 +1915,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("filepass", { show_hidden: e.target.checked });
                     }}
                   />
-                  <span>Rejtett (.) fájlok mutatása</span>
+                  <span>{tr("Rejtett (.) fájlok mutatása", "Show hidden (.) files")}</span>
                 </label>
                 <label className="modal-check">
                   <input
@@ -1892,14 +1926,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("filepass", { verify_blake3: e.target.checked });
                     }}
                   />
-                  <span>BLAKE3 bitpontos ellenőrzés másolás után</span>
+                  <span>
+                    {tr(
+                      "BLAKE3 bitpontos ellenőrzés másolás után",
+                      "BLAKE3 bit-exact verification after copy"
+                    )}
+                  </span>
                 </label>
               </div>
 
               {/* EditPass */}
               <div className="settings-app-card">
                 <div className="settings-app-card-head">
-                  <Edit3 size={15} /> EditPass IDE & Dokumentumstúdió
+                  <Edit3 size={15} /> {tr("EditPass IDE & Dokumentumstúdió", "EditPass IDE & Document Studio")}
                 </div>
                 <label className="modal-check">
                   <input
@@ -1907,7 +1946,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     checked={resolvedAppSettings.editpass.autosave}
                     onChange={(e) => updateAppSection("editpass", { autosave: e.target.checked })}
                   />
-                  <span>Automatikus piszkozat mentés gépelés közben</span>
+                  <span>
+                    {tr(
+                      "Automatikus piszkozat mentés gépelés közben",
+                      "Auto-save drafts while typing"
+                    )}
+                  </span>
                 </label>
                 <label className="modal-check">
                   <input
@@ -1917,7 +1961,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("editpass", { show_project_explorer: e.target.checked })
                     }
                   />
-                  <span>Bal oldali többmappás Projekt Fájlfa megjelenítése</span>
+                  <span>
+                    {tr(
+                      "Bal oldali többmappás Projekt Fájlfa megjelenítése",
+                      "Show multi-folder Project Explorer sidebar"
+                    )}
+                  </span>
                 </label>
                 <label className="modal-check">
                   <input
@@ -1925,10 +1974,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     checked={resolvedAppSettings.editpass.csv_colorize}
                     onChange={(e) => updateAppSection("editpass", { csv_colorize: e.target.checked })}
                   />
-                  <span>CSV táblázat oszlopszínezés</span>
+                  <span>{tr("CSV táblázat oszlopszínezés", "CSV table column coloring")}</span>
                 </label>
                 <label className="modal-field" style={{ marginBottom: 0 }}>
-                  <span>Kódszerkesztő betűméret (px)</span>
+                  <span>{tr("Kódszerkesztő betűméret (px)", "Code editor font size (px)")}</span>
                   <input
                     type="number"
                     min={10}
@@ -1945,20 +1994,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* ProjectPass */}
               <div className="settings-app-card">
                 <div className="settings-app-card-head">
-                  <FolderKanban size={15} /> ProjectPass Projektek
+                  <FolderKanban size={15} /> {tr("ProjectPass Projektek", "ProjectPass Projects")}
                 </div>
                 <label className="modal-field" style={{ marginBottom: 4 }}>
-                  <span>Alapértelmezett feladat nézet</span>
+                  <span>{tr("Alapértelmezett feladat nézet", "Default task view")}</span>
                   <select
                     value={resolvedAppSettings.projectpass.default_view}
                     onChange={(e) =>
                       updateAppSection("projectpass", { default_view: e.target.value })
                     }
                   >
-                    <option value="kanban">Kanban tábla</option>
-                    <option value="list">Lista nézet</option>
-                    <option value="table">Táblázat</option>
-                    <option value="timeline">Idővonal</option>
+                    <option value="kanban">{tr("Kanban tábla", "Kanban board")}</option>
+                    <option value="list">{tr("Lista nézet", "List view")}</option>
+                    <option value="table">{tr("Táblázat", "Table")}</option>
+                    <option value="timeline">{tr("Idővonal", "Timeline")}</option>
                   </select>
                 </label>
                 <label className="modal-check">
@@ -1971,7 +2020,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })
                     }
                   />
-                  <span>Agent feladatok naplózása a TalkPass-ban</span>
+                  <span>{tr("Agent feladatok naplózása a TalkPass-ban", "Log agent tasks in TalkPass")}</span>
                 </label>
                 <label className="modal-check">
                   <input
@@ -1983,17 +2032,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })
                     }
                   />
-                  <span>Projekt mappák automatikus csatolása EditPass-hoz</span>
+                  <span>
+                    {tr(
+                      "Projekt mappák automatikus csatolása EditPass-hoz",
+                      "Auto-link project folders to EditPass"
+                    )}
+                  </span>
                 </label>
               </div>
 
               {/* TalkPass */}
               <div className="settings-app-card">
                 <div className="settings-app-card-head">
-                  <MessageSquare size={15} /> TalkPass Kommunikáció
+                  <MessageSquare size={15} /> {tr("TalkPass Kommunikáció", "TalkPass Communication")}
                 </div>
                 <label className="modal-field" style={{ marginBottom: 4 }}>
-                  <span>Alapértelmezett beszélgetési nyelv</span>
+                  <span>{tr("Alapértelmezett beszélgetési nyelv", "Default conversation language")}</span>
                   <select
                     value={resolvedAppSettings.talkpass.default_lang}
                     onChange={(e) => updateAppSection("talkpass", { default_lang: e.target.value })}
@@ -2013,7 +2067,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("talkpass", { auto_translate: e.target.checked })
                     }
                   />
-                  <span>Üzenetek és átiratok élő fordítása</span>
+                  <span>
+                    {tr(
+                      "Üzenetek és átiratok élő fordítása",
+                      "Live translation of messages & transcripts"
+                    )}
+                  </span>
                 </label>
                 <label className="modal-check">
                   <input
@@ -2023,17 +2082,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("talkpass", { record_agent_sessions: e.target.checked })
                     }
                   />
-                  <span>Agent Sessionök rögzítése csatornába</span>
+                  <span>
+                    {tr(
+                      "Agent Sessionök rögzítése csatornába",
+                      "Record agent sessions in channel"
+                    )}
+                  </span>
                 </label>
               </div>
 
               {/* AgentPass & MCP */}
               <div className="settings-app-card">
                 <div className="settings-app-card-head">
-                  <Bot size={15} /> AgentPass & Beépített MCP
+                  <Bot size={15} /> {tr("AgentPass & Beépített MCP", "AgentPass & Built-in MCP")}
                 </div>
                 <label className="modal-field" style={{ marginBottom: 4 }}>
-                  <span>Ollama Lokális URL</span>
+                  <span>{tr("Ollama Lokális URL", "Ollama Local URL")}</span>
                   <input
                     className="path-input"
                     value={resolvedAppSettings.agentpass.ollama_url}
@@ -2056,14 +2120,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("agentpass", { mcp_http_enabled: e.target.checked })
                     }
                   />
-                  <span>HTTP MCP végpont (`/mcp`) aktív</span>
+                  <span>
+                    {tr(
+                      "HTTP MCP végpont (`/mcp`) aktív",
+                      "HTTP MCP endpoint (`/mcp`) enabled"
+                    )}
+                  </span>
                 </label>
               </div>
 
               {/* DrivePass */}
               <div className="settings-app-card">
                 <div className="settings-app-card-head">
-                  <Disc3 size={15} /> DrivePass Meghajtó Leltár
+                  <Disc3 size={15} /> {tr("DrivePass Meghajtó Leltár", "DrivePass Drive Inventory")}
                 </div>
                 <label className="modal-check">
                   <input
@@ -2073,7 +2142,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("drivepass", { verify_bitrot_blake3: e.target.checked })
                     }
                   />
-                  <span>BLAKE3 bithiba (bit-rot) ellenőrzés bekapcsolása</span>
+                  <span>
+                    {tr(
+                      "BLAKE3 bithiba (bit-rot) ellenőrzés bekapcsolása",
+                      "Enable BLAKE3 bit-rot verification"
+                    )}
+                  </span>
                 </label>
                 <label className="modal-check">
                   <input
@@ -2083,7 +2157,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("drivepass", { auto_scan_on_mount: e.target.checked })
                     }
                   />
-                  <span>Külső meghajtó csatlakozásakor gyors szkennelés</span>
+                  <span>
+                    {tr(
+                      "Külső meghajtó csatlakozásakor gyors szkennelés",
+                      "Quick scan when external drive mounts"
+                    )}
+                  </span>
                 </label>
                 <label className="modal-check">
                   <input
@@ -2095,7 +2174,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })
                     }
                   />
-                  <span>Meghajtó leltár szinkronizálása SkillPass.space-re</span>
+                  <span>
+                    {tr(
+                      "Meghajtó leltár szinkronizálása SkillPass.space-re",
+                      "Sync drive inventory to SkillPass.space"
+                    )}
+                  </span>
                 </label>
               </div>
 
@@ -2112,18 +2196,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("remotepass", { allow_unattended: e.target.checked })
                     }
                   />
-                  <span>Felügyelet nélküli (PIN) hozzáférés engedélyezése</span>
+                  <span>
+                    {tr(
+                      "Felügyelet nélküli (PIN) hozzáférés engedélyezése",
+                      "Allow unattended (PIN) access"
+                    )}
+                  </span>
                 </label>
                 <label className="modal-field" style={{ marginBottom: 0 }}>
-                  <span>Alapértelmezett gép típus</span>
+                  <span>{tr("Alapértelmezett gép típus", "Default machine type")}</span>
                   <select
                     value={resolvedAppSettings.remotepass.default_kind}
                     onChange={(e) =>
                       updateAppSection("remotepass", { default_kind: e.target.value })
                     }
                   >
-                    <option value="desktop">Asztali / Laptop</option>
-                    <option value="vps">Felhő VPS</option>
+                    <option value="desktop">{tr("Asztali / Laptop", "Desktop / Laptop")}</option>
+                    <option value="vps">{tr("Felhő VPS", "Cloud VPS")}</option>
                     <option value="ssh">SSH Node</option>
                   </select>
                 </label>
@@ -2132,10 +2221,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Vault & 3-2-1 */}
               <div className="settings-app-card">
                 <div className="settings-app-card-head">
-                  <Database size={15} /> Vault & 3-2-1 Védelem
+                  <Database size={15} /> {tr("Vault & 3-2-1 Védelem", "Vault & 3-2-1 Protection")}
                 </div>
                 <label className="modal-field" style={{ marginBottom: 4 }}>
-                  <span>Automatikus zárolás (perc)</span>
+                  <span>{tr("Automatikus zárolás (perc)", "Auto-lock (minutes)")}</span>
                   <input
                     type="number"
                     min={1}
@@ -2157,7 +2246,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       updateAppSection("vault", { require_321_alerts: e.target.checked })
                     }
                   />
-                  <span>Piros 3-2-1 mentési hiány figyelmeztetések</span>
+                  <span>
+                    {tr(
+                      "Piros 3-2-1 mentési hiány figyelmeztetések",
+                      "Red 3-2-1 backup gap alerts"
+                    )}
+                  </span>
                 </label>
               </div>
             </div>
@@ -2284,14 +2378,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             style={{ flex: "1 1 180px" }}
                             value={editWsName}
                             onChange={(e) => setEditWsName(e.target.value)}
-                            placeholder="Munkatér neve…"
+                            placeholder={tr("Munkatér neve…", "Workspace name…")}
                             autoFocus
                           />
                           <input
                             type="color"
                             value={editWsColor || "#2563EB"}
                             onChange={(e) => setEditWsColor(e.target.value.toUpperCase())}
-                            title="Munkatér színe"
+                            title={tr("Munkatér színe", "Workspace color")}
                             style={{ width: 34, height: 30, padding: 2, borderRadius: 6, border: "1px solid var(--border)", background: "transparent", cursor: "pointer" }}
                           />
                         </div>
@@ -2299,15 +2393,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           className="filter-input"
                           value={editWsDesc}
                           onChange={(e) => setEditWsDesc(e.target.value)}
-                          placeholder="Rövid leírás (opcionális)…"
+                          placeholder={tr("Rövid leírás (opcionális)…", "Short description (optional)…")}
                         />
 
                         {/* RBAC Members Editor */}
                         <div className="ws-subeditor-box">
-                          <strong>Kollégák & Jogosultságok (RBAC)</strong>
+                          <strong>{tr("Kollégák & Jogosultságok (RBAC)", "Members & Permissions (RBAC)")}</strong>
                           <div className="muted-sm">
-                            Állítsd be, ki mely alkalmazásokat és widgeteket láthatja (pl.{" "}
-                            <code>restricted_app</code> szerepkörrel lebutított célnézet).
+                            {tr(
+                              "Állítsd be, ki mely alkalmazásokat és widgeteket láthatja (pl. ",
+                              "Configure which apps and widgets each member can access (e.g. "
+                            )}
+                            <code>restricted_app</code>
+                            {tr(" szerepkörrel lebutított célnézet).", " for a focused restricted view).")}
                           </div>
                           {editWsMembers.map((m, idx) => (
                             <div key={m.id} className="ws-rbac-row">
@@ -2324,11 +2422,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                     setEditWsMembers(next);
                                   }}
                                 >
-                                  <option value="owner">Tulajdonos</option>
+                                  <option value="owner">{tr("Tulajdonos", "Owner")}</option>
                                   <option value="admin">Admin</option>
-                                  <option value="editor">Szerkesztő</option>
-                                  <option value="viewer">Olvasó</option>
-                                  <option value="restricted_app">Csak engedélyezett appok</option>
+                                  <option value="editor">{tr("Szerkesztő", "Editor")}</option>
+                                  <option value="viewer">{tr("Olvasó", "Viewer")}</option>
+                                  <option value="restricted_app">
+                                    {tr("Csak engedélyezett appok", "Allowed apps only")}
+                                  </option>
                                 </select>
                                 <label className="ws-check-chip">
                                   <input
@@ -2352,7 +2452,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                       setEditWsMembers(next);
                                     }}
                                   />
-                                  Megosztás
+                                  {tr("Megosztás", "Share")}
                                 </label>
                                 <button
                                   type="button"
@@ -2366,7 +2466,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               </div>
                               {m.role === "restricted_app" && (
                                 <div className="ws-allowed-apps">
-                                  <span className="muted-sm">Látható appok:</span>
+                                  <span className="muted-sm">{tr("Látható appok:", "Visible apps:")}</span>
                                   {[
                                     "filepass",
                                     "screenpass",
@@ -2407,7 +2507,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <input
                               className="filter-input"
                               style={{ flex: "1 1 120px" }}
-                              placeholder="Név / szerep…"
+                              placeholder={tr("Név / szerep…", "Name / role…")}
                               value={newMemberLabel}
                               onChange={(e) => setNewMemberLabel(e.target.value)}
                             />
@@ -2423,9 +2523,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               value={newMemberRole}
                               onChange={(e) => setNewMemberRole(e.target.value)}
                             >
-                              <option value="restricted_app">Csak kijelölt appok</option>
-                              <option value="viewer">Olvasó</option>
-                              <option value="editor">Szerkesztő</option>
+                              <option value="restricted_app">
+                                {tr("Csak kijelölt appok", "Selected apps only")}
+                              </option>
+                              <option value="viewer">{tr("Olvasó", "Viewer")}</option>
+                              <option value="editor">{tr("Szerkesztő", "Editor")}</option>
                               <option value="admin">Admin</option>
                             </select>
                             <button
@@ -2451,17 +2553,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 setNewMemberEmail("");
                               }}
                             >
-                              <Plus size={12} /> Tag hozzáadása
+                              <Plus size={12} /> {tr("Tag hozzáadása", "Add member")}
                             </button>
                           </div>
                         </div>
 
                         {/* Protected Data Sources & Learning DBs Editor */}
                         <div className="ws-subeditor-box">
-                          <strong>Védett Adatforrások & Tanuló Adatbázisok</strong>
+                          <strong>
+                            {tr(
+                              "Védett Adatforrások & Tanuló Adatbázisok",
+                              "Protected Data Sources & Learning DBs"
+                            )}
+                          </strong>
                           <div className="muted-sm">
-                            Kapcsold be az adatszivárgás-védelmet, hogy a tanuló adatbázist csak AI
-                            inference kérdezhesse, de nyersen ne lehessen ellopni/exportálni.
+                            {tr(
+                              "Kapcsold be az adatszivárgás-védelmet, hogy a tanuló adatbázist csak AI inference kérdezhesse, de nyersen ne lehessen ellopni/exportálni.",
+                              "Enable anti-exfiltration protection so learning DBs can only be queried via AI inference without raw export."
+                            )}
                           </div>
                           {editWsDataSources.map((ds, idx) => (
                             <div key={ds.id} className="ws-rbac-row">
@@ -2484,11 +2593,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               <div className="ws-allowed-apps">
                                 {(
                                   [
-                                    ["prevent_raw_export", "Nyers export tiltva"],
-                                    ["encrypted_at_rest", "Titkosítva tárolva"],
-                                    ["ai_inference_only", "Csak AI inference"],
-                                    ["watermark_queries", "Vízjelezett válasz"],
-                                    ["audit_reads", "Olvasási audit"],
+                                    ["prevent_raw_export", tr("Nyers export tiltva", "Prevent raw export")],
+                                    ["encrypted_at_rest", tr("Titkosítva tárolva", "Encrypted at rest")],
+                                    ["ai_inference_only", tr("Csak AI inference", "AI inference only")],
+                                    ["watermark_queries", tr("Vízjelezett válasz", "Watermarked queries")],
+                                    ["audit_reads", tr("Olvasási audit", "Audit reads")],
                                   ] as const
                                 ).map(([flag, lbl]) => (
                                   <label key={flag} className="ws-check-chip">
@@ -2517,7 +2626,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <input
                               className="filter-input"
                               style={{ flex: "1 1 140px" }}
-                              placeholder="Adatforrás neve…"
+                              placeholder={tr("Adatforrás neve…", "Data source name…")}
                               value={newDsName}
                               onChange={(e) => setNewDsName(e.target.value)}
                             />
@@ -2526,17 +2635,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               value={newDsKind}
                               onChange={(e) => setNewDsKind(e.target.value)}
                             >
-                              <option value="learning_db">Tanuló Adatbázis</option>
-                              <option value="vector_kb">Vector Tudásbázis</option>
-                              <option value="sqlite">Titkosított SQLite</option>
+                              <option value="learning_db">{tr("Tanuló Adatbázis", "Learning Database")}</option>
+                              <option value="vector_kb">{tr("Vector Tudásbázis", "Vector Knowledge Base")}</option>
+                              <option value="sqlite">{tr("Titkosított SQLite", "Encrypted SQLite")}</option>
                               <option value="postgres">PostgreSQL</option>
-                              <option value="local_folder">Helyi mappa</option>
-                              <option value="api">Védett API</option>
+                              <option value="local_folder">{tr("Helyi mappa", "Local Folder")}</option>
+                              <option value="api">{tr("Védett API", "Protected API")}</option>
                             </select>
                             <input
                               className="filter-input"
                               style={{ flex: "1 1 160px" }}
-                              placeholder="vault://... vagy útvonal…"
+                              placeholder={tr("vault://... vagy útvonal…", "vault://... or path…")}
                               value={newDsUri}
                               onChange={(e) => setNewDsUri(e.target.value)}
                             />
@@ -2552,7 +2661,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                     name: newDsName.trim(),
                                     kind: newDsKind,
                                     uri_or_dsn: newDsUri.trim() || `vault://${newDsKind}`,
-                                    description: "Munkatérhez kötött védett adatforrás",
+                                    description: tr(
+                                      "Munkatérhez kötött védett adatforrás",
+                                      "Workspace-bound protected data source"
+                                    ),
                                     protection: {
                                       prevent_raw_export: true,
                                       encrypted_at_rest: true,
@@ -2566,17 +2678,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 setNewDsUri("");
                               }}
                             >
-                              <Plus size={12} /> Adatforrás csatolása
+                              <Plus size={12} /> {tr("Adatforrás csatolása", "Attach data source")}
                             </button>
                           </div>
                         </div>
 
                         <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                           <button type="button" className="btn-sm" onClick={() => setEditingWsId(null)}>
-                            Mégse
+                            {tr("Mégse", "Cancel")}
                           </button>
                           <button type="submit" className="btn-sm primary" disabled={wsBusy || !editWsName.trim()}>
-                            <Check size={13} /> Mentés
+                            <Check size={13} /> {tr("Mentés", "Save")}
                           </button>
                         </div>
                       </form>
@@ -2597,17 +2709,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <strong>{ws.name}</strong>
                             {active && (
                               <span className="pill-badge ok">
-                                <Check size={11} /> Aktív
+                                <Check size={11} /> {tr("Aktív", "Active")}
                               </span>
                             )}
                             {(ws.members?.length || 0) > 0 && (
                               <span className="pill-badge muted">
-                                {ws.members?.length} tag (RBAC)
+                                {ws.members?.length} {tr("tag (RBAC)", "member(s) (RBAC)")}
                               </span>
                             )}
                             {(ws.data_sources?.length || 0) > 0 && (
                               <span className="pill-badge ok">
-                                {ws.data_sources?.length} védett adatforrás
+                                {ws.data_sources?.length} {tr("védett adatforrás", "protected data source(s)")}
                               </span>
                             )}
                           </div>
@@ -2633,16 +2745,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               setEditWsMembers(ws.members || []);
                               setEditWsDataSources(ws.data_sources || []);
                             }}
-                            title="Munkatér átnevezése / szerkesztése"
+                            title={tr("Munkatér átnevezése / szerkesztése", "Rename / edit workspace")}
                           >
-                            <Edit3 size={13} /> Szerkesztés
+                            <Edit3 size={13} /> {tr("Szerkesztés", "Edit")}
                           </button>
                           {!active && (
                             <button
                               className="btn-sm primary"
                               onClick={() => onSelectWorkspace(ws.id)}
                             >
-                              Váltás
+                              {tr("Váltás", "Switch")}
                             </button>
                           )}
                           {workspaces.length > 1 && (
@@ -2899,7 +3011,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   >
                     {[1, 2, 3, 5].map((n) => (
                       <option key={n} value={n}>
-                        {n} db
+                        {n} {tr("db", "versions")}
                       </option>
                     ))}
                   </select>
@@ -2964,7 +3076,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <span className="pill-badge muted">{rb.kind}</span>
                         <span className="muted-sm">
                           {(rb.size_bytes / 1048576).toFixed(1)} MB ·{" "}
-                          {new Date(rb.saved_at_ms).toLocaleString(bcp47 || "hu-HU")}
+                          {new Date(rb.saved_at_ms).toLocaleString(bcp47)}
                         </span>
                       </div>
                       <div style={{ display: "flex", gap: 6 }}>

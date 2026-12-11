@@ -158,7 +158,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
                     e.stopPropagation();
                     onCloseTab(tab.id);
                   }}
-                  aria-label="Bezárás"
+                  aria-label={isHu ? "Bezárás" : "Close"}
                 >
                   <X size={11} />
                 </button>

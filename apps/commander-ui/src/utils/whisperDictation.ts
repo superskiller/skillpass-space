@@ -1,3 +1,5 @@
+import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
+
 export interface WhisperModelOption {
   id: string;
   labelHu: string;
@@ -74,7 +76,13 @@ export class Pcm16kRecorder {
   async start(onMeter: (level: number, durationSec: number) => void): Promise<void> {
     this.stopAndDiscard();
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("A mikrofon nem elérhető ebben a böngészőben/WebView-ban.");
+      throw new Error(
+        translatePair(
+          getActiveUiLang(),
+          "A mikrofon nem elérhető ebben a böngészőben/WebView-ban.",
+          "Microphone is unavailable in this browser/WebView."
+        )
+      );
     }
 
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -91,7 +99,13 @@ export class Pcm16kRecorder {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) {
-      throw new Error("AudioContext nem támogatott.");
+      throw new Error(
+        translatePair(
+          getActiveUiLang(),
+          "AudioContext nem támogatott.",
+          "AudioContext is not supported."
+        )
+      );
     }
 
     const ctx = new AudioCtx();

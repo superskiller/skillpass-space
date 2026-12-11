@@ -41,7 +41,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/client";
-import { useI18n } from "../i18n/I18nContext";
+import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type {
   AgentDto,
   AgentSessionDto,
@@ -76,38 +76,64 @@ const CUSTOM_ROOTS_STORAGE_KEY = "skillpass.agentpass.scanRoots";
 
 const PROVIDER_META: Record<
   string,
-  { label: string; kindLabelHu: string; color: string; short: string }
+  { label: string; labelHu: string; labelEn: string; color: string; short: string }
 > = {
-  codex: { label: "OpenAI Codex", kindLabelHu: "CLI & Desktop", color: "#10a37f", short: "CX" },
-  claude: { label: "Anthropic Claude", kindLabelHu: "CLI & Desktop", color: "#d97706", short: "CL" },
-  antigravity: { label: "Antigravity IDE", kindLabelHu: "AI IDE Agent", color: "#2563eb", short: "AG" },
-  gemini: { label: "Google Gemini", kindLabelHu: "App / CLI", color: "#4285f4", short: "GM" },
-  ollama: { label: "Ollama", kindLabelHu: "Helyi LLM", color: "#0f766e", short: "OL" },
-  mlx: { label: "Apple MLX", kindLabelHu: "Apple Silicon", color: "#7c3aed", short: "MX" },
-  lmstudio: { label: "LM Studio", kindLabelHu: "Helyi GGUF", color: "#4f46e5", short: "LM" },
-  huggingface: { label: "HuggingFace Cache", kindLabelHu: "Modell cache", color: "#ca8a04", short: "HF" },
-  perplexity: { label: "Perplexity", kindLabelHu: "AI Kereső / MCP", color: "#0891b2", short: "PX" },
-  grok: { label: "xAI Grok", kindLabelHu: "LLM / MCP", color: "#64748b", short: "GK" },
-  pinokio: { label: "Pinokio AI", kindLabelHu: "Local Launcher", color: "#ec4899", short: "PK" },
-  agents: { label: "Global Skills", kindLabelHu: ".agents", color: "#0ea5e9", short: "SK" },
-  cursor: { label: "Cursor", kindLabelHu: "AI IDE", color: "#334155", short: "CU" },
-  windsurf: { label: "Windsurf", kindLabelHu: "AI IDE", color: "#06b6d4", short: "WS" },
+  codex: { label: "OpenAI Codex", labelHu: "CLI & Desktop", labelEn: "CLI & Desktop", color: "#10a37f", short: "CX" },
+  claude: { label: "Anthropic Claude", labelHu: "CLI & Desktop", labelEn: "CLI & Desktop", color: "#d97706", short: "CL" },
+  antigravity: { label: "Antigravity IDE", labelHu: "AI IDE Agent", labelEn: "AI IDE Agent", color: "#2563eb", short: "AG" },
+  gemini: { label: "Google Gemini", labelHu: "App / CLI", labelEn: "App / CLI", color: "#4285f4", short: "GM" },
+  ollama: { label: "Ollama", labelHu: "Helyi LLM", labelEn: "Local LLM", color: "#0f766e", short: "OL" },
+  mlx: { label: "Apple MLX", labelHu: "Apple Silicon", labelEn: "Apple Silicon", color: "#7c3aed", short: "MX" },
+  lmstudio: { label: "LM Studio", labelHu: "Helyi GGUF", labelEn: "Local GGUF", color: "#4f46e5", short: "LM" },
+  huggingface: { label: "HuggingFace Cache", labelHu: "Modell cache", labelEn: "Model Cache", color: "#ca8a04", short: "HF" },
+  perplexity: { label: "Perplexity", labelHu: "AI Kereső / MCP", labelEn: "AI Search / MCP", color: "#0891b2", short: "PX" },
+  grok: { label: "xAI Grok", labelHu: "LLM / MCP", labelEn: "LLM / MCP", color: "#64748b", short: "GK" },
+  pinokio: { label: "Pinokio AI", labelHu: "Helyi indító", labelEn: "Local Launcher", color: "#ec4899", short: "PK" },
+  agents: { label: "Global Skills", labelHu: ".agents", labelEn: ".agents", color: "#0ea5e9", short: "SK" },
+  cursor: { label: "Cursor", labelHu: "AI IDE", labelEn: "AI IDE", color: "#334155", short: "CU" },
+  windsurf: { label: "Windsurf", labelHu: "AI IDE", labelEn: "AI IDE", color: "#06b6d4", short: "WS" },
 };
 
-function statusStyle(status: string): { labelHu: string; dot: string; bg: string; fg: string } {
+function statusStyle(status: string): { label: string; dot: string; bg: string; fg: string } {
+  const l = getActiveUiLang();
   switch (status) {
     case "online":
     case "available":
-      return { labelHu: "Aktív (Live)", dot: "online", bg: "rgba(16,185,129,0.14)", fg: "#10b981" };
+      return {
+        label: translatePair(l, "Aktív (Live)", "Active (Live)"),
+        dot: "online",
+        bg: "rgba(16,185,129,0.14)",
+        fg: "#10b981",
+      };
     case "detected":
     case "installed":
-      return { labelHu: "Telepítve a gépen", dot: "detected", bg: "rgba(59,130,246,0.14)", fg: "#3b82f6" };
+      return {
+        label: translatePair(l, "Telepítve a gépen", "Installed on Machine"),
+        dot: "detected",
+        bg: "rgba(59,130,246,0.14)",
+        fg: "#3b82f6",
+      };
     case "cached":
-      return { labelHu: "Lemezre töltve", dot: "cached", bg: "rgba(139,92,246,0.14)", fg: "#8b5cf6" };
+      return {
+        label: translatePair(l, "Lemezre töltve", "Cached on Disk"),
+        dot: "cached",
+        bg: "rgba(139,92,246,0.14)",
+        fg: "#8b5cf6",
+      };
     case "mcp_ready":
-      return { labelHu: "MCP Kész", dot: "muted", bg: "rgba(14,165,233,0.12)", fg: "#0ea5e9" };
+      return {
+        label: translatePair(l, "MCP Kész", "MCP Ready"),
+        dot: "muted",
+        bg: "rgba(14,165,233,0.12)",
+        fg: "#0ea5e9",
+      };
     default:
-      return { labelHu: status || "Offline", dot: "muted", bg: "rgba(100,116,139,0.14)", fg: "var(--text-muted)" };
+      return {
+        label: status || "Offline",
+        dot: "muted",
+        bg: "rgba(100,116,139,0.14)",
+        fg: "var(--text-muted)",
+      };
   }
 }
 
@@ -130,8 +156,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
   onOpenUriInEditPass,
   onShowToast,
 }) => {
-  const { lang, t } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, t, bcp47 } = useI18n();
 
   const [tab, setTab] = useState<AgentPassTab>("overview");
   const [agents, setAgents] = useState<AgentDto[]>([]);
@@ -232,9 +257,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         });
         if (!silent) {
           onShowToast(
-            isHu
-              ? `Gép szkennelve: ${res.agents.length} agent, ${res.local_models.length} helyi modell, ${res.workspace_files.length} agent fájl.`
-              : `Scan complete: ${res.agents.length} agents, ${res.local_models.length} models.`
+            tr(
+              `Gép szkennelve: ${res.agents.length} agent, ${res.local_models.length} helyi modell, ${res.workspace_files.length} agent fájl.`,
+              `Scan complete: ${res.agents.length} agents, ${res.local_models.length} local models, ${res.workspace_files.length} workspace files.`
+            )
           );
         }
       } catch (err) {
@@ -243,7 +269,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         setScanning(false);
       }
     },
-    [customScanRoots, isHu, lmstudioUrl, mlxUrl, ollamaUrl, onShowToast]
+    [customScanRoots, lmstudioUrl, mlxUrl, ollamaUrl, onShowToast, tr]
   );
 
   const loadInitial = useCallback(async () => {
@@ -319,20 +345,20 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       setNewModelName("");
       setNewBinaryPath("");
       setNewNotes("");
-      onShowToast(isHu ? `Agent mentve: ${saved.name}` : `Saved agent: ${saved.name}`);
+      onShowToast(tr(`Agent mentve: ${saved.name}`, `Saved agent: ${saved.name}`));
     } catch (err) {
       onShowToast(String(err));
     }
   };
 
   const handleDeleteAgent = async (a: AgentDto) => {
-    if (!window.confirm(isHu ? `Törlöd a(z) "${a.name}" agentet?` : `Delete agent "${a.name}"?`)) {
+    if (!window.confirm(tr(`Törlöd a(z) "${a.name}" agentet?`, `Delete agent "${a.name}"?`))) {
       return;
     }
     try {
       await api.deleteAgent(a.id);
       setAgents((prev) => prev.filter((x) => x.id !== a.id));
-      onShowToast(isHu ? "Agent eltávolítva." : "Agent deleted.");
+      onShowToast(tr("Agent eltávolítva.", "Agent deleted."));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -355,9 +381,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       setDispatchPrompt("");
       setTab("sessions");
       onShowToast(
-        isHu
-          ? `Session rögzítve (${res.session.status}) és naplózva a TalkPass-ban!`
-          : `Session dispatched (${res.session.status}) and logged in TalkPass!`
+        tr(
+          `Session rögzítve (${res.session.status}) és naplózva a TalkPass-ban!`,
+          `Session dispatched (${res.session.status}) and logged in TalkPass!`
+        )
       );
     } catch (err) {
       onShowToast(String(err));
@@ -369,16 +396,17 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
   const handleIngestTasks = async (sess: AgentSessionDto) => {
     const raw = (ingestTexts[sess.id] ?? sess.response_text) || "";
     if (!raw.trim()) {
-      onShowToast(isHu ? "Adj meg legalább egy feladat-sort a bevételhez." : "Enter at least one line.");
+      onShowToast(tr("Adj meg legalább egy feladat-sort a bevételhez.", "Enter at least one line."));
       return;
     }
     try {
       const res = await api.ingestAgentTasks(sess.id, { raw_text: raw });
       setSessions((prev) => prev.map((s) => (s.id === sess.id ? res.session : s)));
       onShowToast(
-        isHu
-          ? `${res.created_tasks.length} feladat bevéve a ProjectPass-ba és rögzítve a TalkPass-ban!`
-          : `${res.created_tasks.length} tasks ingested into ProjectPass!`
+        tr(
+          `${res.created_tasks.length} feladat bevéve a ProjectPass-ba és rögzítve a TalkPass-ban!`,
+          `${res.created_tasks.length} tasks ingested into ProjectPass and logged in TalkPass!`
+        )
       );
     } catch (err) {
       onShowToast(String(err));
@@ -405,7 +433,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         model_name: m.name,
         endpoint_url: m.endpoint_url || (m.runtime === "ollama" ? ollamaUrl : mlxUrl),
         status: m.is_running ? "online" : "cached",
-        notes: `Lokális ${m.runtime} modell (${m.category})`,
+        notes: tr(`Lokális ${m.runtime} modell (${m.category})`, `Local ${m.runtime} model (${m.category})`),
       });
       setAgents((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
       setDispatchAgentId(created.id);
@@ -420,7 +448,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       await navigator.clipboard.writeText(val);
       setCopiedId(id);
       setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1800);
-      onShowToast(isHu ? "Vágólapra másolva." : "Copied to clipboard.");
+      onShowToast(tr("Vágólapra másolva.", "Copied to clipboard."));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -460,9 +488,9 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       .sort((a, b) => {
         const rank = (s: string) =>
           s === "online" ? 0 : s === "detected" || s === "installed" ? 1 : s === "cached" ? 2 : 3;
-        return rank(a.status) - rank(b.status) || a.name.localeCompare(b.name);
+        return rank(a.status) - rank(b.status) || a.name.localeCompare(b.name, bcp47);
       });
-  }, [agents, categoryFilter, providerFilter, search]);
+  }, [agents, bcp47, categoryFilter, providerFilter, search]);
 
   const filteredModels = useMemo(() => {
     const list = machineScan?.local_models || [];
@@ -506,7 +534,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
     mcpConfig?.clients.find((c) => c.id === selectedClientId) || mcpConfig?.clients[0];
 
   const projectNameById = (pid: string) =>
-    projects.find((p) => p.id === pid)?.name || (pid ? pid : isHu ? "Általános" : "General");
+    projects.find((p) => p.id === pid)?.name || (pid ? pid : tr("Általános", "General"));
 
   return (
     <div className="superapp-view" style={{ flexDirection: "column" }}>
@@ -523,18 +551,27 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <Bot size={22} />
             <h2 style={{ margin: 0 }}>{t("agentpass.title")}</h2>
-            <span className="pill-badge ok">{readyAgentsCount} elérhető</span>
+            <span className="pill-badge ok">
+              {readyAgentsCount} {tr("elérhető", "available")}
+            </span>
             {machineScan && (
               <>
-                <span className="pill-badge">{machineScan.local_models.length} helyi modell</span>
-                <span className="pill-badge">{machineScan.workspace_files.length} fájl</span>
+                <span className="pill-badge">
+                  {machineScan.local_models.length} {tr("helyi modell", "local models")}
+                </span>
+                <span className="pill-badge">
+                  {machineScan.workspace_files.length} {tr("fájl", "files")}
+                </span>
               </>
             )}
             {mcpConfig && <span className="pill-badge">{mcpConfig.tool_count} MCP tool</span>}
           </div>
           <p className="muted-sm" style={{ margin: "4px 0 0" }}>
             {machineScan
-              ? `Lokális rendszer-leltár (${machineScan.host_os.toUpperCase()} · ${machineScan.home_dir}) — CLI agentek, asztali AI appok, MLX/Ollama modellek, mappák és MCP`
+              ? tr(
+                  `Lokális rendszer-leltár (${machineScan.host_os.toUpperCase()} · ${machineScan.home_dir}) — CLI agentek, asztali AI appok, MLX/Ollama modellek, mappák és MCP`,
+                  `Local system inventory (${machineScan.host_os.toUpperCase()} · ${machineScan.home_dir}) — CLI agents, desktop AI apps, MLX/Ollama models, folders & MCP`
+                )
               : t("agentpass.subtitle")}
           </p>
         </div>
@@ -546,21 +583,21 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               className={`seg-btn ${tab === "overview" ? "active" : ""}`}
               onClick={() => setTab("overview")}
             >
-              <Sparkles size={14} /> Gépen elérhető
+              <Sparkles size={14} /> {tr("Gépen elérhető", "On Machine")}
             </button>
             <button
               type="button"
               className={`seg-btn ${tab === "models" ? "active" : ""}`}
               onClick={() => setTab("models")}
             >
-              <Cpu size={14} /> Helyi Modellek ({machineScan?.local_models.length ?? 0})
+              <Cpu size={14} /> {tr("Helyi Modellek", "Local Models")} ({machineScan?.local_models.length ?? 0})
             </button>
             <button
               type="button"
               className={`seg-btn ${tab === "files" ? "active" : ""}`}
               onClick={() => setTab("files")}
             >
-              <FolderOpen size={14} /> Mappák & Fájlok ({machineScan?.workspace_files.length ?? 0})
+              <FolderOpen size={14} /> {tr("Mappák & Fájlok", "Folders & Files")} ({machineScan?.workspace_files.length ?? 0})
             </button>
             <button
               type="button"
@@ -581,28 +618,28 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               className={`seg-btn ${tab === "providers" ? "active" : ""}`}
               onClick={() => setTab("providers")}
             >
-              <SuitePlugIcon size={14} /> Free & API
+              <SuitePlugIcon size={14} /> {tr("Free & API", "Free & API")}
             </button>
             <button
               type="button"
               className={`seg-btn ${tab === "studio" ? "active" : ""}`}
               onClick={() => setTab("studio")}
             >
-              <SuiteLayersIcon size={14} /> Studio & Piactér
+              <SuiteLayersIcon size={14} /> {tr("Studio & Piactér", "Studio & Marketplace")}
             </button>
             <button
               type="button"
               className={`seg-btn ${tab === "squads" ? "active" : ""}`}
               onClick={() => setTab("squads")}
             >
-              <SuiteUsersIcon size={14} /> Csapatok
+              <SuiteUsersIcon size={14} /> {tr("Csapatok", "Squads")}
             </button>
             <button
               type="button"
               className={`seg-btn ${tab === "workflows" ? "active" : ""}`}
               onClick={() => setTab("workflows")}
             >
-              <SuiteWorkflowIcon size={14} /> Workflow & Protokol
+              <SuiteWorkflowIcon size={14} /> {tr("Workflow & Protokoll", "Workflows & Protocols")}
             </button>
           </div>
           <button
@@ -612,7 +649,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
             disabled={scanning || loading}
           >
             <RefreshCw size={14} className={scanning ? "spin" : ""} />
-            <span>{scanning ? "Szkennelés…" : "Teljes gép szkennelése"}</span>
+            <span>{scanning ? tr("Szkennelés…", "Scanning…") : tr("Teljes gép szkennelése", "Scan Full Machine")}</span>
           </button>
         </div>
       </div>
@@ -622,7 +659,12 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         {loading && !machineScan && (
           <div className="prj-overview-card" style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <RefreshCw size={16} className="spin" />
-            <span>Gépen lévő AI agentek, helyi MLX/Ollama modellek, alkalmazások és mappák feltérképezése…</span>
+            <span>
+              {tr(
+                "Gépen lévő AI agentek, helyi MLX/Ollama modellek, alkalmazások és mappák feltérképezése…",
+                "Scanning machine for AI agents, local MLX/Ollama models, apps, and folders…"
+              )}
+            </span>
           </div>
         )}
 
@@ -638,8 +680,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               >
                 <span className="agent-flow-num">1</span>
                 <div>
-                  <strong>Felfedezés a gépen</strong>
-                  <span className="muted-sm">{agents.length} agent · {machineScan?.local_models.length ?? 0} modell</span>
+                  <strong>{tr("Felfedezés a gépen", "Machine Discovery")}</strong>
+                  <span className="muted-sm">
+                    {agents.length} {tr("agent", "agents")} · {machineScan?.local_models.length ?? 0} {tr("modell", "models")}
+                  </span>
                 </div>
               </button>
               <span className="agent-flow-arrow">→</span>
@@ -650,7 +694,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               >
                 <span className="agent-flow-num">2</span>
                 <div>
-                  <strong>Free &amp; API Modellek</strong>
+                  <strong>{tr("Free & API Modellek", "Free & API Models")}</strong>
                   <span className="muted-sm">OpenRouter :free, Fal.ai, Gemini</span>
                 </div>
               </button>
@@ -662,8 +706,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               >
                 <span className="agent-flow-num">3</span>
                 <div>
-                  <strong>12 Pillér Studio</strong>
-                  <span className="muted-sm">Memória, Gráf, MCP, Skillek, Guardrails</span>
+                  <strong>{tr("12 Pillér Studio", "12-Pillar Studio")}</strong>
+                  <span className="muted-sm">
+                    {tr("Memória, Gráf, MCP, Skillek, Guardrails", "Memory, Graph, MCP, Skills, Guardrails")}
+                  </span>
                 </div>
               </button>
               <span className="agent-flow-arrow">→</span>
@@ -674,8 +720,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               >
                 <span className="agent-flow-num">4</span>
                 <div>
-                  <strong>Csapatok &amp; Workflow</strong>
-                  <span className="muted-sm">Squadok, Folyamatok, Protokollok</span>
+                  <strong>{tr("Csapatok & Workflow", "Squads & Workflows")}</strong>
+                  <span className="muted-sm">
+                    {tr("Squadok, Folyamatok, Protokollok", "Squads, Workflows, Protocols")}
+                  </span>
                 </div>
               </button>
             </div>
@@ -695,7 +743,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 </div>
                 <div>
                   <div className="agp-kpi-val">{readyAgentsCount} / {agents.length}</div>
-                  <div className="agp-kpi-label">Elérhető Agent & Runtime</div>
+                  <div className="agp-kpi-label">{tr("Elérhető Agent & Runtime", "Available Agents & Runtimes")}</div>
                   <div className="agp-kpi-sub">Codex, Claude, Antigravity, MLX, Ollama</div>
                 </div>
               </button>
@@ -713,9 +761,11 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 </div>
                 <div>
                   <div className="agp-kpi-val">{machineScan?.local_models.length ?? 0}</div>
-                  <div className="agp-kpi-label">Helyi Modellek a lemezen</div>
+                  <div className="agp-kpi-label">{tr("Helyi Modellek a lemezen", "Local Models on Disk")}</div>
                   <div className="agp-kpi-sub">
-                    {totalModelBytes > 0 ? `${fmtBytes(totalModelBytes)} gyorsítótárazva` : "MLX / Ollama / GGUF"}
+                    {totalModelBytes > 0
+                      ? `${fmtBytes(totalModelBytes)} ${tr("gyorsítótárazva", "cached")}`
+                      : "MLX / Ollama / GGUF"}
                   </div>
                 </div>
               </button>
@@ -735,8 +785,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   <div className="agp-kpi-val">
                     {machineScan?.installed_apps.length ?? 0} App · {machineScan?.agent_homes.length ?? 0} Home
                   </div>
-                  <div className="agp-kpi-label">Asztali Appok & Mappák</div>
-                  <div className="agp-kpi-sub">Telepített IDE-k, .claude, .codex, .gemini</div>
+                  <div className="agp-kpi-label">{tr("Asztali Appok & Mappák", "Desktop Apps & Folders")}</div>
+                  <div className="agp-kpi-sub">
+                    {tr("Telepített IDE-k, .claude, .codex, .gemini", "Installed IDEs, .claude, .codex, .gemini")}
+                  </div>
                 </div>
               </button>
 
@@ -753,7 +805,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 </div>
                 <div>
                   <div className="agp-kpi-val">{machineScan?.workspace_files.length ?? 0}</div>
-                  <div className="agp-kpi-label">Projekt & Skill Fájlok</div>
+                  <div className="agp-kpi-label">{tr("Projekt & Skill Fájlok", "Project & Skill Files")}</div>
                   <div className="agp-kpi-sub">AGENTS.md, CLAUDE.md, GEMINI.md, SKILL.md</div>
                 </div>
               </button>
@@ -770,7 +822,9 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                       {srv.url}
                     </span>
                     <span className={`pill-badge ${srv.online ? "ok" : ""}`}>
-                      {srv.online ? `Fut · ${srv.model_count} modell` : `Áll · ${srv.model_count} lemezen`}
+                      {srv.online
+                        ? tr(`Fut · ${srv.model_count} modell`, `Running · ${srv.model_count} models`)
+                        : tr(`Áll · ${srv.model_count} lemezen`, `Stopped · ${srv.model_count} on disk`)}
                     </span>
                   </div>
                 ))}
@@ -782,11 +836,11 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               <div className="agp-chips">
                 {(
                   [
-                    ["all", `Összes (${agents.length})`],
-                    ["ready", `Gépen elérhető (${readyAgentsCount})`],
+                    ["all", `${tr("Összes", "All")} (${agents.length})`],
+                    ["ready", `${tr("Gépen elérhető", "Ready on Machine")} (${readyAgentsCount})`],
                     ["cli", "CLI & IDE"],
-                    ["local_llm", "Helyi MLX / Ollama"],
-                    ["mcp_client", "MCP Kliensek"],
+                    ["local_llm", tr("Helyi MLX / Ollama", "Local MLX / Ollama")],
+                    ["mcp_client", tr("MCP Kliensek", "MCP Clients")],
                   ] as const
                 ).map(([key, lbl]) => (
                   <button
@@ -806,7 +860,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Keresés (codex, claude, qwen...)"
+                    placeholder={tr("Keresés (codex, claude, qwen...)", "Search (codex, claude, qwen...)")}
                   />
                 </div>
                 <select
@@ -814,7 +868,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   value={providerFilter}
                   onChange={(e) => setProviderFilter(e.target.value)}
                 >
-                  <option value="all">Minden provider</option>
+                  <option value="all">{tr("Minden provider", "All Providers")}</option>
                   {Object.entries(PROVIDER_META).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v.label}
@@ -835,15 +889,15 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
             {showAddAgent && (
               <form className="prj-overview-card" onSubmit={handleAddAgent}>
                 <strong style={{ display: "block", marginBottom: 10 }}>
-                  Új egyéni agent vagy lokális modell felvétele
+                  {tr("Új egyéni agent vagy lokális modell felvétele", "Add Custom Agent or Local Model")}
                 </strong>
                 <div className="prj-datasheet-grid">
                   <div className="task-modal-field">
-                    <label>Név *</label>
+                    <label>{tr("Név *", "Name *")}</label>
                     <input
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
-                      placeholder="pl. Ollama Qwen3 Coder"
+                      placeholder={tr("pl. Ollama Qwen3 Coder", "e.g. Ollama Qwen3 Coder")}
                       required
                     />
                   </div>
@@ -858,19 +912,19 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                     </select>
                   </div>
                   <div className="task-modal-field">
-                    <label>Kategória</label>
+                    <label>{tr("Kategória", "Category")}</label>
                     <select value={newKind} onChange={(e) => setNewKind(e.target.value)}>
-                      <option value="local_llm">Helyi LLM (Ollama / MLX)</option>
-                      <option value="cli">CLI / Desktop Agent</option>
-                      <option value="mcp_client">MCP Kliens</option>
+                      <option value="local_llm">{tr("Helyi LLM (Ollama / MLX)", "Local LLM (Ollama / MLX)")}</option>
+                      <option value="cli">{tr("CLI / Desktop Agent", "CLI / Desktop Agent")}</option>
+                      <option value="mcp_client">{tr("MCP Kliens", "MCP Client")}</option>
                     </select>
                   </div>
                   <div className="task-modal-field">
-                    <label>Modell azonosító</label>
+                    <label>{tr("Modell azonosító", "Model Identifier")}</label>
                     <input
                       value={newModelName}
                       onChange={(e) => setNewModelName(e.target.value)}
-                      placeholder="pl. mlx-community/Qwen3-14B-4bit"
+                      placeholder={tr("pl. mlx-community/Qwen3-14B-4bit", "e.g. mlx-community/Qwen3-14B-4bit")}
                     />
                   </div>
                   <div className="task-modal-field">
@@ -882,7 +936,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                     />
                   </div>
                   <div className="task-modal-field">
-                    <label>Bináris / App útvonal (opcionális)</label>
+                    <label>{tr("Bináris / App útvonal (opcionális)", "Binary / App Path (optional)")}</label>
                     <input
                       value={newBinaryPath}
                       onChange={(e) => setNewBinaryPath(e.target.value)}
@@ -890,20 +944,20 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                     />
                   </div>
                   <div className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
-                    <label>Megjegyzés</label>
+                    <label>{tr("Megjegyzés", "Notes")}</label>
                     <input
                       value={newNotes}
                       onChange={(e) => setNewNotes(e.target.value)}
-                      placeholder="Szerepkör, context ablak..."
+                      placeholder={tr("Szerepkör, context ablak...", "Role, context window...")}
                     />
                   </div>
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 10 }}>
                   <button type="button" className="btn-sm" onClick={() => setShowAddAgent(false)}>
-                    Mégse
+                    {tr("Mégse", "Cancel")}
                   </button>
                   <button type="submit" className="btn-primary">
-                    Mentés
+                    {tr("Mentés", "Save")}
                   </button>
                 </div>
               </form>
@@ -914,7 +968,8 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               {filteredAgents.map((agent) => {
                 const meta = PROVIDER_META[agent.provider] || {
                   label: agent.provider,
-                  kindLabelHu: agent.kind,
+                  labelHu: agent.kind,
+                  labelEn: agent.kind,
                   color: "#475569",
                   short: agent.provider.slice(0, 2).toUpperCase(),
                 };
@@ -953,7 +1008,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                           <div className="muted-sm" style={{ display: "flex", gap: 5, marginTop: 2, flexWrap: "wrap" }}>
                             <span>{meta.label}</span>
                             <span>·</span>
-                            <span>{meta.kindLabelHu}</span>
+                            <span>{tr(meta.labelHu, meta.labelEn)}</span>
                           </div>
                         </div>
                       </div>
@@ -962,7 +1017,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                         style={{ background: st.bg, color: st.fg, display: "inline-flex", alignItems: "center", gap: 5, flexShrink: 0 }}
                       >
                         <span className={`agp-dot ${st.dot}`} />
-                        {st.labelHu}
+                        {st.label}
                       </span>
                     </div>
 
@@ -1011,7 +1066,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                           className="btn-xs"
                           onClick={() => openFolderInFilePass(parentDirPath(binVal))}
                         >
-                          <Folder size={12} /> Mappa
+                          <Folder size={12} /> {tr("Mappa", "Folder")}
                         </button>
                       )}
                       <button
@@ -1026,7 +1081,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                         className="btn-xs danger"
                         style={{ marginLeft: "auto" }}
                         onClick={() => void handleDeleteAgent(agent)}
-                        title="Törlés"
+                        title={tr("Törlés", "Delete")}
                       >
                         <Trash2 size={12} />
                       </button>
@@ -1041,7 +1096,8 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 4 }}>
                 <div className="agp-section-head">
                   <h3>
-                    <AppWindow size={16} /> Telepített Asztali AI Alkalmazások ({machineScan.installed_apps.length})
+                    <AppWindow size={16} />{" "}
+                    {tr("Telepített Asztali AI Alkalmazások", "Installed Desktop AI Apps")} ({machineScan.installed_apps.length})
                   </h3>
                   <span className="muted-sm">/Applications &amp; ~/Applications</span>
                 </div>
@@ -1123,7 +1179,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 onClick={() => void runMachineScan()}
                 disabled={scanning}
               >
-                <RefreshCw size={14} /> Tesztelés &amp; Szkennelés
+                <RefreshCw size={14} /> {tr("Tesztelés & Szkennelés", "Test & Scan")}
               </button>
             </div>
 
@@ -1131,11 +1187,11 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               <div className="agp-chips">
                 {(
                   [
-                    ["all", "Összes kategória"],
-                    ["llm", "LLM Szöveges"],
+                    ["all", tr("Összes kategória", "All Categories")],
+                    ["llm", tr("LLM Szöveges", "LLM Text")],
                     ["vision", "Vision (VLM)"],
-                    ["audio", "Hang / TTS / STT"],
-                    ["image_video", "Kép / Videó"],
+                    ["audio", tr("Hang / TTS / STT", "Audio / TTS / STT")],
+                    ["image_video", tr("Kép / Videó", "Image / Video")],
                   ] as const
                 ).map(([k, lbl]) => (
                   <button
@@ -1154,7 +1210,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   value={modelRuntimeFilter}
                   onChange={(e) => setModelRuntimeFilter(e.target.value)}
                 >
-                  <option value="all">Minden runtime</option>
+                  <option value="all">{tr("Minden runtime", "All Runtimes")}</option>
                   <option value="mlx">Apple MLX</option>
                   <option value="ollama">Ollama</option>
                   <option value="lmstudio">LM Studio</option>
@@ -1165,7 +1221,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   <input
                     value={modelSearch}
                     onChange={(e) => setModelSearch(e.target.value)}
-                    placeholder="Modell név (Qwen, DeepSeek...)"
+                    placeholder={tr("Modell név (Qwen, DeepSeek...)", "Model name (Qwen, DeepSeek...)")}
                   />
                 </div>
               </div>
@@ -1174,9 +1230,12 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
             {filteredModels.length === 0 ? (
               <div className="superapp-empty">
                 <Cpu size={34} strokeWidth={1.4} />
-                <h3>Nincs a szűrésnek megfelelő helyi modell</h3>
+                <h3>{tr("Nincs a szűrésnek megfelelő helyi modell", "No matching local models")}</h3>
                 <p className="muted-sm">
-                  Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.
+                  {tr(
+                    "Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.",
+                    "Download MLX or Ollama models, or run a machine scan."
+                  )}
                 </p>
               </div>
             ) : (
@@ -1184,12 +1243,12 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 <table className="sync-table">
                   <thead>
                     <tr>
-                      <th>Modell</th>
+                      <th>{tr("Modell", "Model")}</th>
                       <th>Runtime</th>
-                      <th>Kategória</th>
-                      <th>Méret a lemezen</th>
-                      <th>Állapot</th>
-                      <th>Művelet</th>
+                      <th>{tr("Kategória", "Category")}</th>
+                      <th>{tr("Méret a lemezen", "Size on Disk")}</th>
+                      <th>{tr("Állapot", "Status")}</th>
+                      <th>{tr("Művelet", "Action")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1216,7 +1275,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                               color: m.is_running ? "#10b981" : "#8b5cf6",
                             }}
                           >
-                            {m.is_running ? "Aktív (Live)" : "Lemezre töltve"}
+                            {m.is_running ? tr("Aktív (Live)", "Active (Live)") : tr("Lemezre töltve", "Cached on Disk")}
                           </span>
                         </td>
                         <td>
@@ -1227,7 +1286,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                                 className="btn-xs primary"
                                 onClick={() => void dispatchWithLocalModel(m)}
                               >
-                                <Play size={11} /> Kiosztás
+                                <Play size={11} /> {tr("Kiosztás", "Dispatch")}
                               </button>
                             )}
                             {onOpenUriInFilePass && m.path && (
@@ -1236,7 +1295,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                                 className="btn-xs"
                                 onClick={() => openFolderInFilePass(m.path)}
                               >
-                                <Folder size={11} /> Mappa
+                                <Folder size={11} /> {tr("Mappa", "Folder")}
                               </button>
                             )}
                           </div>
@@ -1257,14 +1316,14 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
             <div className="prj-overview-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="agp-section-head">
                 <h3>
-                  <FolderOpen size={16} /> Szkennelt mappák ({machineScan?.scan_roots.length ?? 0})
+                  <FolderOpen size={16} /> {tr("Szkennelt mappák", "Scanned Folders")} ({machineScan?.scan_roots.length ?? 0})
                 </h3>
                 <button
                   type="button"
                   className="btn-sm primary"
                   onClick={() => setShowFolderPicker(true)}
                 >
-                  <FolderPlus size={14} /> + Mappa hozzáadása…
+                  <FolderPlus size={14} /> {tr("+ Mappa hozzáadása…", "+ Add Folder…")}
                 </button>
               </div>
               <div className="agp-chips">
@@ -1284,7 +1343,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                             persistCustomRoots(next);
                             void runMachineScan(next);
                           }}
-                          title="Eltávolítás"
+                          title={tr("Eltávolítás", "Remove")}
                         >
                           <X size={11} />
                         </button>
@@ -1300,9 +1359,12 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <div className="agp-section-head">
                   <h3>
-                    <Bot size={16} /> Gépen talált Agent Konfigurációs Mappák ({machineScan.agent_homes.length})
+                    <Bot size={16} />{" "}
+                    {tr("Gépen talált Agent Konfigurációs Mappák", "Agent Config Directories Found")} ({machineScan.agent_homes.length})
                   </h3>
-                  <span className="muted-sm">Skillek, sessionök és biztonságos MCP szerver nevek</span>
+                  <span className="muted-sm">
+                    {tr("Skillek, sessionök és biztonságos MCP szerver nevek", "Skills, sessions & safe MCP server names")}
+                  </span>
                 </div>
                 <div className="agp-grid">
                   {machineScan.agent_homes.map((hm) => {
@@ -1319,7 +1381,9 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                       >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                           <strong style={{ fontSize: 13.5 }}>{hm.name}</strong>
-                          <span className="pill-badge">{hm.entry_count} elem</span>
+                          <span className="pill-badge">
+                            {hm.entry_count} {tr("elem", "items")}
+                          </span>
                         </div>
                         <div className="agp-path-chip" title={hm.path}>
                           <Folder size={12} />
@@ -1340,7 +1404,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                         </div>
                         {hm.config_files.length > 0 && (
                           <div className="muted-sm" style={{ fontSize: 11 }}>
-                            Konfigok: {hm.config_files.join(", ")}
+                            {tr("Konfigok:", "Configs:")} {hm.config_files.join(", ")}
                           </div>
                         )}
                         {onOpenUriInFilePass && (
@@ -1350,7 +1414,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                               className="btn-xs"
                               onClick={() => openFolderInFilePass(hm.path)}
                             >
-                              <FolderOpen size={12} /> Megnyitás FilePass-ban
+                              <FolderOpen size={12} /> {tr("Megnyitás FilePass-ban", "Open in FilePass")}
                             </button>
                           </div>
                         )}
@@ -1367,11 +1431,11 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 <div className="agp-chips">
                   {(
                     [
-                      ["all", `Összes (${machineScan?.workspace_files.length ?? 0})`],
-                      ["instructions", "Utasítások (AGENTS/CLAUDE/GEMINI.md)"],
-                      ["skill", "Skillek (SKILL.md)"],
-                      ["mcp_config", "MCP Konfigok"],
-                      ["agent_dir", ".agent / .claude / .codex mappák"],
+                      ["all", `${tr("Összes", "All")} (${machineScan?.workspace_files.length ?? 0})`],
+                      ["instructions", tr("Utasítások (AGENTS/CLAUDE/GEMINI.md)", "Instructions (AGENTS/CLAUDE/GEMINI.md)")],
+                      ["skill", tr("Skillek (SKILL.md)", "Skills (SKILL.md)")],
+                      ["mcp_config", tr("MCP Konfigok", "MCP Configs")],
+                      ["agent_dir", tr(".agent / .claude / .codex mappák", ".agent / .claude / .codex folders")],
                     ] as const
                   ).map(([k, lbl]) => (
                     <button
@@ -1389,7 +1453,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   <input
                     value={fileSearch}
                     onChange={(e) => setFileSearch(e.target.value)}
-                    placeholder="Keresés projekt vagy fájl nevére..."
+                    placeholder={tr("Keresés projekt vagy fájl nevére...", "Search project or filename...")}
                   />
                 </div>
               </div>
@@ -1398,18 +1462,21 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 <table className="sync-table">
                   <thead>
                     <tr>
-                      <th>Fájl / Mappa</th>
-                      <th>Típus</th>
-                      <th>Projekt / Gyökér</th>
-                      <th>Méret</th>
-                      <th>Művelet</th>
+                      <th>{tr("Fájl / Mappa", "File / Folder")}</th>
+                      <th>{tr("Típus", "Type")}</th>
+                      <th>{tr("Projekt / Gyökér", "Project / Root")}</th>
+                      <th>{tr("Méret", "Size")}</th>
+                      <th>{tr("Művelet", "Action")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredFiles.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="muted-sm">
-                          Nincs találat ebben a szűrésben. Adj hozzá projektmappát a „+ Mappa hozzáadása…” gombbal!
+                          {tr(
+                            "Nincs találat ebben a szűrésben. Adj hozzá projektmappát a „+ Mappa hozzáadása…” gombbal!",
+                            "No matches in this filter. Add a project folder using \"+ Add Folder…\"!"
+                          )}
                         </td>
                       </tr>
                     ) : (
@@ -1426,7 +1493,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                           </td>
                           <td>{f.parent_project}</td>
                           <td className="mono-num">
-                            {f.kind === "agent_dir" ? "Mappa" : fmtBytes(f.size_bytes)}
+                            {f.kind === "agent_dir" ? tr("Mappa", "Folder") : fmtBytes(f.size_bytes)}
                           </td>
                           <td>
                             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -1471,12 +1538,12 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
             <form className="prj-overview-card" style={{ marginBottom: 0 }} onSubmit={handleDispatch}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
                 <Send size={16} />
-                <strong style={{ fontSize: 14.5 }}>Feladat / Prompt kiosztása Agentnek</strong>
+                <strong style={{ fontSize: 14.5 }}>{tr("Feladat / Prompt kiosztása Agentnek", "Dispatch Task / Prompt to Agent")}</strong>
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <div className="task-modal-field">
-                  <label>Cél Agent / Modell</label>
+                  <label>{tr("Cél Agent / Modell", "Target Agent / Model")}</label>
                   <select
                     value={dispatchAgentId}
                     onChange={(e) => setDispatchAgentId(e.target.value)}
@@ -1484,19 +1551,19 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   >
                     {agents.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} ({statusStyle(a.status).labelHu})
+                        {a.name} ({statusStyle(a.status).label})
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="task-modal-field">
-                  <label>ProjectPass Projekt</label>
+                  <label>{tr("ProjectPass Projekt", "ProjectPass Project")}</label>
                   <select
                     value={dispatchProjectId}
                     onChange={(e) => setDispatchProjectId(e.target.value)}
                   >
-                    <option value="">Általános / Projekt nélkül</option>
+                    <option value="">{tr("Általános / Projekt nélkül", "General / No Project")}</option>
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -1506,31 +1573,40 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 </div>
 
                 <div className="task-modal-field">
-                  <label>Munkamenet címe (opcionális)</label>
+                  <label>{tr("Munkamenet címe (opcionális)", "Session Title (optional)")}</label>
                   <input
                     value={dispatchTitle}
                     onChange={(e) => setDispatchTitle(e.target.value)}
-                    placeholder="pl. Architektúra áttekintés & teendők"
+                    placeholder={tr("pl. Architektúra áttekintés & teendők", "e.g. Architecture review & action items")}
                   />
                 </div>
 
                 <div>
                   <span className="muted-sm" style={{ display: "block", marginBottom: 5 }}>
-                    Gyors sablonok:
+                    {tr("Gyors sablonok:", "Quick templates:")}
                   </span>
                   <div className="agp-chips">
                     {[
                       [
-                        "Feladatlista (- [ ])",
-                        "Elemezd a projektet és adj vissza végrehajtható - [ ] feladatlistát prioritás szerint.",
+                        tr("Feladatlista (- [ ])", "Task list (- [ ])"),
+                        tr(
+                          "Elemezd a projektet és adj vissza végrehajtható - [ ] feladatlistát prioritás szerint.",
+                          "Analyze the project and return an actionable - [ ] task list sorted by priority."
+                        ),
                       ],
                       [
-                        "Kód audit",
-                        "Vizsgáld át a legutóbbi változásokat biztonsági és teljesítmény szempontból, majd sorold fel a teendőket (- [ ]).",
+                        tr("Kód audit", "Code audit"),
+                        tr(
+                          "Vizsgáld át a legutóbbi változásokat biztonsági és teljesítmény szempontból, majd sorold fel a teendőket (- [ ]).",
+                          "Review recent changes for security and performance issues, then list action items (- [ ])."
+                        ),
                       ],
                       [
-                        "Összefoglaló + Teszt terv",
-                        "Készíts rövid technikai összefoglalót és - [ ] formátumú teszttervet.",
+                        tr("Összefoglaló + Teszt terv", "Summary + Test plan"),
+                        tr(
+                          "Készíts rövid technikai összefoglalót és - [ ] formátumú teszttervet.",
+                          "Write a concise technical summary and a - [ ] formatted test plan."
+                        ),
                       ],
                     ].map(([lbl, promptTpl]) => (
                       <button
@@ -1546,12 +1622,15 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 </div>
 
                 <div className="task-modal-field">
-                  <label>Utasítás / Prompt</label>
+                  <label>{tr("Utasítás / Prompt", "Instruction / Prompt")}</label>
                   <textarea
                     rows={5}
                     value={dispatchPrompt}
                     onChange={(e) => setDispatchPrompt(e.target.value)}
-                    placeholder="Írd le mit végezzen el az agent (- [ ] sorokkal közvetlenül bevehető a ProjectPass-ba)..."
+                    placeholder={tr(
+                      "Írd le mit végezzen el az agent (- [ ] sorokkal közvetlenül bevehető a ProjectPass-ba)...",
+                      "Describe what the agent should do (- [ ] lines can be ingested directly into ProjectPass)..."
+                    )}
                     required
                   />
                 </div>
@@ -1563,13 +1642,20 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                     onChange={(e) => setDispatchLive(e.target.checked)}
                   />
                   <span>
-                    Élő végrehajtás (Ollama / MLX élő válasz, CLI agentnél MCP várólista)
+                    {tr(
+                      "Élő végrehajtás (Ollama / MLX élő válasz, CLI agentnél MCP várólista)",
+                      "Live execution (Ollama / MLX live reply, CLI agent via MCP queue)"
+                    )}
                   </span>
                 </label>
 
                 <button type="submit" className="btn-primary" disabled={dispatching}>
                   <Send size={14} />
-                  <span>{dispatching ? "Küldés…" : "Kiosztás + TalkPass rögzítés"}</span>
+                  <span>
+                    {dispatching
+                      ? tr("Küldés…", "Sending…")
+                      : tr("Kiosztás + TalkPass rögzítés", "Dispatch + Log to TalkPass")}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1579,9 +1665,12 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               {sessions.length === 0 ? (
                 <div className="superapp-empty">
                   <Bot size={36} strokeWidth={1.4} />
-                  <h3>Még nincs agent munkamenet</h3>
+                  <h3>{tr("Még nincs agent munkamenet", "No agent sessions yet")}</h3>
                   <p className="muted-sm">
-                    Küldj egy feladatot bal oldalon, vagy csatlakozz külső AI kliensből MCP-n át!
+                    {tr(
+                      "Küldj egy feladatot bal oldalon, vagy csatlakozz külső AI kliensből MCP-n át!",
+                      "Send a task on the left, or connect from an external AI client via MCP!"
+                    )}
                   </p>
                 </div>
               ) : (
@@ -1596,9 +1685,13 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                           <div className="muted-sm" style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
                             <span className="pill-badge">{sess.agent_name}</span>
                             <span className="pill-badge">{sess.status}</span>
-                            <span className="pill-badge">Projekt: {projectNameById(sess.project_id)}</span>
+                            <span className="pill-badge">
+                              {tr("Projekt:", "Project:")} {projectNameById(sess.project_id)}
+                            </span>
                             {ingestedCount > 0 && (
-                              <span className="pill-badge ok">{ingestedCount} bevett feladat</span>
+                              <span className="pill-badge ok">
+                                {ingestedCount} {tr("bevett feladat", "tasks ingested")}
+                              </span>
                             )}
                           </div>
                         </div>
@@ -1621,7 +1714,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                       </div>
 
                       <div style={{ marginTop: 10 }}>
-                        <span className="muted-sm">Kiosztott Prompt:</span>
+                        <span className="muted-sm">{tr("Kiosztott Prompt:", "Dispatched Prompt:")}</span>
                         <pre
                           style={{
                             margin: "4px 0 8px",
@@ -1638,7 +1731,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
 
                       <div>
                         <span className="muted-sm">
-                          Válasz / Feladatlisták (- [ ] sorok 1 kattintással bevehetők):
+                          {tr(
+                            "Válasz / Feladatlisták (- [ ] sorok 1 kattintással bevehetők):",
+                            "Response / Task lists (- [ ] lines can be ingested in 1 click):"
+                          )}
                         </span>
                         <textarea
                           rows={4}
@@ -1647,7 +1743,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                           onChange={(e) =>
                             setIngestTexts((prev) => ({ ...prev, [sess.id]: e.target.value }))
                           }
-                          placeholder="- [ ] Példa feladat 1&#10;- [ ] Példa feladat 2"
+                          placeholder={tr(
+                            "- [ ] Példa feladat 1\n- [ ] Példa feladat 2",
+                            "- [ ] Example task 1\n- [ ] Example task 2"
+                          )}
                         />
                         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
                           <button
@@ -1673,10 +1772,16 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div className="prj-overview-card" style={{ marginBottom: 0 }}>
               <strong style={{ display: "block", marginBottom: 6, fontSize: 14.5 }}>
-                SkillPass Space Beépített MCP Szerver — 1 kattintásos összekapcsolás ({mcpConfig.tool_count} tool)
+                {tr(
+                  `SkillPass Space Beépített MCP Szerver — 1 kattintásos összekapcsolás (${mcpConfig.tool_count} tool)`,
+                  `SkillPass Space Built-in MCP Server — 1-click integration (${mcpConfig.tool_count} tools)`
+                )}
               </strong>
               <p className="muted-sm" style={{ marginTop: 0 }}>
-                Bármelyik külső AI vagy lokális modell közvetlenül eléri a FilePass fájlokat, ProjectPass feladatokat, TalkPass csatornákat és az AgentPass-t.
+                {tr(
+                  "Bármelyik külső AI vagy lokális modell közvetlenül eléri a FilePass fájlokat, ProjectPass feladatokat, TalkPass csatornákat és az AgentPass-t.",
+                  "Any external AI or local model can directly access FilePass files, ProjectPass tasks, TalkPass channels, and AgentPass."
+                )}
               </p>
               <div className="prj-datasheet-grid">
                 <div className="task-modal-field">
@@ -1693,7 +1798,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   </div>
                 </div>
                 <div className="task-modal-field">
-                  <label>Stdio CLI parancs</label>
+                  <label>{tr("Stdio CLI parancs", "Stdio CLI command")}</label>
                   <div style={{ display: "flex", gap: 6 }}>
                     <input value={`${mcpConfig.stdio_command} mcp`} readOnly />
                     <button
@@ -1719,7 +1824,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                       type="button"
                       className="btn-sm"
                       onClick={() => setShowToken((v) => !v)}
-                      title={showToken ? "Elrejtés" : "Mutatás"}
+                      title={showToken ? tr("Elrejtés", "Hide") : tr("Mutatás", "Show")}
                     >
                       {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
                     </button>
@@ -1811,7 +1916,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
 
       {showFolderPicker && (
         <FolderPickerModal
-          title="Agent / Projekt mappa hozzáadása a szkenneléshez"
+          title={tr("Agent / Projekt mappa hozzáadása a szkenneléshez", "Add Agent / Project Folder to Scan")}
           initialUri={machineScan?.home_dir || "/"}
           returnFormat="path"
           onSelect={(chosenPath) => {

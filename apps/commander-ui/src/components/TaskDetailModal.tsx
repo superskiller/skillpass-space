@@ -98,7 +98,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onDispatchedToAgent,
   onClose,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tr } = useI18n();
   const isHu = lang === "hu";
 
   const boards = React.useMemo(
@@ -349,14 +349,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   className={`seg-btn ${descMode === "edit" ? "active" : ""}`}
                   onClick={() => setDescMode("edit")}
                 >
-                  <Edit3 size={12} /> Szerkesztés
+                  <Edit3 size={12} /> {tr("Szerkesztés", "Edit")}
                 </button>
                 <button
                   type="button"
                   className={`seg-btn ${descMode === "preview" ? "active" : ""}`}
                   onClick={() => setDescMode("preview")}
                 >
-                  <Eye size={12} /> Előnézet
+                  <Eye size={12} /> {tr("Előnézet", "Preview")}
                 </button>
               </div>
             </div>
@@ -407,7 +407,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     onClose();
                   }}
                 >
-                  <FolderOpen size={13} /> Megnyitás FilePass-ban
+                  <FolderOpen size={13} /> {tr("Megnyitás FilePass-ban", "Open in FilePass")}
                 </button>
               )}
             </div>
@@ -428,7 +428,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   className="btn-xs"
                   onClick={() => setFolderUri(activeLocalUri)}
                 >
-                  + Aktív FilePass panel
+                  {tr("+ Aktív FilePass panel", "+ Active FilePass pane")}
                 </button>
               )}
               {volumes.slice(0, 3).map((v) => (
@@ -567,7 +567,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   setAttachments((prev) => [
                     ...prev,
                     {
-                      name: newAttName.trim() || newAttUri.split("/").pop() || "fájl",
+                      name: newAttName.trim() || newAttUri.split("/").pop() || tr("fájl", "file"),
                       uri: newAttUri.trim(),
                       kind: "filepass",
                     },
@@ -576,7 +576,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   setNewAttUri("");
                 }}
               >
-                <Plus size={13} /> Csatolás
+                <Plus size={13} /> {tr("Csatolás", "Attach")}
               </button>
             </div>
             {attachments.length > 0 && (
@@ -732,7 +732,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           await onCreateTaskSubnote(
                             task.id,
                             project.id,
-                            newSubnoteTitle.trim() || `${task.title} — aljegyzet`,
+                            newSubnoteTitle.trim() || tr(`${task.title} — aljegyzet`, `${task.title} — sub-note`),
                             newSubnoteBody
                           );
                           setNewSubnoteTitle("");
@@ -784,8 +784,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           agent_id: selectedAgentId,
                           project_id: project.id,
                           task_id: task.id,
-                          title: `Feladat: ${title}`,
-                          prompt: `${title}\n\n${description}\n\nMappa: ${folderUri || "nincs"}`.trim(),
+                          title: tr(`Feladat: ${title}`, `Task: ${title}`),
+                          prompt: `${title}\n\n${description}\n\n${tr("Mappa:", "Folder:")} ${folderUri || tr("nincs", "none")}`.trim(),
                           execute_live: true,
                         });
                         onDispatchedToAgent?.();
@@ -851,7 +851,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             } else {
               setNewAttUri(uri);
               if (!newAttName.trim()) {
-                setNewAttName(uri.replace(/\/+$/, "").split("/").pop() || "fájl");
+                setNewAttName(uri.replace(/\/+$/, "").split("/").pop() || tr("fájl", "file"));
               }
             }
           }}

@@ -104,7 +104,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
   onClose,
   onShowToast,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, tr, t, bcp47 } = useI18n();
   const isHu = lang === "hu";
   const contextBridge = usePassHost();
   const bridge = hostBridge ?? contextBridge;
@@ -620,9 +620,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
   const handleStartTransfer = async (forceDock?: boolean) => {
     if (effectiveSelection.urisToTransfer.length === 0) {
       setPlanErr(
-        isHu
-          ? "Jelölj ki legalább 1 beleférő fájlt vagy mappát!"
-          : "Select at least 1 file or folder to transfer."
+        tr(
+          "Jelölj ki legalább 1 beleférő fájlt vagy mappát!",
+          "Select at least 1 file or folder to transfer."
+        )
       );
       return;
     }
@@ -658,9 +659,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
       if (shouldDock && onDockToBottom) {
         onDockToBottom();
         onShowToast?.(
-          isHu
-            ? `${mode === "move" ? "Áthelyezés" : "Másolás"} elindítva és letéve az alsó sávba!`
-            : "Transfer started and docked to bottom bar!"
+          tr(
+            `${mode === "move" ? "Áthelyezés" : "Másolás"} elindítva és letéve az alsó sávba!`,
+            `${mode === "move" ? "Move" : "Copy"} started and docked to bottom bar!`
+          )
         );
         return;
       }
@@ -668,9 +670,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
         setBatchLaunchedLeftoverNotice(true);
       }
       setStatusMsg(
-        isHu
-          ? `Elindítva (${effectiveSelection.selectedFiles.toLocaleString()} fájl). Indíthatsz újabbat párhuzamosan más meghajtóra is!`
-          : `Started (${effectiveSelection.selectedFiles.toLocaleString()} files). You can start another job in parallel!`
+        tr(
+          `Elindítva (${effectiveSelection.selectedFiles.toLocaleString(bcp47)} fájl). Indíthatsz újabbat párhuzamosan más meghajtóra is!`,
+          `Started (${effectiveSelection.selectedFiles.toLocaleString(bcp47)} files). You can start another job in parallel!`
+        )
       );
       setActiveTab("queue");
     } catch (err) {
@@ -722,7 +725,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
       });
       setPresets((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
       setPresetNameDraft("");
-      setStatusMsg(isHu ? `Sablon mentve: ${saved.name}` : `Preset saved: ${saved.name}`);
+      setStatusMsg(tr(`Sablon mentve: ${saved.name}`, `Preset saved: ${saved.name}`));
     } catch (err) {
       setPlanErr(err instanceof Error ? err.message : String(err));
     }
@@ -741,7 +744,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
     setExcludeText((p.options.exclude_patterns || []).join(", "));
     setBandwidthMbps(p.options.bandwidth_limit_mbps ?? 0);
     setSyncStateToCloud(Boolean(p.options.sync_state_to_cloud));
-    setStatusMsg(isHu ? `Sablon betöltve: ${p.name}` : `Loaded preset: ${p.name}`);
+    setStatusMsg(tr(`Sablon betöltve: ${p.name}`, `Loaded preset: ${p.name}`));
   };
 
   const localVolumes = volumes.filter((v) => v.uri.startsWith("local://"));
@@ -765,17 +768,17 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
   ).length;
 
   const shellTabs = [
-    { id: "copy", label: isHu ? "Másolás" : "Copy", icon: <Copy size={13} /> },
-    { id: "move", label: isHu ? "Áthelyezés" : "Move", icon: <MoveRight size={13} /> },
+    { id: "copy", label: tr("Másolás", "Copy"), icon: <Copy size={13} /> },
+    { id: "move", label: tr("Áthelyezés", "Move"), icon: <MoveRight size={13} /> },
     {
       id: "queue",
-      label: isHu ? `Aktív & Sor (${jobs.length})` : `Queue & Jobs (${jobs.length})`,
+      label: tr(`Aktív & Sor (${jobs.length})`, `Queue & Jobs (${jobs.length})`),
       icon: <Layers size={13} />,
       badge: activeJobCount,
     },
     {
       id: "history",
-      label: isHu ? "Előzmények & Felhő" : "History & Cloud",
+      label: tr("Előzmények & Felhő", "History & Cloud"),
       icon: <History size={13} />,
       badge: historyEntries.length > 0 ? historyEntries.length : undefined,
     },
@@ -787,12 +790,11 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
     <PassWindowShell
       presentation={presentation}
       title="CopyPass"
-      badgeText={isHu ? "Tárhely-tervező & SafeCopy BLAKE3" : "Smart Capacity & SafeCopy"}
-      subtitle={
-        isHu
-          ? "Zöld kijelöléssel előre megtervezheted mi fér rá a cél meghajtóra, újraindíthatod és felhőben követheted a mozgásokat."
-          : "Plan what fits in green, restart/resume transfers, and trace every movement in cloud."
-      }
+      badgeText={tr("Tárhely-tervező & SafeCopy BLAKE3", "Smart Capacity & SafeCopy")}
+      subtitle={tr(
+        "Zöld kijelöléssel előre megtervezheted mi fér rá a cél meghajtóra, újraindíthatod és felhőben követheted a mozgásokat.",
+        "Plan what fits in green, restart/resume transfers, and trace every movement in cloud."
+      )}
       icon={<Copy size={16} />}
       tabs={shellTabs}
       activeTabId={activeTab}
@@ -800,14 +802,14 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
       onPopOut={handlePopOutWindow}
       onDockToBottom={onDockToBottom}
       onClose={onClose}
-      popOutLabel={isHu ? "Külön ablak" : "Pop out"}
-      dockLabel={isHu ? "Letétel alulra" : "Dock bottom"}
+      popOutLabel={tr("Külön ablak", "Pop out")}
+      dockLabel={tr("Letétel alulra", "Dock bottom")}
       cancelLabel={t("modal.cancel")}
       footer={
         isPlannerTab ? (
           <div className="modal-footer">
             <div className="muted-sm">
-              {effectiveSelection.selectedFiles.toLocaleString()} {isHu ? "fájl" : "files"} ·{" "}
+              {effectiveSelection.selectedFiles.toLocaleString(bcp47)} {tr("fájl", "files")} ·{" "}
               {fmtBytes(effectiveSelection.selectedBytes)}
             </div>
             <div className="modal-actions">
@@ -829,7 +831,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                   onClick={() => void handleStartTransfer(true)}
                 >
                   <Minimize2 size={12} />{" "}
-                  {isHu ? "Indítás & letétel alulra" : "Start & Dock Bottom"}
+                  {tr("Indítás & letétel alulra", "Start & Dock Bottom")}
                 </button>
               )}
               <button
@@ -839,16 +841,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                 onClick={() => void handleStartTransfer()}
               >
                 {submitting
-                  ? isHu
-                    ? "Indítás..."
-                    : "Starting..."
+                  ? tr("Indítás...", "Starting...")
                   : mode === "move"
-                    ? isHu
-                      ? "Áthelyezés indítása"
-                      : "Start Move"
-                    : isHu
-                      ? "Másolás indítása"
-                      : "Start Copy"}
+                    ? tr("Áthelyezés indítása", "Start Move")
+                    : tr("Másolás indítása", "Start Copy")}
               </button>
             </div>
           </div>
@@ -862,7 +858,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
           <div className="copypass-card">
             <div className="copypass-dest-row">
               <label className="modal-field" style={{ flex: "1 1 320px", marginBottom: 0 }}>
-                <span>{isHu ? "Cél meghajtó / mappa:" : "Destination drive / folder:"}</span>
+                <span>{tr("Cél meghajtó / mappa:", "Destination drive / folder:")}</span>
                 <div style={{ display: "flex", gap: 6 }}>
                   <input
                     style={{ flex: 1, minWidth: 0 }}
@@ -875,7 +871,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                     className="btn-sm"
                     onClick={() => setDestPickerOpen(true)}
                   >
-                    <FolderOpen size={13} /> {isHu ? "Tallózás" : "Browse"}
+                    <FolderOpen size={13} /> {tr("Tallózás", "Browse")}
                   </button>
                 </div>
               </label>
@@ -883,7 +879,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
               {effectiveSelection.urisToTransfer.length === 1 &&
                 sourceUris.length === 1 && (
                   <label className="modal-field" style={{ flex: "0 1 230px", marginBottom: 0 }}>
-                    <span>{isHu ? "Cél átnevezés (opcionális):" : "Rename target:"}</span>
+                    <span>{tr("Cél átnevezés (opcionális):", "Rename target:")}</span>
                     <input
                       value={targetName}
                       onChange={(e) => setTargetName(e.target.value)}
@@ -918,21 +914,21 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
             <div className="copypass-cap-summary" style={{ marginTop: 10 }}>
               <div className="copypass-cap-numbers">
                 <span>
-                  {isHu ? "Kijelölve:" : "Selected:"}{" "}
+                  {tr("Kijelölve:", "Selected:")}{" "}
                   <strong>
-                    {effectiveSelection.selectedFiles.toLocaleString()} {isHu ? "fájl" : "files"}
+                    {effectiveSelection.selectedFiles.toLocaleString(bcp47)} {tr("fájl", "files")}
                   </strong>{" "}
                   · <strong>{fmtBytes(effectiveSelection.selectedBytes)}</strong>
                 </span>
                 <span>
                   {plan?.dest_volume_label || "?"}:{" "}
                   <strong className={effectiveSelection.hasOverflow ? "err-txt" : "ok-txt"}>
-                    {fmtBytes(plan?.dest_free_bytes ?? 0)} {isHu ? "szabad" : "free"}
+                    {fmtBytes(plan?.dest_free_bytes ?? 0)} {tr("szabad", "free")}
                   </strong>
                   {destTotal > 0 && (
                     <>
                       {" "}
-                      · {isHu ? "Marad:" : "Remaining:"}{" "}
+                      · {tr("Marad:", "Remaining:")}{" "}
                       <strong>{fmtBytes(effectiveSelection.remainingFree)}</strong>
                     </>
                   )}
@@ -960,9 +956,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                 <div className="copypass-overflow-alert">
                   <AlertTriangle size={14} />
                   <span>
-                    {isHu
-                      ? `Túllépés: ${fmtBytes(effectiveSelection.overflowBytes)}-tal több van kijelölve, mint amennyi elfér (${fmtBytes(plan?.dest_free_bytes ?? 0)}). Kattints az „Automatikus kitöltés (ami belefér)” vagy „Csak a beleférők” gombra!`
-                      : `Overflow by ${fmtBytes(effectiveSelection.overflowBytes)}. Click "Auto-Fill What Fits" or "Keep Green Only".`}
+                    {tr(
+                      `Túllépés: ${fmtBytes(effectiveSelection.overflowBytes)}-tal több van kijelölve, mint amennyi elfér (${fmtBytes(plan?.dest_free_bytes ?? 0)}). Kattints az „Automatikus kitöltés (ami belefér)” vagy „Csak a beleférők” gombra!`,
+                      `Overflow by ${fmtBytes(effectiveSelection.overflowBytes)}. Click "Auto-Fill What Fits" or "Keep Green Only".`
+                    )}
                   </span>
                 </div>
               )}
@@ -1000,7 +997,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
             }
           />
 
-          {/* Collapsible Bottom Drawer: Bővebb beállítások */}
+          {/* Collapsible Bottom Drawer: Advanced Settings */}
           <div className="copypass-adv-drawer">
             <button
               type="button"
@@ -1010,7 +1007,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                 <SlidersHorizontal size={13} />
                 <strong>
-                  {isHu ? "Bővebb beállítások, Sablonok & Jobbklikk integráció" : "Advanced Settings, Presets & OS Integration"}
+                  {tr("Bővebb beállítások, Sablonok & Jobbklikk integráció", "Advanced Settings, Presets & OS Integration")}
                 </strong>
               </span>
               {advancedOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -1036,37 +1033,38 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                   </label>
 
                   <label className="modal-field" style={{ marginBottom: 0 }}>
-                    <span>{isHu ? "Hiba kezelése:" : "On error:"}</span>
+                    <span>{tr("Hiba kezelése:", "On error:")}</span>
                     <select
                       value={stopOnError ? "stop" : "continue"}
                       onChange={(e) => setStopOnError(e.target.value === "stop")}
                     >
                       <option value="continue">
-                        {isHu
-                          ? "Folytatás (helyhiánynál automatikus szünet)"
-                          : "Continue (auto-pause on disk full)"}
+                        {tr(
+                          "Folytatás (helyhiánynál automatikus szünet)",
+                          "Continue (auto-pause on disk full)"
+                        )}
                       </option>
                       <option value="stop">
-                        {isHu ? "Megállás első hibánál" : "Pause on first error"}
+                        {tr("Megállás első hibánál", "Pause on first error")}
                       </option>
                     </select>
                   </label>
 
                   <label className="modal-field" style={{ marginBottom: 0 }}>
-                    <span>{isHu ? "Párhuzamos szálak:" : "Concurrency:"}</span>
+                    <span>{tr("Párhuzamos szálak:", "Concurrency:")}</span>
                     <select
                       value={concurrency}
                       onChange={(e) => setConcurrency(Number(e.target.value))}
                     >
-                      <option value={1}>1 ({isHu ? "kímélő / USB" : "gentle"})</option>
+                      <option value={1}>1 ({tr("kímélő / USB", "gentle")})</option>
                       <option value={2}>2</option>
-                      <option value={4}>4 ({isHu ? "ajánlott" : "recommended"})</option>
-                      <option value={6}>6 ({isHu ? "gyors NVMe" : "fast NVMe"})</option>
+                      <option value={4}>4 ({tr("ajánlott", "recommended")})</option>
+                      <option value={6}>6 ({tr("gyors NVMe", "fast NVMe")})</option>
                     </select>
                   </label>
 
                   <label className="modal-field" style={{ marginBottom: 0 }}>
-                    <span>{isHu ? "Automatikus újrapróbálás:" : "Auto retries:"}</span>
+                    <span>{tr("Automatikus újrapróbálás:", "Auto retries:")}</span>
                     <select
                       value={maxRetries}
                       onChange={(e) => setMaxRetries(Number(e.target.value))}
@@ -1079,12 +1077,12 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                   </label>
 
                   <label className="modal-field" style={{ marginBottom: 0 }}>
-                    <span>{isHu ? "Sebességkorlát:" : "Bandwidth cap:"}</span>
+                    <span>{tr("Sebességkorlát:", "Bandwidth cap:")}</span>
                     <select
                       value={bandwidthMbps}
                       onChange={(e) => setBandwidthMbps(Number(e.target.value))}
                     >
-                      <option value={0}>{isHu ? "Korlátlan" : "Unlimited"}</option>
+                      <option value={0}>{tr("Korlátlan", "Unlimited")}</option>
                       <option value={25}>25 MB/s</option>
                       <option value={50}>50 MB/s</option>
                       <option value={100}>100 MB/s</option>
@@ -1093,7 +1091,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                   </label>
 
                   <label className="modal-field" style={{ marginBottom: 0 }}>
-                    <span>{isHu ? "Kizárási minták:" : "Exclude patterns:"}</span>
+                    <span>{tr("Kizárási minták:", "Exclude patterns:")}</span>
                     <input
                       value={excludeText}
                       onChange={(e) => setExcludeText(e.target.value)}
@@ -1102,18 +1100,19 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                   </label>
 
                   <label className="modal-field" style={{ marginBottom: 0 }}>
-                    <span>{isHu ? "Indítás utáni ablak-mód:" : "Window mode on start:"}</span>
+                    <span>{tr("Indítás utáni ablak-mód:", "Window mode on start:")}</span>
                     <select
                       value={launchBehavior}
                       onChange={(e) => setLaunchBehavior(e.target.value as "stay" | "dock")}
                     >
                       <option value="stay">
-                        {isHu
-                          ? "Maradjon nyitva külön CopyPass ablakként (több feladat is futhat)"
-                          : "Stay open in CopyPass (multi-job ready)"}
+                        {tr(
+                          "Maradjon nyitva külön CopyPass ablakként (több feladat is futhat)",
+                          "Stay open in CopyPass (multi-job ready)"
+                        )}
                       </option>
                       <option value="dock">
-                        {isHu ? "Letétel alulra az átviteli sávba" : "Dock to bottom transfer bar"}
+                        {tr("Letétel alulra az átviteli sávba", "Dock to bottom transfer bar")}
                       </option>
                     </select>
                   </label>
@@ -1135,7 +1134,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                       checked={preserveTimestamps}
                       onChange={(e) => setPreserveTimestamps(e.target.checked)}
                     />
-                    <span>{isHu ? "Időbélyegek megőrzése" : "Preserve timestamps"}</span>
+                    <span>{tr("Időbélyegek megőrzése", "Preserve timestamps")}</span>
                   </label>
                   <label className="modal-check" style={{ marginBottom: 0 }}>
                     <input
@@ -1144,9 +1143,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                       onChange={(e) => setSkipHiddenSystem(e.target.checked)}
                     />
                     <span>
-                      {isHu
-                        ? "Rendszerfájlok kihagyása (.DS_Store, ._*)"
-                        : "Skip hidden system junk (.DS_Store, ._*)"}
+                      {tr(
+                        "Rendszerfájlok kihagyása (.DS_Store, ._*)",
+                        "Skip hidden system junk (.DS_Store, ._*)"
+                      )}
                     </span>
                   </label>
                   <label className="modal-check" style={{ marginBottom: 0 }}>
@@ -1157,9 +1157,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                     />
                     <Cloud size={13} />
                     <span>
-                      {isHu
-                        ? "Állapot automatikus mentése SkillPass.space felhőbe"
-                        : "Auto-backup job state to SkillPass.space"}
+                      {tr(
+                        "Állapot automatikus mentése SkillPass.space felhőbe",
+                        "Auto-backup job state to SkillPass.space"
+                      )}
                     </span>
                   </label>
                 </div>
@@ -1207,9 +1208,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                               const refreshed = await bridge.getOsIntegration();
                               setOsIntegration(refreshed);
                               setStatusMsg(
-                                isHu
-                                  ? "Rendszer jobbklikk menü telepítve!"
-                                  : "OS context menu installed!"
+                                tr("Rendszer jobbklikk menü telepítve!", "OS context menu installed!")
                               );
                             } catch (err) {
                               setPlanErr(err instanceof Error ? err.message : String(err));
@@ -1219,12 +1218,8 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                           }}
                         >
                           {osIntegration.installed
-                            ? isHu
-                              ? "✓ Telepítve (Újratelepítés)"
-                              : "✓ Installed (Reinstall)"
-                            : isHu
-                              ? "Jobbklikk menü telepítése"
-                              : "Install OS Right-Click"}
+                            ? tr("✓ Telepítve (Újratelepítés)", "✓ Installed (Reinstall)")
+                            : tr("Jobbklikk menü telepítése", "Install OS Right-Click")}
                         </button>
                       )}
                     </div>
@@ -1242,9 +1237,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
         <div className="copypass-body">
           {jobs.length === 0 ? (
             <div className="pane-empty">
-              {isHu
-                ? "Jelenleg nincs aktív vagy korábbi CopyPass feladat."
-                : "No transfer jobs in queue yet."}
+              {tr("Jelenleg nincs aktív vagy korábbi CopyPass feladat.", "No transfer jobs in queue yet.")}
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -1281,15 +1274,18 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                     >
                       <div>
                         <strong>
-                          {job.label || (job.mode === "move" ? "Áthelyezés" : "Másolás")}
+                          {job.label ||
+                            (job.mode === "move" ? tr("Áthelyezés", "Move") : tr("Másolás", "Copy"))}
                         </strong>{" "}
                         <span className="pill-badge">{job.status}</span>
                         <div className="muted-sm">
-                          {job.completed_files.toLocaleString()}/
-                          {job.total_files.toLocaleString()} {isHu ? "fájl" : "files"} ·{" "}
+                          {job.completed_files.toLocaleString(bcp47)}/
+                          {job.total_files.toLocaleString(bcp47)} {tr("fájl", "files")} ·{" "}
                           {fmtBytes(job.bytes_done)} / {fmtBytes(job.total_bytes)} ({pct}%)
-                          {job.failed_files > 0 && ` · ${job.failed_files.toLocaleString()} hiba`}
-                          {pending > 0 && ` · ${pending.toLocaleString()} függőben`}
+                          {job.failed_files > 0 &&
+                            ` · ${job.failed_files.toLocaleString(bcp47)} ${tr("hiba", "failed")}`}
+                          {pending > 0 &&
+                            ` · ${pending.toLocaleString(bcp47)} ${tr("függőben", "pending")}`}
                           {job.speed_bps > 0 && ` · ${fmtBytes(job.speed_bps)}/s`}
                         </div>
                         {job.dest_dir && (
@@ -1325,7 +1321,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                             className="btn-sm primary"
                             onClick={() => onRetryFailedJob?.(job.id)}
                           >
-                            <RotateCcw size={12} /> {isHu ? "Folytatás" : "Continue"}
+                            <RotateCcw size={12} /> {tr("Folytatás", "Continue")}
                           </button>
                         )}
                         <button
@@ -1337,9 +1333,9 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                               void bridge.restartTransfer(job.id).then((upd) => onJobUpdated?.(upd));
                             }
                           }}
-                          title={isHu ? "Teljes újraindítás 0%-ról (naplózva)" : "Restart from 0%"}
+                          title={tr("Teljes újraindítás 0%-ról (naplózva)", "Restart from 0%")}
                         >
-                          <RefreshCw size={12} /> {isHu ? "Újraindítás" : "Restart"}
+                          <RefreshCw size={12} /> {tr("Újraindítás", "Restart")}
                         </button>
                         {(job.failed_files > 0 || pending > 0) && (
                           <button
@@ -1351,17 +1347,17 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                               );
                             }}
                           >
-                            {isHu ? "Új célra irányítás" : "Redirect Dest"}
+                            {tr("Új célra irányítás", "Redirect Dest")}
                           </button>
                         )}
                         <button
                           className="btn-sm"
                           onClick={async () => {
                             const res = await bridge.backupTransferToCloud(job.id);
-                            setStatusMsg(res.note || "Elmentve!");
+                            setStatusMsg(res.note || tr("Elmentve!", "Saved!"));
                           }}
                         >
-                          <Cloud size={12} /> {isHu ? "Felhőbe mentés" : "Cloud Backup"}
+                          <Cloud size={12} /> {tr("Felhőbe mentés", "Cloud Backup")}
                         </button>
                         {job.failed_files > 0 && (
                           <button
@@ -1382,17 +1378,18 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                             } else {
                               void bridge.deleteTransfer(job.id).then(() => {
                                 setStatusMsg(
-                                  isHu
-                                    ? "Eltávolítva az aktív listából (audit naplóban rögzítve)."
-                                    : "Removed (logged in audit trail)."
+                                  tr(
+                                    "Eltávolítva az aktív listából (audit naplóban rögzítve).",
+                                    "Removed (logged in audit trail)."
+                                  )
                                 );
                                 void refreshHistory();
                               });
                             }
                           }}
-                          title={isHu ? "Törlés (audit naplóban rögzítve)" : "Delete (logged)"}
+                          title={tr("Törlés (audit naplóban rögzítve)", "Delete (logged)")}
                         >
-                          <Trash2 size={12} /> {isHu ? "Törlés" : "Delete"}
+                          <Trash2 size={12} /> {tr("Törlés", "Delete")}
                         </button>
                       </div>
                     </div>
@@ -1416,7 +1413,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                       <div className="muted-sm" style={{ marginTop: 6 }}>
                         {job.error_groups!.slice(0, 3).map((g, i) => (
                           <div key={i}>
-                            <span className="pill-badge warn">{g.count.toLocaleString()}x</span>{" "}
+                            <span className="pill-badge warn">{g.count.toLocaleString(bcp47)}x</span>{" "}
                             {g.message}
                           </div>
                         ))}
@@ -1443,7 +1440,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                             setQueueRetargetId(null);
                           }}
                         >
-                          <Play size={12} /> {isHu ? "Folytatás az új célon" : "Continue Here"}
+                          <Play size={12} /> {tr("Folytatás az új célon", "Continue Here")}
                         </button>
                       </div>
                     )}
@@ -1497,16 +1494,16 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
             const verifiedCount = historyEntries.filter((e) => e.verified_blake3).length;
 
             const statusBadge = (st: string) => {
-              if (st === "completed") return { cls: "ok", label: isHu ? "Sikeres" : "Completed" };
+              if (st === "completed") return { cls: "ok", label: tr("Sikeres", "Completed") };
               if (st === "completed_with_errors")
-                return { cls: "warn", label: isHu ? "Hibával kész" : "Partial" };
+                return { cls: "warn", label: tr("Hibával kész", "Partial") };
               if (st === "restarted")
-                return { cls: "", label: isHu ? "Újraindítva" : "Restarted" };
-              if (st === "paused") return { cls: "warn", label: isHu ? "Megállítva" : "Paused" };
-              if (st === "resumed") return { cls: "ok", label: isHu ? "Folytatva" : "Resumed" };
+                return { cls: "", label: tr("Újraindítva", "Restarted") };
+              if (st === "paused") return { cls: "warn", label: tr("Megállítva", "Paused") };
+              if (st === "resumed") return { cls: "ok", label: tr("Folytatva", "Resumed") };
               if (st === "cancelled")
-                return { cls: "warn", label: isHu ? "Megszakítva" : "Cancelled" };
-              if (st === "deleted") return { cls: "danger", label: isHu ? "Törölve" : "Deleted" };
+                return { cls: "warn", label: tr("Megszakítva", "Cancelled") };
+              if (st === "deleted") return { cls: "danger", label: tr("Törölve", "Deleted") };
               return { cls: "", label: st };
             };
 
@@ -1527,24 +1524,25 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                       <span className="dp-stat-pill">
                         <ClipboardList size={11} />{" "}
                         <strong>{historyEntries.length}</strong>{" "}
-                        {isHu ? "naplózott mozgás" : "events"}
+                        {tr("naplózott mozgás", "events")}
                       </span>
                       <span className="dp-stat-pill is-ok">
                         <CheckCircle2 size={11} /> <strong>{completedCount}</strong>{" "}
-                        {isHu ? "sikeres" : "succeeded"}
+                        {tr("sikeres", "succeeded")}
                       </span>
                       <span className="dp-stat-pill">
                         <strong>{fmtBytes(totalMovedBytes)}</strong>{" "}
-                        {isHu ? "átmozgatva" : "moved"}
+                        {tr("átmozgatva", "moved")}
                       </span>
                       <span className="dp-stat-pill">
                         BLAKE3: <strong>{verifiedCount}</strong>
                       </span>
                       <span className="dp-stat-pill">
                         <Cloud size={11} />{" "}
-                        {isHu
-                          ? `${cloudSnapshots.length} mentés · ${historyCloudCount} felhőbejegyzés`
-                          : `${cloudSnapshots.length} snapshots · ${historyCloudCount} cloud logs`}
+                        {tr(
+                          `${cloudSnapshots.length} mentés · ${historyCloudCount} felhőbejegyzés`,
+                          `${cloudSnapshots.length} snapshots · ${historyCloudCount} cloud logs`
+                        )}
                       </span>
                     </div>
 
@@ -1560,9 +1558,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                             const res = await bridge.syncTransferAuditToCloud();
                             setStatusMsg(
                               res.note ||
-                                (isHu
-                                  ? `Szinkronizálva (${res.count} naplóbejegyzés, ${res.snapshots_synced} sikeres állapot).`
-                                  : `Synced ${res.count} audit entries.`)
+                                tr(
+                                  `Szinkronizálva (${res.count} naplóbejegyzés, ${res.snapshots_synced} sikeres állapot).`,
+                                  `Synced ${res.count} audit entries.`
+                                )
                             );
                             await refreshHistory();
                           } catch (e) {
@@ -1574,12 +1573,8 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                       >
                         <UploadCloud size={13} />{" "}
                         {historySyncBusy
-                          ? isHu
-                            ? "Mentés..."
-                            : "Syncing..."
-                          : isHu
-                            ? "Sikeresek & napló mentése felhőbe"
-                            : "Sync History & Success to Cloud"}
+                          ? tr("Mentés...", "Syncing...")
+                          : tr("Sikeresek & napló mentése felhőbe", "Sync History & Success to Cloud")}
                       </button>
                       <button
                         type="button"
@@ -1588,7 +1583,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                         onClick={() => void refreshHistory()}
                       >
                         <RefreshCw size={12} className={historyLoading ? "spin" : ""} />{" "}
-                        {isHu ? "Frissítés" : "Refresh"}
+                        {tr("Frissítés", "Refresh")}
                       </button>
                       <button
                         type="button"
@@ -1609,13 +1604,13 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                   <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                     {(
                       [
-                        ["all", isHu ? "Összes mozgás" : "All Events"],
-                        ["completed", isHu ? "Sikeres" : "Completed"],
-                        ["failed", isHu ? "Hibás" : "Errors"],
-                        ["deleted_cancelled", isHu ? "Törölt / Megszakított" : "Deleted / Stopped"],
-                        ["copy", isHu ? "Másolás" : "Copy"],
-                        ["move", isHu ? "Áthelyezés" : "Move"],
-                        ["cloud", isHu ? `Felhő mentések (${cloudSnapshots.length})` : `Cloud (${cloudSnapshots.length})`],
+                        ["all", tr("Összes mozgás", "All Events")],
+                        ["completed", tr("Sikeres", "Completed")],
+                        ["failed", tr("Hibás", "Errors")],
+                        ["deleted_cancelled", tr("Törölt / Megszakított", "Deleted / Stopped")],
+                        ["copy", tr("Másolás", "Copy")],
+                        ["move", tr("Áthelyezés", "Move")],
+                        ["cloud", tr(`Felhő mentések (${cloudSnapshots.length})`, `Cloud (${cloudSnapshots.length})`)],
                       ] as const
                     ).map(([id, lbl]) => (
                       <button
@@ -1633,7 +1628,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                     <input
                       value={historyQuery}
                       onChange={(e) => setHistoryQuery(e.target.value)}
-                      placeholder={isHu ? "Keresés útvonalra, gépre, státuszra..." : "Filter ledger..."}
+                      placeholder={tr("Keresés útvonalra, gépre, státuszra...", "Filter ledger...")}
                     />
                   </div>
                 </div>
@@ -1645,13 +1640,13 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                       <table className="sync-table">
                         <thead>
                           <tr>
-                            <th>{isHu ? "Időpont" : "Time"}</th>
-                            <th>{isHu ? "Állapot" : "State"}</th>
-                            <th>{isHu ? "Művelet & Útvonal (Honnan → Hova)" : "Operation & Path"}</th>
-                            <th>{isHu ? "Méret" : "Size"}</th>
-                            <th>{isHu ? "Gép / Fiók" : "Host / User"}</th>
+                            <th>{tr("Időpont", "Time")}</th>
+                            <th>{tr("Állapot", "State")}</th>
+                            <th>{tr("Művelet & Útvonal (Honnan → Hova)", "Operation & Path")}</th>
+                            <th>{tr("Méret", "Size")}</th>
+                            <th>{tr("Gép / Fiók", "Host / User")}</th>
                             <th>BLAKE3</th>
-                            <th>{isHu ? "Műveletek" : "Actions"}</th>
+                            <th>{tr("Műveletek", "Actions")}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1659,12 +1654,8 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                             <tr>
                               <td colSpan={7} style={{ textAlign: "center", color: "var(--muted)" }}>
                                 {historyLoading
-                                  ? isHu
-                                    ? "Napló betöltése..."
-                                    : "Loading..."
-                                  : isHu
-                                    ? "Nincs találat ebben a szűrőben."
-                                    : "No matching history entries."}
+                                  ? tr("Napló betöltése...", "Loading...")
+                                  : tr("Nincs találat ebben a szűrőben.", "No matching history entries.")}
                               </td>
                             </tr>
                           ) : (
@@ -1674,7 +1665,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                               return (
                                 <tr key={ev.id}>
                                   <td className="mono-num" style={{ whiteSpace: "nowrap" }}>
-                                    {new Date(ev.finished_at_ms).toLocaleString()}
+                                    {new Date(ev.finished_at_ms).toLocaleString(bcp47)}
                                   </td>
                                   <td>
                                     <span className={`pill-badge ${badge.cls}`}>{badge.label}</span>
@@ -1721,13 +1712,9 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                                             }
                                             setActiveTab("queue");
                                           }}
-                                          title={
-                                            isHu
-                                              ? "Eredeti feladat újraindítása"
-                                              : "Restart original job"
-                                          }
+                                          title={tr("Eredeti feladat újraindítása", "Restart original job")}
                                         >
-                                          <RefreshCw size={11} /> {isHu ? "Újra" : "Restart"}
+                                          <RefreshCw size={11} /> {tr("Újra", "Restart")}
                                         </button>
                                       ) : (
                                         <button
@@ -1742,18 +1729,15 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                                             }
                                             setActiveTab(ev.mode === "move" ? "move" : "copy");
                                             setStatusMsg(
-                                              isHu
-                                                ? "Előzmény betöltve a CopyPass tervezőbe."
-                                                : "Loaded from history."
+                                              tr(
+                                                "Előzmény betöltve a CopyPass tervezőbe.",
+                                                "Loaded from history."
+                                              )
                                             );
                                           }}
-                                          title={
-                                            isHu
-                                              ? "Útvonalak betöltése új másoláshoz"
-                                              : "Load into planner"
-                                          }
+                                          title={tr("Útvonalak betöltése új másoláshoz", "Load into planner")}
                                         >
-                                          <Copy size={11} /> {isHu ? "Betöltés" : "Load"}
+                                          <Copy size={11} /> {tr("Betöltés", "Load")}
                                         </button>
                                       )}
                                     </div>
@@ -1773,18 +1757,19 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                   <div className="copypass-card">
                     <strong style={{ fontSize: 12.5 }}>
                       <Cloud size={13} style={{ verticalAlign: "-2px" }} />{" "}
-                      {isHu
-                        ? `Felhőben & lokális profilban tárolt átviteli csomagok (${cloudSnapshots.length})`
-                        : `Cloud Saved Transfer Snapshots (${cloudSnapshots.length})`}
+                      {tr(
+                        `Felhőben & lokális profilban tárolt átviteli csomagok (${cloudSnapshots.length})`,
+                        `Cloud Saved Transfer Snapshots (${cloudSnapshots.length})`
+                      )}
                     </strong>
                     <div className="sync-table-wrap" style={{ maxHeight: 220, overflowY: "auto", marginTop: 6 }}>
                       <table className="sync-table">
                         <thead>
                           <tr>
-                            <th>{isHu ? "Mentve" : "Saved"}</th>
-                            <th>{isHu ? "Honnan → Hova" : "Source → Dest"}</th>
-                            <th>{isHu ? "Állapot" : "Progress"}</th>
-                            <th>{isHu ? "Státusz" : "Status"}</th>
+                            <th>{tr("Mentve", "Saved")}</th>
+                            <th>{tr("Honnan → Hova", "Source → Dest")}</th>
+                            <th>{tr("Állapot", "Progress")}</th>
+                            <th>{tr("Státusz", "Status")}</th>
                             <th></th>
                           </tr>
                         </thead>
@@ -1792,16 +1777,17 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                           {cloudSnapshots.length === 0 ? (
                             <tr>
                               <td colSpan={5} style={{ textAlign: "center", color: "var(--muted)" }}>
-                                {isHu
-                                  ? "Még nincs felhőbe mentett átviteli állapot."
-                                  : "No cloud snapshots saved yet."}
+                                {tr(
+                                  "Még nincs felhőbe mentett átviteli állapot.",
+                                  "No cloud snapshots saved yet."
+                                )}
                               </td>
                             </tr>
                           ) : (
                             cloudSnapshots.map((snap) => (
                               <tr key={snap.id}>
                                 <td className="mono-num">
-                                  {new Date(snap.updated_at_ms).toLocaleString()}
+                                  {new Date(snap.updated_at_ms).toLocaleString(bcp47)}
                                 </td>
                                 <td>
                                   <code>
@@ -1825,7 +1811,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                                       setActiveTab("queue");
                                     }}
                                   >
-                                    <Play size={11} /> {isHu ? "Betöltés" : "Load"}
+                                    <Play size={11} /> {tr("Betöltés", "Load")}
                                   </button>
                                   <button
                                     type="button"
@@ -1834,7 +1820,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                                       await bridge.deleteCloudTransferBackup(snap.id);
                                       setCloudSnapshots((prev) => prev.filter((x) => x.id !== snap.id));
                                     }}
-                                    title={isHu ? "Pillanatkép törlése (az audit napló megmarad)" : "Delete snapshot"}
+                                    title={tr("Pillanatkép törlése (az audit napló megmarad)", "Delete snapshot")}
                                   >
                                     <Trash2 size={11} />
                                   </button>
@@ -1858,7 +1844,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
 
       {destPickerOpen && (
         <FolderPickerModal
-          title={isHu ? "Cél mappa kiválasztása" : "Pick Destination Folder"}
+          title={tr("Cél mappa kiválasztása", "Pick Destination Folder")}
           initialUri={destDir}
           onSelect={(uri) => {
             setDestDir(uri);
@@ -1870,7 +1856,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
 
       {sourcePickerOpen && (
         <FolderPickerModal
-          title={isHu ? "Forrás fájlok / mappák hozzáadása" : "Add Source Files / Folders"}
+          title={tr("Forrás fájlok / mappák hozzáadása", "Add Source Files / Folders")}
           multiple
           allowFiles
           onSelect={(uri) => {

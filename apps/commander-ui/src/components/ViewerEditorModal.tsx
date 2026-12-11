@@ -332,6 +332,7 @@ const CsvRainbowTable: React.FC<{
   delimiterPref: "auto" | "," | ";" | "\t";
   onChangeDelimiter: (d: "auto" | "," | ";" | "\t") => void;
 }> = ({ content, colorize, delimiterPref, onChangeDelimiter }) => {
+  const { tr } = useI18n();
   const delimiter = useMemo(() => {
     if (delimiterPref !== "auto") return delimiterPref;
     const firstLine = content.split(/\r?\n/, 1)[0] || "";
@@ -350,19 +351,19 @@ const CsvRainbowTable: React.FC<{
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, height: "100%" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12 }}>
-        <span>Elválasztó:</span>
+        <span>{tr("Elválasztó:", "Delimiter:")}</span>
         <select
           className="lang-select"
           value={delimiterPref}
           onChange={(e) => onChangeDelimiter(e.target.value as "auto" | "," | ";" | "\t")}
         >
           <option value="auto">Auto ({delimiter === "\t" ? "Tab" : delimiter})</option>
-          <option value=",">Vessző (,)</option>
-          <option value=";">Pontosvessző (;)</option>
-          <option value="\t">Tabulátor</option>
+          <option value=",">{tr("Vessző (,)", "Comma (,)")}</option>
+          <option value=";">{tr("Pontosvessző (;)", "Semicolon (;)")}</option>
+          <option value="\t">{tr("Tabulátor", "Tab")}</option>
         </select>
         <span className="muted">
-          {rows.length} sor · {headers.length} oszlop
+          {rows.length} {tr("sor", "rows")} · {headers.length} {tr("oszlop", "cols")}
         </span>
       </div>
       <div className="sync-table-wrap" style={{ flex: 1, overflow: "auto" }}>
@@ -413,14 +414,70 @@ const CsvRainbowTable: React.FC<{
 };
 
 const MD_KB_ITEMS = [
-  { label: "Főcím (H1)", syntax: "# Címsor 1", snippet: "# Új fejezet\n" },
-  { label: "Alcím (H2)", syntax: "## Címsor 2", snippet: "## Alfejezet\n" },
-  { label: "Félkövér / Dőlt / Áthúzott", syntax: "**félkövér** *dőlt* ~~áthúzott~~", snippet: "**kiemelt** és *dőlt*" },
-  { label: "Teendőlista", syntax: "- [ ] Nyitott\n- [x] Kész", snippet: "- [ ] Feladat 1\n- [x] Elkészült feladat\n" },
-  { label: "Táblázat (GFM)", syntax: "| Oszlop A | Oszlop B |\n| --- | --- |\n| Adat 1 | Adat 2 |", snippet: "\n| Név | Állapot |\n| --- | --- |\n| Elem 1 | Kész |\n" },
-  { label: "Kódblokk", syntax: "```ts\nconsole.log('SkillPass');\n```", snippet: "\n```txt\nIde írhatsz kódot vagy parancsot\n```\n" },
-  { label: "Idézet & Elválasztó", syntax: "> Megjegyzés\n\n---", snippet: "\n> Fontos megjegyzés\n\n---\n" },
-  { label: "Hivatkozás", syntax: "[SkillPass](https://skillpass.space)", snippet: "[Szöveg](https://skillpass.space)" },
+  {
+    labelHu: "Főcím (H1)",
+    labelEn: "Heading 1 (H1)",
+    syntaxHu: "# Címsor 1",
+    syntaxEn: "# Heading 1",
+    snippetHu: "# Új fejezet\n",
+    snippetEn: "# New section\n",
+  },
+  {
+    labelHu: "Alcím (H2)",
+    labelEn: "Heading 2 (H2)",
+    syntaxHu: "## Címsor 2",
+    syntaxEn: "## Heading 2",
+    snippetHu: "## Alfejezet\n",
+    snippetEn: "## Subsection\n",
+  },
+  {
+    labelHu: "Félkövér / Dőlt / Áthúzott",
+    labelEn: "Bold / Italic / Strikethrough",
+    syntaxHu: "**félkövér** *dőlt* ~~áthúzott~~",
+    syntaxEn: "**bold** *italic* ~~strikethrough~~",
+    snippetHu: "**kiemelt** és *dőlt*",
+    snippetEn: "**bold** and *italic*",
+  },
+  {
+    labelHu: "Teendőlista",
+    labelEn: "Task list",
+    syntaxHu: "- [ ] Nyitott\n- [x] Kész",
+    syntaxEn: "- [ ] Open\n- [x] Done",
+    snippetHu: "- [ ] Feladat 1\n- [x] Elkészült feladat\n",
+    snippetEn: "- [ ] Task 1\n- [x] Completed task\n",
+  },
+  {
+    labelHu: "Táblázat (GFM)",
+    labelEn: "Table (GFM)",
+    syntaxHu: "| Oszlop A | Oszlop B |\n| --- | --- |\n| Adat 1 | Adat 2 |",
+    syntaxEn: "| Column A | Column B |\n| --- | --- |\n| Data 1 | Data 2 |",
+    snippetHu: "\n| Név | Állapot |\n| --- | --- |\n| Elem 1 | Kész |\n",
+    snippetEn: "\n| Name | Status |\n| --- | --- |\n| Item 1 | Done |\n",
+  },
+  {
+    labelHu: "Kódblokk",
+    labelEn: "Code block",
+    syntaxHu: "```ts\nconsole.log('SkillPass');\n```",
+    syntaxEn: "```ts\nconsole.log('SkillPass');\n```",
+    snippetHu: "\n```txt\nIde írhatsz kódot vagy parancsot\n```\n",
+    snippetEn: "\n```txt\nWrite code or command here\n```\n",
+  },
+  {
+    labelHu: "Idézet & Elválasztó",
+    labelEn: "Quote & Divider",
+    syntaxHu: "> Megjegyzés\n\n---",
+    syntaxEn: "> Note\n\n---",
+    snippetHu: "\n> Fontos megjegyzés\n\n---\n",
+    snippetEn: "\n> Important note\n\n---\n",
+  },
+  {
+    labelHu: "Hivatkozás",
+    labelEn: "Link",
+    syntaxHu: "[SkillPass](https://skillpass.space)",
+    syntaxEn: "[SkillPass](https://skillpass.space)",
+    snippetHu: "[Szöveg](https://skillpass.space)",
+    snippetEn: "[Text](https://skillpass.space)",
+  },
 ];
 
 export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
@@ -431,7 +488,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
   onSaved,
   onClose,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tr } = useI18n();
   const isHu = lang === "hu";
   const ext = entry.extension.toLowerCase();
   const isImage = IMAGE_EXTS.has(ext);
@@ -945,7 +1002,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
               placeholder={isHu ? "Keresés a szövegben…" : "Find in file…"}
             />
             <span className="muted" style={{ fontSize: 12 }}>
-              {findQuery.trim() ? `${findCount} találat` : ""}
+              {findQuery.trim() ? `${findCount} ${tr("találat", "matches")}` : ""}
             </span>
             <button className="icon-btn" onClick={() => setFindOpen(false)}>
               <X size={13} />
@@ -957,19 +1014,26 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
           <div className="md-edit-bar">
             <button type="button" className="btn-sm" onClick={() => insertSnippet("# ")}>H1</button>
             <button type="button" className="btn-sm" onClick={() => insertSnippet("## ")}>H2</button>
-            <button type="button" className="btn-sm" onClick={() => insertSnippet("**szöveg**")}><strong>B</strong></button>
-            <button type="button" className="btn-sm" onClick={() => insertSnippet("*szöveg*")}><em>I</em></button>
-            <button type="button" className="btn-sm" onClick={() => insertSnippet("\n```txt\n\n```\n")}>Kód</button>
-            <button type="button" className="btn-sm" onClick={() => insertSnippet("\n- ")}>Lista</button>
-            <button type="button" className="btn-sm" onClick={() => insertSnippet("\n- [ ] ")}>Teendő</button>
+            <button type="button" className="btn-sm" onClick={() => insertSnippet(tr("**szöveg**", "**bold**"))}><strong>B</strong></button>
+            <button type="button" className="btn-sm" onClick={() => insertSnippet(tr("*szöveg*", "*italic*"))}><em>I</em></button>
+            <button type="button" className="btn-sm" onClick={() => insertSnippet("\n```txt\n\n```\n")}>{tr("Kód", "Code")}</button>
+            <button type="button" className="btn-sm" onClick={() => insertSnippet("\n- ")}>{tr("Lista", "List")}</button>
+            <button type="button" className="btn-sm" onClick={() => insertSnippet("\n- [ ] ")}>{tr("Teendő", "Task")}</button>
             <button
               type="button"
               className="btn-sm"
-              onClick={() => insertSnippet("\n| Oszlop 1 | Oszlop 2 |\n| --- | --- |\n| Érték 1 | Érték 2 |\n")}
+              onClick={() =>
+                insertSnippet(
+                  tr(
+                    "\n| Oszlop 1 | Oszlop 2 |\n| --- | --- |\n| Érték 1 | Érték 2 |\n",
+                    "\n| Column 1 | Column 2 |\n| --- | --- |\n| Value 1 | Value 2 |\n"
+                  )
+                )
+              }
             >
-              Táblázat
+              {tr("Táblázat", "Table")}
             </button>
-            <button type="button" className="btn-sm" onClick={() => insertSnippet("[leírás](https://)")}>Link</button>
+            <button type="button" className="btn-sm" onClick={() => insertSnippet(tr("[leírás](https://)", "[label](https://)"))}>Link</button>
           </div>
         )}
 
@@ -983,7 +1047,9 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
               <div className="viewer-image-wrap" style={{ flexDirection: "column", gap: 8 }}>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button className="btn-sm" onClick={() => setImageZoomFull((z) => !z)}>
-                    {imageZoomFull ? "Ablakhoz igazít" : "Eredeti méret (100%)"}
+                    {imageZoomFull
+                      ? tr("Ablakhoz igazít", "Fit to window")
+                      : tr("Eredeti méret (100%)", "Actual size (100%)")}
                   </button>
                   <button
                     className="btn-sm"
@@ -1001,7 +1067,9 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
             ) : isPdf && mediaUrl ? (
               <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 8 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span className="muted" style={{ fontSize: 12 }}>PDF Dokumentum Előnézet</span>
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {tr("PDF Dokumentum Előnézet", "PDF Document Preview")}
+                  </span>
                   <button
                     className="btn-sm"
                     onClick={() => window.open(mediaUrl, "_blank", "noopener,noreferrer")}
@@ -1025,7 +1093,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                   style={{ maxWidth: "100%", maxHeight: "64vh", borderRadius: 10, background: "#000" }}
                 />
                 <span className="muted" style={{ fontSize: 11.5 }}>
-                  HTTP Byte-Range streaming aktív ({entry.name})
+                  {tr("HTTP Byte-Range streaming aktív", "HTTP Byte-Range streaming active")} ({entry.name})
                 </span>
               </div>
             ) : isAudio && mediaUrl ? (
@@ -1136,26 +1204,26 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {MD_KB_ITEMS.map((item) => (
-                  <div key={item.label} className="ws-card" style={{ padding: 8 }}>
+                  <div key={item.labelEn} className="ws-card" style={{ padding: 8 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                      <strong style={{ fontSize: 12 }}>{item.label}</strong>
+                      <strong style={{ fontSize: 12 }}>{tr(item.labelHu, item.labelEn)}</strong>
                       {!isReadOnly && (
                         <button
                           className="btn-sm"
-                          onClick={() => insertSnippet(item.snippet)}
+                          onClick={() => insertSnippet(tr(item.snippetHu, item.snippetEn))}
                         >
                           <Plus size={11} /> {isHu ? "Beszúrás" : "Insert"}
                         </button>
                       )}
                     </div>
-                    <pre className="kb-snippet">{item.syntax}</pre>
+                    <pre className="kb-snippet">{tr(item.syntaxHu, item.syntaxEn)}</pre>
                   </div>
                 ))}
                 <div className="ws-card" style={{ padding: 8, fontSize: 11.5 }}>
                   <strong>{isHu ? "Gyorsbillentyűk" : "Shortcuts"}</strong>
-                  <div>Mentés: <code>{fmtShortcut("Ctrl+S")}</code></div>
-                  <div>Keresés: <code>{fmtShortcut("Ctrl+F")}</code></div>
-                  <div>Bezárás: <code>Esc</code></div>
+                  <div>{tr("Mentés:", "Save:")} <code>{fmtShortcut("Ctrl+S")}</code></div>
+                  <div>{tr("Keresés:", "Find:")} <code>{fmtShortcut("Ctrl+F")}</code></div>
+                  <div>{tr("Bezárás:", "Close:")} <code>Esc</code></div>
                 </div>
               </div>
             </aside>
@@ -1164,9 +1232,9 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
           {sidePanel === "git" && (
             <aside className="viewer-side-panel">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Git Verziókövetés</strong>
+                <strong>{tr("Git Verziókövetés", "Git Version Control")}</strong>
                 <div style={{ display: "flex", gap: 4 }}>
-                  <button className="icon-btn" onClick={loadGit} title="Frissítés">
+                  <button className="icon-btn" onClick={loadGit} title={tr("Frissítés", "Refresh")}>
                     <RefreshCw size={12} className={gitBusy ? "spin" : ""} />
                   </button>
                   <button className="icon-btn" onClick={() => setSidePanel("none")}>
@@ -1204,9 +1272,9 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
               ) : gitStatus ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
                   <div style={{ fontSize: 12 }}>
-                    Ág: <span className="pill-badge ok">{gitStatus.branch}</span>{" "}
+                    {tr("Ág:", "Branch:")} <span className="pill-badge ok">{gitStatus.branch}</span>{" "}
                     {gitStatus.file_status && (
-                      <span className="pill-badge warn">Fájl: {gitStatus.file_status}</span>
+                      <span className="pill-badge warn">{tr("Fájl:", "File:")} {gitStatus.file_status}</span>
                     )}
                   </div>
 
@@ -1254,14 +1322,14 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
 
                   {gitDiff && (
                     <div>
-                      <strong style={{ fontSize: 11.5 }}>Diff előnézet</strong>
+                      <strong style={{ fontSize: 11.5 }}>{tr("Diff előnézet", "Diff preview")}</strong>
                       <pre className="kb-snippet" style={{ maxHeight: 160, overflow: "auto" }}>{gitDiff}</pre>
                     </div>
                   )}
 
                   {gitStatus.recent_commits.length > 0 && (
                     <div>
-                      <strong style={{ fontSize: 11.5 }}>Legutóbbi commitok</strong>
+                      <strong style={{ fontSize: 11.5 }}>{tr("Legutóbbi commitok", "Recent commits")}</strong>
                       <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
                         {gitStatus.recent_commits.slice(0, 8).map((c) => (
                           <div key={c.hash} style={{ fontSize: 11.5, borderBottom: "1px solid var(--border)", paddingBottom: 3 }}>
@@ -1281,11 +1349,14 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
         {!isMedia && !isBinary && (
           <div className="ide-statusbar">
             <span>
-              Sor {cursorStats.line}, Oszlop {cursorStats.col} · {lineCount} sor · {wordCount} szó · {draft.length} karakter
+              {tr("Sor", "Ln")} {cursorStats.line}, {tr("Oszlop", "Col")} {cursorStats.col} · {lineCount}{" "}
+              {tr("sor", "lines")} · {wordCount} {tr("szó", "words")} · {draft.length}{" "}
+              {tr("karakter", "chars")}
             </span>
             <span>
-              {fmtShortcut("Ctrl+S")} Mentés · {fmtShortcut("Ctrl+F")} Keresés ·{" "}
-              {dirty ? "Módosítva" : "Szinkronban"}
+              {fmtShortcut("Ctrl+S")} {tr("Mentés", "Save")} · {fmtShortcut("Ctrl+F")}{" "}
+              {tr("Keresés", "Find")} ·{" "}
+              {dirty ? tr("Módosítva", "Modified") : tr("Szinkronban", "Synced")}
             </span>
           </div>
         )}

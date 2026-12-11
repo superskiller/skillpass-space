@@ -137,7 +137,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
   hasUpdate,
   onOpenUpdates,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tr } = useI18n();
   const isHu = lang === "hu";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -261,134 +261,134 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
       {
         app: "filepass",
         label: "FilePass",
-        keywords: "fájl fájlkezelő commander panelek mappák safecopy",
+        keywords: tr("fájl fájlkezelő commander panelek mappák safecopy", "file manager commander dual pane folders safecopy"),
         icon: <HardDrive size={16} />,
       },
       {
         app: "editpass",
         label: "EditPass IDE",
-        keywords: "kód szerkesztő ide git markdown preview",
+        keywords: tr("kód szerkesztő ide git markdown preview", "code editor ide git markdown preview"),
         icon: <Edit3 size={16} />,
       },
       {
         app: "projectpass",
         label: "ProjectPass",
-        keywords: "projekt kanban board feladat task alprojekt",
+        keywords: tr("projekt kanban board feladat task alprojekt", "project kanban board task subproject"),
         icon: <FolderKanban size={16} />,
       },
       {
         app: "notespass",
         label: "NotesPass",
-        keywords: "jegyzet keep lista markdown feladat",
+        keywords: tr("jegyzet keep lista markdown feladat", "notes keep checklist markdown task"),
         icon: <SuiteStickyNoteIcon size={16} />,
       },
       {
         app: "screenpass",
         label: "ScreenPass",
-        keywords: "képernyőkép screenshot videó felvétel psd pdf rajzolás",
+        keywords: tr("képernyőkép screenshot videó felvétel psd pdf rajzolás", "screenshot capture video recording psd pdf annotate"),
         icon: <Camera size={16} />,
       },
       {
         app: "clippass",
         label: "ClipPass",
-        keywords: "vágólap clipboard prompt skill guardrail eval agent",
+        keywords: tr("vágólap clipboard prompt skill guardrail eval agent", "clipboard history prompt skill guardrail eval agent"),
         icon: <Clipboard size={16} />,
       },
       {
         app: "autopass",
         label: "AutoPass",
-        keywords: "automatizmus szabály ütemezés figyelő trigger",
+        keywords: tr("automatizmus szabály ütemezés figyelő trigger", "automation rule schedule watcher trigger"),
         icon: <SuiteZapIcon size={16} />,
       },
       {
         app: "talkpass",
         label: "TalkPass",
-        keywords: "chat üzenet csatorna diktálás csapat",
+        keywords: tr("chat üzenet csatorna diktálás csapat", "chat message channel dictation team voice video"),
         icon: <MessageSquare size={16} />,
       },
       {
         app: "remotepass",
         label: "RemotePass",
-        keywords: "távoli elérés asztal monitor p2p képernyő",
+        keywords: tr("távoli elérés asztal monitor p2p képernyő", "remote desktop screen share monitor p2p control"),
         icon: <Monitor size={16} />,
       },
       {
         app: "agentpass",
         label: "AgentPass & MCP",
-        keywords: "ai agent squad workflow mcp modell codex claude gemini",
+        keywords: tr("ai agent squad workflow mcp modell codex claude gemini", "ai agent squad workflow mcp model codex claude gemini"),
         icon: <Bot size={16} />,
       },
       {
         app: "contactspass",
         label: "ContactsPass",
-        keywords: "kapcsolat crm cég ügyfél beszállító szervezet",
+        keywords: tr("kapcsolat crm cég ügyfél beszállító szervezet", "contacts crm company client vendor organization"),
         icon: <Users size={16} />,
       },
       {
         app: "queuepass",
         label: "QueuePass",
-        keywords: "sor elosztott gépközi kredit kvantum feldolgozás",
+        keywords: tr("sor elosztott gépközi kredit kvantum feldolgozás", "queue distributed jobs credits compute"),
         icon: <SuiteNetworkIcon size={16} />,
       },
       {
         app: "modelpass",
-        label: "ModellPass",
-        keywords: "lokális modell llm kép videó mlx ollama ram",
+        label: tr("ModellPass", "ModelPass"),
+        keywords: tr("lokális modell llm kép videó mlx ollama ram", "local model llm image video mlx ollama ram"),
         icon: <SuiteBoxIcon size={16} />,
       },
       {
         app: "drives",
         label: "DrivePass",
-        keywords: "meghajtó drive lemez backup mentés",
+        keywords: tr("meghajtó drive lemez backup mentés", "drive disk volume usb backup scan"),
         icon: <Disc3 size={16} />,
       },
       {
         app: "cloudpass",
         label: "CloudPass",
-        keywords: "felhő google drive onedrive s3 ftp webdav",
+        keywords: tr("felhő google drive onedrive s3 ftp webdav", "cloud google drive onedrive s3 ftp webdav"),
         icon: <SuiteCloudIcon size={16} />,
       },
       {
         app: "sync",
         label: "P2P Sync",
-        keywords: "szinkron peer hálózat mappaszinkron",
+        keywords: tr("szinkron peer hálózat mappaszinkron", "sync peer p2p mesh folder sync"),
         icon: <RefreshCw size={16} />,
       },
       {
         app: "vault",
         label: "Vault & 3-2-1",
-        keywords: "széf jelszó titkosítás kulcs 3-2-1 keresés",
+        keywords: tr("széf jelszó titkosítás kulcs 3-2-1 keresés", "vault password encryption key 3-2-1 search"),
         icon: <Database size={16} />,
       },
       {
         app: "hub",
         label: "Space Hub",
-        keywords: "hub központ megosztás hírek jegyek",
+        keywords: tr("hub központ megosztás hírek jegyek", "hub center share news tickets"),
         icon: <LayoutGrid size={16} />,
       },
       {
         app: "hub",
         hub: "sharepass",
         label: "SharePass",
-        keywords: "megosztás link fájl küldés",
+        keywords: tr("megosztás link fájl küldés", "share link send file portal"),
         icon: <Share2 size={16} />,
       },
       {
         app: "hub",
         hub: "ticketspass",
         label: "TicketsPass",
-        keywords: "jegy támogatás support ticket",
+        keywords: tr("jegy támogatás support ticket", "ticket support issue helpdesk"),
         icon: <LifeBuoy size={16} />,
       },
       {
         app: "hub",
         hub: "newspass",
         label: "NewsPass",
-        keywords: "hírek újdonságok feed",
+        keywords: tr("hírek újdonságok feed", "news updates changelog feed"),
         icon: <Newspaper size={16} />,
       },
     ],
-    []
+    [tr]
   );
 
   const qLower = query.trim().toLowerCase();

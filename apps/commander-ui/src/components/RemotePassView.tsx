@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/client";
+import { useI18n } from "../i18n/I18nContext";
 import type {
   RemoteDeviceDto,
   RemoteDevicesResponseDto,
@@ -58,8 +59,10 @@ function format12Digits(raw: string): string {
 
 export const RemotePassView: React.FC<RemotePassViewProps> = ({
   onShowToast,
-  currentUserLabel = "Operátor",
+  currentUserLabel,
 }) => {
+  const { tr } = useI18n();
+  const resolvedUserLabel = currentUserLabel || tr("Operátor", "Operator");
   const [tab, setTab] = useState<"devices" | "share">("devices");
   const [devicesResp, setDevicesResp] = useState<RemoteDevicesResponseDto | null>(null);
   const [activeShares, setActiveShares] = useState<RemoteShareSessionDto[]>([]);
@@ -118,11 +121,13 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       setDevicesResp(devs);
       setActiveShares(shares);
     } catch (e) {
-      onShowToast(`RemotePass betöltési hiba: ${String(e)}`);
+      onShowToast(
+        tr(`RemotePass betöltési hiba: ${String(e)}`, `RemotePass load error: ${String(e)}`)
+      );
     } finally {
       setLoadingDevices(false);
     }
-  }, [onShowToast]);
+  }, [onShowToast, tr]);
 
   useEffect(() => {
     void loadAll();
@@ -139,9 +144,9 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       await navigator.clipboard?.writeText(val);
       setCopiedKey(keyId);
       window.setTimeout(() => setCopiedKey(null), 1400);
-      onShowToast(`${label} vágólapra másolva!`);
+      onShowToast(tr(`${label} vágólapra másolva!`, `${label} copied to clipboard!`));
     } catch {
-      onShowToast(`Nem sikerült másolni: ${label}`);
+      onShowToast(tr(`Nem sikerült másolni: ${label}`, `Failed to copy: ${label}`));
     }
   };
 
@@ -173,24 +178,36 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         } else {
           setSelectedDisplay(1);
         }
+        const dispCount = Math.max(1, list.length);
         onShowToast(
-          `Csatlakozva: ${resolvedTarget.name} (${Math.max(1, list.length)} monitor)`
+          tr(
+            `Csatlakozva: ${resolvedTarget.name} (${dispCount} monitor)`,
+            `Connected: ${resolvedTarget.name} (${dispCount} display${dispCount === 1 ? "" : "s"})`
+          )
         );
       } catch (e) {
         setDisplays([]);
         setSelectedDisplay("all");
         setWallError(String(e));
-        onShowToast(`Kapcsolódási hiba (${nextTarget.name}): ${String(e)}`);
+        onShowToast(
+          tr(
+            `Kapcsolódási hiba (${nextTarget.name}): ${String(e)}`,
+            `Connection error (${nextTarget.name}): ${String(e)}`
+          )
+        );
       }
     },
-    [onShowToast]
+    [onShowToast, tr]
   );
 
   const handleOneClickDevice = async (dev: RemoteDeviceDto) => {
     const peerId = dev.kind === "self" ? "self_host" : dev.node_id || dev.id;
     if (!peerId || dev.transport === "sync_only") {
       onShowToast(
-        "Ez a gép még régebbi verzión fut, vagy nincs RemotePass Node ID-ja. Frissítsd a SkillPass Space-t a másik gépen, vagy csatlakozz sp-rem:... meghívóval!"
+        tr(
+          "Ez a gép még régebbi verzión fut, vagy nincs RemotePass Node ID-ja. Frissítsd a SkillPass Space-t a másik gépen, vagy csatlakozz sp-rem:... meghívóval!",
+          "This machine is running an older version or has no RemotePass Node ID. Update SkillPass Space on the other machine, or join using an sp-rem:... invite!"
+        )
       );
       return;
     }
@@ -298,7 +315,10 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
           setSingleError(
             e instanceof Error
               ? e.message
-              : "A monitor képkocka betöltése sikertelen (ellenőrizd a P2P kapcsolatot)."
+              : tr(
+                  "A monitor képkocka betöltése sikertelen (ellenőrizd a P2P kapcsolatot).",
+                  "Failed to load display frame (check P2P connection)."
+                )
           );
         }
       }
@@ -314,7 +334,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       cancelled = true;
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [target, selectedDisplay, paused, fps, maxWidth]);
+  }, [target, selectedDisplay, paused, fps, maxWidth, tr]);
 
   useEffect(() => {
     return () => {
@@ -382,7 +402,9 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
     if (!target || typeof selectedDisplay !== "number") return;
     if (!target.allowControl) {
       if (action !== "move") {
-        onShowToast("Ez a munkamenet csak megtekintési módban van.");
+        onShowToast(
+          tr("Ez a munkamenet csak megtekintési módban van.", "This session is in view-only mode.")
+        );
       }
       return;
     }
@@ -399,12 +421,15 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       if (res.detail && action !== "move") setLastInputNote(res.detail);
       if (res.needs_accessibility && action !== "move") {
         onShowToast(
-          "A távoli gépen engedélyezni kell a Kisegítő lehetőségek (Accessibility) jogosultságot a vezérléshez."
+          tr(
+            "A távoli gépen engedélyezni kell a Kisegítő lehetőségek (Accessibility) jogosultságot a vezérléshez.",
+            "Accessibility permission must be enabled on the remote machine for remote control."
+          )
         );
       }
     } catch (e) {
       if (action !== "move") {
-        setLastInputNote(`Input hiba: ${String(e)}`);
+        setLastInputNote(tr(`Input hiba: ${String(e)}`, `Input error: ${String(e)}`));
       }
     }
   };
@@ -467,9 +492,14 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         key,
         modifiers,
       });
-      setLastInputNote(res.detail || `Billentyű elküldve: ${key}`);
+      setLastInputNote(res.detail || tr(`Billentyű elküldve: ${key}`, `Key sent: ${key}`));
       if (res.needs_accessibility) {
-        onShowToast("Accessibility jogosultság kell a billentyűzet vezérléshez!");
+        onShowToast(
+          tr(
+            "Accessibility jogosultság kell a billentyűzet vezérléshez!",
+            "Accessibility permission is required for keyboard control!"
+          )
+        );
       }
     } catch (e) {
       onShowToast(String(e));
@@ -526,10 +556,15 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         action: "text",
         text: remoteText,
       });
-      setLastInputNote(res.detail || "Szöveg elküldve");
+      setLastInputNote(res.detail || tr("Szöveg elküldve", "Text sent"));
       setRemoteText("");
       if (res.needs_accessibility) {
-        onShowToast("Accessibility jogosultság szükséges a vezérléshez.");
+        onShowToast(
+          tr(
+            "Accessibility jogosultság szükséges a vezérléshez.",
+            "Accessibility permission is required for remote control."
+          )
+        );
       }
     } catch (e) {
       onShowToast(String(e));
@@ -543,9 +578,14 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(sess.invite_token || sess.code).catch(() => {});
       }
-      onShowToast(`12 számjegyű megosztási kód kész: ${sess.code}`);
+      onShowToast(
+        tr(
+          `12 számjegyű megosztási kód kész: ${sess.code}`,
+          `12-digit share code ready: ${sess.code}`
+        )
+      );
     } catch (e) {
-      onShowToast(`Kód generálási hiba: ${String(e)}`);
+      onShowToast(tr(`Kód generálási hiba: ${String(e)}`, `Code generation error: ${String(e)}`));
     }
   };
 
@@ -554,8 +594,13 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
     if (!joinInput.trim()) return;
     setJoining(true);
     try {
-      const res = await api.joinRemoteShareCode(joinInput.trim(), currentUserLabel);
-      onShowToast(`Csatlakozva a partner gépéhez: ${res.session.host_name}`);
+      const res = await api.joinRemoteShareCode(joinInput.trim(), resolvedUserLabel);
+      onShowToast(
+        tr(
+          `Csatlakozva a partner gépéhez: ${res.session.host_name}`,
+          `Connected to partner machine: ${res.session.host_name}`
+        )
+      );
       await connectTarget(
         {
           peerId: res.peer_node_id || res.session.node_id || "self_host",
@@ -568,7 +613,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         res.displays
       );
     } catch (err) {
-      onShowToast(`Csatlakozási hiba: ${String(err)}`);
+      onShowToast(tr(`Csatlakozási hiba: ${String(err)}`, `Connection error: ${String(err)}`));
     } finally {
       setJoining(false);
     }
@@ -588,9 +633,9 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       setNewHostPeerId("");
       setShowAddHost(false);
       await loadAll();
-      onShowToast("Távoli gép elmentve!");
+      onShowToast(tr("Távoli gép elmentve!", "Remote host saved!"));
     } catch (err) {
-      onShowToast(`Mentési hiba: ${String(err)}`);
+      onShowToast(tr(`Mentési hiba: ${String(err)}`, `Save error: ${String(err)}`));
     }
   };
 
@@ -625,10 +670,15 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             <Monitor size={20} color="#fff" />
           </div>
           <div>
-            <h2 style={{ margin: 0 }}>RemotePass — Távoli elérés &amp; Többmonitoros fal</h2>
+            <h2 style={{ margin: 0 }}>
+              RemotePass — {tr("Távoli elérés & Többmonitoros fal", "Remote Access & Multi-Display Wall")}
+            </h2>
             <div className="muted-sm">
-              Valódi gépközi Iroh P2P kapcsolat (LAN + Internet), 1 kattintásos gépelérés és{" "}
-              <strong>6+ monitoros élő áttekintő nézet</strong>
+              {tr(
+                "Valódi gépközi Iroh P2P kapcsolat (LAN + Internet), 1 kattintásos gépelérés és",
+                "True peer-to-peer Iroh connection (LAN + Internet), 1-click machine access and"
+              )}{" "}
+              <strong>{tr("6+ monitoros élő áttekintő nézet", "6+ display live overview wall")}</strong>
             </div>
           </div>
         </div>
@@ -640,14 +690,14 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
               className={`seg-btn ${tab === "devices" ? "active" : ""}`}
               onClick={() => setTab("devices")}
             >
-              <Laptop size={13} /> Saját gépek ({ownCount})
+              <Laptop size={13} /> {tr("Saját gépek", "My Devices")} ({ownCount})
             </button>
             <button
               type="button"
               className={`seg-btn ${tab === "share" ? "active" : ""}`}
               onClick={() => setTab("share")}
             >
-              <KeyRound size={13} /> 12 számjegyű kód
+              <KeyRound size={13} /> {tr("12 számjegyű kód", "12-Digit Code")}
             </button>
           </div>
           <button
@@ -655,7 +705,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             className="icon-btn"
             onClick={() => void loadAll()}
             disabled={loadingDevices}
-            title="Frissítés"
+            title={tr("Frissítés", "Refresh")}
           >
             <RefreshCw size={15} className={loadingDevices ? "spin" : ""} />
           </button>
@@ -667,14 +717,22 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         <div className="rem-status-bar">
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13 }}>
-              <strong>Ez a gép:</strong> {devicesResp.self_device.name} (
-              {devicesResp.self_display_count ?? 1} monitor)
+              <strong>{tr("Ez a gép:", "This machine:")}</strong> {devicesResp.self_device.name} (
+              {devicesResp.self_display_count ?? 1}{" "}
+              {tr(
+                "monitor",
+                (devicesResp.self_display_count ?? 1) === 1 ? "display" : "displays"
+              )}
+              )
             </span>
             {devicesResp.self_node_id && (
               <button
                 type="button"
                 className="btn-xs"
-                title="Kattints a gép RemotePass P2P Node ID másolásához"
+                title={tr(
+                  "Kattints a gép RemotePass P2P Node ID másolásához",
+                  "Click to copy this machine's RemotePass P2P Node ID"
+                )}
                 onClick={() =>
                   void copyValue(
                     devicesResp.self_node_id || "",
@@ -694,7 +752,10 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
               type="button"
               className={`pill-badge clickable ${devicesResp.has_screen_permission ? "ok" : "warn"}`}
               disabled={permBusy}
-              title="Kattints a macOS Képernyőfelvétel engedélyezési ablak megnyitásához"
+              title={tr(
+                "Kattints a macOS Képernyőfelvétel engedélyezési ablak megnyitásához",
+                "Click to open macOS Screen Recording permission settings"
+              )}
               onClick={async () => {
                 setShowPermGuide(true);
                 setPermBusy(true);
@@ -702,26 +763,34 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   const res = await api.requestRemotePermission("screen_recording");
                   onShowToast(
                     res.screen_recording
-                      ? "✓ Képernyőfelvétel engedély aktív!"
-                      : "Megnyitottuk a macOS Képernyőfelvétel beállításait — kapcsold be a SkillPass Space-t!"
+                      ? tr("✓ Képernyőfelvétel engedély aktív!", "✓ Screen Recording permission active!")
+                      : tr(
+                          "Megnyitottuk a macOS Képernyőfelvétel beállításait — kapcsold be a SkillPass Space-t!",
+                          "Opened macOS Screen Recording settings — enable SkillPass Space!"
+                        )
                   );
                   await loadAll();
                 } catch (err) {
-                  onShowToast(`Engedélykérés hiba: ${String(err)}`);
+                  onShowToast(
+                    tr(`Engedélykérés hiba: ${String(err)}`, `Permission request error: ${String(err)}`)
+                  );
                 } finally {
                   setPermBusy(false);
                 }
               }}
             >
               {devicesResp.has_screen_permission
-                ? "✓ Képernyőfelvétel OK"
-                : "⚠ Képernyőfelvétel engedély kell — Kattints ide"}
+                ? tr("✓ Képernyőfelvétel OK", "✓ Screen Recording OK")
+                : tr("⚠ Képernyőfelvétel engedély kell — Kattints ide", "⚠ Screen Recording required — Click here")}
             </button>
             <button
               type="button"
               className={`pill-badge clickable ${devicesResp.has_accessibility_permission ? "ok" : "warn"}`}
               disabled={permBusy}
-              title="Kattints a macOS Kisegítő lehetőségek (Accessibility) engedélyezési ablak megnyitásához"
+              title={tr(
+                "Kattints a macOS Kisegítő lehetőségek (Accessibility) engedélyezési ablak megnyitásához",
+                "Click to open macOS Accessibility permission settings"
+              )}
               onClick={async () => {
                 setShowPermGuide(true);
                 setPermBusy(true);
@@ -729,20 +798,25 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   const res = await api.requestRemotePermission("accessibility");
                   onShowToast(
                     res.accessibility
-                      ? "✓ Accessibility vezérlés engedély aktív!"
-                      : "Megnyitottuk a macOS Accessibility beállításait — engedélyezd a SkillPass Space-t!"
+                      ? tr("✓ Accessibility vezérlés engedély aktív!", "✓ Accessibility control permission active!")
+                      : tr(
+                          "Megnyitottuk a macOS Accessibility beállításait — engedélyezd a SkillPass Space-t!",
+                          "Opened macOS Accessibility settings — enable SkillPass Space!"
+                        )
                   );
                   await loadAll();
                 } catch (err) {
-                  onShowToast(`Engedélykérés hiba: ${String(err)}`);
+                  onShowToast(
+                    tr(`Engedélykérés hiba: ${String(err)}`, `Permission request error: ${String(err)}`)
+                  );
                 } finally {
                   setPermBusy(false);
                 }
               }}
             >
               {devicesResp.has_accessibility_permission
-                ? "✓ Vezérlés (Accessibility) OK"
-                : "⚠ Accessibility kell a vezérléshez — Kattints ide"}
+                ? tr("✓ Vezérlés (Accessibility) OK", "✓ Control (Accessibility) OK")
+                : tr("⚠ Accessibility kell a vezérléshez — Kattints ide", "⚠ Accessibility required for control — Click here")}
             </button>
             {(!devicesResp.has_screen_permission || !devicesResp.has_accessibility_permission) && (
               <button
@@ -750,7 +824,10 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 className="btn-xs"
                 onClick={() => setShowPermGuide((v) => !v)}
               >
-                <ShieldAlert size={12} /> {showPermGuide ? "Útmutató elrejtése" : "Beállítási útmutató"}
+                <ShieldAlert size={12} />{" "}
+                {showPermGuide
+                  ? tr("Útmutató elrejtése", "Hide Guide")
+                  : tr("Beállítási útmutató", "Setup Guide")}
               </button>
             )}
           </div>
@@ -766,7 +843,10 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <strong style={{ fontSize: 13.5, display: "flex", alignItems: "center", gap: 6 }}>
                 <ShieldAlert size={15} color="#f59e0b" />
-                macOS Jogosultságok Beállítása (Képernyőfelvétel & Accessibility)
+                {tr(
+                  "macOS Jogosultságok Beállítása (Képernyőfelvétel & Accessibility)",
+                  "macOS Permissions Setup (Screen Recording & Accessibility)"
+                )}
               </strong>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 <button
@@ -783,7 +863,8 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                     }
                   }}
                 >
-                  <ExternalLink size={12} /> Képernyőfelvétel megnyitása
+                  <ExternalLink size={12} />{" "}
+                  {tr("Képernyőfelvétel megnyitása", "Open Screen Recording")}
                 </button>
                 <button
                   type="button"
@@ -799,43 +880,78 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                     }
                   }}
                 >
-                  <ExternalLink size={12} /> Accessibility megnyitása
+                  <ExternalLink size={12} />{" "}
+                  {tr("Accessibility megnyitása", "Open Accessibility")}
                 </button>
                 <button
                   type="button"
                   className="btn-xs"
                   onClick={() => void loadAll()}
                 >
-                  <RefreshCw size={12} /> Állapot frissítése
+                  <RefreshCw size={12} /> {tr("Állapot frissítése", "Refresh Status")}
                 </button>
               </div>
             </div>
             <ol className="rem-perm-steps">
               <li>
-                Kattints fenti gombok valamelyikére (vagy nyisd meg:{" "}
-                <strong>Rendszerbeállítások → Adatvédelem és biztonság</strong>).
+                {tr("Kattints fenti gombok valamelyikére (vagy nyisd meg:", "Click one of the buttons above (or open:")}{" "}
+                <strong>
+                  {tr(
+                    "Rendszerbeállítások → Adatvédelem és biztonság",
+                    "System Settings → Privacy & Security"
+                  )}
+                </strong>
+                ).
               </li>
               <li>
-                A <strong>Képernyőfelvétel és rendszerhang-rögzítés</strong> listában kapcsold{" "}
-                <strong>BE</strong> a <code>SkillPass Space</code> alkalmazást. (Ha már szerepel a
-                listában egy régebbi frissítésből, kapcsold <em>KI majd vissza BE</em>, vagy a{" "}
-                <code>−</code> és <code>+</code> gombbal add hozzá újra a{" "}
-                <code>/Applications/SkillPass Space.app</code> fájlt.)
+                {tr("A", "In the")}{" "}
+                <strong>
+                  {tr(
+                    "Képernyőfelvétel és rendszerhang-rögzítés",
+                    "Screen & System Audio Recording"
+                  )}
+                </strong>{" "}
+                {tr("listában kapcsold", "list, toggle")} <strong>{tr("BE", "ON")}</strong>{" "}
+                {tr("a", "for")} <code>SkillPass Space</code>{" "}
+                {tr(
+                  "alkalmazást. (Ha már szerepel a listában egy régebbi frissítésből, kapcsold",
+                  "(if an older build is already listed, toggle it"
+                )}{" "}
+                <em>{tr("KI majd vissza BE", "OFF then back ON")}</em>
+                {tr(", vagy a", ", or use")} <code>−</code> {tr("és", "and")} <code>+</code>{" "}
+                {tr("gombbal add hozzá újra a", "to re-add")}{" "}
+                <code>/Applications/SkillPass Space.app</code>{" "}
+                {tr("fájlt.)", "app bundle.)")}
               </li>
               <li>
-                A <strong>Kisegítő lehetőségek (Accessibility)</strong> listában szintén kapcsold{" "}
-                <strong>BE</strong> a <code>SkillPass Space</code> appot (ez szükséges ahhoz, hogy
-                távolról kattintani és gépelni lehessen ezen a Mac-en).
+                {tr("A", "In the")}{" "}
+                <strong>
+                  {tr("Kisegítő lehetőségek (Accessibility)", "Accessibility")}
+                </strong>{" "}
+                {tr("listában szintén kapcsold", "list, also toggle")} <strong>{tr("BE", "ON")}</strong>{" "}
+                {tr("a", "for")} <code>SkillPass Space</code>{" "}
+                {tr(
+                  "appot (ez szükséges ahhoz, hogy távolról kattintani és gépelni lehessen ezen a Mac-en).",
+                  "(required to allow remote clicking and typing on this Mac)."
+                )}
               </li>
               <li>
-                Végül indítsd újra egyszer a <strong>SkillPass Space</strong> appot — a macOS csak
-                újraindítás után érvényesíti az új képernyőfelvételi engedélyt.
+                {tr("Végül indítsd újra egyszer a", "Finally, restart")} <strong>SkillPass Space</strong>{" "}
+                {tr(
+                  "appot — a macOS csak újraindítás után érvényesíti az új képernyőfelvételi engedélyt.",
+                  "once — macOS applies new screen recording permissions only after a restart."
+                )}
               </li>
             </ol>
             <div className="muted-sm">
-              Megjegyzés: Ha egy másik (pl. Windows) gépre csatlakozol, annak a gépnek az{" "}
-              <em>engedélye</em> számít — a Windows gép képernyőmegosztásához a frissített{" "}
-              <code>SkillPass Space</code> / <code>filepass-node</code> futtatása szükséges.
+              {tr(
+                "Megjegyzés: Ha egy másik (pl. Windows) gépre csatlakozol, annak a gépnek az",
+                "Note: When connecting to another machine (e.g., Windows), that machine's"
+              )}{" "}
+              <em>{tr("engedélye", "permissions")}</em>{" "}
+              {tr("számít — a Windows gép képernyőmegosztásához a frissített", "apply — screen sharing on Windows requires running the updated")}{" "}
+              <code>SkillPass Space</code> / <code>filepass-node</code>{" "}
+              {tr("futtatása szükséges.", "build.")}
             </div>
           </div>
         )}
@@ -850,16 +966,19 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         >
           <div className="rem-stage-toolbar">
             <div className="rem-stage-left">
-              <span className="pill-badge online">● Élő P2P</span>
+              <span className="pill-badge online">{tr("● Élő P2P", "● Live P2P")}</span>
               <strong style={{ fontSize: 14 }}>{target.name}</strong>
               <span className="muted-sm">
                 {target.os} ·{" "}
                 {target.transport === "lan"
-                  ? "Helyi hálózat (LAN)"
+                  ? tr("Helyi hálózat (LAN)", "Local Network (LAN)")
                   : target.transport === "iroh_p2p"
                     ? "Iroh QUIC P2P"
                     : target.transport}{" "}
-                · {target.allowControl ? "Vezérlés aktív" : "Csak nézet"}
+                ·{" "}
+                {target.allowControl
+                  ? tr("Vezérlés aktív", "Control active")
+                  : tr("Csak nézet", "View only")}
               </span>
               {selectedDisplay === "all" && wallLatencyMs > 0 && (
                 <span className="pill-badge">{wallLatencyMs} ms</span>
@@ -874,14 +993,14 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                     className={`seg-btn ${wallLayout === "grid" ? "active" : ""}`}
                     onClick={() => setWallLayout("grid")}
                   >
-                    <LayoutGrid size={12} /> Rács ({displays.length || wallFrames.length})
+                    <LayoutGrid size={12} /> {tr("Rács", "Grid")} ({displays.length || wallFrames.length})
                   </button>
                   <button
                     type="button"
                     className={`seg-btn ${wallLayout === "spatial" ? "active" : ""}`}
                     onClick={() => setWallLayout("spatial")}
                   >
-                    🗺️ Valós elrendezés
+                    {tr("🗺️ Valós elrendezés", "🗺️ Spatial Layout")}
                   </button>
                 </div>
               ) : (
@@ -889,7 +1008,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   className="lang-select"
                   value={maxWidth}
                   onChange={(e) => setMaxWidth(Number(e.target.value) as 1280 | 1920)}
-                  title="Képfelbontás"
+                  title={tr("Képfelbontás", "Resolution")}
                 >
                   <option value={1280}>HD (1280px)</option>
                   <option value={1920}>Full HD (1920px)</option>
@@ -900,7 +1019,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 className="lang-select"
                 value={fps}
                 onChange={(e) => setFps(Number(e.target.value) as 1 | 2 | 4)}
-                title="Frissítési sebesség"
+                title={tr("Frissítési sebesség", "Frame rate")}
               >
                 <option value={1}>1 FPS</option>
                 <option value={2}>2 FPS</option>
@@ -912,16 +1031,19 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 className={`btn-xs ${captureKeyboard ? "primary" : ""}`}
                 onClick={() => setCaptureKeyboard((v) => !v)}
               >
-                <Keyboard size={12} /> {captureKeyboard ? "Billentyűzet AKTÍV" : "Billentyűzet"}
+                <Keyboard size={12} />{" "}
+                {captureKeyboard
+                  ? tr("Billentyűzet AKTÍV", "Keyboard ACTIVE")
+                  : tr("Billentyűzet", "Keyboard")}
               </button>
 
               <button type="button" className="btn-xs" onClick={() => setPaused((p) => !p)}>
                 {paused ? <Play size={12} /> : <Pause size={12} />}{" "}
-                {paused ? "Folytatás" : "Szünet"}
+                {paused ? tr("Folytatás", "Resume") : tr("Szünet", "Pause")}
               </button>
 
               <button type="button" className="btn-xs" onClick={toggleFullscreen}>
-                <Maximize2 size={12} /> Teljes
+                <Maximize2 size={12} /> {tr("Teljes", "Fullscreen")}
               </button>
 
               <button
@@ -933,7 +1055,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   setWallFrames([]);
                 }}
               >
-                <X size={12} /> Bontás
+                <X size={12} /> {tr("Bontás", "Disconnect")}
               </button>
             </div>
           </div>
@@ -945,7 +1067,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
               className={`remote-monitor-pill ${selectedDisplay === "all" ? "active" : ""}`}
               onClick={() => setSelectedDisplay("all")}
             >
-              ⊞ Összes monitor ({displays.length || wallFrames.length || 1})
+              {tr("⊞ Összes monitor", "⊞ All Displays")} ({displays.length || wallFrames.length || 1})
             </button>
             {(displays.length > 0 ? displays : wallFrames.map((f) => f.display)).map((d) => (
               <button
@@ -955,7 +1077,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 onClick={() => setSelectedDisplay(d.index)}
               >
                 🖥️ #{d.index}
-                {d.is_main ? " (Fő)" : ""} · {d.width}×{d.height}
+                {d.is_main ? tr(" (Fő)", " (Main)") : ""} · {d.width}×{d.height}
               </button>
             ))}
           </div>
@@ -963,7 +1085,11 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
           {/* Multi-Monitor Wall View */}
           {selectedDisplay === "all" ? (
             <>
-              {wallError && <div className="remote-error-banner">⚠️ Monitorfal hiba: {wallError}</div>}
+              {wallError && (
+                <div className="remote-error-banner">
+                  ⚠️ {tr("Monitorfal hiba:", "Display wall error:")} {wallError}
+                </div>
+              )}
 
               {wallLayout === "grid" || !spatialBounds ? (
                 <div className="remote-wall-grid">
@@ -975,12 +1101,15 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                         type="button"
                         className="remote-wall-tile"
                         onClick={() => setSelectedDisplay(d.index)}
-                        title={`Kattints a(z) ${d.index}. monitor nagyításához és vezérléséhez`}
+                        title={tr(
+                          `Kattints a(z) ${d.index}. monitor nagyításához és vezérléséhez`,
+                          `Click to zoom in and control display #${d.index}`
+                        )}
                       >
                         <div className="remote-wall-tile-head">
                           <span>
-                            <strong>Monitor #{d.index}</strong>
-                            {d.is_main ? " ★ Fő" : ""}
+                            <strong>{tr(`Monitor #${d.index}`, `Display #${d.index}`)}</strong>
+                            {d.is_main ? tr(" ★ Fő", " ★ Main") : ""}
                           </span>
                           <span className="muted-sm">
                             {d.width}×{d.height}
@@ -992,12 +1121,15 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                             <img src={frame.data_url} alt={`Monitor ${d.index}`} />
                           ) : (
                             <div className="remote-wall-placeholder">
-                              {frame?.error || "Képkocka betöltése…"}
+                              {frame?.error || tr("Képkocka betöltése…", "Loading frame…")}
                             </div>
                           )}
                         </div>
                         <div className="remote-wall-tile-foot">
-                          Kattints a részletes nézethez és vezérléshez →
+                          {tr(
+                            "Kattints a részletes nézethez és vezérléshez →",
+                            "Click for full view & control →"
+                          )}
                         </div>
                       </button>
                     );
@@ -1075,7 +1207,11 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   />
                 ) : (
                   <div style={{ color: "#94a3b8", padding: 36, textAlign: "center" }}>
-                    {singleError || `Monitor #${selectedDisplay} élő képkocka betöltése…`}
+                    {singleError ||
+                      tr(
+                        `Monitor #${selectedDisplay} élő képkocka betöltése…`,
+                        `Loading live frame for display #${selectedDisplay}…`
+                      )}
                   </div>
                 )}
               </div>
@@ -1091,14 +1227,17 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                     className="btn-xs primary"
                     onClick={() => setSelectedDisplay("all")}
                   >
-                    ⊞ Összes monitor ({displays.length})
+                    {tr("⊞ Összes monitor", "⊞ All Displays")} ({displays.length})
                   </button>
                 )}
 
                 <div className="rem-control-group" style={{ flex: 1, minWidth: 220 }}>
                   <input
                     style={{ flex: 1, minWidth: 140 }}
-                    placeholder="Gépelés küldése a távoli gépre..."
+                    placeholder={tr(
+                      "Gépelés küldése a távoli gépre...",
+                      "Type text to send to remote machine..."
+                    )}
                     value={remoteText}
                     onChange={(e) => setRemoteText(e.target.value)}
                     onKeyDown={(e) => {
@@ -1110,7 +1249,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                     className="btn-sm primary"
                     onClick={() => void handleSendText()}
                   >
-                    <Send size={12} /> Küldés
+                    <Send size={12} /> {tr("Küldés", "Send")}
                   </button>
                 </div>
 
@@ -1155,7 +1294,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 <div className="rem-control-group">
                   <input
                     style={{ width: 145 }}
-                    placeholder="Vágólap küldése..."
+                    placeholder={tr("Vágólap küldése...", "Send clipboard...")}
                     value={clipboardText}
                     onChange={(e) => setClipboardText(e.target.value)}
                   />
@@ -1169,10 +1308,15 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                         clipboardText,
                         target.shareCode
                       );
-                      onShowToast("Vágólap elküldve a távoli gépnek!");
+                      onShowToast(
+                        tr(
+                          "Vágólap elküldve a távoli gépnek!",
+                          "Clipboard sent to remote machine!"
+                        )
+                      );
                     }}
                   >
-                    <Clipboard size={12} /> Küldés
+                    <Clipboard size={12} /> {tr("Küldés", "Send")}
                   </button>
                 </div>
 
@@ -1196,10 +1340,12 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             }}
           >
             <div>
-              <h3 style={{ margin: 0 }}>Saját gépeim (1 kattintás)</h3>
+              <h3 style={{ margin: 0 }}>{tr("Saját gépeim (1 kattintás)", "My Devices (1-Click)")}</h3>
               <div className="muted-sm" style={{ marginTop: 2 }}>
-                Automatikus felderítés helyi hálózaton (UDP Beacon + mDNS) és szinkronizált
-                SkillPass Space mappán keresztül (Iroh QUIC P2P).
+                {tr(
+                  "Automatikus felderítés helyi hálózaton (UDP Beacon + mDNS) és szinkronizált SkillPass Space mappán keresztül (Iroh QUIC P2P).",
+                  "Automatic discovery over local network (UDP Beacon + mDNS) and synced SkillPass Space folder (Iroh QUIC P2P)."
+                )}
               </div>
             </div>
             <button
@@ -1207,7 +1353,10 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
               className="btn-sm"
               onClick={() => setShowAddHost((v) => !v)}
             >
-              <Plus size={13} /> {showAddHost ? "Bezárás" : "Gép felvétele Node ID-val"}
+              <Plus size={13} />{" "}
+              {showAddHost
+                ? tr("Bezárás", "Close")
+                : tr("Gép felvétele Node ID-val", "Add Host by Node ID")}
             </button>
           </div>
 
@@ -1215,20 +1364,23 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             <form onSubmit={handleSaveManualHost} className="rem-add-host-form">
               <input
                 style={{ minWidth: 180 }}
-                placeholder="Gép neve (pl. Irodai Mac Studio)"
+                placeholder={tr("Gép neve (pl. Irodai Mac Studio)", "Device name (e.g. Office Mac Studio)")}
                 value={newHostName}
                 onChange={(e) => setNewHostName(e.target.value)}
                 required
               />
               <input
                 style={{ flex: 1, minWidth: 240 }}
-                placeholder="Távoli gép RemotePass Node ID (lásd felül: Másolás gomb)"
+                placeholder={tr(
+                  "Távoli gép RemotePass Node ID (lásd felül: Másolás gomb)",
+                  "Remote machine RemotePass Node ID (see Copy button above)"
+                )}
                 value={newHostPeerId}
                 onChange={(e) => setNewHostPeerId(e.target.value)}
                 required
               />
               <button type="submit" className="btn-primary btn-sm">
-                Mentés
+                {tr("Mentés", "Save")}
               </button>
             </form>
           )}
@@ -1264,14 +1416,20 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   </div>
 
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <span className="pill-badge">🖥️ {dev.display_count ?? 1} monitor</span>
+                    <span className="pill-badge">
+                      🖥️ {dev.display_count ?? 1}{" "}
+                      {tr(
+                        "monitor",
+                        (dev.display_count ?? 1) === 1 ? "display" : "displays"
+                      )}
+                    </span>
                     <span className="pill-badge">
                       {dev.transport === "lan"
                         ? "📡 LAN P2P"
                         : dev.transport === "iroh_p2p"
                           ? "🌐 Iroh P2P"
                           : dev.transport === "local"
-                            ? "🏠 Ez a gép"
+                            ? tr("🏠 Ez a gép", "🏠 This machine")
                             : dev.kind}
                     </span>
                   </div>
@@ -1286,9 +1444,9 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                     >
                       {dev.can_one_click
                         ? isActive
-                          ? "● Aktív"
-                          : "⚡ Csatlakozás"
-                        : "Kód szükséges"}
+                          ? tr("● Aktív", "● Active")
+                          : tr("⚡ Csatlakozás", "⚡ Connect")
+                        : tr("Kód szükséges", "Code required")}
                     </button>
                   </div>
                 </article>
@@ -1300,10 +1458,15 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         <div className="rem-share-grid">
           <section className="drive-detail-card" style={{ gap: 12 }}>
             <div>
-              <h3 style={{ margin: "0 0 4px" }}>Képernyő megosztása — 12 számjegyű kód</h3>
+              <h3 style={{ margin: "0 0 4px" }}>
+                {tr("Képernyő megosztása — 12 számjegyű kód", "Share Screen — 12-Digit Code")}
+              </h3>
               <div className="muted-sm">
-                Helyi hálózaton elég a 12 számjegyű kód; külön hálózat / Internet esetén használd
-                az <code>sp-rem:...</code> meghívót.
+                {tr(
+                  "Helyi hálózaton elég a 12 számjegyű kód; külön hálózat / Internet esetén használd az",
+                  "On a local network, the 12-digit code is enough; across separate networks / Internet, use the"
+                )}{" "}
+                <code>sp-rem:...</code> {tr("meghívót.", "invite token.")}
               </div>
             </div>
 
@@ -1313,7 +1476,12 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 checked={allowControlNew}
                 onChange={(e) => setAllowControlNew(e.target.checked)}
               />
-              <span>Egér és billentyűzet vezérlés engedélyezése a partnernek</span>
+              <span>
+                {tr(
+                  "Egér és billentyűzet vezérlés engedélyezése a partnernek",
+                  "Allow partner to control mouse and keyboard"
+                )}
+              </span>
             </label>
 
             <div>
@@ -1322,7 +1490,8 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 className="btn-primary"
                 onClick={() => void handleCreateShareCode()}
               >
-                <KeyRound size={14} /> Új 12 számjegyű kód létrehozása
+                <KeyRound size={14} />{" "}
+                {tr("Új 12 számjegyű kód létrehozása", "Generate New 12-Digit Code")}
               </button>
             </div>
 
@@ -1332,18 +1501,30 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   <div key={s.code} className="remote-code-box">
                     <div className="remote-code-digits">{s.code}</div>
                     <div className="muted-sm">
-                      Állapot: <strong>{s.status}</strong> ·{" "}
-                      {s.allow_control ? "Teljes vezérlés" : "Csak nézet"} ·{" "}
-                      {s.display_count ?? 1} monitor
-                      {s.viewer_name ? ` · Partner: ${s.viewer_name}` : ""}
+                      {tr("Állapot:", "Status:")} <strong>{s.status}</strong> ·{" "}
+                      {s.allow_control
+                        ? tr("Teljes vezérlés", "Full control")
+                        : tr("Csak nézet", "View only")}{" "}
+                      · {s.display_count ?? 1}{" "}
+                      {tr(
+                        "monitor",
+                        (s.display_count ?? 1) === 1 ? "display" : "displays"
+                      )}
+                      {s.viewer_name ? ` · ${tr("Partner", "Viewer")}: ${s.viewer_name}` : ""}
                     </div>
                     <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
                       <button
                         type="button"
                         className="btn-xs"
-                        onClick={() => void copyValue(s.code, "12 számjegyű kód", `c-${s.code}`)}
+                        onClick={() =>
+                          void copyValue(
+                            s.code,
+                            tr("12 számjegyű kód", "12-digit code"),
+                            `c-${s.code}`
+                          )
+                        }
                       >
-                        <Copy size={11} /> Kód másolása
+                        <Copy size={11} /> {tr("Kód másolása", "Copy Code")}
                       </button>
                       {s.invite_token && (
                         <button
@@ -1352,12 +1533,13 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                           onClick={() =>
                             void copyValue(
                               s.invite_token || "",
-                              "Internetes meghívó",
+                              tr("Internetes meghívó", "Internet invite"),
                               `inv-${s.code}`
                             )
                           }
                         >
-                          <Globe size={11} /> Internetes meghívó (sp-rem)
+                          <Globe size={11} />{" "}
+                          {tr("Internetes meghívó (sp-rem)", "Internet Invite (sp-rem)")}
                         </button>
                       )}
                       {s.status !== "active" && (
@@ -1368,7 +1550,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                             void api.approveRemoteShareCode(s.code, true).then(loadAll)
                           }
                         >
-                          <Check size={11} /> Jóváhagyás
+                          <Check size={11} /> {tr("Jóváhagyás", "Approve")}
                         </button>
                       )}
                       <button
@@ -1376,7 +1558,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                         className="btn-xs danger"
                         onClick={() => void api.endRemoteShareCode(s.code).then(loadAll)}
                       >
-                        Leállítás
+                        {tr("Leállítás", "Stop")}
                       </button>
                     </div>
                   </div>
@@ -1387,10 +1569,14 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
 
           <section className="drive-detail-card" style={{ gap: 12 }}>
             <div>
-              <h3 style={{ margin: "0 0 4px" }}>Csatlakozás másik géphez</h3>
+              <h3 style={{ margin: "0 0 4px" }}>
+                {tr("Csatlakozás másik géphez", "Connect to Another Machine")}
+              </h3>
               <div className="muted-sm">
-                Add meg a másik gép 12 számjegyű kódját (pl. <code>4829-1034-9912</code>) vagy az{" "}
-                <code>sp-rem:...</code> internetes meghívóját.
+                {tr("Add meg a másik gép 12 számjegyű kódját (pl.", "Enter the other machine's 12-digit code (e.g.")}{" "}
+                <code>4829-1034-9912</code>){" "}
+                {tr("vagy az", "or its")} <code>sp-rem:...</code>{" "}
+                {tr("internetes meghívóját.", "internet invite token.")}
               </div>
             </div>
 
@@ -1400,21 +1586,26 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             >
               <input
                 style={{ fontSize: 15, fontWeight: 600, letterSpacing: "0.04em" }}
-                placeholder="XXXX-XXXX-XXXX vagy sp-rem:..."
+                placeholder={tr("XXXX-XXXX-XXXX vagy sp-rem:...", "XXXX-XXXX-XXXX or sp-rem:...")}
                 value={joinInput}
                 onChange={(e) => setJoinInput(format12Digits(e.target.value))}
               />
               <button type="submit" className="btn-primary" disabled={joining}>
-                {joining ? "Kapcsolódás P2P-n..." : "🚀 Csatlakozás a géphez"}
+                {joining
+                  ? tr("Kapcsolódás P2P-n...", "Connecting over P2P...")
+                  : tr("🚀 Csatlakozás a géphez", "🚀 Connect to Machine")}
               </button>
             </form>
 
             <div className="rem-tip-box">
-              <strong>Tipp két Mac Studio összekötéséhez:</strong>
+              <strong>
+                {tr("Tipp két Mac Studio összekötéséhez:", "Tip for linking two Mac Studios:")}
+              </strong>
               <div className="muted-sm" style={{ marginTop: 4 }}>
-                Ha mindkét gépen be vagy jelentkezve SkillPass.id-vel vagy ugyanazzal a Sync
-                kulccsal, a „Saját gépeim” fülön azonnal megjelenik a másik gép és 1 kattintással
-                látható mind a 6 monitora!
+                {tr(
+                  "Ha mindkét gépen be vagy jelentkezve SkillPass.id-vel vagy ugyanazzal a Sync kulccsal, a „Saját gépeim” fülön azonnal megjelenik a másik gép és 1 kattintással látható mind a 6 monitora!",
+                  "If both machines are signed in with SkillPass.id or share the same Sync key, the other machine appears automatically under \"My Devices\" and all 6 displays open in 1 click!"
+                )}
               </div>
             </div>
           </section>

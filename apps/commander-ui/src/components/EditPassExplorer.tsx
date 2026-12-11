@@ -85,7 +85,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
   onAddProjectFolder,
   onRemoveProjectFolder,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tr } = useI18n();
   const isHu = lang === "hu";
 
   const [projects, setProjects] = useState<ProjectDto[]>([]);
@@ -190,11 +190,11 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
     const out: Array<{ label: string; uri: string }> = [];
     for (const p of projects) {
       for (const f of p.folders || []) {
-        out.push({ label: `${p.name} · ${f.label || f.uri.split("/").pop() || "Mappa"}`, uri: f.uri });
+        out.push({ label: `${p.name} · ${f.label || f.uri.split("/").pop() || tr("Mappa", "Folder")}`, uri: f.uri });
       }
     }
     return out;
-  }, [projects]);
+  }, [projects, tr]);
 
   const workspaceTitle = useMemo(() => {
     const raw = workspaceUri.replace(/^local:\/\//, "").replace(/\/+$/, "");
@@ -250,11 +250,11 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
             <div>
               {loadingUri === entry.uri && children.length === 0 ? (
                 <div className="muted-sm" style={{ paddingLeft: 26 + depth * 13, paddingBlock: 4 }}>
-                  Betöltés…
+                  {tr("Betöltés…", "Loading…")}
                 </div>
               ) : children.length === 0 ? (
                 <div className="muted-sm" style={{ paddingLeft: 26 + depth * 13, paddingBlock: 3 }}>
-                  (üres)
+                  {tr("(üres)", "(empty)")}
                 </div>
               ) : (
                 renderTree(children, depth + 1)
@@ -277,7 +277,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
             onClick={() => {
               setCreatingParentUri(selectedProject?.folders[0]?.uri || workspaceUri);
               setCreatingKind((k) => (k === "file" ? null : "file"));
-              setCreatingName("uj-jegyzet.md");
+              setCreatingName(tr("uj-jegyzet.md", "new-note.md"));
             }}
             title={isHu ? "Új fájl ebben a mappában" : "New File"}
           >
@@ -334,11 +334,11 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
         >
           {activeLocalUri && (
             <option value={activeLocalUri}>
-              FilePass aktív: {activeLocalUri.split("/").pop() || "/"}
+              {tr("FilePass aktív:", "FilePass active:")} {activeLocalUri.split("/").pop() || "/"}
             </option>
           )}
           {projectFolders.length > 0 && (
-            <optgroup label="ProjectPass Projektek">
+            <optgroup label={tr("ProjectPass Projektek", "ProjectPass Projects")}>
               {projectFolders.map((pf, idx) => (
                 <option key={`${pf.uri}-${idx}`} value={pf.uri}>
                   📁 {pf.label}
@@ -382,7 +382,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
           <input
             value={pathDraft}
             onChange={(e) => setPathDraft(e.target.value)}
-            placeholder="/Users/... vagy local:///..."
+            placeholder={tr("/Users/... vagy local:///...", "/Users/... or local:///...")}
             style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}
           />
           <button
@@ -423,7 +423,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
             autoFocus
             value={creatingName}
             onChange={(e) => setCreatingName(e.target.value)}
-            placeholder={creatingKind === "file" ? "fajlnev.md..." : "uj_mappa..."}
+            placeholder={creatingKind === "file" ? tr("fajlnev.md...", "filename.md...") : tr("uj_mappa...", "new_folder...")}
           />
           <button type="submit" className="btn-xs primary">
             OK
@@ -492,7 +492,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
         <div className="explorer-section-head">
           <span className="truncate" style={{ fontWeight: 700, fontSize: 11 }}>
             {selectedProject
-              ? `📁 ${selectedProject.name} (${selectedProject.folders.length} mappa)`
+              ? `📁 ${selectedProject.name} (${selectedProject.folders.length} ${tr("mappa", "folders")})`
               : `📁 ${workspaceTitle}`}
           </span>
           {selectedProject && activeLocalUri && onAddProjectFolder && (
@@ -502,7 +502,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
               onClick={() => void onAddProjectFolder(activeLocalUri)}
               title={isHu ? "Aktív FilePass mappa hozzáadása ehhez a projekthez" : "Attach active folder"}
             >
-              + Aktív mappa
+              {tr("+ Aktív mappa", "+ Active folder")}
             </button>
           )}
         </div>
@@ -578,7 +578,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
                             e.stopPropagation();
                             setCreatingParentUri(pf.uri);
                             setCreatingKind("file");
-                            setCreatingName("uj-jegyzet.md");
+                            setCreatingName(tr("uj-jegyzet.md", "new-note.md"));
                           }}
                         >
                           <FilePlus2 size={12} />

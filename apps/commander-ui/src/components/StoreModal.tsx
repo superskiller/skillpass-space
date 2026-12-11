@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { isMobileStoreBuild, openAppWindow, openExternalBrowserUrl } from "../api/client";
-import { useI18n } from "../i18n/I18nContext";
+import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import {
   fetchLiveMarketplaceRegistryWithMeta,
   type EcosystemWebApp,
@@ -280,7 +280,11 @@ export const STORE_CATALOG: StoreCatalogItem[] = [
       members: [
         {
           id: "tpl-member-guest",
-          label: "Külső Designer (Korlátozott)",
+          label: translatePair(
+            getActiveUiLang(),
+            "Külső Designer (Korlátozott)",
+            "External Designer (Restricted)"
+          ),
           email: "guest-designer@partner.local",
           role: "restricted_app",
           allowed_apps: ["screenpass", "notespass"],
@@ -293,10 +297,18 @@ export const STORE_CATALOG: StoreCatalogItem[] = [
       dataSources: [
         {
           id: "tpl-ds-brand-kb",
-          name: "Ügyfél Arculati & Média Tudásbázis",
+          name: translatePair(
+            getActiveUiLang(),
+            "Ügyfél Arculati & Média Tudásbázis",
+            "Client Brand & Media Knowledge Base"
+          ),
           kind: "vector_kb",
           uri_or_dsn: "vault://brand-assets-kb",
-          description: "Külső letöltés ellen védett, AI-lekérdezhető céges arculati adatforrás.",
+          description: translatePair(
+            getActiveUiLang(),
+            "Külső letöltés ellen védett, AI-lekérdezhető céges arculati adatforrás.",
+            "Export-protected, AI-queryable corporate brand data source."
+          ),
           protection: {
             prevent_raw_export: true,
             encrypted_at_rest: true,
@@ -330,7 +342,11 @@ export const STORE_CATALOG: StoreCatalogItem[] = [
       members: [
         {
           id: "tpl-member-analyst",
-          label: "AI Elemző (Csak olvasás)",
+          label: translatePair(
+            getActiveUiLang(),
+            "AI Elemző (Csak olvasás)",
+            "AI Analyst (Read-only)"
+          ),
           email: "analyst@company.local",
           role: "restricted_app",
           allowed_apps: ["agentpass", "clippass", "notespass"],
@@ -343,11 +359,18 @@ export const STORE_CATALOG: StoreCatalogItem[] = [
       dataSources: [
         {
           id: "tpl-ds-learning-db",
-          name: "Vállalati Tanuló Tudásgráf (SQLite + Vector)",
+          name: translatePair(
+            getActiveUiLang(),
+            "Vállalati Tanuló Tudásgráf (SQLite + Vector)",
+            "Enterprise Learning Knowledge Graph (SQLite + Vector)"
+          ),
           kind: "learning_db",
           uri_or_dsn: "vault://enterprise-learning.db",
-          description:
+          description: translatePair(
+            getActiveUiLang(),
             "Titkosított, nyers exportra tiltott AI tanuló adatbázis — a felhasználók csak AI válaszokon keresztül kérdezhetik.",
+            "Encrypted, raw-export-locked AI learning database — users can only query via AI responses."
+          ),
           protection: {
             prevent_raw_export: true,
             encrypted_at_rest: true,
@@ -435,7 +458,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   onExportActiveWorkspace,
   onClose,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tr } = useI18n();
   const isHu = lang === "hu";
   const [viewMode, setViewMode] = useState<"catalog" | "standard">("catalog");
   const [filter, setFilter] = useState<"all" | StoreItemKind | "webshop">("all");
@@ -501,9 +524,14 @@ export const StoreModal: React.FC<StoreModalProps> = ({
     setBusyId(item.id);
     try {
       await onInstallWorkspaceTemplate(item);
-      setStatusMsg(`„${isHu ? item.nameHu : item.nameEn}” munkatér sablon telepítve és aktiválva!`);
+      setStatusMsg(
+        tr(
+          `„${item.nameHu}” munkatér sablon telepítve és aktiválva!`,
+          `Workspace template "${item.nameEn}" installed and activated!`
+        )
+      );
     } catch (err) {
-      setStatusMsg(`Sablon hiba: ${String(err)}`);
+      setStatusMsg(tr(`Sablon hiba: ${String(err)}`, `Template error: ${String(err)}`));
     } finally {
       setBusyId(null);
     }
@@ -522,10 +550,13 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       a.click();
       URL.revokeObjectURL(url);
       setStatusMsg(
-        `„${activeWs.name}” exportálva Marketplace csomagként (jogosultságokkal és védett adatforrás-deklarációkkal)!`
+        tr(
+          `„${activeWs.name}” exportálva Marketplace csomagként (jogosultságokkal és védett adatforrás-deklarációkkal)!`,
+          `"${activeWs.name}" exported as Marketplace bundle (with permissions and protected data source declarations)!`
+        )
       );
     } catch (err) {
-      setStatusMsg(`Export hiba: ${String(err)}`);
+      setStatusMsg(tr(`Export hiba: ${String(err)}`, `Export error: ${String(err)}`));
     } finally {
       setBusyId(null);
     }
@@ -550,13 +581,13 @@ export const StoreModal: React.FC<StoreModalProps> = ({
               className={`btn-sm ${viewMode === "catalog" ? "primary" : ""}`}
               onClick={() => setViewMode("catalog")}
             >
-              Katalógus ({STORE_CATALOG.length})
+              {tr("Katalógus", "Catalog")} ({STORE_CATALOG.length})
             </button>
             <button
               className={`btn-sm ${viewMode === "standard" ? "primary" : ""}`}
               onClick={() => setViewMode("standard")}
             >
-              <ShieldCheck size={13} /> QA & Biztonsági Standard
+              <ShieldCheck size={13} /> {tr("QA & Biztonsági Standard", "QA & Security Standard")}
             </button>
             <button className="icon-btn" onClick={onClose}>
               <X size={16} />
@@ -566,11 +597,14 @@ export const StoreModal: React.FC<StoreModalProps> = ({
 
         <div className="store-superskiller-banner">
           <div>
-            <strong>Igény szerinti (On-Demand) moduláris ökoszisztéma</strong>
+            <strong>
+              {tr("Igény szerinti (On-Demand) moduláris ökoszisztéma", "On-Demand Modular Ecosystem")}
+            </strong>
             <div className="muted-sm">
-              A core kliens pehelysúlyú marad: minden app, widget, munkatér-sablon, adatforrás,
-              modell és tanuló adatbázis külön repóból (`github.com/superskiller`) érkezik QA +
-              Zero-Trust ellenőrzés után.
+              {tr(
+                "A core kliens pehelysúlyú marad: minden app, widget, munkatér-sablon, adatforrás, modell és tanuló adatbázis külön repóból (`github.com/superskiller`) érkezik QA + Zero-Trust ellenőrzés után.",
+                "The core client stays lightweight: every app, widget, workspace template, data source, model, and learning database arrives from separate repos (`github.com/superskiller`) after QA + Zero-Trust verification."
+              )}
             </div>
           </div>
           {activeWs && onExportActiveWorkspace && (
@@ -579,7 +613,11 @@ export const StoreModal: React.FC<StoreModalProps> = ({
               disabled={busyId === "export-ws"}
               onClick={handleExportWorkspace}
             >
-              <Upload size={13} /> „{activeWs.name}” feltöltése Marketplace csomagként
+              <Upload size={13} />{" "}
+              {tr(
+                `„${activeWs.name}” feltöltése Marketplace csomagként`,
+                `Export "${activeWs.name}" as Marketplace bundle`
+              )}
             </button>
           )}
         </div>
@@ -591,71 +629,140 @@ export const StoreModal: React.FC<StoreModalProps> = ({
             <div className="store-std-hero">
               <ShieldCheck size={20} color="#10B981" />
               <div>
-                <strong>SkillPass Space Marketplace · Minőségbiztosítási (QA) & Zero-Trust Standard</strong>
+                <strong>
+                  {tr(
+                    "SkillPass Space Marketplace · Minőségbiztosítási (QA) & Zero-Trust Standard",
+                    "SkillPass Space Marketplace · Quality Assurance (QA) & Zero-Trust Standard"
+                  )}
+                </strong>
                 <div className="muted-sm">
-                  Dokumentálva a <code>docs/MARKETPLACE_STANDARD.md</code> és{" "}
-                  <code>docs/MARKETPLACE_MANIFEST_SCHEMA.json</code> fájlokban.
+                  {tr("Dokumentálva a ", "Documented in ")}
+                  <code>docs/MARKETPLACE_STANDARD.md</code>
+                  {tr(" és ", " and ")}
+                  <code>docs/MARKETPLACE_MANIFEST_SCHEMA.json</code>
+                  {tr(" fájlokban.", ".")}
                 </div>
               </div>
             </div>
 
             <div className="store-std-grid">
               <div className="store-std-card">
-                <strong>1. Ötlépcsős QA Kapu (Gate 1–5)</strong>
-                <ul>
-                  <li>Gate 1: Szigorú <code>skillpass-plugin.json</code> séma & semver ellenőrzés</li>
-                  <li>Gate 2: Kötelező BLAKE3 + Ed25519 aláírás ellenőrzés</li>
-                  <li>Gate 3: Minimális jogosultsági elv (Least-Privilege Sandbox)</li>
-                  <li>Gate 4: Desktop + Mobil (390×844) + Offline <code>CARGO_NET_OFFLINE</code> teszt</li>
-                  <li>Gate 5: Adatszivárgás / Anti-Exfiltration statikus audit</li>
-                </ul>
-              </div>
-              <div className="store-std-card">
-                <strong>2. Bizalmi Szintek (Trust Tiers)</strong>
+                <strong>{tr("1. Ötlépcsős QA Kapu (Gate 1–5)", "1. Five-Stage QA Gate (Gate 1–5)")}</strong>
                 <ul>
                   <li>
-                    <span className="pill-badge ok">Core Certified</span> — Hivatalos{" "}
-                    <code>github.com/superskiller</code> repók teljes forrás-audittal
+                    {tr("Gate 1: Szigorú ", "Gate 1: Strict ")}
+                    <code>skillpass-plugin.json</code>
+                    {tr(" séma & semver ellenőrzés", " schema & semver validation")}
                   </li>
                   <li>
-                    <span className="pill-badge muted">Verified Partner</span> — Aláírt partner
-                    bővítmények és céges munkatér sablonok
+                    {tr(
+                      "Gate 2: Kötelező BLAKE3 + Ed25519 aláírás ellenőrzés",
+                      "Gate 2: Mandatory BLAKE3 + Ed25519 signature verification"
+                    )}
                   </li>
                   <li>
-                    <span className="pill-badge warn">Community Sandbox</span> — Alapértelmezés
-                    szerint izolált, nyers fájl- és hálózati tiltással
-                  </li>
-                </ul>
-              </div>
-              <div className="store-std-card">
-                <strong>3. Védett Adatforrás & Tanuló Adatbázis Garanciák</strong>
-                <ul>
-                  <li>
-                    <code>prevent_raw_export</code> — letiltja a tömeges fájl/rekord letöltést
+                    {tr(
+                      "Gate 3: Minimális jogosultsági elv (Least-Privilege Sandbox)",
+                      "Gate 3: Least-Privilege Sandbox enforcement"
+                    )}
                   </li>
                   <li>
-                    <code>ai_inference_only</code> — kizárólag AI kérdés-válasz szintű hozzáférés
+                    {tr("Gate 4: Desktop + Mobil (390×844) + Offline ", "Gate 4: Desktop + Mobile (390×844) + Offline ")}
+                    <code>CARGO_NET_OFFLINE</code>
+                    {tr(" teszt", " check")}
                   </li>
                   <li>
-                    <code>encrypted_at_rest</code> — helyi titkosított tárolás SkillPass Vault
-                    kulccsal
-                  </li>
-                  <li>
-                    <code>watermark_queries</code> + <code>audit_reads</code> — vízjeles válasz és
-                    visszakövethető olvasási napló
+                    {tr(
+                      "Gate 5: Adatszivárgás / Anti-Exfiltration statikus audit",
+                      "Gate 5: Data leak / Anti-Exfiltration static audit"
+                    )}
                   </li>
                 </ul>
               </div>
               <div className="store-std-card">
-                <strong>4. Munkatér RBAC & Korlátozott Alkalmazás-nézet</strong>
+                <strong>{tr("2. Bizalmi Szintek (Trust Tiers)", "2. Trust Tiers")}</strong>
                 <ul>
                   <li>
-                    A munkatér-adminok <code>restricted_app</code> szerepkörrel pontosan kijelölhetik,
-                    hogy egy kolléga csak 1–2 kiválasztott appot és widgetet lásson.
+                    <span className="pill-badge ok">Core Certified</span> —{" "}
+                    {tr("Hivatalos ", "Official ")}
+                    <code>github.com/superskiller</code>
+                    {tr(" repók teljes forrás-audittal", " repos with full source audit")}
                   </li>
                   <li>
-                    Egy egész munkatér (appok + widgetek + jogosultsági profilok + adatforrás
-                    védelmi szabályok) 1 kattintással exportálható Marketplace sablonnak.
+                    <span className="pill-badge muted">Verified Partner</span> —{" "}
+                    {tr(
+                      "Aláírt partner bővítmények és céges munkatér sablonok",
+                      "Signed partner extensions and enterprise workspace templates"
+                    )}
+                  </li>
+                  <li>
+                    <span className="pill-badge warn">Community Sandbox</span> —{" "}
+                    {tr(
+                      "Alapértelmezés szerint izolált, nyers fájl- és hálózati tiltással",
+                      "Isolated by default with raw file and network restrictions"
+                    )}
+                  </li>
+                </ul>
+              </div>
+              <div className="store-std-card">
+                <strong>
+                  {tr(
+                    "3. Védett Adatforrás & Tanuló Adatbázis Garanciák",
+                    "3. Protected Data Source & Learning DB Guarantees"
+                  )}
+                </strong>
+                <ul>
+                  <li>
+                    <code>prevent_raw_export</code> —{" "}
+                    {tr(
+                      "letiltja a tömeges fájl/rekord letöltést",
+                      "blocks bulk raw file/record export"
+                    )}
+                  </li>
+                  <li>
+                    <code>ai_inference_only</code> —{" "}
+                    {tr(
+                      "kizárólag AI kérdés-válasz szintű hozzáférés",
+                      "AI Q&A inference access only"
+                    )}
+                  </li>
+                  <li>
+                    <code>encrypted_at_rest</code> —{" "}
+                    {tr(
+                      "helyi titkosított tárolás SkillPass Vault kulccsal",
+                      "encrypted local storage with SkillPass Vault key"
+                    )}
+                  </li>
+                  <li>
+                    <code>watermark_queries</code> + <code>audit_reads</code> —{" "}
+                    {tr(
+                      "vízjeles válasz és visszakövethető olvasási napló",
+                      "watermarked responses and traceable read audit log"
+                    )}
+                  </li>
+                </ul>
+              </div>
+              <div className="store-std-card">
+                <strong>
+                  {tr(
+                    "4. Munkatér RBAC & Korlátozott Alkalmazás-nézet",
+                    "4. Workspace RBAC & Restricted App View"
+                  )}
+                </strong>
+                <ul>
+                  <li>
+                    {tr("A munkatér-adminok ", "Workspace admins can use the ")}
+                    <code>restricted_app</code>
+                    {tr(
+                      " szerepkörrel pontosan kijelölhetik, hogy egy kolléga csak 1–2 kiválasztott appot és widgetet lásson.",
+                      " role to restrict a collaborator to only 1–2 selected apps and widgets."
+                    )}
+                  </li>
+                  <li>
+                    {tr(
+                      "Egy egész munkatér (appok + widgetek + jogosultsági profilok + adatforrás védelmi szabályok) 1 kattintással exportálható Marketplace sablonnak.",
+                      "An entire workspace (apps + widgets + permission profiles + data protection rules) can be exported as a Marketplace template in 1 click."
+                    )}
                   </li>
                 </ul>
               </div>
@@ -679,11 +786,11 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                     { id: "all", label: t("store.filter.all") },
                     { id: "app", label: t("store.filter.app") },
                     { id: "widget", label: t("store.filter.widget") },
-                    { id: "workspace", label: "Munkaterek" },
-                    { id: "datasource", label: "Adatforrások" },
-                    { id: "webshop", label: isHu ? "Webshopok" : "Webshops" },
-                    { id: "model", label: "Modellek" },
-                    { id: "database", label: "Adatbázisok" },
+                    { id: "workspace", label: tr("Munkaterek", "Workspaces") },
+                    { id: "datasource", label: tr("Adatforrások", "Data Sources") },
+                    { id: "webshop", label: tr("Webshopok", "Webshops") },
+                    { id: "model", label: tr("Modellek", "Models") },
+                    { id: "database", label: tr("Adatbázisok", "Databases") },
                   ] as const
                 ).map((tabItem) => (
                   <button
@@ -714,7 +821,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                 <div className="clippass-search-wrap">
                   <Search size={13} />
                   <input
-                    placeholder="Keresés a Marketplace-ben…"
+                    placeholder={tr("Keresés a Marketplace-ben…", "Search Marketplace…")}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                   />
@@ -737,7 +844,9 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                       ? "Élő Registry (superskiller/marketplace-registry)"
                       : "Live Registry (superskiller/marketplace-registry)"}
                   </strong>
-                  <span className="pill-badge ok">{liveFilteredItems.length} modul</span>
+                  <span className="pill-badge ok">
+                    {liveFilteredItems.length} {tr("modul", "modules")}
+                  </span>
                 </div>
                 <div className="store-grid">
                   {liveFilteredItems.map((reg) => {
@@ -827,7 +936,12 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                                 setBusyId(reg.id);
                                 try {
                                   await onInstallRegistryWorkspace(reg);
-                                  setStatusMsg(`„${reg.name}” munkatér létrehozva!`);
+                                  setStatusMsg(
+                                    tr(
+                                      `„${reg.name}” munkatér létrehozva!`,
+                                      `Workspace "${reg.name}" created!`
+                                    )
+                                  );
                                 } finally {
                                   setBusyId(null);
                                 }
@@ -900,7 +1014,10 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                           <ShieldCheck size={10} /> {trust.label}
                         </span>
                         {item.onDemand && (
-                          <span className="pill-badge muted" title="Igény szerint töltődik be">
+                          <span
+                            className="pill-badge muted"
+                            title={tr("Igény szerint töltődik be", "Loaded on demand")}
+                          >
                             On-Demand
                           </span>
                         )}
@@ -950,7 +1067,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                           disabled={busyId === item.id}
                           onClick={() => handleInstallTemplate(item)}
                         >
-                          <Download size={13} /> Sablon létrehozása
+                          <Download size={13} /> {tr("Sablon létrehozása", "Create from Template")}
                         </button>
                       ) : item.kind === "app" || item.kind === "widget" ? (
                         <button
@@ -978,11 +1095,14 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                           className="btn-sm"
                           onClick={() =>
                             setStatusMsg(
-                              `„${isHu ? item.nameHu : item.nameEn}” hozzáadható a Beállítások → Munkaterek → Védett Adatforrások fülön.`
+                              tr(
+                                `„${item.nameHu}” hozzáadható a Beállítások → Munkaterek → Védett Adatforrások fülön.`,
+                                `"${item.nameEn}" can be attached under Settings → Workspaces → Protected Data Sources.`
+                              )
                             )
                           }
                         >
-                          <Lock size={12} /> Munkatérbe köthető
+                          <Lock size={12} /> {tr("Munkatérbe köthető", "Attach to Workspace")}
                         </button>
                       )}
                     </div>

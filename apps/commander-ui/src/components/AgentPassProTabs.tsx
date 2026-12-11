@@ -68,8 +68,7 @@ export const AgentProvidersPanel: React.FC<{
   onAgentConnected: (agent: AgentDto) => void;
   onShowToast: (msg: string) => void;
 }> = ({ onAgentConnected, onShowToast }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr } = useI18n();
 
   const [provider, setProvider] = useState("openrouter");
   const [modelName, setModelName] = useState("meta-llama/llama-3.3-70b-instruct:free");
@@ -84,6 +83,7 @@ export const AgentProvidersPanel: React.FC<{
       id: "openrouter",
       name: "OpenRouter (:free + Router)",
       descHu: "Ingyenes :free LLM modellek + egyetlen API kulcs több 100 modellhez.",
+      descEn: "Free :free LLM models + single API key for 100+ models.",
       defaultModel: "meta-llama/llama-3.3-70b-instruct:free",
       color: "#7c3aed",
     },
@@ -91,6 +91,7 @@ export const AgentProvidersPanel: React.FC<{
       id: "fal_ai",
       name: "Fal.ai (Flux / Kling Video / Whisper)",
       descHu: "Kép-, videó- és hang-generáló felhő API bekötése az agentekhez.",
+      descEn: "Connect image, video & audio generation cloud APIs for agents.",
       defaultModel: "fal-ai/flux/schnell",
       color: "#ec4899",
     },
@@ -98,6 +99,7 @@ export const AgentProvidersPanel: React.FC<{
       id: "gemini_free",
       name: "Google Gemini Free Tier",
       descHu: "Ingyenes Gemini Flash/Pro kvóta Vault-tárolt kulccsal.",
+      descEn: "Free Gemini Flash/Pro quota with Vault-stored key.",
       defaultModel: "gemini-2.5-flash",
       color: "#2563eb",
     },
@@ -105,6 +107,7 @@ export const AgentProvidersPanel: React.FC<{
       id: "groq_free",
       name: "Groq Free Tier",
       descHu: "Ultragyors ingyenes Llama / Qwen LPU inferencia.",
+      descEn: "Ultra-fast free Llama / Qwen LPU inference.",
       defaultModel: "llama-3.3-70b-versatile",
       color: "#ea580c",
     },
@@ -112,6 +115,7 @@ export const AgentProvidersPanel: React.FC<{
       id: "huggingface_free",
       name: "HuggingFace Inference (Free)",
       descHu: "Nyílt súlyú modellek ingyenes Serverless API-val.",
+      descEn: "Open-weight models via free Serverless API.",
       defaultModel: "Qwen/Qwen2.5-72B-Instruct",
       color: "#ca8a04",
     },
@@ -162,7 +166,7 @@ export const AgentProvidersPanel: React.FC<{
               <strong>{p.name}</strong>
               {provider === p.id && <Check size={14} color="var(--brand)" />}
             </div>
-            <div className="muted-sm">{p.descHu}</div>
+            <div className="muted-sm">{tr(p.descHu, p.descEn)}</div>
             <code style={{ fontSize: 11 }}>{p.defaultModel}</code>
           </button>
         ))}
@@ -172,14 +176,15 @@ export const AgentProvidersPanel: React.FC<{
         <h4 style={{ margin: "0 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
           <KeyRound size={16} color="#2563eb" />
           <span>
-            {isHu
-              ? "Modell & API Kulcs bekötése Vaulton keresztül (SkillPass.space kompatibilis)"
-              : "Connect Provider & Free Models via Vault"}
+            {tr(
+              "Modell & API Kulcs bekötése Vaulton keresztül (SkillPass.space kompatibilis)",
+              "Connect Provider & Free Models via Vault"
+            )}
           </span>
         </h4>
         <div className="prj-datasheet-grid">
           <div className="task-modal-field">
-            <label>{isHu ? "Szolgáltató" : "Provider"}</label>
+            <label>{tr("Szolgáltató", "Provider")}</label>
             <select
               value={provider}
               onChange={(e) => {
@@ -197,7 +202,7 @@ export const AgentProvidersPanel: React.FC<{
             </select>
           </div>
           <div className="task-modal-field">
-            <label>{isHu ? "Alapértelmezett modell" : "Model Name"}</label>
+            <label>{tr("Alapértelmezett modell", "Model Name")}</label>
             <input
               value={modelName}
               onChange={(e) => setModelName(e.target.value)}
@@ -206,9 +211,10 @@ export const AgentProvidersPanel: React.FC<{
           </div>
           <div className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
             <label>
-              {isHu
-                ? "API Kulcs (Vaultba mentve, SkillPass.space fiókkal szinkronizálható)"
-                : "API Key (stored encrypted in Vault)"}
+              {tr(
+                "API Kulcs (Vaultba mentve, SkillPass.space fiókkal szinkronizálható)",
+                "API Key (stored encrypted in Vault)"
+              )}
             </label>
             <input
               type="password"
@@ -216,7 +222,7 @@ export const AgentProvidersPanel: React.FC<{
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={
                 provider === "openrouter"
-                  ? "sk-or-v1-... (opcionális :free modellekhez)"
+                  ? tr("sk-or-v1-... (opcionális :free modellekhez)", "sk-or-v1-... (optional for :free models)")
                   : provider === "fal_ai"
                     ? "fal_key_..."
                     : "API Key..."
@@ -233,20 +239,17 @@ export const AgentProvidersPanel: React.FC<{
             />
             <Database size={13} />
             <span>
-              {isHu
-                ? "Titkosított Vault referencia engedélyezése SkillPass.space felülethez"
-                : "Allow encrypted Vault binding for SkillPass.space"}
+              {tr(
+                "Titkosított Vault referencia engedélyezése SkillPass.space felülethez",
+                "Allow encrypted Vault binding for SkillPass.space"
+              )}
             </span>
           </label>
           <button type="submit" className="btn-primary" disabled={busy}>
             <Plus size={14} />{" "}
             {busy
-              ? isHu
-                ? "Bekötés..."
-                : "Connecting..."
-              : isHu
-                ? "Bekötés & Mentés Vaultba"
-                : "Connect & Save to Vault"}
+              ? tr("Bekötés...", "Connecting...")
+              : tr("Bekötés & Mentés Vaultba", "Connect & Save to Vault")}
           </button>
         </div>
         {lastNote && (
@@ -257,7 +260,7 @@ export const AgentProvidersPanel: React.FC<{
         {modelsList.length > 0 && (
           <div style={{ marginTop: 10 }}>
             <div className="muted-sm" style={{ marginBottom: 6 }}>
-              {isHu ? "Elérhető ingyenes / router modellek (kattints a választáshoz):" : "Available models:"}
+              {tr("Elérhető ingyenes / router modellek (kattints a választáshoz):", "Available models:")}
             </div>
             <div className="prj-preset-chips">
               {modelsList.map((mid) => (
@@ -282,8 +285,7 @@ export const AgentStudioPanel: React.FC<{
   agents: AgentDto[];
   onShowToast: (msg: string) => void;
 }> = ({ agents, onShowToast }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr } = useI18n();
 
   const [selectedAgentId, setSelectedAgentId] = useState(agents[0]?.id || "agt_codex");
   const [bp, setBp] = useState<AgentBlueprintDto | null>(null);
@@ -341,7 +343,7 @@ export const AgentStudioPanel: React.FC<{
     try {
       const saved = await api.saveAgentBlueprint(bp.agent_id, bp);
       setBp(saved);
-      onShowToast(isHu ? "Agent Studio konfiguráció elmentve." : "Agent blueprint saved.");
+      onShowToast(tr("Agent Studio konfiguráció elmentve.", "Agent blueprint saved."));
     } catch (e) {
       onShowToast(String(e));
     } finally {
@@ -356,7 +358,7 @@ export const AgentStudioPanel: React.FC<{
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <Wrench size={17} color="#2563eb" />
-            <strong>{isHu ? "Agent Studio (12 pillér)" : "Agent Studio"}</strong>
+            <strong>{tr("Agent Studio (12 pillér)", "Agent Studio (12 Pillars)")}</strong>
             <select
               className="lang-select"
               value={selectedAgentId}
@@ -370,7 +372,7 @@ export const AgentStudioPanel: React.FC<{
             </select>
           </div>
           <button type="button" className="btn-primary" onClick={handleSave} disabled={saving || !bp}>
-            <Save size={13} /> {isHu ? "Studio mentése" : "Save Blueprint"}
+            <Save size={13} /> {tr("Studio mentése", "Save Blueprint")}
           </button>
         </div>
 
@@ -383,9 +385,9 @@ export const AgentStudioPanel: React.FC<{
                 className={`anatomy-node ${mktCat === "files" || mktCat === "memory" || mktCat === "graph" ? "active" : ""}`}
                 onClick={() => setMktCat("memory")}
               >
-                <strong>📂 Kontextus &amp; Tudás</strong>
+                <strong>📂 {tr("Kontextus & Tudás", "Context & Knowledge")}</strong>
                 <div className="muted-sm">
-                  {bp.files.length} fájl · {bp.folders.length} mappa · {bp.memory.length} memória · {bp.graph.length} gráf
+                  {bp.files.length} {tr("fájl", "files")} · {bp.folders.length} {tr("mappa", "folders")} · {bp.memory.length} {tr("memória", "memory")} · {bp.graph.length} {tr("gráf", "graph")}
                 </div>
               </button>
               <span className="agent-flow-arrow">→</span>
@@ -394,9 +396,9 @@ export const AgentStudioPanel: React.FC<{
                 className={`anatomy-node brain ${mktCat === "prompts" ? "active" : ""}`}
                 onClick={() => setMktCat("prompts")}
               >
-                <strong>🧠 Agy &amp; Személyiség</strong>
+                <strong>🧠 {tr("Agy & Személyiség", "Brain & Persona")}</strong>
                 <div className="muted-sm">
-                  {bp.persona || "Nincs persona megadva"}
+                  {bp.persona || tr("Nincs persona megadva", "No persona set")}
                 </div>
               </button>
               <span className="agent-flow-arrow">→</span>
@@ -405,7 +407,7 @@ export const AgentStudioPanel: React.FC<{
                 className={`anatomy-node ${mktCat === "mcps" || mktCat === "tools" || mktCat === "skills" ? "active" : ""}`}
                 onClick={() => setMktCat("mcps")}
               >
-                <strong>🔧 Képességek</strong>
+                <strong>🔧 {tr("Képességek", "Capabilities")}</strong>
                 <div className="muted-sm">
                   {bp.mcps.length} MCP · {bp.apis.length} API · {bp.tools.length} Tool · {bp.skills.length} Skill
                 </div>
@@ -416,7 +418,7 @@ export const AgentStudioPanel: React.FC<{
                 className={`anatomy-node ${mktCat === "guardrails" || mktCat === "evals" || mktCat === "human_loop" ? "active" : ""}`}
                 onClick={() => setMktCat("guardrails")}
               >
-                <strong>🛡️ Védelem &amp; Human Loop</strong>
+                <strong>🛡️ {tr("Védelem & Human Loop", "Guardrails & Human Loop")}</strong>
                 <div className="muted-sm">
                   {bp.guardrails.length} guardrail · {bp.evals.length} eval · {bp.human_loop_mode}
                 </div>
@@ -425,22 +427,22 @@ export const AgentStudioPanel: React.FC<{
 
             <div className="prj-datasheet-grid">
               <div className="task-modal-field">
-                <label>{isHu ? "Személyiség / Szerep (Persona)" : "Persona"}</label>
+                <label>{tr("Személyiség / Szerep (Persona)", "Persona")}</label>
                 <input
                   value={bp.persona}
                   onChange={(e) => setBp({ ...bp, persona: e.target.value })}
-                  placeholder={isHu ? "Pl. Precíz Senior Architect" : "Persona..."}
+                  placeholder={tr("Pl. Precíz Senior Architect", "e.g. Precise Senior Architect")}
                 />
               </div>
               <div className="task-modal-field">
-                <label>{isHu ? "Emberi felügyelet (Human-in/on-the-Loop)" : "Human Loop"}</label>
+                <label>{tr("Emberi felügyelet (Human-in/on-the-Loop)", "Human Loop")}</label>
                 <select
                   value={bp.human_loop_mode}
                   onChange={(e) => setBp({ ...bp, human_loop_mode: e.target.value })}
                 >
-                  <option value="in_the_loop">Human-in-the-Loop ({isHu ? "Jóváhagyás lépésenként" : "Step approval"})</option>
-                  <option value="on_the_loop">Human-on-the-Loop ({isHu ? "Eszkaláció hibánál" : "Escalate on exception"})</option>
-                  <option value="autonomous">{isHu ? "Teljesen autonóm" : "Autonomous"}</option>
+                  <option value="in_the_loop">Human-in-the-Loop ({tr("Jóváhagyás lépésenként", "Step approval")})</option>
+                  <option value="on_the_loop">Human-on-the-Loop ({tr("Eszkaláció hibánál", "Escalate on exception")})</option>
+                  <option value="autonomous">{tr("Teljesen autonóm", "Autonomous")}</option>
                 </select>
               </div>
               <div className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
@@ -449,11 +451,11 @@ export const AgentStudioPanel: React.FC<{
                   rows={2}
                   value={bp.system_prompt}
                   onChange={(e) => setBp({ ...bp, system_prompt: e.target.value })}
-                  placeholder={isHu ? "Agent alaputasítás és stílus..." : "System prompt..."}
+                  placeholder={tr("Agent alaputasítás és stílus...", "System prompt...")}
                 />
               </div>
               <div className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
-                <label>{isHu ? "Emberi eszkalációs szabály" : "Human Escalation Rule"}</label>
+                <label>{tr("Emberi eszkalációs szabály", "Human Escalation Rule")}</label>
                 <input
                   value={bp.escalation_rule}
                   onChange={(e) => setBp({ ...bp, escalation_rule: e.target.value })}
@@ -467,19 +469,19 @@ export const AgentStudioPanel: React.FC<{
                 return (
                   <div key={p.key} className="studio-pillar-box">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                      <strong style={{ fontSize: 12 }}>{isHu ? p.labelHu : p.labelEn}</strong>
+                      <strong style={{ fontSize: 12 }}>{tr(p.labelHu, p.labelEn)}</strong>
                       <button
                         type="button"
                         className="btn-xs"
                         onClick={() => setMktCat(p.mktCat)}
-                        title={isHu ? "Szűrés Marketplace-ben" : "Find in Marketplace"}
+                        title={tr("Szűrés Marketplace-ben", "Find in Marketplace")}
                       >
                         <Search size={10} /> Marketplace
                       </button>
                     </div>
                     <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                       {list.length === 0 ? (
-                        <span className="muted-sm">{isHu ? "Nincs elem — válassz jobbra!" : "Empty"}</span>
+                        <span className="muted-sm">{tr("Nincs elem — válassz jobbra!", "Empty — pick on the right")}</span>
                       ) : (
                         list.map((val) => (
                           <span key={val} className="pill-badge" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
@@ -518,7 +520,7 @@ export const AgentStudioPanel: React.FC<{
           <input
             value={mktQuery}
             onChange={(e) => setMktQuery(e.target.value)}
-            placeholder={isHu ? "Skill, MCP, tool, guardrail, eval..." : "Search marketplace..."}
+            placeholder={tr("Skill, MCP, tool, guardrail, eval...", "Search marketplace...")}
           />
         </div>
         <select
@@ -526,14 +528,14 @@ export const AgentStudioPanel: React.FC<{
           value={mktCat}
           onChange={(e) => setMktCat(e.target.value)}
         >
-          <option value="all">{isHu ? "Minden kategória" : "All Categories"}</option>
+          <option value="all">{tr("Minden kategória", "All Categories")}</option>
           {PILLAR_FIELDS.map((p) => (
             <option key={p.mktCat} value={p.mktCat}>
-              {isHu ? p.labelHu : p.labelEn}
+              {tr(p.labelHu, p.labelEn)}
             </option>
           ))}
-          <option value="prompts">{isHu ? "System Promptok" : "System Prompts"}</option>
-          <option value="human_loop">{isHu ? "Human Loop szabályok" : "Human Loop"}</option>
+          <option value="prompts">{tr("System Promptok", "System Prompts")}</option>
+          <option value="human_loop">{tr("Human Loop szabályok", "Human Loop")}</option>
         </select>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 520, overflowY: "auto" }}>
@@ -553,7 +555,7 @@ export const AgentStudioPanel: React.FC<{
                   className="btn-xs primary"
                   onClick={() => addMarketplaceItemToBlueprint(it)}
                 >
-                  <Plus size={11} /> {isHu ? "Hozzáad" : "Add"}
+                  <Plus size={11} /> {tr("Hozzáad", "Add")}
                 </button>
               </div>
             </div>
@@ -568,8 +570,7 @@ export const AgentSquadsPanel: React.FC<{
   agents: AgentDto[];
   onShowToast: (msg: string) => void;
 }> = ({ agents, onShowToast }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr } = useI18n();
 
   const [squads, setSquads] = useState<AgentSquadDto[]>([]);
   const [name, setName] = useState("");
@@ -607,25 +608,25 @@ export const AgentSquadsPanel: React.FC<{
           setName("");
           setDesc("");
           setMemberIds([]);
-          onShowToast(isHu ? `Squad létrehozva: ${saved.name}` : `Squad saved: ${saved.name}`);
+          onShowToast(tr(`Squad létrehozva: ${saved.name}`, `Squad saved: ${saved.name}`));
         }}
       >
         <h4 style={{ margin: "0 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
           <Users size={16} color="#2563eb" />
-          <span>{isHu ? "Új Agent Squad (Csapat összeállítása)" : "Assemble Agent Squad"}</span>
+          <span>{tr("Új Agent Squad (Csapat összeállítása)", "Assemble Agent Squad")}</span>
         </h4>
         <div className="prj-datasheet-grid">
           <div className="task-modal-field">
-            <label>{isHu ? "Squad neve*" : "Squad Name*"}</label>
+            <label>{tr("Squad neve*", "Squad Name*")}</label>
             <input
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={isHu ? "Pl. Fullstack Dev & Security Squad" : "Squad name"}
+              placeholder={tr("Pl. Fullstack Dev & Security Squad", "e.g. Fullstack Dev & Security Squad")}
             />
           </div>
           <div className="task-modal-field">
-            <label>{isHu ? "Vezető Agent (Orchestrator)" : "Leader Agent"}</label>
+            <label>{tr("Vezető Agent (Orchestrator)", "Leader Agent")}</label>
             <select value={leaderId} onChange={(e) => setLeaderId(e.target.value)}>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -635,26 +636,26 @@ export const AgentSquadsPanel: React.FC<{
             </select>
           </div>
           <div className="task-modal-field">
-            <label>{isHu ? "Együttműködési stratégia" : "Coordination Strategy"}</label>
+            <label>{tr("Együttműködési stratégia", "Coordination Strategy")}</label>
             <select value={strategy} onChange={(e) => setStrategy(e.target.value)}>
-              <option value="supervisor">Supervisor ({isHu ? "Vezető koordinál" : "Leader delegates"})</option>
-              <option value="sequential">Sequential ({isHu ? "Lépcsőzetes lánc" : "Pipeline"})</option>
-              <option value="parallel">Parallel ({isHu ? "Párhuzamos elemzés" : "Fan-out"})</option>
-              <option value="debate">Debate ({isHu ? "Keresztellenőrzés" : "Peer review"})</option>
+              <option value="supervisor">Supervisor ({tr("Vezető koordinál", "Leader delegates")})</option>
+              <option value="sequential">Sequential ({tr("Lépcsőzetes lánc", "Pipeline")})</option>
+              <option value="parallel">Parallel ({tr("Párhuzamos elemzés", "Fan-out")})</option>
+              <option value="debate">Debate ({tr("Keresztellenőrzés", "Peer review")})</option>
             </select>
           </div>
           <div className="task-modal-field">
-            <label>{isHu ? "Megosztott memória / Kontextus" : "Shared Memory"}</label>
+            <label>{tr("Megosztott memória / Kontextus", "Shared Memory")}</label>
             <input
               value={sharedMemory}
               onChange={(e) => setSharedMemory(e.target.value)}
-              placeholder={isHu ? "Közös célok, szabályok..." : "Shared context..."}
+              placeholder={tr("Közös célok, szabályok...", "Shared context...")}
             />
           </div>
         </div>
         <div style={{ marginTop: 10 }}>
           <div className="muted-sm" style={{ marginBottom: 6 }}>
-            {isHu ? "Csapattagok kiválasztása:" : "Select Squad Members:"}
+            {tr("Csapattagok kiválasztása:", "Select Squad Members:")}
           </div>
           <div className="prj-preset-chips">
             {agents.map((a) => {
@@ -679,7 +680,7 @@ export const AgentSquadsPanel: React.FC<{
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
           <button type="submit" className="btn-primary">
-            <Plus size={14} /> {isHu ? "Squad mentése" : "Save Squad"}
+            <Plus size={14} /> {tr("Squad mentése", "Save Squad")}
           </button>
         </div>
       </form>
@@ -696,10 +697,10 @@ export const AgentSquadsPanel: React.FC<{
               </div>
               <div className="squad-org-visual">
                 <div className="squad-node leader">👑 {leaderName}</div>
-                <span className="muted-sm">↓ koordinálja</span>
+                <span className="muted-sm">↓ {tr("koordinálja", "coordinates")}</span>
                 <div className="squad-members-row">
                   {sq.member_agent_ids.length === 0 ? (
-                    <span className="muted-sm">Önálló vezető</span>
+                    <span className="muted-sm">{tr("Önálló vezető", "Solo leader")}</span>
                   ) : (
                     sq.member_agent_ids.map((mid) => (
                       <span key={mid} className="squad-node member">
@@ -715,7 +716,7 @@ export const AgentSquadsPanel: React.FC<{
                 onChange={(e) =>
                   setDispatchPrompts((prev) => ({ ...prev, [sq.id]: e.target.value }))
                 }
-                placeholder={isHu ? "Feladat a squadnak..." : "Prompt for squad..."}
+                placeholder={tr("Feladat a squadnak...", "Prompt for squad...")}
                 style={{ flex: 1 }}
               />
               <button
@@ -726,7 +727,7 @@ export const AgentSquadsPanel: React.FC<{
                   if (!p) return;
                   await api.dispatchAgentSquad(sq.id, { prompt: p });
                   setDispatchPrompts((prev) => ({ ...prev, [sq.id]: "" }));
-                  onShowToast(isHu ? `Squad elindítva: ${sq.name}` : `Dispatched ${sq.name}`);
+                  onShowToast(tr(`Squad elindítva: ${sq.name}`, `Dispatched ${sq.name}`));
                 }}
               >
                 <Send size={12} />
@@ -753,16 +754,15 @@ export const AgentSquadsPanel: React.FC<{
 export const AgentWorkflowsProtocolsPanel: React.FC<{
   onShowToast: (msg: string) => void;
 }> = ({ onShowToast }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr } = useI18n();
 
   const [workflows, setWorkflows] = useState<AgentWorkflowDto[]>([]);
   const [protocols, setProtocols] = useState<AgentProtocolDto[]>([]);
 
   const [wfName, setWfName] = useState("");
-  const [wfSteps, setWfSteps] = useState<WorkflowStepDto[]>([
-    { id: "s1", name: "Kutatás & Tervezés", kind: "agent", target_id: "agt_codex", instruction: "", on_fail: "retry" },
-    { id: "s2", name: "Emberi jóváhagyás", kind: "human_gate", target_id: "", instruction: "", on_fail: "escalate" },
+  const [wfSteps, setWfSteps] = useState<WorkflowStepDto[]>(() => [
+    { id: "s1", name: tr("Kutatás & Tervezés", "Research & Planning"), kind: "agent", target_id: "agt_codex", instruction: "", on_fail: "retry" },
+    { id: "s2", name: tr("Emberi jóváhagyás", "Human Approval"), kind: "human_gate", target_id: "", instruction: "", on_fail: "escalate" },
   ]);
 
   const [prtName, setPrtName] = useState("");
@@ -782,7 +782,7 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
       <div className="drive-detail-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <h4 style={{ margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
           <Workflow size={16} color="#2563eb" />
-          <span>{isHu ? "Agent Workflowk (Hogyan dolgoznak)" : "Agent Workflows"}</span>
+          <span>{tr("Agent Workflowk (Hogyan dolgoznak)", "Agent Workflows")}</span>
         </h4>
         <form
           style={{ display: "flex", flexDirection: "column", gap: 8 }}
@@ -795,14 +795,14 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
             });
             setWorkflows((prev) => [saved, ...prev]);
             setWfName("");
-            onShowToast(isHu ? `Workflow mentve: ${saved.name}` : `Workflow saved`);
+            onShowToast(tr(`Workflow mentve: ${saved.name}`, `Workflow saved: ${saved.name}`));
           }}
         >
           <input
             required
             value={wfName}
             onChange={(e) => setWfName(e.target.value)}
-            placeholder={isHu ? "Workflow neve (pl. PR Audit & Release)" : "Workflow name"}
+            placeholder={tr("Workflow neve (pl. PR Audit & Release)", "Workflow name (e.g. PR Audit & Release)")}
           />
           {wfSteps.map((s, idx) => (
             <div key={s.id} style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -847,7 +847,7 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
                   ...prev,
                   {
                     id: `s_${Date.now()}`,
-                    name: isHu ? `Lépés ${prev.length + 1}` : `Step ${prev.length + 1}`,
+                    name: tr(`Lépés ${prev.length + 1}`, `Step ${prev.length + 1}`),
                     kind: "agent",
                     target_id: "",
                     instruction: "",
@@ -856,10 +856,10 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
                 ])
               }
             >
-              <Plus size={12} /> {isHu ? "Lépés" : "Step"}
+              <Plus size={12} /> {tr("Lépés", "Step")}
             </button>
             <button type="submit" className="btn-primary">
-              <Save size={12} /> {isHu ? "Workflow mentése" : "Save"}
+              <Save size={12} /> {tr("Workflow mentése", "Save")}
             </button>
           </div>
         </form>
@@ -875,10 +875,10 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
                   onClick={async () => {
                     const upd = await api.runAgentWorkflow(wf.id);
                     setWorkflows((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
-                    onShowToast(isHu ? `Workflow lefutott (+TalkPass): ${wf.name}` : `Ran ${wf.name}`);
+                    onShowToast(tr(`Workflow lefutott (+TalkPass): ${wf.name}`, `Ran ${wf.name}`));
                   }}
                 >
-                  <Play size={10} /> {isHu ? "Futtatás" : "Run"}
+                  <Play size={10} /> {tr("Futtatás", "Run")}
                 </button>
                 <button
                   type="button"
@@ -910,7 +910,7 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
       <div className="drive-detail-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <h4 style={{ margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
           <ShieldAlert size={16} color="#dc2626" />
-          <span>{isHu ? "Protokollok (Ha valami történik)" : "Incident Protocols"}</span>
+          <span>{tr("Protokollok (Ha valami történik)", "Incident Protocols")}</span>
         </h4>
         <form
           style={{ display: "flex", flexDirection: "column", gap: 8 }}
@@ -928,22 +928,22 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
             });
             setProtocols((prev) => [saved, ...prev]);
             setPrtName("");
-            onShowToast(isHu ? `Protokoll aktiválva: ${saved.name}` : `Protocol saved`);
+            onShowToast(tr(`Protokoll aktiválva: ${saved.name}`, `Protocol saved: ${saved.name}`));
           }}
         >
           <input
             required
             value={prtName}
             onChange={(e) => setPrtName(e.target.value)}
-            placeholder={isHu ? "Protokoll neve (pl. Guardrail Riasztás)" : "Protocol name"}
+            placeholder={tr("Protokoll neve (pl. Guardrail Riasztás)", "Protocol name")}
           />
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <select value={prtTrigger} onChange={(e) => setPrtTrigger(e.target.value)} style={{ flex: 1 }}>
-              <option value="on_error">{isHu ? "Ha hiba történik (on_error)" : "On Error"}</option>
-              <option value="on_guardrail_trip">{isHu ? "Ha guardrail sérül" : "On Guardrail Trip"}</option>
-              <option value="on_eval_fail">{isHu ? "Ha eval elbukik" : "On Eval Fail"}</option>
-              <option value="on_timeout">{isHu ? "Ha időtúllépés történik" : "On Timeout"}</option>
-              <option value="on_cost_limit">{isHu ? "Ha költségkorlátot ér el" : "On Cost Limit"}</option>
+              <option value="on_error">{tr("Ha hiba történik (on_error)", "On Error")}</option>
+              <option value="on_guardrail_trip">{tr("Ha guardrail sérül", "On Guardrail Trip")}</option>
+              <option value="on_eval_fail">{tr("Ha eval elbukik", "On Eval Fail")}</option>
+              <option value="on_timeout">{tr("Ha időtúllépés történik", "On Timeout")}</option>
+              <option value="on_cost_limit">{tr("Ha költségkorlátot ér el", "On Cost Limit")}</option>
             </select>
             <select value={prtSeverity} onChange={(e) => setPrtSeverity(e.target.value)}>
               <option value="low">Low</option>
@@ -954,22 +954,22 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <select value={prtActionKind} onChange={(e) => setPrtActionKind(e.target.value)} style={{ flex: 1 }}>
-              <option value="escalate_human">{isHu ? "Eszkalálás embernek (HITL)" : "Escalate to Human"}</option>
-              <option value="pause_agent">{isHu ? "Agent azonnali megállítása" : "Pause Agent"}</option>
-              <option value="notify_talkpass">{isHu ? "TalkPass riasztás küldése" : "Notify TalkPass"}</option>
-              <option value="fallback_model">{isHu ? "Átváltás fallback modellre" : "Fallback Model"}</option>
-              <option value="create_ticket">{isHu ? "TicketsPass incidens nyitása" : "Create Ticket"}</option>
+              <option value="escalate_human">{tr("Eszkalálás embernek (HITL)", "Escalate to Human")}</option>
+              <option value="pause_agent">{tr("Agent azonnali megállítása", "Pause Agent")}</option>
+              <option value="notify_talkpass">{tr("TalkPass riasztás küldése", "Notify TalkPass")}</option>
+              <option value="fallback_model">{tr("Átváltás fallback modellre", "Fallback Model")}</option>
+              <option value="create_ticket">{tr("TicketsPass incidens nyitása", "Create Ticket")}</option>
             </select>
             <input
               value={prtActionTarget}
               onChange={(e) => setPrtActionTarget(e.target.value)}
-              placeholder={isHu ? "Címzett / Paraméter" : "Target"}
+              placeholder={tr("Címzett / Paraméter", "Target")}
               style={{ width: 130 }}
             />
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <button type="submit" className="btn-primary">
-              <AlertTriangle size={12} /> {isHu ? "Protokoll mentése" : "Save Protocol"}
+              <AlertTriangle size={12} /> {tr("Protokoll mentése", "Save Protocol")}
             </button>
           </div>
         </form>

@@ -53,19 +53,19 @@ type SortMode = "starred" | "alpha" | "kind";
 
 const STARRED_STORAGE_KEY = "skillpass_contacts_starred_v1";
 
-const COMPANY_TYPE_LABELS: Record<string, string> = {
-  client: "Ügyfél",
-  supplier: "Beszállító",
-  group: "Cégcsoport / Holding",
-  partner: "Partner",
-  own: "Saját cég",
+const COMPANY_TYPE_LABELS: Record<string, { labelHu: string; labelEn: string }> = {
+  client: { labelHu: "Ügyfél", labelEn: "Client" },
+  supplier: { labelHu: "Beszállító", labelEn: "Supplier" },
+  group: { labelHu: "Cégcsoport / Holding", labelEn: "Group / Holding" },
+  partner: { labelHu: "Partner", labelEn: "Partner" },
+  own: { labelHu: "Saját cég", labelEn: "Own Company" },
 };
 
-const PERSON_ROLE_LABELS: Record<string, string> = {
-  colleague: "Munkatárs",
-  client: "Ügyfél",
-  partner: "Partner",
-  supplier: "Beszállító",
+const PERSON_ROLE_LABELS: Record<string, { labelHu: string; labelEn: string }> = {
+  colleague: { labelHu: "Munkatárs", labelEn: "Colleague" },
+  client: { labelHu: "Ügyfél", labelEn: "Client" },
+  partner: { labelHu: "Partner", labelEn: "Partner" },
+  supplier: { labelHu: "Beszállító", labelEn: "Supplier" },
 };
 
 function starKey(kind: EntityKind, id: string): string {
@@ -171,8 +171,21 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   onOpenAgentPass,
   onShowToast,
 }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { lang, tr, bcp47 } = useI18n();
+  const companyTypeLabel = useCallback(
+    (t: string) => {
+      const m = COMPANY_TYPE_LABELS[t];
+      return m ? tr(m.labelHu, m.labelEn) : t;
+    },
+    [tr]
+  );
+  const personRoleLabel = useCallback(
+    (r: string) => {
+      const m = PERSON_ROLE_LABELS[r];
+      return m ? tr(m.labelHu, m.labelEn) : r;
+    },
+    [tr]
+  );
 
   const [dir, setDir] = useState<ContactsDirectoryDto | null>(null);
   const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
@@ -303,9 +316,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         setCopiedKey(badgeKey);
         window.setTimeout(() => setCopiedKey(null), 1400);
       }
-      onShowToast(`${label} vágólapra másolva.`);
+      onShowToast(tr(`${label} vágólapra másolva.`, `${label} copied to clipboard.`));
     } catch {
-      onShowToast(`Nem sikerült másolni: ${label}`);
+      onShowToast(tr(`Nem sikerült másolni: ${label}`, `Failed to copy: ${label}`));
     }
   };
 
@@ -318,9 +331,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         id: c.id,
         name: c.name,
         subtitle:
-          [COMPANY_TYPE_LABELS[c.company_type] || c.company_type, c.industry]
+          [companyTypeLabel(c.company_type), c.industry]
             .filter(Boolean)
-            .join(" · ") || "Cégprofil",
+            .join(" · ") || tr("Cégprofil", "Company Profile"),
         companyId: c.id,
         orgIds: c.skillpass_org_id ? [c.skillpass_org_id] : [],
         tags: c.tags,
@@ -338,7 +351,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         id: p.id,
         name: p.name,
         subtitle:
-          [p.title || PERSON_ROLE_LABELS[p.role_tag] || p.role_tag, coName]
+          [p.title || personRoleLabel(p.role_tag), coName]
             .filter(Boolean)
             .join(" · ") || p.email,
         companyId: p.company_id,
@@ -357,8 +370,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         id: a.id,
         name: a.name,
         subtitle:
-          [a.provider, a.model_name || "alapmodell", coName].filter(Boolean).join(" · ") ||
-          "AgentPass AI",
+          [a.provider, a.model_name || tr("alapmodell", "default model"), coName]
+            .filter(Boolean)
+            .join(" · ") || "AgentPass AI",
         companyId: a.company_id,
         orgIds: a.organization_ids,
         tags: a.tags,
@@ -367,7 +381,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       });
     }
     return list;
-  }, [companies, people, agents, companyById]);
+  }, [companies, people, agents, companyById, companyTypeLabel, personRoleLabel, tr]);
 
   const kpiCounts = useMemo(() => {
     const starredCount = allUnified.filter((u) => starred.has(starKey(u.kind, u.id))).length;
@@ -452,7 +466,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         const order: Record<EntityKind, number> = { company: 0, person: 1, agent: 2 };
         if (order[a.kind] !== order[b.kind]) return order[a.kind] - order[b.kind];
       }
-      return a.name.localeCompare(b.name, "hu");
+      return a.name.localeCompare(b.name, bcp47);
     });
 
     return out;
@@ -466,6 +480,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     selectedCompanyFilter,
     search,
     sortBy,
+    bcp47,
   ]);
 
   // Keep inspector selection valid & responsive when directory reloads
@@ -549,7 +564,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       setCompanyModalOpen(false);
       await loadAll();
       setSelected({ kind: "company", id: saved.id });
-      onShowToast(editingCompanyId ? "Cégprofil frissítve." : "Új cég létrehozva.");
+      onShowToast(
+        editingCompanyId
+          ? tr("Cégprofil frissítve.", "Company profile updated.")
+          : tr("Új cég létrehozva.", "New company created.")
+      );
     } catch (err) {
       onShowToast(String(err));
     }
@@ -593,7 +612,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       setPersonModalOpen(false);
       await loadAll();
       setSelected({ kind: "person", id: saved.id });
-      onShowToast(editingPersonId ? "Kapcsolat frissítve." : "Új személy mentve.");
+      onShowToast(
+        editingPersonId
+          ? tr("Kapcsolat frissítve.", "Contact updated.")
+          : tr("Új személy mentve.", "New person saved.")
+      );
     } catch (err) {
       onShowToast(String(err));
     }
@@ -623,7 +646,12 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       setEditingAgent(null);
       await loadAll();
       setSelected({ kind: "agent", id: agentId });
-      onShowToast("Agent címkék és szervezeti hozzárendelés mentve.");
+      onShowToast(
+        tr(
+          "Agent címkék és szervezeti hozzárendelés mentve.",
+          "Agent tags and organization assignment saved."
+        )
+      );
     } catch (err) {
       onShowToast(String(err));
     }
@@ -716,9 +744,15 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
   // Export utilities (CSV & vCard)
   const exportFilteredCsv = () => {
-    const header = ["Típus", "Név", "Alcím / Szerep", "E-mail", "Telefon", "Címkék", "Csoportok"].join(
-      ","
-    );
+    const header = [
+      tr("Típus", "Type"),
+      tr("Név", "Name"),
+      tr("Alcím / Szerep", "Subtitle / Role"),
+      tr("E-mail", "Email"),
+      tr("Telefon", "Phone"),
+      tr("Címkék", "Tags"),
+      tr("Csoportok", "Groups"),
+    ].join(",");
     const lines = filteredRows.map((r) =>
       [
         buildCsvCell(r.kind),
@@ -739,7 +773,12 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     a.download = "contactspass-export.csv";
     a.click();
     URL.revokeObjectURL(url);
-    onShowToast(`CSV exportálva (${filteredRows.length} elem).`);
+    onShowToast(
+      tr(
+        `CSV exportálva (${filteredRows.length} elem).`,
+        `CSV exported (${filteredRows.length} items).`
+      )
+    );
   };
 
   const exportPersonVcard = (p: PersonDirectoryDto) => {
@@ -764,7 +803,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     a.download = `${p.name.replace(/[^a-zA-Z0-9_-]+/g, "_") || "contact"}.vcf`;
     a.click();
     URL.revokeObjectURL(url);
-    onShowToast(`vCard (.vcf) letöltve: ${p.name}`);
+    onShowToast(tr(`vCard (.vcf) letöltve: ${p.name}`, `vCard (.vcf) downloaded: ${p.name}`));
   };
 
   const resetAllFilters = () => {
@@ -818,7 +857,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
           <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
             <div className="crm-row-title">{c.name}</div>
             <div className="crm-row-sub">
-              {COMPANY_TYPE_LABELS[c.company_type] || c.company_type}
+              {companyTypeLabel(c.company_type)}
               {c.skillpass_org_id ? ` · 🔗 ${c.skillpass_org_name || c.skillpass_org_id}` : ""}
             </div>
           </div>
@@ -847,9 +886,10 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
           <div>
             <h2 style={{ margin: 0 }}>ContactsPass CRM</h2>
             <div className="muted-sm">
-              {isHu
-                ? "Egységes cég-, személy- és AI agent címtár · 360°-os profil, cégfa, gyors címkézés és SkillPass.id szervezet kapcsolat"
-                : "Unified directory for companies, people, and AgentPass agents with 360° inspector"}
+              {tr(
+                "Egységes cég-, személy- és AI agent címtár · 360°-os profil, cégfa, gyors címkézés és SkillPass.id szervezet kapcsolat",
+                "Unified company, person, and AI agent directory · 360° profile, company tree, quick tagging, and SkillPass.id organization links"
+              )}
             </div>
           </div>
         </div>
@@ -860,34 +900,39 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={isHu ? "Keresés (név, adószám, IBAN, #címke)..." : "Search..."}
+              placeholder={tr("Keresés (név, adószám, IBAN, #címke)...", "Search (name, tax ID, IBAN, #tag)...")}
             />
             {search && (
               <button
                 type="button"
                 className="icon-btn"
                 onClick={() => setSearch("")}
-                title="Keresés törlése"
+                title={tr("Keresés törlése", "Clear search")}
               >
                 <X size={12} />
               </button>
             )}
           </div>
           <button type="button" className="btn-sm primary" onClick={() => openCompanyEditor()}>
-            <Building2 size={14} /> + Új cég
+            <Building2 size={14} /> {tr("+ Új cég", "+ New Company")}
           </button>
           <button type="button" className="btn-sm primary" onClick={() => openPersonEditor()}>
-            <UserPlus size={14} /> + Új személy
+            <UserPlus size={14} /> {tr("+ Új személy", "+ New Person")}
           </button>
           <button
             type="button"
             className="btn-sm"
             onClick={exportFilteredCsv}
-            title="Szűrt névjegyek exportálása CSV-be"
+            title={tr("Szűrt névjegyek exportálása CSV-be", "Export filtered contacts to CSV")}
           >
             <Download size={13} /> CSV
           </button>
-          <button type="button" className="icon-btn" onClick={loadAll} title="Frissítés">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={loadAll}
+            title={tr("Frissítés", "Refresh")}
+          >
             <RefreshCw size={15} />
           </button>
         </div>
@@ -903,7 +948,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             setCompanyTypeFilter("all");
           }}
         >
-          <span>Összes kapcsolat</span>
+          <span>{tr("Összes kapcsolat", "All Contacts")}</span>
           <strong>{kpiCounts.total}</strong>
         </button>
         <button
@@ -914,7 +959,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             setCompanyTypeFilter("all");
           }}
         >
-          <span>⭐ Kedvencek</span>
+          <span>{tr("⭐ Kedvencek", "⭐ Starred")}</span>
           <strong>{kpiCounts.starredCount}</strong>
         </button>
         <button
@@ -925,7 +970,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             setCompanyTypeFilter("all");
           }}
         >
-          <span>🏢 Cégek</span>
+          <span>{tr("🏢 Cégek", "🏢 Companies")}</span>
           <strong>{kpiCounts.companiesCount}</strong>
         </button>
         <button
@@ -936,7 +981,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             setCompanyTypeFilter(companyTypeFilter === "client" ? "all" : "client");
           }}
         >
-          <span>🤝 Ügyfelek</span>
+          <span>{tr("🤝 Ügyfelek", "🤝 Clients")}</span>
           <strong>{kpiCounts.clientsCount}</strong>
         </button>
         <button
@@ -947,7 +992,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             setCompanyTypeFilter(companyTypeFilter === "supplier" ? "all" : "supplier");
           }}
         >
-          <span>🚚 Beszállítók</span>
+          <span>{tr("🚚 Beszállítók", "🚚 Suppliers")}</span>
           <strong>{kpiCounts.suppliersCount}</strong>
         </button>
         <button
@@ -958,7 +1003,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             setCompanyTypeFilter("all");
           }}
         >
-          <span>👤 Emberek</span>
+          <span>{tr("👤 Emberek", "👤 People")}</span>
           <strong>{kpiCounts.peopleCount}</strong>
         </button>
         <button
@@ -969,7 +1014,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             setCompanyTypeFilter("all");
           }}
         >
-          <span>🤖 AI Agentek</span>
+          <span>{tr("🤖 AI Agentek", "🤖 AI Agents")}</span>
           <strong>{kpiCounts.agentsCount}</strong>
         </button>
         <button
@@ -991,7 +1036,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             setCompanyTypeFilter("all");
           }}
         >
-          <span>💻 SkillPass.ID Gépek</span>
+          <span>{tr("💻 SkillPass.ID Gépek", "💻 SkillPass.ID Devices")}</span>
           <strong>{devices.length}</strong>
         </button>
       </div>
@@ -1001,13 +1046,13 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         {/* LEFT PANE: Smart Navigation, Companies, Groups & Tags */}
         <aside className="crm-nav-pane">
           <div className="crm-nav-section">
-            <div className="crm-nav-label">CÉGEK GYORSSZŰRŐ</div>
+            <div className="crm-nav-label">{tr("CÉGEK GYORSSZŰRŐ", "COMPANY QUICK FILTER")}</div>
             <button
               type="button"
               className={`crm-nav-btn ${selectedCompanyFilter === "all" ? "active" : ""}`}
               onClick={() => setSelectedCompanyFilter("all")}
             >
-              <span>Minden cég &amp; szervezet</span>
+              <span>{tr("Minden cég & szervezet", "All companies & organizations")}</span>
               <span className="pill-badge">{companies.length}</span>
             </button>
             {companies.map((c) => (
@@ -1021,21 +1066,21 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               >
                 <span className="truncate">{c.name}</span>
                 <span className="pill-badge">
-                  {COMPANY_TYPE_LABELS[c.company_type]?.split(" ")[0] || c.company_type}
+                  {companyTypeLabel(c.company_type).split(" ")[0]}
                 </span>
               </button>
             ))}
           </div>
 
           <div className="crm-nav-section">
-            <div className="crm-nav-label">CSOPORTOK</div>
+            <div className="crm-nav-label">{tr("CSOPORTOK", "GROUPS")}</div>
             <div className="crm-chip-cloud">
               <button
                 type="button"
                 className={`prj-preset-chip ${selectedGroup === "all" ? "active" : ""}`}
                 onClick={() => setSelectedGroup("all")}
               >
-                Mind
+                {tr("Mind", "All")}
               </button>
               {allGroups.map((g) => (
                 <button
@@ -1051,14 +1096,14 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
           </div>
 
           <div className="crm-nav-section">
-            <div className="crm-nav-label">CÍMKÉK</div>
+            <div className="crm-nav-label">{tr("CÍMKÉK", "TAGS")}</div>
             <div className="crm-chip-cloud">
               <button
                 type="button"
                 className={`prj-preset-chip ${selectedTag === "all" ? "active" : ""}`}
                 onClick={() => setSelectedTag("all")}
               >
-                Mind
+                {tr("Mind", "All")}
               </button>
               {allTags.map((t) => (
                 <button
@@ -1075,7 +1120,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
           {hasActiveFilter && (
             <button type="button" className="btn-xs danger" onClick={resetAllFilters}>
-              <X size={12} /> Összes szűrő törlése
+              <X size={12} /> {tr("Összes szűrő törlése", "Clear all filters")}
             </button>
           )}
         </aside>
@@ -1084,55 +1129,58 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         <section className="crm-list-pane">
           <div className="crm-list-toolbar">
             <span className="muted-sm">
-              <strong>{filteredRows.length}</strong> találat
+              <strong>{filteredRows.length}</strong> {tr("találat", "results")}
             </span>
             <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
               <select
                 className="lang-select"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortMode)}
-                title="Rendezés"
+                title={tr("Rendezés", "Sort by")}
               >
-                <option value="starred">Kedvencek elöl</option>
-                <option value="alpha">Név (A–Z)</option>
-                <option value="kind">Típus szerint</option>
+                <option value="starred">{tr("Kedvencek elöl", "Starred first")}</option>
+                <option value="alpha">{tr("Név (A–Z)", "Name (A–Z)")}</option>
+                <option value="kind">{tr("Típus szerint", "By type")}</option>
               </select>
               <div className="seg-group">
                 <button
                   type="button"
                   className={`seg-btn ${layout === "list" ? "active" : ""}`}
                   onClick={() => setLayout("list")}
-                  title="Lista nézet"
+                  title={tr("Lista nézet", "List view")}
                 >
-                  <LayoutList size={13} /> Lista
+                  <LayoutList size={13} /> {tr("Lista", "List")}
                 </button>
                 <button
                   type="button"
                   className={`seg-btn ${layout === "cards" ? "active" : ""}`}
                   onClick={() => setLayout("cards")}
-                  title="Kártya nézet"
+                  title={tr("Kártya nézet", "Cards view")}
                 >
-                  <LayoutGrid size={13} /> Kártyák
+                  <LayoutGrid size={13} /> {tr("Kártyák", "Cards")}
                 </button>
                 <button
                   type="button"
                   className={`seg-btn ${layout === "tree" ? "active" : ""}`}
                   onClick={() => setLayout("tree")}
-                  title="Cégcsoport hierarchia"
+                  title={tr("Cégcsoport hierarchia", "Company group hierarchy")}
                 >
-                  <Network size={13} /> Cégfa
+                  <Network size={13} /> {tr("Cégfa", "Org Tree")}
                 </button>
               </div>
             </div>
           </div>
 
           {loading ? (
-            <div className="superapp-empty">Címtár betöltése...</div>
+            <div className="superapp-empty">{tr("Címtár betöltése...", "Loading directory...")}</div>
           ) : quickView === "devices" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: "4px 0" }}>
               {devices.length === 0 ? (
                 <div className="superapp-empty">
-                  Még nincs regisztrált SkillPass.ID gép ebben a címtárban. Lépj be SkillPass.ID-vel a felső sávban!
+                  {tr(
+                    "Még nincs regisztrált SkillPass.ID gép ebben a címtárban. Lépj be SkillPass.ID-vel a felső sávban!",
+                    "No SkillPass.ID devices registered in this directory yet. Sign in with SkillPass.ID in the top bar!"
+                  )}
                 </div>
               ) : (
                 Object.entries(
@@ -1141,7 +1189,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                       const groupKey = dev.owner_sub || dev.owner_email || "skillpass-owner";
                       if (!acc[groupKey]) {
                         acc[groupKey] = {
-                          title: dev.owner_name || dev.owner_email || "SkillPass.ID fiók",
+                          title: dev.owner_name || dev.owner_email || tr("SkillPass.ID fiók", "SkillPass.ID Account"),
                           subtitle: dev.owner_email && dev.owner_name ? dev.owner_email : dev.owner_sub,
                           items: [],
                         };
@@ -1166,7 +1214,10 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         <strong>🔑 {group.title}</strong>
                         {group.subtitle && <div className="muted-sm">{group.subtitle}</div>}
                       </div>
-                      <span className="pill-badge ok">{group.items.length} gép</span>
+                      <span className="pill-badge ok">
+                        {group.items.length}{" "}
+                        {tr("gép", group.items.length === 1 ? "device" : "devices")}
+                      </span>
                     </div>
 
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingLeft: 12 }}>
@@ -1202,7 +1253,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                     {dev.custom_name?.trim() ? dev.custom_name : dev.device_name}
                                   </div>
                                   <div className="muted-sm">
-                                    {dev.device_name} · {dev.os || "ismeretlen OS"}
+                                    {dev.device_name} · {dev.os || tr("ismeretlen OS", "unknown OS")}
                                   </div>
                                 </div>
                               </div>
@@ -1220,7 +1271,8 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                   }
                                 }}
                               >
-                                <Edit3 size={12} /> {isEditing ? "Bezárás" : "Név / Szín"}
+                                <Edit3 size={12} />{" "}
+                                {isEditing ? tr("Bezárás", "Close") : tr("Név / Szín", "Name / Color")}
                               </button>
                             </div>
 
@@ -1240,7 +1292,12 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                 }}
                               >
                                 <ShieldAlert size={14} style={{ color: "#d97706", flexShrink: 0 }} />
-                                <strong>Más SkillPass.ID is belépett erre a gépre:</strong>
+                                <strong>
+                                  {tr(
+                                    "Más SkillPass.ID is belépett erre a gépre:",
+                                    "Another SkillPass.ID also signed in on this device:"
+                                  )}
+                                </strong>
                                 <span>
                                   {dev.logged_in_users
                                     .map((u) => u.user_email || u.user_name || u.user_sub)
@@ -1267,7 +1324,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                     style={{ flex: 1, minWidth: 160 }}
                                     value={devCustomName}
                                     onChange={(e) => setDevCustomName(e.target.value)}
-                                    placeholder="Egyéni gépnév (pl. Fő Stúdió)"
+                                    placeholder={tr("Egyéni gépnév (pl. Fő Stúdió)", "Custom device name (e.g. Main Studio)")}
                                   />
                                   <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                                     {["#1d6fe0", "#0d9488", "#059669", "#7c3aed", "#ea580c", "#dc2626"].map((c) => (
@@ -1301,7 +1358,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                     style={{ flex: 1 }}
                                     value={devNotes}
                                     onChange={(e) => setDevNotes(e.target.value)}
-                                    placeholder="Megjegyzés (opcionális)"
+                                    placeholder={tr("Megjegyzés (opcionális)", "Notes (optional)")}
                                   />
                                   <button
                                     type="button"
@@ -1317,13 +1374,13 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                         });
                                         setEditingDevice(null);
                                         await loadAll();
-                                        onShowToast("Gép név és szín elmentve.");
+                                        onShowToast(tr("Gép név és szín elmentve.", "Device name and color saved."));
                                       } catch (err) {
                                         onShowToast(String(err));
                                       }
                                     }}
                                   >
-                                    <Check size={13} /> Mentés
+                                    <Check size={13} /> {tr("Mentés", "Save")}
                                   </button>
                                 </div>
                               </div>
@@ -1340,7 +1397,10 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             <div className="crm-tree-list">
               {treeRoots.roots.length === 0 ? (
                 <div className="superapp-empty">
-                  Még nincs cég felvéve a cégfához. Kattints a „+ Új cég” gombra!
+                  {tr(
+                    "Még nincs cég felvéve a cégfához. Kattints a „+ Új cég” gombra!",
+                    "No companies added to the org tree yet. Click \"+ New Company\"!"
+                  )}
                 </div>
               ) : (
                 treeRoots.roots.map((r) => renderCompanyTreeNode(r, 0))
@@ -1348,11 +1408,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             </div>
           ) : filteredRows.length === 0 ? (
             <div className="superapp-empty">
-              Nincs találat a jelenlegi szűréssel.
+              {tr("Nincs találat a jelenlegi szűréssel.", "No results match the current filter.")}
               {hasActiveFilter && (
                 <div style={{ marginTop: 10 }}>
                   <button type="button" className="btn-sm" onClick={resetAllFilters}>
-                    Szűrők törlése
+                    {tr("Szűrők törlése", "Clear filters")}
                   </button>
                 </div>
               )}
@@ -1379,9 +1439,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         <span className="crm-row-title">{row.name}</span>
                         <span className={`crm-kind-tag ${row.kind}`}>
                           {row.kind === "company"
-                            ? "Cég"
+                            ? tr("Cég", "Company")
                             : row.kind === "person"
-                            ? "Személy"
+                            ? tr("Személy", "Person")
                             : "AI Agent"}
                         </span>
                         {row.orgIds.length > 0 && (
@@ -1395,10 +1455,10 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         <button
                           type="button"
                           className="icon-btn"
-                          title={`E-mail másolása: ${row.email}`}
+                          title={tr(`E-mail másolása: ${row.email}`, `Copy email: ${row.email}`)}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void copyText(row.email || "", "E-mail cím");
+                            void copyText(row.email || "", tr("E-mail cím", "Email address"));
                           }}
                         >
                           <Mail size={13} />
@@ -1407,7 +1467,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                       <button
                         type="button"
                         className={`icon-btn ${isFav ? "crm-star-active" : ""}`}
-                        title={isFav ? "Eltávolítás a kedvencekből" : "Kedvencnek jelölés"}
+                        title={
+                          isFav
+                            ? tr("Eltávolítás a kedvencekből", "Remove from starred")
+                            : tr("Kedvencnek jelölés", "Add to starred")
+                        }
                         onClick={(e) => toggleStar(row.kind, row.id, e)}
                       >
                         <Star size={13} fill={isFav ? "#f59e0b" : "none"} />
@@ -1483,8 +1547,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   <h3 style={{ margin: "0 0 4px" }}>{activeCompany.name}</h3>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     <span className="pill-badge">
-                      {COMPANY_TYPE_LABELS[activeCompany.company_type] ||
-                        activeCompany.company_type}
+                      {companyTypeLabel(activeCompany.company_type)}
                     </span>
                     {activeCompany.skillpass_org_id && (
                       <button
@@ -1492,9 +1555,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         className="pill-badge online"
                         style={{ cursor: "pointer" }}
                         onClick={() =>
-                          openExternalBrowserUrl("https://skillpass.id/hu/account/dashboard")
+                          openExternalBrowserUrl(
+                            `https://skillpass.id/${lang === "hu" ? "hu" : "en"}/account/dashboard`
+                          )
                         }
-                        title="SkillPass.id Szervezet megnyitása"
+                        title={tr("SkillPass.id Szervezet megnyitása", "Open SkillPass.id Organization")}
                       >
                         🔗 {activeCompany.skillpass_org_name || activeCompany.skillpass_org_id}
                       </button>
@@ -1509,7 +1574,8 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                           setSelected({ kind: "company", id: activeCompany.parent_company_id })
                         }
                       >
-                        ↳ Cégcsoport: {companyById.get(activeCompany.parent_company_id)?.name}
+                        ↳ {tr("Cégcsoport:", "Parent group:")}{" "}
+                        {companyById.get(activeCompany.parent_company_id)?.name}
                       </button>
                     )}
                 </div>
@@ -1532,7 +1598,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     type="button"
                     className="icon-btn"
                     onClick={() => openCompanyEditor(activeCompany)}
-                    title="Cégprofil szerkesztése"
+                    title={tr("Cégprofil szerkesztése", "Edit company profile")}
                   >
                     <Edit3 size={14} />
                   </button>
@@ -1543,9 +1609,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                       await api.deleteCompany(activeCompany.id);
                       setSelected(null);
                       await loadAll();
-                      onShowToast("Cég törölve.");
+                      onShowToast(tr("Cég törölve.", "Company deleted."));
                     }}
-                    title="Törlés"
+                    title={tr("Törlés", "Delete")}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -1559,7 +1625,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   className="btn-xs primary"
                   onClick={() => openPersonEditor(undefined, activeCompany.id)}
                 >
-                  <UserPlus size={12} /> + Személy ehhez a céghez
+                  <UserPlus size={12} /> {tr("+ Személy ehhez a céghez", "+ Add Person to Company")}
                 </button>
                 <button
                   type="button"
@@ -1567,12 +1633,14 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   onClick={() => {
                     const block = [
                       activeCompany.name,
-                      activeCompany.tax_number ? `Adószám: ${activeCompany.tax_number}` : "",
+                      activeCompany.tax_number
+                        ? `${tr("Adószám", "Tax ID")}: ${activeCompany.tax_number}`
+                        : "",
                       activeCompany.registration_number
-                        ? `Cgj.: ${activeCompany.registration_number}`
+                        ? `${tr("Cgj.", "Reg. No.")}: ${activeCompany.registration_number}`
                         : "",
                       activeCompany.billing_address || activeCompany.address
-                        ? `Számlázási cím: ${
+                        ? `${tr("Számlázási cím", "Billing address")}: ${
                             activeCompany.billing_address || activeCompany.address
                           }`
                         : "",
@@ -1580,11 +1648,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     ]
                       .filter(Boolean)
                       .join("\n");
-                    void copyText(block, "Számlázási adatok", "billing");
+                    void copyText(block, tr("Számlázási adatok", "Billing details"), "billing");
                   }}
                 >
-                  {copiedKey === "billing" ? <Check size={12} /> : <Copy size={12} />} Számlázási
-                  blokk
+                  {copiedKey === "billing" ? <Check size={12} /> : <Copy size={12} />}{" "}
+                  {tr("Számlázási blokk", "Billing Block")}
                 </button>
                 {activeCompany.website && (
                   <button
@@ -1592,7 +1660,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     className="btn-xs"
                     onClick={() => openExternalBrowserUrl(activeCompany.website)}
                   >
-                    <Globe size={12} /> Weboldal
+                    <Globe size={12} /> {tr("Weboldal", "Website")}
                   </button>
                 )}
               </div>
@@ -1600,14 +1668,22 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               {/* Structured Info Grid with 1-Click Copy */}
               <div className="crm-info-grid">
                 {[
-                  { label: "Adószám", value: activeCompany.tax_number, key: "tax" },
-                  { label: "Cégjegyzékszám", value: activeCompany.registration_number, key: "reg" },
-                  { label: "Iparág", value: activeCompany.industry, key: "ind" },
-                  { label: "E-mail", value: activeCompany.email, key: "mail" },
-                  { label: "Telefon", value: activeCompany.phone, key: "tel" },
+                  { label: tr("Adószám", "Tax ID"), value: activeCompany.tax_number, key: "tax" },
+                  {
+                    label: tr("Cégjegyzékszám", "Registration No."),
+                    value: activeCompany.registration_number,
+                    key: "reg",
+                  },
+                  { label: tr("Iparág", "Industry"), value: activeCompany.industry, key: "ind" },
+                  { label: tr("E-mail", "Email"), value: activeCompany.email, key: "mail" },
+                  { label: tr("Telefon", "Phone"), value: activeCompany.phone, key: "tel" },
                   { label: "IBAN", value: activeCompany.bank_iban, key: "iban" },
-                  { label: "Székhely", value: activeCompany.address, key: "addr" },
-                  { label: "Számlázási cím", value: activeCompany.billing_address, key: "bill" },
+                  { label: tr("Székhely", "Address"), value: activeCompany.address, key: "addr" },
+                  {
+                    label: tr("Számlázási cím", "Billing Address"),
+                    value: activeCompany.billing_address,
+                    key: "bill",
+                  },
                 ]
                   .filter((f) => f.value.trim() !== "")
                   .map((field) => (
@@ -1619,7 +1695,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                           type="button"
                           className="crm-copy-btn"
                           onClick={() => void copyText(field.value, field.label, field.key)}
-                          title={`${field.label} másolása`}
+                          title={tr(`${field.label} másolása`, `Copy ${field.label}`)}
                         >
                           {copiedKey === field.key ? <Check size={11} /> : <Copy size={11} />}
                         </button>
@@ -1630,7 +1706,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
               {/* Inline Tag & Group Editor */}
               <div className="crm-rel-section">
-                <div className="crm-nav-label">CSOPORTOK &amp; CÍMKÉK (GYORSSZERKESZTÉS)</div>
+                <div className="crm-nav-label">
+                  {tr("CSOPORTOK & CÍMKÉK (GYORSSZERKESZTÉS)", "GROUPS & TAGS (QUICK EDIT)")}
+                </div>
                 <div className="crm-inline-tagger">
                   {activeCompany.groups.map((g) => (
                     <span key={g} className="crm-tag-pill group">
@@ -1668,7 +1746,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         void mutateEntityTagsGroups("tags", "add", inlineTagText);
                       }
                     }}
-                    placeholder="+ #címke (Enter)"
+                    placeholder={tr("+ #címke (Enter)", "+ #tag (Enter)")}
                   />
                   <input
                     className="crm-quick-input"
@@ -1680,7 +1758,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         void mutateEntityTagsGroups("groups", "add", inlineGroupText);
                       }
                     }}
-                    placeholder="+ csoport (Enter)"
+                    placeholder={tr("+ csoport (Enter)", "+ group (Enter)")}
                   />
                 </div>
               </div>
@@ -1688,10 +1766,13 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               {/* Linked People & Agents */}
               <div className="crm-rel-section">
                 <div className="crm-nav-label">
-                  CÉGHEZ TARTOZÓ EMBEREK ({people.filter((p) => p.company_id === activeCompany.id).length})
+                  {tr("CÉGHEZ TARTOZÓ EMBEREK", "PEOPLE AT THIS COMPANY")} (
+                  {people.filter((p) => p.company_id === activeCompany.id).length})
                 </div>
                 {people.filter((p) => p.company_id === activeCompany.id).length === 0 ? (
-                  <div className="muted-sm">Még nincs hozzárendelt személy.</div>
+                  <div className="muted-sm">
+                    {tr("Még nincs hozzárendelt személy.", "No people assigned yet.")}
+                  </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     {people
@@ -1712,7 +1793,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                           <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
                             <div className="crm-row-title">{p.name}</div>
                             <div className="crm-row-sub">
-                              {p.title || PERSON_ROLE_LABELS[p.role_tag] || p.role_tag}
+                              {p.title || personRoleLabel(p.role_tag)}
                             </div>
                           </div>
                         </button>
@@ -1723,10 +1804,13 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
               <div className="crm-rel-section">
                 <div className="crm-nav-label">
-                  AI AGENTEK ENNÉL A CÉGNÉL ({agents.filter((a) => a.company_id === activeCompany.id).length})
+                  {tr("AI AGENTEK ENNÉL A CÉGNÉL", "AI AGENTS AT THIS COMPANY")} (
+                  {agents.filter((a) => a.company_id === activeCompany.id).length})
                 </div>
                 {agents.filter((a) => a.company_id === activeCompany.id).length === 0 ? (
-                  <div className="muted-sm">Nincs hozzárendelt AgentPass agent.</div>
+                  <div className="muted-sm">
+                    {tr("Nincs hozzárendelt AgentPass agent.", "No AgentPass agents assigned.")}
+                  </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     {agents
@@ -1747,7 +1831,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                           <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
                             <div className="crm-row-title">{a.name}</div>
                             <div className="crm-row-sub">
-                              {a.provider} · {a.model_name || "alapmodell"}
+                              {a.provider} · {a.model_name || tr("alapmodell", "default model")}
                             </div>
                           </div>
                         </button>
@@ -1758,7 +1842,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
               {activeCompany.notes && (
                 <div className="crm-rel-section">
-                  <div className="crm-nav-label">MEGJEGYZÉS</div>
+                  <div className="crm-nav-label">{tr("MEGJEGYZÉS", "NOTES")}</div>
                   <div className="crm-notes-box">{activeCompany.notes}</div>
                 </div>
               )}
@@ -1776,7 +1860,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   <h3 style={{ margin: "0 0 4px" }}>{activePerson.name}</h3>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     <span className="pill-badge">
-                      {PERSON_ROLE_LABELS[activePerson.role_tag] || activePerson.role_tag}
+                      {personRoleLabel(activePerson.role_tag)}
                     </span>
                     {activePerson.title && (
                       <span className="muted-sm">{activePerson.title}</span>
@@ -1830,7 +1914,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         await api.deleteContact(activePerson.id);
                         setSelected(null);
                         await loadAll();
-                        onShowToast("Személy törölve.");
+                        onShowToast(tr("Személy törölve.", "Person deleted."));
                       }}
                     >
                       <Trash2 size={14} />
@@ -1842,25 +1926,27 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               <div className="crm-inspector-actions">
                 {onOpenTalkPass && (
                   <button type="button" className="btn-xs primary" onClick={onOpenTalkPass}>
-                    <MessageSquare size={12} /> Chat TalkPass-ban
+                    <MessageSquare size={12} /> {tr("Chat TalkPass-ban", "Chat in TalkPass")}
                   </button>
                 )}
                 {activePerson.email && (
                   <button
                     type="button"
                     className="btn-xs"
-                    onClick={() => void copyText(activePerson.email, "E-mail", "pmail")}
+                    onClick={() => void copyText(activePerson.email, tr("E-mail", "Email"), "pmail")}
                   >
-                    {copiedKey === "pmail" ? <Check size={12} /> : <Mail size={12} />} E-mail
+                    {copiedKey === "pmail" ? <Check size={12} /> : <Mail size={12} />}{" "}
+                    {tr("E-mail", "Email")}
                   </button>
                 )}
                 {activePerson.phone && (
                   <button
                     type="button"
                     className="btn-xs"
-                    onClick={() => void copyText(activePerson.phone, "Telefon", "ptel")}
+                    onClick={() => void copyText(activePerson.phone, tr("Telefon", "Phone"), "ptel")}
                   >
-                    {copiedKey === "ptel" ? <Check size={12} /> : <Phone size={12} />} Telefon
+                    {copiedKey === "ptel" ? <Check size={12} /> : <Phone size={12} />}{" "}
+                    {tr("Telefon", "Phone")}
                   </button>
                 )}
                 <button
@@ -1874,10 +1960,10 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
               <div className="crm-info-grid">
                 {[
-                  { label: "E-mail", value: activePerson.email, key: "email" },
-                  { label: "Telefon", value: activePerson.phone, key: "phone" },
+                  { label: tr("E-mail", "Email"), value: activePerson.email, key: "email" },
+                  { label: tr("Telefon", "Phone"), value: activePerson.phone, key: "phone" },
                   { label: "SkillPass.ID", value: activePerson.skillpass_id, key: "spid" },
-                  { label: "Forrás", value: activePerson.source, key: "src" },
+                  { label: tr("Forrás", "Source"), value: activePerson.source, key: "src" },
                 ]
                   .filter((f) => f.value.trim() !== "")
                   .map((field) => (
@@ -1899,7 +1985,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
               {activePerson.organization_ids.length > 0 && (
                 <div className="crm-rel-section">
-                  <div className="crm-nav-label">SZERVEZETEK</div>
+                  <div className="crm-nav-label">{tr("SZERVEZETEK", "ORGANIZATIONS")}</div>
                   <div className="keep-labels">
                     {activePerson.organization_ids.map((o) => (
                       <span key={o} className="pill-badge online">
@@ -1911,7 +1997,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               )}
 
               <div className="crm-rel-section">
-                <div className="crm-nav-label">CSOPORTOK &amp; CÍMKÉK</div>
+                <div className="crm-nav-label">{tr("CSOPORTOK & CÍMKÉK", "GROUPS & TAGS")}</div>
                 <div className="crm-inline-tagger">
                   {activePerson.groups.map((g) => (
                     <span key={g} className="crm-tag-pill group">
@@ -1949,7 +2035,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         void mutateEntityTagsGroups("tags", "add", inlineTagText);
                       }
                     }}
-                    placeholder="+ #címke (Enter)"
+                    placeholder={tr("+ #címke (Enter)", "+ #tag (Enter)")}
                   />
                   <input
                     className="crm-quick-input"
@@ -1961,14 +2047,14 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         void mutateEntityTagsGroups("groups", "add", inlineGroupText);
                       }
                     }}
-                    placeholder="+ csoport (Enter)"
+                    placeholder={tr("+ csoport (Enter)", "+ group (Enter)")}
                   />
                 </div>
               </div>
 
               {activePerson.notes && (
                 <div className="crm-rel-section">
-                  <div className="crm-nav-label">MEGJEGYZÉS</div>
+                  <div className="crm-nav-label">{tr("MEGJEGYZÉS", "NOTES")}</div>
                   <div className="crm-notes-box">{activePerson.notes}</div>
                 </div>
               )}
@@ -2036,7 +2122,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               <div className="crm-inspector-actions">
                 {onOpenAgentPass && (
                   <button type="button" className="btn-xs primary" onClick={onOpenAgentPass}>
-                    <FolderOpen size={12} /> Megnyitás AgentPass-ban
+                    <FolderOpen size={12} /> {tr("Megnyitás AgentPass-ban", "Open in AgentPass")}
                   </button>
                 )}
                 <button
@@ -2044,19 +2130,19 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   className="btn-xs"
                   onClick={() => openAgentMetaEditor(activeAgent)}
                 >
-                  <Tag size={12} /> Cég / Szervezet hozzárendelése
+                  <Tag size={12} /> {tr("Cég / Szervezet hozzárendelése", "Assign Company / Org")}
                 </button>
               </div>
 
               <div className="crm-info-grid">
                 <div className="crm-info-cell">
-                  <span className="crm-info-label">Modell</span>
+                  <span className="crm-info-label">{tr("Modell", "Model")}</span>
                   <div className="crm-info-val-row">
-                    <span>{activeAgent.model_name || "Alapértelmezett"}</span>
+                    <span>{activeAgent.model_name || tr("Alapértelmezett", "Default")}</span>
                   </div>
                 </div>
                 <div className="crm-info-cell">
-                  <span className="crm-info-label">Típus</span>
+                  <span className="crm-info-label">{tr("Típus", "Type")}</span>
                   <div className="crm-info-val-row">
                     <span>{activeAgent.kind || "agent"}</span>
                   </div>
@@ -2065,7 +2151,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
               {activeAgent.capabilities.length > 0 && (
                 <div className="crm-rel-section">
-                  <div className="crm-nav-label">KÉPESSÉGEK</div>
+                  <div className="crm-nav-label">{tr("KÉPESSÉGEK", "CAPABILITIES")}</div>
                   <div className="keep-labels">
                     {activeAgent.capabilities.map((cap) => (
                       <span key={cap} className="keep-chip">
@@ -2077,7 +2163,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               )}
 
               <div className="crm-rel-section">
-                <div className="crm-nav-label">CSOPORTOK / SQUAD &amp; CÍMKÉK</div>
+                <div className="crm-nav-label">
+                  {tr("CSOPORTOK / SQUAD & CÍMKÉK", "GROUPS / SQUAD & TAGS")}
+                </div>
                 <div className="crm-inline-tagger">
                   {activeAgent.groups.map((g) => (
                     <span key={g} className="crm-tag-pill group">
@@ -2115,7 +2203,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         void mutateEntityTagsGroups("tags", "add", inlineTagText);
                       }
                     }}
-                    placeholder="+ #címke (Enter)"
+                    placeholder={tr("+ #címke (Enter)", "+ #tag (Enter)")}
                   />
                   <input
                     className="crm-quick-input"
@@ -2127,14 +2215,14 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         void mutateEntityTagsGroups("groups", "add", inlineGroupText);
                       }
                     }}
-                    placeholder="+ squad / csoport (Enter)"
+                    placeholder={tr("+ squad / csoport (Enter)", "+ squad / group (Enter)")}
                   />
                 </div>
               </div>
 
               {activeAgent.notes && (
                 <div className="crm-rel-section">
-                  <div className="crm-nav-label">MEGJEGYZÉS</div>
+                  <div className="crm-nav-label">{tr("MEGJEGYZÉS", "NOTES")}</div>
                   <div className="crm-notes-box">{activeAgent.notes}</div>
                 </div>
               )}
@@ -2142,17 +2230,21 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
           ) : (
             <div className="superapp-empty" style={{ padding: 28 }}>
               <Users size={28} color="var(--muted)" />
-              <div style={{ fontWeight: 600, marginTop: 8 }}>360°-os Névjegy Felügyelő</div>
+              <div style={{ fontWeight: 600, marginTop: 8 }}>
+                {tr("360°-os Névjegy Felügyelő", "360° Contact Inspector")}
+              </div>
               <p className="muted-sm">
-                Válassz ki balról egy céget, személyt vagy AI agentet a teljes profilhoz, gyors
-                adat-másoláshoz és helyben címkézéshez.
+                {tr(
+                  "Válassz ki balról egy céget, személyt vagy AI agentet a teljes profilhoz, gyors adat-másoláshoz és helyben címkézéshez.",
+                  "Select a company, person, or AI agent on the left for the full profile, quick data copy, and inline tagging."
+                )}
               </p>
               <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
                 <button type="button" className="btn-sm primary" onClick={() => openCompanyEditor()}>
-                  + Új cég
+                  {tr("+ Új cég", "+ New Company")}
                 </button>
                 <button type="button" className="btn-sm" onClick={() => openPersonEditor()}>
-                  + Új személy
+                  {tr("+ Új személy", "+ New Person")}
                 </button>
               </div>
             </div>
@@ -2165,7 +2257,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         <div className="modal-backdrop" onClick={() => setCompanyModalOpen(false)}>
           <div className="modal-box" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>{editingCompanyId ? "Cégprofil szerkesztése" : "Új cég / szervezet"}</h3>
+              <h3>
+                {editingCompanyId
+                  ? tr("Cégprofil szerkesztése", "Edit Company Profile")
+                  : tr("Új cég / szervezet", "New Company / Organization")}
+              </h3>
               <button type="button" className="icon-btn" onClick={() => setCompanyModalOpen(false)}>
                 <X size={16} />
               </button>
@@ -2177,21 +2273,21 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                 className={`seg-btn ${companyModalTab === "basic" ? "active" : ""}`}
                 onClick={() => setCompanyModalTab("basic")}
               >
-                1. Alapadatok
+                {tr("1. Alapadatok", "1. Basic Info")}
               </button>
               <button
                 type="button"
                 className={`seg-btn ${companyModalTab === "billing" ? "active" : ""}`}
                 onClick={() => setCompanyModalTab("billing")}
               >
-                2. Számlázás &amp; Elérhetőség
+                {tr("2. Számlázás & Elérhetőség", "2. Billing & Contact")}
               </button>
               <button
                 type="button"
                 className={`seg-btn ${companyModalTab === "org" ? "active" : ""}`}
                 onClick={() => setCompanyModalTab("org")}
               >
-                3. SkillPass.id Org &amp; Címkék
+                {tr("3. SkillPass.id Org & Címkék", "3. SkillPass.id Org & Tags")}
               </button>
             </div>
 
@@ -2199,23 +2295,23 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               {companyModalTab === "basic" && (
                 <div className="prj-datasheet-grid">
                   <label className="task-modal-field">
-                    <span>Cégnév *</span>
+                    <span>{tr("Cégnév *", "Company Name *")}</span>
                     <input required value={coName} onChange={(e) => setCoName(e.target.value)} />
                   </label>
                   <label className="task-modal-field">
-                    <span>Típus</span>
+                    <span>{tr("Típus", "Type")}</span>
                     <select value={coType} onChange={(e) => setCoType(e.target.value)}>
-                      <option value="client">Ügyfél</option>
-                      <option value="supplier">Beszállító</option>
-                      <option value="group">Cégcsoport / Holding</option>
-                      <option value="partner">Partner</option>
-                      <option value="own">Saját vállalkozás</option>
+                      <option value="client">{tr("Ügyfél", "Client")}</option>
+                      <option value="supplier">{tr("Beszállító", "Supplier")}</option>
+                      <option value="group">{tr("Cégcsoport / Holding", "Group / Holding")}</option>
+                      <option value="partner">{tr("Partner", "Partner")}</option>
+                      <option value="own">{tr("Saját vállalkozás", "Own Business")}</option>
                     </select>
                   </label>
                   <label className="task-modal-field">
-                    <span>Szülő Cégcsoport (opcionális)</span>
+                    <span>{tr("Szülő Cégcsoport (opcionális)", "Parent Group (optional)")}</span>
                     <select value={coParentId} onChange={(e) => setCoParentId(e.target.value)}>
-                      <option value="">— Önálló cég —</option>
+                      <option value="">{tr("— Önálló cég —", "— Standalone company —")}</option>
                       {companies
                         .filter((x) => x.id !== editingCompanyId)
                         .map((x) => (
@@ -2226,15 +2322,15 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     </select>
                   </label>
                   <label className="task-modal-field">
-                    <span>Iparág</span>
+                    <span>{tr("Iparág", "Industry")}</span>
                     <input
                       value={coIndustry}
                       onChange={(e) => setCoIndustry(e.target.value)}
-                      placeholder="pl. AI / Szoftver / Gyártás"
+                      placeholder={tr("pl. AI / Szoftver / Gyártás", "e.g. AI / Software / Manufacturing")}
                     />
                   </label>
                   <label className="task-modal-field">
-                    <span>Weboldal</span>
+                    <span>{tr("Weboldal", "Website")}</span>
                     <input
                       value={coWebsite}
                       onChange={(e) => setCoWebsite(e.target.value)}
@@ -2242,7 +2338,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     />
                   </label>
                   <label className="task-modal-field">
-                    <span>Megjegyzés</span>
+                    <span>{tr("Megjegyzés", "Notes")}</span>
                     <input value={coNotes} onChange={(e) => setCoNotes(e.target.value)} />
                   </label>
                 </div>
@@ -2251,31 +2347,31 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               {companyModalTab === "billing" && (
                 <div className="prj-datasheet-grid">
                   <label className="task-modal-field">
-                    <span>Adószám</span>
+                    <span>{tr("Adószám", "Tax ID")}</span>
                     <input value={coTax} onChange={(e) => setCoTax(e.target.value)} placeholder="12345678-2-41" />
                   </label>
                   <label className="task-modal-field">
-                    <span>Cégjegyzékszám</span>
+                    <span>{tr("Cégjegyzékszám", "Registration No.")}</span>
                     <input value={coReg} onChange={(e) => setCoReg(e.target.value)} placeholder="01-09-..." />
                   </label>
                   <label className="task-modal-field">
-                    <span>E-mail</span>
+                    <span>{tr("E-mail", "Email")}</span>
                     <input value={coEmail} onChange={(e) => setCoEmail(e.target.value)} />
                   </label>
                   <label className="task-modal-field">
-                    <span>Telefon</span>
+                    <span>{tr("Telefon", "Phone")}</span>
                     <input value={coPhone} onChange={(e) => setCoPhone(e.target.value)} />
                   </label>
                   <label className="task-modal-field">
-                    <span>Bankszámla / IBAN</span>
+                    <span>{tr("Bankszámla / IBAN", "Bank Account / IBAN")}</span>
                     <input value={coIban} onChange={(e) => setCoIban(e.target.value)} />
                   </label>
                   <label className="task-modal-field">
-                    <span>Székhely cím</span>
+                    <span>{tr("Székhely cím", "Registered Address")}</span>
                     <input value={coAddress} onChange={(e) => setCoAddress(e.target.value)} />
                   </label>
                   <label className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
-                    <span>Számlázási cím</span>
+                    <span>{tr("Számlázási cím", "Billing Address")}</span>
                     <input value={coBilling} onChange={(e) => setCoBilling(e.target.value)} />
                   </label>
                 </div>
@@ -2286,14 +2382,23 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   <div className="studio-pillar-box">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <strong style={{ fontSize: 12.5 }}>
-                        <Link2 size={13} style={{ verticalAlign: "middle" }} /> Összekötés SkillPass.id Szervezet profillal
+                        <Link2 size={13} style={{ verticalAlign: "middle" }} />{" "}
+                        {tr(
+                          "Összekötés SkillPass.id Szervezet profillal",
+                          "Link with SkillPass.id Organization Profile"
+                        )}
                       </strong>
                       <button
                         type="button"
                         className="btn-xs"
-                        onClick={() => openExternalBrowserUrl("https://skillpass.id/hu/account/dashboard")}
+                        onClick={() =>
+                          openExternalBrowserUrl(
+                            `https://skillpass.id/${lang === "hu" ? "hu" : "en"}/account/dashboard`
+                          )
+                        }
                       >
-                        <ExternalLink size={12} /> SkillPass.id Szervezetek
+                        <ExternalLink size={12} />{" "}
+                        {tr("SkillPass.id Szervezetek", "SkillPass.id Organizations")}
                       </button>
                     </div>
                     {skillpassOrgs.length > 0 && (
@@ -2319,7 +2424,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         <input value={coSpOrgId} onChange={(e) => setCoSpOrgId(e.target.value)} placeholder="org_..." />
                       </label>
                       <label className="task-modal-field">
-                        <span>Szervezet neve</span>
+                        <span>{tr("Szervezet neve", "Organization Name")}</span>
                         <input value={coSpOrgName} onChange={(e) => setCoSpOrgName(e.target.value)} placeholder="SuperSkiller Org" />
                       </label>
                     </div>
@@ -2327,8 +2432,12 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
                   <div className="task-meta-grid">
                     <div className="task-modal-field">
-                      <span>Címkék (vesszővel)</span>
-                      <input value={coTags} onChange={(e) => setCoTags(e.target.value)} placeholder="VIP, szerződött, B2B" />
+                      <span>{tr("Címkék (vesszővel)", "Tags (comma-separated)")}</span>
+                      <input
+                        value={coTags}
+                        onChange={(e) => setCoTags(e.target.value)}
+                        placeholder={tr("VIP, szerződött, B2B", "VIP, contracted, B2B")}
+                      />
                       {allTags.length > 0 && (
                         <div className="prj-preset-chips">
                           {allTags.map((t) => (
@@ -2345,8 +2454,12 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                       )}
                     </div>
                     <div className="task-modal-field">
-                      <span>Csoportok (vesszővel)</span>
-                      <input value={coGroups} onChange={(e) => setCoGroups(e.target.value)} placeholder="Beszállítók, Kiemelt Ügyfelek" />
+                      <span>{tr("Csoportok (vesszővel)", "Groups (comma-separated)")}</span>
+                      <input
+                        value={coGroups}
+                        onChange={(e) => setCoGroups(e.target.value)}
+                        placeholder={tr("Beszállítók, Kiemelt Ügyfelek", "Suppliers, Key Clients")}
+                      />
                       {allGroups.length > 0 && (
                         <div className="prj-preset-chips">
                           {allGroups.map((g) => (
@@ -2368,10 +2481,10 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
               <div className="modal-actions">
                 <button type="button" className="btn-sm" onClick={() => setCompanyModalOpen(false)}>
-                  Mégse
+                  {tr("Mégse", "Cancel")}
                 </button>
                 <button type="submit" className="btn-primary">
-                  Cégprofil mentése
+                  {tr("Cégprofil mentése", "Save Company Profile")}
                 </button>
               </div>
             </form>
@@ -2384,7 +2497,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         <div className="modal-backdrop" onClick={() => setPersonModalOpen(false)}>
           <div className="modal-box" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>{editingPersonId ? "Kapcsolat szerkesztése" : "Új személy hozzáadása"}</h3>
+              <h3>
+                {editingPersonId
+                  ? tr("Kapcsolat szerkesztése", "Edit Contact")
+                  : tr("Új személy hozzáadása", "Add New Person")}
+              </h3>
               <button type="button" className="icon-btn" onClick={() => setPersonModalOpen(false)}>
                 <X size={16} />
               </button>
@@ -2392,25 +2509,29 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             <form onSubmit={handleSavePerson} className="task-modal-form">
               <div className="task-meta-grid">
                 <label className="task-modal-field">
-                  <span>Teljes név *</span>
+                  <span>{tr("Teljes név *", "Full Name *")}</span>
                   <input required value={pName} onChange={(e) => setPName(e.target.value)} />
                 </label>
                 <label className="task-modal-field">
-                  <span>Beosztás</span>
-                  <input value={pTitle} onChange={(e) => setPTitle(e.target.value)} placeholder="pl. Ügyvezető / CTO" />
+                  <span>{tr("Beosztás", "Title / Position")}</span>
+                  <input
+                    value={pTitle}
+                    onChange={(e) => setPTitle(e.target.value)}
+                    placeholder={tr("pl. Ügyvezető / CTO", "e.g. CEO / CTO")}
+                  />
                 </label>
                 <label className="task-modal-field">
-                  <span>E-mail</span>
+                  <span>{tr("E-mail", "Email")}</span>
                   <input value={pEmail} onChange={(e) => setPEmail(e.target.value)} />
                 </label>
                 <label className="task-modal-field">
-                  <span>Telefon</span>
+                  <span>{tr("Telefon", "Phone")}</span>
                   <input value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
                 </label>
                 <label className="task-modal-field">
-                  <span>Cég hozzárendelése</span>
+                  <span>{tr("Cég hozzárendelése", "Assign Company")}</span>
                   <select value={pCompanyId} onChange={(e) => setPCompanyId(e.target.value)}>
-                    <option value="">— Nincs cég —</option>
+                    <option value="">{tr("— Nincs cég —", "— No company —")}</option>
                     {companies.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -2419,12 +2540,12 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   </select>
                 </label>
                 <label className="task-modal-field">
-                  <span>Szerepkör</span>
+                  <span>{tr("Szerepkör", "Role")}</span>
                   <select value={pRole} onChange={(e) => setPRole(e.target.value)}>
-                    <option value="colleague">Munkatárs</option>
-                    <option value="client">Ügyfél</option>
-                    <option value="partner">Partner</option>
-                    <option value="supplier">Beszállító</option>
+                    <option value="colleague">{tr("Munkatárs", "Colleague")}</option>
+                    <option value="client">{tr("Ügyfél", "Client")}</option>
+                    <option value="partner">{tr("Partner", "Partner")}</option>
+                    <option value="supplier">{tr("Beszállító", "Supplier")}</option>
                   </select>
                 </label>
                 <label className="task-modal-field">
@@ -2432,14 +2553,18 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   <input value={pSkillPassId} onChange={(e) => setPSkillPassId(e.target.value)} placeholder="sub / email" />
                 </label>
                 <label className="task-modal-field">
-                  <span>Szervezet ID-k (vesszővel)</span>
+                  <span>{tr("Szervezet ID-k (vesszővel)", "Organization IDs (comma-separated)")}</span>
                   <input value={pOrgIds} onChange={(e) => setPOrgIds(e.target.value)} placeholder="org_..." />
                 </label>
               </div>
               <div className="task-meta-grid">
                 <div className="task-modal-field">
-                  <span>Címkék</span>
-                  <input value={pTags} onChange={(e) => setPTags(e.target.value)} placeholder="VIP, döntéshozó" />
+                  <span>{tr("Címkék", "Tags")}</span>
+                  <input
+                    value={pTags}
+                    onChange={(e) => setPTags(e.target.value)}
+                    placeholder={tr("VIP, döntéshozó", "VIP, decision-maker")}
+                  />
                   {allTags.length > 0 && (
                     <div className="prj-preset-chips">
                       {allTags.map((t) => (
@@ -2456,7 +2581,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   )}
                 </div>
                 <div className="task-modal-field">
-                  <span>Csoportok</span>
+                  <span>{tr("Csoportok", "Groups")}</span>
                   <input value={pGroups} onChange={(e) => setPGroups(e.target.value)} placeholder="Sales, Marketing" />
                   {allGroups.length > 0 && (
                     <div className="prj-preset-chips">
@@ -2475,15 +2600,15 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                 </div>
               </div>
               <label className="task-modal-field">
-                <span>Megjegyzés</span>
+                <span>{tr("Megjegyzés", "Notes")}</span>
                 <textarea rows={2} value={pNotes} onChange={(e) => setPNotes(e.target.value)} />
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-sm" onClick={() => setPersonModalOpen(false)}>
-                  Mégse
+                  {tr("Mégse", "Cancel")}
                 </button>
                 <button type="submit" className="btn-primary">
-                  Mentés
+                  {tr("Mentés", "Save")}
                 </button>
               </div>
             </form>
@@ -2496,16 +2621,16 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         <div className="modal-backdrop" onClick={() => setEditingAgent(null)}>
           <div className="modal-box" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>Agent besorolása: {editingAgent.name}</h3>
+              <h3>{tr(`Agent besorolása: ${editingAgent.name}`, `Assign Agent: ${editingAgent.name}`)}</h3>
               <button type="button" className="icon-btn" onClick={() => setEditingAgent(null)}>
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleSaveAgentMeta} className="task-modal-form">
               <label className="task-modal-field">
-                <span>Cég hozzárendelése</span>
+                <span>{tr("Cég hozzárendelése", "Assign Company")}</span>
                 <select value={agCompanyId} onChange={(e) => setAgCompanyId(e.target.value)}>
-                  <option value="">— Nincs cég —</option>
+                  <option value="">{tr("— Nincs cég —", "— No company —")}</option>
                   {companies.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -2514,11 +2639,11 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                 </select>
               </label>
               <label className="task-modal-field">
-                <span>Szervezet ID-k (vesszővel)</span>
+                <span>{tr("Szervezet ID-k (vesszővel)", "Organization IDs (comma-separated)")}</span>
                 <input value={agOrgIds} onChange={(e) => setAgOrgIds(e.target.value)} placeholder="org_..." />
               </label>
               <div className="task-modal-field">
-                <span>Címkék (vesszővel)</span>
+                <span>{tr("Címkék (vesszővel)", "Tags (comma-separated)")}</span>
                 <input value={agTags} onChange={(e) => setAgTags(e.target.value)} placeholder="rust, code-review, dev" />
                 {allTags.length > 0 && (
                   <div className="prj-preset-chips">
@@ -2536,8 +2661,12 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                 )}
               </div>
               <div className="task-modal-field">
-                <span>Csoportok / Squad (vesszővel)</span>
-                <input value={agGroups} onChange={(e) => setAgGroups(e.target.value)} placeholder="Fejlesztés, Ügyfélszolgálat" />
+                <span>{tr("Csoportok / Squad (vesszővel)", "Groups / Squad (comma-separated)")}</span>
+                <input
+                  value={agGroups}
+                  onChange={(e) => setAgGroups(e.target.value)}
+                  placeholder={tr("Fejlesztés, Ügyfélszolgálat", "Engineering, Customer Support")}
+                />
                 {allGroups.length > 0 && (
                   <div className="prj-preset-chips">
                     {allGroups.map((g) => (
@@ -2554,15 +2683,15 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                 )}
               </div>
               <label className="task-modal-field">
-                <span>Megjegyzés</span>
+                <span>{tr("Megjegyzés", "Notes")}</span>
                 <textarea rows={2} value={agNotes} onChange={(e) => setAgNotes(e.target.value)} />
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-sm" onClick={() => setEditingAgent(null)}>
-                  Mégse
+                  {tr("Mégse", "Cancel")}
                 </button>
                 <button type="submit" className="btn-primary">
-                  Mentés
+                  {tr("Mentés", "Save")}
                 </button>
               </div>
             </form>

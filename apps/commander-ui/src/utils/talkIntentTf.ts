@@ -1,3 +1,5 @@
+import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
+
 export type TalkIntentKind =
   | "create_project_and_task"
   | "create_project"
@@ -219,13 +221,13 @@ function extractQuotedOrNamedSlot(text: string, mode: "project" | "task"): strin
   if (mode === "project") {
     return (
       cleanQuoted(/(?:projekt(?:et)?|project)\s*[:=]\s*"([^"]{2,60})"/i) ||
-      cleanQuoted(/(?:projekt(?:et)?|project)\s+([A-ZÁÉÍÓÖŐÚÜŰ][^\n,.!?:;]{1,40})/u) ||
+      cleanQuoted(/(?:projekt(?:et)?|project)\s+([A-Z\u00c1\u00c9\u00cd\u00d3\u00d6\u0150\u00da\u00dc\u0170][^\n,.!?:;]{1,40})/u) ||
       cleanQuoted(/\+"([^"]{2,48})"/) ||
       ""
     );
   }
   return (
-    cleanQuoted(/(?:feladat(?:ot)?|teendő(?:t)?|task)\s*[:=]\s*"([^"]{2,80})"/i) ||
+    cleanQuoted(/(?:feladat(?:ot)?|teend\u0151(?:t)?|task)\s*[:=]\s*"([^"]{2,80})"/i) ||
     cleanQuoted(/#"([^"]{2,60})"/) ||
     ""
   );
@@ -290,15 +292,19 @@ export async function analyzeTalkIntent(
     return null;
   }
 
+  const activeLang = getActiveUiLang();
   const projectName =
     tokens.projects[0] ||
     extractQuotedOrNamedSlot(trimmed, "project") ||
     opts?.currentProjectName ||
-    "Új TalkPass Projekt";
+    translatePair(activeLang, "Új TalkPass Projekt", "New TalkPass Project");
 
   const strippedFallbackTitle = trimmed
     .replace(/(^|\s)[@+#][^\s]+/g, "")
-    .replace(/\b(csinálj|csinalj|hozz létre|legyen|egy|új|projektet|projekt|és|abba|benne|ez|a|feladat|legyen benne)\b/gi, " ")
+    .replace(
+      /\b(csin\u00e1lj|csinalj|hozz l\u00e9tre|legyen|egy|\u00faj|projektet|projekt|\u00e9s|abba|benne|ez|a|feladat|legyen benne)\b/gi,
+      " "
+    )
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 72);
@@ -306,14 +312,20 @@ export async function analyzeTalkIntent(
   const taskTitle =
     tokens.tasks[0] ||
     extractQuotedOrNamedSlot(trimmed, "task") ||
-    (strippedFallbackTitle.length >= 4 ? strippedFallbackTitle : "Új feladat a beszélgetésből");
+    (strippedFallbackTitle.length >= 4
+      ? strippedFallbackTitle
+      : translatePair(activeLang, "Új feladat a beszélgetésből", "New task from conversation"));
 
   const summaryMap: Record<TalkIntentKind, string> = {
-    create_project_and_task: "Projekt létrehozása + feladat felvétele",
-    create_project: "Új projekt létrehozása",
-    create_task: "Új feladat felvétele",
-    invite_person: "Résztvevő meghívása",
-    general_chat: "Beszélgetés",
+    create_project_and_task: translatePair(
+      activeLang,
+      "Projekt létrehozása + feladat felvétele",
+      "Create project + add task"
+    ),
+    create_project: translatePair(activeLang, "Új projekt létrehozása", "Create new project"),
+    create_task: translatePair(activeLang, "Új feladat felvétele", "Create new task"),
+    invite_person: translatePair(activeLang, "Résztvevő meghívása", "Invite participant"),
+    general_chat: translatePair(activeLang, "Beszélgetés", "Chat"),
   };
 
   return {

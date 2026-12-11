@@ -53,7 +53,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
   onOpenContactsPass,
   onShowToast,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tr } = useI18n();
   const isHu = lang === "hu";
   const [pickerTarget, setPickerTarget] = useState<"share" | "scan" | null>(null);
 
@@ -158,7 +158,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
             className={`seg-btn ${activeTab === "cloud" ? "active" : ""}`}
             onClick={() => onChangeTab("cloud")}
           >
-            <Cloud size={13} /> Space & Védelem
+            <Cloud size={13} /> {tr("Space & Védelem", "Space & Security")}
           </button>
         </div>
       </div>
@@ -177,16 +177,26 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
               });
               setShares((prev) => [created, ...prev]);
               setShareUri("");
-              onShowToast(`Megosztási link létrehozva: ${created.public_url}`);
+              onShowToast(
+                tr(
+                  `Megosztási link létrehozva: ${created.public_url}`,
+                  `Share link created: ${created.public_url}`
+                )
+              );
             }}
           >
-            <h4>Külső fájlmegosztás létrehozása (shr.skillpass.space + helyi LAN link)</h4>
+            <h4>
+              {tr(
+                "Külső fájlmegosztás létrehozása (shr.skillpass.space + helyi LAN link)",
+                "Create External File Share (shr.skillpass.space + local LAN link)"
+              )}
+            </h4>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
               <input
                 required
                 value={shareUri}
                 onChange={(e) => setShareUri(e.target.value)}
-                placeholder="local:///útvonal/a/fájlhoz"
+                placeholder={tr("local:///útvonal/a/fájlhoz", "local:///path/to/file")}
                 style={{ flex: 2, minWidth: 220 }}
               />
               <button
@@ -200,43 +210,47 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                 value={sharePerm}
                 onChange={(e) => setSharePerm(e.target.value as "download" | "view" | "edit")}
               >
-                <option value="download">Letöltés</option>
-                <option value="view">Csak megtekintés</option>
-                <option value="edit">Szerkeszthető</option>
+                <option value="download">{tr("Letöltés", "Download")}</option>
+                <option value="view">{tr("Csak megtekintés", "View only")}</option>
+                <option value="edit">{tr("Szerkeszthető", "Editable")}</option>
               </select>
               <input
                 type="number"
                 min={0}
                 value={shareMaxDl}
                 onChange={(e) => setShareMaxDl(Number(e.target.value))}
-                placeholder="Max letöltés (0=korlátlan)"
+                placeholder={tr("Max letöltés (0=korlátlan)", "Max downloads (0=unlimited)")}
                 style={{ width: 150 }}
               />
               <button type="submit" className="btn-primary">
-                <Link2 size={14} /> Link létrehozása
+                <Link2 size={14} /> {tr("Link létrehozása", "Create Link")}
               </button>
             </div>
           </form>
 
           <div className="drive-detail-card">
-            <h4>Aktív & korábbi megosztások ({shares.length})</h4>
+            <h4>
+              {tr("Aktív & korábbi megosztások", "Active & Past Shares")} ({shares.length})
+            </h4>
             {shares.map((s) => (
               <div key={s.id} className="prj-list-row">
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <strong className="truncate">{s.target_name}</strong>
                   <div className="muted-sm truncate">
-                    <code>{s.public_url}</code> · {s.permission} · Letöltések:{" "}
+                    <code>{s.public_url}</code> · {s.permission} · {tr("Letöltések:", "Downloads:")}{" "}
                     <strong>{s.download_count}</strong>
                     {s.max_downloads > 0 ? `/${s.max_downloads}` : ""}
                   </div>
                 </div>
-                {s.revoked && <span className="pill-badge warn">Visszavonva</span>}
+                {s.revoked && <span className="pill-badge warn">{tr("Visszavonva", "Revoked")}</span>}
                 <button
                   type="button"
                   className="btn-sm"
                   onClick={() => {
                     navigator.clipboard?.writeText(s.public_url);
-                    onShowToast("shr.skillpass.space link másolva.");
+                    onShowToast(
+                      tr("shr.skillpass.space link másolva.", "shr.skillpass.space link copied.")
+                    );
                   }}
                 >
                   <Copy size={13} /> shr.link
@@ -247,7 +261,12 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                   onClick={async () => {
                     const localUrl = await getLocalShareUrl(s.slug);
                     navigator.clipboard?.writeText(localUrl);
-                    onShowToast("Közvetlen helyi letöltő link másolva.");
+                    onShowToast(
+                      tr(
+                        "Közvetlen helyi letöltő link másolva.",
+                        "Direct local download link copied."
+                      )
+                    );
                   }}
                 >
                   LAN /s/{s.slug}
@@ -263,7 +282,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                       );
                     }}
                   >
-                    Visszavonás
+                    {tr("Visszavonás", "Revoke")}
                   </button>
                 )}
               </div>
@@ -291,13 +310,18 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
               setCntPhone("");
             }}
           >
-            <h4>Új kapcsolat felvétele (munkatárs, ügyfél, beszállító, ismerős)</h4>
+            <h4>
+              {tr(
+                "Új kapcsolat felvétele (munkatárs, ügyfél, beszállító, ismerős)",
+                "Add Contact (colleague, client, supplier, friend)"
+              )}
+            </h4>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
               <input
                 required
                 value={cntName}
                 onChange={(e) => setCntName(e.target.value)}
-                placeholder="Név*"
+                placeholder={tr("Név*", "Name*")}
               />
               <input
                 value={cntEmail}
@@ -307,16 +331,16 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
               <input
                 value={cntPhone}
                 onChange={(e) => setCntPhone(e.target.value)}
-                placeholder="Telefon"
+                placeholder={tr("Telefon", "Phone")}
               />
               <select value={cntRole} onChange={(e) => setCntRole(e.target.value)}>
-                <option value="colleague">Munkatárs</option>
-                <option value="client">Ügyfél</option>
-                <option value="supplier">Beszállító</option>
-                <option value="friend">Ismerős</option>
+                <option value="colleague">{tr("Munkatárs", "Colleague")}</option>
+                <option value="client">{tr("Ügyfél", "Client")}</option>
+                <option value="supplier">{tr("Beszállító", "Supplier")}</option>
+                <option value="friend">{tr("Ismerős", "Friend")}</option>
               </select>
               <button type="submit" className="btn-primary">
-                <Plus size={14} /> Hozzáadás
+                <Plus size={14} /> {tr("Hozzáadás", "Add")}
               </button>
             </div>
           </form>
@@ -324,11 +348,11 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
           <div className="drive-detail-card">
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
               {[
-                { id: "all", label: "Mind" },
-                { id: "colleague", label: "Munkatársak" },
-                { id: "client", label: "Ügyfelek" },
-                { id: "supplier", label: "Beszállítók" },
-                { id: "device_peer", label: "Gépek / Meghajtók" },
+                { id: "all", label: tr("Mind", "All") },
+                { id: "colleague", label: tr("Munkatársak", "Colleagues") },
+                { id: "client", label: tr("Ügyfelek", "Clients") },
+                { id: "supplier", label: tr("Beszállítók", "Suppliers") },
+                { id: "device_peer", label: tr("Gépek / Meghajtók", "Machines / Drives") },
               ].map((f) => (
                 <button
                   key={f.id}
@@ -358,7 +382,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                       className="btn-sm"
                       onClick={() => onStartTalkWithContact(c.name)}
                     >
-                      Beszélgetés indítása
+                      {tr("Beszélgetés indítása", "Start Chat")}
                     </button>
                   )}
                   {c.source === "manual" && (
@@ -383,11 +407,17 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
         <div className="hub-stack">
           <div className="drive-detail-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
             <div>
-              <h4>SkillPass.ID Hibajegyek & Visszajelzés</h4>
+              <h4>{tr("SkillPass.ID Hibajegyek & Visszajelzés", "SkillPass.ID Tickets & Feedback")}</h4>
               <div className="muted-sm">
                 {isAuthenticated
-                  ? "Bejelentkezve: a jegyek közvetlenül a SkillPass.ID fiókodban is megnyithatók."
-                  : "Nincs SkillPass.ID belépés — a visszajelzés GitHub Issue-ként is elküldhető."}
+                  ? tr(
+                      "Bejelentkezve: a jegyek közvetlenül a SkillPass.ID fiókodban is megnyithatók.",
+                      "Signed in: tickets can also be opened directly inside your SkillPass.ID account."
+                    )
+                  : tr(
+                      "Nincs SkillPass.ID belépés — a visszajelzés GitHub Issue-ként is elküldhető.",
+                      "Not signed in to SkillPass.ID — feedback can also be submitted as a GitHub Issue."
+                    )}
               </div>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
@@ -397,23 +427,29 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                 onClick={() =>
                   openExternalBrowserUrl(
                     isAuthenticated
-                      ? "https://skillpass.id/hu/account/tickets/add"
+                      ? `https://skillpass.id/${isHu ? "hu" : "en"}/account/tickets/add`
                       : "https://github.com/superskiller/skillpass-space/issues/new"
                   )
                 }
               >
                 <ExternalLink size={14} />
                 <span>
-                  {isAuthenticated ? "Új Ticket a SkillPass.ID-n" : "Visszajelzés GitHubon"}
+                  {isAuthenticated
+                    ? tr("Új Ticket a SkillPass.ID-n", "New Ticket on SkillPass.ID")
+                    : tr("Visszajelzés GitHubon", "Feedback on GitHub")}
                 </span>
               </button>
               {isAuthenticated && (
                 <button
                   type="button"
                   className="btn-sm"
-                  onClick={() => openExternalBrowserUrl("https://skillpass.id/hu/account/tickets")}
+                  onClick={() =>
+                    openExternalBrowserUrl(
+                      `https://skillpass.id/${isHu ? "hu" : "en"}/account/tickets`
+                    )
+                  }
                 >
-                  Saját jegyeim megtekintése
+                  {tr("Saját jegyeim megtekintése", "View My Tickets")}
                 </button>
               )}
             </div>
@@ -434,32 +470,32 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
               setTktBody("");
             }}
           >
-            <h4>Helyi Ticket piszkozat & nyomon követés</h4>
+            <h4>{tr("Helyi Ticket piszkozat & nyomon követés", "Local Ticket Draft & Tracking")}</h4>
             <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
               <input
                 required
                 value={tktTitle}
                 onChange={(e) => setTktTitle(e.target.value)}
-                placeholder="Hibajegy vagy ötlet tárgya..."
+                placeholder={tr("Hibajegy vagy ötlet tárgya...", "Ticket or idea subject...")}
                 style={{ flex: 2 }}
               />
               <select
                 value={tktPriority}
                 onChange={(e) => setTktPriority(e.target.value as "low" | "medium" | "high")}
               >
-                <option value="low">Alacsony</option>
-                <option value="medium">Közepes</option>
-                <option value="high">Magas</option>
+                <option value="low">{tr("Alacsony", "Low")}</option>
+                <option value="medium">{tr("Közepes", "Medium")}</option>
+                <option value="high">{tr("Magas", "High")}</option>
               </select>
               <button type="submit" className="btn-primary">
-                Rögzítés
+                {tr("Rögzítés", "Submit")}
               </button>
             </div>
             <textarea
               rows={2}
               value={tktBody}
               onChange={(e) => setTktBody(e.target.value)}
-              placeholder="Részletek, lépések..."
+              placeholder={tr("Részletek, lépések...", "Details, steps...")}
               style={{ width: "100%", marginTop: 8 }}
             />
           </form>
@@ -477,7 +513,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                   className="btn-sm"
                   onClick={() => openExternalBrowserUrl(t.external_url)}
                 >
-                  <ExternalLink size={12} /> Megnyitás
+                  <ExternalLink size={12} /> {tr("Megnyitás", "Open")}
                 </button>
               </div>
             ))}
@@ -489,13 +525,22 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
         <div className="hub-stack">
           <div className="drive-detail-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
-              <h4>NewsPass — AIBootcamp.hu Legfrissebb Cikkek</h4>
+              <h4>
+                {tr(
+                  "NewsPass — AIBootcamp.hu Legfrissebb Cikkek",
+                  "NewsPass — Latest Articles from AIBootcamp.hu"
+                )}
+              </h4>
               <div className="muted-sm">
-                {news?.note || "Élő hírfolyam a https://aibootcamp.hu/cikkek/ oldalról"}
+                {news?.note ||
+                  tr(
+                    "Élő hírfolyam a https://aibootcamp.hu/cikkek/ oldalról",
+                    "Live feed from https://aibootcamp.hu/cikkek/"
+                  )}
               </div>
             </div>
             <button type="button" className="btn-sm" onClick={refreshTab} disabled={newsLoading}>
-              <RefreshCw size={13} /> Frissítés
+              <RefreshCw size={13} /> {tr("Frissítés", "Refresh")}
             </button>
           </div>
           <div className="news-grid">
@@ -510,7 +555,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                     className="btn-sm primary"
                     onClick={() => openExternalBrowserUrl(a.url)}
                   >
-                    <ExternalLink size={13} /> Elolvasom
+                    <ExternalLink size={13} /> {tr("Elolvasom", "Read Article")}
                   </button>
                   {onSendArticleToProject && (
                     <button
@@ -518,7 +563,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                       className="btn-sm"
                       onClick={() => onSendArticleToProject(a.title, a.url)}
                     >
-                      <FolderKanban size={13} /> ProjectPass-ba
+                      <FolderKanban size={13} /> {tr("ProjectPass-ba", "To ProjectPass")}
                     </button>
                   )}
                 </div>
@@ -533,26 +578,38 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
           {!isAuthenticated && (
             <div className="wizard-auth-promo">
               <div>
-                <strong>Kösd össze a SkillPass.ID fiókodat a Space ökoszisztémához!</strong>
+                <strong>
+                  {tr(
+                    "Kösd össze a SkillPass.ID fiókodat a Space ökoszisztémához!",
+                    "Connect your SkillPass.ID account to the Space ecosystem!"
+                  )}
+                </strong>
                 <div className="muted-sm">
-                  Kollaboratív szerkesztés, beállítások mentése, token alapú számítási & tárhely megosztás és támogatási jegyek.
+                  {tr(
+                    "Kollaboratív szerkesztés, beállítások mentése, token alapú számítási & tárhely megosztás és támogatási jegyek.",
+                    "Collaborative editing, synced settings, token-based compute & storage sharing, and support tickets."
+                  )}
                 </div>
               </div>
               <button type="button" className="btn-primary" onClick={onStartLogin}>
-                <Sparkles size={14} /> Belépés SkillPass.ID-vel
+                <Sparkles size={14} /> {tr("Belépés SkillPass.ID-vel", "Sign in with SkillPass.ID")}
               </button>
             </div>
           )}
 
           <div className="drive-detail-card">
             <h4>
-              <ShieldCheck size={16} /> Helyi Vírus-, Szignatúra- & 3-2-1 Katalógus Ellenőrző
+              <ShieldCheck size={16} />{" "}
+              {tr(
+                "Helyi Vírus-, Szignatúra- & 3-2-1 Katalógus Ellenőrző",
+                "Local Malware, Signature & 3-2-1 Catalog Scanner"
+              )}
             </h4>
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               <input
                 value={scanUri}
                 onChange={(e) => setScanUri(e.target.value)}
-                placeholder="local:///útvonal/ellenőrzendő_fájl"
+                placeholder={tr("local:///útvonal/ellenőrzendő_fájl", "local:///path/to/file")}
                 style={{ flex: 1 }}
               />
               <button
@@ -570,13 +627,14 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                   setScanResult(await api.securityScan(scanUri.trim()));
                 }}
               >
-                Fájl vizsgálata
+                {tr("Fájl vizsgálata", "Scan File")}
               </button>
             </div>
             {scanResult && (
               <div style={{ marginTop: 10 }}>
                 <strong>
-                  {scanResult.name} — {scanResult.status.toUpperCase()} ({scanResult.copy_count} példány)
+                  {scanResult.name} — {scanResult.status.toUpperCase()} ({scanResult.copy_count}{" "}
+                  {tr("példány", "copies")})
                 </strong>
                 {scanResult.checks.map((c) => (
                   <div key={c.key} className="muted-sm">
@@ -588,11 +646,17 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
           </div>
 
           <div className="drive-detail-card">
-            <h4>SkillPass.space Felhő, S3 Bucket & Token Ökoszisztéma (Előfizetéses felhő réteg)</h4>
+            <h4>
+              {tr(
+                "SkillPass.space Felhő, S3 Bucket & Token Ökoszisztéma (Előfizetéses felhő réteg)",
+                "SkillPass.space Cloud, S3 Bucket & Token Ecosystem (Subscription Cloud Tier)"
+              )}
+            </h4>
             <p className="muted-sm">
-              {isHu
-                ? "A SkillPass Space Web Drive, megosztott Space Kredit tárhely/számítási kapacitás és kvantumbiztos elosztott hálózat a skillpass.space és S3 Vault kulcsokon keresztül kapcsolódik."
-                : "SkillPass.space Web Drive, storage/compute token exchange and S3 Vault keys connect via your SkillPass.ID."}
+              {tr(
+                "A SkillPass Space Web Drive, megosztott Space Kredit tárhely/számítási kapacitás és kvantumbiztos elosztott hálózat a skillpass.space és S3 Vault kulcsokon keresztül kapcsolódik.",
+                "SkillPass.space Web Drive, storage/compute token exchange and S3 Vault keys connect via your SkillPass.ID."
+              )}
             </p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
               <button
@@ -605,9 +669,11 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
               <button
                 type="button"
                 className="btn-sm"
-                onClick={() => openExternalBrowserUrl("https://skillpass.id/hu/dashboard")}
+                onClick={() =>
+                  openExternalBrowserUrl(`https://skillpass.id/${isHu ? "hu" : "en"}/dashboard`)
+                }
               >
-                <ExternalLink size={13} /> Kredit & Token Áttekintés
+                <ExternalLink size={13} /> {tr("Kredit & Token Áttekintés", "Credits & Tokens Overview")}
               </button>
             </div>
           </div>

@@ -1,3 +1,5 @@
+import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
+
 // Pure TypeScript Layered Adobe Photoshop (.psd v1, 8-bit RGBA) encoder & decoder
 // Encodes standard Photoshop layers + embeds editable ScreenPass vector/text JSON
 // in Image Resource ID 0x0430 so exported .psd files open in Photoshop AND reload cleanly.
@@ -140,7 +142,7 @@ export function encodeLayeredPsd(
   const effectiveLayers =
     layers.length > 0
       ? layers
-      : [{ id: "bg", name: "Háttér", visible: true, rgba: compositeRgba }];
+      : [{ id: "bg", name: translatePair(getActiveUiLang(), "Háttér", "Background"), visible: true, rgba: compositeRgba }];
 
   const layerInfo = new ByteWriter();
   layerInfo.i16(effectiveLayers.length);
@@ -214,11 +216,23 @@ export function decodeLayeredPsd(buffer: ArrayBuffer): DecodedPsdResult {
   const bytes = new Uint8Array(buffer);
   const dv = new DataView(buffer);
   if (bytes.length < 26) {
-    throw new Error("Érvénytelen PSD fájl (túl rövid fejléc).");
+    throw new Error(
+      translatePair(
+        getActiveUiLang(),
+        "Érvénytelen PSD fájl (túl rövid fejléc).",
+        "Invalid PSD file (header too short)."
+      )
+    );
   }
   const sig = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
   if (sig !== "8BPS") {
-    throw new Error("Nem Adobe Photoshop (.psd) fájlformátum.");
+    throw new Error(
+      translatePair(
+        getActiveUiLang(),
+        "Nem Adobe Photoshop (.psd) fájlformátum.",
+        "Not an Adobe Photoshop (.psd) file format."
+      )
+    );
   }
   const channels = dv.getUint16(12, false);
   const height = dv.getUint32(14, false);

@@ -77,7 +77,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
   onClose,
   onRefreshBoth,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tr } = useI18n();
   const isHu = lang === "hu";
   const defaultTab: CompareTab =
     leftSelected.length === 1 && rightSelected.length === 1 ? "files" : "dirs";
@@ -557,13 +557,13 @@ export const CompareModal: React.FC<CompareModalProps> = ({
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <input
                 className="path-input"
-                placeholder="Bal fájl URI (local://...)"
+                placeholder={tr("Bal fájl URI (local://...)", "Left file URI (local://...)")}
                 value={leftFileUri}
                 onChange={(e) => setLeftFileUri(e.target.value)}
               />
               <input
                 className="path-input"
-                placeholder="Jobb fájl URI (local://...)"
+                placeholder={tr("Jobb fájl URI (local://...)", "Right file URI (local://...)")}
                 value={rightFileUri}
                 onChange={(e) => setRightFileUri(e.target.value)}
               />
@@ -585,7 +585,11 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 <div className="dict-ref">
                   {fileDiff.left_name} ({fmtBytes(fileDiff.left_size)}) vs {fileDiff.right_name} (
                   {fmtBytes(fileDiff.right_size)}) ·{" "}
-                  <strong>{fileDiff.identical ? "✅ Azonos BLAKE3" : "⚠️ Eltérő tartalom"}</strong>
+                  <strong>
+                    {fileDiff.identical
+                      ? tr("✅ Azonos BLAKE3", "✅ Identical BLAKE3")
+                      : tr("⚠️ Eltérő tartalom", "⚠️ Different content")}
+                  </strong>
                 </div>
 
                 {fileDiff.is_binary ? (
@@ -642,8 +646,10 @@ export const CompareModal: React.FC<CompareModalProps> = ({
             {dupRes && (
               <>
                 <div className="dict-ref">
-                  {dupRes.scanned_files} fájl átvizsgálva · {dupRes.total_groups} ismétlődő csoport ·
-                  Visszanyerhető hely: <strong>{fmtBytes(dupRes.total_wasted_bytes)}</strong>
+                  {dupRes.scanned_files} {tr("fájl átvizsgálva", "files scanned")} · {dupRes.total_groups}{" "}
+                  {tr("ismétlődő csoport", "duplicate groups")} ·{" "}
+                  {tr("Visszanyerhető hely:", "Recoverable space:")}{" "}
+                  <strong>{fmtBytes(dupRes.total_wasted_bytes)}</strong>
                 </div>
                 <div className="vault-list" style={{ maxHeight: 330, overflowY: "auto" }}>
                   {dupRes.groups.map((g) => (
@@ -651,7 +657,8 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                         <code>{g.blake3.slice(0, 16)}…</code>
                         <span className="pill-badge warn">
-                          {g.files.length}× · {fmtBytes(g.size)} (pazarlás: {fmtBytes(g.wasted_bytes)})
+                          {g.files.length}× · {fmtBytes(g.size)} ({tr("pazarlás:", "wasted:")}{" "}
+                          {fmtBytes(g.wasted_bytes)})
                         </span>
                       </div>
                       {g.files.map((f, idx) => (

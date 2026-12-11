@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Download, Eraser, PenTool } from "lucide-react";
+import { useI18n } from "../i18n/I18nContext";
 import type { TalkWhiteboardStroke } from "../types/api";
 
 const WB_COLORS = ["#1e293b", "#2563eb", "#dc2626", "#16a34a", "#d97706", "#9333ea"];
@@ -21,6 +22,7 @@ export const TalkWhiteboard: React.FC<TalkWhiteboardProps> = ({
   onBroadcastStroke,
   onBroadcastClear,
 }) => {
+  const { tr } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [wbTool, setWbTool] = useState<"pen" | "line" | "rect">("pen");
   const [wbColor, setWbColor] = useState(WB_COLORS[1]);
@@ -84,21 +86,21 @@ export const TalkWhiteboard: React.FC<TalkWhiteboardProps> = ({
             className={`seg-btn ${wbTool === "pen" ? "active" : ""}`}
             onClick={() => setWbTool("pen")}
           >
-            <PenTool size={13} /> Toll
+            <PenTool size={13} /> {tr("Toll", "Pen")}
           </button>
           <button
             type="button"
             className={`seg-btn ${wbTool === "line" ? "active" : ""}`}
             onClick={() => setWbTool("line")}
           >
-            Vonal
+            {tr("Vonal", "Line")}
           </button>
           <button
             type="button"
             className={`seg-btn ${wbTool === "rect" ? "active" : ""}`}
             onClick={() => setWbTool("rect")}
           >
-            Téglalap
+            {tr("Téglalap", "Rectangle")}
           </button>
         </div>
         <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
@@ -130,7 +132,7 @@ export const TalkWhiteboard: React.FC<TalkWhiteboardProps> = ({
           className="btn-sm"
           onClick={() => onSaveStrokes(strokes.slice(0, -1))}
         >
-          Visszavonás
+          {tr("Visszavonás", "Undo")}
         </button>
         <button
           type="button"
@@ -140,7 +142,7 @@ export const TalkWhiteboard: React.FC<TalkWhiteboardProps> = ({
             onBroadcastClear();
           }}
         >
-          <Eraser size={13} /> Törlés
+          <Eraser size={13} /> {tr("Törlés", "Clear")}
         </button>
         <button
           type="button"

@@ -203,7 +203,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   onRefreshHistory,
   onShowToast,
 }) => {
-  const { t, lang } = useI18n();
+  const { t, lang, tr } = useI18n();
   const isHu = lang === "hu";
 
   const [deckOpen, setDeckOpen] = useState(false);
@@ -368,7 +368,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
       const next = [item, ...customWebApps];
       setCustomWebApps(next);
       saveCustomWebApps(next);
-      onShowToast(`${item.name} — kitűzve`);
+      onShowToast(tr(`${item.name} — kitűzve`, `${item.name} — pinned`));
     },
     onRemoveCustomWebApp: (id: string) => {
       const next = customWebApps.filter((x) => x.id !== id);
@@ -820,7 +820,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           <div className="sp-ws-right">
             {activeApp === "filepass" && (
               <>
-                <div className="seg-group" title="Elrendezés">
+                <div className="seg-group" title={tr("Elrendezés", "Layout")}>
                   <button
                     className={`seg-btn ${layoutMode === "dual" ? "active" : ""}`}
                     onClick={() => onChangeLayout("dual")}

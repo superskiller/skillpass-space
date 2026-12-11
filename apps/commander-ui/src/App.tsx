@@ -131,7 +131,7 @@ const TalkPassView = lazy(() =>
 const VaultView = lazy(() =>
   import("./components/VaultView").then((m) => ({ default: m.VaultView }))
 );
-import { useI18n } from "./i18n/I18nContext";
+import { getActiveUiLang, translatePair, useI18n } from "./i18n/I18nContext";
 import {
   CURRENT_ALPHA_TERMS_VERSION,
   EarlyAlphaTermsGate,
@@ -204,7 +204,7 @@ function tabTitleFromUri(uri: string, volumes?: VolumeInfo[]): string {
     if (exact) return exact.label;
   }
   if (clean === "local:///storage/emulated/0") {
-    return "Belső tárhely";
+    return translatePair(getActiveUiLang(), "Belső tárhely", "Internal Storage");
   }
   const last = clean.split("/").pop() || clean;
   return last.length > 18 ? last.slice(0, 17) + "…" : last || "/";
@@ -221,7 +221,7 @@ function isArchiveUriOrName(uri: string): boolean {
 }
 
 export const App: React.FC = () => {
-  const { lang, setLang, t, reloadCustomLocales } = useI18n();
+  const { lang, setLang, t, tr, reloadCustomLocales } = useI18n();
   const popoutApp = useMemo<SpaceAppId | null>(() => {
     return resolvePopoutSpaceAppId(new URLSearchParams(window.location.search).get("app"));
   }, []);
@@ -2506,7 +2506,7 @@ export const App: React.FC = () => {
       },
       {
         id: "cmd-hotlist-star",
-        title: "Hotlist / Kedvenc mappa hozzáadása",
+        title: tr("Hotlist / Kedvenc mappa hozzáadása", "Add Hotlist / Favorite Folder"),
         category: "Nav",
         shortcut: "Ctrl+D",
         run: () => toggleHotlistUri(activeUri),
@@ -2543,13 +2543,13 @@ export const App: React.FC = () => {
       },
       {
         id: "cmd-app-editpass",
-        title: "EditPass IDE & Dokumentumstúdió",
+        title: tr("EditPass IDE & Dokumentumstúdió", "EditPass IDE & Document Studio"),
         category: "App",
         run: () => setActiveApp("editpass"),
       },
       {
         id: "cmd-app-projectpass",
-        title: "ProjectPass — Projektek & Feladatok",
+        title: tr("ProjectPass — Projektek & Feladatok", "ProjectPass — Projects & Tasks"),
         category: "App",
         run: () => setActiveApp("projectpass"),
       },
@@ -2567,43 +2567,61 @@ export const App: React.FC = () => {
       },
       {
         id: "cmd-app-remotepass",
-        title: "RemotePass & NodePass — Távoli Vezérlés & VPS",
+        title: tr("RemotePass & NodePass — Távoli Vezérlés & VPS", "RemotePass & NodePass — Remote Control & VPS"),
         category: "App",
         run: () => setActiveApp("remotepass"),
       },
       {
         id: "cmd-app-agentpass",
-        title: "AgentPass & MCP — AI Agentek (Codex, Claude, Antigravity, Gemini, Ollama, MLX)",
+        title: tr(
+          "AgentPass & MCP — AI Agentek (Codex, Claude, Antigravity, Gemini, Ollama, MLX)",
+          "AgentPass & MCP — AI Agents (Codex, Claude, Antigravity, Gemini, Ollama, MLX)"
+        ),
         category: "App",
         run: () => setActiveApp("agentpass"),
       },
       {
         id: "cmd-app-contactspass",
-        title: "ContactsPass — Cégek, Emberek, Agentek, Cégcsoport & SkillPass.id Szervezetek",
+        title: tr(
+          "ContactsPass — Cégek, Emberek, Agentek, Cégcsoport & SkillPass.id Szervezetek",
+          "ContactsPass — Companies, People, Agents & SkillPass.id Organizations"
+        ),
         category: "App",
         run: () => setActiveApp("contactspass"),
       },
       {
         id: "cmd-app-notespass",
-        title: "NotesPass — Google Keep jegyzetek, checklistek és ProjectPass átadás",
+        title: tr(
+          "NotesPass — Google Keep jegyzetek, checklistek és ProjectPass átadás",
+          "NotesPass — Keep notes, checklists & ProjectPass handoff"
+        ),
         category: "App",
         run: () => setActiveApp("notespass"),
       },
       {
         id: "cmd-app-screenpass",
-        title: "ScreenPass — Képernyőkép, görgető rögzítés, videó, rajzolás, PSD & PDF",
+        title: tr(
+          "ScreenPass — Képernyőkép, görgető rögzítés, videó, rajzolás, PSD & PDF",
+          "ScreenPass — Screenshot, scrolling capture, video, drawing, PSD & PDF"
+        ),
         category: "App",
         run: () => setActiveApp("screenpass"),
       },
       {
         id: "cmd-app-clippass",
-        title: "ClipPass — Okos vágólap, promptok, SKILL.md, guardrail & gyorsvezérlő (⌘⇧V)",
+        title: tr(
+          "ClipPass — Okos vágólap, promptok, SKILL.md, guardrail & gyorsvezérlő (⌘⇧V)",
+          "ClipPass — Smart clipboard, prompts, SKILL.md, guardrails & quick launcher (⌘⇧V)"
+        ),
         category: "App",
         run: () => setActiveApp("clippass"),
       },
       {
         id: "cmd-app-autopass",
-        title: "AutoPass — Automatizmusok és ütemezett háttérfeladatok",
+        title: tr(
+          "AutoPass — Automatizmusok és ütemezett háttérfeladatok",
+          "AutoPass — Automations & scheduled background tasks"
+        ),
         category: "App",
         run: () => setActiveApp("autopass"),
       },
@@ -2615,13 +2633,19 @@ export const App: React.FC = () => {
       },
       {
         id: "cmd-app-queuepass",
-        title: "QueuePass — Gépközi elosztott + poszt-kvantum AI sorok & Space Kredit",
+        title: tr(
+          "QueuePass — Gépközi elosztott + poszt-kvantum AI sorok & Space Kredit",
+          "QueuePass — Distributed cross-machine & post-quantum AI queues & Space Credits"
+        ),
         category: "App",
         run: () => setActiveApp("queuepass"),
       },
       {
         id: "cmd-app-modelpass",
-        title: "ModellPass — Lokális LLM, Kép, Videó & Audio modellek (SkillPass.space)",
+        title: tr(
+          "ModellPass — Lokális LLM, Kép, Videó & Audio modellek (SkillPass.space)",
+          "ModelPass — Local LLM, Image, Video & Audio models (SkillPass.space)"
+        ),
         category: "App",
         run: () => setActiveApp("modelpass"),
       },
@@ -2656,7 +2680,7 @@ export const App: React.FC = () => {
         run: () => handleChangeTheme(theme === "dark" ? "light" : "dark"),
       },
     ],
-    [activeUri, handleChangeTheme, handleOpenMultiRename, syncNav, t, theme, toggleHotlistUri]
+    [activeUri, handleChangeTheme, handleOpenMultiRename, lang, syncNav, t, theme, toggleHotlistUri, tr]
   );
 
   return (
@@ -2750,7 +2774,7 @@ export const App: React.FC = () => {
             <div className="widget-chip">
               <HardDrive size={13} />
               <span>
-                {volumes.length} kötet
+                {volumes.length} {tr("kötet", "volumes")}
                 {primaryFreeVolume
                   ? ` · ${fmtBytes(primaryFreeVolume.available_bytes)} ${t("pane.drive.free").toLowerCase()}`
                   : ""}
@@ -2762,7 +2786,7 @@ export const App: React.FC = () => {
               <ShieldCheck size={13} />
               <span>
                 SafeCopy: {defaultVerify ? "BLAKE3 Read-Back ON" : "Fast On-the-Fly BLAKE3"} ·{" "}
-                {activeJobCount} aktív átvitel
+                {activeJobCount} {tr("aktív átvitel", "active transfers")}
               </span>
             </div>
           )}
@@ -3192,7 +3216,7 @@ export const App: React.FC = () => {
               fallback={
                 <div className="superapp-loading">
                   <div className="loading-spinner" />
-                  <span>Modul betöltése…</span>
+                  <span>{tr("Modul betöltése…", "Loading module…")}</span>
                 </div>
               }
             >
@@ -3281,10 +3305,11 @@ export const App: React.FC = () => {
                           ? activeUri
                           : "local:///";
                     const sep = baseDir.endsWith("/") ? "" : "/";
-                    const newUri = `${baseDir}${sep}jegyzet-${Date.now()}.md`;
+                    const notePrefix = tr("jegyzet", "note");
+                    const newUri = `${baseDir}${sep}${notePrefix}-${Date.now()}.md`;
                     void openUriInEditPass(
                       newUri,
-                      `jegyzet-${new Date().toISOString().slice(11, 16).replace(":", "")}.md`
+                      `${notePrefix}-${new Date().toISOString().slice(11, 16).replace(":", "")}.md`
                     );
                   }}
                   onSaveTab={async (id) => {
@@ -3437,7 +3462,7 @@ export const App: React.FC = () => {
                   currentUserLabel={
                     authStatus?.user?.name ||
                     authStatus?.user?.email ||
-                    "Felhasználó"
+                    tr("Felhasználó", "User")
                   }
                   activeLocalUri={activeUri.startsWith("local://") ? activeUri : undefined}
                   onOpenProjectPass={(pid) => {
@@ -3458,7 +3483,7 @@ export const App: React.FC = () => {
                   currentUserLabel={
                     authStatus?.user?.name ||
                     authStatus?.user?.email ||
-                    "Operátor"
+                    tr("Operátor", "Operator")
                   }
                 />
               )}
@@ -3576,7 +3601,7 @@ export const App: React.FC = () => {
                   onLaunchApp={(app) => setActiveApp(app)}
                   onCreateNoteFromClip={async (clip: ClipboardItemDto) => {
                     await api.createNote({
-                      title: clip.title || "ClipPass jegyzet",
+                      title: clip.title || tr("ClipPass jegyzet", "ClipPass Note"),
                       body: clip.content,
                       labels: clip.tags,
                       sync_scope: clip.sync_scope,
@@ -3592,21 +3617,33 @@ export const App: React.FC = () => {
                           ]
                         : [],
                     });
-                    showToast("ClipPass elem hozzáadva a NotesPass jegyzetekhez!");
+                    showToast(
+                      tr(
+                        "ClipPass elem hozzáadva a NotesPass jegyzetekhez!",
+                        "ClipPass item added to NotesPass notes!"
+                      )
+                    );
                     setActiveApp("notespass");
                   }}
                   onCreateTaskFromClip={async (clip: ClipboardItemDto) => {
                     setPendingProjectAtt({
-                      name: clip.title || "ClipPass feladat",
+                      name: clip.title || tr("ClipPass feladat", "ClipPass Task"),
                       uri: clip.image_data || "clippass://snippet",
                       contentPreview: clip.content,
                     });
                     setActiveApp("projectpass");
-                    showToast("Átadva a ProjectPass-nak feladatként!");
+                    showToast(
+                      tr("Átadva a ProjectPass-nak feladatként!", "Sent to ProjectPass as a task!")
+                    );
                   }}
                   onSendToAgent={() => {
                     setActiveApp("agentpass");
-                    showToast("Prompt megnyitva az AgentPass nézetben!");
+                    showToast(
+                      tr(
+                        "Prompt megnyitva az AgentPass nézetben!",
+                        "Prompt opened in AgentPass view!"
+                      )
+                    );
                   }}
                   onOpenStore={() => setStoreOpen(true)}
                 />
@@ -3772,7 +3809,7 @@ export const App: React.FC = () => {
 
       {/* Mobile Bottom Navigation */}
       {isMobile && !popoutApp && (
-        <nav className="mobile-bottom-nav" aria-label="Fő navigáció">
+        <nav className="mobile-bottom-nav" aria-label={tr("Fő navigáció", "Main navigation")}>
           <button
             className={activeApp === "filepass" && !settingsTab ? "active" : ""}
             onClick={() => {
@@ -3960,7 +3997,7 @@ export const App: React.FC = () => {
                 }}
               >
                 <SuiteUsersIcon size={16} />
-                <span>ContactsPass (Cégek & Agentek)</span>
+                <span>{tr("ContactsPass (Cégek & Agentek)", "ContactsPass (Companies & Agents)")}</span>
               </button>
               <button
                 className={activeApp === "copypass" ? "active" : ""}
@@ -4040,7 +4077,7 @@ export const App: React.FC = () => {
                 }}
               >
                 <SuiteBoxIcon size={16} />
-                <span>ModellPass</span>
+                <span>{tr("ModellPass", "ModelPass")}</span>
               </button>
               <button
                 className={activeApp === "hub" ? "active" : ""}
@@ -4508,7 +4545,13 @@ export const App: React.FC = () => {
             className="modal-box modal-wide quick-clippass-modal"
             onClick={(e) => e.stopPropagation()}
           >
-            <Suspense fallback={<div className="muted-sm" style={{ padding: 24 }}>Betöltés…</div>}>
+            <Suspense
+              fallback={
+                <div className="muted-sm" style={{ padding: 24 }}>
+                  {tr("Betöltés…", "Loading…")}
+                </div>
+              }
+            >
               <ClipPassView
                 compact
                 activeWorkspace={activeWorkspace}
@@ -4517,19 +4560,24 @@ export const App: React.FC = () => {
                 onLaunchApp={(app) => setActiveApp(app)}
                 onCreateNoteFromClip={async (clip: ClipboardItemDto) => {
                   await api.createNote({
-                    title: clip.title || "ClipPass jegyzet",
+                    title: clip.title || tr("ClipPass jegyzet", "ClipPass Note"),
                     body: clip.content,
                     labels: clip.tags,
                     sync_scope: clip.sync_scope,
                     share_scope: clip.share_scope,
                   });
-                  showToast("ClipPass elem hozzáadva a NotesPass jegyzetekhez!");
+                  showToast(
+                    tr(
+                      "ClipPass elem hozzáadva a NotesPass jegyzetekhez!",
+                      "ClipPass item added to NotesPass notes!"
+                    )
+                  );
                   setQuickClipOpen(false);
                   setActiveApp("notespass");
                 }}
                 onCreateTaskFromClip={async (clip: ClipboardItemDto) => {
                   setPendingProjectAtt({
-                    name: clip.title || "ClipPass feladat",
+                    name: clip.title || tr("ClipPass feladat", "ClipPass Task"),
                     uri: clip.image_data || "clippass://snippet",
                     contentPreview: clip.content,
                   });
@@ -4583,7 +4631,12 @@ export const App: React.FC = () => {
             });
             setWorkspaces((prev) => [...prev, saved]);
             await applyWorkspace(saved, leftUri, rightUri);
-            showToast(`Munkatér sablon telepítve: „${saved.name}”`);
+            showToast(
+              tr(
+                `Munkatér sablon telepítve: „${saved.name}”`,
+                `Workspace template installed: "${saved.name}"`
+              )
+            );
           }}
           onInstallRegistryWorkspace={handleInstallRegistryWorkspace}
           onOpenWebApp={handleOpenWebApp}
@@ -4933,7 +4986,7 @@ export const App: React.FC = () => {
               const selectedEntries = ctxPane.entries.filter((it) => targetUris.includes(it.uri));
               const list = selectedEntries.length > 0 ? selectedEntries : [entry];
               const txt = list
-                .map((it) => `${it.name}\t${it.is_dir ? "<MAPPA>" : fmtBytes(it.size)}`)
+                .map((it) => `${it.name}\t${it.is_dir ? tr("<MAPPA>", "<DIR>") : fmtBytes(it.size)}`)
                 .join("\n");
               await navigator.clipboard.writeText(txt).catch(() => null);
               showToast(

@@ -161,7 +161,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   onDeleteCheckpoint,
   onRefreshHistory,
 }) => {
-  const { lang } = useI18n();
+  const { lang, bcp47, tr } = useI18n();
   const isHu = lang === "hu";
   const [query, setQuery] = useState("");
   const [legoKind, setLegoKind] = useState<StoreItemKind | "webshop">("app");
@@ -650,7 +650,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                         }
                       >
                         <option value="custom">Web App (WebPass)</option>
-                        <option value="webshop">Webshop (Fizikai áru)</option>
+                        <option value="webshop">{tr("Webshop (Fizikai áru)", "Webshop (Physical Goods)")}</option>
                       </select>
                       <button type="submit" className="btn-xs primary">
                         <Check size={12} /> {isHu ? "Hozzáad" : "Add"}
@@ -874,7 +874,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                     </div>
                     <div className="sp-deck-token-line">
                       <Coins size={13} color="#059669" />
-                      <strong>{cloudTokens.toLocaleString("hu-HU")} Space Token</strong>
+                      <strong>{cloudTokens.toLocaleString(bcp47)} Space Token</strong>
                     </div>
                     <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                       {!capabilities.storeMobileRestricted && authStatus?.authenticated && (
@@ -892,7 +892,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       )}
                       {!authStatus?.authenticated && (
                         <button type="button" className="btn-xs primary" onClick={onStartLogin}>
-                          SkillPass.ID Belépés
+                          {tr("SkillPass.ID Belépés", "Sign in with SkillPass.ID")}
                         </button>
                       )}
                       <button
@@ -912,10 +912,10 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                 {capabilities.p2pSync && syncSummary && (
                   <div className="sp-deck-vol-list">
                     <div className="sp-deck-vol-row">
-                      <strong>P2P Szinkron Háló</strong>
+                      <strong>{tr("P2P Szinkron Háló", "P2P Sync Mesh")}</strong>
                       <span>
                         {syncSummary.peers.filter((p) => p.online).length}/{syncSummary.peers.length}{" "}
-                        gép online
+                        {tr("gép online", "devices online")}
                       </span>
                     </div>
                     {syncSummary.peers.slice(0, 4).map((p) => (
@@ -1158,7 +1158,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                               className={`btn-xs ${pinned ? "primary" : ""}`}
                               onClick={() => onToggleFavoriteApp(targetApp)}
                             >
-                              {pinned ? "✓ Kitűzve" : "+ Kitűzés"}
+                              {pinned ? tr("✓ Kitűzve", "✓ Pinned") : tr("+ Kitűzés", "+ Pin")}
                             </button>
                           </>
                         )}

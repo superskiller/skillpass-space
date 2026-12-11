@@ -31,7 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/client";
-import { useI18n } from "../i18n/I18nContext";
+import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type { NoteDto, ProjectDto, RemoteDisplayInfoDto } from "../types/api";
 import { decodeLayeredPsd, encodeLayeredPsd, type PsdLayerInput } from "../utils/psdCodec";
 import { exportCanvasToMultiPagePdf } from "../utils/pdfExporter";
@@ -90,7 +90,8 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Nem sikerült betölteni a képet."));
+    img.onerror = () =>
+      reject(new Error(translatePair(getActiveUiLang(), "Nem sikerült betölteni a képet.", "Failed to load image.")));
     img.src = src;
   });
 }
@@ -122,7 +123,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
   onOpenClipPass,
   onShowToast,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tr } = useI18n();
   const isHu = lang === "hu";
 
   const [displays, setDisplays] = useState<RemoteDisplayInfoDto[]>([]);
@@ -804,7 +805,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       if (handoffModal === "project" && handoffProjId) {
         await api.createProjectTask(handoffProjId, {
           title: handoffTaskTitle.trim() || `ScreenPass: ${docName}`,
-          description: `ScreenPass felvétel: ${saved.local_uri}`,
+          description: `${tr("ScreenPass felvétel:", "ScreenPass capture:")} ${saved.local_uri}`,
           attachments: [
             { name: `${docName}.png`, uri: saved.local_uri, kind: "screenpass" },
           ],
@@ -1123,7 +1124,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 style={{ width: 170 }}
                 value={docName}
                 onChange={(e) => setDocName(e.target.value)}
-                placeholder="Fájlnév..."
+                placeholder={tr("Fájlnév...", "File name...")}
               />
               <button type="button" className="btn-sm primary" onClick={() => void handleSaveLocalFilePass()}>
                 <Save size={13} /> {isHu ? "Mentés (PNG + PSD)" : "Save (PNG + PSD)"}
@@ -1270,10 +1271,10 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               />
               <div className="modal-actions">
                 <button type="button" className="btn-sm" onClick={() => setTextModal(null)}>
-                  Mégse
+                  {tr("Mégse", "Cancel")}
                 </button>
                 <button type="submit" className="btn-primary">
-                  <Check size={13} /> Hozzáadás
+                  <Check size={13} /> {tr("Hozzáadás", "Add")}
                 </button>
               </div>
             </form>
@@ -1333,7 +1334,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-sm" onClick={() => setHandoffModal(null)}>
-                  Mégse
+                  {tr("Mégse", "Cancel")}
                 </button>
                 <button type="submit" className="btn-primary" disabled={handoffBusy}>
                   <Check size={14} /> {isHu ? "Küldés" : "Send"}

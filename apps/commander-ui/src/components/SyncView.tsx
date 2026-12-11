@@ -45,7 +45,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
   onOpenInCommander,
   onOpenDrivePass,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tr } = useI18n();
   const [data, setData] = useState<SyncDashboardDto | null>(null);
   const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
   const [tab, setTab] = useState<SyncTab>("overview");
@@ -178,7 +178,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                     ? Array.from(allowedSet)
                     : peers.map((p) => p.endpoint_id)
                   : [];
-              runAction("Mentés…", () =>
+              runAction(tr("Mentés…", "Saving…"), () =>
                 api.syncSetPermission({
                   folder: folder.name,
                   mode,
@@ -210,7 +210,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!renameDraft.trim()) return;
-                runAction("Átnevezés…", async () => {
+                runAction(tr("Átnevezés…", "Renaming…"), async () => {
                   await api.syncRenameFolder(folder.name, renameDraft.trim());
                   setRenamingFolder(null);
                 });
@@ -263,7 +263,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                         const nextAllowed = new Set(allowedSet);
                         if (checked) nextAllowed.delete(peer.endpoint_id);
                         else nextAllowed.add(peer.endpoint_id);
-                        runAction("Engedély mentése…", () =>
+                        runAction(tr("Engedély mentése…", "Saving permissions…"), () =>
                           api.syncSetPermission({
                             folder: folder.name,
                             mode: "selected_peers",
@@ -295,7 +295,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                           const nextRo = new Set(roSet);
                           if (isRo) nextRo.delete(peer.endpoint_id);
                           else nextRo.add(peer.endpoint_id);
-                          runAction("Csak olvasható…", () =>
+                          runAction(tr("Csak olvasható…", "Updating read-only…"), () =>
                             api.syncSetPermission({
                               folder: folder.name,
                               mode: "selected_peers",
@@ -354,7 +354,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
           <p className="dict-ref" style={{ margin: "4px 0 0" }}>
             {t("sync.subtitle")} ·{" "}
             <strong>
-              {localDeviceRecord?.custom_name?.trim() || data?.device_name || "Ez a gép"}
+              {localDeviceRecord?.custom_name?.trim() || data?.device_name || tr("Ez a gép", "This Device")}
             </strong>{" "}
             · Endpoint: <code>{data?.status.endpoint_id || "—"}</code>
           </p>
@@ -364,7 +364,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
           {data?.engine_mode === "bridged_v056" && (
             <button
               className="btn-sm"
-              onClick={() => runAction("Átváltás…", () => api.syncReload())}
+              onClick={() => runAction(tr("Átváltás…", "Switching…"), () => api.syncReload())}
             >
               <RefreshCw size={13} />
               <span>{t("sync.mode.switch_embedded")}</span>
@@ -382,14 +382,14 @@ export const SyncView: React.FC<SyncViewProps> = ({
           )}
           <button
             className="btn-sm primary"
-            onClick={() => runAction("Szinkron…", () => api.syncNow())}
+            onClick={() => runAction(tr("Szinkron…", "Syncing…"), () => api.syncNow())}
           >
             <RefreshCw size={13} />
             <span>{t("sync.now")}</span>
           </button>
           <button
             className="btn-sm"
-            onClick={() => runAction("Állapot…", () => api.syncTogglePause())}
+            onClick={() => runAction(tr("Állapot…", "Updating…"), () => api.syncTogglePause())}
           >
             {data?.status.paused ? <Play size={13} /> : <Pause size={13} />}
             <span>{data?.status.paused ? t("sync.resume") : t("sync.pause")}</span>
@@ -416,7 +416,10 @@ export const SyncView: React.FC<SyncViewProps> = ({
         <div className="sync-progress-wrap">
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
             <strong>
-              {data.active_transfer.direction === "push" ? "↑ Küldés" : "↓ Fogadás"}:{" "}
+              {data.active_transfer.direction === "push"
+                ? tr("↑ Küldés", "↑ Push")
+                : tr("↓ Fogadás", "↓ Pull")}
+              :{" "}
               {data.active_transfer.file_path} ({data.active_transfer.peer_name})
             </strong>
             <span>
@@ -484,7 +487,9 @@ export const SyncView: React.FC<SyncViewProps> = ({
         <button
           className="btn-sm"
           onClick={() =>
-            runAction("Új kulcs generálása…", () => api.syncSetKey({ generate: true }))
+            runAction(tr("Új kulcs generálása…", "Generating new key…"), () =>
+              api.syncSetKey({ generate: true })
+            )
           }
         >
           <span>{t("sync.gen_key")}</span>
@@ -497,7 +502,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
           onSubmit={(e) => {
             e.preventDefault();
             if (!keyInput.trim()) return;
-            runAction("Kulcs mentése…", async () => {
+            runAction(tr("Kulcs mentése…", "Saving key…"), async () => {
               await api.syncSetKey({ key: keyInput.trim(), generate: false });
               setEditingKey(false);
               setKeyInput("");
@@ -597,7 +602,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                       </div>
                       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                         <span className="pill-badge muted">{peer.connection_kind}</span>
-                        <span className="pill-badge muted">{peer.file_count} fájl</span>
+                        <span className="pill-badge muted">{peer.file_count} {tr("fájl", "files")}</span>
                         {onOpenDrivePass && (
                           <button
                             type="button"
@@ -633,7 +638,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!newFolderName.trim()) return;
-                runAction("Mappa létrehozása…", async () => {
+                runAction(tr("Mappa létrehozása…", "Creating folder…"), async () => {
                   await api.syncCreateFolder({
                     name: newFolderName.trim(),
                     mode: newFolderMode,
@@ -679,7 +684,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                         <Shield size={14} />
                         <strong>{folder.name}</strong>
                         <span className="pill-badge muted">
-                          {folder.file_count} fájl · {fmtBytes(folder.total_bytes)}
+                          {folder.file_count} {tr("fájl", "files")} · {fmtBytes(folder.total_bytes)}
                         </span>
                       </div>
                       {folder.visible_on_peers.length > 0 && (
@@ -706,12 +711,12 @@ export const SyncView: React.FC<SyncViewProps> = ({
                   onClick={() => setFileFilter(flt)}
                 >
                   {flt === "all"
-                    ? "Összes"
+                    ? tr("Összes", "All")
                     : flt === "synced"
-                      ? "Szinkronizált"
+                      ? tr("Szinkronizált", "Synced")
                       : flt === "pending"
-                        ? "Függőben"
-                        : "Csak helyi"}
+                        ? tr("Függőben", "Pending")
+                        : tr("Csak helyi", "Local only")}
                 </button>
               ))}
               <input
@@ -749,7 +754,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                           >
                             {f.synced_peers}/{f.total_peers} peer
                             {f.missing_peers.length > 0
-                              ? ` (hiányzik: ${f.missing_peers.join(", ")})`
+                              ? ` (${tr("hiányzik:", "missing:")} ${f.missing_peers.join(", ")})`
                               : ""}
                           </span>
                         )}
@@ -785,7 +790,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                   <button
                     className="btn-sm primary"
                     onClick={() =>
-                      runAction("Visszaállítás…", () =>
+                      runAction(tr("Visszaállítás…", "Restoring…"), () =>
                         api.syncRestoreTrash(item.stamp, item.rel_path)
                       )
                     }
@@ -804,7 +809,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
             className="faq-card"
             onSubmit={(e) => {
               e.preventDefault();
-              runAction("Beállítások mentése…", async () => {
+              runAction(tr("Beállítások mentése…", "Saving settings…"), async () => {
                 await api.syncUpdateSettings({
                   sync_dir: syncDirDraft,
                   device_name: deviceNameDraft,

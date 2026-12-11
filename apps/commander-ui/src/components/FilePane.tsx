@@ -189,7 +189,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   onContextMenuEntry,
   isMobile = false,
 }) => {
-  const { lang, bcp47, t } = useI18n();
+  const { lang, bcp47, t, tr } = useI18n();
   const isHu = lang === "hu";
   const [filterText, setFilterText] = useState("");
   const [editingPath, setEditingPath] = useState(false);
@@ -244,7 +244,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
     if (rawPath === "/storage/emulated/0" || rawPath.startsWith("/storage/emulated/0/")) {
       const rest = rawPath.slice("/storage/emulated/0".length).split("/").filter(Boolean);
       const out: { label: string; uri: string }[] = [
-        { label: "Belső tárhely", uri: "local:///storage/emulated/0" },
+        { label: tr("Belső tárhely", "Internal Storage"), uri: "local:///storage/emulated/0" },
       ];
       let acc = "/storage/emulated/0";
       for (const seg of rest) {

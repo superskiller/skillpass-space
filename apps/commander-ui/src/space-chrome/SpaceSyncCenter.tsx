@@ -115,7 +115,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
   onRefreshHistory,
   onOpenSettingsSync,
 }) => {
-  const { lang } = useI18n();
+  const { lang, bcp47, tr } = useI18n();
   const isHu = lang === "hu";
 
   const [loginDismissed, setLoginDismissed] = useState<boolean>(() => {
@@ -539,10 +539,17 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               type="button"
               className={`btn-xs ${devGitView ? "primary" : ""}`}
               onClick={() => setDevGitView((v) => !v)}
-              title="Emberi idővonal / Fejlesztői Git nézet váltása"
+              title={tr(
+                "Emberi idővonal / Fejlesztői Git nézet váltása",
+                "Toggle Human Timeline / Developer Git View"
+              )}
             >
               <GitBranch size={11} />
-              <span>{devGitView ? "Git nézet ON" : "Fejlesztői nézet"}</span>
+              <span>
+                {devGitView
+                  ? tr("Git nézet ON", "Git View ON")
+                  : tr("Fejlesztői nézet", "Developer View")}
+              </span>
             </button>
             <button type="button" className="btn-xs" onClick={onRefreshHistory}>
               {isHu ? "Frissítés" : "Refresh"}
@@ -576,14 +583,14 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                         <code className="sp-sync-commit-hash">{entry.id.slice(0, 10)}</code>
                       )}
                       <span className="muted-sm" style={{ marginLeft: "auto" }}>
-                        <Clock size={10} /> {new Date(entry.created_at_ms).toLocaleString()}
+                        <Clock size={10} /> {new Date(entry.created_at_ms).toLocaleString(bcp47)}
                       </span>
                     </div>
                     <div className="muted-sm sp-sync-commit-meta">
-                      <span>{entry.summary.total_items} elem</span>
-                      <span>· {entry.summary.workspaces} munkatér</span>
-                      <span>· {entry.summary.projects} projekt</span>
-                      <span>· {entry.summary.notes} jegyzet</span>
+                      <span>{entry.summary.total_items} {tr("elem", "items")}</span>
+                      <span>· {entry.summary.workspaces} {tr("munkatér", "workspaces")}</span>
+                      <span>· {entry.summary.projects} {tr("projekt", "projects")}</span>
+                      <span>· {entry.summary.notes} {tr("jegyzet", "notes")}</span>
                       {devGitView && (
                         <span>· {(entry.size_bytes / 1024).toFixed(1)} KB</span>
                       )}

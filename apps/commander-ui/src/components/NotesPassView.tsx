@@ -296,7 +296,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
   onOpenProjectPass,
   onShowToast,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tr, bcp47 } = useI18n();
   const isHu = lang === "hu";
 
   const [notes, setNotes] = useState<NoteDto[]>([]);
@@ -1326,13 +1326,13 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
       const titleText = (note.title || (isHu ? "Jegyzet" : "Note")).trim();
       const lines: string[] = [`# ${titleText}`];
       const meta: string[] = [];
-      if (note.folder) meta.push(`Mappa: ${note.folder}`);
-      if (note.labels.length > 0) meta.push(`Címkék: ${note.labels.map((l) => `#${l}`).join(", ")}`);
+      if (note.folder) meta.push(`${tr("Mappa:", "Folder:")} ${note.folder}`);
+      if (note.labels.length > 0) meta.push(`${tr("Címkék:", "Labels:")} ${note.labels.map((l) => `#${l}`).join(", ")}`);
       const linkedProj = note.linked_project_id
         ? projects.find((p) => p.id === note.linked_project_id)?.name
         : "";
-      if (linkedProj) meta.push(`Projekt: ${linkedProj}`);
-      if (note.share_scope && note.share_scope !== "private") meta.push(`Megosztás: ${note.share_scope}`);
+      if (linkedProj) meta.push(`${tr("Projekt:", "Project:")} ${linkedProj}`);
+      if (note.share_scope && note.share_scope !== "private") meta.push(`${tr("Megosztás:", "Sharing:")} ${note.share_scope}`);
       if (meta.length > 0) lines.push("", `> ${meta.join(" · ")}`);
       if (note.body.trim()) {
         lines.push("", note.body.trim());
@@ -1360,7 +1360,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
       const slug =
         titleText
           .toLowerCase()
-          .replace(/[^a-z0-9áéíóöőúüű_-]+/gi, "-")
+          .replace(/[^a-z0-9\u00e1\u00e9\u00ed\u00f3\u00f6\u0151\u00fa\u00fc\u0171_-]+/gi, "-")
           .replace(/^-+|-+$/g, "") || "note";
       const fileName = `${slug}.md`;
       const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
@@ -1374,7 +1374,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       onShowToast(isHu ? `Markdown exportálva: ${fileName}` : `Exported: ${fileName}`);
     },
-    [childNotesMap, isHu, onShowToast, projects]
+    [childNotesMap, isHu, onShowToast, projects, tr]
   );
 
   const handleCreateSubNote = useCallback(
@@ -1606,7 +1606,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 e.stopPropagation();
                 void togglePin(n);
               }}
-              title={n.pinned ? "Kitűzés levétele" : "Kitűzés felülre"}
+              title={n.pinned ? tr("Kitűzés levétele", "Unpin") : tr("Kitűzés felülre", "Pin to top")}
             >
               <Pin size={14} />
             </button>
@@ -1741,7 +1741,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
               }}
               title={isHu ? "Feladat / pipa hozzáadása ehhez a jegyzethez" : "Add task item"}
             >
-              <ListPlus size={12} /> + Feladat
+              <ListPlus size={12} /> {tr("+ Feladat", "+ Task")}
             </button>
             {n.linked_project_id ? (
               <button
@@ -1758,7 +1758,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 onClick={() => openPromoteModal(n)}
                 title={isHu ? "Átadás projekt feladatba" : "Send to ProjectPass"}
               >
-                <FolderKanban size={12} /> Projektbe
+                <FolderKanban size={12} /> {tr("Projektbe", "To Project")}
               </button>
             )}
           </div>
@@ -1799,7 +1799,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
               type="button"
               className="icon-btn"
               onClick={() => void toggleArchive(n)}
-              title={n.archived ? "Visszaállítás" : "Archiválás"}
+              title={n.archived ? tr("Visszaállítás", "Unarchive") : tr("Archiválás", "Archive")}
             >
               <Archive size={13} />
             </button>
@@ -1889,7 +1889,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 className={`btn-sm ${showArchived ? "primary" : ""}`}
                 onClick={() => setShowArchived((v) => !v)}
               >
-                <Archive size={14} /> {showArchived ? "Archívum" : "Aktívak"}
+                <Archive size={14} /> {showArchived ? tr("Archívum", "Archived") : tr("Aktívak", "Active")}
               </button>
               <button type="button" className="icon-btn" onClick={loadAll}>
                 <RefreshCw size={15} />
@@ -1961,7 +1961,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                   <strong>{isHu ? "NotesPass felhő szinkron aktív" : "NotesPass Cloud Sync active"}</strong>
                   {(lastCloudSyncAt || profileConfig?.updated_at_ms) ? (
                     <span className="muted-sm" style={{ marginLeft: 6 }}>
-                      · {new Date(lastCloudSyncAt || profileConfig!.updated_at_ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      · {new Date(lastCloudSyncAt || profileConfig!.updated_at_ms).toLocaleTimeString(bcp47, { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   ) : null}
                 </span>
@@ -2177,7 +2177,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
               type="button"
               className={`icon-btn ${composerPinned ? "pinned" : ""}`}
               onClick={() => setComposerPinned((p) => !p)}
-              title="Kitűzés"
+              title={tr("Kitűzés", "Pin")}
             >
               <Pin size={16} />
             </button>
@@ -2226,7 +2226,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                       addComposerCheck();
                     }
                   }}
-                  placeholder="+ Új teendő elem... (Enter)"
+                  placeholder={tr("+ Új teendő elem... (Enter)", "+ New checklist item... (Enter)")}
                   style={{ flex: 1 }}
                 />
                 <button type="button" className="btn-sm" onClick={addComposerCheck}>
@@ -2290,7 +2290,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
       )}
 
       {loading ? (
-        <div className="superapp-empty">Betöltés...</div>
+        <div className="superapp-empty">{tr("Betöltés...", "Loading...")}</div>
       ) : filtered.length === 0 ? (
         <div className="superapp-empty">
           {isHu
@@ -2301,13 +2301,15 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
         <>
           {pinnedNotes.length > 0 && (
             <section>
-              <div className="keep-section-label">KITŰZÖTT</div>
+              <div className="keep-section-label">{tr("KITŰZÖTT", "PINNED")}</div>
               <div className="keep-masonry">{pinnedNotes.map(renderCard)}</div>
             </section>
           )}
           {otherNotes.length > 0 && (
             <section>
-              {pinnedNotes.length > 0 && <div className="keep-section-label">EGYÉB JEGYZETEK</div>}
+              {pinnedNotes.length > 0 && (
+                <div className="keep-section-label">{tr("EGYÉB JEGYZETEK", "OTHER NOTES")}</div>
+              )}
               <div className="keep-masonry">{otherNotes.map(renderCard)}</div>
             </section>
           )}
@@ -2351,7 +2353,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
               />
             )}
             <div className="keep-modal-topbar">
-              <div className="keep-mode-switch" role="tablist" aria-label="Nézet">
+              <div className="keep-mode-switch" role="tablist" aria-label={tr("Nézet", "View")}>
                 <button
                   type="button"
                   role="tab"
@@ -2389,7 +2391,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                   className={`keep-autosave-pill ${autosaveStatus}`}
                   title={
                     lastSavedAt
-                      ? new Date(lastSavedAt).toLocaleTimeString()
+                      ? new Date(lastSavedAt).toLocaleTimeString(bcp47)
                       : undefined
                   }
                 >
@@ -2609,7 +2611,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Főcím (#)"
+                  title={tr("Főcím (#)", "Heading 1 (#)")}
                   onClick={() => applyMarkdown("# ", "", isHu ? "Főcím" : "Heading")}
                 >
                   <Heading1 size={13} />
@@ -2617,7 +2619,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Alcím (##)"
+                  title={tr("Alcím (##)", "Heading 2 (##)")}
                   onClick={() => applyMarkdown("## ", "", isHu ? "Alcím" : "Subheading")}
                 >
                   <Heading2 size={13} />
@@ -2625,7 +2627,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Félkövér (**szöveg**)"
+                  title={tr("Félkövér (**szöveg**)", "Bold (**text**)")}
                   onClick={() => applyMarkdown("**", "**", isHu ? "kiemelt" : "bold")}
                 >
                   <Bold size={13} />
@@ -2633,7 +2635,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Dőlt (*szöveg*)"
+                  title={tr("Dőlt (*szöveg*)", "Italic (*text*)")}
                   onClick={() => applyMarkdown("*", "*", isHu ? "dőlt" : "italic")}
                 >
                   <Italic size={13} />
@@ -2641,7 +2643,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Lista (- )"
+                  title={tr("Lista (- )", "List (- )")}
                   onClick={() => applyMarkdown("- ", "", isHu ? "Elem" : "Item")}
                 >
                   <List size={13} />
@@ -2649,7 +2651,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Jelölőlista (- [ ] )"
+                  title={tr("Jelölőlista (- [ ] )", "Checklist (- [ ] )")}
                   onClick={() => applyMarkdown("- [ ] ", "", isHu ? "Teendő" : "Task")}
                 >
                   <CheckSquare size={13} />
@@ -2657,7 +2659,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Idézet (> )"
+                  title={tr("Idézet (> )", "Quote (> )")}
                   onClick={() => applyMarkdown("> ", "", isHu ? "Idézet" : "Quote")}
                 >
                   <Quote size={13} />
@@ -2665,7 +2667,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Kód (`kód`)"
+                  title={tr("Kód (`kód`)", "Code (`code`)")}
                   onClick={() => applyMarkdown("`", "`", "code")}
                 >
                   <Code size={13} />
@@ -2673,7 +2675,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 <button
                   type="button"
                   className="keep-md-btn"
-                  title="Link ([szöveg](url))"
+                  title={tr("Link ([szöveg](url))", "Link ([text](url))")}
                   onClick={() => applyMarkdown("[", "](https://)", isHu ? "link" : "link")}
                 >
                   <Link2 size={13} />
@@ -2858,7 +2860,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                   <FileText size={12} style={{ verticalAlign: "middle" }} />{" "}
                   {isHu ? "Aljegyzetek (Sub-notes)" : "Sub-notes"}
                 </strong>
-                <span className="muted-sm">{editingSubNotes.length} db</span>
+                <span className="muted-sm">{editingSubNotes.length} {tr("db", "items")}</span>
               </div>
               {editingSubNotes.length > 0 && (
                 <div className="keep-subnotes-list">
@@ -2906,7 +2908,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
               </div>
             </div>
 
-            {/* Collapsible Bővebb beállítások Drawer */}
+            {/* Collapsible Advanced settings Drawer */}
             <div className="keep-modal-meta-panel">
               <div className="keep-advanced-header">
                 <button
@@ -3095,7 +3097,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                           style={{ flex: 1, minWidth: 160 }}
                           value={newAttUri}
                           onChange={(e) => setNewAttUri(e.target.value)}
-                          placeholder="local:///... vagy https://..."
+                          placeholder={tr("local:///... vagy https://...", "local:///... or https://...")}
                         />
                         <button
                           type="button"
@@ -3285,9 +3287,9 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                     onChange={(e) => setPromoteStatus(e.target.value)}
                   >
                     {(selectedPromoteBoard?.columns || [
-                      { id: "todo", name: "Teendő" },
-                      { id: "in_progress", name: "Folyamatban" },
-                      { id: "done", name: "Kész" },
+                      { id: "todo", name: tr("Teendő", "To Do") },
+                      { id: "in_progress", name: tr("Folyamatban", "In Progress") },
+                      { id: "done", name: tr("Kész", "Done") },
                     ]).map((col) => (
                       <option key={col.id} value={col.id}>
                         {col.name}

@@ -2,6 +2,8 @@
 // Slices tall scrolling captures or large canvases into crisp A4-ratio pages
 // and emits a valid PDF 1.4 document with DCTDecode (JPEG) image streams.
 
+import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
+
 export interface PdfImageSlice {
   jpegBytes: Uint8Array;
   width: number;
@@ -47,7 +49,9 @@ export function sliceCanvasToPdfPages(sourceCanvas: HTMLCanvasElement): PdfImage
 
 export function buildMultiPagePdfFromSlices(slices: PdfImageSlice[]): Uint8Array {
   if (slices.length === 0) {
-    throw new Error("Nincs exportálható oldal.");
+    throw new Error(
+      translatePair(getActiveUiLang(), "Nincs exportálható oldal.", "No pages to export.")
+    );
   }
 
   const encoder = new TextEncoder();

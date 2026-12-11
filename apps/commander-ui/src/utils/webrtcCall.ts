@@ -1,4 +1,5 @@
 import { getPublicCallWsUrl } from "../api/client";
+import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
 
 export interface CallPeerMedia {
   peerId: string;
@@ -41,10 +42,10 @@ const ICE_CONFIG: RTCConfiguration = {
 function sanitizePeerLabel(name: string): string {
   const clean = name
     .trim()
-    .replace(/[^a-zA-Z0-9áéíóöőúüűÁÉÍÓÖŐÚÜŰ_ -]/g, "")
+    .replace(/[^a-zA-Z0-9\u00e1\u00e9\u00ed\u00f3\u00f6\u0151\u00fa\u00fc\u0171\u00c1\u00c9\u00cd\u00d3\u00d6\u0150\u00da\u00dc\u0170_ -]/g, "")
     .replace(/\s+/g, "_")
     .slice(0, 20);
-  return clean || "Tag";
+  return clean || translatePair(getActiveUiLang(), "Tag", "Member");
 }
 
 function peerDisplayLabel(peerId: string): string {
@@ -265,16 +266,32 @@ export class TalkCallEngine {
             });
             micOn = stream.getAudioTracks().length > 0;
             camOn = false;
-            warning = "Kamera nem elérhető — a hívás csak hang módban indult el.";
+            warning = translatePair(
+              getActiveUiLang(),
+              "Kamera nem elérhető — a hívás csak hang módban indult el.",
+              "Camera unavailable — call started in audio-only mode."
+            );
           } catch (err2) {
-            warning = `Mikrofon/kamera nem elérhető (${String(err2)}) — hallgatói módban csatlakoztál.`;
+            warning = translatePair(
+              getActiveUiLang(),
+              `Mikrofon/kamera nem elérhető (${String(err2)}) — hallgatói módban csatlakoztál.`,
+              `Microphone/camera unavailable (${String(err2)}) — joined in listener mode.`
+            );
           }
         } else {
-          warning = `Médiaeszköz hiba (${String(err)}) — hallgatói módban csatlakoztál.`;
+          warning = translatePair(
+            getActiveUiLang(),
+            `Médiaeszköz hiba (${String(err)}) — hallgatói módban csatlakoztál.`,
+            `Media device error (${String(err)}) — joined in listener mode.`
+          );
         }
       }
     } else if (opts.wantAudio || opts.wantVideo) {
-      warning = "WebView médiaeszköz nem elérhető — hallgatói módban csatlakoztál.";
+      warning = translatePair(
+        getActiveUiLang(),
+        "WebView médiaeszköz nem elérhető — hallgatói módban csatlakoztál.",
+        "WebView media device unavailable — joined in listener mode."
+      );
     }
 
     this.emit({
@@ -373,7 +390,13 @@ export class TalkCallEngine {
             await pc.setLocalDescription();
             this.sendSignal("webrtc_answer", { to: remotePeer, sdp: pc.localDescription });
           } catch (e) {
-            this.emit({ warning: `WebRTC offer hiba: ${String(e)}` });
+            this.emit({
+              warning: translatePair(
+                getActiveUiLang(),
+                `WebRTC offer hiba: ${String(e)}`,
+                `WebRTC offer error: ${String(e)}`
+              ),
+            });
           }
         } else if (kind === "webrtc_answer" && msg.sdp) {
           const pc = this.getOrCreatePc(remotePeer);
@@ -401,7 +424,11 @@ export class TalkCallEngine {
           resolved = true;
           this.emit({
             status: "error",
-            warning: "Nem sikerült csatlakozni a hívás-jelző szerverhez (/ws/call).",
+            warning: translatePair(
+              getActiveUiLang(),
+              "Nem sikerült csatlakozni a hívás-jelző szerverhez (/ws/call).",
+              "Failed to connect to call signaling server (/ws/call)."
+            ),
           });
           resolve();
         }
@@ -409,7 +436,13 @@ export class TalkCallEngine {
 
       ws.onclose = () => {
         if (!this.closedIntentional && this.state.status === "connected") {
-          this.emit({ warning: "WebSocket híváskapcsolat bontva." });
+          this.emit({
+            warning: translatePair(
+              getActiveUiLang(),
+              "WebSocket híváskapcsolat bontva.",
+              "WebSocket call connection closed."
+            ),
+          });
         }
       };
     });
@@ -421,7 +454,13 @@ export class TalkCallEngine {
       await pc.setLocalDescription();
       this.sendSignal("webrtc_offer", { to: remotePeer, sdp: pc.localDescription });
     } catch (e) {
-      this.emit({ warning: `Offer küldési hiba: ${String(e)}` });
+      this.emit({
+        warning: translatePair(
+          getActiveUiLang(),
+          `Offer küldési hiba: ${String(e)}`,
+          `Offer send error: ${String(e)}`
+        ),
+      });
     } finally {
       this.makingOffer.set(remotePeer, false);
     }
@@ -544,7 +583,13 @@ export class TalkCallEngine {
           this.broadcastMediaState();
         }
       } catch (e) {
-        this.emit({ warning: `Mikrofon hiba: ${String(e)}` });
+        this.emit({
+          warning: translatePair(
+            getActiveUiLang(),
+            `Mikrofon hiba: ${String(e)}`,
+            `Microphone error: ${String(e)}`
+          ),
+        });
       }
       return;
     }
@@ -571,7 +616,13 @@ export class TalkCallEngine {
           this.broadcastMediaState();
         }
       } catch (e) {
-        this.emit({ warning: `Kamera hiba: ${String(e)}` });
+        this.emit({
+          warning: translatePair(
+            getActiveUiLang(),
+            `Kamera hiba: ${String(e)}`,
+            `Camera error: ${String(e)}`
+          ),
+        });
       }
       return;
     }
@@ -597,7 +648,13 @@ export class TalkCallEngine {
           this.broadcastMediaState();
         }
       } catch (e) {
-        this.emit({ warning: `Kamera hiba: ${String(e)}` });
+        this.emit({
+          warning: translatePair(
+            getActiveUiLang(),
+            `Kamera hiba: ${String(e)}`,
+            `Camera error: ${String(e)}`
+          ),
+        });
       }
       return;
     }
@@ -624,7 +681,13 @@ export class TalkCallEngine {
     }
 
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      this.emit({ warning: "Képernyőmegosztás ezen az eszközön nem elérhető." });
+      this.emit({
+        warning: translatePair(
+          getActiveUiLang(),
+          "Képernyőmegosztás ezen az eszközön nem elérhető.",
+          "Screen sharing is not available on this device."
+        ),
+      });
       return;
     }
 
@@ -651,7 +714,13 @@ export class TalkCallEngine {
       this.emit({ screenStream: scr, screenOn: true });
       this.broadcastMediaState();
     } catch (e) {
-      this.emit({ warning: `Képernyőmegosztás megszakítva: ${String(e)}` });
+      this.emit({
+        warning: translatePair(
+          getActiveUiLang(),
+          `Képernyőmegosztás megszakítva: ${String(e)}`,
+          `Screen sharing interrupted: ${String(e)}`
+        ),
+      });
     }
   }
 
@@ -693,7 +762,13 @@ export class TalkCallEngine {
       }
       this.broadcastMediaState();
     } catch (e) {
-      this.emit({ warning: `Eszközváltás sikertelen: ${String(e)}` });
+      this.emit({
+        warning: translatePair(
+          getActiveUiLang(),
+          `Eszközváltás sikertelen: ${String(e)}`,
+          `Failed to switch device: ${String(e)}`
+        ),
+      });
     }
   }
 
@@ -712,7 +787,7 @@ export class TalkCallEngine {
     }
     const pc = new RTCPeerConnection(ICE_CONFIG);
     this.manualPc = pc;
-    this.setupManualPeerCallbacks(pc, "Kézi P2P Partner");
+    this.setupManualPeerCallbacks(pc, translatePair(getActiveUiLang(), "Kézi P2P Partner", "Manual P2P Peer"));
     if (this.state.localStream) {
       this.state.localStream.getTracks().forEach((t) => pc.addTrack(t, this.state.localStream!));
     } else {
@@ -736,7 +811,7 @@ export class TalkCallEngine {
     }
     const pc = new RTCPeerConnection(ICE_CONFIG);
     this.manualPc = pc;
-    this.setupManualPeerCallbacks(pc, "Kézi P2P Partner");
+    this.setupManualPeerCallbacks(pc, translatePair(getActiveUiLang(), "Kézi P2P Partner", "Manual P2P Peer"));
     if (this.state.localStream) {
       this.state.localStream.getTracks().forEach((t) => pc.addTrack(t, this.state.localStream!));
     }
@@ -749,7 +824,13 @@ export class TalkCallEngine {
 
   async acceptManualAnswerCode(code: string): Promise<void> {
     if (!this.manualPc) {
-      throw new Error("Előbb generálj kézi Offer kódot.");
+      throw new Error(
+        translatePair(
+          getActiveUiLang(),
+          "Előbb generálj kézi Offer kódot.",
+          "Generate a manual Offer code first."
+        )
+      );
     }
     const parsed = decodeSdpPayload<{ kind: string; sdp: RTCSessionDescriptionInit }>(code);
     await this.manualPc.setRemoteDescription(new RTCSessionDescription(parsed.sdp));

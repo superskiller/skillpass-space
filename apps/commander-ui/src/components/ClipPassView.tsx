@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/client";
+import { useI18n } from "../i18n/I18nContext";
 import type { ClipboardItemDto, SpaceAppId, WorkspaceDto } from "../types/api";
 
 export interface ClipPassViewProps {
@@ -56,16 +57,16 @@ type ClipKind =
 
 const KIND_META: Record<
   Exclude<ClipKind, "all">,
-  { label: string; color: string; hint: string }
+  { labelHu: string; labelEn: string; color: string; hintHu: string; hintEn: string }
 > = {
-  text: { label: "Szöveg", color: "#64748B", hint: "Vágólap szöveges kivágás" },
-  code: { label: "Kód", color: "#0EA5E9", hint: "Forráskód / parancs" },
-  image: { label: "Kép / Screenshot", color: "#EC4899", hint: "Képernyőkép vagy kép" },
-  prompt: { label: "Prompt", color: "#8B5CF6", hint: "Újrafelhasználható AI prompt" },
-  skill: { label: "Skill (SKILL.md)", color: "#10B981", hint: "Ügynök képesség definíció" },
-  guardrail: { label: "Guardrail", color: "#F59E0B", hint: "Biztonsági szabály és policy" },
-  eval: { label: "Eval", color: "#06B6D4", hint: "Minőségi teszt / benchmark" },
-  agent: { label: "Agent Preset", color: "#2563EB", hint: "Ügynök konfiguráció" },
+  text: { labelHu: "Szöveg", labelEn: "Text", color: "#64748B", hintHu: "Vágólap szöveges kivágás", hintEn: "Plain text clipboard snippet" },
+  code: { labelHu: "Kód", labelEn: "Code", color: "#0EA5E9", hintHu: "Forráskód / parancs", hintEn: "Source code / command" },
+  image: { labelHu: "Kép / Screenshot", labelEn: "Image / Screenshot", color: "#EC4899", hintHu: "Képernyőkép vagy kép", hintEn: "Screenshot or image" },
+  prompt: { labelHu: "Prompt", labelEn: "Prompt", color: "#8B5CF6", hintHu: "Újrafelhasználható AI prompt", hintEn: "Reusable AI prompt" },
+  skill: { labelHu: "Skill (SKILL.md)", labelEn: "Skill (SKILL.md)", color: "#10B981", hintHu: "Ügynök képesség definíció", hintEn: "Agent capability definition" },
+  guardrail: { labelHu: "Guardrail", labelEn: "Guardrail", color: "#F59E0B", hintHu: "Biztonsági szabály és policy", hintEn: "Safety rule & policy" },
+  eval: { labelHu: "Eval", labelEn: "Eval", color: "#06B6D4", hintHu: "Minőségi teszt / benchmark", hintEn: "Quality test / benchmark" },
+  agent: { labelHu: "Agent Preset", labelEn: "Agent Preset", color: "#2563EB", hintHu: "Ügynök konfiguráció", hintEn: "Agent configuration" },
 };
 
 const QUICK_APPS: Array<{ id: SpaceAppId; label: string; icon: React.ReactNode }> = [
@@ -110,6 +111,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
   compact = false,
   onClose,
 }) => {
+  const { tr } = useI18n();
   const [items, setItems] = useState<ClipboardItemDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -151,11 +153,11 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         setSelectedId(list[0].id);
       }
     } catch (err) {
-      flash(`Betöltési hiba: ${String(err)}`);
+      flash(tr(`Betöltési hiba: ${String(err)}`, `Load error: ${String(err)}`));
     } finally {
       setLoading(false);
     }
-  }, [flash, selectedId]);
+  }, [flash, selectedId, tr]);
 
   useEffect(() => {
     void loadItems();
@@ -209,8 +211,11 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         setSelectedId(res.item.id);
         flash(
           res.deduplicated
-            ? "Ez a vágólap-elem már szerepel a ClipPass listában."
-            : "OS vágólap rögzítve a ClipPass-ba!"
+            ? tr(
+                "Ez a vágólap-elem már szerepel a ClipPass listában.",
+                "This clipboard item is already in your ClipPass list."
+              )
+            : tr("OS vágólap rögzítve a ClipPass-ba!", "OS clipboard captured to ClipPass!")
         );
         return;
       }
@@ -220,7 +225,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         if (txt.trim()) {
           const created = await api.createClipPassItem({
             kind: txt.includes("{") || txt.includes("fn ") ? "code" : "text",
-            title: txt.trim().split("\n")[0].slice(0, 48) || "Vágólap elem",
+            title: txt.trim().split("\n")[0].slice(0, 48) || tr("Vágólap elem", "Clipboard item"),
             content: txt,
             source_app: "Browser Clipboard",
             workspace_id: activeWorkspace?.id || "default",
@@ -229,13 +234,13 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
           });
           await loadItems();
           setSelectedId(created.id);
-          flash("Böngésző vágólap mentve!");
+          flash(tr("Böngésző vágólap mentve!", "Browser clipboard saved!"));
           return;
         }
       }
-      flash("A rendszer vágólapja jelenleg üres.");
+      flash(tr("A rendszer vágólapja jelenleg üres.", "System clipboard is currently empty."));
     } catch (err) {
-      flash(`Vágólap olvasási hiba: ${String(err)}`);
+      flash(tr(`Vágólap olvasási hiba: ${String(err)}`, `Clipboard read error: ${String(err)}`));
     } finally {
       setBusy(false);
     }
@@ -248,10 +253,15 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         await navigator.clipboard.writeText(item.content).catch(() => {});
       }
       setCopiedId(item.id);
-      flash(`Vágólapra másolva: ${item.title || item.kind}`);
+      flash(
+        tr(
+          `Vágólapra másolva: ${item.title || item.kind}`,
+          `Copied to clipboard: ${item.title || item.kind}`
+        )
+      );
       window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
     } catch (err) {
-      flash(`Másolási hiba: ${String(err)}`);
+      flash(tr(`Másolási hiba: ${String(err)}`, `Copy error: ${String(err)}`));
     }
   };
 
@@ -289,9 +299,9 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
       setNewContent("");
       setNewTags("");
       setShowComposer(false);
-      flash("Új ClipPass elem létrehozva.");
+      flash(tr("Új ClipPass elem létrehozva.", "New ClipPass item created."));
     } catch (err) {
-      flash(`Mentési hiba: ${String(err)}`);
+      flash(tr(`Mentési hiba: ${String(err)}`, `Save error: ${String(err)}`));
     } finally {
       setBusy(false);
     }
@@ -310,9 +320,9 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
           .filter(Boolean),
       });
       setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
-      flash("Változások mentve.");
+      flash(tr("Változások mentve.", "Changes saved."));
     } catch (err) {
-      flash(`Mentési hiba: ${String(err)}`);
+      flash(tr(`Mentési hiba: ${String(err)}`, `Save error: ${String(err)}`));
     } finally {
       setBusy(false);
     }
@@ -325,9 +335,14 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
     try {
       const updated = await api.updateClipPassItem(item.id, patch);
       setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
-      flash("Adatvédelmi / szinkron beállítás frissítve.");
+      flash(
+        tr(
+          "Adatvédelmi / szinkron beállítás frissítve.",
+          "Privacy / sync setting updated."
+        )
+      );
     } catch (err) {
-      flash(`Frissítési hiba: ${String(err)}`);
+      flash(tr(`Frissítési hiba: ${String(err)}`, `Update error: ${String(err)}`));
     }
   };
 
@@ -335,7 +350,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
     await api.deleteClipPassItem(id);
     setItems((prev) => prev.filter((x) => x.id !== id));
     if (selectedId === id) setSelectedId(null);
-    flash("Elem törölve.");
+    flash(tr("Elem törölve.", "Item deleted."));
   };
 
   return (
@@ -349,7 +364,9 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
             </div>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <strong style={{ fontSize: 15 }}>ClipPass · Okos Vágólap & AI Hub</strong>
+                <strong style={{ fontSize: 15 }}>
+                  ClipPass · {tr("Okos Vágólap & AI Hub", "Smart Clipboard & AI Hub")}
+                </strong>
                 {activeWorkspace && (
                   <span
                     className="pill-badge muted"
@@ -358,24 +375,28 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                     {activeWorkspace.name}
                   </span>
                 )}
-                <span className="pill-badge muted">⌘⇧V Gyorsvezérlő</span>
+                <span className="pill-badge muted">
+                  ⌘⇧V {tr("Gyorsvezérlő", "Quick Launcher")}
+                </span>
               </div>
               <div className="muted-sm">
-                Print screenek, vágólap-előzmények, promptok, SKILL.md, guardrail, eval és agent
-                parancsok minden alkalmazás fölött.
+                {tr(
+                  "Print screenek, vágólap-előzmények, promptok, SKILL.md, guardrail, eval és agent parancsok minden alkalmazás fölött.",
+                  "Screenshots, clipboard history, prompts, SKILL.md, guardrails, evals, and agent commands across every app."
+                )}
               </div>
             </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <button className="btn-sm primary" disabled={busy} onClick={handleCaptureOs}>
-              <RefreshCw size={13} /> OS Vágólap beolvasása
+              <RefreshCw size={13} /> {tr("OS Vágólap beolvasása", "Capture OS Clipboard")}
             </button>
             <button
               className={`btn-sm ${showComposer ? "primary" : ""}`}
               onClick={() => setShowComposer((v) => !v)}
             >
-              <Plus size={13} /> Új elem / Prompt
+              <Plus size={13} /> {tr("Új elem / Prompt", "New Item / Prompt")}
             </button>
             {onOpenStore && (
               <button className="btn-sm" onClick={onOpenStore}>
@@ -383,7 +404,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
               </button>
             )}
             {onClose && (
-              <button className="icon-btn" onClick={onClose} title="Bezárás">
+              <button className="icon-btn" onClick={onClose} title={tr("Bezárás", "Close")}>
                 <X size={16} />
               </button>
             )}
@@ -393,7 +414,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         {/* Universal SkillPass Quick Controller Bar */}
         <div className="clippass-quick-controller">
           <div className="clippass-qc-group">
-            <span className="clippass-qc-label">Gyors indító:</span>
+            <span className="clippass-qc-label">{tr("Gyors indító:", "Quick Launch:")}</span>
             {QUICK_APPS.filter(
               (a) =>
                 a.id === "filepass" ||
@@ -417,7 +438,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
 
           {pinnedWidgets.length > 0 && (
             <div className="clippass-qc-group">
-              <span className="clippass-qc-label">Widgetek:</span>
+              <span className="clippass-qc-label">{tr("Widgetek:", "Widgets:")}</span>
               {pinnedWidgets.map((w) => (
                 <span key={w} className="pill-badge ok" style={{ fontSize: 11 }}>
                   <Sparkles size={10} /> {w}
@@ -441,21 +462,24 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
             >
               {(Object.keys(KIND_META) as Array<Exclude<ClipKind, "all">>).map((k) => (
                 <option key={k} value={k}>
-                  {KIND_META[k].label}
+                  {tr(KIND_META[k].labelHu, KIND_META[k].labelEn)}
                 </option>
               ))}
             </select>
             <input
               className="filter-input"
               style={{ flex: 1 }}
-              placeholder="Cím (pl. React Audit SKILL.md vagy Production Guardrail)…"
+              placeholder={tr(
+                "Cím (pl. React Audit SKILL.md vagy Production Guardrail)…",
+                "Title (e.g., React Audit SKILL.md or Production Guardrail)…"
+              )}
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
             />
             <input
               className="filter-input"
               style={{ width: 180 }}
-              placeholder="Címkék (vesszővel)…"
+              placeholder={tr("Címkék (vesszővel)…", "Tags (comma-separated)…")}
               value={newTags}
               onChange={(e) => setNewTags(e.target.value)}
             />
@@ -463,36 +487,39 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
           <textarea
             className="filter-input"
             rows={4}
-            placeholder="Tartalom, prompt sablon, guardrail szabály vagy kód…"
+            placeholder={tr(
+              "Tartalom, prompt sablon, guardrail szabály vagy kód…",
+              "Content, prompt template, guardrail rule, or code…"
+            )}
             value={newContent}
             onChange={(e) => setNewContent(e.target.value)}
           />
           <div className="clippass-composer-row" style={{ justifyContent: "space-between" }}>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <label className="clippass-mini-select">
-                <span>Szinkron:</span>
+                <span>{tr("Szinkron:", "Sync:")}</span>
                 <select value={newSyncScope} onChange={(e) => setNewSyncScope(e.target.value)}>
-                  <option value="default">Alapértelmezett</option>
-                  <option value="local_only">Csak helyi gép</option>
-                  <option value="p2p">P2P gépek</option>
-                  <option value="cloud">Felhő + P2P</option>
+                  <option value="default">{tr("Alapértelmezett", "Default")}</option>
+                  <option value="local_only">{tr("Csak helyi gép", "Local device only")}</option>
+                  <option value="p2p">{tr("P2P gépek", "P2P devices")}</option>
+                  <option value="cloud">{tr("Felhő + P2P", "Cloud + P2P")}</option>
                 </select>
               </label>
               <label className="clippass-mini-select">
-                <span>Láthatóság:</span>
+                <span>{tr("Láthatóság:", "Visibility:")}</span>
                 <select value={newShareScope} onChange={(e) => setNewShareScope(e.target.value)}>
-                  <option value="private">Privát</option>
-                  <option value="workspace">Munkatér</option>
-                  <option value="shared">Megosztott csapat</option>
+                  <option value="private">{tr("Privát", "Private")}</option>
+                  <option value="workspace">{tr("Munkatér", "Workspace")}</option>
+                  <option value="shared">{tr("Megosztott csapat", "Shared team")}</option>
                 </select>
               </label>
             </div>
             <div style={{ display: "flex", gap: 6 }}>
               <button type="button" className="btn-sm" onClick={() => setShowComposer(false)}>
-                Mégse
+                {tr("Mégse", "Cancel")}
               </button>
               <button type="submit" className="btn-sm primary" disabled={busy}>
-                <Check size={13} /> Mentés ClipPass-ba
+                <Check size={13} /> {tr("Mentés ClipPass-ba", "Save to ClipPass")}
               </button>
             </div>
           </div>
@@ -506,7 +533,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
             className={`clippass-kind-tab ${kindFilter === "all" ? "active" : ""}`}
             onClick={() => setKindFilter("all")}
           >
-            Összes ({counts.all || 0})
+            {tr("Összes", "All")} ({counts.all || 0})
           </button>
           {(Object.keys(KIND_META) as Array<Exclude<ClipKind, "all">>).map((k) => (
             <button
@@ -518,7 +545,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                 className="clippass-kind-dot"
                 style={{ background: KIND_META[k].color }}
               />
-              {KIND_META[k].label} ({counts[k] || 0})
+              {tr(KIND_META[k].labelHu, KIND_META[k].labelEn)} ({counts[k] || 0})
             </button>
           ))}
         </div>
@@ -527,7 +554,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
           <div className="clippass-search-wrap">
             <Search size={13} />
             <input
-              placeholder="Keresés címre, promptra, címkére…"
+              placeholder={tr("Keresés címre, promptra, címkére…", "Search title, prompt, tag…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -536,14 +563,14 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
             className={`btn-sm ${onlyPinned ? "primary" : ""}`}
             onClick={() => setOnlyPinned((v) => !v)}
           >
-            <Pin size={12} /> Kitűzött
+            <Pin size={12} /> {tr("Kitűzött", "Pinned")}
           </button>
           {activeWorkspace && (
             <button
               className={`btn-sm ${onlyWorkspace ? "primary" : ""}`}
               onClick={() => setOnlyWorkspace((v) => !v)}
             >
-              Csak ez a munkatér
+              {tr("Csak ez a munkatér", "This workspace only")}
             </button>
           )}
         </div>
@@ -554,12 +581,14 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         <div className="clippass-list">
           {loading && items.length === 0 ? (
             <div className="muted-sm" style={{ padding: 20 }}>
-              ClipPass elemek betöltése…
+              {tr("ClipPass elemek betöltése…", "Loading ClipPass items…")}
             </div>
           ) : filtered.length === 0 ? (
             <div className="muted-sm" style={{ padding: 20 }}>
-              Nincs találat a szűrőknek megfelelően. Kattints az „OS Vágólap beolvasása” vagy az „Új
-              elem” gombra!
+              {tr(
+                "Nincs találat a szűrőknek megfelelően. Kattints az „OS Vágólap beolvasása” vagy az „Új elem” gombra!",
+                "No items match your filters. Click \"Capture OS Clipboard\" or \"New Item\"!"
+              )}
             </div>
           ) : (
             filtered.map((it) => {
@@ -577,10 +606,10 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                         className="clippass-kind-pill"
                         style={{ borderColor: meta.color, color: meta.color }}
                       >
-                        <KindIcon kind={it.kind} /> {meta.label}
+                        <KindIcon kind={it.kind} /> {tr(meta.labelHu, meta.labelEn)}
                       </span>
                       <strong className="clippass-card-title">
-                        {it.title || it.content.slice(0, 42) || "Névtelen kivágás"}
+                        {it.title || it.content.slice(0, 42) || tr("Névtelen kivágás", "Untitled clip")}
                       </strong>
                     </div>
 
@@ -590,7 +619,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                     >
                       <button
                         className="icon-btn"
-                        title="Vágólapra másolás"
+                        title={tr("Vágólapra másolás", "Copy to clipboard")}
                         onClick={() => handleCopyItem(it)}
                       >
                         {copiedId === it.id ? (
@@ -601,14 +630,14 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                       </button>
                       <button
                         className="icon-btn"
-                        title={it.pinned ? "Kitűzés levétele" : "Kitűzés"}
+                        title={it.pinned ? tr("Kitűzés levétele", "Unpin") : tr("Kitűzés", "Pin")}
                         onClick={() => handleTogglePin(it)}
                       >
                         {it.pinned ? <Pin size={13} color="#2563EB" /> : <PinOff size={13} />}
                       </button>
                       <button
                         className="icon-btn"
-                        title="Kedvenc"
+                        title={tr("Kedvenc", "Favorite")}
                         onClick={() => handleToggleFav(it)}
                       >
                         <Star
@@ -639,10 +668,10 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                         <Globe size={10} />
                       )}
                       {it.share_scope === "private"
-                        ? "Privát"
+                        ? tr("Privát", "Private")
                         : it.share_scope === "workspace"
-                        ? "Munkatér"
-                        : "Megosztott"}
+                        ? tr("Munkatér", "Workspace")
+                        : tr("Megosztott", "Shared")}
                     </span>
                     {it.tags.slice(0, 3).map((tag) => (
                       <code key={tag} className="perm-pill">
@@ -660,8 +689,10 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         <div className="clippass-detail">
           {!selected ? (
             <div className="muted-sm" style={{ padding: 24 }}>
-              Válassz ki egy elemet bal oldalon a szerkesztéshez, megosztási szabályok
-              beállításához vagy azonnali továbbításhoz.
+              {tr(
+                "Válassz ki egy elemet bal oldalon a szerkesztéshez, megosztási szabályok beállításához vagy azonnali továbbításhoz.",
+                "Select an item on the left to edit, configure sharing rules, or send it to another app."
+              )}
             </div>
           ) : (
             <div className="clippass-detail-inner">
@@ -673,7 +704,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                   onChange={(e) => setEditTitle(e.target.value)}
                 />
                 <button className="btn-sm primary" onClick={() => handleCopyItem(selected)}>
-                  <ClipboardCopy size={13} /> Másolás
+                  <ClipboardCopy size={13} /> {tr("Másolás", "Copy")}
                 </button>
                 <button className="btn-sm danger" onClick={() => handleDelete(selected.id)}>
                   <Trash2 size={13} />
@@ -695,41 +726,41 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
 
               <div className="clippass-composer-row">
                 <label className="clippass-mini-select">
-                  <span>Típus:</span>
+                  <span>{tr("Típus:", "Type:")}</span>
                   <select
                     value={selected.kind}
                     onChange={(e) => handleUpdateScope(selected, { kind: e.target.value })}
                   >
                     {(Object.keys(KIND_META) as Array<Exclude<ClipKind, "all">>).map((k) => (
                       <option key={k} value={k}>
-                        {KIND_META[k].label}
+                        {tr(KIND_META[k].labelHu, KIND_META[k].labelEn)}
                       </option>
                     ))}
                   </select>
                 </label>
 
                 <label className="clippass-mini-select">
-                  <span>Szinkron:</span>
+                  <span>{tr("Szinkron:", "Sync:")}</span>
                   <select
                     value={selected.sync_scope || "default"}
                     onChange={(e) => handleUpdateScope(selected, { sync_scope: e.target.value })}
                   >
-                    <option value="default">Alapértelmezett</option>
-                    <option value="local_only">Csak helyi gép</option>
-                    <option value="p2p">P2P gépek</option>
-                    <option value="cloud">Felhő + P2P</option>
+                    <option value="default">{tr("Alapértelmezett", "Default")}</option>
+                    <option value="local_only">{tr("Csak helyi gép", "Local device only")}</option>
+                    <option value="p2p">{tr("P2P gépek", "P2P devices")}</option>
+                    <option value="cloud">{tr("Felhő + P2P", "Cloud + P2P")}</option>
                   </select>
                 </label>
 
                 <label className="clippass-mini-select">
-                  <span>Láthatóság:</span>
+                  <span>{tr("Láthatóság:", "Visibility:")}</span>
                   <select
                     value={selected.share_scope || "private"}
                     onChange={(e) => handleUpdateScope(selected, { share_scope: e.target.value })}
                   >
-                    <option value="private">Privát (csak én)</option>
-                    <option value="workspace">Munkatér tagjai</option>
-                    <option value="shared">Külső megosztás</option>
+                    <option value="private">{tr("Privát (csak én)", "Private (only me)")}</option>
+                    <option value="workspace">{tr("Munkatér tagjai", "Workspace members")}</option>
+                    <option value="shared">{tr("Külső megosztás", "External share")}</option>
                   </select>
                 </label>
               </div>
@@ -740,25 +771,25 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                   style={{ flex: 1 }}
                   value={editTags}
                   onChange={(e) => setEditTags(e.target.value)}
-                  placeholder="Címkék vesszővel elválasztva…"
+                  placeholder={tr("Címkék vesszővel elválasztva…", "Tags separated by commas…")}
                 />
                 <button className="btn-sm primary" disabled={busy} onClick={handleSaveSelected}>
-                  <Check size={13} /> Módosítások mentése
+                  <Check size={13} /> {tr("Módosítások mentése", "Save Changes")}
                 </button>
               </div>
 
               <div className="clippass-handoff-bar">
                 <span className="muted-sm" style={{ fontWeight: 600 }}>
-                  Továbbadás az ökoszisztémába:
+                  {tr("Továbbadás az ökoszisztémába:", "Send to ecosystem:")}
                 </span>
                 {onCreateNoteFromClip && (
                   <button className="btn-sm" onClick={() => onCreateNoteFromClip(selected)}>
-                    <StickyNote size={13} /> NotesPass jegyzetbe
+                    <StickyNote size={13} /> {tr("NotesPass jegyzetbe", "Save to NotesPass")}
                   </button>
                 )}
                 {onCreateTaskFromClip && (
                   <button className="btn-sm" onClick={() => onCreateTaskFromClip(selected)}>
-                    <FolderKanban size={13} /> ProjectPass feladatba
+                    <FolderKanban size={13} /> {tr("ProjectPass feladatba", "Create ProjectPass Task")}
                   </button>
                 )}
                 {onSendToAgent && selected.content.trim() && (
@@ -769,7 +800,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                       if (compact) onClose?.();
                     }}
                   >
-                    <Bot size={13} /> AgentPass futtatás
+                    <Bot size={13} /> {tr("AgentPass futtatás", "Run in AgentPass")}
                   </button>
                 )}
               </div>

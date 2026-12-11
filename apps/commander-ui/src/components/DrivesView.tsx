@@ -120,7 +120,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   onOpenCopyPassWithPath,
   focusDeviceKey,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tr, bcp47 } = useI18n();
   const isHu = lang === "hu";
 
   const [drives, setDrives] = useState<DriveSummaryDto[]>([]);
@@ -308,7 +308,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
       });
       setMsg(
         isHu
-          ? `Szkennelés kész (${res.summary.custom_name || res.summary.label}): ${res.summary.file_count.toLocaleString("hu-HU")} fájl (${res.hashed_files.toLocaleString("hu-HU")} BLAKE3 hash) · Bit-rot: ${res.snapshot.bitrot_count}`
+          ? `Szkennelés kész (${res.summary.custom_name || res.summary.label}): ${res.summary.file_count.toLocaleString(bcp47)} fájl (${res.hashed_files.toLocaleString(bcp47)} BLAKE3 hash) · Bit-rot: ${res.snapshot.bitrot_count}`
           : `Scan complete: ${res.summary.file_count} files (${res.hashed_files} hashed). Bit-rot: ${res.snapshot.bitrot_count}`
       );
       await loadDrives();
@@ -349,7 +349,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
       await loadDetails(res.summary.id);
       setMsg(
         isHu
-          ? `Tároló indexelve: ${res.summary.label} (${res.summary.file_count.toLocaleString("hu-HU")} fájl)`
+          ? `Tároló indexelve: ${res.summary.label} (${res.summary.file_count.toLocaleString(bcp47)} fájl)`
           : `Indexed storage: ${res.summary.label}`
       );
     } catch (e2) {
@@ -405,7 +405,10 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
         const warnTxt =
           res.errors.length > 0 ? ` (${res.errors.slice(0, 2).join("; ")})` : "";
         setMsg(
-          `Visszaállítás kész: ${res.restored_files} fájl (${fmtBytes(res.restored_bytes)}) ide: ${res.target_dir}${warnTxt}`
+          tr(
+            `Visszaállítás kész: ${res.restored_files} fájl (${fmtBytes(res.restored_bytes)}) ide: ${res.target_dir}${warnTxt}`,
+            `Restore complete: ${res.restored_files} files (${fmtBytes(res.restored_bytes)}) to ${res.target_dir}${warnTxt}`
+          )
         );
       } catch (e) {
         setErr(e instanceof Error ? e.message : String(e));
@@ -413,7 +416,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
         setBusy(false);
       }
     },
-    [detail]
+    [detail, tr]
   );
 
   useEffect(() => {
@@ -794,7 +797,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                 {isHu ? "meghajtó" : "drives"}
               </span>
               <span className="dp-stat-pill">
-                <strong>{fmtBytes(totalUsedBytes)}</strong> · {totalFilesCount.toLocaleString("hu-HU")}{" "}
+                <strong>{fmtBytes(totalUsedBytes)}</strong> · {totalFilesCount.toLocaleString(bcp47)}{" "}
                 {isHu ? "fájl" : "files"}
               </span>
               <span className={`dp-stat-pill ${bitrotAlerts > 0 ? "is-danger" : "is-ok"}`}>
@@ -982,7 +985,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                       <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
                         {scan.stage_tree.files_seen > 0 && (
                           <span className="muted-sm mono-num">
-                            {scan.stage_tree.files_seen.toLocaleString("hu-HU")}{" "}
+                            {scan.stage_tree.files_seen.toLocaleString(bcp47)}{" "}
                             {isHu ? "fájl" : "files"} · {fmtBytes(scan.stage_tree.bytes_seen)}
                           </span>
                         )}
@@ -1007,9 +1010,9 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                           scan.stage_tree.files_seen > 0 ? (
                             <span className="mono-num muted-sm">
                               {" "}
-                              · {scan.stage_tree.files_seen.toLocaleString("hu-HU")}{" "}
+                              · {scan.stage_tree.files_seen.toLocaleString(bcp47)}{" "}
                               {isHu ? "fájl" : "files"} ·{" "}
-                              {scan.stage_tree.folders_seen.toLocaleString("hu-HU")}{" "}
+                              {scan.stage_tree.folders_seen.toLocaleString(bcp47)}{" "}
                               {isHu ? "mappa" : "dirs"} · {fmtBytes(scan.stage_tree.bytes_seen)}
                             </span>
                           ) : null
@@ -1021,8 +1024,8 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                           scan.stage_hash.hashed_files > 0 || scan.stage_hash.skipped_unchanged > 0 ? (
                             <span className="mono-num muted-sm">
                               {" "}
-                              · {scan.stage_hash.hashed_files.toLocaleString("hu-HU")} hash ·{" "}
-                              {scan.stage_hash.skipped_unchanged.toLocaleString("hu-HU")}{" "}
+                              · {scan.stage_hash.hashed_files.toLocaleString(bcp47)} hash ·{" "}
+                              {scan.stage_hash.skipped_unchanged.toLocaleString(bcp47)}{" "}
                               {isHu ? "változatlan" : "unchanged"} · bit-rot:{" "}
                               {scan.stage_hash.bitrot_count}
                             </span>
@@ -1275,7 +1278,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                               </span>
                               <span className="mono-num" style={{ flexShrink: 0 }}>
                                 {d.file_count > 0
-                                  ? `${d.file_count.toLocaleString("hu-HU")}f`
+                                  ? `${d.file_count.toLocaleString(bcp47)}f`
                                   : "0f"}
                               </span>
                             </div>
@@ -1532,7 +1535,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             <div key={tb.category} style={{ fontSize: 12 }}>
                               <div style={{ display: "flex", justifyContent: "space-between" }}>
                                 <span>
-                                  {tb.category} ({tb.file_count.toLocaleString("hu-HU")} db)
+                                  {tb.category} ({tb.file_count.toLocaleString(bcp47)} {tr("db", "files")})
                                 </span>
                                 <span className="mono-num">
                                   {fmtBytes(tb.total_bytes)} ({p}%)
@@ -1590,7 +1593,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             {detail.largest_folders.map((fo) => (
                               <tr key={fo.folder_path}>
                                 <td>
-                                  <code>{fo.folder_path}</code> ({fo.file_count} db)
+                                  <code>{fo.folder_path}</code> ({fo.file_count} {tr("db", "files")})
                                 </td>
                                 <td className="mono-num" style={{ textAlign: "right" }}>
                                   {fmtBytes(fo.total_bytes)}
@@ -1619,9 +1622,12 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                     }}
                   >
                     <div>
-                      <strong>SkillPass.space Meghajtó Szintű Mód:</strong>
+                      <strong>{tr("SkillPass.space Meghajtó Szintű Mód:", "SkillPass.space Drive Mode:")}</strong>
                       <div className="muted-sm">
-                        Válaszd ki, hogy ez a meghajtó ne szinkronizáljon fel, csak a fájl-/mappastruktúrát küldje, vagy valódi biztonsági mentést töltsön fel.
+                        {tr(
+                          "Válaszd ki, hogy ez a meghajtó ne szinkronizáljon fel, csak a fájl-/mappastruktúrát küldje, vagy valódi biztonsági mentést töltsön fel.",
+                          "Choose whether this drive stays local, syncs structure only, or backs up files to cloud."
+                        )}
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -1647,23 +1653,21 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             400
                           );
                           setDriveFiles(refreshed);
-                          setMsg(
-                            `Meghajtó mód frissítve: ${
-                              mode === "backup_3x"
-                                ? "Hetzner 3× biztonság (dupla Space Token)"
-                                : mode === "backup"
-                                  ? "Felhő 2× biztonság (1× Space Token)"
-                                  : mode === "structure_only"
-                                    ? "Csak struktúra (0× token)"
-                                    : "Local / Kikapcsolva (0× token)"
-                            }`
-                          );
+                          const modeLabel =
+                            mode === "backup_3x"
+                              ? tr("Hetzner 3× biztonság (dupla Space Token)", "Hetzner 3× redundancy (2× Space Token)")
+                              : mode === "backup"
+                                ? tr("Felhő 2× biztonság (1× Space Token)", "Cloud 2× redundancy (1× Space Token)")
+                                : mode === "structure_only"
+                                  ? tr("Csak struktúra (0× token)", "Structure only (0× token)")
+                                  : tr("Local / Kikapcsolva (0× token)", "Local / Off (0× token)");
+                          setMsg(tr(`Meghajtó mód frissítve: ${modeLabel}`, `Drive mode updated: ${modeLabel}`));
                         }}
                       >
-                        <option value="off">Local · Kikapcsolva (0× token)</option>
-                        <option value="structure_only">Csak a fájl struktúra (0× token)</option>
-                        <option value="backup">Felhő 2× biztonság (1× Space Token)</option>
-                        <option value="backup_3x">Hetzner 3× biztonság (dupla Space Token)</option>
+                        <option value="off">{tr("Local · Kikapcsolva (0× token)", "Local · Off (0× token)")}</option>
+                        <option value="structure_only">{tr("Csak a fájl struktúra (0× token)", "Structure only (0× token)")}</option>
+                        <option value="backup">{tr("Felhő 2× biztonság (1× Space Token)", "Cloud 2× redundancy (1× Space Token)")}</option>
+                        <option value="backup_3x">{tr("Hetzner 3× biztonság (dupla Space Token)", "Hetzner 3× redundancy (2× Space Token)")}</option>
                       </select>
 
                       <button
@@ -1685,8 +1689,14 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             setDriveFiles(refreshed);
                             setMsg(
                               pollRes.processed > 0
-                                ? `Webes parancsok végrehajtva: ${pollRes.completed}/${pollRes.processed} kész${pollRes.failed > 0 ? `, ${pollRes.failed} hibás` : ""}.`
-                                : "Nincs függő webes parancs a SkillPass.space várólistán."
+                                ? tr(
+                                    `Webes parancsok végrehajtva: ${pollRes.completed}/${pollRes.processed} kész${pollRes.failed > 0 ? `, ${pollRes.failed} hibás` : ""}.`,
+                                    `Web commands executed: ${pollRes.completed}/${pollRes.processed} done${pollRes.failed > 0 ? `, ${pollRes.failed} failed` : ""}.`
+                                  )
+                                : tr(
+                                    "Nincs függő webes parancs a SkillPass.space várólistán.",
+                                    "No pending web commands in SkillPass.space queue."
+                                  )
                             );
                           } catch (e) {
                             setErr(e instanceof Error ? e.message : String(e));
@@ -1695,7 +1705,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                           }
                         }}
                       >
-                        <RefreshCw size={13} /> Webes parancsok lekérése
+                        <RefreshCw size={13} /> {tr("Webes parancsok lekérése", "Fetch Web Commands")}
                       </button>
 
                       <button
@@ -1713,7 +1723,10 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                           try {
                             const res = await api.driveCloudSync(detail.summary.id);
                             setMsg(
-                              `Feltöltés kész: ${res.structure_entries} struktúra elem, ${res.uploaded_files} fájl (${fmtBytes(res.uploaded_bytes)}) feltöltve SkillPass.space-re.${res.skipped_files > 0 ? ` (${res.skipped_files} kihagyva)` : ""}`
+                              tr(
+                                `Feltöltés kész: ${res.structure_entries} struktúra elem, ${res.uploaded_files} fájl (${fmtBytes(res.uploaded_bytes)}) feltöltve SkillPass.space-re.${res.skipped_files > 0 ? ` (${res.skipped_files} kihagyva)` : ""}`,
+                                `Upload complete: ${res.structure_entries} structure entries, ${res.uploaded_files} files (${fmtBytes(res.uploaded_bytes)}) uploaded to SkillPass.space.${res.skipped_files > 0 ? ` (${res.skipped_files} skipped)` : ""}`
+                              )
                             );
                             await loadCloudFiles(detail.summary.id);
                           } catch (e) {
@@ -1723,7 +1736,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                           }
                         }}
                       >
-                        <Cloud size={13} /> Feltöltés SkillPass.space-re
+                        <Cloud size={13} /> {tr("Feltöltés SkillPass.space-re", "Upload to SkillPass.space")}
                       </button>
 
                       <button
@@ -1734,10 +1747,10 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                       >
                         <RefreshCw size={13} />{" "}
                         {cloudLoading
-                          ? "Felhő ellenőrzés…"
+                          ? tr("Felhő ellenőrzés…", "Checking cloud…")
                           : cloudLoaded
-                            ? `Felhő mentések (${cloudFiles.length})`
-                            : "Felhő mentések betöltése"}
+                            ? tr(`Felhő mentések (${cloudFiles.length})`, `Cloud Backups (${cloudFiles.length})`)
+                            : tr("Felhő mentések betöltése", "Load Cloud Backups")}
                       </button>
 
                       <button
@@ -1746,14 +1759,17 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                         disabled={busy || detail.summary.id.startsWith("remote::")}
                         onClick={() =>
                           setRestorePicker({
-                            title: `${detail.summary.label} · Összes felhő mentés visszaállítása mappába`,
+                            title: tr(
+                              `${detail.summary.label} · Összes felhő mentés visszaállítása mappába`,
+                              `${detail.summary.label} · Restore all cloud backups to folder`
+                            ),
                             initialPath: detail.summary.is_online
                               ? detail.summary.last_mount_path
                               : "/",
                           })
                         }
                       >
-                        <Download size={13} /> Visszaállítás felhőből…
+                        <Download size={13} /> {tr("Visszaállítás felhőből…", "Restore from Cloud…")}
                       </button>
                     </div>
                   </div>
@@ -1765,7 +1781,10 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                       style={{ flex: 1 }}
                       value={fileQuery}
                       onChange={(e) => setFileQuery(e.target.value)}
-                      placeholder="Keresés fájl vagy mappa nevére… (minden elem külön állítható)"
+                      placeholder={tr(
+                        "Keresés fájl vagy mappa nevére… (minden elem külön állítható)",
+                        "Filter by file or folder name… (each item configurable)"
+                      )}
                     />
                   </div>
 
@@ -1773,18 +1792,21 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                     <table className="sync-table">
                       <thead>
                         <tr>
-                          <th>Útvonal (Mappa / Fájl)</th>
-                          <th>Méret</th>
-                          <th>Aktív mód</th>
-                          <th>Egyedi szabály</th>
-                          <th>Visszaállítás</th>
+                          <th>{tr("Útvonal (Mappa / Fájl)", "Path (Folder / File)")}</th>
+                          <th>{tr("Méret", "Size")}</th>
+                          <th>{tr("Aktív mód", "Active Mode")}</th>
+                          <th>{tr("Egyedi szabály", "Custom Rule")}</th>
+                          <th>{tr("Visszaállítás", "Restore")}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {driveFiles.length === 0 ? (
                           <tr>
                             <td colSpan={5} className="muted-sm">
-                              Nincs indexelt bejegyzés (kattints a Gyors index gombra).
+                              {tr(
+                                "Nincs indexelt bejegyzés (kattints a Gyors index gombra).",
+                                "No indexed entries (click Quick Scan)."
+                              )}
                             </td>
                           </tr>
                         ) : (
@@ -1801,7 +1823,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                                       className="pill-badge ok"
                                       style={{ marginLeft: 6, fontSize: 10 }}
                                     >
-                                      ☁️ Felhőben
+                                      ☁️ {tr("Felhőben", "In Cloud")}
                                     </span>
                                   )}
                                 </td>
@@ -1818,11 +1840,11 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                                     }`}
                                   >
                                     {f.effective_mode === "backup_3x"
-                                      ? "Hetzner 3× (2× token)"
+                                      ? tr("Hetzner 3× (2× token)", "Hetzner 3× (2× token)")
                                       : f.effective_mode === "backup"
-                                        ? "Felhő 2× (1× token)"
+                                        ? tr("Felhő 2× (1× token)", "Cloud 2× (1× token)")
                                         : f.effective_mode === "structure_only"
-                                          ? "Struktúra (0×)"
+                                          ? tr("Struktúra (0×)", "Structure (0×)")
                                           : "Local (0×)"}
                                   </span>
                                 </td>
@@ -1846,11 +1868,11 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                                       await loadDrives();
                                     }}
                                   >
-                                    <option value="inherit">Örökölt</option>
+                                    <option value="inherit">{tr("Örökölt", "Inherited")}</option>
                                     <option value="off">Local (0× token)</option>
-                                    <option value="structure_only">Csak struktúra (0×)</option>
-                                    <option value="backup">Felhő 2× (1× token)</option>
-                                    <option value="backup_3x">Hetzner 3× (2× token)</option>
+                                    <option value="structure_only">{tr("Csak struktúra (0×)", "Structure only (0×)")}</option>
+                                    <option value="backup">{tr("Felhő 2× (1× token)", "Cloud 2× (1× token)")}</option>
+                                    <option value="backup_3x">{tr("Hetzner 3× (2× token)", "Hetzner 3× (2× token)")}</option>
                                   </select>
                                 </td>
                                 <td>
@@ -1868,13 +1890,16 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                                         } else {
                                           setRestorePicker({
                                             relPath: f.rel_path,
-                                            title: `${f.rel_path} visszaállítása mappába`,
+                                            title: tr(
+                                              `${f.rel_path} visszaállítása mappába`,
+                                              `Restore ${f.rel_path} to folder`
+                                            ),
                                             initialPath: "/",
                                           });
                                         }
                                       }}
                                     >
-                                      <Download size={12} /> Visszaállítás
+                                      <Download size={12} /> {tr("Visszaállítás", "Restore")}
                                     </button>
                                   ) : (
                                     <span className="muted-sm">—</span>
@@ -1891,16 +1916,20 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                   {cloudFiles.length > 0 && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
                       <strong style={{ fontSize: 12.5 }}>
-                        ☁️ Felhőben tárolt mentések (SkillPass.space · {cloudFiles.length} fájl)
+                        ☁️{" "}
+                        {tr(
+                          `Felhőben tárolt mentések (SkillPass.space · ${cloudFiles.length} fájl)`,
+                          `Cloud Backups (SkillPass.space · ${cloudFiles.length} files)`
+                        )}
                       </strong>
                       <div className="sync-table-wrap" style={{ maxHeight: 220, overflowY: "auto" }}>
                         <table className="sync-table">
                           <thead>
                             <tr>
-                              <th>Relatív útvonal</th>
-                              <th>Méret</th>
-                              <th>Feltöltve</th>
-                              <th>Művelet</th>
+                              <th>{tr("Relatív útvonal", "Relative Path")}</th>
+                              <th>{tr("Méret", "Size")}</th>
+                              <th>{tr("Feltöltve", "Uploaded")}</th>
+                              <th>{tr("Művelet", "Action")}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1912,7 +1941,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                                 <td className="mono-num">{fmtBytes(cf.size)}</td>
                                 <td className="mono-num">
                                   {cf.last_modified
-                                    ? new Date(cf.last_modified).toLocaleString()
+                                    ? new Date(cf.last_modified).toLocaleString(bcp47)
                                     : "—"}
                                 </td>
                                 <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -1923,7 +1952,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                                       disabled={busy}
                                       onClick={() => void runCloudRestore(cf.rel_path)}
                                     >
-                                      <Download size={12} /> Meghajtóra
+                                      <Download size={12} /> {tr("Meghajtóra", "To Drive")}
                                     </button>
                                   )}
                                   <button
@@ -1933,14 +1962,17 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                                     onClick={() =>
                                       setRestorePicker({
                                         relPath: cf.rel_path,
-                                        title: `${cf.name} visszaállítása célmappába`,
+                                        title: tr(
+                                          `${cf.name} visszaállítása célmappába`,
+                                          `Restore ${cf.name} to target folder`
+                                        ),
                                         initialPath: detail.summary.is_online
                                           ? detail.summary.last_mount_path
                                           : "/",
                                       })
                                     }
                                   >
-                                    Mentés mappába…
+                                    {tr("Mentés mappába…", "Save to Folder…")}
                                   </button>
                                 </td>
                               </tr>
@@ -1957,12 +1989,12 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {detail.snapshots.length > 0 && (
                     <div className="dict-ref">
-                      Utolsó pillanatkép (
-                      {new Date(detail.snapshots[0].scanned_at_ms).toLocaleString()}): +
-                      {detail.snapshots[0].added_count} új · ~
-                      {detail.snapshots[0].modified_count} módosított · -
-                      {detail.snapshots[0].deleted_count} törölt · ↪
-                      {detail.snapshots[0].renamed_count} átnevezett · ⚠
+                      {tr("Utolsó pillanatkép", "Latest snapshot")} (
+                      {new Date(detail.snapshots[0].scanned_at_ms).toLocaleString(bcp47)}): +
+                      {detail.snapshots[0].added_count} {tr("új", "added")} · ~
+                      {detail.snapshots[0].modified_count} {tr("módosított", "modified")} · -
+                      {detail.snapshots[0].deleted_count} {tr("törölt", "deleted")} · ↪
+                      {detail.snapshots[0].renamed_count} {tr("átnevezett", "renamed")} · ⚠
                       {detail.snapshots[0].bitrot_count} bit-rot
                     </div>
                   )}
@@ -2002,7 +2034,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             </td>
                             <td className="mono-num">{fmtBytes(ev.size)}</td>
                             <td className="mono-num">
-                              {new Date(ev.detected_at_ms).toLocaleString()}
+                              {new Date(ev.detected_at_ms).toLocaleString(bcp47)}
                             </td>
                           </tr>
                         ))}
@@ -2028,7 +2060,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                       {detail.sightings.map((sg) => (
                         <tr key={sg.id}>
                           <td className="mono-num">
-                            {new Date(sg.seen_at_ms).toLocaleString()}
+                            {new Date(sg.seen_at_ms).toLocaleString(bcp47)}
                           </td>
                           <td>
                             <strong>{sg.device_name}</strong> ({sg.os})
@@ -2042,7 +2074,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                           <td>
                             {sg.was_wiped_or_reformatted ? (
                               <span className="pill-badge danger">
-                                🧹 Formázva / Letörölve!
+                                🧹 {tr("Formázva / Letörölve!", "Formatted / Wiped!")}
                               </span>
                             ) : (
                               <span className="pill-badge ok">
@@ -2087,7 +2119,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                       </span>
                     </label>
                     <label className="modal-field" style={{ marginTop: 8, marginBottom: 4 }}>
-                      <span>Szinkronizálás módja ezen a meghajtón</span>
+                      <span>{tr("Szinkronizálás módja ezen a meghajtón", "Sync mode for this drive")}</span>
                       <select
                         value={
                           shareDraft.cloud_sync_mode ||
@@ -2102,9 +2134,9 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                           });
                         }}
                       >
-                        <option value="off">Kikapcsolva (nem kerül fel)</option>
-                        <option value="structure_only">Csak a fájl struktúra</option>
-                        <option value="backup">Biztonsági mentés (fájlokkal együtt)</option>
+                        <option value="off">{tr("Kikapcsolva (nem kerül fel)", "Off (not synced)")}</option>
+                        <option value="structure_only">{tr("Csak a fájl struktúra", "File structure only")}</option>
+                        <option value="backup">{tr("Biztonsági mentés (fájlokkal együtt)", "Backup (including files)")}</option>
                       </select>
                     </label>
                     <p className="muted" style={{ fontSize: 12, margin: "6px 0 6px" }}>
@@ -2177,7 +2209,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                       className="path-input"
                       value={friendsText}
                       onChange={(e) => setFriendsText(e.target.value)}
-                      placeholder="@barat1, user_uuid..."
+                      placeholder={tr("@barat1, user_uuid...", "@friend1, user_uuid...")}
                     />
                   </label>
                   <label className="modal-field">
@@ -2259,7 +2291,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                         {auditEntries.map((ev) => (
                           <tr key={ev.id}>
                             <td className="mono-num">
-                              {new Date(ev.finished_at_ms).toLocaleString()}
+                              {new Date(ev.finished_at_ms).toLocaleString(bcp47)}
                             </td>
                             <td>
                               <strong>{ev.label}</strong> ({ev.status})

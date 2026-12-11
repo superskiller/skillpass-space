@@ -61,8 +61,7 @@ export const AppRail: React.FC<AppRailProps> = ({
   onSelectVaultCatalog,
   onOpenStore,
 }) => {
-  const { t, lang } = useI18n();
-  const isHu = lang === "hu";
+  const { t, tr } = useI18n();
   const [dragGhost, setDragGhost] = useState<{
     app: SpaceAppId;
     label: string;
@@ -159,10 +158,10 @@ export const AppRail: React.FC<AppRailProps> = ({
     talkpass: `SkillPass · ${t("shell.talkpass")}`,
     remotepass: "SkillPass · RemotePass & NodePass",
     agentpass: "SkillPass · AgentPass & MCP",
-    contactspass: "SkillPass · ContactsPass & Cégek",
+    contactspass: tr("SkillPass · ContactsPass & Cégek", "SkillPass · ContactsPass & Companies"),
     queuepass: "SkillPass · QueuePass Mesh",
-    modelpass: "SkillPass · ModellPass",
-    webpass: "SkillPass · WebPass Böngésző",
+    modelpass: tr("SkillPass · ModellPass", "SkillPass · ModelPass"),
+    webpass: tr("SkillPass · WebPass Böngésző", "SkillPass · WebPass Browser"),
     hub: "SkillPass · Space Hub",
   };
 
@@ -184,7 +183,10 @@ export const AppRail: React.FC<AppRailProps> = ({
     },
     copypass: {
       label: "CopyPass",
-      title: "CopyPass (Okos Másoló, Áthelyező & Tárhely-tervező)",
+      title: tr(
+        "CopyPass (Okos Másoló, Áthelyező & Tárhely-tervező)",
+        "CopyPass (Smart Copy, Move & Capacity Planner)"
+      ),
       icon: <Copy size={18} />,
       badge:
         activeTransferCount > 0 ? (
@@ -207,25 +209,37 @@ export const AppRail: React.FC<AppRailProps> = ({
     },
     notespass: {
       label: "Notes",
-      title: "NotesPass (Keep jegyzetek és feladatlisták)",
+      title: tr(
+        "NotesPass (Keep jegyzetek és feladatlisták)",
+        "NotesPass (Keep notes and checklists)"
+      ),
       icon: <SuiteStickyNoteIcon size={18} />,
       onClick: () => onSelectApp("notespass"),
     },
     screenpass: {
       label: "ScreenPass",
-      title: "ScreenPass (Képernyőkép, videó, rajzolás, PSD & PDF)",
+      title: tr(
+        "ScreenPass (Képernyőkép, videó, rajzolás, PSD & PDF)",
+        "ScreenPass (Screenshot, video, annotation, PSD & PDF)"
+      ),
       icon: <Camera size={18} />,
       onClick: () => onSelectApp("screenpass"),
     },
     clippass: {
       label: "ClipPass",
-      title: "ClipPass (Okos vágólap, promptok, SKILL.md & gyorsvezérlő)",
+      title: tr(
+        "ClipPass (Okos vágólap, promptok, SKILL.md & gyorsvezérlő)",
+        "ClipPass (Smart clipboard, prompts, SKILL.md & quick launcher)"
+      ),
       icon: <Clipboard size={18} />,
       onClick: () => onSelectApp("clippass"),
     },
     autopass: {
       label: "Auto",
-      title: "AutoPass (Automatizmusok és ütemezett feladatok)",
+      title: tr(
+        "AutoPass (Automatizmusok és ütemezett feladatok)",
+        "AutoPass (Automations and scheduled tasks)"
+      ),
       icon: <SuiteZapIcon size={18} />,
       onClick: () => onSelectApp("autopass"),
     },
@@ -278,8 +292,11 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("agentpass"),
     },
     contactspass: {
-      label: "Kapcsolat",
-      title: "ContactsPass (Cégek, Emberek, Agentek, Szervezetek)",
+      label: tr("Kapcsolat", "Contacts"),
+      title: tr(
+        "ContactsPass (Cégek, Emberek, Agentek, Szervezetek)",
+        "ContactsPass (Companies, People, Agents, Organizations)"
+      ),
       icon: <Users size={18} />,
       onClick: () => onSelectApp("contactspass"),
     },
@@ -290,14 +307,17 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("queuepass"),
     },
     modelpass: {
-      label: "Modellek",
-      title: "ModellPass",
+      label: tr("Modellek", "Models"),
+      title: tr("ModellPass", "ModelPass"),
       icon: <SuiteBoxIcon size={18} />,
       onClick: () => onSelectApp("modelpass"),
     },
     webpass: {
       label: "WebPass",
-      title: "WebPass (Beágyazott ökoszisztéma & web böngésző)",
+      title: tr(
+        "WebPass (Beágyazott ökoszisztéma & web böngésző)",
+        "WebPass (Embedded ecosystem & web browser)"
+      ),
       icon: <Globe size={18} />,
       onClick: () => onSelectApp("webpass"),
     },
@@ -328,11 +348,10 @@ export const AppRail: React.FC<AppRailProps> = ({
           type="button"
           className="rail-ws-pill"
           onClick={handleCycleWorkspace}
-          title={
-            isHu
-              ? `Munkatér kedvencei: ${activeWorkspaceName} (kattints a váltáshoz)`
-              : `Workspace favorites: ${activeWorkspaceName} (click to switch)`
-          }
+          title={tr(
+            `Munkatér kedvencei: ${activeWorkspaceName} (kattints a váltáshoz)`,
+            `Workspace favorites: ${activeWorkspaceName} (click to switch)`
+          )}
         >
           <span className="rail-ws-dot">{activeWorkspaceName.slice(0, 2).toUpperCase()}</span>
           <span className="truncate">{activeWorkspaceName}</span>
@@ -342,14 +361,13 @@ export const AppRail: React.FC<AppRailProps> = ({
       {visibleItems.length === 0 ? (
         <div
           className="rail-empty-hint"
-          title={
-            isHu
-              ? "Kattints a bal felső SkillPass Space gombra appok csillagozásához!"
-              : "Open SkillPass Space menu above to star apps!"
-          }
+          title={tr(
+            "Kattints a bal felső SkillPass Space gombra appok csillagozásához!",
+            "Open SkillPass Space menu above to star apps!"
+          )}
         >
           <Star size={16} />
-          <span>{isHu ? "Nincs kedvenc" : "No favorites"}</span>
+          <span>{tr("Nincs kedvenc", "No favorites")}</span>
         </div>
       ) : (
         visibleItems.map(({ id, item }) => (
