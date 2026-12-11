@@ -1346,10 +1346,28 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
           <div className="sp-deck-footer">
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <SkillPassLogo size={16} />
-              <span className="muted-sm">
+              <button
+                type="button"
+                className={`btn-xs ${updateStatus?.update_available ? "primary" : ""}`}
+                onClick={() => {
+                  onClose();
+                  onOpenSettings("updates");
+                }}
+                title={
+                  isHu
+                    ? "Frissítések ellenőrzése & verzió-visszaállítás (Rollback)"
+                    : "Check Updates & Version Rollback"
+                }
+              >
                 v{updateStatus?.current_version || "2.9.2"}
-                {updateStatus?.update_available ? " · Frissítés elérhető" : ""}
-              </span>
+                {updateStatus?.update_available
+                  ? isHu
+                    ? " · Frissítés elérhető"
+                    : " · Update available"
+                  : isHu
+                    ? " · Frissítés / Rollback"
+                    : " · Updates"}
+              </button>
               <button
                 type="button"
                 className="btn-xs"

@@ -8,6 +8,8 @@ fi
 
 DEBS_DIR="$1"
 OUT_APT_DIR="$2"
+APT_PAGES_URL="${APT_PAGES_URL:-https://superskiller.github.io/skillpass-space/apt}"
+APT_PAGES_URL="${APT_PAGES_URL%/}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
@@ -20,6 +22,14 @@ cp "${DEBS_DIR}"/*.deb "${OUT_APT_DIR}/pool/main/"
 
 if [ -f "${ROOT_DIR}/installers/install-apt.sh" ]; then
   install -m 0644 "${ROOT_DIR}/installers/install-apt.sh" "${OUT_APT_DIR}/install-apt.sh"
+  python3 - "${OUT_APT_DIR}/install-apt.sh" "${APT_PAGES_URL}" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+url = sys.argv[2]
+txt = p.read_text(encoding="utf-8")
+txt = re.sub(r'^APT_URL="[^"]+"', f'APT_URL="{url}"', txt, count=1, flags=re.MULTILINE)
+p.write_text(txt, encoding="utf-8")
+PY
 fi
 
 pushd "${OUT_APT_DIR}" >/dev/null
@@ -43,7 +53,7 @@ EOF
 apt-ftparchive -c dists/stable/Release.conf release dists/stable > dists/stable/Release
 rm -f dists/stable/Release.conf
 
-cat > index.html <<'EOF'
+cat > index.html <<EOF
 <!doctype html>
 <html lang="en">
 <head>
@@ -52,7 +62,7 @@ cat > index.html <<'EOF'
 </head>
 <body>
   <h1>SkillPass &amp; FilePass APT Repository (Debian / Ubuntu / Raspberry Pi OS)</h1>
-  <pre>curl -fsSL https://skillpass-id.github.io/skillpass/apt/install-apt.sh | sh</pre>
+  <pre>curl -fsSL ${APT_PAGES_URL}/install-apt.sh | sh</pre>
   <p>Official portal: <a href="https://skillpass.space">skillpass.space</a> · Vault &amp; Data: <a href="https://skillpass.id">skillpass.id</a></p>
 </body>
 </html>

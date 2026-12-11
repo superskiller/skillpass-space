@@ -270,7 +270,7 @@ jobs:
           cp out/debs/*.deb out/
           tar -C target/x86_64-unknown-linux-gnu/release -czf out/skillpass-x86_64-unknown-linux-gnu.tar.gz skillpass
           tar -C target/aarch64-unknown-linux-gnu/release -czf out/skillpass-aarch64-unknown-linux-gnu.tar.gz skillpass
-          ./packaging/apt/build-apt-repo.sh out/debs apt-site/apt
+          APT_PAGES_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/apt" ./packaging/apt/build-apt-repo.sh out/debs apt-site/apt
           rm -rf out/debs
           ls -lh out/
       - uses: actions/upload-artifact@v4
@@ -1317,6 +1317,7 @@ jobs:
                   "macos_arm64_dmg": pick("SkillPass-Space-macOS-AppleSilicon.dmg") or pick(".dmg"),
                   "macos_x64_dmg": pick("SkillPass-Space-macOS-Intel.dmg"),
                   "windows_exe": pick("SkillPass-Space-Windows-x64-Setup.exe") or pick(".exe"),
+                  "windows_direct_exe": f"{pages_base}/downloads/{tag}/SkillPass-Space-Windows-x64-Setup.exe" if "SkillPass-Space-Windows-x64-Setup.exe" in files else None,
                   "windows_msi": pick("SkillPass-Space-Windows-x64.msi") or pick(".msi"),
                   "android_apk": pick("SkillPass-Space-Android-arm64.apk") or pick(".apk"),
                   "android_aab": pick("SkillPass-Space-Android-arm64.aab") or pick(".aab"),
