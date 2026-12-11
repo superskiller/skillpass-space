@@ -1,23 +1,31 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Database,
   Download,
   ExternalLink,
+  Globe,
   HardDrive,
   Layers,
   Lock,
   Package,
   Pin,
+  RefreshCw,
   Search,
   Server,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Upload,
   X,
 } from "lucide-react";
-import { openAppWindow, openExternalBrowserUrl } from "../api/client";
+import { isMobileStoreBuild, openAppWindow, openExternalBrowserUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import {
+  fetchLiveMarketplaceRegistryWithMeta,
+  type EcosystemWebApp,
+  type MarketplaceRegistryItem,
+} from "../space-chrome";
 import type {
   WorkspaceDataSourceDto,
   WorkspaceDto,
@@ -408,6 +416,8 @@ interface StoreModalProps {
   onToggleApp: (id: string) => void;
   onToggleWidget: (id: string) => void;
   onInstallWorkspaceTemplate?: (tpl: StoreCatalogItem) => Promise<void>;
+  onInstallRegistryWorkspace?: (item: MarketplaceRegistryItem) => Promise<void>;
+  onOpenWebApp?: (app: EcosystemWebApp, mode?: "webpass" | "external") => void;
   onExportActiveWorkspace?: (wsId: string) => Promise<Record<string, unknown>>;
   onClose: () => void;
 }
@@ -420,18 +430,37 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   onToggleApp,
   onToggleWidget,
   onInstallWorkspaceTemplate,
+  onInstallRegistryWorkspace,
+  onOpenWebApp,
   onExportActiveWorkspace,
   onClose,
 }) => {
   const { lang, t } = useI18n();
   const isHu = lang === "hu";
   const [viewMode, setViewMode] = useState<"catalog" | "standard">("catalog");
-  const [filter, setFilter] = useState<"all" | StoreItemKind>("all");
+  const [filter, setFilter] = useState<"all" | StoreItemKind | "webshop">("all");
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [registryItems, setRegistryItems] = useState<MarketplaceRegistryItem[]>([]);
+  const [registryLoading, setRegistryLoading] = useState(false);
+  const [registrySource, setRegistrySource] = useState<"live" | "cache" | "error" | null>(null);
+  const storeMobileRestricted = isMobileStoreBuild();
+
+  const refreshRegistry = async (forceRefresh: boolean) => {
+    setRegistryLoading(true);
+    const res = await fetchLiveMarketplaceRegistryWithMeta(5000, forceRefresh);
+    if (res.items.length > 0) setRegistryItems(res.items);
+    setRegistrySource(res.source);
+    setRegistryLoading(false);
+  };
+
+  useEffect(() => {
+    void refreshRegistry(false);
+  }, []);
 
   const items = useMemo(() => {
+    if (filter === "webshop") return [];
     const q = query.trim().toLowerCase();
     return STORE_CATALOG.filter((it) => {
       if (filter !== "all" && it.kind !== filter) return false;
@@ -445,6 +474,22 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       );
     });
   }, [filter, query]);
+
+  const liveFilteredItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return registryItems.filter((it) => {
+      if (storeMobileRestricted && it.commerceKind === "digital_goods") return false;
+      if (storeMobileRestricted && it.mobileSupported === false) return false;
+      if (filter !== "all" && it.kind !== filter) return false;
+      if (!q) return true;
+      return (
+        it.name.toLowerCase().includes(q) ||
+        (it.descriptionHu || "").toLowerCase().includes(q) ||
+        (it.descriptionEn || "").toLowerCase().includes(q) ||
+        it.id.toLowerCase().includes(q)
+      );
+    });
+  }, [registryItems, filter, query, storeMobileRestricted]);
 
   const activeWs = useMemo(
     () => workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0] || null,
@@ -636,6 +681,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                     { id: "widget", label: t("store.filter.widget") },
                     { id: "workspace", label: "Munkaterek" },
                     { id: "datasource", label: "Adatforrások" },
+                    { id: "webshop", label: isHu ? "Webshopok" : "Webshops" },
                     { id: "model", label: "Modellek" },
                     { id: "database", label: "Adatbázisok" },
                   ] as const
@@ -649,15 +695,176 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                   </button>
                 ))}
               </div>
-              <div className="clippass-search-wrap">
-                <Search size={13} />
-                <input
-                  placeholder="Keresés a Marketplace-ben…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <button
+                  className="btn-sm"
+                  disabled={registryLoading}
+                  onClick={() => void refreshRegistry(true)}
+                  title={isHu ? "Élő Registry frissítése" : "Refresh live registry"}
+                >
+                  <RefreshCw size={12} className={registryLoading ? "spin" : ""} />{" "}
+                  {registrySource === "live"
+                    ? isHu
+                      ? "Élő Registry"
+                      : "Live Registry"
+                    : isHu
+                      ? "Registry frissítés"
+                      : "Refresh"}
+                </button>
+                <div className="clippass-search-wrap">
+                  <Search size={13} />
+                  <input
+                    placeholder="Keresés a Marketplace-ben…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
+
+            {liveFilteredItems.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginBottom: 8,
+                  }}
+                >
+                  <strong>
+                    {isHu
+                      ? "Élő Registry (superskiller/marketplace-registry)"
+                      : "Live Registry (superskiller/marketplace-registry)"}
+                  </strong>
+                  <span className="pill-badge ok">{liveFilteredItems.length} modul</span>
+                </div>
+                <div className="store-grid">
+                  {liveFilteredItems.map((reg) => {
+                    const active =
+                      reg.kind === "widget"
+                        ? pinnedWidgets.includes(reg.id)
+                        : installedApps.includes(reg.id);
+                    const useExternal =
+                      reg.runtimeMode === "external_browser" ||
+                      reg.commerceKind === "digital_goods";
+                    return (
+                      <div key={`live-${reg.id}`} className="store-card">
+                        <div className="store-card-top">
+                          <div className="store-card-badges">
+                            <span className="pill-badge muted">
+                              {reg.kind === "webshop" ? (
+                                <ShoppingBag size={11} />
+                              ) : (
+                                <Package size={11} />
+                              )}{" "}
+                              {reg.kind.toUpperCase()}
+                            </span>
+                            <span className="pill-badge ok">
+                              <ShieldCheck size={10} /> Registry
+                            </span>
+                          </div>
+                          <span className="dict-ref">v{reg.version}</span>
+                        </div>
+                        <strong>{reg.name}</strong>
+                        <p className="store-card-desc">
+                          {(isHu ? reg.descriptionHu : reg.descriptionEn) ||
+                            reg.descriptionEn ||
+                            reg.descriptionHu ||
+                            reg.id}
+                        </p>
+                        <div className="perm-tags">
+                          {reg.permissions.map((perm) => (
+                            <code key={perm} className="perm-pill">
+                              {perm}
+                            </code>
+                          ))}
+                        </div>
+                        <div className="store-card-actions" style={{ gap: 6, flexWrap: "wrap" }}>
+                          {reg.repoUrl && (
+                            <button
+                              className="btn-sm"
+                              onClick={() => void openExternalBrowserUrl(reg.repoUrl!)}
+                            >
+                              <ExternalLink size={12} /> Repo
+                            </button>
+                          )}
+                          {reg.entryUrl && onOpenWebApp && (
+                            <button
+                              className="btn-sm"
+                              onClick={() => {
+                                onOpenWebApp(
+                                  {
+                                    id: reg.id,
+                                    name: reg.name,
+                                    domain: new URL(reg.entryUrl!).host,
+                                    url: reg.entryUrl!,
+                                    tagHu: reg.descriptionHu || reg.kind,
+                                    tagEn: reg.descriptionEn || reg.kind,
+                                    category: reg.kind === "webshop" ? "webshop" : "ecosystem",
+                                    commerceKind: reg.commerceKind,
+                                    embedMode: useExternal ? "external" : "iframe",
+                                    isFirstParty: Boolean(reg.firstParty),
+                                  },
+                                  useExternal ? "external" : "webpass"
+                                );
+                                onClose();
+                              }}
+                            >
+                              <Globe size={12} />{" "}
+                              {useExternal
+                                ? isHu
+                                  ? "Böngésző"
+                                  : "Open Shop"
+                                : "WebPass"}
+                            </button>
+                          )}
+                          {reg.kind === "workspace" && onInstallRegistryWorkspace ? (
+                            <button
+                              className="btn-sm primary"
+                              disabled={busyId === reg.id}
+                              onClick={async () => {
+                                setBusyId(reg.id);
+                                try {
+                                  await onInstallRegistryWorkspace(reg);
+                                  setStatusMsg(`„${reg.name}” munkatér létrehozva!`);
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                            >
+                              <Download size={13} />{" "}
+                              {isHu ? "Munkatér létrehozása" : "Create Workspace"}
+                            </button>
+                          ) : (
+                            <button
+                              className={`btn-sm ${active ? "primary" : ""}`}
+                              onClick={() =>
+                                reg.kind === "widget"
+                                  ? onToggleWidget(reg.id)
+                                  : onToggleApp(reg.id)
+                              }
+                            >
+                              {active ? (
+                                <>
+                                  <Check size={13} />{" "}
+                                  {reg.kind === "widget" ? t("store.pinned") : t("store.installed")}
+                                </>
+                              ) : (
+                                <>
+                                  {reg.kind === "widget" && <Pin size={13} />}
+                                  {reg.kind === "widget" ? t("store.pin") : t("store.install")}
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="store-grid">
               {items.map((item) => {

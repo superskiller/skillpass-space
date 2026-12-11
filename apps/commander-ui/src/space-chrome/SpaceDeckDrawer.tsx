@@ -13,6 +13,7 @@ import {
   Lock,
   Package,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -44,8 +45,10 @@ import type {
 import {
   ECOSYSTEM_WEB_APPS,
   ECOSYSTEM_WEBSHOPS,
-  fetchLiveMarketplaceRegistry,
+  fetchLiveMarketplaceRegistryWithMeta,
+  loadDevMarketplaceItems,
   normalizeWebUrlInput,
+  saveDevMarketplaceItems,
   type MarketplaceRegistryItem,
 } from "./ecosystemCatalog";
 import { SpaceRingGauge } from "./SpaceRingGauge";
@@ -78,9 +81,14 @@ interface SpaceDeckDrawerProps {
   profileHistory: ProfileHistoryEntryDto[];
   pendingConflict: CloudPushConflictDto | null;
   syncBusy: boolean;
+  installedApps?: string[];
+  pinnedWidgets?: string[];
   customWebApps: EcosystemWebApp[];
   onAddCustomWebApp: (item: EcosystemWebApp) => void;
   onRemoveCustomWebApp: (id: string) => void;
+  onToggleInstalledApp?: (id: string) => void;
+  onTogglePinnedWidget?: (id: string) => void;
+  onInstallRegistryWorkspace?: (item: MarketplaceRegistryItem) => Promise<void>;
   onSelectApp: (app: SpaceAppId) => void;
   onSelectWorkspace: (ws: WorkspaceDto) => void;
   onToggleFavoriteApp: (app: SpaceAppId) => void;
@@ -128,9 +136,14 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   profileHistory,
   pendingConflict,
   syncBusy,
+  installedApps = [],
+  pinnedWidgets = [],
   customWebApps,
   onAddCustomWebApp,
   onRemoveCustomWebApp,
+  onToggleInstalledApp,
+  onTogglePinnedWidget,
+  onInstallRegistryWorkspace,
   onSelectApp,
   onSelectWorkspace,
   onToggleFavoriteApp,
@@ -151,7 +164,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   const { lang } = useI18n();
   const isHu = lang === "hu";
   const [query, setQuery] = useState("");
-  const [legoKind, setLegoKind] = useState<StoreItemKind>("app");
+  const [legoKind, setLegoKind] = useState<StoreItemKind | "webshop">("app");
   const [showAddWebForm, setShowAddWebForm] = useState(false);
   const [newWebName, setNewWebName] = useState("");
   const [newWebUrl, setNewWebUrl] = useState("");
@@ -159,8 +172,16 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   const [showDevManifest, setShowDevManifest] = useState(false);
   const [devManifestJson, setDevManifestJson] = useState("");
   const [devPreview, setDevPreview] = useState<DevPluginManifestPreview | null>(null);
+  const [devItems, setDevItems] = useState<MarketplaceRegistryItem[]>(() =>
+    loadDevMarketplaceItems()
+  );
   const [liveRegistryItems, setLiveRegistryItems] = useState<MarketplaceRegistryItem[]>([]);
   const [liveRegistryLoaded, setLiveRegistryLoaded] = useState(false);
+  const [liveRegistryLoading, setLiveRegistryLoading] = useState(false);
+  const [liveRegistrySource, setLiveRegistrySource] = useState<"live" | "cache" | "error" | null>(
+    null
+  );
+  const [wsBusyId, setWsBusyId] = useState<string | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const touchStartYRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -193,12 +214,18 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
     }
   }, [isOpen, isMobile]);
 
+  const refreshRegistry = async (forceRefresh: boolean) => {
+    setLiveRegistryLoading(true);
+    const res = await fetchLiveMarketplaceRegistryWithMeta(5000, forceRefresh);
+    if (res.items.length > 0) setLiveRegistryItems(res.items);
+    setLiveRegistrySource(res.source);
+    setLiveRegistryLoading(false);
+  };
+
   useEffect(() => {
-    if (isOpen && activeTab === "marketplace" && !liveRegistryLoaded) {
+    if (isOpen && (activeTab === "marketplace" || activeTab === "apps") && !liveRegistryLoaded) {
       setLiveRegistryLoaded(true);
-      void fetchLiveMarketplaceRegistry().then((items) => {
-        if (items.length > 0) setLiveRegistryItems(items);
-      });
+      void refreshRegistry(false);
     }
   }, [isOpen, activeTab, liveRegistryLoaded]);
 
@@ -217,61 +244,112 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
     [allModules, qLower]
   );
 
+  const installedRegistryWebApps = useMemo<EcosystemWebApp[]>(() => {
+    const merged = capabilities.storeMobileRestricted
+      ? liveRegistryItems
+      : [...devItems, ...liveRegistryItems];
+    const seen = new Set<string>();
+    const out: EcosystemWebApp[] = [];
+    for (const item of merged) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      if (!installedApps.includes(item.id) || !item.entryUrl) continue;
+      if (capabilities.storeMobileRestricted && item.commerceKind === "digital_goods") continue;
+      if (capabilities.storeMobileRestricted && item.mobileSupported === false) continue;
+      try {
+        out.push({
+          id: `mkt-${item.id}`,
+          name: item.name,
+          domain: new URL(item.entryUrl).host,
+          url: item.entryUrl,
+          tagHu: item.descriptionHu || "Marketplace modul",
+          tagEn: item.descriptionEn || "Marketplace module",
+          category: item.kind === "webshop" ? "webshop" : "ecosystem",
+          commerceKind: item.commerceKind,
+          embedMode: item.runtimeMode === "external_browser" ? "external" : "iframe",
+          isFirstParty: Boolean(item.firstParty),
+        });
+      } catch {
+        // ignore invalid URL
+      }
+    }
+    return out;
+  }, [
+    liveRegistryItems,
+    devItems,
+    installedApps,
+    capabilities.storeMobileRestricted,
+  ]);
+
   const visibleWebApps = useMemo(
     () =>
-      [...ECOSYSTEM_WEB_APPS, ...customWebApps.filter((c) => c.category !== "webshop")].filter(
+      [
+        ...ECOSYSTEM_WEB_APPS,
+        ...customWebApps.filter((c) => c.category !== "webshop"),
+        ...installedRegistryWebApps.filter((r) => r.category !== "webshop"),
+      ].filter(
         (w) =>
           !w.isCurrentHost &&
           (!qLower ||
             w.name.toLowerCase().includes(qLower) ||
             w.domain.toLowerCase().includes(qLower))
       ),
-    [customWebApps, qLower]
+    [customWebApps, installedRegistryWebApps, qLower]
   );
 
   const visibleWebshops = useMemo(
     () =>
-      [...ECOSYSTEM_WEBSHOPS, ...customWebApps.filter((c) => c.category === "webshop")].filter(
+      [
+        ...ECOSYSTEM_WEBSHOPS,
+        ...customWebApps.filter((c) => c.category === "webshop"),
+        ...installedRegistryWebApps.filter((r) => r.category === "webshop"),
+      ].filter(
         (s) =>
           (!capabilities.storeMobileRestricted || s.commerceKind !== "digital_goods") &&
           (!qLower ||
             s.name.toLowerCase().includes(qLower) ||
             s.domain.toLowerCase().includes(qLower))
       ),
-    [customWebApps, capabilities.storeMobileRestricted, qLower]
+    [customWebApps, installedRegistryWebApps, capabilities.storeMobileRestricted, qLower]
   );
 
   const filteredCatalog = useMemo(
     () =>
-      STORE_CATALOG.filter(
-        (item) =>
-          item.kind === legoKind &&
-          (!qLower ||
-            item.nameHu.toLowerCase().includes(qLower) ||
-            item.nameEn.toLowerCase().includes(qLower) ||
-            item.descHu.toLowerCase().includes(qLower))
-      ),
+      legoKind === "webshop"
+        ? []
+        : STORE_CATALOG.filter(
+            (item) =>
+              item.kind === legoKind &&
+              (!qLower ||
+                item.nameHu.toLowerCase().includes(qLower) ||
+                item.nameEn.toLowerCase().includes(qLower) ||
+                item.descHu.toLowerCase().includes(qLower))
+          ),
     [legoKind, qLower]
   );
 
-  const filteredRegistry = useMemo(
-    () =>
-      liveRegistryItems.filter((item) => {
-        if (item.kind !== legoKind) return false;
-        if (capabilities.storeMobileRestricted && item.commerceKind === "digital_goods") return false;
-        if (capabilities.storeMobileRestricted && item.mobileSupported === false) return false;
-        if (
-          qLower &&
-          !item.name.toLowerCase().includes(qLower) &&
-          !(item.descriptionHu || "").toLowerCase().includes(qLower) &&
-          !(item.descriptionEn || "").toLowerCase().includes(qLower)
-        ) {
-          return false;
-        }
-        return true;
-      }),
-    [liveRegistryItems, legoKind, capabilities.storeMobileRestricted, qLower]
-  );
+  const filteredRegistry = useMemo(() => {
+    const merged = capabilities.storeMobileRestricted
+      ? liveRegistryItems
+      : [...devItems, ...liveRegistryItems];
+    const seen = new Set<string>();
+    return merged.filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      if (item.kind !== legoKind) return false;
+      if (capabilities.storeMobileRestricted && item.commerceKind === "digital_goods") return false;
+      if (capabilities.storeMobileRestricted && item.mobileSupported === false) return false;
+      if (
+        qLower &&
+        !item.name.toLowerCase().includes(qLower) &&
+        !(item.descriptionHu || "").toLowerCase().includes(qLower) &&
+        !(item.descriptionEn || "").toLowerCase().includes(qLower)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [liveRegistryItems, devItems, legoKind, capabilities.storeMobileRestricted, qLower]);
 
   if (!isOpen) return null;
 
@@ -331,6 +409,41 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
     } catch {
       setDevPreview(null);
     }
+  };
+
+  const handleInstallDevPreview = () => {
+    if (!devPreview || capabilities.storeMobileRestricted) return;
+    const item: MarketplaceRegistryItem = {
+      id: devPreview.id,
+      kind: devPreview.kind,
+      name: devPreview.name,
+      version: devPreview.version,
+      runtimeMode: devPreview.entryUrl ? "web_iframe" : "declarative_json",
+      commerceKind: devPreview.commerceKind || "none",
+      entryUrl: devPreview.entryUrl,
+      permissions: devPreview.permissions,
+      author: "Local Dev",
+      descriptionHu: "Helyi fejlesztői manifest (teszt)",
+      descriptionEn: "Local developer manifest (test)",
+      mobileSupported: false,
+      webSupported: true,
+    };
+    const next = [item, ...devItems.filter((x) => x.id !== item.id)];
+    setDevItems(next);
+    saveDevMarketplaceItems(next);
+    if (item.kind === "widget") {
+      if (!pinnedWidgets.includes(item.id)) onTogglePinnedWidget?.(item.id);
+    } else if (!installedApps.includes(item.id)) {
+      onToggleInstalledApp?.(item.id);
+    }
+    setDevManifestJson("");
+    setDevPreview(null);
+  };
+
+  const handleRemoveDevItem = (id: string) => {
+    const next = devItems.filter((x) => x.id !== id);
+    setDevItems(next);
+    saveDevMarketplaceItems(next);
   };
 
   const tabs: Array<{ id: SpaceDeckTab; label: string; badge?: number; alert?: boolean }> = [
@@ -624,7 +737,19 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                               </span>
                             </div>
                           </button>
-                          <ExternalLink size={12} className="muted-sm" />
+                          <div style={{ display: "flex", gap: 2, alignItems: "center" }}>
+                            <ExternalLink size={12} className="muted-sm" />
+                            {shop.id.startsWith("custom-") && (
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                onClick={() => onRemoveCustomWebApp(shop.id)}
+                                title={isHu ? "Bolt eltávolítása" : "Remove shop"}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -818,6 +943,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       ["widget", isHu ? "Widgetek" : "Widgets"],
                       ["workspace", isHu ? "Munkaterek" : "Workspaces"],
                       ["datasource", isHu ? "Adatforrások" : "Data Sources"],
+                      ["webshop", isHu ? "Webshopok" : "Webshops"],
                     ] as const
                   ).map(([k, lbl]) => (
                     <button
@@ -831,7 +957,30 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   ))}
                 </div>
 
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  {liveRegistrySource && (
+                    <span className={`pill-badge ${liveRegistrySource === "error" ? "" : "ok"}`}>
+                      {liveRegistrySource === "live"
+                        ? isHu
+                          ? "Registry: Élő"
+                          : "Registry: Live"
+                        : liveRegistrySource === "cache"
+                          ? "Registry: Cache"
+                          : isHu
+                            ? "Registry: Offline"
+                            : "Registry: Offline"}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    disabled={liveRegistryLoading}
+                    onClick={() => void refreshRegistry(true)}
+                    title={isHu ? "Élő Registry újratöltése" : "Refresh live registry"}
+                  >
+                    <RefreshCw size={12} className={liveRegistryLoading ? "spin" : ""} />{" "}
+                    {isHu ? "Frissítés" : "Refresh"}
+                  </button>
                   {!capabilities.storeMobileRestricted && (
                     <button
                       type="button"
@@ -876,24 +1025,70 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                 <div className="sp-deck-dev-box">
                   <div className="muted-sm">
                     {isHu
-                      ? "Illessz be egy helyi skillpass-plugin.json manifesztet a pass-sdk jogosultsági és sandbox előnézetéhez:"
-                      : "Paste local skillpass-plugin.json to preview pass-sdk permissions:"}
+                      ? "Illessz be egy helyi skillpass-plugin.json manifesztet a pass-sdk jogosultsági előnézethez és helyi telepítéshez:"
+                      : "Paste local skillpass-plugin.json to preview pass-sdk permissions and install locally:"}
                   </div>
-                  <div style={{ display: "flex", gap: 8 }}>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <input
                       value={devManifestJson}
                       onChange={(e) => setDevManifestJson(e.target.value)}
-                      placeholder='{"id":"my-widget","kind":"widget","name":"CRM Pulse","version":"0.1.0","permissions":["ui:read"]}'
-                      style={{ flex: 1 }}
+                      placeholder='{"id":"my-widget","kind":"widget","name":"CRM Pulse","version":"0.1.0","entryUrl":"https://app.superskiller.com","permissions":["ui:read"]}'
+                      style={{ flex: 1, minWidth: 200 }}
                     />
                     <button type="button" className="btn-xs primary" onClick={handleParseDevManifest}>
-                      Ellenőrzés
+                      {isHu ? "Ellenőrzés" : "Validate"}
                     </button>
                   </div>
                   {devPreview && (
-                    <div className="muted-sm" style={{ marginTop: 4 }}>
-                      <ShieldCheck size={12} /> <strong>{devPreview.name}</strong> ({devPreview.kind} v
-                      {devPreview.version}) · Jogosultságok: {devPreview.permissions.join(", ")}
+                    <div
+                      className="muted-sm"
+                      style={{
+                        marginTop: 6,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span>
+                        <ShieldCheck size={12} /> <strong>{devPreview.name}</strong> ({devPreview.kind} v
+                        {devPreview.version}) · {devPreview.permissions.join(", ")}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-xs primary"
+                        onClick={handleInstallDevPreview}
+                      >
+                        <Plus size={11} /> {isHu ? "Telepítés helyi tesztre" : "Install for Local Test"}
+                      </button>
+                    </div>
+                  )}
+                  {devItems.length > 0 && (
+                    <div
+                      style={{
+                        marginTop: 6,
+                        display: "flex",
+                        gap: 6,
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                      }}
+                    >
+                      <span className="muted-sm">
+                        {isHu ? "Helyi fejlesztői csomagok:" : "Installed Dev Modules:"}
+                      </span>
+                      {devItems.map((di) => (
+                        <span key={di.id} className="pill-badge ok" style={{ gap: 4 }}>
+                          {di.name}
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => handleRemoveDevItem(di.id)}
+                            title={isHu ? "Törlés" : "Remove"}
+                          >
+                            <X size={10} />
+                          </button>
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -903,6 +1098,10 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                 {filteredCatalog.map((item) => {
                   const targetApp = item.popoutAppId as SpaceAppId | undefined;
                   const pinned = targetApp ? favoriteApps.includes(targetApp) : false;
+                  const isInstalled =
+                    item.kind === "widget"
+                      ? pinnedWidgets.includes(item.id)
+                      : installedApps.includes(item.id);
                   return (
                     <div key={item.id} className="sp-deck-lego-card">
                       <div className="sp-deck-lego-top">
@@ -923,11 +1122,30 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                         ))}
                       </div>
                       <div className="sp-deck-lego-actions">
+                        {(item.kind === "app" || item.kind === "widget") && (
+                          <button
+                            type="button"
+                            className={`btn-xs ${isInstalled ? "ok" : "primary"}`}
+                            onClick={() =>
+                              item.kind === "widget"
+                                ? onTogglePinnedWidget?.(item.id)
+                                : onToggleInstalledApp?.(item.id)
+                            }
+                          >
+                            {isInstalled
+                              ? isHu
+                                ? "✓ Telepítve"
+                                : "✓ Installed"
+                              : isHu
+                                ? "Telepítés"
+                                : "Install"}
+                          </button>
+                        )}
                         {targetApp && (
                           <>
                             <button
                               type="button"
-                              className="btn-xs primary"
+                              className="btn-xs"
                               onClick={() => {
                                 onSelectApp(targetApp);
                                 onClose();
@@ -950,11 +1168,20 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                 })}
                 {filteredRegistry.map((reg) => {
                   const entryUrl = reg.entryUrl;
+                  const isDev = devItems.some((d) => d.id === reg.id);
+                  const isInstalled =
+                    reg.kind === "widget"
+                      ? pinnedWidgets.includes(reg.id)
+                      : installedApps.includes(reg.id);
+                  const useExternal =
+                    reg.runtimeMode === "external_browser" || reg.commerceKind === "digital_goods";
                   return (
                     <div key={`reg-${reg.id}`} className="sp-deck-lego-card">
                       <div className="sp-deck-lego-top">
                         <strong className="truncate">{reg.name}</strong>
-                        <span className="pill-badge ok">Registry · v{reg.version}</span>
+                        <span className="pill-badge ok">
+                          {isDev ? "Dev" : "Registry"} · v{reg.version}
+                        </span>
                       </div>
                       <div className="muted-sm sp-deck-lego-desc">
                         {(isHu ? reg.descriptionHu : reg.descriptionEn) ||
@@ -971,10 +1198,59 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                         ))}
                       </div>
                       <div className="sp-deck-lego-actions">
-                        {entryUrl && (
+                        {reg.kind === "workspace" && onInstallRegistryWorkspace ? (
                           <button
                             type="button"
                             className="btn-xs primary"
+                            disabled={wsBusyId === reg.id}
+                            onClick={async () => {
+                              setWsBusyId(reg.id);
+                              try {
+                                await onInstallRegistryWorkspace(reg);
+                                onClose();
+                              } finally {
+                                setWsBusyId(null);
+                              }
+                            }}
+                          >
+                            <Layers size={11} />{" "}
+                            {isHu ? "Munkatér létrehozása" : "Create Workspace"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`btn-xs ${isInstalled ? "ok" : "primary"}`}
+                            onClick={() =>
+                              reg.kind === "widget"
+                                ? onTogglePinnedWidget?.(reg.id)
+                                : onToggleInstalledApp?.(reg.id)
+                            }
+                          >
+                            {isInstalled
+                              ? isHu
+                                ? "✓ Telepítve"
+                                : "✓ Installed"
+                              : isHu
+                                ? "Telepítés"
+                                : "Install"}
+                          </button>
+                        )}
+                        {reg.nativeAppId && (
+                          <button
+                            type="button"
+                            className="btn-xs"
+                            onClick={() => {
+                              onSelectApp(reg.nativeAppId as SpaceAppId);
+                              onClose();
+                            }}
+                          >
+                            {isHu ? "Megnyitás" : "Open"}
+                          </button>
+                        )}
+                        {entryUrl && (
+                          <button
+                            type="button"
+                            className="btn-xs"
                             onClick={() => {
                               onOpenWebApp(
                                 {
@@ -986,16 +1262,22 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                                   tagEn: reg.descriptionEn || reg.kind,
                                   category: reg.kind === "webshop" ? "webshop" : "ecosystem",
                                   commerceKind: reg.commerceKind,
-                                  embedMode:
-                                    reg.runtimeMode === "external_browser" ? "external" : "iframe",
-                                  isFirstParty: false,
+                                  embedMode: useExternal ? "external" : "iframe",
+                                  isFirstParty: Boolean(reg.firstParty),
                                 },
-                                reg.runtimeMode === "external_browser" ? "external" : "webpass"
+                                useExternal ? "external" : "webpass"
                               );
                               onClose();
                             }}
                           >
-                            <Globe size={11} /> {isHu ? "Megnyitás WebPass-ban" : "Open"}
+                            <Globe size={11} />{" "}
+                            {useExternal
+                              ? isHu
+                                ? "Böngésző"
+                                : "Open Shop"
+                              : isHu
+                                ? "WebPass"
+                                : "Open"}
                           </button>
                         )}
                       </div>

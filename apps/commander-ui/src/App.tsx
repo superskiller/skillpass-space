@@ -139,6 +139,7 @@ import {
   WebPassView,
   normalizeWebUrlInput,
   type EcosystemWebApp,
+  type MarketplaceRegistryItem,
   type SpaceChromeCapabilities,
   type SpaceDeckTab,
   type WebPassTab,
@@ -1795,6 +1796,75 @@ export const App: React.FC = () => {
     ]
   );
 
+  const handleToggleInstalledApp = useCallback(
+    (id: string) => {
+      const next = installedApps.includes(id)
+        ? installedApps.filter((x) => x !== id)
+        : [...installedApps, id];
+      setInstalledApps(next);
+      persistWorkspace(activeWorkspaceId, { installed_apps: next });
+    },
+    [activeWorkspaceId, installedApps, persistWorkspace]
+  );
+
+  const handleTogglePinnedWidget = useCallback(
+    (id: string) => {
+      const next = pinnedWidgets.includes(id)
+        ? pinnedWidgets.filter((x) => x !== id)
+        : [...pinnedWidgets, id];
+      setPinnedWidgets(next);
+      persistWorkspace(activeWorkspaceId, { pinned_widgets: next });
+    },
+    [activeWorkspaceId, persistWorkspace, pinnedWidgets]
+  );
+
+  const handleInstallRegistryWorkspace = useCallback(
+    async (reg: MarketplaceRegistryItem) => {
+      const wsId = `${reg.id}-${Date.now()}`;
+      const preset = reg.workspacePreset;
+      const saved = await api.upsertWorkspace(wsId, {
+        name: reg.name,
+        description:
+          (lang === "hu" ? reg.descriptionHu : reg.descriptionEn) ||
+          reg.descriptionEn ||
+          reg.descriptionHu ||
+          reg.id,
+        left_uri: leftUri,
+        right_uri: rightUri,
+        show_hidden: showHidden,
+        theme,
+        language: lang,
+        verify_after_copy: defaultVerify,
+        conflict_policy: defaultConflict,
+        installed_apps: preset?.installedApps ?? ["copypass", "drives", "webpass"],
+        pinned_widgets: preset?.pinnedWidgets ?? ["storage-rings"],
+        color: preset?.color || "#2563eb",
+        members: [],
+        data_sources: [],
+        marketplace_items: [reg.id],
+        published_to_marketplace: false,
+      });
+      setWorkspaces((prev) => [...prev, saved]);
+      await applyWorkspace(saved, leftUri, rightUri);
+      showToast(
+        lang === "hu"
+          ? `Munkatér létrehozva: „${saved.name}”`
+          : `Workspace created: "${saved.name}"`
+      );
+    },
+    [
+      applyWorkspace,
+      defaultConflict,
+      defaultVerify,
+      lang,
+      leftUri,
+      rightUri,
+      showHidden,
+      showToast,
+      theme,
+    ]
+  );
+
   const handleSyncNotesNow = useCallback(async (): Promise<{
     ok: boolean;
     error?: string;
@@ -2610,6 +2680,8 @@ export const App: React.FC = () => {
         updateStatus={updateStatus}
         workspaces={workspaces}
         activeWorkspaceId={activeWorkspaceId}
+        installedApps={installedApps}
+        pinnedWidgets={pinnedWidgets}
         favoriteApps={favoriteApps}
         favoritesByWorkspace={favoritesByWorkspace}
         primaryFreeVolume={primaryFreeVolume}
@@ -2621,6 +2693,9 @@ export const App: React.FC = () => {
         syncBusy={syncBusy}
         deckRequest={deckRequest}
         onToggleFavoriteApp={toggleFavoriteApp}
+        onToggleInstalledApp={handleToggleInstalledApp}
+        onTogglePinnedWidget={handleTogglePinnedWidget}
+        onInstallRegistryWorkspace={handleInstallRegistryWorkspace}
         onReorderFavoriteApps={reorderFavoriteApps}
         onCreateWorkspace={handleQuickCreateWorkspace}
         onUpdateWorkspace={handleUpdateWorkspace}
@@ -4483,20 +4558,8 @@ export const App: React.FC = () => {
           pinnedWidgets={pinnedWidgets}
           workspaces={workspaces}
           activeWorkspaceId={activeWorkspaceId}
-          onToggleApp={(id) => {
-            const next = installedApps.includes(id)
-              ? installedApps.filter((x) => x !== id)
-              : [...installedApps, id];
-            setInstalledApps(next);
-            persistWorkspace(activeWorkspaceId, { installed_apps: next });
-          }}
-          onToggleWidget={(id) => {
-            const next = pinnedWidgets.includes(id)
-              ? pinnedWidgets.filter((x) => x !== id)
-              : [...pinnedWidgets, id];
-            setPinnedWidgets(next);
-            persistWorkspace(activeWorkspaceId, { pinned_widgets: next });
-          }}
+          onToggleApp={handleToggleInstalledApp}
+          onToggleWidget={handleTogglePinnedWidget}
           onInstallWorkspaceTemplate={async (tpl) => {
             if (!tpl.templatePayload) return;
             const wsId = `${tpl.id}-${Date.now()}`;
@@ -4522,6 +4585,8 @@ export const App: React.FC = () => {
             await applyWorkspace(saved, leftUri, rightUri);
             showToast(`Munkatér sablon telepítve: „${saved.name}”`);
           }}
+          onInstallRegistryWorkspace={handleInstallRegistryWorkspace}
+          onOpenWebApp={handleOpenWebApp}
           onExportActiveWorkspace={(wsId) => api.exportWorkspaceMarketplace(wsId)}
           onClose={() => setStoreOpen(false)}
         />

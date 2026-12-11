@@ -180,6 +180,12 @@ export function normalizeWebUrlInput(raw: string): string | null {
 export const MARKETPLACE_REGISTRY_URL =
   "https://superskiller.github.io/marketplace-registry/index.json";
 
+export interface WorkspacePresetConfig {
+  installedApps: string[];
+  pinnedWidgets: string[];
+  color?: string;
+}
+
 export interface MarketplaceRegistryItem {
   id: string;
   kind: "app" | "widget" | "workspace" | "datasource" | "webshop";
@@ -189,6 +195,9 @@ export interface MarketplaceRegistryItem {
   commerceKind: "none" | "physical_goods" | "digital_goods";
   entryUrl?: string;
   repoUrl?: string;
+  nativeAppId?: string;
+  workspacePreset?: WorkspacePresetConfig;
+  firstParty?: boolean;
   permissions: string[];
   author?: string;
   descriptionHu?: string;
@@ -197,21 +206,90 @@ export interface MarketplaceRegistryItem {
   webSupported?: boolean;
 }
 
-export async function fetchLiveMarketplaceRegistry(
-  timeoutMs = 5000
-): Promise<MarketplaceRegistryItem[]> {
+export interface MarketplaceRegistryFetchResult {
+  items: MarketplaceRegistryItem[];
+  fetchedAt: string;
+  source: "live" | "cache" | "error";
+  error?: string;
+}
+
+let cachedRegistryResult: { items: MarketplaceRegistryItem[]; fetchedAt: string } | null = null;
+
+export async function fetchLiveMarketplaceRegistryWithMeta(
+  timeoutMs = 5000,
+  forceRefresh = false
+): Promise<MarketplaceRegistryFetchResult> {
+  if (!forceRefresh && cachedRegistryResult && cachedRegistryResult.items.length > 0) {
+    return {
+      items: cachedRegistryResult.items,
+      fetchedAt: cachedRegistryResult.fetchedAt,
+      source: "cache",
+    };
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     const resp = await fetch(MARKETPLACE_REGISTRY_URL, {
       signal: controller.signal,
       cache: "no-store",
     });
+    if (!resp.ok) {
+      return {
+        items: cachedRegistryResult?.items || [],
+        fetchedAt: cachedRegistryResult?.fetchedAt || new Date().toISOString(),
+        source: "error",
+        error: `HTTP ${resp.status}`,
+      };
+    }
+    const data = (await resp.json()) as {
+      items?: MarketplaceRegistryItem[];
+      generatedAt?: string;
+    };
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const fetchedAt = data?.generatedAt || new Date().toISOString();
+    cachedRegistryResult = { items, fetchedAt };
+    return { items, fetchedAt, source: "live" };
+  } catch (err) {
+    return {
+      items: cachedRegistryResult?.items || [],
+      fetchedAt: cachedRegistryResult?.fetchedAt || new Date().toISOString(),
+      source: "error",
+      error: err instanceof Error ? err.message : "Network error",
+    };
+  } finally {
     window.clearTimeout(timer);
-    if (!resp.ok) return [];
-    const data = (await resp.json()) as { items?: MarketplaceRegistryItem[] };
-    return Array.isArray(data?.items) ? data.items : [];
+  }
+}
+
+export async function fetchLiveMarketplaceRegistry(
+  timeoutMs = 5000,
+  forceRefresh = false
+): Promise<MarketplaceRegistryItem[]> {
+  const res = await fetchLiveMarketplaceRegistryWithMeta(timeoutMs, forceRefresh);
+  return res.items;
+}
+
+const DEV_MARKETPLACE_ITEMS_KEY = "skillpass-dev-manifests-v1";
+
+export function loadDevMarketplaceItems(): MarketplaceRegistryItem[] {
+  try {
+    const raw = window.localStorage.getItem(DEV_MARKETPLACE_ITEMS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is MarketplaceRegistryItem =>
+        Boolean(item && typeof item.id === "string" && typeof item.name === "string")
+    );
   } catch {
     return [];
+  }
+}
+
+export function saveDevMarketplaceItems(items: MarketplaceRegistryItem[]): void {
+  try {
+    window.localStorage.setItem(DEV_MARKETPLACE_ITEMS_KEY, JSON.stringify(items.slice(0, 24)));
+  } catch {
+    // ignore storage errors
   }
 }

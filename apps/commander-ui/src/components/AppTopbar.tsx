@@ -35,6 +35,7 @@ import {
   SpaceDeckDrawer,
   SpaceRingGauge,
   type EcosystemWebApp,
+  type MarketplaceRegistryItem,
   type SpaceChromeCapabilities,
   type SpaceDeckTab,
 } from "../space-chrome";
@@ -68,6 +69,8 @@ interface AppTopbarProps {
   updateStatus: UpdateStatusDto | null;
   workspaces: WorkspaceDto[];
   activeWorkspaceId: string;
+  installedApps?: string[];
+  pinnedWidgets?: string[];
   favoriteApps: SpaceAppId[];
   favoritesByWorkspace: Record<string, SpaceAppId[]>;
   primaryFreeVolume: VolumeInfo | null;
@@ -79,6 +82,9 @@ interface AppTopbarProps {
   syncBusy?: boolean;
   deckRequest?: { tab: SpaceDeckTab; nonce: number } | null;
   onToggleFavoriteApp: (app: SpaceAppId) => void;
+  onToggleInstalledApp?: (id: string) => void;
+  onTogglePinnedWidget?: (id: string) => void;
+  onInstallRegistryWorkspace?: (item: MarketplaceRegistryItem) => Promise<void>;
   onReorderFavoriteApps: (fromApp: SpaceAppId, toApp: SpaceAppId) => void;
   onCreateWorkspace: (name: string) => Promise<void> | void;
   onUpdateWorkspace: (
@@ -147,6 +153,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   updateStatus,
   workspaces,
   activeWorkspaceId,
+  installedApps = [],
+  pinnedWidgets = [],
   favoriteApps,
   favoritesByWorkspace,
   primaryFreeVolume,
@@ -158,6 +166,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   syncBusy = false,
   deckRequest,
   onToggleFavoriteApp,
+  onToggleInstalledApp,
+  onTogglePinnedWidget,
+  onInstallRegistryWorkspace,
   onReorderFavoriteApps: _onReorderFavoriteApps,
   onCreateWorkspace,
   onUpdateWorkspace,
@@ -350,6 +361,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     profileHistory,
     pendingConflict,
     syncBusy,
+    installedApps,
+    pinnedWidgets,
     customWebApps,
     onAddCustomWebApp: (item: EcosystemWebApp) => {
       const next = [item, ...customWebApps];
@@ -362,6 +375,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
       setCustomWebApps(next);
       saveCustomWebApps(next);
     },
+    onToggleInstalledApp,
+    onTogglePinnedWidget,
+    onInstallRegistryWorkspace,
     onSelectApp: (app: SpaceAppId) => onSelectApp(app),
     onSelectWorkspace,
     onToggleFavoriteApp,
