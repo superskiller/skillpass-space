@@ -65,15 +65,25 @@ if [ -z "$APPLE_APP_PASS" ]; then
   echo "ERROR: App-Specific Password cannot be empty." >&2
   exit 1
 fi
+if ! printf '%s' "$APPLE_APP_PASS" | grep -Eq '^[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4}$'; then
+  echo "WARNING: A megadott jelszó NEM xxxx-xxxx-xxxx-xxxx formátumú (19 karakter kötőjelekkel)." >&2
+  echo "         A normál Apple ID jelszó NEM működik notarytool-lal; a https://account.apple.com" >&2
+  echo "         oldalon (Sign-In and Security -> App-Specific Passwords) kell újat generálni." >&2
+fi
 
 echo ""
 echo "3/4 Ellenőrzöm a notarizációs hozzáférést az Apple szerverén (xcrun notarytool)..."
-if ! xcrun notarytool history \
+if ! NOTARY_OUT="$(xcrun notarytool history \
   --apple-id "$APPLE_ID_INPUT" \
   --password "$APPLE_APP_PASS" \
-  --team-id "$TEAM_ID" >/dev/null 2>&1; then
+  --team-id "$TEAM_ID" 2>&1)"; then
   echo "ERROR: Apple notarization credential check failed for team $TEAM_ID." >&2
-  echo "       Verify your Apple ID email and App-Specific Password (xxxx-xxxx-xxxx-xxxx)." >&2
+  echo "--- Apple notarytool válasza ---" >&2
+  printf '%s\n' "$NOTARY_OUT" >&2
+  echo "--------------------------------" >&2
+  echo "Tippek:" >&2
+  echo "  1) Győződj meg róla, hogy App-Specific Passwordot (xxxx-xxxx-xxxx-xxxx) adtál meg, nem normál jelszót." >&2
+  echo "  2) Ha új szerződés/licenc van a https://developer.apple.com/account oldalon, fogadd el." >&2
   exit 1
 fi
 echo "    Apple Notary Service hitelesítés SIKERES!"
