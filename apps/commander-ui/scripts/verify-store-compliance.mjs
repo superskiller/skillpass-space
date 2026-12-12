@@ -100,6 +100,30 @@ if (
   fail("Missing EarlyAlphaTermsGate or ErrorBoundary in main.tsx / App.tsx");
 }
 
+// 6. Windows Microsoft Store package validation guards (perMachine HKLM ARP, silent /S, WiX UpgradeCode)
+const tauriConf = JSON.parse(fs.readFileSync(path.join(ROOT, "src-tauri", "tauri.conf.json"), "utf8"));
+const nsisHooks = fs.readFileSync(path.join(ROOT, "src-tauri", "nsis-hooks.nsh"), "utf8");
+const nsisCfg = tauriConf?.bundle?.windows?.nsis;
+const wixCfg = tauriConf?.bundle?.windows?.wix;
+const webviewMode = tauriConf?.bundle?.windows?.webviewInstallMode?.type;
+const postInstallBody = (nsisHooks.match(/!macro NSIS_HOOK_POSTINSTALL([\s\S]*?)!macroend/) || [])[1] || "";
+
+if (
+  tauriConf?.bundle?.publisher === "SuperSkiller.com ZRt." &&
+  nsisCfg?.installMode === "perMachine" &&
+  nsisCfg?.displayLanguageSelector === false &&
+  webviewMode === "skip" &&
+  Boolean(wixCfg?.upgradeCode) &&
+  postInstallBody.includes("WriteRegStr HKLM") &&
+  !/\bMessageBox\b|WriteRegStr\s+HKCU/.test(postInstallBody)
+) {
+  pass("Windows Store validation rules verified (perMachine HKLM ARP, silent hooks, WiX upgradeCode)");
+} else {
+  fail(
+    "Windows installer config fails Microsoft Store requirements (need perMachine, displayLanguageSelector=false, webviewInstallMode.type=skip, wix.upgradeCode, and HKLM-only silent NSIS_HOOK_POSTINSTALL)"
+  );
+}
+
 if (failed) {
   process.exit(1);
 }

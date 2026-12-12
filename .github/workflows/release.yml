@@ -147,7 +147,7 @@ jobs:
           path: out/*.dmg
 
   build-windows-exe:
-    name: Windows .exe (NSIS)
+    name: Windows .exe (NSIS) + .msi (WiX)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -159,7 +159,7 @@ jobs:
           targets: x86_64-pc-windows-msvc
       - run: npm install
         working-directory: apps/commander-ui
-      - run: npx tauri build --bundles nsis
+      - run: npx tauri build --bundles nsis,msi
         working-directory: apps/commander-ui
       - name: Stage Windows installers
         shell: pwsh
@@ -169,8 +169,64 @@ jobs:
             Where-Object { $_.FullName -match 'bundle[\\/]nsis' } | Select-Object -First 1
           if (-not $exe) { throw "No NSIS .exe generated!" }
           Copy-Item $exe.FullName -Destination "out/SkillPass-Space-Windows-x64-Setup.exe" -Force
+          $msi = Get-ChildItem -Recurse -Include *.msi -Path apps/commander-ui/src-tauri/target -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'bundle[\\/]msi' } | Select-Object -First 1
+          if (-not $msi) { throw "No WiX .msi generated!" }
+          Copy-Item $msi.FullName -Destination "out/SkillPass-Space-Windows-x64.msi" -Force
           Get-ChildItem out/
-      - name: Sign Windows installer (optional, requires WINDOWS_CERT_BASE64 secret)
+      - name: Validate Microsoft Store silent install, ARP & bundleware (EXE + MSI)
+        shell: pwsh
+        run: |
+          function Get-ArpEntries {
+            $paths = @(
+              "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+              "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+            )
+            Get-ItemProperty $paths -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -and $_.SystemComponent -ne 1 } |
+              Select-Object PSChildName, DisplayName, Publisher, DisplayVersion, UninstallString, InstallLocation
+          }
+
+          # 1. Test NSIS .exe silent install (/S) + HKLM ARP + zero bundleware + clean uninstall
+          $beforeExe = @(Get-ArpEntries | ForEach-Object { $_.PSChildName })
+          $procExe = Start-Process -FilePath (Resolve-Path "out/SkillPass-Space-Windows-x64-Setup.exe").Path -ArgumentList "/S" -Wait -PassThru
+          if ($procExe.ExitCode -ne 0) { throw "NSIS /S install failed with exit code $($procExe.ExitCode)" }
+          $addedExe = @(Get-ArpEntries | Where-Object { $beforeExe -notcontains $_.PSChildName })
+          if ($addedExe.Count -ne 1) {
+            throw "Expected exactly 1 new HKLM ARP entry from NSIS install (bundleware check), found $($addedExe.Count): $($addedExe | ConvertTo-Json -Compress)"
+          }
+          $entryExe = $addedExe[0]
+          if ($entryExe.DisplayName -ne "SkillPass Space" -or $entryExe.Publisher -ne "SuperSkiller.com ZRt." -or [string]::IsNullOrWhiteSpace($entryExe.DisplayVersion)) {
+            throw "Invalid NSIS ARP metadata: $($entryExe | ConvertTo-Json -Compress)"
+          }
+          Write-Host "PASS NSIS /S ARP: $($entryExe.DisplayName) | $($entryExe.Publisher) | v$($entryExe.DisplayVersion)"
+          $uninstPath = "C:\Program Files\SkillPass Space\uninstall.exe"
+          if (-not (Test-Path $uninstPath)) { throw "Expected perMachine uninstaller at $uninstPath" }
+          $procUnExe = Start-Process -FilePath $uninstPath -ArgumentList "/S" -Wait -PassThru
+          if ($procUnExe.ExitCode -ne 0) { throw "NSIS /S uninstall failed with exit code $($procUnExe.ExitCode)" }
+          Start-Sleep -Seconds 2
+          $leftExe = @(Get-ArpEntries | Where-Object { $beforeExe -notcontains $_.PSChildName })
+          if ($leftExe.Count -ne 0) { throw "NSIS uninstall left ARP entries behind: $($leftExe | ConvertTo-Json -Compress)" }
+
+          # 2. Test WiX .msi silent install (/qn) + HKLM ARP + zero bundleware + clean uninstall
+          $beforeMsi = @(Get-ArpEntries | ForEach-Object { $_.PSChildName })
+          $msiPath = (Resolve-Path "out/SkillPass-Space-Windows-x64.msi").Path
+          $procMsi = Start-Process -FilePath "msiexec.exe" -ArgumentList "/i `"$msiPath`" /qn /norestart" -Wait -PassThru
+          if ($procMsi.ExitCode -ne 0) { throw "MSI /qn install failed with exit code $($procMsi.ExitCode)" }
+          $addedMsi = @(Get-ArpEntries | Where-Object { $beforeMsi -notcontains $_.PSChildName })
+          if ($addedMsi.Count -ne 1) {
+            throw "Expected exactly 1 new HKLM ARP entry from MSI install (bundleware check), found $($addedMsi.Count): $($addedMsi | ConvertTo-Json -Compress)"
+          }
+          $entryMsi = $addedMsi[0]
+          if ($entryMsi.DisplayName -ne "SkillPass Space" -or $entryMsi.Publisher -ne "SuperSkiller.com ZRt." -or [string]::IsNullOrWhiteSpace($entryMsi.DisplayVersion)) {
+            throw "Invalid MSI ARP metadata: $($entryMsi | ConvertTo-Json -Compress)"
+          }
+          Write-Host "PASS MSI /qn ARP: $($entryMsi.DisplayName) | $($entryMsi.Publisher) | v$($entryMsi.DisplayVersion)"
+          $procUnMsi = Start-Process -FilePath "msiexec.exe" -ArgumentList "/x `"$msiPath`" /qn /norestart" -Wait -PassThru
+          if ($procUnMsi.ExitCode -ne 0) { throw "MSI /qn uninstall failed with exit code $($procUnMsi.ExitCode)" }
+          $leftMsi = @(Get-ArpEntries | Where-Object { $beforeMsi -notcontains $_.PSChildName })
+          if ($leftMsi.Count -ne 0) { throw "MSI uninstall left ARP entries behind: $($leftMsi | ConvertTo-Json -Compress)" }
+      - name: Sign Windows installers (optional, requires WINDOWS_CERT_BASE64 secret)
         shell: pwsh
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
@@ -186,9 +242,11 @@ jobs:
             $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
               Sort-Object FullName -Descending | Select-Object -First 1
             if (-not $signtool) { throw "signtool.exe not found in Windows Kits 10" }
-            & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 "out/SkillPass-Space-Windows-x64-Setup.exe"
-            if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit code $LASTEXITCODE" }
-            Write-Host "Signed out/SkillPass-Space-Windows-x64-Setup.exe successfully."
+            foreach ($bin in @("out/SkillPass-Space-Windows-x64-Setup.exe", "out/SkillPass-Space-Windows-x64.msi")) {
+              & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $bin
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed on $bin with exit code $LASTEXITCODE" }
+              Write-Host "Signed $bin successfully."
+            }
           } finally {
             Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
           }
@@ -1319,6 +1377,7 @@ jobs:
                   "windows_exe": pick("SkillPass-Space-Windows-x64-Setup.exe") or pick(".exe"),
                   "windows_direct_exe": f"{pages_base}/downloads/{tag}/SkillPass-Space-Windows-x64-Setup.exe" if "SkillPass-Space-Windows-x64-Setup.exe" in files else None,
                   "windows_msi": pick("SkillPass-Space-Windows-x64.msi") or pick(".msi"),
+                  "windows_direct_msi": f"{pages_base}/downloads/{tag}/SkillPass-Space-Windows-x64.msi" if "SkillPass-Space-Windows-x64.msi" in files else None,
                   "android_apk": pick("SkillPass-Space-Android-arm64.apk") or pick(".apk"),
                   "android_aab": pick("SkillPass-Space-Android-arm64.aab") or pick(".aab"),
                   "linux_appimage": pick("SkillPass-Space-Linux-x64.AppImage") or pick(".AppImage"),
@@ -1364,7 +1423,7 @@ jobs:
               "",
               "| Rendszer / Platform | Telepítő / Installer | Első indítás / First Launch |",
               "|---|---|---|",
-              f"| **Windows (10 / 11, x64)** | [SkillPass-Space-Windows-x64-Setup.exe]({base_url}/SkillPass-Space-Windows-x64-Setup.exe) | Kattints kétszer a telepítőre (rendszergazda jog nélkül telepít). SmartScreen esetén: *További információ → Futtatás mindenképpen*. |",
+              f"| **Windows (10 / 11, x64 EXE & MSI)** | [SkillPass-Space-Windows-x64-Setup.exe]({base_url}/SkillPass-Space-Windows-x64-Setup.exe) · [SkillPass-Space-Windows-x64.msi]({base_url}/SkillPass-Space-Windows-x64.msi) | Rendszerszintű (`perMachine`) telepítő `/S` (EXE) és `/qn` (MSI) néma telepítéssel. SmartScreen esetén: *További információ → Futtatás mindenképpen*. |",
               f"| **macOS (Apple Silicon M1–M4)** | [SkillPass-Space-macOS-AppleSilicon.dmg]({base_url}/SkillPass-Space-macOS-AppleSilicon.dmg) | Nyisd meg a `.dmg`-t és húzd a **SkillPass Space** ikont az *Applications* mappába. Első indításkor: *Rendszerbeállítások → Adatvédelem és biztonság → Megnyitás mindenképp* (vagy `xattr -cr \"/Applications/SkillPass Space.app\"`). |",
               f"| **macOS (Intel)** | [SkillPass-Space-macOS-Intel.dmg]({base_url}/SkillPass-Space-macOS-Intel.dmg) | Nyisd meg a `.dmg`-t és húzd a **SkillPass Space** ikont az *Applications* mappába. Első indításkor: *Rendszerbeállítások → Adatvédelem és biztonság → Megnyitás mindenképp*. |",
               f"| **Android (ARM64)** | [SkillPass-Space-Android-arm64.apk]({base_url}/SkillPass-Space-Android-arm64.apk) | Koppints a letöltött `.apk` fájlra és engedélyezd a telepítést (*Ismeretlen alkalmazások telepítése*). |",
@@ -1403,9 +1462,10 @@ jobs:
             fi
           fi
           rm -rf /tmp/prev-gh-pages
-          if [ -f release-assets/SkillPass-Space-Windows-x64-Setup.exe ]; then
+          if [ -f release-assets/SkillPass-Space-Windows-x64-Setup.exe ] || [ -f release-assets/SkillPass-Space-Windows-x64.msi ]; then
             mkdir -p "pages-root/downloads/${TAG}"
-            cp -f release-assets/SkillPass-Space-Windows-x64-Setup.exe "pages-root/downloads/${TAG}/SkillPass-Space-Windows-x64-Setup.exe"
+            [ -f release-assets/SkillPass-Space-Windows-x64-Setup.exe ] && cp -f release-assets/SkillPass-Space-Windows-x64-Setup.exe "pages-root/downloads/${TAG}/SkillPass-Space-Windows-x64-Setup.exe"
+            [ -f release-assets/SkillPass-Space-Windows-x64.msi ] && cp -f release-assets/SkillPass-Space-Windows-x64.msi "pages-root/downloads/${TAG}/SkillPass-Space-Windows-x64.msi"
           fi
           touch pages-root/.nojekyll
           cd pages-root

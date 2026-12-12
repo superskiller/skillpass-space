@@ -34,9 +34,13 @@
       "minimumSystemVersion": "11.0"
     },
     "windows": {
+      "webviewInstallMode": {
+        "type": "skip"
+      },
+      "allowDowngrades": true,
       "nsis": {
-        "installMode": "currentUser",
-        "languages": ["Hungarian", "English"],
+        "installMode": "perMachine",
+        "languages": ["English", "Hungarian"],
         "displayLanguageSelector": false,
         "compression": "lzma",
         "startMenuFolder": "SkillPass Space",
@@ -44,6 +48,10 @@
         "headerImage": "icons/nsis-header.bmp",
         "sidebarImage": "icons/nsis-sidebar.bmp",
         "installerHooks": "nsis-hooks.nsh"
+      },
+      "wix": {
+        "upgradeCode": "7edcd740-a2e9-5521-a2ed-69021a773df4",
+        "language": "en-US"
       }
     },
     "linux": {
