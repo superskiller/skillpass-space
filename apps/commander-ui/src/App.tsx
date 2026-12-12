@@ -132,7 +132,13 @@ const TalkPassView = lazy(() =>
 const VaultView = lazy(() =>
   import("./components/VaultView").then((m) => ({ default: m.VaultView }))
 );
-import { getActiveUiLang, translatePair, useI18n } from "./i18n/I18nContext";
+import { useI18n } from "./i18n/I18nContext";
+import {
+  emptyPane,
+  isArchiveUriOrName,
+  tabTitleFromUri,
+  type PaneState,
+} from "./utils/paneHelpers";
 import {
   CURRENT_ALPHA_TERMS_VERSION,
   EarlyAlphaTermsGate,
@@ -169,57 +175,6 @@ import type {
   WorkspaceDto,
   WorkspaceMemberDto,
 } from "./types/api";
-
-interface PaneState {
-  tabs: PaneTab[];
-  activeTabId: string;
-  entries: FileEntry[];
-  parentUri?: string | null;
-  loading: boolean;
-  error?: string | null;
-  cursor: number;
-  selected: Set<string>;
-  history: string[];
-  historyIdx: number;
-}
-
-function emptyPane(initialUri: string, title: string): PaneState {
-  return {
-    tabs: [{ id: "tab-1", title, uri: initialUri }],
-    activeTabId: "tab-1",
-    entries: [],
-    parentUri: null,
-    loading: false,
-    error: null,
-    cursor: 0,
-    selected: new Set(),
-    history: [initialUri],
-    historyIdx: 0,
-  };
-}
-
-function tabTitleFromUri(uri: string, volumes?: VolumeInfo[]): string {
-  const clean = uri.replace(/\/+$/, "");
-  if (volumes?.length) {
-    const exact = volumes.find((v) => v.uri.replace(/\/+$/, "") === clean);
-    if (exact) return exact.label;
-  }
-  if (clean === "local:///storage/emulated/0") {
-    return translatePair(getActiveUiLang(), "Belső tárhely", "Internal Storage");
-  }
-  const last = clean.split("/").pop() || clean;
-  return last.length > 18 ? last.slice(0, 17) + "…" : last || "/";
-}
-
-function isArchiveUriOrName(uri: string): boolean {
-  const low = uri.toLowerCase();
-  return (
-    low.endsWith(".zip") ||
-    low.endsWith(".tar") ||
-    low.endsWith(".tar.gz") ||
-    low.endsWith(".tgz")
-  );
-}
 
 export const App: React.FC = () => {
   const { lang, setLang, t, tr, reloadCustomLocales, trf } = useI18n();

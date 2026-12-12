@@ -1,0 +1,31 @@
+/* --- Modern Web Guidance: Layout Stability, Overscroll Isolation & Container Queries --- */
+.superapp-main,
+.superapp-sidebar,
+.modal-card,
+.sp-deck-panel {
+  overscroll-behavior: contain;
+}
+
+.superapp-main,
+.superapp-sidebar {
+  scrollbar-gutter: stable;
+}
+
+.superapp-main,
+.sp-deck-panel {
+  container-type: inline-size;
+}
+
+@container (max-width: 680px) {
+  .superapp-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.keep-card,
+.drive-card,
+.talk-v2-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}

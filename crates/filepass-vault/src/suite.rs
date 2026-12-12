@@ -2865,11 +2865,9 @@ impl VaultManager {
         let mut vault_secret_id = req.vault_secret_id.trim().to_string();
         if let Some(secret) = req.secret_plaintext.filter(|s| !s.trim().is_empty())
             && self.status().is_ok_and(|s| s.unlocked)
-        {
-            if let Ok(saved) = self.put_secret(&format!("CloudPass: {name}"), &req.provider, &secret) {
+            && let Ok(saved) = self.put_secret(&format!("CloudPass: {name}"), &req.provider, &secret) {
                 vault_secret_id = saved.id;
             }
-        }
         let default_port = match req.provider.as_str() {
             "ftp" => 21,
             "ftps" => 990,

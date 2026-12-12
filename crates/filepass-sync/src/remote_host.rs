@@ -229,7 +229,7 @@ pub fn request_host_permission(kind: &str) -> Result<HostPermissionStatus> {
         };
 
         let _ = Command::new("open").arg(settings_url).spawn();
-        return Ok(host_permissions());
+        Ok(host_permissions())
     }
     #[cfg(not(target_os = "macos"))]
     {

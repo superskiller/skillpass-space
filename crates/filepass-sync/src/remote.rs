@@ -1448,10 +1448,12 @@ mod tests {
             .await
             .unwrap();
         assert!(resp.contains("chn_general"));
-        let items = received.lock().unwrap();
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].0.sender_device_name, "Kerek-MacBook-Pro");
-        assert_eq!(items[0].0.payload_json, "{\"body\":\"Hello Windows!\"}");
+        {
+            let items = received.lock().unwrap();
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].0.sender_device_name, "Kerek-MacBook-Pro");
+            assert_eq!(items[0].0.payload_json, "{\"body\":\"Hello Windows!\"}");
+        }
 
         mac_node.shutdown().await;
         win_node.shutdown().await;

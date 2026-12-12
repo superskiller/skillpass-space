@@ -1309,8 +1309,8 @@ pub async fn agents_provider_connect_handler(
     // Fetch live OpenRouter free models if online (best effort, 4s timeout)
     let mut available_models: Vec<String> =
         default_models.into_iter().map(str::to_string).collect();
-    if prov == "openrouter" {
-        if let Ok(client) = reqwest::Client::builder()
+    if prov == "openrouter"
+        && let Ok(client) = reqwest::Client::builder()
             .timeout(Duration::from_secs(4))
             .build()
             && let Ok(resp) = client
@@ -1333,7 +1333,6 @@ pub async fn agents_provider_connect_handler(
                 available_models = free_ids;
             }
         }
-    }
 
     let vault = state.vault.clone();
     let api_key = req.api_key.clone();
@@ -2179,7 +2178,7 @@ pub async fn models_catalog_pull_handler(
 
 fn encode_base64(input: &[u8]) -> String {
     const LUT: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
@@ -2207,7 +2206,7 @@ fn decode_base64(input: &str) -> anyhow::Result<Vec<u8>> {
         .bytes()
         .filter(|b| !b.is_ascii_whitespace())
         .collect();
-    if clean.len() % 4 != 0 {
+    if !clean.len().is_multiple_of(4) {
         anyhow::bail!("Invalid base64 length");
     }
     let val = |c: u8| -> anyhow::Result<u32> {
@@ -3423,7 +3422,7 @@ fn write_os_clipboard_text(text: &str) -> Result<(), String> {
         if st.success() {
             return Ok(());
         }
-        return Err("pbcopy failed".to_string());
+        Err("pbcopy failed".to_string())
     }
     #[cfg(target_os = "linux")]
     {

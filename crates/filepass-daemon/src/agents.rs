@@ -1644,9 +1644,9 @@ pub(crate) fn parse_tasks_from_raw_text(raw: &str) -> Vec<IngestTaskInput> {
             .or_else(|| trimmed.strip_prefix("- "))
             .or_else(|| trimmed.strip_prefix("* "))
             .or_else(|| {
-                let mut parts = trimmed.splitn(2, ". ");
-                let num = parts.next()?;
-                let rest = parts.next()?;
+                let (num, rest) = trimmed.split_once(". ")?;
+                
+                
                 if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()) {
                     Some(rest)
                 } else {
@@ -1932,7 +1932,7 @@ mod tests {
         std::fs::write(proj.join("CLAUDE.md"), "# Claude rules").unwrap();
         std::fs::write(nm.join("AGENTS.md"), "# Should be skipped").unwrap();
 
-        let found = scan_workspace_agent_files(&[tmp.clone()]);
+        let found = scan_workspace_agent_files(std::slice::from_ref(&tmp));
         let paths: Vec<String> = found.into_iter().map(|f| f.path).collect();
         assert!(paths.iter().any(|p| p.ends_with("demo-proj/AGENTS.md") || p.ends_with("demo-proj\\AGENTS.md")));
         assert!(paths.iter().any(|p| p.ends_with("demo-proj/CLAUDE.md") || p.ends_with("demo-proj\\CLAUDE.md")));

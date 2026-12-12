@@ -10,20 +10,26 @@ import esbuild from "../node_modules/esbuild/lib/main.js";
 const UI_ROOT = path.resolve(import.meta.dirname, "..");
 
 let keyboard;
+let paneHelpers;
 let tmpDir;
 
 before(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sp-core-unit-"));
-  const outFile = path.join(tmpDir, "keyboard.mjs");
+  fs.writeFileSync(path.join(tmpDir, "package.json"), JSON.stringify({ type: "module" }));
   esbuild.buildSync({
-    entryPoints: [path.join(UI_ROOT, "src/utils/keyboard.ts")],
+    entryPoints: [
+      path.join(UI_ROOT, "src/utils/keyboard.ts"),
+      path.join(UI_ROOT, "src/utils/paneHelpers.ts"),
+    ],
     bundle: true,
+    splitting: true,
     format: "esm",
     platform: "neutral",
     target: "es2023",
-    outfile: outFile,
+    outdir: tmpDir,
   });
-  keyboard = await import(pathToFileURL(outFile).href);
+  keyboard = await import(pathToFileURL(path.join(tmpDir, "keyboard.js")).href);
+  paneHelpers = await import(pathToFileURL(path.join(tmpDir, "paneHelpers.js")).href);
 });
 
 after(() => {
@@ -45,6 +51,38 @@ describe("Keyboard IME Safety Helpers", () => {
     assert.equal(keyboard.isEnterSubmit({ key: "Enter", nativeEvent: { isComposing: true } }), false);
     assert.equal(keyboard.isEnterSubmit({ key: "Enter", keyCode: 229 }), false);
     assert.equal(keyboard.isEnterSubmit({ key: "Escape", keyCode: 27 }), false);
+  });
+});
+
+describe("Pane Helpers", () => {
+  test("emptyPane initializes single active tab and history", () => {
+    const p = paneHelpers.emptyPane("local:///work", "Work");
+    assert.equal(p.activeTabId, "tab-1");
+    assert.deepEqual(p.tabs, [{ id: "tab-1", title: "Work", uri: "local:///work" }]);
+    assert.deepEqual(p.history, ["local:///work"]);
+    assert.equal(p.historyIdx, 0);
+  });
+
+  test("tabTitleFromUri resolves volume label, localized Android storage, and truncation", () => {
+    const vols = [{ id: "v1", label: "Work SSD", uri: "local:///Volumes/WorkSSD/" }];
+    assert.equal(paneHelpers.tabTitleFromUri("local:///Volumes/WorkSSD", vols), "Work SSD");
+    assert.equal(
+      paneHelpers.tabTitleFromUri("local:///storage/emulated/0", [], "en"),
+      "Internal Storage"
+    );
+    assert.equal(
+      paneHelpers.tabTitleFromUri("local:///storage/emulated/0", [], "hu"),
+      "Belső tárhely"
+    );
+    const truncated = paneHelpers.tabTitleFromUri("local:///very-long-folder-name-here");
+    assert.equal(truncated.endsWith("…"), true);
+    assert.equal(truncated.length, 18);
+  });
+
+  test("isArchiveUriOrName recognizes supported archive extensions", () => {
+    assert.equal(paneHelpers.isArchiveUriOrName("local:///a/backup.ZIP"), true);
+    assert.equal(paneHelpers.isArchiveUriOrName("local:///a/dist.tar.gz"), true);
+    assert.equal(paneHelpers.isArchiveUriOrName("local:///a/notes.md"), false);
   });
 });
 
@@ -81,5 +119,14 @@ describe("Security, Build & Bundle Budgets", () => {
       const chunk = files.find((f) => new RegExp(`^${locale}-.*\\.js$`).test(f));
       assert.ok(chunk, `Expected lazy phrase chunk ${locale}-*.js in dist/assets/`);
     }
+    const oversizedWasm = files.filter((f) => {
+      if (!f.endsWith(".wasm")) return false;
+      return fs.statSync(path.join(assetsDir, f)).size > 5 * 1024 * 1024;
+    });
+    assert.deepEqual(
+      oversizedWasm,
+      [],
+      `Expected no >5 MB bundled WASM assets (ort-wasm loads on-demand), found: ${oversizedWasm.join(", ")}`
+    );
   });
 });

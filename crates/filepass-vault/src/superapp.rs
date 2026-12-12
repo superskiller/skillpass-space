@@ -3068,7 +3068,7 @@ impl VaultManager {
     ) -> Vec<DeviceLoginRecordDto> {
         let mut by_sub: std::collections::BTreeMap<String, DeviceLoginRecordDto> =
             std::collections::BTreeMap::new();
-        for rec in existing.into_iter().chain(incoming.into_iter()) {
+        for rec in existing.into_iter().chain(incoming) {
             let key = rec.user_sub.trim().to_string();
             if key.is_empty() {
                 continue;

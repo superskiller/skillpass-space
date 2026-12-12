@@ -285,8 +285,8 @@ fn expand_mask(
         i += ch.len_utf8();
     }
 
-    let cleaned = out.trim().trim_end_matches('.').to_string();
-    cleaned
+    
+    out.trim().trim_end_matches('.').to_string()
 }
 
 fn sanitize_filename(raw: &str) -> String {

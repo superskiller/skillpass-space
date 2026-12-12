@@ -149,11 +149,10 @@ impl SyncService {
     }
 
     async fn init_runtime(daemon_bound_port: u16) -> SyncRuntime {
-        if daemon_bound_port != 47831 {
-            if let Some(bridged) = probe_v056_bridge("http://127.0.0.1:47831").await {
+        if daemon_bound_port != 47831
+            && let Some(bridged) = probe_v056_bridge("http://127.0.0.1:47831").await {
                 return bridged;
             }
-        }
 
         match start_embedded_engine() {
             Ok((dash, task)) => SyncRuntime::Embedded {

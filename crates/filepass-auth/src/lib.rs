@@ -1299,8 +1299,8 @@ impl SkillPassAuthService {
             .flatten();
         let id_tok = self.state.read().await.id_token.clone();
 
-        if req.revoke || req.browser_logout {
-            if let Ok(endpoints) = self.discover_endpoints(&cfg).await {
+        if (req.revoke || req.browser_logout)
+            && let Ok(endpoints) = self.discover_endpoints(&cfg).await {
                 if req.revoke
                     && let Some(ref revoke_url) = endpoints.revocation_endpoint
                     && let Some(ref rtok) = refresh_tok
@@ -1329,7 +1329,6 @@ impl SkillPassAuthService {
                     let _ = self.browser.open(&logout_url);
                 }
             }
-        }
 
         self.store_delete_refresh_token(account_key).await?;
         {
@@ -1574,6 +1573,34 @@ fn render_callback_html(ok: bool, title: &str, body: &str) -> String {
 </body>
 </html>"#
     )
+}
+
+async fn retry_transient_async<T, E, F, Fut>(
+    is_transient: fn(&E) -> bool,
+    delays_ms: &[u64],
+    mut op: F,
+) -> std::result::Result<T, E>
+where
+    F: FnMut(usize) -> Fut,
+    Fut: std::future::Future<Output = std::result::Result<T, E>>,
+{
+    let mut attempt = 0usize;
+    loop {
+        match op(attempt).await {
+            Ok(v) => return Ok(v),
+            Err(err) if is_transient(&err) && attempt < delays_ms.len() => {
+                let delay = delays_ms[attempt];
+                tracing::warn!(
+                    attempt = attempt + 1,
+                    delay_ms = delay,
+                    "Transient OIDC HTTP/DNS failure; rebuilding HTTP client and retrying"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                attempt += 1;
+            }
+            Err(err) => return Err(err),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2188,33 +2215,5 @@ mod tests {
             macos_app_bundle_for_exe(std::path::Path::new("/tmp/target/debug/filepass-daemon")),
             None
         );
-    }
-}
-
-async fn retry_transient_async<T, E, F, Fut>(
-    is_transient: fn(&E) -> bool,
-    delays_ms: &[u64],
-    mut op: F,
-) -> std::result::Result<T, E>
-where
-    F: FnMut(usize) -> Fut,
-    Fut: std::future::Future<Output = std::result::Result<T, E>>,
-{
-    let mut attempt = 0usize;
-    loop {
-        match op(attempt).await {
-            Ok(v) => return Ok(v),
-            Err(err) if is_transient(&err) && attempt < delays_ms.len() => {
-                let delay = delays_ms[attempt];
-                tracing::warn!(
-                    attempt = attempt + 1,
-                    delay_ms = delay,
-                    "Transient OIDC HTTP/DNS failure; rebuilding HTTP client and retrying"
-                );
-                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
-                attempt += 1;
-            }
-            Err(err) => return Err(err),
-        }
     }
 }

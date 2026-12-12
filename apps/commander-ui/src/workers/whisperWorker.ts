@@ -3,10 +3,14 @@ import { env, pipeline } from "@huggingface/transformers";
 // Ensure free, offline-cacheable CPU (WASM) execution inside Tauri/mobile WebViews
 env.allowLocalModels = false;
 env.useBrowserCache = true;
-const onnxBackend = (env.backends as { onnx?: { wasm?: { numThreads?: number } } } | undefined)
-  ?.onnx;
+const onnxBackend = (
+  env.backends as { onnx?: { wasm?: { numThreads?: number; wasmPaths?: string } } } | undefined
+)?.onnx;
 if (onnxBackend?.wasm) {
   onnxBackend.wasm.numThreads = 1;
+  // Load 26.8 MB ONNX WASM runtime on-demand (browser-cached) instead of bloating every store installer
+  onnxBackend.wasm.wasmPaths =
+    "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/";
 }
 
 type AsrCallable = ((

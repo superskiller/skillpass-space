@@ -381,8 +381,8 @@ impl VaultManager {
         let kek_pass = derive_kek(password, &pass_salt)?;
         let kek_rec = derive_kek(&phrase, &rec_salt)?;
 
-        let (pass_nonce, pass_wrapped) = wrap_dek(&*dek, &kek_pass)?;
-        let (rec_nonce, rec_wrapped) = wrap_dek(&*dek, &kek_rec)?;
+        let (pass_nonce, pass_wrapped) = wrap_dek(&dek, &kek_pass)?;
+        let (rec_nonce, rec_wrapped) = wrap_dek(&dek, &kek_rec)?;
 
         let meta = VaultMetaFile {
             version: 1,
@@ -1238,7 +1238,7 @@ fn resolve_or_create_volume_id(root: &Path, label_override: Option<&str>) -> (St
         return (marker.volume_id, Some(marker.label));
     }
 
-    let vol_id = format!("FP-VOL-{}", &Uuid::new_v4().simple().to_string()[..12].to_uppercase());
+    let vol_id = format!("FP-VOL-{}", Uuid::new_v4().simple().to_string()[..12].to_uppercase());
     let label = label_override
         .filter(|s| !s.trim().is_empty())
         .map(str::to_string)
@@ -1261,7 +1261,7 @@ fn resolve_or_create_volume_id(root: &Path, label_override: Option<&str>) -> (St
 
     // Read-only fallback: deterministic ID from canonical path
     let hash = blake3::hash(root.to_string_lossy().as_bytes()).to_hex();
-    (format!("FP-VOL-{}", &hash[..12].to_ascii_uppercase()), Some(label))
+    (format!("FP-VOL-{}", hash[..12].to_ascii_uppercase()), Some(label))
 }
 
 impl VaultManager {
@@ -1356,7 +1356,7 @@ impl VaultManager {
                     )?;
                     (id, wiped)
                 } else {
-                    let id = format!("DRV-{}", &d.hardware_fingerprint[..12].to_ascii_uppercase());
+                    let id = format!("DRV-{}", d.hardware_fingerprint[..12].to_ascii_uppercase());
                     let policy_json = serde_json::to_string(&DriveSharePolicy::default())?;
                     tx.execute(
                         "INSERT INTO drives (
@@ -1628,7 +1628,7 @@ impl VaultManager {
         {
             return Ok(id);
         }
-        let id = format!("DRV-{}", &hw_fp[..12].to_ascii_uppercase());
+        let id = format!("DRV-{}", hw_fp[..12].to_ascii_uppercase());
         let policy_json = serde_json::to_string(&DriveSharePolicy::default())?;
         conn.execute(
             "INSERT INTO drives (
@@ -1941,7 +1941,7 @@ impl VaultManager {
             });
 
             let now_tick = now_unix_ms();
-            if walked.len() % 250 == 0 || now_tick.saturating_sub(last_emit_ms) >= 150 {
+            if walked.len().is_multiple_of(250) || now_tick.saturating_sub(last_emit_ms) >= 150 {
                 last_emit_ms = now_tick;
                 progress.stage_tree.files_seen = file_count;
                 progress.stage_tree.folders_seen = folder_count;

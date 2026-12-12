@@ -7,10 +7,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 
 const stylesCss = fs.readFileSync(path.join(rootDir, "src/styles.css"), "utf8");
-const superappCss = fs.readFileSync(
-  path.join(rootDir, "src/styles/superapp.css"),
-  "utf8"
-);
+const stylesDir = path.join(rootDir, "src/styles");
+const superappCss = fs
+  .readdirSync(stylesDir)
+  .filter((f) => f.endsWith(".css"))
+  .sort()
+  .map((f) => fs.readFileSync(path.join(stylesDir, f), "utf8"))
+  .join("\n");
 const appTopbarTsx = fs.readFileSync(
   path.join(rootDir, "src/components/AppTopbar.tsx"),
   "utf8"

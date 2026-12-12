@@ -35,7 +35,7 @@ impl BrowserOpener for SystemBrowserOpener {
         #[cfg(target_os = "macos")]
         {
             Command::new("open").arg(safe_url).spawn()?;
-            return Ok(());
+            Ok(())
         }
 
         #[cfg(target_os = "windows")]

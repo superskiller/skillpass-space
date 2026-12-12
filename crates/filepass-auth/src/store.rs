@@ -475,7 +475,7 @@ impl EncryptedFileTokenStore {
         }
         let mut key = [0u8; 32];
         rand::rng().fill_bytes(&mut key);
-        std::fs::write(&kp, &key)?;
+        std::fs::write(&kp, key)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

@@ -42,6 +42,12 @@ pub(crate) mod agents;
 pub mod diagnostics;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
+pub(crate) mod routes_workspace;
+pub(crate) use routes_workspace::{
+    delete_locale_handler, delete_workspace_handler, export_workspace_marketplace_handler,
+    list_locales_handler, list_workspaces_handler, load_or_seed_workspaces,
+    upsert_locale_handler, upsert_workspace_handler, validate_locale_code, validate_workspace_id,
+};
 pub(crate) mod superapp;
 pub(crate) mod suite;
 pub(crate) mod talk_mesh;
@@ -1229,12 +1235,11 @@ fn build_router_and_state(
         ]);
 
     let mut app = protected.merge(public_share).layer(cors);
-    if let Some(dir) = &cfg.static_dir {
-        if dir.is_dir() {
+    if let Some(dir) = &cfg.static_dir
+        && dir.is_dir() {
             let index = dir.join("index.html");
             app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
         }
-    }
     (app, state_for_bg)
 }
 
@@ -1396,12 +1401,14 @@ async fn diagnostics_handler(State(state): State<AppState>) -> impl IntoResponse
         .as_ref()
         .map(|d| d.peers.iter().filter(|p| p.online).count())
         .unwrap_or(0);
+    let vault_schema_version = state.vault.schema_version().ok();
 
-    Json(serde_json::json!({
+    let mut payload = serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "hostname": hostname,
+        "vault_schema_version": vault_schema_version,
         "total_jobs": jobs.len(),
         "active_jobs": active_jobs,
         "locales_dir": state.locales_dir.display().to_string(),
@@ -1434,7 +1441,9 @@ async fn diagnostics_handler(State(state): State<AppState>) -> impl IntoResponse
             "last_error": dash.as_ref().and_then(|d| d.last_error.clone()),
         },
         "recent_errors": recent_errors,
-    }))
+    });
+    diagnostics::redact_sensitive_json(&mut payload);
+    Json(payload)
 }
 
 /// In-process local daemon HTTP proxy over `no_proxy` loopback for WebViews where HTTP loopback fetch is blocked.
@@ -1483,321 +1492,11 @@ pub async fn proxy_local_api(
     Ok((status, text))
 }
 
-fn validate_locale_code(code: &str) -> Result<String> {
-    let clean = code.trim();
-    if clean.len() < 2
-        || clean.len() > 16
-        || !clean
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        anyhow::bail!("Invalid locale code '{code}' (expected 2-16 alphanumeric/-/_ chars)");
-    }
-    Ok(clean.to_ascii_lowercase())
-}
-
-async fn list_locales_handler(State(state): State<AppState>) -> Response {
-    let dir = state.locales_dir.clone();
-    match tokio::task::spawn_blocking(move || -> Result<Vec<CustomLocale>> {
-        let mut out = Vec::new();
-        if !dir.exists() {
-            return Ok(out);
-        }
-        for entry in fs::read_dir(&dir)?.filter_map(Result::ok) {
-            let p = entry.path();
-            if p.extension().and_then(|s| s.to_str()) == Some("json")
-                && let Ok(raw) = fs::read_to_string(&p)
-                && let Ok(loc) = serde_json::from_str::<CustomLocale>(&raw)
-            {
-                out.push(loc);
-            }
-        }
-        out.sort_by(|a, b| a.code.cmp(&b.code));
-        Ok(out)
-    })
-    .await
-    {
-        Ok(Ok(list)) => Json(list).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
-}
-
-async fn upsert_locale_handler(
-    State(state): State<AppState>,
-    AxumPath(code): AxumPath<String>,
-    Json(req): Json<UpsertLocaleReq>,
-) -> Response {
-    let Ok(clean_code) = validate_locale_code(&code) else {
-        return api_err(StatusCode::BAD_REQUEST, "Invalid locale code");
-    };
-    let name = if req.name.trim().is_empty() {
-        clean_code.to_uppercase()
-    } else {
-        req.name.trim().to_string()
-    };
-    let locale = CustomLocale {
-        code: clean_code.clone(),
-        name,
-        strings: req.strings,
-    };
-    let dir = state.locales_dir.clone();
-    match tokio::task::spawn_blocking(move || -> Result<CustomLocale> {
-        fs::create_dir_all(&dir)?;
-        let path = dir.join(format!("{clean_code}.json"));
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_string_pretty(&locale)?)?;
-        fs::rename(&tmp, &path)?;
-        Ok(locale)
-    })
-    .await
-    {
-        Ok(Ok(saved)) => Json(saved).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
-}
-
-async fn delete_locale_handler(
-    State(state): State<AppState>,
-    AxumPath(code): AxumPath<String>,
-) -> Response {
-    let Ok(clean_code) = validate_locale_code(&code) else {
-        return api_err(StatusCode::BAD_REQUEST, "Invalid locale code");
-    };
-    let path = state.locales_dir.join(format!("{clean_code}.json"));
-    if let Err(e) = fs::remove_file(&path)
-        && e.kind() != std::io::ErrorKind::NotFound
-    {
-        return api_err(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
-    Json(serde_json::json!({ "ok": true })).into_response()
-}
-
 fn now_unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
-}
-
-fn validate_workspace_id(id: &str) -> Result<String> {
-    let clean = id.trim();
-    if clean.is_empty()
-        || clean.len() > 48
-        || !clean
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        anyhow::bail!("Invalid workspace id '{id}'");
-    }
-    Ok(clean.to_ascii_lowercase())
-}
-
-fn default_workspace() -> WorkspaceDto {
-    WorkspaceDto {
-        id: "default".to_string(),
-        name: "Alapértelmezett munkaterület".to_string(),
-        description: "Helyi fájlkezelő munkaterület (app.skillpass.id modell)".to_string(),
-        left_uri: String::new(),
-        right_uri: String::new(),
-        show_hidden: false,
-        theme: "light".to_string(),
-        language: "hu".to_string(),
-        verify_after_copy: false,
-        conflict_policy: "overwrite_newer".to_string(),
-        installed_apps: vec!["viewer-editor".to_string(), "archive-manager".to_string()],
-        pinned_widgets: vec!["storage-meter".to_string()],
-        color: String::new(),
-        members: Vec::new(),
-        data_sources: Vec::new(),
-        marketplace_items: Vec::new(),
-        published_to_marketplace: false,
-        updated_at_ms: now_unix_ms(),
-    }
-}
-
-fn load_or_seed_workspaces(dir: &PathBuf) -> Result<Vec<WorkspaceDto>> {
-    fs::create_dir_all(dir)?;
-    let mut out = Vec::new();
-    for entry in fs::read_dir(dir)?.filter_map(Result::ok) {
-        let p = entry.path();
-        if p.extension().and_then(|s| s.to_str()) == Some("json")
-            && let Ok(raw) = fs::read_to_string(&p)
-            && let Ok(ws) = serde_json::from_str::<WorkspaceDto>(&raw)
-        {
-            out.push(ws);
-        }
-    }
-    if out.is_empty() {
-        let def = default_workspace();
-        let path = dir.join("default.json");
-        fs::write(&path, serde_json::to_string_pretty(&def)?)?;
-        out.push(def);
-    }
-    out.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(out)
-}
-
-async fn list_workspaces_handler(State(state): State<AppState>) -> Response {
-    let dir = state.workspaces_dir.clone();
-    match tokio::task::spawn_blocking(move || load_or_seed_workspaces(&dir)).await {
-        Ok(Ok(list)) => Json(list).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
-}
-
-async fn upsert_workspace_handler(
-    State(state): State<AppState>,
-    AxumPath(id): AxumPath<String>,
-    Json(req): Json<UpsertWorkspaceReq>,
-) -> Response {
-    let Ok(clean_id) = validate_workspace_id(&id) else {
-        return api_err(StatusCode::BAD_REQUEST, "Invalid workspace id");
-    };
-    let ws = WorkspaceDto {
-        id: clean_id.clone(),
-        name: if req.name.trim().is_empty() {
-            clean_id.clone()
-        } else {
-            req.name.trim().to_string()
-        },
-        description: req.description,
-        left_uri: req.left_uri,
-        right_uri: req.right_uri,
-        show_hidden: req.show_hidden,
-        theme: req.theme,
-        language: req.language,
-        verify_after_copy: req.verify_after_copy,
-        conflict_policy: req.conflict_policy,
-        installed_apps: req.installed_apps,
-        pinned_widgets: req.pinned_widgets,
-        color: req.color,
-        members: req.members,
-        data_sources: req.data_sources,
-        marketplace_items: req.marketplace_items,
-        published_to_marketplace: req.published_to_marketplace,
-        updated_at_ms: now_unix_ms(),
-    };
-    let dir = state.workspaces_dir.clone();
-    match tokio::task::spawn_blocking(move || -> Result<WorkspaceDto> {
-        fs::create_dir_all(&dir)?;
-        let path = dir.join(format!("{clean_id}.json"));
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_string_pretty(&ws)?)?;
-        fs::rename(&tmp, &path)?;
-        Ok(ws)
-    })
-    .await
-    {
-        Ok(Ok(saved)) => Json(saved).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
-}
-
-async fn export_workspace_marketplace_handler(
-    State(state): State<AppState>,
-    AxumPath(id): AxumPath<String>,
-) -> Response {
-    let Ok(clean_id) = validate_workspace_id(&id) else {
-        return api_err(StatusCode::BAD_REQUEST, "Invalid workspace id");
-    };
-    let dir = state.workspaces_dir.clone();
-    match tokio::task::spawn_blocking(move || -> Result<serde_json::Value> {
-        let all = load_or_seed_workspaces(&dir)?;
-        let ws = all
-            .into_iter()
-            .find(|w| w.id == clean_id)
-            .ok_or_else(|| anyhow::anyhow!("Workspace not found"))?;
-        // Sanitize: preserve roles & protected data-source schemas without exposing secrets/PII emails
-        let sanitized_ds: Vec<serde_json::Value> = ws
-            .data_sources
-            .iter()
-            .map(|ds| {
-                serde_json::json!({
-                    "id": ds.id,
-                    "name": ds.name,
-                    "kind": ds.kind,
-                    "description": ds.description,
-                    "protection": {
-                        "prevent_raw_export": true,
-                        "encrypted_at_rest": true,
-                        "watermark_queries": ds.protection.watermark_queries,
-                        "ai_inference_only": ds.protection.ai_inference_only,
-                        "audit_reads": true,
-                    }
-                })
-            })
-            .collect();
-        let default_roles: Vec<String> = ws.members.iter().map(|m| m.role.clone()).collect();
-        Ok(serde_json::json!({
-            "schema_version": "1.0.0",
-            "id": format!("ws-{}", ws.id),
-            "kind": "workspace",
-            "name": ws.name,
-            "description": ws.description,
-            "version": "1.0.0",
-            "repository": format!("https://github.com/superskiller/marketplace-registry/tree/main/workspaces/{}", ws.id),
-            "trust_tier": "verified_partner",
-            "pricing": "free",
-            "permissions": ["workspace:read", "workspace:write", "datasource:ai_only"],
-            "data_protection": {
-                "prevent_raw_export": true,
-                "encrypted_at_rest": true,
-                "watermark_queries": true,
-                "audit_reads": true
-            },
-            "workspace_bundle": {
-                "installed_apps": ws.installed_apps,
-                "pinned_widgets": ws.pinned_widgets,
-                "default_roles": default_roles,
-                "data_sources": sanitized_ds,
-                "marketplace_items": ws.marketplace_items,
-                "color": ws.color,
-            },
-            "qa_attestation": {
-                "mobile_verified": true,
-                "offline_ready": true,
-                "tests_passed": true,
-                "accessibility_aa": true
-            }
-        }))
-    })
-    .await
-    {
-        Ok(Ok(manifest)) => Json(manifest).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::NOT_FOUND, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
-}
-
-async fn delete_workspace_handler(
-    State(state): State<AppState>,
-    AxumPath(id): AxumPath<String>,
-) -> Response {
-    let Ok(clean_id) = validate_workspace_id(&id) else {
-        return api_err(StatusCode::BAD_REQUEST, "Invalid workspace id");
-    };
-    let dir = state.workspaces_dir.clone();
-    match tokio::task::spawn_blocking(move || -> Result<()> {
-        let existing = load_or_seed_workspaces(&dir)?;
-        if existing.len() <= 1 {
-            anyhow::bail!("At least one workspace must remain");
-        }
-        let path = dir.join(format!("{clean_id}.json"));
-        if path.exists() {
-            fs::remove_file(&path)?;
-        }
-        Ok(())
-    })
-    .await
-    {
-        Ok(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
-    }
 }
 
 fn default_true_bool() -> bool {
@@ -4792,7 +4491,7 @@ fn apply_macos_dmg_in_place(dmg_path: &Path) -> std::result::Result<String, Stri
     })();
 
     let _ = std::process::Command::new("hdiutil")
-        .args(["detach", &mnt.to_string_lossy().to_string(), "-force"])
+        .args(["detach", mnt.to_string_lossy().as_ref(), "-force"])
         .output();
     let _ = fs::remove_dir_all(&mnt);
     if res.is_err() {
@@ -7098,14 +6797,13 @@ async fn drive_cloud_restore_handler(
         );
     };
     let target_root = std::path::PathBuf::from(&target_root_str);
-    if !target_root.exists() {
-        if let Err(e) = tokio::fs::create_dir_all(&target_root).await {
+    if !target_root.exists()
+        && let Err(e) = tokio::fs::create_dir_all(&target_root).await {
             return api_err(
                 StatusCode::BAD_REQUEST,
                 format!("Nem hozható létre a célmappa ({target_root_str}): {e}"),
             );
         }
-    }
 
     let client = filepass_auth::net::build_http_client(
         Some(&format!("SkillPass/{CURRENT_VERSION}")),
@@ -8874,14 +8572,14 @@ async fn copypass_os_integration_status_handler() -> Response {
     {
         let wf = copypass_macos_workflow_path();
         let installed = wf.as_ref().is_some_and(|p| p.is_dir());
-        return Json(serde_json::json!({
+        Json(serde_json::json!({
             "platform": "macos",
             "installed": installed,
             "can_install": true,
             "label": "Finder Gyors művelet / Szolgáltatás („Küldés CopyPass-be”)",
             "detail": wf.map(|p| p.display().to_string()).unwrap_or_default(),
         }))
-        .into_response();
+        .into_response()
     }
     #[cfg(target_os = "windows")]
     {
@@ -9131,7 +8829,7 @@ async fn copypass_os_integration_install_handler() -> Response {
             Ok(wf_dir.display().to_string())
         })
         .await;
-        return match res {
+        match res {
             Ok(Ok(path)) => Json(serde_json::json!({
                 "ok": true,
                 "installed": true,
@@ -9140,7 +8838,7 @@ async fn copypass_os_integration_install_handler() -> Response {
             .into_response(),
             Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
             Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
-        };
+        }
     }
     #[cfg(target_os = "windows")]
     {
@@ -9998,5 +9696,40 @@ mod tests {
         assert!(r3.is_checkout_domain);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn diagnostics_endpoint_includes_vault_schema_version() {
+        let base_tmp = std::env::temp_dir().join(format!("skillpass_diag_{}", generate_session_token()));
+        let _ = fs::remove_dir_all(&base_tmp);
+        let mut handle = start_daemon(DaemonConfig {
+            bind_addr: "127.0.0.1:0".to_string(),
+            token: "diag-test-token".to_string(),
+            static_dir: None,
+            locales_dir: base_tmp.join("locales"),
+            workspaces_dir: base_tmp.join("workspaces"),
+            vault_dir: base_tmp.join("vault"),
+            snapshots_dir: base_tmp.join("snapshots"),
+            use_memory_token_store: true,
+            ..DaemonConfig::default()
+        })
+        .await
+        .unwrap();
+
+        let (status, body) = proxy_local_api(
+            &format!("http://{}", handle.addr),
+            "diag-test-token",
+            "GET",
+            "/api/diagnostics",
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(status, 200);
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["vault_schema_version"], 2);
+
+        handle.shutdown();
+        let _ = fs::remove_dir_all(&base_tmp);
     }
 }

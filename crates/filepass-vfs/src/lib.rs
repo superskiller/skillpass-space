@@ -19,20 +19,7 @@ const PREVIEW_MAX_BYTES: usize = 256 * 1024;
 const DEFAULT_RAW_MAX_BYTES: usize = 20 * 1024 * 1024;
 
 fn is_hidden_entry(name: &str, _path: Option<&Path>) -> bool {
-    if name.starts_with('.') {
-        return true;
-    }
-    #[cfg(windows)]
-    if let Some(p) = _path
-        && let Ok(meta) = fs::symlink_metadata(p)
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-        if (meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN) != 0 {
-            return true;
-        }
-    }
-    false
+    name.starts_with('.')
 }
 
 pub fn mime_type_for_name(name: &str) -> String {
@@ -1140,7 +1127,7 @@ mod tests {
         assert!(mime.starts_with("text/plain"));
 
         let zip_path = root.join("bundle.zip");
-        let packed = ArchiveVfsProvider::pack_zip(&[src_dir.clone()], &zip_path).unwrap();
+        let packed = ArchiveVfsProvider::pack_zip(std::slice::from_ref(&src_dir), &zip_path).unwrap();
         assert_eq!(packed, 2);
 
         let arch_root = VfsRouter::list_dir(&VfsUri::archive(&zip_path, "").raw, true)

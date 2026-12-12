@@ -1,10 +1,25 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
+function stripBundledOrtWasm(): Plugin {
+  return {
+    name: "strip-bundled-ort-wasm",
+    generateBundle(_opts, bundle) {
+      for (const [key, chunk] of Object.entries(bundle)) {
+        const name = chunk.fileName || key;
+        if (/ort-wasm-.*\.wasm$/i.test(name)) {
+          delete bundle[key];
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), stripBundledOrtWasm()],
   worker: {
     format: "es",
+    plugins: () => [stripBundledOrtWasm()],
   },
   build: {
     target: "es2023",

@@ -2525,11 +2525,10 @@ fn resolve_conflict(src: &Path, dst: &Path, policy: ConflictPolicy) -> Result<Co
             let d_mtime = fs::metadata(dst)?.modified().ok();
             let s_len = fs::metadata(src)?.len();
             let d_len = fs::metadata(dst)?.len();
-            if let (Some(sm), Some(dm)) = (s_mtime, d_mtime) {
-                if sm > dm || (sm == dm && s_len != d_len) {
+            if let (Some(sm), Some(dm)) = (s_mtime, d_mtime)
+                && (sm > dm || (sm == dm && s_len != d_len)) {
                     return Ok(ConflictResolution::WriteTo(dst.to_path_buf()));
                 }
-            }
             Ok(ConflictResolution::Skip)
         }
         ConflictPolicy::Rename => {
@@ -2617,27 +2616,22 @@ fn should_skip_path(path: &Path, options: &TransferOptions) -> bool {
     let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
         return false;
     };
-    if options.skip_hidden_system {
-        if name == ".DS_Store"
+    if options.skip_hidden_system
+        && (name == ".DS_Store"
             || name.starts_with("._")
             || name == "Thumbs.db"
             || name.eq_ignore_ascii_case("desktop.ini")
             || name == ".Spotlight-V100"
             || name == ".Trashes"
             || name == ".fseventsd"
-            || name == ".TemporaryItems"
+            || name == ".TemporaryItems")
         {
             return true;
         }
-    }
-    if options
+    options
         .exclude_patterns
         .iter()
         .any(|pat| matches_glob_pattern(name, pat))
-    {
-        return true;
-    }
-    false
 }
 
 fn expand_transfer_plan(
@@ -2952,7 +2946,7 @@ mod tests {
         let mgr = TransferManager::new();
         let job = mgr
             .start_job(CreateTransferRequest {
-                sources: sources.drain(..).collect(),
+                sources: std::mem::take(&mut sources),
                 dest_dir: VfsUri::local(&dst_dir).raw,
                 mode: TransferMode::Copy,
                 verify_after_copy: false,
@@ -3312,7 +3306,7 @@ mod tests {
                 },
                 source_blake3: None,
                 dest_blake3: None,
-                error: if i >= 150 && i < 400 {
+                error: if (150..400).contains(&i) {
                     Some(format!(
                         "Failed to create target /Volumes/X/.filepass-copy-{i}.part: No space left on device (os error 28)"
                     ))

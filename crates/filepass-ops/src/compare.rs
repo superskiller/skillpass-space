@@ -464,7 +464,7 @@ fn read_prefix_bytes(path: &Path, max: usize) -> Result<(Vec<u8>, u64, bool)> {
 
 fn build_hex_rows(left: &[u8], right: &[u8]) -> Vec<HexDiffRow> {
     let max_len = left.len().max(right.len()).min(HEX_MAX_BYTES);
-    let mut rows = Vec::with_capacity((max_len + 15) / 16);
+    let mut rows = Vec::with_capacity(max_len.div_ceil(16));
     for offset in (0..max_len).step_by(16) {
         let l_slice = if offset < left.len() {
             &left[offset..left.len().min(offset + 16)]

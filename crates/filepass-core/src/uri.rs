@@ -143,8 +143,8 @@ impl VfsUri {
 
     pub fn join_child(&self, name: &str) -> Self {
         let clean = name.trim_matches('/');
-        if self.scheme == VfsScheme::Archive {
-            if let Ok((arch, inner)) = self.parse_archive_parts() {
+        if self.scheme == VfsScheme::Archive
+            && let Ok((arch, inner)) = self.parse_archive_parts() {
                 let next_inner = if inner.is_empty() {
                     clean.to_string()
                 } else {
@@ -152,7 +152,6 @@ impl VfsUri {
                 };
                 return Self::archive(&arch, &next_inner);
             }
-        }
         let base = self.path.trim_end_matches('/');
         let joined = if base.is_empty() {
             format!("/{clean}")

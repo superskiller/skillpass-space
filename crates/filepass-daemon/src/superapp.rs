@@ -754,8 +754,8 @@ pub async fn news_aibootcamp_handler(State(state): State<AppState>) -> Response 
     const SOURCE_URL: &str = "https://aibootcamp.hu/cikkek/";
     let now = unix_ms_now();
 
-    if let Some((cached_ms, ref articles)) = *state.news_cache.read().await {
-        if now.saturating_sub(cached_ms) < 15 * 60 * 1000 && !articles.is_empty() {
+    if let Some((cached_ms, ref articles)) = *state.news_cache.read().await
+        && now.saturating_sub(cached_ms) < 15 * 60 * 1000 && !articles.is_empty() {
             return Json(NewsFeedResponseDto {
                 source_url: SOURCE_URL.to_string(),
                 fetched_at_ms: cached_ms,
@@ -766,7 +766,6 @@ pub async fn news_aibootcamp_handler(State(state): State<AppState>) -> Response 
             })
             .into_response();
         }
-    }
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(6))
