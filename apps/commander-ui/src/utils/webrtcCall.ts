@@ -1,5 +1,6 @@
-import { getPublicCallWsUrl } from "../api/client";
+import { api, getPublicCallWsUrl, getPublicCallFallbackWsUrl } from "../api/client";
 import { getActiveUiLang, translatePair, translateTemplate } from "../i18n/I18nContext";
+import { readCachedSovereignty, resolveEffectiveEndpoints } from "./sovereignty";
 
 export interface CallPeerMedia {
   peerId: string;
@@ -32,12 +33,13 @@ export interface MediaDeviceLists {
   videoInputs: MediaDeviceInfo[];
 }
 
-function getIceConfig(): RTCConfiguration {
+async function resolveIceConfig(): Promise<RTCConfiguration> {
+  const cached = readCachedSovereignty();
+  const eff = resolveEffectiveEndpoints(cached);
+  if (eff.mode === "local_only") {
+    return { iceServers: [] };
+  }
   try {
-    const mode = (window.localStorage.getItem("skillpass-network-mode") || "").trim().toLowerCase();
-    if (mode === "local_only") {
-      return { iceServers: [] };
-    }
     const customTurn = (window.localStorage.getItem("skillpass-turn-url") || "").trim();
     if (customTurn) {
       return { iceServers: [{ urls: customTurn }] };
@@ -45,12 +47,26 @@ function getIceConfig(): RTCConfiguration {
   } catch {
     // Ignore storage access errors in sandboxed contexts
   }
-  return {
-    iceServers: [
-      { urls: "stun:stun.l.google.com:19302" },
-      { urls: "stun:stun1.l.google.com:19302" },
-    ],
-  };
+  try {
+    const res = await api.getTalkIceServers();
+    if (res && Array.isArray(res.iceServers)) {
+      return { iceServers: res.iceServers };
+    }
+  } catch {
+    // Fall back deterministically per mode below
+  }
+  if (eff.mode === "standard") {
+    return {
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" },
+      ],
+    };
+  }
+  const servers: RTCIceServer[] = [];
+  if (eff.stun_url) servers.push({ urls: eff.stun_url });
+  if (eff.turn_url) servers.push({ urls: eff.turn_url });
+  return { iceServers: servers };
 }
 
 function sanitizePeerLabel(name: string): string {
@@ -142,6 +158,7 @@ export class TalkCallEngine {
   private manualPc: RTCPeerConnection | null = null;
   private audioCtx: AudioContext | null = null;
   private levelTimer: number | null = null;
+  private resolvedIceConfig: RTCConfiguration | null = null;
   private closedIntentional = false;
 
   subscribe(fn: (s: TalkCallState) => void): () => void {
@@ -236,6 +253,7 @@ export class TalkCallEngine {
   }): Promise<void> {
     await this.leave();
     this.closedIntentional = false;
+    this.resolvedIceConfig = await resolveIceConfig();
     const suffix = Math.random().toString(36).slice(2, 6);
     const selfPeer = `${sanitizePeerLabel(opts.displayName)}:${suffix}`;
 
@@ -310,29 +328,34 @@ export class TalkCallEngine {
     this.setupAudioMeter(stream);
 
     const wsUrl = await getPublicCallWsUrl(opts.roomId, selfPeer);
-    await this.connectWebSocket(wsUrl);
+    const fallbackWsUrl = await getPublicCallFallbackWsUrl(opts.roomId, selfPeer);
+    await this.connectWebSocket(wsUrl, fallbackWsUrl !== wsUrl ? fallbackWsUrl : undefined);
   }
 
-  private connectWebSocket(wsUrl: string): Promise<void> {
+  private connectWebSocket(wsUrl: string, fallbackWsUrl?: string): Promise<void> {
     return new Promise((resolve) => {
-      const ws = new WebSocket(wsUrl);
-      this.ws = ws;
-      let resolved = false;
+      let retriedFallback = false;
+      const openSocket = (targetUrl: string) => {
+        const ws = new WebSocket(targetUrl);
+        this.ws = ws;
+        let resolved = false;
+        let openedOnce = false;
 
-      ws.onopen = () => {
-        this.emit({ status: "connected" });
-        this.sendSignal("presence_hello", {
-          micMuted: !this.state.micOn,
-          camOn: this.state.camOn,
-          screenOn: this.state.screenOn,
-        });
-        if (!resolved) {
-          resolved = true;
-          resolve();
-        }
-      };
+        ws.onopen = () => {
+          openedOnce = true;
+          this.emit({ status: "connected" });
+          this.sendSignal("presence_hello", {
+            micMuted: !this.state.micOn,
+            camOn: this.state.camOn,
+            screenOn: this.state.screenOn,
+          });
+          if (!resolved) {
+            resolved = true;
+            resolve();
+          }
+        };
 
-      ws.onmessage = async (ev) => {
+        ws.onmessage = async (ev) => {
         let msg: Record<string, unknown>;
         try {
           msg = JSON.parse(String(ev.data)) as Record<string, unknown>;
@@ -422,6 +445,16 @@ export class TalkCallEngine {
       };
 
       ws.onerror = () => {
+        if (!openedOnce && !retriedFallback && fallbackWsUrl) {
+          retriedFallback = true;
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          openSocket(fallbackWsUrl);
+          return;
+        }
         if (!resolved) {
           resolved = true;
           this.emit({
@@ -447,6 +480,8 @@ export class TalkCallEngine {
           });
         }
       };
+      };
+      openSocket(wsUrl);
     });
   }
 
@@ -468,7 +503,14 @@ export class TalkCallEngine {
     const existing = this.pcs.get(remotePeer);
     if (existing) return existing;
 
-    const pc = new RTCPeerConnection(getIceConfig());
+    const eff = resolveEffectiveEndpoints(readCachedSovereignty());
+    const fallbackIce: RTCConfiguration =
+      eff.mode === "local_only"
+        ? { iceServers: [] }
+        : eff.mode === "standard"
+          ? { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }
+          : { iceServers: eff.stun_url ? [{ urls: eff.stun_url }] : [] };
+    const pc = new RTCPeerConnection(this.resolvedIceConfig || fallbackIce);
     this.pcs.set(remotePeer, pc);
 
     if (!this.peerStates.has(remotePeer)) {
@@ -763,7 +805,8 @@ export class TalkCallEngine {
         // ignore
       }
     }
-    const pc = new RTCPeerConnection(getIceConfig());
+    const iceCfg = await resolveIceConfig();
+    const pc = new RTCPeerConnection(iceCfg);
     this.manualPc = pc;
     this.setupManualPeerCallbacks(pc, translatePair(getActiveUiLang(), "Kézi P2P Partner", "Manual P2P Peer"));
     if (this.state.localStream) {
@@ -787,7 +830,8 @@ export class TalkCallEngine {
         // ignore
       }
     }
-    const pc = new RTCPeerConnection(getIceConfig());
+    const iceCfg = await resolveIceConfig();
+    const pc = new RTCPeerConnection(iceCfg);
     this.manualPc = pc;
     this.setupManualPeerCallbacks(pc, translatePair(getActiveUiLang(), "Kézi P2P Partner", "Manual P2P Peer"));
     if (this.state.localStream) {

@@ -1261,11 +1261,27 @@ function removePeer(peerId) {
   if (tile) tile.remove();
 }
 
-function getOrCreatePc(remotePeer) {
+let cachedGuestIceCfg = null;
+async function resolveGuestIceConfig() {
+  if (cachedGuestIceCfg) return cachedGuestIceCfg;
+  try {
+    const r = await fetch('/api/talk/ice-servers');
+    if (r.ok) {
+      const d = await r.json();
+      if (Array.isArray(d.iceServers)) {
+        cachedGuestIceCfg = { iceServers: d.iceServers };
+        return cachedGuestIceCfg;
+      }
+    }
+  } catch {}
+  cachedGuestIceCfg = { iceServers: [{ urls: 'stun:turn.skillpass.space:3478' }] };
+  return cachedGuestIceCfg;
+}
+
+async function getOrCreatePc(remotePeer) {
   if (peers.has(remotePeer)) return peers.get(remotePeer);
-  const pc = new RTCPeerConnection({
-    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }]
-  });
+  const iceCfg = await resolveGuestIceConfig();
+  const pc = new RTCPeerConnection(iceCfg);
   peers.set(remotePeer, pc);
   ensureTile(remotePeer, remotePeer.split(':')[0], false);
   if (localStream) {
@@ -1329,7 +1345,7 @@ async function joinCall(wantVideo) {
     if (msg.to && msg.to !== selfPeer) return;
     if (msg.type === 'presence_join' || msg.type === 'presence_hello') {
       if (msg.type === 'presence_join') sendSig('presence_hello', {});
-      const pc = getOrCreatePc(msg.peer);
+      const pc = await getOrCreatePc(msg.peer);
       if (selfPeer < msg.peer && pc.signalingState === 'stable') {
         try {
           makingOffer.set(msg.peer, true);
@@ -1340,7 +1356,7 @@ async function joinCall(wantVideo) {
     } else if (msg.type === 'presence_leave') {
       removePeer(msg.peer);
     } else if (msg.type === 'webrtc_offer' && msg.sdp) {
-      const pc = getOrCreatePc(msg.peer);
+      const pc = await getOrCreatePc(msg.peer);
       const polite = selfPeer < msg.peer;
       const collision = makingOffer.get(msg.peer) || pc.signalingState !== 'stable';
       if (collision && !polite) return;
@@ -1348,10 +1364,10 @@ async function joinCall(wantVideo) {
       await pc.setLocalDescription();
       sendSig('webrtc_answer', { to: msg.peer, sdp: pc.localDescription });
     } else if (msg.type === 'webrtc_answer' && msg.sdp) {
-      const pc = getOrCreatePc(msg.peer);
+      const pc = await getOrCreatePc(msg.peer);
       await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
     } else if (msg.type === 'webrtc_ice' && msg.candidate) {
-      const pc = getOrCreatePc(msg.peer);
+      const pc = await getOrCreatePc(msg.peer);
       try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {}
     }
   };

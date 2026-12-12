@@ -3,7 +3,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use iroh::{Endpoint, RelayMode, SecretKey, endpoint::presets};
+use iroh::{
+    Endpoint, RelayMode, SecretKey,
+    address_lookup::{DnsAddressLookup, PkarrPublisher, PkarrResolver},
+    endpoint::presets,
+};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
@@ -37,15 +41,23 @@ impl Role {
 
 pub const DEFAULT_UPDATE_REPO: &str = "superskiller/skillpass-space";
 pub const EU_COSMOS_RELAY_URL: &str = "https://relay.skillpass.space";
+pub const EU_COSMOS_PKARR_URL: &str = "https://pkarr.skillpass.space/pkarr";
+pub const EU_COSMOS_DNS_ORIGIN: &str = "dns.skillpass.space";
+pub const EU_COSMOS_ICE_API_URL: &str = "https://app.skillpass.space/api/v1/ice-servers";
+pub const EU_COSMOS_STUN_URL: &str = "stun:turn.skillpass.space:3478";
+pub const EU_COSMOS_SIGNAL_WS_URL: &str = "wss://signal.skillpass.space/call";
+pub const EU_COSMOS_REGISTRY_URL: &str = "https://registry.skillpass.space/index.json";
+pub const EU_COSMOS_UPDATES_URL: &str = "https://updates.skillpass.space/releases.json";
+pub const EU_COSMOS_MODELS_BASE_URL: &str = "https://models.skillpass.space";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NetworkSovereigntyMode {
     #[default]
-    Standard,
-    LocalOnly,
     EuCosmos,
     CustomSelfHosted,
+    LocalOnly,
+    Standard,
 }
 
 impl NetworkSovereigntyMode {
@@ -60,12 +72,12 @@ impl NetworkSovereigntyMode {
 
     pub fn parse(raw: &str) -> Result<Self> {
         match raw.trim().to_ascii_lowercase().replace('-', "_").as_str() {
-            "" | "standard" | "default" => Ok(Self::Standard),
+            "" | "default" | "eu_cosmos" | "cosmos" | "eu" | "sovereign" => Ok(Self::EuCosmos),
+            "standard" | "bigtech" | "open" | "n0" => Ok(Self::Standard),
             "local_only" | "local" | "lan_only" | "offline" => Ok(Self::LocalOnly),
-            "eu_cosmos" | "cosmos" | "eu" => Ok(Self::EuCosmos),
-            "custom_self_hosted" | "custom" | "self_hosted" => Ok(Self::CustomSelfHosted),
+            "custom_self_hosted" | "custom" | "self_hosted" | "byo" => Ok(Self::CustomSelfHosted),
             other => bail!(
-                "Invalid network sovereignty mode '{other}' (expected 'standard', 'local_only', 'eu_cosmos', or 'custom_self_hosted')"
+                "Invalid network sovereignty mode '{other}' (expected 'eu_cosmos', 'custom_self_hosted', 'local_only', or 'standard')"
             ),
         }
     }
@@ -87,13 +99,198 @@ pub fn custom_relay_from_env() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-pub async fn bind_sovereign_endpoint(
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct NetworkSovereigntyProfile {
+    #[serde(default)]
+    pub mode: NetworkSovereigntyMode,
+    #[serde(default)]
+    pub relay_url: Option<String>,
+    #[serde(default)]
+    pub pkarr_url: Option<String>,
+    #[serde(default)]
+    pub dns_origin: Option<String>,
+    #[serde(default)]
+    pub ice_api_url: Option<String>,
+    #[serde(default)]
+    pub stun_url: Option<String>,
+    #[serde(default)]
+    pub turn_url: Option<String>,
+    #[serde(default)]
+    pub signal_ws_url: Option<String>,
+    #[serde(default)]
+    pub registry_url: Option<String>,
+    #[serde(default)]
+    pub updates_url: Option<String>,
+    #[serde(default)]
+    pub models_base_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EffectiveSovereigntyEndpoints {
+    pub mode: NetworkSovereigntyMode,
+    pub relay_url: String,
+    pub pkarr_url: String,
+    pub dns_origin: String,
+    pub ice_api_url: String,
+    pub stun_url: String,
+    pub turn_url: Option<String>,
+    pub signal_ws_url: String,
+    pub registry_url: String,
+    pub updates_url: String,
+    pub models_base_url: String,
+    pub zero_lock_in: bool,
+}
+
+fn pick_byo(override_val: &Option<String>, eu_default: &str) -> String {
+    match override_val.as_deref().map(str::trim) {
+        Some(v) if v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("none") => {
+            String::new()
+        }
+        Some(v) if !v.is_empty() => v.trim_end_matches('/').to_string(),
+        _ => eu_default.to_string(),
+    }
+}
+
+impl NetworkSovereigntyProfile {
+    pub fn effective_endpoints(&self) -> EffectiveSovereigntyEndpoints {
+        match self.mode {
+            NetworkSovereigntyMode::LocalOnly => EffectiveSovereigntyEndpoints {
+                mode: self.mode,
+                relay_url: String::new(),
+                pkarr_url: String::new(),
+                dns_origin: String::new(),
+                ice_api_url: String::new(),
+                stun_url: String::new(),
+                turn_url: None,
+                signal_ws_url: String::new(),
+                registry_url: String::new(),
+                updates_url: String::new(),
+                models_base_url: String::new(),
+                zero_lock_in: true,
+            },
+            NetworkSovereigntyMode::Standard => EffectiveSovereigntyEndpoints {
+                mode: self.mode,
+                relay_url: String::new(),
+                pkarr_url: String::new(),
+                dns_origin: String::new(),
+                ice_api_url: String::new(),
+                stun_url: "stun:stun.l.google.com:19302".to_string(),
+                turn_url: None,
+                signal_ws_url: EU_COSMOS_SIGNAL_WS_URL.to_string(),
+                registry_url: "https://superskiller.github.io/marketplace-registry/index.json"
+                    .to_string(),
+                updates_url: format!(
+                    "https://api.github.com/repos/{DEFAULT_UPDATE_REPO}/releases?per_page=20"
+                ),
+                models_base_url: "https://huggingface.co".to_string(),
+                zero_lock_in: true,
+            },
+            NetworkSovereigntyMode::EuCosmos => EffectiveSovereigntyEndpoints {
+                mode: self.mode,
+                relay_url: EU_COSMOS_RELAY_URL.to_string(),
+                pkarr_url: EU_COSMOS_PKARR_URL.to_string(),
+                dns_origin: EU_COSMOS_DNS_ORIGIN.to_string(),
+                ice_api_url: EU_COSMOS_ICE_API_URL.to_string(),
+                stun_url: EU_COSMOS_STUN_URL.to_string(),
+                turn_url: None,
+                signal_ws_url: EU_COSMOS_SIGNAL_WS_URL.to_string(),
+                registry_url: EU_COSMOS_REGISTRY_URL.to_string(),
+                updates_url: EU_COSMOS_UPDATES_URL.to_string(),
+                models_base_url: EU_COSMOS_MODELS_BASE_URL.to_string(),
+                zero_lock_in: true,
+            },
+            NetworkSovereigntyMode::CustomSelfHosted => {
+                let reg = match self.registry_url.as_deref().map(str::trim) {
+                    Some(v) if v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("none") => {
+                        String::new()
+                    }
+                    Some(v) if !v.is_empty() => v.to_string(),
+                    _ => EU_COSMOS_REGISTRY_URL.to_string(),
+                };
+                let upd = match self.updates_url.as_deref().map(str::trim) {
+                    Some(v) if v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("none") => {
+                        String::new()
+                    }
+                    Some(v) if !v.is_empty() => v.to_string(),
+                    _ => EU_COSMOS_UPDATES_URL.to_string(),
+                };
+                EffectiveSovereigntyEndpoints {
+                    mode: self.mode,
+                    relay_url: pick_byo(&self.relay_url, EU_COSMOS_RELAY_URL),
+                    pkarr_url: pick_byo(&self.pkarr_url, EU_COSMOS_PKARR_URL),
+                    dns_origin: pick_byo(&self.dns_origin, EU_COSMOS_DNS_ORIGIN),
+                    ice_api_url: pick_byo(&self.ice_api_url, EU_COSMOS_ICE_API_URL),
+                    stun_url: pick_byo(&self.stun_url, EU_COSMOS_STUN_URL),
+                    turn_url: self
+                        .turn_url
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("off"))
+                        .map(ToString::to_string),
+                    signal_ws_url: pick_byo(&self.signal_ws_url, EU_COSMOS_SIGNAL_WS_URL),
+                    registry_url: reg,
+                    updates_url: upd,
+                    models_base_url: pick_byo(&self.models_base_url, EU_COSMOS_MODELS_BASE_URL),
+                    zero_lock_in: true,
+                }
+            }
+        }
+    }
+}
+
+pub fn network_sovereignty_path_in_dir(dir: &Path) -> PathBuf {
+    dir.join("network_sovereignty.json")
+}
+
+pub fn load_network_sovereignty_profile(dir: &Path) -> NetworkSovereigntyProfile {
+    let p = network_sovereignty_path_in_dir(dir);
+    let mut profile: NetworkSovereigntyProfile = fs::read_to_string(&p)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    if let Ok(env_mode) =
+        std::env::var("FILEPASS_NETWORK_MODE").or_else(|_| std::env::var("SKILLPASS_NETWORK_MODE"))
+        && let Ok(parsed) = NetworkSovereigntyMode::parse(&env_mode)
+    {
+        profile.mode = parsed;
+    }
+    if let Some(relay) = custom_relay_from_env() {
+        profile.relay_url = Some(relay);
+    }
+    profile
+}
+
+pub fn save_network_sovereignty_profile(
+    dir: &Path,
+    profile: &NetworkSovereigntyProfile,
+) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let p = network_sovereignty_path_in_dir(dir);
+    fs::write(p, serde_json::to_string_pretty(profile)?)?;
+    Ok(())
+}
+
+pub fn load_active_network_sovereignty_profile() -> NetworkSovereigntyProfile {
+    match config_dir() {
+        Ok(dir) => load_network_sovereignty_profile(&dir),
+        Err(_) => {
+            let mut p = NetworkSovereigntyProfile::default();
+            p.mode = NetworkSovereigntyMode::from_env();
+            if let Some(relay) = custom_relay_from_env() {
+                p.relay_url = Some(relay);
+            }
+            p
+        }
+    }
+}
+
+pub async fn bind_sovereign_endpoint_with_profile(
     secret_key: SecretKey,
     alpns: Vec<Vec<u8>>,
-    mode: NetworkSovereigntyMode,
-    custom_relay_url: Option<&str>,
+    profile: &NetworkSovereigntyProfile,
 ) -> Result<Endpoint> {
-    match mode {
+    let eff = profile.effective_endpoints();
+    match eff.mode {
         NetworkSovereigntyMode::Standard => Endpoint::builder(presets::N0)
             .secret_key(secret_key)
             .alpns(alpns)
@@ -107,35 +304,49 @@ pub async fn bind_sovereign_endpoint(
             .bind()
             .await
             .context("Failed to bind iroh P2P endpoint (local_only mode)"),
-        NetworkSovereigntyMode::EuCosmos => {
-            let relay_url: iroh::RelayUrl = EU_COSMOS_RELAY_URL
-                .parse()
-                .context("Invalid EU_COSMOS_RELAY_URL")?;
-            Endpoint::builder(presets::Minimal)
-                .relay_mode(RelayMode::custom([relay_url]))
+        NetworkSovereigntyMode::EuCosmos | NetworkSovereigntyMode::CustomSelfHosted => {
+            let mut builder = Endpoint::builder(presets::Minimal);
+            if eff.relay_url.is_empty() {
+                builder = builder.relay_mode(RelayMode::Disabled);
+            } else {
+                let relay_url: iroh::RelayUrl = eff
+                    .relay_url
+                    .parse()
+                    .with_context(|| format!("Invalid sovereign relay URL '{}'", eff.relay_url))?;
+                builder = builder.relay_mode(RelayMode::custom([relay_url]));
+            }
+            if !eff.pkarr_url.is_empty() {
+                let pkarr_url = url::Url::parse(&eff.pkarr_url)
+                    .with_context(|| format!("Invalid sovereign Pkarr URL '{}'", eff.pkarr_url))?;
+                builder = builder
+                    .address_lookup(PkarrPublisher::builder(pkarr_url.clone()))
+                    .address_lookup(PkarrResolver::builder(pkarr_url));
+            }
+            if !eff.dns_origin.is_empty() {
+                builder = builder.address_lookup(DnsAddressLookup::builder(eff.dns_origin));
+            }
+            builder
                 .secret_key(secret_key)
                 .alpns(alpns)
                 .bind()
                 .await
-                .context("Failed to bind iroh P2P endpoint (eu_cosmos mode)")
-        }
-        NetworkSovereigntyMode::CustomSelfHosted => {
-            let raw = custom_relay_url
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(EU_COSMOS_RELAY_URL);
-            let relay_url: iroh::RelayUrl = raw
-                .parse()
-                .with_context(|| format!("Invalid custom relay URL '{raw}'"))?;
-            Endpoint::builder(presets::Minimal)
-                .relay_mode(RelayMode::custom([relay_url]))
-                .secret_key(secret_key)
-                .alpns(alpns)
-                .bind()
-                .await
-                .context("Failed to bind iroh P2P endpoint (custom_self_hosted mode)")
+                .context("Failed to bind iroh P2P endpoint (sovereign mode)")
         }
     }
+}
+
+pub async fn bind_sovereign_endpoint(
+    secret_key: SecretKey,
+    alpns: Vec<Vec<u8>>,
+    mode: NetworkSovereigntyMode,
+    custom_relay_url: Option<&str>,
+) -> Result<Endpoint> {
+    let mut profile = load_active_network_sovereignty_profile();
+    profile.mode = mode;
+    if let Some(relay) = custom_relay_url.map(str::trim).filter(|s| !s.is_empty()) {
+        profile.relay_url = Some(relay.to_string());
+    }
+    bind_sovereign_endpoint_with_profile(secret_key, alpns, &profile).await
 }
 
 #[derive(Debug, Clone)]
@@ -365,12 +576,14 @@ impl Config {
 
         let update_repo = get("FILEPASS_UPDATE_REPO")
             .unwrap_or_else(|| DEFAULT_UPDATE_REPO.to_string());
+        let active_sov = load_active_network_sovereignty_profile();
         let network_mode = get("FILEPASS_NETWORK_MODE")
             .or_else(|| get("SKILLPASS_NETWORK_MODE"))
             .and_then(|v| NetworkSovereigntyMode::parse(&v).ok())
-            .unwrap_or_default();
+            .unwrap_or(active_sov.mode);
         let custom_relay_url = get("FILEPASS_CUSTOM_RELAY_URL")
-            .or_else(|| get("SKILLPASS_CUSTOM_RELAY_URL"));
+            .or_else(|| get("SKILLPASS_CUSTOM_RELAY_URL"))
+            .or(active_sov.relay_url);
 
         Ok(Self {
             key,
@@ -690,9 +903,50 @@ mod tests {
             sync_interval_secs: 15,
             auth_mode: AuthMode::PreSharedKey { key: formatted },
             update_repo: DEFAULT_UPDATE_REPO.to_string(),
-            network_mode: NetworkSovereigntyMode::Standard,
+            network_mode: NetworkSovereigntyMode::EuCosmos,
             custom_relay_url: None,
         }
+    }
+
+    #[test]
+    fn sovereign_profile_defaults_to_eu_cosmos_with_byo_and_standard_opt_in() {
+        let def = NetworkSovereigntyProfile::default();
+        assert_eq!(def.mode, NetworkSovereigntyMode::EuCosmos);
+        let eff = def.effective_endpoints();
+        assert_eq!(eff.relay_url, EU_COSMOS_RELAY_URL);
+        assert_eq!(eff.pkarr_url, EU_COSMOS_PKARR_URL);
+        assert_eq!(eff.dns_origin, EU_COSMOS_DNS_ORIGIN);
+        assert_eq!(eff.updates_url, EU_COSMOS_UPDATES_URL);
+        assert_eq!(eff.registry_url, EU_COSMOS_REGISTRY_URL);
+        assert!(eff.zero_lock_in);
+
+        let byo = NetworkSovereigntyProfile {
+            mode: NetworkSovereigntyMode::CustomSelfHosted,
+            relay_url: Some("https://relay.corp.internal/".to_string()),
+            pkarr_url: Some("https://pkarr.corp.internal/pkarr".to_string()),
+            dns_origin: Some("off".to_string()),
+            registry_url: Some("https://reg.corp.internal/index.json".to_string()),
+            ..Default::default()
+        };
+        let byo_eff = byo.effective_endpoints();
+        assert_eq!(byo_eff.relay_url, "https://relay.corp.internal");
+        assert_eq!(byo_eff.pkarr_url, "https://pkarr.corp.internal/pkarr");
+        assert_eq!(byo_eff.dns_origin, "");
+        assert_eq!(byo_eff.registry_url, "https://reg.corp.internal/index.json");
+        assert_eq!(byo_eff.updates_url, EU_COSMOS_UPDATES_URL);
+
+        let dir = std::env::temp_dir().join(format!(
+            "filepass_sov_profile_test_{}",
+            crate::state::now_unix_ms()
+        ));
+        save_network_sovereignty_profile(&dir, &byo).unwrap();
+        let loaded = load_network_sovereignty_profile(&dir);
+        assert_eq!(loaded.mode, NetworkSovereigntyMode::CustomSelfHosted);
+        assert_eq!(
+            loaded.relay_url.as_deref(),
+            Some("https://relay.corp.internal/")
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -762,6 +1016,10 @@ mod tests {
     #[tokio::test]
     async fn network_sovereignty_mode_parse_and_local_only_bind_work() {
         assert_eq!(
+            NetworkSovereigntyMode::parse("").unwrap(),
+            NetworkSovereigntyMode::EuCosmos
+        );
+        assert_eq!(
             NetworkSovereigntyMode::parse("standard").unwrap(),
             NetworkSovereigntyMode::Standard
         );
@@ -781,14 +1039,25 @@ mod tests {
 
         let _ = rustls::crypto::ring::default_provider().install_default();
         let sk = SecretKey::from_bytes(&[7u8; 32]);
-        let ep = bind_sovereign_endpoint(
-            sk,
+        let ep = bind_sovereign_endpoint_with_profile(
+            sk.clone(),
             vec![b"skillpass/test/1".to_vec()],
-            NetworkSovereigntyMode::LocalOnly,
-            None,
+            &NetworkSovereigntyProfile {
+                mode: NetworkSovereigntyMode::LocalOnly,
+                ..Default::default()
+            },
         )
         .await
         .unwrap();
         ep.close().await;
+
+        let ep_eu = bind_sovereign_endpoint_with_profile(
+            sk,
+            vec![b"skillpass/test/1".to_vec()],
+            &NetworkSovereigntyProfile::default(),
+        )
+        .await
+        .unwrap();
+        ep_eu.close().await;
     }
 }

@@ -4,6 +4,17 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.11.0] - 2026-12-12
+
+### 100% Big-Tech-Free EU Cosmos Sovereign Default & Zero Vendor Lock-In
+- **Sovereign EU Cosmos Default (`filepass-sync`, `NetworkSovereigntyMode::EuCosmos`)**: Switched the default networking stack from third-party public relays/DNS to self-hosted EU GDPR infrastructure (`relay.skillpass.space`, `pkarr.skillpass.space`, `dns.skillpass.space`, `app.skillpass.space/api/v1/ice-servers`, `turn.skillpass.space:3478`, `signal.skillpass.space/call`, `registry.skillpass.space/index.json`, `updates.skillpass.space/releases.json`, and `models.skillpass.space`) via custom `iroh::address_lookup` (`PkarrPublisher`, `PkarrResolver`, `DnsAddressLookup`) and `RelayMode::custom`.
+- **Enterprise Zero Lock-In (`custom_self_hosted`, `local_only`, `standard`)**: Added `GET/PUT /api/network/sovereignty`, `GET /api/talk/ice-servers`, persisted `network_sovereignty.json`, and a full Settings UI panel (`Hálózati szuverenitás & Saját szerver (Zero Lock-In)`) allowing organizations to swap every service URL to their own infrastructure, switch to air-gapped local LAN mode, or explicitly opt in to public Big-Tech interop.
+- **Sovereign Updates, WebRTC & Offline Whisper AI (`filepass-daemon`, `commander-ui`)**:
+  - Updated `fetch_sovereign_updates` to read EU `updates.skillpass.space/releases.json` (or custom enterprise update feeds) and validate asset URLs cleanly against the active sovereignty profile.
+  - Replaced hardcoded Google STUN in `superapp.rs` guest WebRTC calls and `webrtcCall.ts` with dynamic `/api/talk/ice-servers` + EU TURN fallback, and routed TalkPass call signaling through `signal.skillpass.space/call/<roomId>` with automatic daemon `/ws/call` fallback.
+  - Defaulted Whisper WASM runtime and `Xenova/whisper-tiny` / `onnx-community/whisper-base` / `onnx-community/whisper-small` model loading to EU mirror `https://models.skillpass.space/` (`onnx-community/whisper-tiny`, `whisper-base`, `whisper-small` + `Xenova/whisper-tiny` mirrored in `skillpass.space/scripts/sync-sovereign-mirrors.sh`).
+- **Pre-Release QA**: Added automated sovereign compliance checks to `verify-store-compliance.mjs` and API route mocks to `verify-layout-geometry.py`, with 100% 8-language i18n coverage.
+
 ## [2.10.2] - 2026-12-12
 
 ### Mobile UX Overhaul, Android OIDC & DrivePass Fixes

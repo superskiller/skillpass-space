@@ -131,6 +131,42 @@ if (
   );
 }
 
+// 7. Sovereign EU Cosmos default & zero Big-Tech lock-in checks
+const syncConfigRs = fs.readFileSync(
+  path.resolve(ROOT, "..", "..", "crates", "filepass-sync", "src", "config.rs"),
+  "utf8"
+);
+const daemonSuperappRs = fs.readFileSync(
+  path.resolve(ROOT, "..", "..", "crates", "filepass-daemon", "src", "superapp.rs"),
+  "utf8"
+);
+const whisperWorkerTs = readRel("workers/whisperWorker.ts");
+const ecosystemCatalogTs = readRel("space-chrome/ecosystemCatalog.ts");
+const webrtcCallTs = readRel("utils/webrtcCall.ts");
+
+const webrtcGoogleStunOnlyInStandard =
+  webrtcCallTs.includes("async function resolveIceConfig()") &&
+  webrtcCallTs.includes('if (eff.mode === "standard")') &&
+  (!webrtcCallTs.includes("stun.l.google.com") ||
+    webrtcCallTs.indexOf("stun.l.google.com") > webrtcCallTs.indexOf('if (eff.mode === "standard")'));
+
+if (
+  syncConfigRs.includes("#[default]") &&
+  /enum NetworkSovereigntyMode[\s\S]*#\[default\]\s*EuCosmos/.test(syncConfigRs) &&
+  whisperWorkerTs.includes("https://models.skillpass.space/") &&
+  ecosystemCatalogTs.includes("https://registry.skillpass.space/index.json") &&
+  typeof csp === "string" &&
+  csp.includes("wss://*.skillpass.space") &&
+  !daemonSuperappRs.includes("stun.l.google.com") &&
+  webrtcGoogleStunOnlyInStandard
+) {
+  pass("Sovereign EU Cosmos defaults (0 mandatory Big-Tech endpoints) verified across Rust + TS + CSP");
+} else {
+  fail(
+    "Sovereign EU Cosmos default check failed: expected EuCosmos #[default], models/registry.skillpass.space defaults, wss://*.skillpass.space CSP, and zero unconditional Google STUN"
+  );
+}
+
 if (failed) {
   process.exit(1);
 }

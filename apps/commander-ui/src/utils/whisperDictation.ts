@@ -1,4 +1,5 @@
 import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
+import { resolveWhisperWorkerUrls } from "./sovereignty";
 
 export interface WhisperModelOption {
   id: string;
@@ -8,19 +9,19 @@ export interface WhisperModelOption {
 
 export const WHISPER_MODELS: WhisperModelOption[] = [
   {
+    id: "Xenova/whisper-tiny",
+    labelHu: "Whisper Tiny (EU Cosmos alapértelmezett · ~40 MB)",
+    labelEn: "Whisper Tiny (EU Cosmos default · ~40 MB)",
+  },
+  {
     id: "onnx-community/whisper-base",
-    labelHu: "Whisper Base (Ajánlott · CPU ~75 MB)",
-    labelEn: "Whisper Base (Recommended · CPU ~75 MB)",
+    labelHu: "Whisper Base (Pontos · CPU ~75 MB)",
+    labelEn: "Whisper Base (Balanced · CPU ~75 MB)",
   },
   {
     id: "onnx-community/whisper-small",
     labelHu: "Whisper Small (Legpontosabb magyar · ~240 MB)",
     labelEn: "Whisper Small (Highest accuracy · ~240 MB)",
-  },
-  {
-    id: "onnx-community/whisper-tiny",
-    labelHu: "Whisper Tiny (Ultragyors / Mobil · ~40 MB)",
-    labelEn: "Whisper Tiny (Ultra-fast / Mobile · ~40 MB)",
   },
 ];
 
@@ -326,9 +327,10 @@ export class WhisperDictationController {
       errorMsg: "",
     });
     const w = this.ensureWorker();
+    const mirror = resolveWhisperWorkerUrls();
     return new Promise((resolve, reject) => {
       this.loadResolvers.push({ resolve, reject });
-      w.postMessage({ type: "LOAD", modelId: target });
+      w.postMessage({ type: "LOAD", modelId: target, ...mirror });
     });
   }
 
@@ -362,6 +364,7 @@ export class WhisperDictationController {
     });
 
     const w = this.ensureWorker();
+    const mirror = resolveWhisperWorkerUrls();
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve, reject) => {
       this.pending.set(requestId, { resolve, reject });
@@ -372,6 +375,7 @@ export class WhisperDictationController {
           modelId: this.state.modelId,
           language,
           audio,
+          ...mirror,
         },
         [audio.buffer]
       );

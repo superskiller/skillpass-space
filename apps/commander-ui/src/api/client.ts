@@ -35,6 +35,8 @@ import type {
   DaemonConnection,
   DeviceDirectoryDto,
   DiagnosticsPayload,
+  NetworkSovereigntyProfile,
+  NetworkSovereigntyResponseDto,
   DirCompareResponse,
   DispatchAgentReq,
   DispatchAgentResultDto,
@@ -108,6 +110,7 @@ import type {
   SyncExecuteResponse,
   TalkChannelDto,
   TalkDirectoryDto,
+  TalkIceServersResponseDto,
   TalkMessageDto,
   TalkSyncResultDto,
   TermsAcceptanceRecord,
@@ -2007,6 +2010,13 @@ export const api = {
       body: JSON.stringify(req),
     }),
   spaceQuota: () => apiFetch<SpaceQuotaResponseDto>("/api/space/quota"),
+  getNetworkSovereignty: () => apiFetch<NetworkSovereigntyResponseDto>("/api/network/sovereignty"),
+  saveNetworkSovereignty: (profile: NetworkSovereigntyProfile) =>
+    apiFetch<NetworkSovereigntyResponseDto>("/api/network/sovereignty", {
+      method: "PUT",
+      body: JSON.stringify(profile),
+    }),
+  getTalkIceServers: () => apiFetch<TalkIceServersResponseDto>("/api/talk/ice-servers"),
   spaceRemoteCommands: () =>
     apiFetch<{ connected: boolean; commands: SpaceRemoteCommandDto[] }>(
       "/api/space/remote-commands"
@@ -2172,10 +2182,26 @@ export async function getPublicCallGuestUrl(room: string): Promise<string> {
   return `${base}/call/${encodeURIComponent(room)}`;
 }
 
-export async function getPublicCallWsUrl(room: string, peer: string): Promise<string> {
+export async function getPublicCallFallbackWsUrl(room: string, peer: string): Promise<string> {
   const conn = await getDaemonConnection();
   const wsBase = conn.url.replace(/^http/, "ws").replace(/\/+$/, "");
   return `${wsBase}/ws/call?room=${encodeURIComponent(room)}&peer=${encodeURIComponent(peer)}`;
+}
+
+export async function getPublicCallWsUrl(room: string, peer: string): Promise<string> {
+  const { readCachedSovereignty, resolveEffectiveEndpoints } = await import(
+    "../utils/sovereignty"
+  );
+  const eff = resolveEffectiveEndpoints(readCachedSovereignty());
+  if (eff.mode === "local_only" || !eff.signal_ws_url) {
+    return getPublicCallFallbackWsUrl(room, peer);
+  }
+  let safeRoom = room.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
+  if (safeRoom.length < 4) {
+    safeRoom = `${safeRoom}_room`.slice(0, 80);
+  }
+  const base = eff.signal_ws_url.replace(/\/+$/, "");
+  return `${base}/${encodeURIComponent(safeRoom)}?peer=${encodeURIComponent(peer)}`;
 }
 
 export async function openAppWindow(appId: string, title: string): Promise<void> {

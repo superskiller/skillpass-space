@@ -177,7 +177,8 @@ export function normalizeWebUrlInput(raw: string): string | null {
   }
 }
 
-export const MARKETPLACE_REGISTRY_URL =
+export const MARKETPLACE_REGISTRY_URL = "https://registry.skillpass.space/index.json";
+export const STANDARD_MARKETPLACE_REGISTRY_URL =
   "https://superskiller.github.io/marketplace-registry/index.json";
 
 export interface WorkspacePresetConfig {
@@ -226,35 +227,52 @@ export async function fetchLiveMarketplaceRegistryWithMeta(
       source: "cache",
     };
   }
-  try {
-    const resp = await fetch(MARKETPLACE_REGISTRY_URL, {
-      signal: AbortSignal.timeout(timeoutMs),
-      cache: "no-store",
-    });
-    if (!resp.ok) {
-      return {
-        items: cachedRegistryResult?.items || [],
-        fetchedAt: cachedRegistryResult?.fetchedAt || new Date().toISOString(),
-        source: "error",
-        error: `HTTP ${resp.status}`,
-      };
-    }
-    const data = (await resp.json()) as {
-      items?: MarketplaceRegistryItem[];
-      generatedAt?: string;
-    };
-    const items = Array.isArray(data?.items) ? data.items : [];
-    const fetchedAt = data?.generatedAt || new Date().toISOString();
-    cachedRegistryResult = { items, fetchedAt };
-    return { items, fetchedAt, source: "live" };
-  } catch (err) {
+  const { readCachedSovereignty, resolveEffectiveEndpoints } = await import(
+    "../utils/sovereignty"
+  );
+  const eff = resolveEffectiveEndpoints(readCachedSovereignty());
+  if (eff.mode === "local_only" || !eff.registry_url) {
     return {
       items: cachedRegistryResult?.items || [],
       fetchedAt: cachedRegistryResult?.fetchedAt || new Date().toISOString(),
-      source: "error",
-      error: err instanceof Error ? err.message : "Network error",
+      source: cachedRegistryResult?.items?.length ? "cache" : "error",
+      error: eff.mode === "local_only" ? "local_only" : undefined,
     };
   }
+  const candidateUrls =
+    eff.mode === "standard"
+      ? [eff.registry_url, MARKETPLACE_REGISTRY_URL]
+      : [eff.registry_url];
+
+  let lastErr = "Network error";
+  for (const url of candidateUrls) {
+    try {
+      const resp = await fetch(url, {
+        signal: AbortSignal.timeout(timeoutMs),
+        cache: "no-store",
+      });
+      if (!resp.ok) {
+        lastErr = `HTTP ${resp.status}`;
+        continue;
+      }
+      const data = (await resp.json()) as {
+        items?: MarketplaceRegistryItem[];
+        generatedAt?: string;
+      };
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const fetchedAt = data?.generatedAt || new Date().toISOString();
+      cachedRegistryResult = { items, fetchedAt };
+      return { items, fetchedAt, source: "live" };
+    } catch (err) {
+      lastErr = err instanceof Error ? err.message : "Network error";
+    }
+  }
+  return {
+    items: cachedRegistryResult?.items || [],
+    fetchedAt: cachedRegistryResult?.fetchedAt || new Date().toISOString(),
+    source: "error",
+    error: lastErr,
+  };
 }
 
 export async function fetchLiveMarketplaceRegistry(

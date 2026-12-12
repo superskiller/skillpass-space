@@ -74,7 +74,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
         src.postMessage(
           {
             type: "skillpass:host_ready",
-            version: "2.10.2",
+            version: "2.11.0",
             runtime: capabilities.runtime,
             lang,
             permissions: ["ui:read"],

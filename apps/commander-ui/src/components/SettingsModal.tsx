@@ -59,6 +59,8 @@ import type {
   DriveFileEntryDto,
   DriveSummaryDto,
   LocalRollbackVersionDto,
+  NetworkSovereigntyMode,
+  NetworkSovereigntyProfile,
   ProfileHistoryEntryDto,
   ProfileSyncMask,
   SpaceProfileConfig,
@@ -68,6 +70,12 @@ import type {
   WorkspaceDto,
   WorkspaceMemberDto,
 } from "../types/api";
+import {
+  EU_COSMOS_ENDPOINTS,
+  readCachedSovereignty,
+  resolveEffectiveEndpoints,
+  writeCachedSovereignty,
+} from "../utils/sovereignty";
 import { HelpTip } from "./HelpTip";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
@@ -392,6 +400,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [pushConflict, setPushConflict] = useState<CloudPushConflictDto | null>(null);
   const importProfileRef = useRef<HTMLInputElement>(null);
   const lastSyncedUpdatedAtRef = useRef<number>(profileConfig?.updated_at_ms ?? -1);
+
+  // Network Sovereignty & Zero Lock-In state
+  const [sovDraft, setSovDraft] = useState<NetworkSovereigntyProfile>(() =>
+    readCachedSovereignty()
+  );
+  const [sovBusy, setSovBusy] = useState(false);
+  const [sovMsg, setSovMsg] = useState<string | null>(null);
+  const [sovErr, setSovErr] = useState<string | null>(null);
+  const [sovShowAdvanced, setSovShowAdvanced] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getNetworkSovereignty()
+      .then((res) => {
+        if (!active || !res?.profile) return;
+        setSovDraft(res.profile);
+        writeCachedSovereignty(res.profile);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const sovEffective = useMemo(
+    () => resolveEffectiveEndpoints(sovDraft),
+    [sovDraft]
+  );
+
+  const handleSaveSovereignty = async (nextProfile: NetworkSovereigntyProfile) => {
+    setSovBusy(true);
+    setSovMsg(null);
+    setSovErr(null);
+    try {
+      const res = await api.saveNetworkSovereignty(nextProfile);
+      const saved = res?.profile || nextProfile;
+      setSovDraft(saved);
+      writeCachedSovereignty(saved);
+      setSovMsg(
+        res?.restart_recommended
+          ? tr(
+              "Hálózati szuverenitás mentve. Új P2P kapcsolatokhoz ajánlott az újraindítás.",
+              "Network sovereignty saved. App restart is recommended for new P2P connections."
+            )
+          : tr(
+              "Hálózati szuverenitás és végpontok elmentve.",
+              "Network sovereignty and endpoints saved."
+            )
+      );
+    } catch (e) {
+      setSovErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSovBusy(false);
+    }
+  };
 
   const loadProfileHistory = () => {
     api
@@ -961,7 +1025,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       id: "updates",
       icon: <Download size={16} />,
       title: t("settings.tab.updates"),
-      sub: `v${updateStatus?.current_version || "2.8.1"}`,
+      sub: `v${updateStatus?.current_version || "2.11.0"}`,
     },
     {
       id: "support",
@@ -1095,6 +1159,198 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <option value="rename">{t("modal.conflict.rename")}</option>
               </select>
             </label>
+
+            <section className="settings-app-card sov-panel" data-testid="sovereignty-settings-panel">
+              <div className="settings-app-card-head" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <ShieldCheck size={16} />
+                  <span>{tr("Hálózati szuverenitás & Saját szerver (Zero Lock-In)", "Network Sovereignty & Own Server (Zero Lock-In)")}</span>
+                </span>
+                <span className="pill-badge ok">
+                  {sovDraft.mode === "eu_cosmos"
+                    ? tr("EU Cosmos · 0 Big-Tech", "EU Cosmos · Zero Big-Tech")
+                    : sovDraft.mode === "custom_self_hosted"
+                    ? tr("Saját szerver (BYO)", "Self-Hosted (BYO)")
+                    : sovDraft.mode === "local_only"
+                    ? tr("Csak helyi / Offline", "Local Only / Air-gapped")
+                    : tr("Publikus átjárhatóság", "Public Interop (Opt-in)")}
+                </span>
+              </div>
+
+              <div className="muted-sm">
+                {tr(
+                  "Alapértelmezésben 100%-ban EU GDPR-megfelelő, Big-Tech mentes Cosmos infrastruktúra fut, de bármikor saját céges szerverre, offline módra vagy publikus hálózatra válthatsz kötöttség nélkül.",
+                  "Runs 100% EU GDPR-compliant, Big-Tech-free Cosmos infrastructure by default, with zero vendor lock-in so companies can switch anytime to self-hosted servers, air-gapped LAN, or public interop."
+                )}
+              </div>
+
+              <div className="sov-mode-grid" role="radiogroup" aria-label={tr("Hálózati szuverenitási mód", "Network sovereignty mode")}>
+                {(
+                  [
+                    {
+                      id: "eu_cosmos",
+                      title: tr("EU Cosmos (Alapértelmezett)", "EU Cosmos (Default)"),
+                      desc: tr("0 Big-Tech · EU Relay, Pkarr, TURN, Signal & Whisper tükör", "Zero Big-Tech · EU Relay, Pkarr, TURN, Signal & Whisper mirror"),
+                    },
+                    {
+                      id: "custom_self_hosted",
+                      title: tr("Saját / Vállalati szerver (BYO)", "Own / Enterprise Server (BYO)"),
+                      desc: tr("Tetszőleges saját relay, DNS, TURN, signal vagy registry URL", "Any custom relay, DNS, TURN, signal, updates or registry URL"),
+                    },
+                    {
+                      id: "local_only",
+                      title: tr("Csak helyi hálózat / Offline", "Local LAN Only / Air-gapped"),
+                      desc: tr("Semmilyen külső kimenő forgalom, kizárólag mDNS és helyi Wi-Fi", "Zero external traffic; mDNS and local Wi-Fi only"),
+                    },
+                    {
+                      id: "standard",
+                      title: tr("Nyílt / Big-Tech átjárhatóság", "Open / Big-Tech Interop"),
+                      desc: tr("Kifejezett választás: GitHub API, HuggingFace & publikus STUN", "Explicit opt-in: GitHub API, HuggingFace & public STUN"),
+                    },
+                  ] as Array<{ id: NetworkSovereigntyMode; title: string; desc: string }>
+                ).map((opt) => {
+                  const selected = sovDraft.mode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`sov-mode-card ${selected ? "active" : ""}`}
+                      onClick={() => {
+                        setSovMsg(null);
+                        setSovErr(null);
+                        setSovDraft((prev) => ({ ...prev, mode: opt.id }));
+                        if (opt.id === "custom_self_hosted") {
+                          setSovShowAdvanced(true);
+                        }
+                      }}
+                    >
+                      <div className="sov-mode-title">
+                        <span>{opt.title}</span>
+                        {selected && <Check size={14} />}
+                      </div>
+                      <div className="muted-sm">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="sov-endpoints-summary">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <strong style={{ fontSize: 12 }}>
+                    {tr("Aktív feloldott végpontok", "Active Resolved Endpoints")}
+                  </strong>
+                  <button
+                    type="button"
+                    className="btn-inline"
+                    onClick={() => setSovShowAdvanced((v) => !v)}
+                  >
+                    {sovShowAdvanced ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                    <span>
+                      {sovDraft.mode === "custom_self_hosted"
+                        ? tr("Saját URL-ek szerkesztése", "Edit custom URLs")
+                        : sovShowAdvanced
+                        ? tr("Részletek elrejtése", "Hide details")
+                        : tr("Részletek megtekintése", "Show details")}
+                    </span>
+                  </button>
+                </div>
+
+                {sovShowAdvanced && (
+                  <div className="sov-endpoint-rows">
+                    {(
+                      [
+                        ["Relay", sovEffective.relay_url],
+                        ["Pkarr / DNS", sovEffective.pkarr_url || sovEffective.dns_origin],
+                        ["STUN / ICE", sovEffective.stun_url || sovEffective.ice_api_url],
+                        ["Signal WS", sovEffective.signal_ws_url],
+                        [tr("Registry", "Registry"), sovEffective.registry_url],
+                        [tr("Frissítések", "Updates"), sovEffective.updates_url],
+                        [tr("Whisper AI", "Whisper AI"), sovEffective.models_base_url],
+                      ] as Array<[string, string]>
+                    ).map(([lbl, val]) => (
+                      <div key={lbl}>
+                        <span>{`${lbl}:`}</span>{" "}
+                        <code>{val || tr("Kikapcsolva / Helyi", "Disabled / Local")}</code>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {sovDraft.mode === "custom_self_hosted" && (
+                <div className="sov-byo-grid">
+                  <div className="muted-sm" style={{ gridColumn: "1 / -1" }}>
+                    {tr(
+                      "Hagyd üresen az EU Cosmos alapértelmezéshez, vagy írd be az \"off\" szót az adott szolgáltatás tiltásához.",
+                      "Leave blank to fall back to EU Cosmos, or enter \"off\" to disable a specific service."
+                    )}
+                  </div>
+                  {(
+                    [
+                      { key: "relay_url", label: tr("Iroh Relay URL", "Iroh Relay URL"), ph: EU_COSMOS_ENDPOINTS.relay_url },
+                      { key: "pkarr_url", label: tr("Pkarr URL", "Pkarr URL"), ph: EU_COSMOS_ENDPOINTS.pkarr_url },
+                      { key: "dns_origin", label: tr("DNS Origin", "DNS Origin"), ph: EU_COSMOS_ENDPOINTS.dns_origin },
+                      { key: "ice_api_url", label: tr("ICE API URL", "ICE API URL"), ph: EU_COSMOS_ENDPOINTS.ice_api_url },
+                      { key: "stun_url", label: tr("STUN URL", "STUN URL"), ph: EU_COSMOS_ENDPOINTS.stun_url },
+                      { key: "turn_url", label: tr("TURN URL (opcionális)", "TURN URL (optional)"), ph: "turn:turn.company.example:3478" },
+                      { key: "signal_ws_url", label: tr("TalkPass Signal WS", "TalkPass Signal WS"), ph: EU_COSMOS_ENDPOINTS.signal_ws_url },
+                      { key: "registry_url", label: tr("Marketplace Registry URL", "Marketplace Registry URL"), ph: EU_COSMOS_ENDPOINTS.registry_url },
+                      { key: "updates_url", label: tr("Frissítési jegyzék URL", "Updates Feed URL"), ph: EU_COSMOS_ENDPOINTS.updates_url },
+                      { key: "models_base_url", label: tr("Whisper / Modell tükör URL", "Whisper / Model Mirror URL"), ph: EU_COSMOS_ENDPOINTS.models_base_url },
+                    ] as Array<{ key: keyof NetworkSovereigntyProfile; label: string; ph: string }>
+                  ).map((fld) => (
+                    <label key={String(fld.key)} className="modal-field" style={{ gap: 4 }}>
+                      <span style={{ fontSize: 11.5 }}>{fld.label}</span>
+                      <input
+                        type="text"
+                        value={String(sovDraft[fld.key] ?? "")}
+                        placeholder={fld.ph}
+                        onChange={(e) =>
+                          setSovDraft((prev) => ({
+                            ...prev,
+                            [fld.key]: e.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              {sovMsg && <div className="sov-feedback ok">{sovMsg}</div>}
+              {sovErr && <div className="sov-feedback err">{sovErr}</div>}
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={sovBusy}
+                  onClick={() => void handleSaveSovereignty(sovDraft)}
+                >
+                  <Save size={14} />
+                  <span>
+                    {sovBusy
+                      ? tr("Mentés...", "Saving...")
+                      : tr("Hálózati beállítások mentése", "Save network settings")}
+                  </span>
+                </button>
+                {sovDraft.mode !== "eu_cosmos" && (
+                  <button
+                    type="button"
+                    className="btn-inline"
+                    disabled={sovBusy}
+                    onClick={() =>
+                      void handleSaveSovereignty({ mode: "eu_cosmos" })
+                    }
+                  >
+                    <RotateCcw size={13} />
+                    <span>{tr("Visszaállítás EU Cosmos alapra", "Reset to EU Cosmos")}</span>
+                  </button>
+                )}
+              </div>
+            </section>
           </div>
         )}
 

@@ -2457,3 +2457,53 @@ export interface SpaceRemotePollResultDto {
   failed: number;
   commands: SpaceRemoteCommandDto[];
 }
+
+export type NetworkSovereigntyMode =
+  | "eu_cosmos"
+  | "custom_self_hosted"
+  | "local_only"
+  | "standard";
+
+export interface NetworkSovereigntyProfile {
+  mode: NetworkSovereigntyMode;
+  relay_url?: string | null;
+  pkarr_url?: string | null;
+  dns_origin?: string | null;
+  ice_api_url?: string | null;
+  stun_url?: string | null;
+  turn_url?: string | null;
+  signal_ws_url?: string | null;
+  registry_url?: string | null;
+  updates_url?: string | null;
+  models_base_url?: string | null;
+}
+
+export interface EffectiveSovereigntyEndpoints {
+  mode: NetworkSovereigntyMode;
+  relay_url: string;
+  pkarr_url: string;
+  dns_origin: string;
+  ice_api_url: string;
+  stun_url: string;
+  turn_url?: string | null;
+  signal_ws_url: string;
+  registry_url: string;
+  updates_url: string;
+  models_base_url: string;
+  zero_lock_in: boolean;
+}
+
+export interface NetworkSovereigntyResponseDto {
+  ok?: boolean;
+  profile: NetworkSovereigntyProfile;
+  effective: EffectiveSovereigntyEndpoints;
+  restart_recommended?: boolean;
+}
+
+export interface TalkIceServersResponseDto {
+  iceServers: RTCIceServer[];
+  mode: NetworkSovereigntyMode;
+  source: string;
+  ttlSeconds?: number;
+  expiresAt?: string;
+}

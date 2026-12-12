@@ -63,6 +63,7 @@ import { FileInfoModal } from "./components/FileInfoModal";
 import { FolderPickerModal } from "./components/FolderPickerModal";
 import { FilePane, type FileViewMode, fmtBytes, type PaneTab } from "./components/FilePane";
 import { fmtShortcut } from "./utils/platform";
+import { writeCachedSovereignty } from "./utils/sovereignty";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HelpFaqModal } from "./components/HelpFaqModal";
 import { InspectorPane } from "./components/InspectorPane";
@@ -750,6 +751,12 @@ export const App: React.FC = () => {
             .catch(() => null);
         }
         api.authStatus().then((st) => setAuthStatus(st)).catch(() => null);
+        api
+          .getNetworkSovereignty()
+          .then((res) => {
+            if (res?.profile) writeCachedSovereignty(res.profile);
+          })
+          .catch(() => null);
         api
           .profileGet()
           .then((cfg) => {

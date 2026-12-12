@@ -9,8 +9,13 @@ pub mod service;
 pub mod state;
 
 pub use config::{
-    Config, EU_COSMOS_RELAY_URL, NetworkSovereigntyMode, apply_new_sync_key, apply_sync_settings,
-    bind_sovereign_endpoint, dashboard_url_file_path, ensure_or_auto_init, load_or_create_ui_token,
+    Config, EU_COSMOS_DNS_ORIGIN, EU_COSMOS_ICE_API_URL, EU_COSMOS_MODELS_BASE_URL,
+    EU_COSMOS_PKARR_URL, EU_COSMOS_REGISTRY_URL, EU_COSMOS_RELAY_URL, EU_COSMOS_SIGNAL_WS_URL,
+    EU_COSMOS_STUN_URL, EU_COSMOS_UPDATES_URL, EffectiveSovereigntyEndpoints,
+    NetworkSovereigntyMode, NetworkSovereigntyProfile, apply_new_sync_key, apply_sync_settings,
+    bind_sovereign_endpoint, bind_sovereign_endpoint_with_profile, dashboard_url_file_path,
+    ensure_or_auto_init, load_active_network_sovereignty_profile,
+    load_network_sovereignty_profile, load_or_create_ui_token, save_network_sovereignty_profile,
 };
 pub use engine::{DashboardHandle, EngineCommand, EngineStatus};
 pub use permissions::{FolderPermissions, FolderVisibility, normalize_folder_key};

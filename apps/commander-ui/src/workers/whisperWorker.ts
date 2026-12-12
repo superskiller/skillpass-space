@@ -1,16 +1,35 @@
 import { env, pipeline } from "@huggingface/transformers";
 
 // Ensure free, offline-cacheable CPU (WASM) execution inside Tauri/mobile WebViews
+const DEFAULT_EU_WASM_BASE = "https://models.skillpass.space/transformers/4.3.2/dist/";
+const DEFAULT_EU_HF_HOST = "https://models.skillpass.space/hf/";
+
 env.allowLocalModels = false;
 env.useBrowserCache = true;
+env.remoteHost = DEFAULT_EU_HF_HOST;
+env.remotePathTemplate = "{model}/resolve/{revision}/";
+
 const onnxBackend = (
   env.backends as { onnx?: { wasm?: { numThreads?: number; wasmPaths?: string } } } | undefined
 )?.onnx;
 if (onnxBackend?.wasm) {
   onnxBackend.wasm.numThreads = 1;
-  // Load 26.8 MB ONNX WASM runtime on-demand (browser-cached) instead of bloating every store installer
-  onnxBackend.wasm.wasmPaths =
-    "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/";
+  // Load ONNX WASM runtime from Sovereign EU Cosmos mirror by default (zero Big-Tech CDN tracking)
+  onnxBackend.wasm.wasmPaths = DEFAULT_EU_WASM_BASE;
+}
+
+function configureWorkerMirrors(wasmBaseUrl?: string, modelsRemoteHost?: string, offlineOnly?: boolean) {
+  if (offlineOnly) {
+    env.allowRemoteModels = false;
+  } else {
+    env.allowRemoteModels = true;
+  }
+  const cleanHost = (modelsRemoteHost || DEFAULT_EU_HF_HOST).replace(/\/+$/, "") + "/";
+  env.remoteHost = cleanHost;
+  env.remotePathTemplate = "{model}/resolve/{revision}/";
+  if (onnxBackend?.wasm) {
+    onnxBackend.wasm.wasmPaths = (wasmBaseUrl || DEFAULT_EU_WASM_BASE).replace(/\/+$/, "") + "/";
+  }
 }
 
 type AsrCallable = ((
@@ -21,18 +40,26 @@ type AsrCallable = ((
 };
 
 let activeModelId = "";
+let activeMirrorKey = "";
 let activePipeline: AsrCallable | null = null;
 let loadPromise: Promise<AsrCallable> | null = null;
 
-async function ensurePipeline(modelId: string): Promise<AsrCallable> {
-  if (activePipeline && activeModelId === modelId) {
+async function ensurePipeline(
+  modelId: string,
+  wasmBaseUrl?: string,
+  modelsRemoteHost?: string,
+  offlineOnly?: boolean
+): Promise<AsrCallable> {
+  configureWorkerMirrors(wasmBaseUrl, modelsRemoteHost, offlineOnly);
+  const mirrorKey = `${env.remoteHost}|${onnxBackend?.wasm?.wasmPaths || ""}|${Boolean(offlineOnly)}`;
+  if (activePipeline && activeModelId === modelId && activeMirrorKey === mirrorKey) {
     return activePipeline;
   }
-  if (loadPromise && activeModelId === modelId) {
+  if (loadPromise && activeModelId === modelId && activeMirrorKey === mirrorKey) {
     return loadPromise;
   }
 
-  if (activePipeline && activeModelId !== modelId) {
+  if (activePipeline && (activeModelId !== modelId || activeMirrorKey !== mirrorKey)) {
     try {
       await activePipeline.dispose?.();
     } catch {
@@ -42,6 +69,7 @@ async function ensurePipeline(modelId: string): Promise<AsrCallable> {
   }
 
   activeModelId = modelId;
+  activeMirrorKey = mirrorKey;
   loadPromise = (async () => {
     const createPipe = pipeline as unknown as (
       task: string,
@@ -66,6 +94,7 @@ async function ensurePipeline(modelId: string): Promise<AsrCallable> {
     loadPromise = null;
     activePipeline = null;
     activeModelId = "";
+    activeMirrorKey = "";
     throw err;
   }
 }
@@ -76,6 +105,9 @@ interface WorkerRequest {
   modelId: string;
   audio?: Float32Array;
   language?: string;
+  wasmBaseUrl?: string;
+  modelsRemoteHost?: string;
+  offlineOnly?: boolean;
 }
 
 self.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) => {
@@ -84,7 +116,7 @@ self.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) => {
 
   if (msg.type === "LOAD") {
     try {
-      await ensurePipeline(msg.modelId);
+      await ensurePipeline(msg.modelId, msg.wasmBaseUrl, msg.modelsRemoteHost, msg.offlineOnly);
       self.postMessage({ type: "READY", modelId: msg.modelId });
     } catch (err) {
       self.postMessage({
@@ -108,7 +140,12 @@ self.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) => {
         });
         return;
       }
-      const transcriber = await ensurePipeline(msg.modelId);
+      const transcriber = await ensurePipeline(
+        msg.modelId,
+        msg.wasmBaseUrl,
+        msg.modelsRemoteHost,
+        msg.offlineOnly
+      );
       const opts: Record<string, unknown> = {
         task: "transcribe",
         chunk_length_s: 30,

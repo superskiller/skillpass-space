@@ -995,6 +995,11 @@ fn build_router_and_state(
         .route("/api/screenpass/capture", post(suite::screenpass_capture_handler))
         .route("/api/screenpass/save", post(suite::screenpass_save_handler))
         .route("/api/space/quota", get(space_quota_handler))
+        .route(
+            "/api/network/sovereignty",
+            get(network_sovereignty_get_handler).put(network_sovereignty_put_handler),
+        )
+        .route("/api/talk/ice-servers", get(talk_ice_servers_handler))
         .route("/api/space/remote-commands", get(space_remote_commands_handler))
         .route(
             "/api/space/remote-commands/poll",
@@ -1403,6 +1408,8 @@ async fn diagnostics_handler(State(state): State<AppState>) -> impl IntoResponse
         .as_ref()
         .map(|d| d.peers.iter().filter(|p| p.online).count())
         .unwrap_or(0);
+    let sov_profile = filepass_sync::load_network_sovereignty_profile(&updater_base_dir(&state));
+    let sov_effective = sov_profile.effective_endpoints();
     let vault_schema_version = state.vault.schema_version().ok();
 
     let mut payload = serde_json::json!({
@@ -1441,7 +1448,8 @@ async fn diagnostics_handler(State(state): State<AppState>) -> impl IntoResponse
             "peers_online": peers_online,
             "sync_dir": dash.as_ref().map(|d| d.sync_dir.clone()).unwrap_or_default(),
             "last_error": dash.as_ref().and_then(|d| d.last_error.clone()),
-            "network_sovereignty_mode": filepass_sync::NetworkSovereigntyMode::from_env().as_str(),
+            "network_sovereignty_mode": sov_effective.mode.as_str(),
+            "network_sovereignty": sov_effective,
         },
         "recent_errors": recent_errors,
     });
@@ -4044,32 +4052,56 @@ fn compare_semver(a: &str, b: &str) -> Ordering {
 const PRIMARY_UPDATE_REPO: &str = "superskiller/skillpass-space";
 const ARCHIVE_UPDATE_REPO: &str = "skillpass-id/skillpass";
 
-fn is_allowed_update_url(url: &str) -> bool {
-    url.starts_with("https://github.com/superskiller/skillpass-space/releases/")
+fn is_allowed_update_url_for_profile(
+    url: &str,
+    profile: Option<&filepass_sync::NetworkSovereigntyProfile>,
+) -> bool {
+    if url.starts_with("https://github.com/superskiller/skillpass-space/releases/")
         || url.starts_with("https://superskiller.github.io/skillpass-space/downloads/")
         || url.starts_with("https://github.com/skillpass-id/skillpass/releases/")
         || url.starts_with("https://skillpass-id.github.io/skillpass/downloads/")
         || url.starts_with("https://updates.skillpass.space/")
+    {
+        return true;
+    }
+    if let Some(prof) = profile
+        && prof.mode == filepass_sync::NetworkSovereigntyMode::CustomSelfHosted
+        && let Some(custom_upd) = prof.updates_url.as_deref()
+        && let (Ok(parsed_url), Ok(parsed_custom)) =
+            (url::Url::parse(url), url::Url::parse(custom_upd.trim()))
+        && parsed_url.scheme() == "https"
+        && parsed_custom.scheme() == "https"
+        && parsed_url.host_str().is_some()
+        && parsed_url.host_str() == parsed_custom.host_str()
+    {
+        return true;
+    }
+    false
 }
 
-async fn fetch_github_updates_single(
+#[cfg(test)]
+fn is_allowed_update_url(url: &str) -> bool {
+    is_allowed_update_url_for_profile(url, None)
+}
+
+async fn fetch_releases_from_json_url(
     client: &reqwest::Client,
-    repo: &str,
+    url: &str,
+    source_label: &str,
+    rewrite_latest_to_cosmos: bool,
 ) -> Result<UpdateStatusDto> {
-    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=20");
-    let resp = client
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await?
-        .error_for_status()?;
+    let mut req = client.get(url).header("Accept", "application/json");
+    if url.contains("api.github.com") {
+        req = req.header("Accept", "application/vnd.github+json");
+    }
+    let resp = req.send().await?.error_for_status()?;
     let text = resp.text().await?;
     let gh_releases: Vec<GhReleaseDto> = serde_json::from_str(&text)?;
     let mut releases = Vec::new();
     let mut latest_version: Option<String> = None;
     let mut update_available = false;
 
-    for r in gh_releases.into_iter().filter(|r| !r.draft) {
+    for (idx, r) in gh_releases.into_iter().filter(|r| !r.draft).enumerate() {
         let ord = compare_semver(&r.tag_name, CURRENT_VERSION);
         let is_current = ord == Ordering::Equal;
         let is_newer = ord == Ordering::Greater;
@@ -4083,10 +4115,17 @@ async fn fetch_github_updates_single(
         let assets: Vec<ReleaseAssetDto> = r
             .assets
             .into_iter()
-            .map(|a| ReleaseAssetDto {
-                name: a.name,
-                download_url: a.browser_download_url,
-                size: a.size,
+            .map(|a| {
+                let dl = if rewrite_latest_to_cosmos && idx == 0 && !a.name.trim().is_empty() {
+                    format!("https://updates.skillpass.space/latest/{}", a.name)
+                } else {
+                    a.browser_download_url
+                };
+                ReleaseAssetDto {
+                    name: a.name,
+                    download_url: dl,
+                    size: a.size,
+                }
             })
             .collect();
         let rec = pick_recommended_asset(&assets);
@@ -4097,7 +4136,9 @@ async fn fetch_github_updates_single(
             name: r.name.unwrap_or_default(),
             published_at: r.published_at.unwrap_or_default(),
             body: r.body.unwrap_or_default(),
-            html_url: r.html_url.unwrap_or_else(|| format!("https://github.com/{repo}/releases")),
+            html_url: r
+                .html_url
+                .unwrap_or_else(|| "https://updates.skillpass.space/".to_string()),
             is_current,
             is_newer,
             is_older,
@@ -4110,7 +4151,7 @@ async fn fetch_github_updates_single(
     Ok(UpdateStatusDto {
         current_version: CURRENT_VERSION.to_string(),
         target: format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH),
-        repo: repo.to_string(),
+        repo: source_label.to_string(),
         latest_version,
         update_available,
         last_checked_ms: now_unix_ms(),
@@ -4119,25 +4160,76 @@ async fn fetch_github_updates_single(
     })
 }
 
-async fn fetch_github_updates(repo: &str) -> Result<UpdateStatusDto> {
+async fn fetch_github_updates_single(
+    client: &reqwest::Client,
+    repo: &str,
+) -> Result<UpdateStatusDto> {
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=20");
+    fetch_releases_from_json_url(client, &url, repo, false).await
+}
+
+async fn fetch_sovereign_updates(
+    repo: &str,
+    profile: &filepass_sync::NetworkSovereigntyProfile,
+) -> Result<UpdateStatusDto> {
+    let eff = profile.effective_endpoints();
     let client = filepass_auth::net::build_http_client(
         Some(&format!("SkillPass/{CURRENT_VERSION}")),
         std::time::Duration::from_secs(20),
     );
-    let primary = fetch_github_updates_single(&client, repo).await;
-    if repo == PRIMARY_UPDATE_REPO {
-        let needs_archive_fallback = match &primary {
-            Ok(st) => st.releases.is_empty(),
-            Err(_) => true,
-        };
-        if needs_archive_fallback
-            && let Ok(archive_st) = fetch_github_updates_single(&client, ARCHIVE_UPDATE_REPO).await
-            && !archive_st.releases.is_empty()
-        {
-            return Ok(archive_st);
+    match eff.mode {
+        filepass_sync::NetworkSovereigntyMode::LocalOnly => Ok(UpdateStatusDto {
+            current_version: CURRENT_VERSION.to_string(),
+            target: format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH),
+            repo: "local_only".to_string(),
+            latest_version: None,
+            update_available: false,
+            last_checked_ms: now_unix_ms(),
+            last_error: Some("Offline / Local-only network mode active".to_string()),
+            releases: Vec::new(),
+        }),
+        filepass_sync::NetworkSovereigntyMode::EuCosmos => {
+            fetch_releases_from_json_url(
+                &client,
+                &eff.updates_url,
+                "updates.skillpass.space (EU)",
+                true,
+            )
+            .await
+        }
+        filepass_sync::NetworkSovereigntyMode::CustomSelfHosted => {
+            if eff.updates_url.is_empty() {
+                return Ok(UpdateStatusDto {
+                    current_version: CURRENT_VERSION.to_string(),
+                    target: format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH),
+                    repo: "custom_disabled".to_string(),
+                    latest_version: None,
+                    update_available: false,
+                    last_checked_ms: now_unix_ms(),
+                    last_error: None,
+                    releases: Vec::new(),
+                });
+            }
+            let rewrite = eff.updates_url.starts_with("https://updates.skillpass.space/");
+            fetch_releases_from_json_url(&client, &eff.updates_url, "custom-sovereign", rewrite).await
+        }
+        filepass_sync::NetworkSovereigntyMode::Standard => {
+            let primary = fetch_github_updates_single(&client, repo).await;
+            if repo == PRIMARY_UPDATE_REPO {
+                let needs_archive_fallback = match &primary {
+                    Ok(st) => st.releases.is_empty(),
+                    Err(_) => true,
+                };
+                if needs_archive_fallback
+                    && let Ok(archive_st) = fetch_github_updates_single(&client, ARCHIVE_UPDATE_REPO).await
+                    && !archive_st.releases.is_empty()
+                {
+                    return Ok(archive_st);
+                }
+            }
+            primary
         }
     }
-    primary
 }
 
 async fn updates_status_handler(State(state): State<AppState>) -> impl IntoResponse {
@@ -4145,7 +4237,8 @@ async fn updates_status_handler(State(state): State<AppState>) -> impl IntoRespo
 }
 
 async fn updates_check_handler(State(state): State<AppState>) -> impl IntoResponse {
-    match fetch_github_updates(&state.update_repo).await {
+    let profile = filepass_sync::load_network_sovereignty_profile(&updater_base_dir(&state));
+    match fetch_sovereign_updates(&state.update_repo, &profile).await {
         Ok(status) => {
             *state.updates.write().await = status.clone();
             Json(status).into_response()
@@ -4687,10 +4780,11 @@ async fn perform_update_download_and_install(
     silent: bool,
 ) -> std::result::Result<InstallUpdateRes, (StatusCode, String)> {
     let url = url.trim().to_string();
-    if !is_allowed_update_url(&url) {
+    let sov_profile = filepass_sync::load_network_sovereignty_profile(base_dir);
+    if !is_allowed_update_url_for_profile(&url, Some(&sov_profile)) {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Only official superskiller/skillpass-space, legacy skillpass-id/skillpass, or updates.skillpass.space URLs are permitted"
+            "Only HTTPS official SkillPass/EU Cosmos or configured enterprise sovereign update URLs are permitted"
                 .to_string(),
         ));
     }
@@ -4965,7 +5059,8 @@ fn spawn_auto_update_loop(state: AppState, mut stop_rx: tokio::sync::watch::Rece
             if cur_prefs.mode == "manual" {
                 continue;
             }
-            if let Ok(status) = fetch_github_updates(&state.update_repo).await {
+            let sov_profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+            if let Ok(status) = fetch_sovereign_updates(&state.update_repo, &sov_profile).await {
                 *state.updates.write().await = status.clone();
                 if cur_prefs.mode == "auto"
                     && status.update_available
@@ -6395,6 +6490,195 @@ async fn devices_save_handler(
         Ok(Ok(dev)) => Json(dev).into_response(),
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn validate_sovereignty_profile(
+    p: &filepass_sync::NetworkSovereigntyProfile,
+) -> std::result::Result<(), (StatusCode, String)> {
+    let check_http_or_off = |label: &str, val: &Option<String>, allow_ws: bool| -> std::result::Result<(), (StatusCode, String)> {
+        let Some(raw) = val.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+            return Ok(());
+        };
+        if raw.eq_ignore_ascii_case("off") || raw.eq_ignore_ascii_case("none") {
+            return Ok(());
+        }
+        let u = url::Url::parse(raw)
+            .map_err(|e| (StatusCode::BAD_REQUEST, format!("Invalid URL for {label}: {e}")))?;
+        let scheme = u.scheme();
+        let is_loopback = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "::1"));
+        let ok = if allow_ws {
+            scheme == "wss" || (scheme == "ws" && is_loopback)
+        } else {
+            scheme == "https" || (scheme == "http" && is_loopback)
+        };
+        if !ok {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("{label} must use an encrypted {} scheme", if allow_ws { "wss://" } else { "https://" }),
+            ));
+        }
+        Ok(())
+    };
+    let check_ice_or_off = |label: &str, val: &Option<String>| -> std::result::Result<(), (StatusCode, String)> {
+        let Some(raw) = val.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+            return Ok(());
+        };
+        if raw.eq_ignore_ascii_case("off") || raw.eq_ignore_ascii_case("none") {
+            return Ok(());
+        }
+        if !(raw.starts_with("stun:") || raw.starts_with("turn:") || raw.starts_with("turns:")) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("{label} must start with stun:, turn:, or turns:"),
+            ));
+        }
+        Ok(())
+    };
+
+    check_http_or_off("relay_url", &p.relay_url, false)?;
+    check_http_or_off("pkarr_url", &p.pkarr_url, false)?;
+    check_http_or_off("ice_api_url", &p.ice_api_url, false)?;
+    check_http_or_off("registry_url", &p.registry_url, false)?;
+    check_http_or_off("updates_url", &p.updates_url, false)?;
+    check_http_or_off("models_base_url", &p.models_base_url, false)?;
+    check_http_or_off("signal_ws_url", &p.signal_ws_url, true)?;
+    check_ice_or_off("stun_url", &p.stun_url)?;
+    check_ice_or_off("turn_url", &p.turn_url)?;
+
+    if let Some(dns) = p.dns_origin.as_deref().map(str::trim).filter(|s| !s.is_empty())
+        && !dns.eq_ignore_ascii_case("off")
+        && (dns.contains('/') || dns.contains(char::is_whitespace) || dns.contains(':'))
+    {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "dns_origin must be a plain domain name (e.g. dns.corp.example)".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+async fn network_sovereignty_get_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    let effective = profile.effective_endpoints();
+    Json(serde_json::json!({
+        "profile": profile,
+        "effective": effective,
+    }))
+    .into_response()
+}
+
+async fn network_sovereignty_put_handler(
+    State(state): State<AppState>,
+    Json(profile): Json<filepass_sync::NetworkSovereigntyProfile>,
+) -> Response {
+    if let Err((status, msg)) = validate_sovereignty_profile(&profile).await {
+        return (status, Json(serde_json::json!({ "error": msg }))).into_response();
+    }
+    let base_dir = updater_base_dir(&state);
+    if let Err(e) = filepass_sync::save_network_sovereignty_profile(&base_dir, &profile) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": format!("{e:#}") })),
+        )
+            .into_response();
+    }
+    let effective = profile.effective_endpoints();
+    Json(serde_json::json!({
+        "ok": true,
+        "profile": profile,
+        "effective": effective,
+        "restart_recommended": true,
+    }))
+    .into_response()
+}
+
+async fn talk_ice_servers_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    let eff = profile.effective_endpoints();
+
+    match eff.mode {
+        filepass_sync::NetworkSovereigntyMode::LocalOnly => Json(serde_json::json!({
+            "iceServers": [],
+            "mode": "local_only",
+            "source": "local_only",
+        }))
+        .into_response(),
+        filepass_sync::NetworkSovereigntyMode::Standard => {
+            if let Ok(token) = state.auth.access_token().await {
+                let client = filepass_auth::net::build_http_client(
+                    Some(&format!("SkillPass/{CURRENT_VERSION}")),
+                    std::time::Duration::from_secs(8),
+                );
+                if let Ok(resp) = client
+                    .get(filepass_sync::EU_COSMOS_ICE_API_URL)
+                    .bearer_auth(token.as_str())
+                    .send()
+                    .await
+                    && resp.status().is_success()
+                    && let Ok(txt) = resp.text().await
+                    && let Ok(mut body) = serde_json::from_str::<serde_json::Value>(&txt)
+                    && body.get("iceServers").is_some()
+                {
+                    if let Some(obj) = body.as_object_mut() {
+                        obj.insert("mode".into(), serde_json::json!("standard"));
+                        obj.insert("source".into(), serde_json::json!("cosmos_turn"));
+                    }
+                    return Json(body).into_response();
+                }
+            }
+            Json(serde_json::json!({
+                "iceServers": [
+                    { "urls": "stun:stun.l.google.com:19302" },
+                    { "urls": "stun:stun1.l.google.com:19302" },
+                ],
+                "mode": "standard",
+                "source": "google_stun",
+            }))
+            .into_response()
+        }
+        filepass_sync::NetworkSovereigntyMode::EuCosmos
+        | filepass_sync::NetworkSovereigntyMode::CustomSelfHosted => {
+            if !eff.ice_api_url.is_empty()
+                && let Ok(token) = state.auth.access_token().await
+            {
+                let client = filepass_auth::net::build_http_client(
+                    Some(&format!("SkillPass/{CURRENT_VERSION}")),
+                    std::time::Duration::from_secs(8),
+                );
+                if let Ok(resp) = client
+                    .get(&eff.ice_api_url)
+                    .bearer_auth(token.as_str())
+                    .send()
+                    .await
+                    && resp.status().is_success()
+                    && let Ok(txt) = resp.text().await
+                    && let Ok(mut body) = serde_json::from_str::<serde_json::Value>(&txt)
+                    && body.get("iceServers").is_some()
+                {
+                    if let Some(obj) = body.as_object_mut() {
+                        obj.insert("mode".into(), serde_json::json!(eff.mode.as_str()));
+                        obj.insert("source".into(), serde_json::json!("sovereign_turn_api"));
+                    }
+                    return Json(body).into_response();
+                }
+            }
+            let mut ice = Vec::new();
+            if !eff.stun_url.is_empty() {
+                ice.push(serde_json::json!({ "urls": eff.stun_url }));
+            }
+            if let Some(turn_u) = eff.turn_url.as_deref() {
+                ice.push(serde_json::json!({ "urls": turn_u }));
+            }
+            Json(serde_json::json!({
+                "iceServers": ice,
+                "mode": eff.mode.as_str(),
+                "source": "sovereign_stun_fallback",
+            }))
+            .into_response()
+        }
     }
 }
 
@@ -9555,6 +9839,52 @@ mod tests {
         ));
         assert!(is_allowed_update_url("https://updates.skillpass.space/SkillPass.exe"));
         assert!(!is_allowed_update_url("https://evil.example.com/SkillPass.exe"));
+
+        let corp_profile = filepass_sync::NetworkSovereigntyProfile {
+            mode: filepass_sync::NetworkSovereigntyMode::CustomSelfHosted,
+            updates_url: Some("https://repo.corp.internal/skillpass/releases.json".to_string()),
+            ..Default::default()
+        };
+        assert!(is_allowed_update_url_for_profile(
+            "https://repo.corp.internal/skillpass/SkillPass-2.11.0.dmg",
+            Some(&corp_profile)
+        ));
+        assert!(!is_allowed_update_url_for_profile(
+            "http://repo.corp.internal/skillpass/SkillPass-2.11.0.dmg",
+            Some(&corp_profile)
+        ));
+
+        let _ = fs::remove_dir_all(&base_tmp);
+    }
+
+    #[tokio::test]
+    async fn network_sovereignty_and_ice_endpoints_respect_modes() {
+        let base_tmp = std::env::temp_dir()
+            .join(format!("skillpass_net_sov_{}", generate_session_token()));
+        let prof_eu = filepass_sync::NetworkSovereigntyProfile::default();
+        assert_eq!(prof_eu.mode, filepass_sync::NetworkSovereigntyMode::EuCosmos);
+        filepass_sync::save_network_sovereignty_profile(&base_tmp, &prof_eu).unwrap();
+        let loaded = filepass_sync::load_network_sovereignty_profile(&base_tmp);
+        assert_eq!(
+            loaded.effective_endpoints().stun_url,
+            filepass_sync::EU_COSMOS_STUN_URL
+        );
+
+        let invalid = filepass_sync::NetworkSovereigntyProfile {
+            mode: filepass_sync::NetworkSovereigntyMode::CustomSelfHosted,
+            relay_url: Some("http://insecure.example.com".to_string()),
+            ..Default::default()
+        };
+        assert!(validate_sovereignty_profile(&invalid).await.is_err());
+
+        let valid_corp = filepass_sync::NetworkSovereigntyProfile {
+            mode: filepass_sync::NetworkSovereigntyMode::CustomSelfHosted,
+            relay_url: Some("https://relay.corp.example".to_string()),
+            signal_ws_url: Some("wss://signal.corp.example/call".to_string()),
+            stun_url: Some("stun:stun.corp.example:3478".to_string()),
+            ..Default::default()
+        };
+        assert!(validate_sovereignty_profile(&valid_corp).await.is_ok());
 
         let _ = fs::remove_dir_all(&base_tmp);
     }

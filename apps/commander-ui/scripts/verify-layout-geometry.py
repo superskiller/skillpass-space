@@ -359,6 +359,31 @@ def install_mock_daemon_routes(page) -> None:
             data = {"authenticated": False}
         elif ep == "/api/profile/config":
             data = {"sync_mask": {"cloud_sync_enabled": False}}
+        elif ep == "/api/network/sovereignty":
+            data = {
+                "ok": True,
+                "profile": {"mode": "eu_cosmos"},
+                "effective": {
+                    "mode": "eu_cosmos",
+                    "relay_url": "https://relay.skillpass.space",
+                    "pkarr_url": "https://pkarr.skillpass.space/pkarr",
+                    "dns_origin": "dns.skillpass.space",
+                    "ice_api_url": "https://app.skillpass.space/api/v1/ice-servers",
+                    "stun_url": "stun:turn.skillpass.space:3478",
+                    "turn_url": None,
+                    "signal_ws_url": "wss://signal.skillpass.space/call",
+                    "registry_url": "https://registry.skillpass.space/index.json",
+                    "updates_url": "https://updates.skillpass.space/releases.json",
+                    "models_base_url": "https://models.skillpass.space",
+                    "zero_lock_in": True,
+                },
+            }
+        elif ep == "/api/talk/ice-servers":
+            data = {
+                "iceServers": [{"urls": ["stun:turn.skillpass.space:3478"]}],
+                "mode": "eu_cosmos",
+                "source": "eu_cosmos_default",
+            }
         route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
 
     page.route("**/api/**", handle_route)
