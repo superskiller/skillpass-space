@@ -103,8 +103,7 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
   onDelete,
   isMobile = false,
 }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, trf } = useI18n();
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
@@ -164,24 +163,24 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
         <div className="ctx-mobile-head">
           <div className="ctx-mobile-pill" />
           <div className="ctx-mobile-title">
-            {entry ? entry.name : isHu ? "Aktuális mappa" : "Current folder"}
+            {entry ? entry.name : tr("Aktuális mappa", "Current folder")}
           </div>
         </div>
       )}
-      <div className="ctx-label">{isHu ? "Létrehozás" : "Create"}</div>
+      <div className="ctx-label">{tr("Létrehozás", "Create")}</div>
       <button className="ctx-item" onClick={() => run(onNewMd)}>
         <FileText size={14} />
-        <span>{isHu ? "Új Markdown (.md)" : "New Markdown (.md)"}</span>
+        <span>{tr("Új Markdown (.md)", "New Markdown (.md)")}</span>
         <kbd className="ctx-kbd">F1</kbd>
       </button>
       <button className="ctx-item" onClick={() => run(onNewFile)}>
         <FilePlus2 size={14} />
-        <span>{isHu ? "Új fájl (választható típus)…" : "New File (choose type)…"}</span>
+        <span>{tr("Új fájl (választható típus)…", "New File (choose type)…")}</span>
         <kbd className="ctx-kbd">F2</kbd>
       </button>
       <button className="ctx-item" onClick={() => run(onNewFolder)}>
         <FolderPlus size={14} />
-        <span>{isHu ? "Új mappa" : "New Folder"}</span>
+        <span>{tr("Új mappa", "New Folder")}</span>
         <kbd className="ctx-kbd">F7</kbd>
       </button>
 
@@ -192,12 +191,8 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             <Clipboard size={14} />
             <span>
               {clipboardMode === "cut"
-                ? isHu
-                  ? "Áthelyezés ide (vágólapról)"
-                  : "Move Here (Clipboard)"
-                : isHu
-                  ? "Beillesztés ide"
-                  : "Paste Here"}
+                ? tr("Áthelyezés ide (vágólapról)", "Move Here (Clipboard)")
+                : tr("Beillesztés ide", "Paste Here")}
             </span>
             <kbd className="ctx-kbd">{fmtShortcut("Ctrl+V")}</kbd>
           </button>
@@ -211,19 +206,15 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             {entry.is_dir ? <FolderOpen size={14} /> : <Eye size={14} />}
             <span>
               {entry.is_dir
-                ? isHu
-                  ? "Mappa megnyitása"
-                  : "Open Folder"
-                : isHu
-                  ? "Megnézés / Megnyitás"
-                  : "View / Open"}
+                ? tr("Mappa megnyitása", "Open Folder")
+                : tr("Megnézés / Megnyitás", "View / Open")}
             </span>
             <kbd className="ctx-kbd">{entry.is_dir ? "Enter" : "F3"}</kbd>
           </button>
           {!entry.is_dir && !isInsideArchive && (
             <button className="ctx-item" onClick={() => run(() => onEdit(entry))}>
               <Edit3 size={14} />
-              <span>{isHu ? "Szerkesztés (EditPass)" : "Edit in EditPass"}</span>
+              <span>{tr("Szerkesztés (EditPass)", "Edit in EditPass")}</span>
               <kbd className="ctx-kbd">F4</kbd>
             </button>
           )}
@@ -231,12 +222,12 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             <>
               <button className="ctx-item" onClick={() => run(() => onRename(entry))}>
                 <Pencil size={14} />
-                <span>{isHu ? "Átnevezés" : "Rename"}</span>
+                <span>{tr("Átnevezés", "Rename")}</span>
                 <kbd className="ctx-kbd">{fmtShortcut("Shift+F6")}</kbd>
               </button>
               <button className="ctx-item" onClick={() => run(() => onMultiRename(entry))}>
                 <Sparkles size={14} />
-                <span>Multi-Rename{countSuffix}</span>
+                <span>{tr("Csoportos átnevezés", "Multi-Rename")}{countSuffix}</span>
                 <kbd className="ctx-kbd">{fmtShortcut("Ctrl+M")}</kbd>
               </button>
             </>
@@ -245,22 +236,20 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
           <div className="ctx-sep" />
           <button className="ctx-item" onClick={() => run(onClipboardCopy)}>
             <Copy size={14} />
-            <span>{isHu ? `Másolás vágólapra${countSuffix}` : `Copy${countSuffix}`}</span>
+            <span>{trf("Másolás vágólapra{0}", "Copy{0}", [countSuffix])}</span>
             <kbd className="ctx-kbd">{fmtShortcut("Ctrl+C")}</kbd>
           </button>
           {!isInsideArchive && (
             <button className="ctx-item" onClick={() => run(onClipboardCut)}>
               <Scissors size={14} />
-              <span>{isHu ? `Kivágás${countSuffix}` : `Cut${countSuffix}`}</span>
+              <span>{trf("Kivágás{0}", "Cut{0}", [countSuffix])}</span>
               <kbd className="ctx-kbd">{fmtShortcut("Ctrl+X")}</kbd>
             </button>
           )}
           <button className="ctx-item" onClick={() => run(onCopyToOther)}>
             <ArrowRightLeft size={14} />
             <span>
-              {isHu
-                ? `Másolás másik panelre${countSuffix}`
-                : `Copy to Other Pane${countSuffix}`}
+              {trf("Másolás másik panelre{0}", "Copy to Other Pane{0}", [countSuffix])}
             </span>
             <kbd className="ctx-kbd">F5</kbd>
           </button>
@@ -268,9 +257,7 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             <button className="ctx-item" onClick={() => run(onMoveToOther)}>
               <ArrowRightLeft size={14} />
               <span>
-                {isHu
-                  ? `Áthelyezés másik panelre${countSuffix}`
-                  : `Move to Other Pane${countSuffix}`}
+                {trf("Áthelyezés másik panelre{0}", "Move to Other Pane{0}", [countSuffix])}
               </span>
               <kbd className="ctx-kbd">F6</kbd>
             </button>
@@ -279,66 +266,62 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             <button className="ctx-item" onClick={() => run(onSendToCopyPass)}>
               <Copy size={14} />
               <span>
-                {isHu
-                  ? `Küldés CopyPass-be (Tárhely-tervező)${countSuffix}`
-                  : `Send to CopyPass Studio${countSuffix}`}
+                {trf("Küldés CopyPass-be (Tárhely-tervező){0}", "Send to CopyPass Studio{0}", [countSuffix])}
               </span>
             </button>
           )}
 
           <div className="ctx-sep" />
-          <div className="ctx-label">{isHu ? "Küldés és megosztás" : "Send & Export"}</div>
+          <div className="ctx-label">{tr("Küldés és megosztás", "Send & Export")}</div>
           {canSendToSync && (
             <button className="ctx-item" onClick={() => run(onSendToSync)}>
               <Send size={14} />
               <span>
-                {isHu
-                  ? `Küldés FilePass P2P Sync mappába${countSuffix}`
-                  : `Send to FilePass P2P Sync${countSuffix}`}
+                {trf("Küldés FilePass P2P Sync mappába{0}", "Send to FilePass P2P Sync{0}", [countSuffix])}
               </span>
             </button>
           )}
           {onSendToProject && (
             <button className="ctx-item" onClick={() => run(() => onSendToProject(entry))}>
               <FolderKanban size={14} />
-              <span>{isHu ? "Küldés ProjectPass projektbe…" : "Send to ProjectPass…"}</span>
+              <span>{tr("Küldés ProjectPass projektbe…", "Send to ProjectPass…")}</span>
             </button>
           )}
           {onShareExternal && !entry.is_dir && (
             <button className="ctx-item" onClick={() => run(() => onShareExternal(entry))}>
               <Share2 size={14} />
-              <span>{isHu ? "Külső megosztás (SharePass)…" : "External Share (SharePass)…"}</span>
+              <span>{tr("Külső megosztás (SharePass)…", "External Share (SharePass)…")}</span>
             </button>
           )}
           {entry.uri.startsWith("local://") && (
             <button className="ctx-item" onClick={() => run(() => onReveal(entry))}>
               <FolderOpen size={14} />
-              <span>{isHu ? "Megjelenítés Finderben / Intézőben" : "Reveal in File Manager"}</span>
+              <span>{tr("Megjelenítés Finderben / Intézőben", "Reveal in File Manager")}</span>
             </button>
           )}
           <button className="ctx-item" onClick={() => run(() => onCopyPath(entry))}>
             <ClipboardCopy size={14} />
-            <span>{isHu ? "Teljes útvonal másolása" : "Copy Full Path"}</span>
+            <span>{tr("Teljes útvonal másolása", "Copy Full Path")}</span>
           </button>
           <button className="ctx-item" onClick={() => run(() => onCopyName(entry))}>
             <Copy size={14} />
-            <span>{isHu ? `Fájlnév másolása${countSuffix}` : `Copy File Name${countSuffix}`}</span>
+            <span>{trf("Fájlnév másolása{0}", "Copy File Name{0}", [countSuffix])}</span>
           </button>
           <button className="ctx-item" onClick={() => run(() => onCopyNameAndSize(entry))}>
             <Copy size={14} />
-            <span>{isHu ? `Fájlnév + méret másolása${countSuffix}` : `Copy Name & Size${countSuffix}`}</span>
+            <span>{trf("Fájlnév + méret másolása{0}", "Copy Name & Size{0}", [countSuffix])}</span>
           </button>
           {!isInsideArchive && (
             <button className="ctx-item" onClick={() => run(onPackZip)}>
               <Archive size={14} />
-              <span>{isHu ? `Tömörítés ZIP-be${countSuffix}` : `Compress ZIP${countSuffix}`}</span>
+              <span>{trf("Tömörítés ZIP-be{0}", "Compress ZIP{0}", [countSuffix])}</span>
               <kbd className="ctx-kbd">{fmtShortcut("Alt+F5")}</kbd>
             </button>
           )}
           {isArchiveEntry && (
             <button className="ctx-item" onClick={() => run(() => onUnpack(entry))}>
               <Archive size={14} />
-              <span>{isHu ? "Kicsomagolás másik panelre" : "Extract to Other Pane"}</span>
+              <span>{tr("Kicsomagolás másik panelre", "Extract to Other Pane")}</span>
               <kbd className="ctx-kbd">{fmtShortcut("Alt+F9")}</kbd>
             </button>
           )}
@@ -346,23 +329,19 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
           <div className="ctx-sep" />
           <button className="ctx-item" onClick={() => run(() => onInspect(entry))}>
             <Info size={14} />
-            <span>{isHu ? "Fájlinformációk (BLAKE3, EXIF)" : "File Info (BLAKE3, EXIF)"}</span>
+            <span>{tr("Fájlinformációk (BLAKE3, EXIF)", "File Info (BLAKE3, EXIF)")}</span>
           </button>
           <button className="ctx-item" onClick={() => run(onCompare)}>
             <GitCompare size={14} />
-            <span>{isHu ? "Összehasonlítás & Diff" : "Compare & Diff"}</span>
+            <span>{tr("Összehasonlítás & Diff", "Compare & Diff")}</span>
             <kbd className="ctx-kbd">{fmtShortcut("Ctrl+⇧+D")}</kbd>
           </button>
           <button className="ctx-item" onClick={() => run(onToggleStar)}>
             <Star size={14} fill={isStarred ? "currentColor" : "none"} />
             <span>
               {isStarred
-                ? isHu
-                  ? "Aktuális mappa eltávolítása a Hotlistből"
-                  : "Remove Current Folder from Hotlist"
-                : isHu
-                  ? "Aktuális mappa felvétele a Hotlistbe"
-                  : "Add Current Folder to Hotlist"}
+                ? tr("Aktuális mappa eltávolítása a Hotlistből", "Remove Current Folder from Hotlist")
+                : tr("Aktuális mappa felvétele a Hotlistbe", "Add Current Folder to Hotlist")}
             </span>
           </button>
 
@@ -371,7 +350,7 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
               <div className="ctx-sep" />
               <button className="ctx-item ctx-danger" onClick={() => run(onDelete)}>
                 <Trash2 size={14} />
-                <span>{isHu ? `Törlés${countSuffix}` : `Delete${countSuffix}`}</span>
+                <span>{trf("Törlés{0}", "Delete{0}", [countSuffix])}</span>
                 <kbd className="ctx-kbd">F8</kbd>
               </button>
             </>

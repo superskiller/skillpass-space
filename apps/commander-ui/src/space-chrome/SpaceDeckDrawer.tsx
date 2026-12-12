@@ -162,8 +162,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   onDeleteCheckpoint,
   onRefreshHistory,
 }) => {
-  const { lang, bcp47, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { bcp47, tr, trf } = useI18n();
   const [query, setQuery] = useState("");
   const [legoKind, setLegoKind] = useState<StoreItemKind | "webshop">("app");
   const [showAddWebForm, setShowAddWebForm] = useState(false);
@@ -494,14 +493,14 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   };
 
   const tabs: Array<{ id: SpaceDeckTab; label: string; badge?: number; alert?: boolean }> = [
-    { id: "apps", label: isHu ? "Appok & Web" : "Apps & Web" },
+    { id: "apps", label: tr("Appok & Web", "Apps & Web") },
     {
       id: "sync",
-      label: isHu ? "Szinkron & Verziók" : "Sync & Versions",
+      label: tr("Szinkron & Verziók", "Sync & Versions"),
       alert: Boolean(pendingConflict),
     },
-    { id: "storage", label: isHu ? "Tárhely & Token" : "Storage & Tokens" },
-    { id: "marketplace", label: isHu ? "Marketplace Lego" : "Marketplace" },
+    { id: "storage", label: tr("Tárhely & Token", "Storage & Tokens") },
+    { id: "marketplace", label: tr("Marketplace Lego", "Marketplace") },
   ];
 
   return (
@@ -550,9 +549,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
-                isHu
-                  ? "Keresés appok, weboldalak, verziók, Marketplace modulok..."
-                  : "Search apps, websites, versions, Marketplace..."
+                tr("Keresés appok, weboldalak, verziók, Marketplace modulok...", "Search apps, websites, versions, Marketplace...")
               }
             />
             {query && (
@@ -585,10 +582,10 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
               type="button"
               className="btn-xs"
               onClick={onClose}
-              title={isHu ? "Bezárás (Esc)" : "Collapse (Esc)"}
+              title={tr("Bezárás (Esc)", "Collapse (Esc)")}
             >
               <ChevronUp size={14} />
-              <span>{isHu ? "Bezár" : "Close"}</span>
+              <span>{tr("Bezár", "Close")}</span>
             </button>
           )}
         </div>
@@ -601,12 +598,10 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
               <div className="sp-deck-col-main">
                 <div className="sp-deck-sec-head">
                   <strong>
-                    {isHu ? "SkillPass Space Modulok (*Pass)" : "SkillPass Space Modules"}
+                    {tr("SkillPass Space Modulok (*Pass)", "SkillPass Space Modules")}
                   </strong>
                   <span className="muted-sm">
-                    {isHu
-                      ? "★ Kitűzés az oldalsávra"
-                      : "★ Pin to workspace sidebar"}
+                    {tr("★ Kitűzés az oldalsávra", "★ Pin to workspace sidebar")}
                   </span>
                 </div>
 
@@ -631,17 +626,13 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                             onSelectApp(mod.id);
                             onClose();
                           }}
-                          title={isHu ? mod.descriptionHu : mod.descriptionEn}
+                          title={tr(mod.descriptionHu, mod.descriptionEn)}
                         >
                           <strong className="truncate">{mod.passName}</strong>
                           <span className="muted-sm truncate">
                             {webBlocked
-                              ? isHu
-                                ? "Desktop app szükséges"
-                                : "Desktop app required"
-                              : isHu
-                                ? mod.descriptionHu
-                                : mod.descriptionEn}
+                              ? tr("Desktop app szükséges", "Desktop app required")
+                              : tr(mod.descriptionHu, mod.descriptionEn)}
                           </span>
                         </button>
                         {!webBlocked && (
@@ -649,7 +640,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                             type="button"
                             className={`icon-btn sp-deck-star ${isFav ? "starred" : ""}`}
                             onClick={() => onToggleFavoriteApp(mod.id)}
-                            title={isHu ? "Kitűzés / levétel" : "Pin / unpin"}
+                            title={tr("Kitűzés / levétel", "Pin / unpin")}
                           >
                             <Star size={12} fill={isFav ? "currentColor" : "none"} />
                           </button>
@@ -663,14 +654,14 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
               <div className="sp-deck-col-side">
                 <div className="sp-deck-sec-head">
                   <strong>
-                    <Globe size={13} /> {isHu ? "Ökoszisztéma & WebPass" : "Ecosystem & WebPass"}
+                    <Globe size={13} /> {tr("Ökoszisztéma & WebPass", "Ecosystem & WebPass")}
                   </strong>
                   <button
                     type="button"
                     className="btn-xs"
                     onClick={() => setShowAddWebForm((v) => !v)}
                   >
-                    <Plus size={12} /> {isHu ? "Kitűzés" : "Pin URL"}
+                    <Plus size={12} /> {tr("Kitűzés", "Pin URL")}
                   </button>
                 </div>
 
@@ -680,7 +671,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       required
                       value={newWebName}
                       onChange={(e) => setNewWebName(e.target.value)}
-                      placeholder={isHu ? "Oldal neve..." : "Site name..."}
+                      placeholder={tr("Oldal neve...", "Site name...")}
                     />
                     <input
                       required
@@ -696,11 +687,11 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           setNewWebCategory(e.target.value as "custom" | "webshop")
                         }
                       >
-                        <option value="custom">Web App (WebPass)</option>
+                        <option value="custom">{tr("Webes App (WebPass)", "Web App (WebPass)")}</option>
                         <option value="webshop">{tr("Webshop (Fizikai áru)", "Webshop (Physical Goods)")}</option>
                       </select>
                       <button type="submit" className="btn-xs primary">
-                        <Check size={12} /> {isHu ? "Hozzáad" : "Add"}
+                        <Check size={12} /> {tr("Hozzáad", "Add")}
                       </button>
                     </div>
                   </form>
@@ -717,9 +708,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           onClose();
                         }}
                         title={
-                          isHu
-                            ? `Megnyitás beágyazott WebPass keretben (${app.url})`
-                            : `Open inside WebPass (${app.url})`
+                          trf("Megnyitás beágyazott WebPass keretben ({0})", "Open inside WebPass ({0})", [app.url])
                         }
                       >
                         {app.isFirstParty ? (
@@ -730,7 +719,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                         <div className="sp-deck-web-meta">
                           <strong className="truncate">{app.name}</strong>
                           <span className="muted-sm truncate">
-                            {app.domain} · {isHu ? app.tagHu : app.tagEn}
+                            {app.domain} · {tr(app.tagHu, app.tagEn)}
                           </span>
                         </div>
                       </button>
@@ -739,7 +728,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           type="button"
                           className="icon-btn"
                           onClick={() => onOpenWebApp(app, "external")}
-                          title={isHu ? "Külső böngészőben" : "External browser"}
+                          title={tr("Külső böngészőben", "External browser")}
                         >
                           <ExternalLink size={12} />
                         </button>
@@ -762,7 +751,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                     <div className="sp-deck-sec-head" style={{ marginTop: 10 }}>
                       <strong>
                         <ShoppingBag size={13} />{" "}
-                        {isHu ? "Ökoszisztéma Boltok" : "Ecosystem Shops"}
+                        {tr("Ökoszisztéma Boltok", "Ecosystem Shops")}
                       </strong>
                     </div>
                     <div className="sp-deck-web-list">
@@ -780,7 +769,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                             <div className="sp-deck-web-meta">
                               <strong className="truncate">{shop.name}</strong>
                               <span className="muted-sm truncate">
-                                {isHu ? shop.tagHu : shop.tagEn}
+                                {tr(shop.tagHu, shop.tagEn)}
                               </span>
                             </div>
                           </button>
@@ -791,7 +780,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                                 type="button"
                                 className="icon-btn"
                                 onClick={() => onRemoveCustomWebApp(shop.id)}
-                                title={isHu ? "Bolt eltávolítása" : "Remove shop"}
+                                title={tr("Bolt eltávolítása", "Remove shop")}
                               >
                                 <Trash2 size={12} />
                               </button>
@@ -849,13 +838,11 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       size="hero"
                     />
                     <div>
-                      <strong>{primaryFreeVolume?.label || (isHu ? "Helyi tárhely" : "Local Storage")}</strong>
+                      <strong>{primaryFreeVolume?.label || (tr("Helyi tárhely", "Local Storage"))}</strong>
                       <div className="muted-sm">
                         {totalBytes > 0
-                          ? `${fmtBytes(usedBytes)} ${isHu ? "használt" : "used"} · ${fmtBytes(freeBytes)} ${isHu ? "szabad" : "free"} (${fmtBytes(totalBytes)})`
-                          : isHu
-                            ? "Nincs felismert helyi kötet"
-                            : "No local volume detected"}
+                          ? `${fmtBytes(usedBytes)} ${tr("használt", "used")} · ${fmtBytes(freeBytes)} ${tr("szabad", "free")} (${fmtBytes(totalBytes)})`
+                          : tr("Nincs felismert helyi kötet", "No local volume detected")}
                       </div>
                       <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                         <button
@@ -895,7 +882,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           <div key={v.id} className="sp-deck-vol-row">
                             <span className="truncate">{v.label || v.mount_path}</span>
                             <span className="muted-sm">
-                              {fmtBytes(v.available_bytes)} {isHu ? "szabad" : "free"} ({vp}%)
+                              {fmtBytes(v.available_bytes)} {tr("szabad", "free")} ({vp}%)
                             </span>
                           </div>
                         );
@@ -915,9 +902,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                     <div className="muted-sm">
                       {authStatus?.authenticated
                         ? `${fmtBytes(cloudUsedBytes)} / ${fmtBytes(cloudTotalBytes)}`
-                        : isHu
-                          ? "Lépj be SkillPass.ID-vel a felhőtárhely eléréséhez"
-                          : "Sign in with SkillPass.ID to view cloud quota"}
+                        : tr("Lépj be SkillPass.ID-vel a felhőtárhely eléréséhez", "Sign in with SkillPass.ID to view cloud quota")}
                     </div>
                     <div className="sp-deck-token-line">
                       <Coins size={13} color="#059669" />
@@ -934,7 +919,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           }}
                         >
                           <ShoppingBag size={11} />{" "}
-                          {isHu ? "Tárhely & Token" : "Storage & Tokens"}
+                          {tr("Tárhely & Token", "Storage & Tokens")}
                         </button>
                       )}
                       {!authStatus?.authenticated && (
@@ -986,11 +971,11 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                 <div className="seg-group">
                   {(
                     [
-                      ["app", isHu ? "Appok" : "Apps"],
-                      ["widget", isHu ? "Widgetek" : "Widgets"],
-                      ["workspace", isHu ? "Munkaterek" : "Workspaces"],
-                      ["datasource", isHu ? "Adatforrások" : "Data Sources"],
-                      ["webshop", isHu ? "Webshopok" : "Webshops"],
+                      ["app", tr("Appok", "Apps")],
+                      ["widget", tr("Widgetek", "Widgets")],
+                      ["workspace", tr("Munkaterek", "Workspaces")],
+                      ["datasource", tr("Adatforrások", "Data Sources")],
+                      ["webshop", tr("Webshopok", "Webshops")],
                     ] as const
                   ).map(([k, lbl]) => (
                     <button
@@ -1008,14 +993,10 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   {liveRegistrySource && (
                     <span className={`pill-badge ${liveRegistrySource === "error" ? "" : "ok"}`}>
                       {liveRegistrySource === "live"
-                        ? isHu
-                          ? "Registry: Élő"
-                          : "Registry: Live"
+                        ? tr("Registry: Élő", "Registry: Live")
                         : liveRegistrySource === "cache"
                           ? "Registry: Cache"
-                          : isHu
-                            ? "Registry: Offline"
-                            : "Registry: Offline"}
+                          : tr("Registry: Offline", "Registry: Offline")}
                     </span>
                   )}
                   <button
@@ -1023,10 +1004,10 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                     className="btn-xs"
                     disabled={liveRegistryLoading}
                     onClick={() => void refreshRegistry(true)}
-                    title={isHu ? "Élő Registry újratöltése" : "Refresh live registry"}
+                    title={tr("Élő Registry újratöltése", "Refresh live registry")}
                   >
                     <RefreshCw size={12} className={liveRegistryLoading ? "spin" : ""} />{" "}
-                    {isHu ? "Frissítés" : "Refresh"}
+                    {tr("Frissítés", "Refresh")}
                   </button>
                   {!capabilities.storeMobileRestricted && (
                     <button
@@ -1034,7 +1015,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       className={`btn-xs ${showDevManifest ? "primary" : ""}`}
                       onClick={() => setShowDevManifest((v) => !v)}
                     >
-                      <Code2 size={12} /> {isHu ? "Fejlesztői Manifest" : "Dev Manifest"}
+                      <Code2 size={12} /> {tr("Fejlesztői Manifest", "Dev Manifest")}
                     </button>
                   )}
                   <button
@@ -1046,7 +1027,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                     }}
                   >
                     <Package size={13} />{" "}
-                    {isHu ? "Teljes Marketplace megnyitása" : "Open Full Marketplace"}
+                    {tr("Teljes Marketplace megnyitása", "Open Full Marketplace")}
                   </button>
                 </div>
               </div>
@@ -1054,7 +1035,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
               {/* Active Workspaces Switcher Row */}
               <div className="sp-deck-ws-pills">
                 <span className="muted-sm">
-                  <Layers size={12} /> {isHu ? "Munkaterek:" : "Workspaces:"}
+                  <Layers size={12} /> {tr("Munkaterek:", "Workspaces:")}
                 </span>
                 {workspaces.map((ws) => (
                   <button
@@ -1071,9 +1052,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
               {showDevManifest && !capabilities.storeMobileRestricted && (
                 <div className="sp-deck-dev-box">
                   <div className="muted-sm">
-                    {isHu
-                      ? "Illessz be egy helyi skillpass-plugin.json manifesztet a pass-sdk jogosultsági előnézethez és helyi telepítéshez:"
-                      : "Paste local skillpass-plugin.json to preview pass-sdk permissions and install locally:"}
+                    {tr("Illessz be egy helyi skillpass-plugin.json manifesztet a pass-sdk jogosultsági előnézethez és helyi telepítéshez:", "Paste local skillpass-plugin.json to preview pass-sdk permissions and install locally:")}
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <input
@@ -1083,7 +1062,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       style={{ flex: 1, minWidth: 200 }}
                     />
                     <button type="button" className="btn-xs primary" onClick={handleParseDevManifest}>
-                      {isHu ? "Ellenőrzés" : "Validate"}
+                      {tr("Ellenőrzés", "Validate")}
                     </button>
                   </div>
                   {devPreview && (
@@ -1106,7 +1085,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                         className="btn-xs primary"
                         onClick={handleInstallDevPreview}
                       >
-                        <Plus size={11} /> {isHu ? "Telepítés helyi tesztre" : "Install for Local Test"}
+                        <Plus size={11} /> {tr("Telepítés helyi tesztre", "Install for Local Test")}
                       </button>
                       <button
                         type="button"
@@ -1136,7 +1115,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       }}
                     >
                       <span className="muted-sm">
-                        {isHu ? "Helyi fejlesztői csomagok:" : "Installed Dev Modules:"}
+                        {tr("Helyi fejlesztői csomagok:", "Installed Dev Modules:")}
                       </span>
                       {devItems.map((di) => (
                         <span key={di.id} className="pill-badge ok" style={{ gap: 4 }}>
@@ -1145,7 +1124,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                             type="button"
                             className="icon-btn"
                             onClick={() => handleRemoveDevItem(di.id)}
-                            title={isHu ? "Törlés" : "Remove"}
+                            title={tr("Törlés", "Remove")}
                           >
                             <X size={10} />
                           </button>
@@ -1167,13 +1146,13 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   return (
                     <div key={item.id} className="sp-deck-lego-card">
                       <div className="sp-deck-lego-top">
-                        <strong className="truncate">{isHu ? item.nameHu : item.nameEn}</strong>
+                        <strong className="truncate">{tr(item.nameHu, item.nameEn)}</strong>
                         <span className={`pill-badge ${item.trustTier === "core_certified" ? "ok" : ""}`}>
                           {item.trustTier === "core_certified" ? "Core Certified" : "Verified"}
                         </span>
                       </div>
                       <div className="muted-sm sp-deck-lego-desc">
-                        {isHu ? item.descHu : item.descEn}
+                        {tr(item.descHu, item.descEn)}
                       </div>
                       <div className="sp-deck-perm-row">
                         <Lock size={10} />
@@ -1195,12 +1174,8 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                             }
                           >
                             {isInstalled
-                              ? isHu
-                                ? "✓ Telepítve"
-                                : "✓ Installed"
-                              : isHu
-                                ? "Telepítés"
-                                : "Install"}
+                              ? tr("✓ Telepítve", "✓ Installed")
+                              : tr("Telepítés", "Install")}
                           </button>
                         )}
                         {targetApp && (
@@ -1213,7 +1188,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                                 onClose();
                               }}
                             >
-                              {isHu ? "Megnyitás" : "Open"}
+                              {tr("Megnyitás", "Open")}
                             </button>
                             <button
                               type="button"
@@ -1246,7 +1221,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                         </span>
                       </div>
                       <div className="muted-sm sp-deck-lego-desc">
-                        {(isHu ? reg.descriptionHu : reg.descriptionEn) ||
+                        {tr(reg.descriptionHu || "", reg.descriptionEn || "") ||
                           reg.descriptionEn ||
                           reg.descriptionHu ||
                           reg.id}
@@ -1276,7 +1251,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                             }}
                           >
                             <Layers size={11} />{" "}
-                            {isHu ? "Munkatér létrehozása" : "Create Workspace"}
+                            {tr("Munkatér létrehozása", "Create Workspace")}
                           </button>
                         ) : (
                           <button
@@ -1289,12 +1264,8 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                             }
                           >
                             {isInstalled
-                              ? isHu
-                                ? "✓ Telepítve"
-                                : "✓ Installed"
-                              : isHu
-                                ? "Telepítés"
-                                : "Install"}
+                              ? tr("✓ Telepítve", "✓ Installed")
+                              : tr("Telepítés", "Install")}
                           </button>
                         )}
                         {reg.nativeAppId && (
@@ -1306,7 +1277,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                               onClose();
                             }}
                           >
-                            {isHu ? "Megnyitás" : "Open"}
+                            {tr("Megnyitás", "Open")}
                           </button>
                         )}
                         {entryUrl && (
@@ -1334,12 +1305,8 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           >
                             <Globe size={11} />{" "}
                             {useExternal
-                              ? isHu
-                                ? "Böngésző"
-                                : "Open Shop"
-                              : isHu
-                                ? "WebPass"
-                                : "Open"}
+                              ? tr("Böngésző", "Open Shop")
+                              : tr("WebPass", "Open")}
                           </button>
                         )}
                       </div>
@@ -1371,7 +1338,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   onOpenSettings("general");
                 }}
               >
-                <Settings size={12} /> {isHu ? "Beállítások" : "Settings"}
+                <Settings size={12} /> {tr("Beállítások", "Settings")}
               </button>
               <button
                 type="button"
@@ -1381,7 +1348,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   onOpenHelp();
                 }}
               >
-                <HelpCircle size={12} /> {isHu ? "Súgó" : "Help"}
+                <HelpCircle size={12} /> {tr("Súgó", "Help")}
               </button>
               <button type="button" className="btn-xs" onClick={onClose}>
                 <X size={12} />
@@ -1439,7 +1406,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   onOpenWizard();
                 }}
               >
-                <Sparkles size={11} /> {isHu ? "Gyors bemutató" : "Tour"}
+                <Sparkles size={11} /> {tr("Gyors bemutató", "Tour")}
               </button>
               <button
                 type="button"
@@ -1449,7 +1416,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   onOpenSettings("general");
                 }}
               >
-                <Settings size={11} /> {isHu ? "Összes beállítás" : "Settings"}
+                <Settings size={11} /> {tr("Összes beállítás", "Settings")}
               </button>
               <button
                 type="button"
@@ -1459,7 +1426,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   onOpenHelp();
                 }}
               >
-                <Users size={11} /> {isHu ? "Támogatás" : "Support"}
+                <Users size={11} /> {tr("Támogatás", "Support")}
               </button>
             </div>
             <span className="muted-sm">Esc · ⌘⇧Space</span>

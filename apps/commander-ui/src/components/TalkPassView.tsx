@@ -213,7 +213,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   activeLocalUri,
   initialChannelId,
 }) => {
-  const { lang, tr, bcp47, t } = useI18n();
+  const { lang, tr, bcp47, t, trf } = useI18n();
   const isHu = lang === "hu";
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
 
@@ -300,10 +300,10 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     try {
       return (
         window.localStorage.getItem("talkpass-whisper-lang") ||
-        (lang === "hu" ? "hungarian" : "english")
+        (tr("hungarian", "english"))
       );
     } catch {
-      return lang === "hu" ? "hungarian" : "english";
+      return tr("hungarian", "english");
     }
   });
   const [dictationAutoSend, setDictationAutoSend] = useState<boolean>(() => {
@@ -532,10 +532,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       const res = await api.syncTalkNow();
       await Promise.all([loadChannels(), loadDirectory()]);
       onShowToast(
-        tr(
-          `Szinkron kész (${res.peers_contacted} gép elérve, ${res.pulled_messages} új üzenet).`,
-          `Sync done (${res.peers_contacted} peers, ${res.pulled_messages} new messages).`
-        )
+        trf("Szinkron kész ({0} gép elérve, {1} új üzenet).", "Sync done ({0} peers, {1} new messages).", [res.peers_contacted, res.pulled_messages])
       );
     } catch (e) {
       onShowToast(String(e));
@@ -546,7 +543,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
 
   const handleOpenMachineDm = async (m: TalkMachineEntryDto) => {
     if (m.is_self) {
-      onShowToast(tr(`${m.name} ez a jelenlegi géped.`, `${m.name} is this machine.`));
+      onShowToast(trf("{0} ez a jelenlegi géped.", "{0} is this machine.", [m.name]));
       return;
     }
     try {
@@ -554,10 +551,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         target_type: "dm_device",
         target_id: m.node_id || m.id,
         target_label: m.name,
-        topic: tr(
-          `Közvetlen P2P gép kapcsolat · ${m.name} (${formatShortOs(m.os)})`,
-          `Direct P2P machine connection · ${m.name} (${formatShortOs(m.os)})`
-        ),
+        topic: trf("Közvetlen P2P gép kapcsolat · {0} ({1})", "Direct P2P machine connection · {0} ({1})", [m.name, formatShortOs(m.os)]),
         target_meta: {
           os: m.os,
           logged_in_user_name: m.logged_in_user_name,
@@ -580,14 +574,8 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         target_id: u.skillpass_id || u.email || u.id,
         target_label: u.display_name,
         topic: u.verified
-          ? tr(
-              `Hitelesített SkillPass.ID beszélgetés · ${u.email || u.display_name}`,
-              `Verified SkillPass.ID chat · ${u.email || u.display_name}`
-            )
-          : tr(
-              `Helyi névjegy beszélgetés · ${u.display_name}`,
-              `Local contact chat · ${u.display_name}`
-            ),
+          ? trf("Hitelesített SkillPass.ID beszélgetés · {0}", "Verified SkillPass.ID chat · {0}", [u.email || u.display_name])
+          : trf("Helyi névjegy beszélgetés · {0}", "Local contact chat · {0}", [u.display_name]),
         target_meta: {
           verified: u.verified,
           email: u.email,
@@ -608,10 +596,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         target_type: "dm_agent",
         target_id: a.id,
         target_label: a.name,
-        topic: tr(
-          `AI Agent csatorna · ${a.provider.toUpperCase()}${a.model_name ? ` (${a.model_name})` : ""} · ${a.machine_name}`,
-          `AI Agent channel · ${a.provider.toUpperCase()}${a.model_name ? ` (${a.model_name})` : ""} · ${a.machine_name}`
-        ),
+        topic: trf("AI Agent csatorna · {0}{1} · {2}", "AI Agent channel · {0}{1} · {2}", [a.provider.toUpperCase(), a.model_name ? ` (${a.model_name})` : "", a.machine_name]),
         target_meta: {
           provider: a.provider,
           model_name: a.model_name,
@@ -680,10 +665,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         if (!existing.some((e) => e.value.toLowerCase() === clean.toLowerCase())) {
           existing.push({
             id: "create_person",
-            label: tr(
-              `+ Új ember felvétele és meghívása: "${clean}"`,
-              `+ Add and invite person: "${clean}"`
-            ),
+            label: trf("+ Új ember felvétele és meghívása: \"{0}\"", "+ Add and invite person: \"{0}\"", [clean]),
             sublabel: tr("Hozzáadás a ContactsPass-hoz és a szobához", "Add to ContactsPass and room"),
             isCreate: true,
             value: clean,
@@ -700,17 +682,14 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         .map((p) => ({
           id: `prj_${p.id}`,
           label: `+${p.name}`,
-          sublabel: tr(`${p.tasks.length} feladat · Projekt csatolása`, `${p.tasks.length} tasks · Link project`),
+          sublabel: trf("{0} feladat · Projekt csatolása", "{0} tasks · Link project", [p.tasks.length]),
           value: p.id,
         }));
       if (triggerMatch.query.trim().length >= 2) {
         const clean = triggerMatch.query.trim();
         existing.push({
           id: "create_project",
-          label: tr(
-            `+ Új projekt létrehozása és csatolása: "${clean}"`,
-            `+ Create and link project: "${clean}"`
-          ),
+          label: trf("+ Új projekt létrehozása és csatolása: \"{0}\"", "+ Create and link project: \"{0}\"", [clean]),
           sublabel: tr("Azonnali ProjectPass projekt", "Instant ProjectPass project"),
           isCreate: true,
           value: clean,
@@ -733,9 +712,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       const clean = triggerMatch.query.trim();
       existing.push({
         id: "create_task",
-        label: tr(`+ Új feladat létrehozása: "${clean}"`, `+ Create new task: "${clean}"`),
+        label: trf("+ Új feladat létrehozása: \"{0}\"", "+ Create new task: \"{0}\"", [clean]),
         sublabel: linkedProject
-          ? tr(`Projektbe: ${linkedProject.name}`, `In project: ${linkedProject.name}`)
+          ? trf("Projektbe: {0}", "In project: {0}", [linkedProject.name])
           : tr("Új / aktuális projektbe", "In new / current project"),
         isCreate: true,
         value: clean,
@@ -752,7 +731,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       const createdCnt = await api.upsertContact({
         name: clean,
         role_tag: "colleague",
-        notes: tr(`Meghívva TalkPass-ból (${activeChannel.name})`, `Invited from TalkPass (${activeChannel.name})`),
+        notes: trf("Meghívva TalkPass-ból ({0})", "Invited from TalkPass ({0})", [activeChannel.name]),
       });
       setContacts((prev) => [createdCnt, ...prev]);
     }
@@ -762,7 +741,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       });
       setChannels((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
     }
-    onShowToast(tr(`Meghívva: @${clean}`, `Invited @${clean}`));
+    onShowToast(trf("Meghívva: @{0}", "Invited @{0}", [clean]));
   };
 
   const ensureAndLinkProject = async (
@@ -777,15 +756,12 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     if (!prj && !byId && projectNameOrId.trim()) {
       prj = await api.createProject({
         name: projectNameOrId.trim(),
-        description: tr(
-          `TalkPass szobából létrehozva: ${activeChannel.name}`,
-          `Created from TalkPass room: ${activeChannel.name}`
-        ),
+        description: trf("TalkPass szobából létrehozva: {0}", "Created from TalkPass room: {0}", [activeChannel.name]),
         tags: ["talkpass"],
         members: activeChannel.participants,
       });
       setProjects((prev) => [prj!, ...prev]);
-      onShowToast(tr(`Új projekt létrehozva: ${prj.name}`, `Created project ${prj.name}`));
+      onShowToast(trf("Új projekt létrehozva: {0}", "Created project {0}", [prj.name]));
     }
     if (prj && activeChannel.project_id !== prj.id) {
       const upd = await api.updateTalkChannel(activeChannel.id, { project_id: prj.id });
@@ -816,7 +792,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     setProjects((prev) =>
       prev.map((p) => (p.id === prj!.id ? { ...p, tasks: [tsk, ...p.tasks] } : p))
     );
-    onShowToast(tr(`Feladat létrehozva (#${tsk.title})`, `Created task #${tsk.title}`));
+    onShowToast(trf("Feladat létrehozva (#{0})", "Created task #{0}", [tsk.title]));
     return { project: prj, task: tsk };
   };
 
@@ -906,7 +882,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         kind,
         body: bodyText.trim() || attachName || attachUri,
         translated_body: translated,
-        lang: isHu ? "hu" : "en",
+        lang: tr("hu", "en"),
         attachment_uri: attachUri.trim(),
         attachment_name: attachName.trim(),
         sender_type: "user",
@@ -990,7 +966,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         sender: "TensorFlow.js AI",
         kind: "system",
         body: confirmText,
-        lang: isHu ? "hu" : "en",
+        lang: tr("hu", "en"),
         sender_type: "agent",
       });
       setMessages((prev) => (prev.some((m) => m.id === sysMsg.id) ? prev : [...prev, sysMsg]));
@@ -1116,10 +1092,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           setNotesDraft((prev) => (prev ? `${prev}\n${text}` : text));
           setNotesDirty(true);
           onShowToast(
-            tr(
-              `Diktálás hozzáfűzve a jegyzethez (${res.elapsedMs} ms)`,
-              `Dictation added to notes (${res.elapsedMs} ms)`
-            )
+            trf("Diktálás hozzáfűzve a jegyzethez ({0} ms)", "Dictation added to notes ({0} ms)", [res.elapsedMs])
           );
         } else if (dictationAutoSend && activeChannel) {
           await sendTalkMessage(text, "transcript");
@@ -1129,10 +1102,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           detectTrigger(next, next.length);
           inputRef.current?.focus();
           onShowToast(
-            tr(
-              `Diktált szöveg beillesztve (${res.elapsedMs} ms CPU)`,
-              `Transcribed in ${res.elapsedMs} ms (CPU)`
-            )
+            trf("Diktált szöveg beillesztve ({0} ms CPU)", "Transcribed in {0} ms (CPU)", [res.elapsedMs])
           );
         }
       } catch (err) {
@@ -1158,14 +1128,8 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       });
       onShowToast(
         target === "project"
-          ? tr(
-              `Új projekt létrehozva: ${res.project?.name || ""}`,
-              `Project created: ${res.project?.name || ""}`
-            )
-          : tr(
-              `Feladat létrehozva: ${res.task?.title || ""}`,
-              `Task created: ${res.task?.title || ""}`
-            )
+          ? trf("Új projekt létrehozva: {0}", "Project created: {0}", [res.project?.name || ""])
+          : trf("Feladat létrehozva: {0}", "Task created: {0}", [res.task?.title || ""])
       );
       onOpenProjectPass?.(res.project?.id || res.task?.project_id);
     } catch (err) {
@@ -1302,10 +1266,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                 className={`talk-v2-mesh-dot ${syncStatus.authorized_peers > 0 ? "online" : "idle"}`}
                 title={
                   syncStatus.authorized_peers > 0
-                    ? tr(
-                        `${syncStatus.authorized_peers} gép online P2P hálózaton`,
-                        `${syncStatus.authorized_peers} peers online on P2P mesh`
-                      )
+                    ? trf("{0} gép online P2P hálózaton", "{0} peers online on P2P mesh", [syncStatus.authorized_peers])
                     : tr("Várakozás más gépekre P2P-n", "Waiting for other peers on P2P")
                 }
               />
@@ -1705,7 +1666,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                     className={`seg-btn ${tab === "whiteboard" ? "active" : ""}`}
                     onClick={() => setTab("whiteboard")}
                   >
-                    Whiteboard
+                    {tr("Rajztábla", "Whiteboard")}
                   </button>
                   <button
                     type="button"
@@ -1838,10 +1799,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                               {status === "p2p_delivered" && (
                                 <span
                                   className="talk-v2-delivery ok"
-                                  title={tr(
-                                    `Kézbesítve: ${m.delivered_peers?.join(", ")}`,
-                                    `Delivered to: ${m.delivered_peers?.join(", ")}`
-                                  )}
+                                  title={trf("Kézbesítve: {0}", "Delivered to: {0}", [m.delivered_peers?.join(", ")])}
                                 >
                                   <CheckCheck size={11} /> P2P ({deliveredCount})
                                 </span>
@@ -2040,7 +1998,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                             <option value="">{tr("Normál üzenet (Emberek / Gépek)", "Normal message (People / Devices)")}</option>
                             {directory?.agents.map((ag) => (
                               <option key={ag.id} value={ag.id}>
-                                AI Agent: {ag.name} ({ag.provider})
+                                {tr("AI Ügynök", "AI Agent")}: {ag.name} ({ag.provider})
                               </option>
                             ))}
                           </select>
@@ -2108,10 +2066,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       }}
                       placeholder={
                         activeAgentObj
-                          ? tr(
-                              `Kérdezd ${activeAgentObj.name} AI agentet...`,
-                              `Ask ${activeAgentObj.name} AI agent...`
-                            )
+                          ? trf("Kérdezd {0} AI agentet...", "Ask {0} AI agent...", [activeAgentObj.name])
                           : tr(
                               "Üzenet Windows/Mac gépekre (@ember, +projekt, #feladat)...",
                               "Message across Windows/Mac (@person, +project, #task)..."
@@ -2212,7 +2167,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       </span>
                     </button>
                     <button type="button" className="btn-sm" onClick={handleExportNotes}>
-                      <Download size={14} /> Export .md
+                      <Download size={14} /> {tr("Exportálás .md", "Export .md")}
                     </button>
                     <button
                       type="button"

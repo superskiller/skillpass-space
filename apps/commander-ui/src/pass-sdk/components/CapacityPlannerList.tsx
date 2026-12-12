@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { fmtBytes } from "../../components/FilePane";
+import { useI18n } from "../../i18n/I18nContext";
 import type { CopyPassPlanItem, CopyPassPlanResponse } from "../../types/api";
 
 export type AutoFitStrategy = "order" | "most_files" | "largest_first";
@@ -22,7 +23,7 @@ export interface PlannerRowFitInfo {
 }
 
 export interface CapacityPlannerListProps {
-  isHu: boolean;
+  isHu?: boolean;
   plan: CopyPassPlanResponse | null;
   planLoading: boolean;
   displayRows: Array<{ item: CopyPassPlanItem; depth: number; parentUri?: string }>;
@@ -48,7 +49,7 @@ export interface CapacityPlannerListProps {
 }
 
 export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
-  isHu,
+  isHu: _isHu,
   plan,
   planLoading,
   displayRows,
@@ -71,7 +72,9 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
   onToggleItem,
   onToggleExpandDir,
   onRemoveRootSource,
-}) => (
+}) => {
+  const { tr, trf } = useI18n();
+  return (
   <>
     <div className="copypass-fit-toolbar">
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -82,27 +85,27 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
           disabled={!plan || plan.items.length === 0}
         >
           <Sparkles size={13} />{" "}
-          {isHu ? "Automatikus kitöltés (ami belefér)" : "Auto-Fill What Fits"}
+          {tr("Automatikus kitöltés (ami belefér)", "Auto-Fill What Fits")}
         </button>
         <select
           className="copypass-strategy-select"
           value={fitStrategy}
           onChange={(e) => onChangeFitStrategy(e.target.value as AutoFitStrategy)}
-          title={isHu ? "Kitöltési stratégia" : "Fit strategy"}
+          title={tr("Kitöltési stratégia", "Fit strategy")}
         >
-          <option value="order">{isHu ? "Sorrendben" : "In Order"}</option>
+          <option value="order">{tr("Sorrendben", "In Order")}</option>
           <option value="most_files">
-            {isHu ? "Legtöbb fájl (kisebbek előre)" : "Most Items (Smallest First)"}
+            {tr("Legtöbb fájl (kisebbek előre)", "Most Items (Smallest First)")}
           </option>
           <option value="largest_first">
-            {isHu ? "Legnagyobbak előre" : "Largest First"}
+            {tr("Legnagyobbak előre", "Largest First")}
           </option>
         </select>
 
         {hasOverflow && (
           <button type="button" className="btn-sm" onClick={onKeepOnlyGreen}>
             <Check size={13} />{" "}
-            {isHu ? "Csak a beleférők (zöldek)" : "Keep Green Only"}
+            {tr("Csak a beleférők (zöldek)", "Keep Green Only")}
           </button>
         )}
 
@@ -112,7 +115,7 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
           onClick={onSelectAll}
           disabled={!plan || plan.items.length === 0}
         >
-          {isHu ? "Mind" : "All"}
+          {tr("Mind", "All")}
         </button>
         <button
           type="button"
@@ -120,7 +123,7 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
           onClick={onSelectNone}
           disabled={selectedUris.size === 0}
         >
-          {isHu ? "Egyik sem" : "None"}
+          {tr("Egyik sem", "None")}
         </button>
       </div>
 
@@ -131,25 +134,21 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
             className="btn-sm"
             onClick={onSelectRemainingForNextDrive}
             title={
-              isHu
-                ? "Átkapcsolja a kijelölést a ki nem jelölt elemekre, hogy a következő meghajtóra tudd folytatni!"
-                : "Flip selection to remaining unchecked items for next destination drive"
+              tr("Átkapcsolja a kijelölést a ki nem jelölt elemekre, hogy a következő meghajtóra tudd folytatni!", "Flip selection to remaining unchecked items for next destination drive")
             }
           >
-            {isHu
-              ? `Maradék (${uncheckedCount}) kijelölése új célhoz`
-              : `Select Remaining (${uncheckedCount})`}
+            {trf("Maradék ({0}) kijelölése új célhoz", "Select Remaining ({0})", [uncheckedCount])}
           </button>
         )}
         <button type="button" className="btn-sm" onClick={onAddSourcesClick}>
-          <Plus size={13} /> {isHu ? "Forrás hozzáadása" : "Add Sources"}
+          <Plus size={13} /> {tr("Forrás hozzáadása", "Add Sources")}
         </button>
         <button
           type="button"
           className="btn-sm"
           onClick={onRefreshPlan}
           disabled={planLoading}
-          title={isHu ? "Felmérés frissítése" : "Rescan sizes"}
+          title={tr("Felmérés frissítése", "Rescan sizes")}
         >
           <RefreshCw size={12} className={planLoading ? "spin" : ""} />
         </button>
@@ -160,9 +159,7 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
       <div className="copypass-nextbatch-hint">
         <CheckCircle2 size={14} className="ok-ico" />
         <span>
-          {isHu
-            ? "Az első kör elindult! Ha a maradék elemeket másik meghajtóra szeretnéd másolni, kattints a „Maradék kijelölése új célhoz” gombra és válassz új célt felül."
-            : "Batch started! Click 'Select Remaining' to send leftover items to another destination."}
+          {tr("Az első kör elindult! Ha a maradék elemeket másik meghajtóra szeretnéd másolni, kattints a „Maradék kijelölése új célhoz” gombra és válassz új célt felül.", "Batch started! Click 'Select Remaining' to send leftover items to another destination.")}
         </span>
       </div>
     )}
@@ -170,13 +167,11 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
     <div className="copypass-plan-list">
       {planLoading && (!plan || plan.items.length === 0) ? (
         <div className="pane-empty">
-          {isHu ? "Fájlok és mappák méretének felmérése..." : "Scanning source sizes..."}
+          {tr("Fájlok és mappák méretének felmérése...", "Scanning source sizes...")}
         </div>
       ) : displayRows.length === 0 ? (
         <div className="pane-empty">
-          {isHu
-            ? "Nincs kiválasztott forrás — kattints a „+ Forrás hozzáadása” gombra, vagy küldj ide fájlokat jobbklikkel!"
-            : "No sources selected yet — click '+ Add Sources' or right-click files from your OS."}
+          {tr("Nincs kiválasztott forrás — kattints a „+ Forrás hozzáadása” gombra, vagy küldj ide fájlokat jobbklikkel!", "No sources selected yet — click '+ Add Sources' or right-click files from your OS.")}
         </div>
       ) : (
         displayRows.map(({ item, depth, parentUri }) => {
@@ -210,7 +205,7 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
                   className="copypass-expand-btn"
                   onClick={() => onToggleExpandDir(item)}
                   disabled={!item.has_children || expandingPath === item.uri}
-                  title={isHu ? "Almappák és fájlok megnyitása" : "Expand folder"}
+                  title={tr("Almappák és fájlok megnyitása", "Expand folder")}
                 >
                   {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 </button>
@@ -231,7 +226,7 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
                 )}
               </div>
               <span className="copypass-item-files mono-num">
-                {item.file_count.toLocaleString()} {isHu ? "fájl" : "f"}
+                {item.file_count.toLocaleString()} {tr("fájl", "f")}
               </span>
               <span className="copypass-item-size mono-num">
                 {fmtBytes(item.size_bytes)}
@@ -242,35 +237,29 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
                 onClick={() => onToggleItem(item, parentUri)}
                 title={
                   isChecked
-                    ? isHu
-                      ? "Kattints a kivételhez"
-                      : "Click to unselect"
+                    ? tr("Kattints a kivételhez", "Click to unselect")
                     : fitStatus === "can_fit"
-                      ? isHu
-                        ? "Kattints a zöldítéshez (még belefér!)"
-                        : "Click to add (fits!)"
-                      : isHu
-                        ? "Túllépi a szabad helyet, de kattintással hozzáadható"
-                        : "Exceeds remaining free space"
+                      ? tr("Kattints a zöldítéshez (még belefér!)", "Click to add (fits!)")
+                      : tr("Túllépi a szabad helyet, de kattintással hozzáadható", "Exceeds remaining free space")
                 }
               >
                 {isChecked ? (
                   fitStatus === "fit" ? (
-                    isHu ? "✓ Belefér" : "✓ Fits"
+                    tr("✓ Belefér", "✓ Fits")
                   ) : (
-                    isHu ? "⚠ Túllép" : "⚠ Overflow"
+                    tr("⚠ Túllép", "⚠ Overflow")
                   )
                 ) : fitStatus === "can_fit" ? (
-                  isHu ? "+ Zöldíthető" : "+ Fits Free"
+                  tr("+ Zöldíthető", "+ Fits Free")
                 ) : (
-                  isHu ? "Túl nagy" : "Too Big"
+                  tr("Túl nagy", "Too Big")
                 )}
               </button>
               {depth === 0 && (
                 <button
                   type="button"
                   className="btn-xs"
-                  title={isHu ? "Eltávolítás a listából" : "Remove source"}
+                  title={tr("Eltávolítás a listából", "Remove source")}
                   onClick={() => onRemoveRootSource(item.uri)}
                 >
                   <X size={11} />
@@ -282,4 +271,5 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
       )}
     </div>
   </>
-);
+  );
+};

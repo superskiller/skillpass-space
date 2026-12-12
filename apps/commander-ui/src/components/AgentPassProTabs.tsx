@@ -440,13 +440,13 @@ export const AgentStudioPanel: React.FC<{
                   value={bp.human_loop_mode}
                   onChange={(e) => setBp({ ...bp, human_loop_mode: e.target.value })}
                 >
-                  <option value="in_the_loop">Human-in-the-Loop ({tr("Jóváhagyás lépésenként", "Step approval")})</option>
-                  <option value="on_the_loop">Human-on-the-Loop ({tr("Eszkaláció hibánál", "Escalate on exception")})</option>
+                  <option value="in_the_loop">{tr("Ember a hurokban", "Human-in-the-Loop")} ({tr("Jóváhagyás lépésenként", "Step approval")})</option>
+                  <option value="on_the_loop">{tr("Felügyelt autonómia", "Human-on-the-Loop")} ({tr("Eszkaláció hibánál", "Escalate on exception")})</option>
                   <option value="autonomous">{tr("Teljesen autonóm", "Autonomous")}</option>
                 </select>
               </div>
               <div className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
-                <label>System Prompt</label>
+                <label>{tr("Rendszer prompt", "System Prompt")}</label>
                 <textarea
                   rows={2}
                   value={bp.system_prompt}
@@ -476,7 +476,7 @@ export const AgentStudioPanel: React.FC<{
                         onClick={() => setMktCat(p.mktCat)}
                         title={tr("Szűrés Marketplace-ben", "Find in Marketplace")}
                       >
-                        <Search size={10} /> Marketplace
+                        <Search size={10} /> {tr("Marketplace", "Marketplace")}
                       </button>
                     </div>
                     <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -511,7 +511,7 @@ export const AgentStudioPanel: React.FC<{
       <div className="drive-detail-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
           <strong style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Sparkles size={15} color="#7c3aed" /> Agent Marketplace
+            <Sparkles size={15} color="#7c3aed" /> {tr("Agent Marketplace", "Agent Marketplace")}
           </strong>
           <span className="pill-badge">{mktItems.length}</span>
         </div>
@@ -570,7 +570,7 @@ export const AgentSquadsPanel: React.FC<{
   agents: AgentDto[];
   onShowToast: (msg: string) => void;
 }> = ({ agents, onShowToast }) => {
-  const { tr } = useI18n();
+  const { tr, trf } = useI18n();
 
   const [squads, setSquads] = useState<AgentSquadDto[]>([]);
   const [name, setName] = useState("");
@@ -608,7 +608,7 @@ export const AgentSquadsPanel: React.FC<{
           setName("");
           setDesc("");
           setMemberIds([]);
-          onShowToast(tr(`Squad létrehozva: ${saved.name}`, `Squad saved: ${saved.name}`));
+          onShowToast(trf("Squad létrehozva: {0}", "Squad saved: {0}", [saved.name]));
         }}
       >
         <h4 style={{ margin: "0 0 10px", display: "flex", alignItems: "center", gap: 6 }}>
@@ -638,10 +638,10 @@ export const AgentSquadsPanel: React.FC<{
           <div className="task-modal-field">
             <label>{tr("Együttműködési stratégia", "Coordination Strategy")}</label>
             <select value={strategy} onChange={(e) => setStrategy(e.target.value)}>
-              <option value="supervisor">Supervisor ({tr("Vezető koordinál", "Leader delegates")})</option>
-              <option value="sequential">Sequential ({tr("Lépcsőzetes lánc", "Pipeline")})</option>
-              <option value="parallel">Parallel ({tr("Párhuzamos elemzés", "Fan-out")})</option>
-              <option value="debate">Debate ({tr("Keresztellenőrzés", "Peer review")})</option>
+              <option value="supervisor">{tr("Felügyelő", "Supervisor")} ({tr("Vezető koordinál", "Leader delegates")})</option>
+              <option value="sequential">{tr("Sorozatos", "Sequential")} ({tr("Lépcsőzetes lánc", "Pipeline")})</option>
+              <option value="parallel">{tr("Párhuzamos", "Parallel")} ({tr("Párhuzamos elemzés", "Fan-out")})</option>
+              <option value="debate">{tr("Vita", "Debate")} ({tr("Keresztellenőrzés", "Peer review")})</option>
             </select>
           </div>
           <div className="task-modal-field">
@@ -727,7 +727,7 @@ export const AgentSquadsPanel: React.FC<{
                   if (!p) return;
                   await api.dispatchAgentSquad(sq.id, { prompt: p });
                   setDispatchPrompts((prev) => ({ ...prev, [sq.id]: "" }));
-                  onShowToast(tr(`Squad elindítva: ${sq.name}`, `Dispatched ${sq.name}`));
+                  onShowToast(trf("Squad elindítva: {0}", "Dispatched {0}", [sq.name]));
                 }}
               >
                 <Send size={12} />
@@ -754,7 +754,7 @@ export const AgentSquadsPanel: React.FC<{
 export const AgentWorkflowsProtocolsPanel: React.FC<{
   onShowToast: (msg: string) => void;
 }> = ({ onShowToast }) => {
-  const { tr } = useI18n();
+  const { tr, trf } = useI18n();
 
   const [workflows, setWorkflows] = useState<AgentWorkflowDto[]>([]);
   const [protocols, setProtocols] = useState<AgentProtocolDto[]>([]);
@@ -795,7 +795,7 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
             });
             setWorkflows((prev) => [saved, ...prev]);
             setWfName("");
-            onShowToast(tr(`Workflow mentve: ${saved.name}`, `Workflow saved: ${saved.name}`));
+            onShowToast(trf("Workflow mentve: {0}", "Workflow saved: {0}", [saved.name]));
           }}
         >
           <input
@@ -824,10 +824,10 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
                   )
                 }
               >
-                <option value="agent">Agent</option>
-                <option value="tool">Tool</option>
-                <option value="human_gate">Human Gate</option>
-                <option value="parallel">Parallel</option>
+                <option value="agent">{tr("Ügynök", "Agent")}</option>
+                <option value="tool">{tr("Eszköz", "Tool")}</option>
+                <option value="human_gate">{tr("Emberi jóváhagyás", "Human Gate")}</option>
+                <option value="parallel">{tr("Párhuzamos", "Parallel")}</option>
               </select>
               <button
                 type="button"
@@ -847,7 +847,7 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
                   ...prev,
                   {
                     id: `s_${Date.now()}`,
-                    name: tr(`Lépés ${prev.length + 1}`, `Step ${prev.length + 1}`),
+                    name: trf("Lépés {0}", "Step {0}", [prev.length + 1]),
                     kind: "agent",
                     target_id: "",
                     instruction: "",
@@ -875,7 +875,7 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
                   onClick={async () => {
                     const upd = await api.runAgentWorkflow(wf.id);
                     setWorkflows((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
-                    onShowToast(tr(`Workflow lefutott (+TalkPass): ${wf.name}`, `Ran ${wf.name}`));
+                    onShowToast(trf("Workflow lefutott (+TalkPass): {0}", "Ran {0}", [wf.name]));
                   }}
                 >
                   <Play size={10} /> {tr("Futtatás", "Run")}
@@ -928,7 +928,7 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
             });
             setProtocols((prev) => [saved, ...prev]);
             setPrtName("");
-            onShowToast(tr(`Protokoll aktiválva: ${saved.name}`, `Protocol saved: ${saved.name}`));
+            onShowToast(trf("Protokoll aktiválva: {0}", "Protocol saved: {0}", [saved.name]));
           }}
         >
           <input
@@ -946,10 +946,10 @@ export const AgentWorkflowsProtocolsPanel: React.FC<{
               <option value="on_cost_limit">{tr("Ha költségkorlátot ér el", "On Cost Limit")}</option>
             </select>
             <select value={prtSeverity} onChange={(e) => setPrtSeverity(e.target.value)}>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="critical">Critical</option>
+              <option value="low">{tr("Alacsony", "Low")}</option>
+              <option value="medium">{tr("Közepes", "Medium")}</option>
+              <option value="high">{tr("Magas", "High")}</option>
+              <option value="critical">{tr("Kritikus", "Critical")}</option>
             </select>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

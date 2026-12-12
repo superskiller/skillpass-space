@@ -1,14 +1,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { CustomLocale } from "../types/api";
-import { EXTRA_PHRASES, type ExtraPhraseLocale } from "./extraPhrases";
 import {
   BUILTIN_LANGUAGE_META,
-  BUILTIN_LOCALES,
   bcp47ForLang,
   isBuiltinLocale,
+  translateKey,
+  translatePair,
+  translateTemplate,
+  type TemplateParams,
   type TranslationKey,
-} from "./locales";
+} from "./core";
+
+export { translatePair, translateTemplate, type TemplateParams };
 
 export interface LanguageOption {
   code: string;
@@ -27,16 +31,13 @@ interface I18nContextValue {
   customLocales: CustomLocale[];
   t: (key: TranslationKey) => string;
   tr: (hu: string, en: string) => string;
+  trf: (huTpl: string, enTpl: string, params: TemplateParams) => string;
   saveCustomLocale: (code: string, name: string, strings: Record<string, string>) => Promise<void>;
   deleteCustomLocale: (code: string) => Promise<void>;
   reloadCustomLocales: () => Promise<void>;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
-
-function isExtraPhraseLocale(code: string): code is ExtraPhraseLocale {
-  return Object.prototype.hasOwnProperty.call(EXTRA_PHRASES, code);
-}
 
 /**
  * Pure translation helper usable outside React hooks (workers, WebRTC, codecs).
@@ -51,24 +52,6 @@ export function getActiveUiLang(): string {
     // ignore in restricted worker/test contexts
   }
   return "hu";
-}
-
-export function translatePair(
-  lang: string,
-  hu: string,
-  en: string,
-  customStrings?: Record<string, string>
-): string {
-  if (lang === "hu") return hu;
-  if (customStrings) {
-    if (customStrings[en]) return customStrings[en];
-    if (customStrings[hu]) return customStrings[hu];
-  }
-  if (isExtraPhraseLocale(lang)) {
-    const localized = EXTRA_PHRASES[lang][en];
-    if (localized) return localized;
-  }
-  return en;
 }
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -148,13 +131,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const t = useCallback(
     (key: TranslationKey): string => {
       const custom = customLocales.find((l) => l.code === lang);
-      if (custom && custom.strings[key]) {
-        return custom.strings[key];
-      }
-      if (isBuiltinLocale(lang)) {
-        return BUILTIN_LOCALES[lang][key];
-      }
-      return BUILTIN_LOCALES.en[key] ?? BUILTIN_LOCALES.hu[key];
+      return translateKey(lang, key, custom?.strings);
     },
     [customLocales, lang]
   );
@@ -163,6 +140,14 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (hu: string, en: string): string => {
       const custom = customLocales.find((l) => l.code === lang);
       return translatePair(lang, hu, en, custom?.strings);
+    },
+    [customLocales, lang]
+  );
+
+  const trf = useCallback(
+    (huTpl: string, enTpl: string, params: TemplateParams): string => {
+      const custom = customLocales.find((l) => l.code === lang);
+      return translateTemplate(lang, huTpl, enTpl, params, custom?.strings);
     },
     [customLocales, lang]
   );
@@ -178,6 +163,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
         customLocales,
         t,
         tr,
+        trf,
         saveCustomLocale,
         deleteCustomLocale,
         reloadCustomLocales,

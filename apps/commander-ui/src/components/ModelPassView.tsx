@@ -29,7 +29,7 @@ type VerdictFilter = "all" | "optimal" | "tight" | "incompatible" | "installed";
 type SortMode = "compat" | "disk" | "ram" | "alpha";
 
 export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => {
-  const { tr, bcp47 } = useI18n();
+  const { tr, bcp47, trf } = useI18n();
 
   const [hardware, setHardware] = useState<HostHardwareProfileDto | null>(null);
   const [models, setModels] = useState<ModelCatalogViewDto[]>([]);
@@ -510,10 +510,7 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
                         const upd = await api.pullModelCatalogItem(m.id);
                         setModels((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
                         onShowToast(
-                          tr(
-                            `${m.name} előkészítve / letöltve (${upd.local_path})`,
-                            `${m.name} staged (${upd.local_path})`
-                          )
+                          trf("{0} előkészítve / letöltve ({1})", "{0} staged ({1})", [m.name, upd.local_path])
                         );
                       } catch (err) {
                         onShowToast(String(err));
@@ -542,7 +539,7 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
                     onClick={async () => {
                       await api.deleteModelCatalogItem(m.id);
                       setModels((prev) => prev.filter((x) => x.id !== m.id));
-                      onShowToast(tr(`${m.name} eltávolítva.`, `${m.name} deleted.`));
+                      onShowToast(trf("{0} eltávolítva.", "{0} deleted.", [m.name]));
                     }}
                   >
                     <Trash2 size={13} />

@@ -1,5 +1,5 @@
 import React from "react";
-import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
+import { getActiveUiLang, translatePair, translateTemplate, type TemplateParams } from "../i18n/I18nContext";
 
 interface ErrorBoundaryProps {
   scope?: "app" | "module";
@@ -66,6 +66,8 @@ export class ErrorBoundary extends React.Component<
 
     const lang = getActiveUiLang();
     const tr = (hu: string, en: string) => translatePair(lang, hu, en);
+    const trf = (huTpl: string, enTpl: string, params: TemplateParams) =>
+      translateTemplate(lang, huTpl, enTpl, params);
     const { scope = "app", moduleName, onReturnHome } = this.props;
     const message =
       this.state.error?.message ||
@@ -90,10 +92,7 @@ export class ErrorBoundary extends React.Component<
       >
         <strong style={{ fontSize: 15 }}>
           {scope === "module"
-            ? tr(
-                `A modul hibába ütközött${moduleName ? ` (${moduleName})` : ""}`,
-                `Module encountered an error${moduleName ? ` (${moduleName})` : ""}`
-              )
+            ? trf("A modul hibába ütközött{0}", "Module encountered an error{0}", [moduleName ? ` (${moduleName})` : ""])
             : tr(
                 "A SkillPass Space felület váratlan hibába ütközött",
                 "SkillPass Space encountered an unexpected error"

@@ -53,8 +53,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
   onOpenContactsPass,
   onShowToast,
 }) => {
-  const { lang, t, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { t, tr, trf } = useI18n();
   const [pickerTarget, setPickerTarget] = useState<"share" | "scan" | null>(null);
 
   // SharePass
@@ -178,10 +177,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
               setShares((prev) => [created, ...prev]);
               setShareUri("");
               onShowToast(
-                tr(
-                  `Megosztási link létrehozva: ${created.public_url}`,
-                  `Share link created: ${created.public_url}`
-                )
+                trf("Megosztási link létrehozva: {0}", "Share link created: {0}", [created.public_url])
               );
             }}
           >
@@ -427,7 +423,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                 onClick={() =>
                   openExternalBrowserUrl(
                     isAuthenticated
-                      ? `https://skillpass.id/${isHu ? "hu" : "en"}/account/tickets/add`
+                      ? `https://skillpass.id/${tr("hu", "en")}/account/tickets/add`
                       : "https://github.com/superskiller/skillpass-space/issues/new"
                   )
                 }
@@ -445,7 +441,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                   className="btn-sm"
                   onClick={() =>
                     openExternalBrowserUrl(
-                      `https://skillpass.id/${isHu ? "hu" : "en"}/account/tickets`
+                      `https://skillpass.id/${tr("hu", "en")}/account/tickets`
                     )
                   }
                 >
@@ -670,7 +666,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                 type="button"
                 className="btn-sm"
                 onClick={() =>
-                  openExternalBrowserUrl(`https://skillpass.id/${isHu ? "hu" : "en"}/dashboard`)
+                  openExternalBrowserUrl(`https://skillpass.id/${tr("hu", "en")}/dashboard`)
                 }
               >
                 <ExternalLink size={13} /> {tr("Kredit & Token Áttekintés", "Credits & Tokens Overview")}

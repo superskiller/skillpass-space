@@ -33,8 +33,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
   onClose,
   onShowToast,
 }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, trf } = useI18n();
 
   const initialDir =
     initialUri.replace(/\/[^/]*$/, "") || volumes[0]?.uri || "local:///";
@@ -83,7 +82,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
       const destUri = joinUri(currentDir, cleanName);
       await api.writeText(destUri, content);
       await onSaved(destUri, cleanName, openAsCopy);
-      onShowToast(isHu ? `Elmentve ide: ${cleanName}` : `Saved to ${destUri}`);
+      onShowToast(trf("Elmentve ide: {0}", "Saved to {0}", [destUri]));
       onClose();
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : String(e2));
@@ -98,7 +97,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Save size={18} color="#2563eb" />
-            <h3>{isHu ? "Mentés másként" : "Save As"}</h3>
+            <h3>{tr("Mentés másként", "Save As")}</h3>
           </div>
           <button type="button" className="icon-btn" onClick={onClose}>
             <X size={16} />
@@ -128,7 +127,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
               className="btn-sm"
               disabled={!parentUri}
               onClick={() => parentUri && setCurrentDir(parentUri)}
-              title={isHu ? "Szülő mappa" : "Parent"}
+              title={tr("Szülő mappa", "Parent")}
             >
               <ArrowUp size={13} />
             </button>
@@ -142,7 +141,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
               type="button"
               className="btn-sm"
               onClick={() => setNewFolderOpen((v) => !v)}
-              title={isHu ? "Új célmappa létrehozása" : "New Folder"}
+              title={tr("Új célmappa létrehozása", "New Folder")}
             >
               <FolderPlus size={14} />
             </button>
@@ -153,7 +152,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
               <input
                 value={newFolderName}
                 onChange={(e) => setNewFolderName(e.target.value)}
-                placeholder={isHu ? "Új mappa neve..." : "Folder name..."}
+                placeholder={tr("Új mappa neve...", "Folder name...")}
                 style={{ flex: 1 }}
               />
               <button
@@ -171,7 +170,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
                   }
                 }}
               >
-                {isHu ? "Létrehozás" : "Create"}
+                {tr("Létrehozás", "Create")}
               </button>
             </div>
           )}
@@ -179,7 +178,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
           <div className="saveas-dir-list">
             {entries.length === 0 ? (
               <div className="muted-sm" style={{ padding: 10 }}>
-                {isHu ? "Üres mappa." : "Empty folder."}
+                {tr("Üres mappa.", "Empty folder.")}
               </div>
             ) : (
               entries.map((ent) =>
@@ -199,7 +198,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
                     type="button"
                     className="saveas-entry file"
                     onClick={() => setFileName(ent.name)}
-                    title={isHu ? "Kattints a fájlnév átvételéhez" : "Pick filename"}
+                    title={tr("Kattints a fájlnév átvételéhez", "Pick filename")}
                   >
                     <FileCode2 size={14} />
                     <span>{ent.name}</span>
@@ -210,7 +209,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
           </div>
 
           <label className="modal-field">
-            <span>{isHu ? "Új fájlnév" : "File name"}</span>
+            <span>{tr("Új fájlnév", "File name")}</span>
             <input
               required
               value={fileName}
@@ -220,10 +219,10 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
           </label>
 
           <div className="muted-sm">
-            Cél útvonal: <code>{targetUri}</code>
+            {tr("Cél útvonal:", "Target path:")} <code>{targetUri}</code>
             {existsCollision && (
               <span style={{ color: "#d97706", marginLeft: 8 }}>
-                ⚠ {isHu ? "Létező fájl felül lesz írva" : "Existing file will be overwritten"}
+                ⚠ {tr("Létező fájl felül lesz írva", "Existing file will be overwritten")}
               </span>
             )}
           </div>
@@ -235,9 +234,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
               onChange={(e) => setOpenAsCopy(e.target.checked)}
             />
             <span>
-              {isHu
-                ? "Mentés másolatként új lapon (az eredeti lap nyitva marad)"
-                : "Save as copy in a new tab"}
+              {tr("Mentés másolatként új lapon (az eredeti lap nyitva marad)", "Save as copy in a new tab")}
             </span>
           </label>
 
@@ -245,10 +242,10 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
 
           <div className="modal-actions">
             <button type="button" className="btn-sm" disabled={busy} onClick={onClose}>
-              {isHu ? "Mégse" : "Cancel"}
+              {tr("Mégse", "Cancel")}
             </button>
             <button type="submit" className="btn-primary" disabled={busy || !fileName.trim()}>
-              <Save size={14} /> {busy ? "Mentés…" : isHu ? "Mentés ide" : "Save Here"}
+              <Save size={14} /> {busy ? "Mentés…" : tr("Mentés ide", "Save Here")}
             </button>
           </div>
         </form>

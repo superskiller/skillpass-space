@@ -377,9 +377,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRestoreProfileHistory,
   onClose,
 }) => {
-  const { lang, bcp47, setLang, customLocales, t, tr, saveCustomLocale, deleteCustomLocale } =
+  const { lang, bcp47, setLang, customLocales, t, tr, saveCustomLocale, deleteCustomLocale, trf } =
     useI18n();
-  const isHu = lang === "hu";
   const mobileStoreBuild = isMobileStoreBuild();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
 
@@ -538,9 +537,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (isAndroid) {
       openExternalBrowserUrl(downloadUrl);
       setInstallStatusMsg(
-        isHu
-          ? "APK letöltés megnyitva a böngészőben."
-          : "Opened APK download in system browser."
+        tr("APK letöltés megnyitva a böngészőben.", "Opened APK download in system browser.")
       );
       return;
     }
@@ -555,9 +552,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       await loadUpdaterMeta();
       setInstallStatusMsg(
         res.detail ||
-          (isHu
-            ? `Frissítés telepítve (${res.path}).`
-            : `Update installed (${res.path}).`)
+          (trf("Frissítés telepítve ({0}).", "Update installed ({0}).", [res.path]))
       );
     } catch (e) {
       setInstallErrorMsg(e instanceof Error ? e.message : String(e));
@@ -872,7 +867,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     `SkillPass Issue`
   )}&body=${encodeURIComponent(diagText)}`;
 
-  const ticketUrl = `https://skillpass.id/${isHu ? "hu" : "en"}/account/tickets/add`;
+  const ticketUrl = `https://skillpass.id/${tr("hu", "en")}/account/tickets/add`;
 
   const openSkillPassTicket = async () => {
     try {
@@ -1153,27 +1148,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div>
                       <strong>
                         {authAuthenticated
-                          ? `${isHu ? "Belépve (SkillPass.ID):" : "Signed in (SkillPass.ID):"} ${authUserLabel || profileDraft.account_sub || ""}`
-                          : isHu
-                            ? "Belépés szükséges a SkillPass.space feltöltéshez"
-                            : "Sign in required for SkillPass.space sync"}
+                          ? `${tr("Belépve (SkillPass.ID):", "Signed in (SkillPass.ID):")} ${authUserLabel || profileDraft.account_sub || ""}`
+                          : tr("Belépés szükséges a SkillPass.space feltöltéshez", "Sign in required for SkillPass.space sync")}
                       </strong>
                       <div className="muted-sm">
-                        {isHu
-                          ? "Cél tárhely: "
-                          : "Target storage: "}
+                        {tr("Cél tárhely: ", "Target storage: ")}
                         <code>{DEFAULT_SPACE_SYNC_URL}</code>
                       </div>
                     </div>
                   </div>
                   <button className="btn-sm" onClick={onOpenSkillPassAuth}>
                     {authAuthenticated
-                      ? isHu
-                        ? "Fiók megnyitása"
-                        : "Open Account"
-                      : isHu
-                        ? "Belépés SkillPass.ID-vel"
-                        : "Sign in with SkillPass.ID"}
+                      ? tr("Fiók megnyitása", "Open Account")
+                      : tr("Belépés SkillPass.ID-vel", "Sign in with SkillPass.ID")}
                   </button>
                 </div>
               </div>
@@ -1184,13 +1171,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="sp-auth-grid" style={{ marginTop: 8 }}>
                 {(
                   [
-                    ["general", isHu ? "Általános, téma, nyelv és elrendezés" : "General, theme & language"],
-                    ["workspaces", isHu ? "Munkaterületek, Store appok és widgetek" : "Workspaces & widgets"],
-                    ["hotlist", isHu ? "Hotlist / Kedvenc mappák" : "Hotlist / Starred folders"],
-                    ["locales", isHu ? "Egyéni nyelvek és szótárak" : "Custom locales"],
-                    ["sync_prefs", isHu ? "P2P Sync beállítások (eszköznév, időzítés)" : "P2P Sync preferences"],
-                    ["editor_prefs", isHu ? "EditPass IDE szerkesztő beállítások" : "EditPass preferences"],
-                    ["app_settings", isHu ? "Minden app egyedi beállítás-csomagja" : "All 8 per-app settings"],
+                    ["general", tr("Általános, téma, nyelv és elrendezés", "General, theme & language")],
+                    ["workspaces", tr("Munkaterületek, Store appok és widgetek", "Workspaces & widgets")],
+                    ["hotlist", tr("Hotlist / Kedvenc mappák", "Hotlist / Starred folders")],
+                    ["locales", tr("Egyéni nyelvek és szótárak", "Custom locales")],
+                    ["sync_prefs", tr("P2P Sync beállítások (eszköznév, időzítés)", "P2P Sync preferences")],
+                    ["editor_prefs", tr("EditPass IDE szerkesztő beállítások", "EditPass preferences")],
+                    ["app_settings", tr("Minden app egyedi beállítás-csomagja", "All 8 per-app settings")],
                   ] as const
                 ).map(([key, label]) => (
                   <label key={key} className="modal-check">
@@ -1522,7 +1509,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       cloud_endpoint_url: DEFAULT_SPACE_SYNC_URL,
                     });
                     setProfileDraft(saved);
-                    setProfileMsg(isHu ? "Beállítások elmentve helyben." : "Profile saved locally.");
+                    setProfileMsg(tr("Beállítások elmentve helyben.", "Profile saved locally."));
                     loadProfileHistory();
                   } catch (err) {
                     setProfileErr(err instanceof Error ? err.message : String(err));
@@ -1648,7 +1635,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     setProfileDraft(merged);
                     loadProfileHistory();
                     setProfileMsg(
-                      isHu ? "Snapshot importálva és alkalmazva!" : "Snapshot imported & applied!"
+                      tr("Snapshot importálva és alkalmazva!", "Snapshot imported & applied!")
                     );
                   } catch (err) {
                     setProfileErr(err instanceof Error ? err.message : String(err));
@@ -1671,30 +1658,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
                   <div style={{ display: "grid", gap: 6 }}>
                     <strong style={{ fontSize: 13, color: "var(--warning, #b45309)" }}>
-                      {isHu
-                        ? "Felülírás elleni védelem: a feltöltés automatikusan megállítva"
-                        : "Overwrite Protection: Upload blocked automatically"}
+                      {tr("Felülírás elleni védelem: a feltöltés automatikusan megállítva", "Overwrite Protection: Upload blocked automatically")}
                     </strong>
                     <div style={{ fontSize: 12, lineHeight: 1.5 }}>{pushConflict.reason}</div>
                     <div className="muted-sm" style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                       <span>
-                        {isHu ? "Helyi" : "Local"}: <strong>{pushConflict.local_summary.total_items}</strong>{" "}
-                        {isHu ? "elem" : "items"} ({pushConflict.local_summary.workspaces} workspace,{" "}
-                        {pushConflict.local_summary.notes} {isHu ? "jegyzet" : "notes"},{" "}
-                        {pushConflict.local_summary.projects} {isHu ? "projekt" : "projects"})
+                        {tr("Helyi", "Local")}: <strong>{pushConflict.local_summary.total_items}</strong>{" "}
+                        {tr("elem", "items")} ({pushConflict.local_summary.workspaces}{" "}
+                        {tr("munkatér", "workspace")},{" "}
+                        {pushConflict.local_summary.notes} {tr("jegyzet", "notes")},{" "}
+                        {pushConflict.local_summary.projects} {tr("projekt", "projects")})
                       </span>
                       <span>
                         SkillPass.space: <strong>{pushConflict.remote_summary.total_items}</strong>{" "}
-                        {isHu ? "elem" : "items"} ({pushConflict.remote_summary.workspaces} workspace,{" "}
-                        {pushConflict.remote_summary.notes} {isHu ? "jegyzet" : "notes"},{" "}
-                        {pushConflict.remote_summary.projects} {isHu ? "projekt" : "projects"})
+                        {tr("elem", "items")} ({pushConflict.remote_summary.workspaces}{" "}
+                        {tr("munkatér", "workspace")},{" "}
+                        {pushConflict.remote_summary.notes} {tr("jegyzet", "notes")},{" "}
+                        {pushConflict.remote_summary.projects} {tr("projekt", "projects")})
                       </span>
                     </div>
                     {pushConflict.saved_cloud_backup_id && (
                       <div className="muted-sm">
-                        {isHu
-                          ? `A jelenlegi felhő állapotról helyi biztonsági másolat készült az Előzményekbe (${pushConflict.saved_cloud_backup_id}).`
-                          : `Archived a local backup of the current cloud snapshot in History (${pushConflict.saved_cloud_backup_id}).`}
+                        {trf("A jelenlegi felhő állapotról helyi biztonsági másolat készült az Előzményekbe ({0}).", "Archived a local backup of the current cloud snapshot in History ({0}).", [pushConflict.saved_cloud_backup_id])}
                       </div>
                     )}
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
@@ -1712,9 +1697,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             });
                             setPushConflict(null);
                             setProfileMsg(
-                              isHu
-                                ? "Felhő adatok sikeresen letöltve és egyesítve!"
-                                : "Cloud snapshot pulled and merged safely!"
+                              tr("Felhő adatok sikeresen letöltve és egyesítve!", "Cloud snapshot pulled and merged safely!")
                             );
                             loadProfileHistory();
                           } catch (err) {
@@ -1725,9 +1708,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         }}
                       >
                         <Download size={13} />{" "}
-                        {isHu
-                          ? "Felhő letöltése és összefésülése (Ajánlott)"
-                          : "Pull & Merge from Cloud (Recommended)"}
+                        {tr("Felhő letöltése és összefésülése (Ajánlott)", "Pull & Merge from Cloud (Recommended)")}
                       </button>
                       <button
                         className="btn-sm"
@@ -1747,9 +1728,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             );
                             setPushConflict(null);
                             setProfileMsg(
-                              isHu
-                                ? "Kényszerített feltöltés kész (a korábbi felhő állapot az Előzményekben megmaradt)."
-                                : "Forced cloud push completed (previous cloud snapshot kept in History)."
+                              tr("Kényszerített feltöltés kész (a korábbi felhő állapot az Előzményekben megmaradt).", "Forced cloud push completed (previous cloud snapshot kept in History).")
                             );
                             loadProfileHistory();
                           } catch (err) {
@@ -1760,16 +1739,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         }}
                       >
                         <Upload size={13} />{" "}
-                        {isHu
-                          ? "Mégis felülírom a felhőt (kényszerített feltöltés)"
-                          : "Force Overwrite Cloud Anyway"}
+                        {tr("Mégis felülírom a felhőt (kényszerített feltöltés)", "Force Overwrite Cloud Anyway")}
                       </button>
                     </div>
                   </div>
                   <button
                     className="btn-sm"
                     onClick={() => setPushConflict(null)}
-                    title={isHu ? "Bezárás" : "Dismiss"}
+                    title={tr("Bezárás", "Dismiss")}
                   >
                     <X size={13} />
                   </button>
@@ -1781,14 +1758,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <div>
                   <strong style={{ fontSize: 13 }}>
-                    {isHu
-                      ? "Beállítás- és Profil-előzmények (Verziótörténet)"
-                      : "Profile & Settings Version History"}
+                    {tr("Beállítás- és Profil-előzmények (Verziótörténet)", "Profile & Settings Version History")}
                   </strong>
                   <div className="muted-sm">
-                    {isHu
-                      ? "Minden helyi mentés, felhő letöltés/feltöltés és felülírás előtti állapot automatikusan eltárolódik (max. 30 pont)."
-                      : "Every local save, cloud pull/push, and pre-overwrite backup is stored locally (up to 30 restore points)."}
+                    {tr("Minden helyi mentés, felhő letöltés/feltöltés és felülírás előtti állapot automatikusan eltárolódik (max. 30 pont).", "Every local save, cloud pull/push, and pre-overwrite backup is stored locally (up to 30 restore points).")}
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -1800,11 +1773,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setProfileErr(null);
                       try {
                         await api.profileHistorySnapshot(
-                          isHu ? "Kézi mentési pont" : "Manual checkpoint"
+                          tr("Kézi mentési pont", "Manual checkpoint")
                         );
                         loadProfileHistory();
                         setProfileMsg(
-                          isHu ? "Új visszaállítási pont mentve!" : "History checkpoint created!"
+                          tr("Új visszaállítási pont mentve!", "History checkpoint created!")
                         );
                       } catch (err) {
                         setProfileErr(err instanceof Error ? err.message : String(err));
@@ -1814,13 +1787,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }}
                   >
                     <Plus size={13} />{" "}
-                    {isHu ? "Mentési pont készítése most" : "Create Checkpoint Now"}
+                    {tr("Mentési pont készítése most", "Create Checkpoint Now")}
                   </button>
                   <button
                     className="btn-sm"
                     disabled={historyBusy}
                     onClick={loadProfileHistory}
-                    title={isHu ? "Frissítés" : "Refresh"}
+                    title={tr("Frissítés", "Refresh")}
                   >
                     <RefreshCw size={13} />
                   </button>
@@ -1829,9 +1802,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               {profileHistory.length === 0 ? (
                 <div className="muted-sm" style={{ marginTop: 8 }}>
-                  {isHu
-                    ? "Még nincs rögzített előzmény — az első mentés vagy szinkron után itt fognak megjelenni a visszaállítható verziók."
-                    : "No checkpoints recorded yet — versions will appear here after your first save or sync."}
+                  {tr("Még nincs rögzített előzmény — az első mentés vagy szinkron után itt fognak megjelenni a visszaállítható verziók.", "No checkpoints recorded yet — versions will appear here after your first save or sync.")}
                 </div>
               ) : (
                 <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
@@ -1839,19 +1810,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     const sourceLabel = (() => {
                       switch (entry.source) {
                         case "manual-save":
-                          return isHu ? "Mentés" : "Save";
+                          return tr("Mentés", "Save");
                         case "manual-snapshot":
-                          return isHu ? "Manuális" : "Manual";
+                          return tr("Manuális", "Manual");
                         case "pre-cloud-pull":
-                          return isHu ? "Letöltés előtti" : "Pre-Pull";
+                          return tr("Letöltés előtti", "Pre-Pull");
                         case "pre-push-cloud-backup":
-                          return isHu ? "Felhő másolat" : "Cloud Backup";
+                          return tr("Felhő másolat", "Cloud Backup");
                         case "cloud-push":
-                          return isHu ? "Feltöltés" : "Push";
+                          return tr("Feltöltés", "Push");
                         case "pre-import":
-                          return isHu ? "Import előtti" : "Pre-Import";
+                          return tr("Import előtti", "Pre-Import");
                         case "pre-restore":
-                          return isHu ? "Visszaállítás előtti" : "Pre-Restore";
+                          return tr("Visszaállítás előtti", "Pre-Restore");
                         default:
                           return entry.source;
                       }
@@ -1879,11 +1850,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             </span>
                           </div>
                           <div className="muted-sm" style={{ marginTop: 2 }}>
-                            {entry.summary.workspaces} workspace · {entry.summary.notes}{" "}
-                            {isHu ? "jegyzet" : "notes"} · {entry.summary.projects}{" "}
-                            {isHu ? "projekt" : "projects"} · {entry.summary.agents}{" "}
-                            {isHu ? "ügynök" : "agents"} · {entry.summary.drives}{" "}
-                            {isHu ? "meghajtó" : "drives"} ·{" "}
+                            {entry.summary.workspaces} {tr("munkatér", "workspace")} ·{" "}
+                            {entry.summary.notes}{" "}
+                            {tr("jegyzet", "notes")} · {entry.summary.projects}{" "}
+                            {tr("projekt", "projects")} · {entry.summary.agents}{" "}
+                            {tr("ügynök", "agents")} · {entry.summary.drives}{" "}
+                            {tr("meghajtó", "drives")} ·{" "}
                             {Math.max(1, Math.round(entry.size_bytes / 1024))} KB
                           </div>
                         </div>
@@ -1902,9 +1874,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 setProfileDraft(restored);
                                 loadProfileHistory();
                                 setProfileMsg(
-                                  isHu
-                                    ? `Visszaállítva erre az állapotra: ${entry.label}`
-                                    : `Restored checkpoint: ${entry.label}`
+                                  trf("Visszaállítva erre az állapotra: {0}", "Restored checkpoint: {0}", [entry.label])
                                 );
                               } catch (err) {
                                 setProfileErr(err instanceof Error ? err.message : String(err));
@@ -1913,12 +1883,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               }
                             }}
                           >
-                            <RotateCcw size={12} /> {isHu ? "Visszaállítás" : "Restore"}
+                            <RotateCcw size={12} /> {tr("Visszaállítás", "Restore")}
                           </button>
                           <button
                             className="btn-sm"
                             disabled={historyBusy}
-                            title={isHu ? "Törlés" : "Delete"}
+                            title={tr("Törlés", "Delete")}
                             onClick={async () => {
                               setHistoryBusy(true);
                               try {
@@ -2486,7 +2456,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   }}
                                 >
                                   <option value="owner">{tr("Tulajdonos", "Owner")}</option>
-                                  <option value="admin">Admin</option>
+                                  <option value="admin">{tr("Adminisztrátor", "Admin")}</option>
                                   <option value="editor">{tr("Szerkesztő", "Editor")}</option>
                                   <option value="viewer">{tr("Olvasó", "Viewer")}</option>
                                   <option value="restricted_app">
@@ -2503,7 +2473,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                       setEditWsMembers(next);
                                     }}
                                   />
-                                  Export
+                                  {tr("Exportálás", "Export")}
                                 </label>
                                 <label className="ws-check-chip">
                                   <input
@@ -2577,7 +2547,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <input
                               className="filter-input"
                               style={{ flex: "1 1 150px" }}
-                              placeholder="Email / SkillPass.ID…"
+                              placeholder={tr("E-mail / SkillPass.ID…", "Email / SkillPass.ID…")}
                               value={newMemberEmail}
                               onChange={(e) => setNewMemberEmail(e.target.value)}
                             />
@@ -2591,7 +2561,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               </option>
                               <option value="viewer">{tr("Olvasó", "Viewer")}</option>
                               <option value="editor">{tr("Szerkesztő", "Editor")}</option>
-                              <option value="admin">Admin</option>
+                              <option value="admin">{tr("Adminisztrátor", "Admin")}</option>
                             </select>
                             <button
                               type="button"
@@ -2794,7 +2764,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <div className="dict-ref" style={{ marginTop: 4 }}>
                             {ws.left_uri || "local:///"} ↔ {ws.right_uri || "local:///"} ·{" "}
                             {ws.language.toUpperCase()} · {ws.theme} ·{" "}
-                            {ws.installed_apps.length} app / {ws.pinned_widgets.length} widget
+                            {ws.installed_apps.length} {tr("app", "app")} /{" "}
+                            {ws.pinned_widgets.length} {tr("widget", "widget")}
                           </div>
                         </div>
                         <div style={{ display: "flex", gap: 6 }}>
@@ -2948,7 +2919,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </strong>
                 <div className="dict-ref" style={{ marginTop: 3 }}>
                   {updateStatus?.last_error
-                    ? `${isHu ? "Hiba" : "Error"}: ${updateStatus.last_error}`
+                    ? `${tr("Hiba", "Error")}: ${updateStatus.last_error}`
                     : updateStatus?.update_available && updateStatus.latest_version
                     ? `${t("settings.updates.available")} ${updateStatus.latest_version}`
                     : t("settings.updates.up_to_date")}
@@ -2974,12 +2945,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <Download size={13} />
                     )}{" "}
                     {installingTag
-                      ? isHu
-                        ? "Letöltés…"
-                        : "Downloading…"
-                      : isHu
-                        ? `Frissítés telepítése (${updateStatus.latest_version || "új"})`
-                        : `Install Update (${updateStatus.latest_version || "new"})`}
+                      ? tr("Letöltés…", "Downloading…")
+                      : trf("Frissítés telepítése ({0})", "Install Update ({0})", [
+                          updateStatus.latest_version || tr("új", "new"),
+                        ])}
                   </button>
                 )}
                 <button
@@ -3019,7 +2988,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="ws-subeditor-box" style={{ gap: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                 <strong>
-                  {isHu ? "Frissítési mód (Helyben telepítés & újraindítás)" : "Update Mode (In-place install & relaunch)"}
+                  {tr("Frissítési mód (Helyben telepítés & újraindítás)", "Update Mode (In-place install & relaunch)")}
                 </strong>
                 <div className="seg-group">
                   {(
@@ -3037,13 +3006,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         const saved = await api.saveUpdatePrefs({ ...updatePrefs, mode: m.id });
                         setUpdatePrefs(saved);
                         setInstallStatusMsg(
-                          isHu
-                            ? `Frissítési mód mentve: ${m.hu}`
-                            : `Update mode saved: ${m.en}`
+                          trf("Frissítési mód mentve: {0}", "Update mode saved: {0}", [
+                            tr(m.hu, m.en),
+                          ])
                         );
                       }}
                     >
-                      {isHu ? m.hu : m.en}
+                      {tr(m.hu, m.en)}
                     </button>
                   ))}
                 </div>
@@ -3062,14 +3031,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setUpdatePrefs(saved);
                     }}
                   />
-                  {isHu
-                    ? "Automatikus helyi mentés frissítés előtt (offline visszaálláshoz)"
-                    : "Backup current app before updating (offline rollback)"}
+                  {tr("Automatikus helyi mentés frissítés előtt (offline visszaálláshoz)", "Backup current app before updating (offline rollback)")}
                 </label>
 
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <span className="muted-sm">
-                    {isHu ? "Megőrzött helyi verziók:" : "Keep local versions:"}
+                    {tr("Megőrzött helyi verziók:", "Keep local versions:")}
                   </span>
                   <select
                     className="filter-input"
@@ -3099,14 +3066,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                 <div>
                   <strong>
-                    {isHu
-                      ? "Helyi Visszaállási Pontok (GitHub letöltés nélkül)"
-                      : "Local Rollback Archive (No GitHub download required)"}
+                    {tr("Helyi Visszaállási Pontok (GitHub letöltés nélkül)", "Local Rollback Archive (No GitHub download required)")}
                   </strong>
                   <div className="muted-sm">
-                    {isHu
-                      ? "A gépen helyben megőrzött verziók — internet nélkül 1 kattintással visszaállíthatók."
-                      : "Locally cached versions on disk — restore in 1 click without internet."}
+                    {tr("A gépen helyben megőrzött verziók — internet nélkül 1 kattintással visszaállíthatók.", "Locally cached versions on disk — restore in 1 click without internet.")}
                   </div>
                 </div>
                 <button
@@ -3120,9 +3083,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       const dto = await api.backupCurrentVersion();
                       await loadUpdaterMeta();
                       setInstallStatusMsg(
-                        isHu
-                          ? `Helyi mentés elkészült: ${dto.version} (${(dto.size_bytes / 1048576).toFixed(1)} MB)`
-                          : `Backup saved: ${dto.version}`
+                        trf("Helyi mentés elkészült: {0} ({1} MB)", "Backup saved: {0} ({1} MB)", [
+                          dto.version,
+                          (dto.size_bytes / 1048576).toFixed(1),
+                        ])
                       );
                     } catch (e) {
                       setInstallErrorMsg(e instanceof Error ? e.message : String(e));
@@ -3132,15 +3096,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }}
                 >
                   <Save size={13} />{" "}
-                  {isHu ? "Jelenlegi verzió mentése most" : "Backup Current Version"}
+                  {tr("Jelenlegi verzió mentése most", "Backup Current Version")}
                 </button>
               </div>
 
               {localRollbacks.length === 0 ? (
                 <div className="muted-sm">
-                  {isHu
-                    ? "Még nincs helyi mentés. Kattints a fenti gombra vagy telepíts egy frissítést az automatikus mentéshez."
-                    : "No local backups yet. Click Backup Current Version above or install an update."}
+                  {tr("Még nincs helyi mentés. Kattints a fenti gombra vagy telepíts egy frissítést az automatikus mentéshez.", "No local backups yet. Click Backup Current Version above or install an update.")}
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -3166,9 +3128,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               const res = await api.rollbackToLocalVersion(rb.version);
                               setInstallStatusMsg(
                                 res.detail ||
-                                  (isHu
-                                    ? `Visszaállás elindítva: ${rb.version}`
-                                    : `Rollback started: ${rb.version}`)
+                                  (trf("Visszaállás elindítva: {0}", "Rollback started: {0}", [rb.version]))
                               );
                             } catch (e) {
                               setInstallErrorMsg(e instanceof Error ? e.message : String(e));
@@ -3178,12 +3138,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           }}
                         >
                           <RotateCcw size={12} />{" "}
-                          {isHu ? "Visszaállás (Offline)" : "Rollback (Offline)"}
+                          {tr("Visszaállás (Offline)", "Rollback (Offline)")}
                         </button>
                         <button
                           type="button"
                           className="icon-btn"
-                          title={isHu ? "Mentés törlése" : "Delete backup"}
+                          title={tr("Mentés törlése", "Delete backup")}
                           onClick={async () => {
                             await api.deleteLocalRollback(rb.version);
                             await loadUpdaterMeta();
@@ -3201,9 +3161,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="release-rollback-hint">
               <Info size={14} style={{ flexShrink: 0 }} />
               <span>
-                {isHu
-                  ? "A frissítés automatikusan ellenőrzi a SHA-256 lenyomatot, félreteszi a jelenlegi verziót a helyi tárba, cseréli az alkalmazást és újraindul — a helyi beállításaid és fájljaid megmaradnak."
-                  : "Updates verify SHA-256 checksums, back up the current app locally, swap cleanly in place, and relaunch — preserving all settings and data."}
+                {tr("A frissítés automatikusan ellenőrzi a SHA-256 lenyomatot, félreteszi a jelenlegi verziót a helyi tárba, cseréli az alkalmazást és újraindul — a helyi beállításaid és fájljaid megmaradnak.", "Updates verify SHA-256 checksums, back up the current app locally, swap cleanly in place, and relaunch — preserving all settings and data.")}
               </span>
             </div>
               </>
@@ -3212,11 +3170,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="release-list">
               {(!updateStatus?.releases || updateStatus.releases.length === 0) && (
                 <div className="faq-card">
-                  <strong>{isHu ? "Még nincs lekérdezett kiadási lista" : "No release history loaded yet"}</strong>
+                  <strong>{tr("Még nincs lekérdezett kiadási lista", "No release history loaded yet")}</strong>
                   <p>
-                    {isHu
-                      ? "Kattints a „Frissítések keresése most” gombra a GitHub kiadások és visszaállási verziók betöltéséhez."
-                      : "Click 'Check for updates now' to load release notes and rollback installers from GitHub."}
+                    {tr("Kattints a „Frissítések keresése most” gombra a GitHub kiadások és visszaállási verziók betöltéséhez.", "Click 'Check for updates now' to load release notes and rollback installers from GitHub.")}
                   </p>
                 </div>
               )}
@@ -3249,17 +3205,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         )}
                         {r.is_current && (
                           <span className="pill-badge ok">
-                            {isHu ? "Jelenlegi" : "Current"}
+                            {tr("Jelenlegi", "Current")}
                           </span>
                         )}
                         {r.is_newer && (
                           <span className="pill-badge warn">
-                            {isHu ? "Új kiadás" : "New release"}
+                            {tr("Új kiadás", "New release")}
                           </span>
                         )}
                         {r.is_older && (
                           <span className="pill-badge muted">
-                            {isHu ? "Korábbi verzió" : "Previous"}
+                            {tr("Korábbi verzió", "Previous")}
                           </span>
                         )}
                       </div>
@@ -3281,12 +3237,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               <Download size={12} />
                             )}{" "}
                             {installingTag === r.tag
-                              ? isHu
-                                ? "Letöltés…"
-                                : "Downloading…"
-                              : isHu
-                                ? "Frissítés telepítése"
-                                : "Install Update"}
+                              ? tr("Letöltés…", "Downloading…")
+                              : tr("Frissítés telepítése", "Install Update")}
                           </button>
                         )}
                         {!mobileStoreBuild && r.is_older && (
@@ -3300,7 +3252,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             title={assetName}
                           >
                             <RotateCcw size={12} />{" "}
-                            {isHu ? "Visszaállás erre a verzióra" : "Roll back to this version"}
+                            {tr("Visszaállás erre a verzióra", "Roll back to this version")}
                           </button>
                         )}
                         {!mobileStoreBuild && r.is_current && (
@@ -3314,7 +3266,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             title={assetName}
                           >
                             <Download size={12} />{" "}
-                            {isHu ? "Telepítő" : "Installer"}
+                            {tr("Telepítő", "Installer")}
                           </button>
                         )}
                         <button
@@ -3333,7 +3285,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 [r.tag]: !isExpanded,
                               }))
                             }
-                            title={isHu ? "Részletek mutatása / elrejtése" : "Show / hide notes"}
+                            title={tr("Részletek mutatása / elrejtése", "Show / hide notes")}
                           >
                             {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                           </button>
@@ -3368,28 +3320,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div style={{ minWidth: 0, flex: 1 }}>
                 <strong>
                   {authAuthenticated
-                    ? isHu
-                      ? `Bejelentkezve: ${authUserLabel || "SkillPass.ID"}`
-                      : `Signed in as ${authUserLabel || "SkillPass.ID"}`
-                    : isHu
-                      ? "Nincs aktív SkillPass.ID munkamenet"
-                      : "Not signed in to SkillPass.ID"}
+                    ? trf("Bejelentkezve: {0}", "Signed in as {0}", [authUserLabel || "SkillPass.ID"])
+                    : tr("Nincs aktív SkillPass.ID munkamenet", "Not signed in to SkillPass.ID")}
                 </strong>
                 <div className="dict-ref" style={{ marginTop: 3 }}>
                   {authAuthenticated
-                    ? isHu
-                      ? "Privát hibajegyet közvetlenül a SkillPass.ID fiókodban nyithatsz (a diagnosztikát automatikusan a vágólapra másoljuk)."
-                      : "Open a support ticket directly inside your SkillPass.ID account (diagnostics are copied to clipboard automatically)."
-                    : isHu
-                      ? "Belépés nélkül nyilvános visszajelzést és hibabejelentést a GitHubon tudsz küldeni, vagy beléphetsz a SkillPass.ID fiókodba."
-                      : "Without signing in, send public feedback on GitHub Issues or sign in to open a SkillPass.ID ticket."}
+                    ? tr("Privát hibajegyet közvetlenül a SkillPass.ID fiókodban nyithatsz (a diagnosztikát automatikusan a vágólapra másoljuk).", "Open a support ticket directly inside your SkillPass.ID account (diagnostics are copied to clipboard automatically).")
+                    : tr("Belépés nélkül nyilvános visszajelzést és hibabejelentést a GitHubon tudsz küldeni, vagy beléphetsz a SkillPass.ID fiókodba.", "Without signing in, send public feedback on GitHub Issues or sign in to open a SkillPass.ID ticket.")}
                 </div>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flexShrink: 0 }}>
                 {authAuthenticated ? (
                   <button className="btn-sm primary" onClick={openSkillPassTicket}>
                     <LifeBuoy size={13} />{" "}
-                    {isHu ? "Hibajegy nyitása (SkillPass.ID)" : "Open Ticket (SkillPass.ID)"}
+                    {tr("Hibajegy nyitása (SkillPass.ID)", "Open Ticket (SkillPass.ID)")}
                   </button>
                 ) : (
                   <>
@@ -3398,7 +3342,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => openExternalBrowserUrl(issueHref)}
                     >
                       <MessageSquarePlus size={13} />{" "}
-                      {isHu ? "Visszajelzés GitHubon" : "Feedback on GitHub"}
+                      {tr("Visszajelzés GitHubon", "Feedback on GitHub")}
                     </button>
                     <button
                       className="btn-sm"
@@ -3408,7 +3352,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }}
                     >
                       <LogIn size={13} />{" "}
-                      {isHu ? "Belépés SkillPass.ID-vel" : "Sign in with SkillPass.ID"}
+                      {tr("Belépés SkillPass.ID-vel", "Sign in with SkillPass.ID")}
                     </button>
                   </>
                 )}
@@ -3417,15 +3361,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {ticketCopied && (
               <div className="dict-status">
-                {isHu
-                  ? "Diagnosztikai adatok a vágólapra másolva — illeszd be a hibajegybe (⌘/Ctrl+V)."
-                  : "Diagnostics copied to clipboard — paste into the ticket form."}
+                {tr("Diagnosztikai adatok a vágólapra másolva — illeszd be a hibajegybe (⌘/Ctrl+V).", "Diagnostics copied to clipboard — paste into the ticket form.")}
               </div>
             )}
 
             <div className="diag-summary-grid">
               <div className="diag-chip-card">
-                <span className="diag-chip-label">{isHu ? "Verzió & Eszköz" : "Version & Device"}</span>
+                <span className="diag-chip-label">{tr("Verzió & Eszköz", "Version & Device")}</span>
                 <strong>
                   v{diag?.version || updateStatus?.current_version || "2.0.2"} ·{" "}
                   {diagClient.androidDevice
@@ -3434,36 +3376,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </strong>
               </div>
               <div className="diag-chip-card">
-                <span className="diag-chip-label">{isHu ? "Daemon & Kapcsolat" : "Daemon & Link"}</span>
+                <span className="diag-chip-label">{tr("Daemon & Kapcsolat", "Daemon & Link")}</span>
                 <strong style={{ color: diagError ? "#f87171" : "#22c55e" }}>
                   {diagError
-                    ? isHu
-                      ? "Kapcsolati hiba"
-                      : "Link error"
+                    ? tr("Kapcsolati hiba", "Link error")
                     : `OK (${diagClient.transport === "tauri-ipc" ? "Tauri IPC" : "HTTP"})`}
                 </strong>
               </div>
               <div className="diag-chip-card">
-                <span className="diag-chip-label">{isHu ? "Tárhely-jogosultság" : "Storage Permission"}</span>
+                <span className="diag-chip-label">{tr("Tárhely-jogosultság", "Storage Permission")}</span>
                 <strong>
                   {diagClient.androidDevice ? (
                     diagClient.androidDevice.all_files_access ? (
                       <span style={{ color: "#22c55e" }}>
-                        {isHu ? "Engedélyezve" : "Granted"} ({diag?.storage?.volumes_count ?? 0}{" "}
-                        {isHu ? "kötet" : "vol"})
+                        {tr("Engedélyezve", "Granted")} ({diag?.storage?.volumes_count ?? 0}{" "}
+                        {tr("kötet", "vol")})
                       </span>
                     ) : (
                       <span style={{ color: "#f59e0b" }}>
-                        {isHu ? "Hiányzik (Összes fájl)" : "Missing (All Files)"}
+                        {tr("Hiányzik (Összes fájl)", "Missing (All Files)")}
                       </span>
                     )
                   ) : diag?.storage ? (
                     <span style={{ color: diag.storage.home_readable ? "#22c55e" : "#f87171" }}>
                       {diag.storage.home_readable
-                        ? `${isHu ? "Olvasható" : "Readable"} (${diag.storage.volumes_count})`
-                        : isHu
-                          ? "Nem olvasható"
-                          : "Unreadable"}
+                        ? `${tr("Olvasható", "Readable")} (${diag.storage.volumes_count})`
+                        : tr("Nem olvasható", "Unreadable")}
                     </span>
                   ) : (
                     "—"
@@ -3474,12 +3412,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span className="diag-chip-label">SkillPass.ID / P2P Sync</span>
                 <strong>
                   {diag?.auth?.authenticated || authAuthenticated
-                    ? isHu
-                      ? "Belépve"
-                      : "Signed in"
-                    : isHu
-                      ? "Nincs belépve"
-                      : "Signed out"}{" "}
+                    ? tr("Belépve", "Signed in")
+                    : tr("Nincs belépve", "Signed out")}{" "}
                   ·{" "}
                   {diag?.sync
                     ? `${diag.sync.running ? "Sync OK" : "Paused"} (${diag.sync.peers_online}/${diag.sync.peers_total})`
@@ -3491,18 +3425,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {diagClient.androidDevice && !diagClient.androidDevice.all_files_access && (
               <div className="ws-card">
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <strong>{isHu ? "Android fájlhozzáférés hiányzik" : "Android All-Files Permission Missing"}</strong>
+                  <strong>{tr("Android fájlhozzáférés hiányzik", "Android All-Files Permission Missing")}</strong>
                   <div className="dict-ref">
-                    {isHu
-                      ? "Nyisd meg a rendszerbeállítást és engedélyezd a „Minden fájl kezelése” jogosultságot, majd frissítsd a diagnosztikát."
-                      : "Open Android Settings to allow 'All files access', then refresh diagnostics."}
+                    {tr("Nyisd meg a rendszerbeállítást és engedélyezd a „Minden fájl kezelése” jogosultságot, majd frissítsd a diagnosztikát.", "Open Android Settings to allow 'All files access', then refresh diagnostics.")}
                   </div>
                 </div>
                 <button
                   className="btn-sm primary"
                   onClick={() => requestAndroidStoragePermission()}
                 >
-                  <ShieldCheck size={13} /> {isHu ? "Jogosultság megnyitása" : "Grant Access"}
+                  <ShieldCheck size={13} /> {tr("Jogosultság megnyitása", "Grant Access")}
                 </button>
               </div>
             )}
@@ -3516,7 +3448,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => void loadDiagnostics()}
               >
                 <RefreshCw size={12} className={diagLoading ? "spin" : ""} />{" "}
-                {isHu ? "Frissítés" : "Refresh"}
+                {tr("Frissítés", "Refresh")}
               </button>
               <button
                 className="btn-sm"
@@ -3525,7 +3457,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {t("settings.support.copy")}
               </button>
               <button className="btn-sm" onClick={exportDiagTxt}>
-                <Download size={12} /> {isHu ? "Mentés .txt" : "Save .txt"}
+                <Download size={12} /> {tr("Mentés .txt", "Save .txt")}
               </button>
               <a className="btn-sm" href={issueHref} target="_blank" rel="noreferrer">
                 {t("settings.support.issue")}

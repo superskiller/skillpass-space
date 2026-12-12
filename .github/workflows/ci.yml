@@ -32,6 +32,7 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npm run verify:i18n
+      - run: npm run test:i18n
       - run: npm run verify:ui
       - run: npm run verify:store
       - run: npm run build

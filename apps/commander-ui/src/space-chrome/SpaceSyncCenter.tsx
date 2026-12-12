@@ -123,8 +123,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
   onRefreshHistory,
   onOpenSettingsSync,
 }) => {
-  const { lang, bcp47, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { bcp47, tr, trf } = useI18n();
 
   const [loginDismissed, setLoginDismissed] = useState<boolean>(() => {
     try {
@@ -216,26 +215,20 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
             </div>
             <div>
               <h4>
-                {isHu
-                  ? "Kapcsold össze SkillPass.ID-vel"
-                  : "Connect with SkillPass.ID"}
+                {tr("Kapcsold össze SkillPass.ID-vel", "Connect with SkillPass.ID")}
               </h4>
               <p className="muted-sm">
-                {isHu
-                  ? "100 MB ingyenes felhőtárhely, gépközi szinkron (Mac ↔ Windows ↔ Mobil) és verziókövetett visszaállítás 1 kattintással."
-                  : "Unlock 100 MB free cloud storage, cross-device sync, and versioned restore in 1 click."}
+                {tr("100 MB ingyenes felhőtárhely, gépközi szinkron (Mac ↔ Windows ↔ Mobil) és verziókövetett visszaállítás 1 kattintással.", "Unlock 100 MB free cloud storage, cross-device sync, and versioned restore in 1 click.")}
               </p>
               <div className="muted-sm" style={{ marginTop: 4 }}>
-                {isHu
-                  ? "Helyi módban is teljes értékű — adataid csak jóváhagyásoddal szinkronizálódnak."
-                  : "Local mode works standalone — your data syncs only when you approve."}
+                {tr("Helyi módban is teljes értékű — adataid csak jóváhagyásoddal szinkronizálódnak.", "Local mode works standalone — your data syncs only when you approve.")}
               </div>
             </div>
           </div>
           <div className="sp-sync-promo-actions">
             <button type="button" className="btn-primary" onClick={onStartLogin}>
               <LogIn size={14} />
-              <span>{isHu ? "Belépés SkillPass.ID-vel" : "Sign in with SkillPass.ID"}</span>
+              <span>{tr("Belépés SkillPass.ID-vel", "Sign in with SkillPass.ID")}</span>
             </button>
             {!loginDismissed && (
               <button
@@ -250,7 +243,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                   }
                 }}
               >
-                {isHu ? "Helyi módban maradok" : "Stay in Local Mode"}
+                {tr("Helyi módban maradok", "Stay in Local Mode")}
               </button>
             )}
           </div>
@@ -269,21 +262,17 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Sparkles size={16} color="#2563eb" />
                 <strong>
-                  {isHu
-                    ? "Szinkronizáld be a munkateredet — válaszd ki 10 mp alatt"
-                    : "Set up SkillPass.space Cloud Sync in 10s"}
+                  {tr("Szinkronizáld be a munkateredet — válaszd ki 10 mp alatt", "Set up SkillPass.space Cloud Sync in 10s")}
                 </strong>
               </div>
               <div className="muted-sm">
-                {isHu
-                  ? "Te döntöd el pontosan, mi kerüljön felhőbe. Bármikor módosítható."
-                  : "Choose what syncs to SkillPass.space. You can adjust anytime."}
+                {tr("Te döntöd el pontosan, mi kerüljön felhőbe. Bármikor módosítható.", "Choose what syncs to SkillPass.space. You can adjust anytime.")}
               </div>
             </div>
             <div className="sp-sync-quota-pill">
               <Cloud size={13} />
               <span>
-                {isHu ? "Becsült:" : "Estimated:"} <strong>~{estMb} MB</strong> / {quotaMb} MB
+                {tr("Becsült:", "Estimated:")} <strong>~{estMb} MB</strong> / {quotaMb} MB
               </span>
             </div>
           </div>
@@ -294,7 +283,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               className="btn-xs primary"
               onClick={() => applyPreset("recommended")}
             >
-              {isHu ? "Ajánlott (Minden modul)" : "Recommended (All)"}
+              {tr("Ajánlott (Minden modul)", "Recommended (All)")}
             </button>
             {isDesktop && (
               <button
@@ -302,7 +291,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                 className="btn-xs"
                 onClick={() => applyPreset("drives_only")}
               >
-                {isHu ? "Csak DrivePass leltár & munkatér" : "DrivePass Inventory & Workspaces"}
+                {tr("Csak DrivePass leltár & munkatér", "DrivePass Inventory & Workspaces")}
               </button>
             )}
             <button
@@ -310,7 +299,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               className="btn-xs"
               onClick={() => applyPreset("prefs_only")}
             >
-              {isHu ? "Csak beállítások (kímélő)" : "Preferences Only"}
+              {tr("Csak beállítások (kímélő)", "Preferences Only")}
             </button>
             {isMobile && (
               <label className="sp-sync-wifi-toggle">
@@ -327,7 +316,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                   }}
                 />
                 <Wifi size={12} />
-                <span>{isHu ? "Csak Wi-Fi-n" : "Wi-Fi only"}</span>
+                <span>{tr("Csak Wi-Fi-n", "Wi-Fi only")}</span>
               </label>
             )}
           </div>
@@ -342,7 +331,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                     setMaskDraft((prev) => ({ ...prev, [item.key]: e.target.checked }))
                   }
                 />
-                <span>{isHu ? item.labelHu : item.labelEn}</span>
+                <span>{tr(item.labelHu, item.labelEn)}</span>
                 <span className="muted-sm">~{item.estKb} KB</span>
               </label>
             ))}
@@ -350,9 +339,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
 
           <div className="sp-sync-wizard-foot">
             <span className="muted-sm">
-              {isHu
-                ? "Nagy fotók/videók nem töltődnek fel automatikusan, csak metaadatok és beállítások."
-                : "Large raw media is never uploaded automatically — only metadata & configs."}
+              {tr("Nagy fotók/videók nem töltődnek fel automatikusan, csak metaadatok és beállítások.", "Large raw media is never uploaded automatically — only metadata & configs.")}
             </span>
             <button
               type="button"
@@ -363,12 +350,8 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               <CloudUpload size={14} />
               <span>
                 {busy
-                  ? isHu
-                    ? "Szinkron indul…"
-                    : "Syncing…"
-                  : isHu
-                    ? "Szinkron indítása"
-                    : "Enable Sync & Push"}
+                  ? tr("Szinkron indul…", "Syncing…")
+                  : tr("Szinkron indítása", "Enable Sync & Push")}
               </span>
             </button>
           </div>
@@ -386,7 +369,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
       <div className="sp-sync-active-bar">
         <div className="sp-sync-status-info">
           <span className="pill-badge ok">
-            <CheckCircle2 size={12} /> {isHu ? "SkillPass Cloud Aktív" : "Cloud Sync Active"}
+            <CheckCircle2 size={12} /> {tr("SkillPass Cloud Aktív", "Cloud Sync Active")}
           </span>
           <span className="muted-sm">
             {usedMb} MB / {quotaMb} MB
@@ -402,7 +385,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
             onClick={() => profileConfig && void onCloudPush(profileConfig)}
           >
             <CloudUpload size={13} />
-            <span>{isHu ? "Mentés felhőbe" : "Push Now"}</span>
+            <span>{tr("Mentés felhőbe", "Push Now")}</span>
           </button>
           <button
             type="button"
@@ -411,7 +394,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
             onClick={() => profileConfig && void onCloudPull(profileConfig)}
           >
             <CloudDownload size={13} />
-            <span>{isHu ? "Frissítés felhőből" : "Pull Now"}</span>
+            <span>{tr("Frissítés felhőből", "Pull Now")}</span>
           </button>
           <button
             type="button"
@@ -419,11 +402,11 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
             onClick={() => setShowMaskEditor((v) => !v)}
           >
             <SlidersHorizontal size={13} />
-            <span>{isHu ? "Mit szinkronizáljak?" : "Sync Scope"}</span>
+            <span>{tr("Mit szinkronizáljak?", "Sync Scope")}</span>
           </button>
           {onOpenSettingsSync && (
             <button type="button" className="btn-xs" onClick={onOpenSettingsSync}>
-              {isHu ? "Teljes beállítások" : "Full Settings"}
+              {tr("Teljes beállítások", "Full Settings")}
             </button>
           )}
         </div>
@@ -436,9 +419,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
             <AlertTriangle size={16} />
             <div>
               <strong>
-                {isHu
-                  ? "Verzióütközés észlelve — Adatvesztés elleni védelem"
-                  : "Sync Conflict Detected — Overwrite Protection Active"}
+                {tr("Verzióütközés észlelve — Adatvesztés elleni védelem", "Sync Conflict Detected — Overwrite Protection Active")}
               </strong>
               <div className="muted-sm">{pendingConflict.reason}</div>
             </div>
@@ -520,9 +501,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
             >
               <Check size={13} />
               <span>
-                {isHu
-                  ? "Mindkettő megőrzése (Biztonságos összefésülés)"
-                  : "Keep Both (Pull & Merge Safely)"}
+                {tr("Mindkettő megőrzése (Biztonságos összefésülés)", "Keep Both (Pull & Merge Safely)")}
               </span>
             </button>
             <button
@@ -532,7 +511,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               onClick={() => void onCloudPush(profileConfig, { force: true })}
             >
               <CloudUpload size={13} />
-              <span>{isHu ? "Helyi megtartása (Force Push)" : "Keep Local (Force Push)"}</span>
+              <span>{tr("Helyi megtartása (Force Push)", "Keep Local (Force Push)")}</span>
             </button>
           </div>
         </div>
@@ -549,7 +528,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                   checked={Boolean(effectiveMask[item.key])}
                   onChange={(e) => void handleToggleMaskKey(item.key, e.target.checked)}
                 />
-                <span>{isHu ? item.labelHu : item.labelEn}</span>
+                <span>{tr(item.labelHu, item.labelEn)}</span>
                 <span className="muted-sm">~{item.estKb} KB</span>
               </label>
             ))}
@@ -673,12 +652,8 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
             {devGitView ? <GitBranch size={14} color="#7c3aed" /> : <History size={14} color="#2563eb" />}
             <strong>
               {devGitView
-                ? isHu
-                  ? "Git Verziógráf & Pillanatképek"
-                  : "Git Version Graph & Commits"
-                : isHu
-                  ? "Változásnapló & 1-kattintásos Visszaállítás"
-                  : "Change Timeline & 1-Click Restore"}
+                ? tr("Git Verziógráf & Pillanatképek", "Git Version Graph & Commits")
+                : tr("Változásnapló & 1-kattintásos Visszaállítás", "Change Timeline & 1-Click Restore")}
             </strong>
           </div>
 
@@ -689,19 +664,19 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               style={{ minWidth: 140, fontSize: 12, padding: "4px 8px" }}
               value={checkpointLabel}
               onChange={(e) => setCheckpointLabel(e.target.value)}
-              placeholder={isHu ? "Mentési pont neve..." : "Checkpoint name..."}
+              placeholder={tr("Mentési pont neve...", "Checkpoint name...")}
             />
             <button
               type="button"
               className="btn-xs primary"
               disabled={busy}
               onClick={async () => {
-                const lbl = checkpointLabel.trim() || (isHu ? "Kézi mentési pont" : "Manual checkpoint");
+                const lbl = checkpointLabel.trim() || (tr("Kézi mentési pont", "Manual checkpoint"));
                 setCheckpointLabel("");
                 await onCreateCheckpoint(lbl);
               }}
             >
-              + {isHu ? "Mentési pont" : "Checkpoint"}
+              + {tr("Mentési pont", "Checkpoint")}
             </button>
             <button
               type="button"
@@ -720,16 +695,14 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               </span>
             </button>
             <button type="button" className="btn-xs" onClick={onRefreshHistory}>
-              {isHu ? "Frissítés" : "Refresh"}
+              {tr("Frissítés", "Refresh")}
             </button>
           </div>
         </div>
 
         {profileHistory.length === 0 ? (
           <div className="muted-sm" style={{ padding: 12 }}>
-            {isHu
-              ? "Még nincs mentési pont — kattints a 'Mentési pont' vagy 'Mentés felhőbe' gombra az első verzió rögzítéséhez."
-              : "No snapshots yet — create a checkpoint or push to cloud to start version history."}
+            {tr("Még nincs mentési pont — kattints a 'Mentési pont' vagy 'Mentés felhőbe' gombra az első verzió rögzítéséhez.", "No snapshots yet — create a checkpoint or push to cloud to start version history.")}
           </div>
         ) : (
           <div className="sp-sync-timeline-list">
@@ -772,14 +745,14 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                       onClick={() => void onRestoreCheckpoint(entry.id)}
                     >
                       <RotateCcw size={11} />
-                      <span>{isHu ? "Visszaállítás" : "Restore"}</span>
+                      <span>{tr("Visszaállítás", "Restore")}</span>
                     </button>
                     <button
                       type="button"
                       className="icon-btn"
                       disabled={busy}
                       onClick={() => void onDeleteCheckpoint(entry.id)}
-                      title={isHu ? "Törlés" : "Delete"}
+                      title={tr("Törlés", "Delete")}
                     >
                       <Trash2 size={12} />
                     </button>
@@ -795,12 +768,8 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                 onClick={() => setShowAllPrefs((v) => !v)}
               >
                 {showAllPrefs
-                  ? isHu
-                    ? "Kevesebb megjelenítése"
-                    : "Show less"
-                  : isHu
-                    ? `Összes (${profileHistory.length}) verzió mutatása`
-                    : `Show all (${profileHistory.length})`}
+                  ? tr("Kevesebb megjelenítése", "Show less")
+                  : trf("Összes ({0}) verzió mutatása", "Show all ({0})", [profileHistory.length])}
               </button>
             )}
           </div>

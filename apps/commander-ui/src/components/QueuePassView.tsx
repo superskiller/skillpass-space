@@ -27,8 +27,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
   activeLocalUri,
   onShowToast,
 }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, trf } = useI18n();
 
   const [jobs, setJobs] = useState<QueueJobDto[]>([]);
   const [workers, setWorkers] = useState<QueueWorkerDto[]>([]);
@@ -89,9 +88,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
       const sum = await api.getSpaceCredits();
       setCredits(sum);
       onShowToast(
-        isHu
-          ? `Feladat-sor létrehozva (${created.total_shards} PQ-védett szelet).`
-          : `Queue job created (${created.total_shards} shards).`
+        trf("Feladat-sor létrehozva ({0} PQ-védett szelet).", "Queue job created ({0} shards).", [created.total_shards])
       );
     } catch (err) {
       onShowToast(String(err));
@@ -106,9 +103,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
           <div>
             <h2 style={{ margin: 0 }}>QueuePass</h2>
             <div className="muted-sm">
-              {isHu
-                ? "Gépközi AI feladat-elosztás saját gépek és a kvantum-titkosított SkillPass Space Kredit hálózat között."
-                : "Distributed cross-machine AI queues across your devices & PQ-blind Space Network."}
+              {tr("Gépközi AI feladat-elosztás saját gépek és a kvantum-titkosított SkillPass Space Kredit hálózat között.", "Distributed cross-machine AI queues across your devices & PQ-blind Space Network.")}
             </div>
           </div>
         </div>
@@ -124,10 +119,10 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             <Coins size={18} />
           </div>
           <div>
-            <div className="muted-sm">{isHu ? "Elérhető Space Kredit" : "Available Space Credits"}</div>
+            <div className="muted-sm">{tr("Elérhető Space Kredit", "Available Space Credits")}</div>
             <div className="agp-kpi-val">{(credits?.balance ?? 250).toFixed(1)} SPC</div>
             <div className="agp-kpi-sub">
-              {isHu ? `Letétben (Escrow): ${(credits?.escrow_held ?? 0).toFixed(1)} SPC` : `Escrow: ${(credits?.escrow_held ?? 0).toFixed(1)}`}
+              {trf("Letétben (Escrow): {0} SPC", "Escrow: {0}", [(credits?.escrow_held ?? 0).toFixed(1)])}
             </div>
           </div>
         </div>
@@ -136,10 +131,10 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             <Cpu size={18} />
           </div>
           <div>
-            <div className="muted-sm">{isHu ? "Elérhető gépek" : "Available Workers"}</div>
+            <div className="muted-sm">{tr("Elérhető gépek", "Available Workers")}</div>
             <div className="agp-kpi-val">{workers.filter((w) => w.online).length}</div>
             <div className="agp-kpi-sub">
-              {workers.filter((w) => w.kind !== "space_community").length} {isHu ? "saját" : "own"} ·{" "}
+              {workers.filter((w) => w.kind !== "space_community").length} {tr("saját", "own")} ·{" "}
               {workers.filter((w) => w.kind === "space_community").length} Space Network
             </div>
           </div>
@@ -149,10 +144,10 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             <ShieldCheck size={18} />
           </div>
           <div>
-            <div className="muted-sm">{isHu ? "Kvantum-vak titkosítás" : "Post-Quantum Blind Enclave"}</div>
+            <div className="muted-sm">{tr("Kvantum-vak titkosítás", "Post-Quantum Blind Enclave")}</div>
             <div className="agp-kpi-val">ML-KEM-768</div>
             <div className="agp-kpi-sub">
-              {isHu ? "Nyers fájl rejtve marad a munkás gépén" : "Worker never sees raw file contents"}
+              {tr("Nyers fájl rejtve marad a munkás gépén", "Worker never sees raw file contents")}
             </div>
           </div>
         </div>
@@ -161,50 +156,48 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
       {/* Create Queue Job */}
       <form className="drive-detail-card" onSubmit={handleCreateJob}>
         <h4 style={{ margin: "0 0 10px" }}>
-          {isHu ? "Új gépközi feladat-köteg kiadása" : "Create Distributed Queue Job"}
+          {tr("Új gépközi feladat-köteg kiadása", "Create Distributed Queue Job")}
         </h4>
         <div className="prj-datasheet-grid">
           <div className="task-modal-field">
-            <label>{isHu ? "Feladat neve*" : "Job Title*"}</label>
+            <label>{tr("Feladat neve*", "Job Title*")}</label>
             <input
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={isHu ? "Pl. 400 fotó AI felskálázás & címkézés" : "e.g. 400 Photos AI upscale"}
+              placeholder={tr("Pl. 400 fotó AI felskálázás & címkézés", "e.g. 400 Photos AI upscale")}
             />
           </div>
           <div className="task-modal-field">
-            <label>{isHu ? "Munkatípus" : "Job Type"}</label>
+            <label>{tr("Munkatípus", "Job Type")}</label>
             <select value={jobType} onChange={(e) => setJobType(e.target.value)}>
-              <option value="photo_ai_batch">{isHu ? "Fotók feldolgozása Local AI-val" : "Photo AI Batch"}</option>
-              <option value="video_transcode">{isHu ? "Videó / Render feldolgozás" : "Video Render"}</option>
-              <option value="audio_transcribe">{isHu ? "Hangátírás (Whisper)" : "Audio Transcription"}</option>
-              <option value="llm_batch">{isHu ? "Dokumentum / LLM elemzés" : "LLM Batch"}</option>
-              <option value="embedding">{isHu ? "Vektor / Index számítás" : "Embeddings"}</option>
+              <option value="photo_ai_batch">{tr("Fotók feldolgozása Local AI-val", "Photo AI Batch")}</option>
+              <option value="video_transcode">{tr("Videó / Render feldolgozás", "Video Render")}</option>
+              <option value="audio_transcribe">{tr("Hangátírás (Whisper)", "Audio Transcription")}</option>
+              <option value="llm_batch">{tr("Dokumentum / LLM elemzés", "LLM Batch")}</option>
+              <option value="embedding">{tr("Vektor / Index számítás", "Embeddings")}</option>
             </select>
           </div>
           <div className="task-modal-field">
-            <label>{isHu ? "Elosztási hálózat" : "Distribution Mode"}</label>
+            <label>{tr("Elosztási hálózat", "Distribution Mode")}</label>
             <select
               value={distributionMode}
               onChange={(e) => setDistributionMode(e.target.value as typeof distributionMode)}
             >
               <option value="own_machines">
-                {isHu ? "Csak saját gépeim (P2P Mesh)" : "Own Machines Only (Mesh)"}
+                {tr("Csak saját gépeim (P2P Mesh)", "Own Machines Only (Mesh)")}
               </option>
               <option value="space_network">
-                {isHu
-                  ? "SkillPass Közösségi Hálózat (PQ-Vak + Space Kredit)"
-                  : "SkillPass Space Network (PQ-Blind + Credits)"}
+                {tr("SkillPass Közösségi Hálózat (PQ-Vak + Space Kredit)", "SkillPass Space Network (PQ-Blind + Credits)")}
               </option>
             </select>
           </div>
           <div className="task-modal-field">
-            <label>{isHu ? "AI Modell" : "Model"}</label>
+            <label>{tr("AI Modell", "Model")}</label>
             <input value={modelId} onChange={(e) => setModelId(e.target.value)} />
           </div>
           <div className="task-modal-field">
-            <label>{isHu ? "Szeletek száma (Shards)" : "Shard Count"}</label>
+            <label>{tr("Szeletek száma (Shards)", "Shard Count")}</label>
             <input
               type="number"
               min={1}
@@ -215,7 +208,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
           </div>
           {distributionMode === "space_network" && (
             <div className="task-modal-field">
-              <label>{isHu ? "Jutalom / szelet (SPC)" : "Reward / Shard (SPC)"}</label>
+              <label>{tr("Jutalom / szelet (SPC)", "Reward / Shard (SPC)")}</label>
               <input
                 type="number"
                 step="0.5"
@@ -226,7 +219,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             </div>
           )}
           <div className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
-            <label>{isHu ? "Forrás mappa" : "Source Folder"}</label>
+            <label>{tr("Forrás mappa", "Source Folder")}</label>
             <div style={{ display: "flex", gap: 6 }}>
               <input
                 value={sourceFolder}
@@ -235,7 +228,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                 style={{ flex: 1 }}
               />
               <button type="button" className="btn-sm" onClick={() => setPickerOpen(true)}>
-                <FolderOpen size={13} /> {isHu ? "Tallózás" : "Browse"}
+                <FolderOpen size={13} /> {tr("Tallózás", "Browse")}
               </button>
             </div>
           </div>
@@ -250,20 +243,14 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             />
             <Lock size={13} />
             <span>
-              {isHu
-                ? "Kvantum-rezisztens vak szeletelés (ML-KEM-768 + ChaCha20) — a távoli gép nem látja a fájlokat, csak a számítási borítékot dolgozza fel"
-                : "Post-Quantum blind sharding (ML-KEM-768 + ChaCha20) — worker cannot inspect raw files"}
+              {tr("Kvantum-rezisztens vak szeletelés (ML-KEM-768 + ChaCha20) — a távoli gép nem látja a fájlokat, csak a számítási borítékot dolgozza fel", "Post-Quantum blind sharding (ML-KEM-768 + ChaCha20) — worker cannot inspect raw files")}
             </span>
           </label>
           <button type="submit" className="btn-primary">
             <Plus size={14} />{" "}
             {distributionMode === "space_network"
-              ? isHu
-                ? `Köteg kiadása (${(shardCount * rewardPerShard).toFixed(1)} SPC letét)`
-                : `Submit (${(shardCount * rewardPerShard).toFixed(1)} SPC escrow)`
-              : isHu
-                ? "Köteg létrehozása"
-                : "Create Job"}
+              ? trf("Köteg kiadása ({0} SPC letét)", "Submit ({0} SPC escrow)", [(shardCount * rewardPerShard).toFixed(1)])
+              : tr("Köteg létrehozása", "Create Job")}
           </button>
         </div>
       </form>
@@ -284,7 +271,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
 
       {/* Jobs */}
       {loading && jobs.length === 0 ? (
-        <div className="muted-sm">{isHu ? "Betöltés..." : "Loading..."}</div>
+        <div className="muted-sm">{tr("Betöltés...", "Loading...")}</div>
       ) : (
         <div className="suite-card-list">
           {jobs.map((job) => {
@@ -313,10 +300,10 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                       onClick={async () => {
                         const upd = await api.dispatchQueueJob(job.id);
                         setJobs((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
-                        onShowToast(isHu ? "Szeletek szétosztva a csomópontokra!" : "Dispatched shards!");
+                        onShowToast(tr("Szeletek szétosztva a csomópontokra!", "Dispatched shards!"));
                       }}
                     >
-                      <Send size={12} /> {isHu ? "Kiosztás gépekre" : "Dispatch Shards"}
+                      <Send size={12} /> {tr("Kiosztás gépekre", "Dispatch Shards")}
                     </button>
                     <button
                       type="button"
@@ -344,7 +331,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                         <code style={{ fontSize: 10, color: "var(--muted)" }}>{sh.pq_envelope_id}</code>
                       )}
                       <div className="muted-sm">
-                        {sh.assigned_node_name || (isHu ? "Kiosztásra vár" : "Unassigned")}
+                        {sh.assigned_node_name || (tr("Kiosztásra vár", "Unassigned"))}
                         {sh.reward_credits > 0 ? ` · ${sh.reward_credits.toFixed(1)} SPC` : ""}
                       </div>
                       {sh.status !== "completed" && (
@@ -362,12 +349,8 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                           >
                             <Play size={10} />{" "}
                             {sh.is_community_worker
-                              ? isHu
-                                ? "Kész (+Kredit jóváírás)"
-                                : "Complete (+Credit)"
-                              : isHu
-                                ? "Készre jelöl"
-                                : "Mark Done"}
+                              ? tr("Kész (+Kredit jóváírás)", "Complete (+Credit)")
+                              : tr("Készre jelöl", "Mark Done")}
                           </button>
                         </div>
                       )}

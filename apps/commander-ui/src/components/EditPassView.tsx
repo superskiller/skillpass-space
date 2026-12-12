@@ -118,8 +118,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
   onUpdateEditorPrefs,
   onShowToast,
 }) => {
-  const { lang, t, tr, bcp47 } = useI18n();
-  const isHu = lang === "hu";
+  const { t, tr, bcp47, trf } = useI18n();
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) || tabs[0] || null,
@@ -216,7 +215,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
         )
       );
       setExplorerRefreshNonce((n) => n + 1);
-      onShowToast(isHu ? `Mappa hozzáadva a projekthez: ${label}` : `Added folder: ${label}`);
+      onShowToast(trf("Mappa hozzáadva a projekthez: {0}", "Added folder: {0}", [label]));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -234,7 +233,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
         )
       );
       setExplorerRefreshNonce((n) => n + 1);
-      onShowToast(isHu ? "Mappa eltávolítva a projektből." : "Removed folder from project.");
+      onShowToast(tr("Mappa eltávolítva a projektből.", "Removed folder from project."));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -355,12 +354,8 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
     navigator.clipboard?.writeText(out);
     onShowToast(
       folderOnly
-        ? isHu
-          ? `Mappa útvonal másolva: ${out}`
-          : `Folder copied: ${out}`
-        : isHu
-          ? `Fájl útvonal másolva: ${out}`
-          : `Path copied: ${out}`
+        ? trf("Mappa útvonal másolva: {0}", "Folder copied: {0}", [out])
+        : trf("Fájl útvonal másolva: {0}", "Path copied: {0}", [out])
     );
   };
 
@@ -396,18 +391,12 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
     const done = lines.filter((l) => /\[x\]/i.test(l)).length;
     const headingsText = headings.map((h) => h.replace(/^#+\s*/, "")).join(" · ");
     setAiNotes([
-      tr(
-        `Dokumentum elemzés (${new Date().toLocaleTimeString(bcp47)}): ${words} szó, ${lines.length} sor.`,
-        `Document analysis (${new Date().toLocaleTimeString(bcp47)}): ${words} words, ${lines.length} lines.`
-      ),
-      tr(
-        `Fejezetek (${headings.length}): ${headingsText || "Nincs Markdown címsor"}`,
-        `Headings (${headings.length}): ${headingsText || "No Markdown headings"}`
-      ),
-      tr(
-        `Nyitott teendők: ${todos} db · Lezárt: ${done} db`,
-        `Open tasks: ${todos} · Completed: ${done}`
-      ),
+      trf("Dokumentum elemzés ({0}): {1} szó, {2} sor.", "Document analysis ({0}): {1} words, {2} lines.", [new Date().toLocaleTimeString(bcp47), words, lines.length]),
+      trf("Fejezetek ({0}): {1}", "Headings ({0}): {1}", [
+        headings.length,
+        headingsText || tr("Nincs Markdown címsor", "No Markdown headings"),
+      ]),
+      trf("Nyitott teendők: {0} db · Lezárt: {1} db", "Open tasks: {0} · Completed: {1}", [todos, done]),
       todos === 0
         ? tr(
             "Javaslat: adj hozzá „- [ ] Következő lépés” jelölőket, vagy küldd át ProjectPass feladatként!",
@@ -426,9 +415,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
       confirmUnsaved &&
       t.dirty &&
       !window.confirm(
-        isHu
-          ? `A(z) "${t.name}" módosításai még nincsenek mentve. Bezárod így is?`
-          : `Unsaved changes in "${t.name}". Close without saving?`
+        trf("A(z) \"{0}\" módosításai még nincsenek mentve. Bezárod így is?", "Unsaved changes in \"{0}\". Close without saving?", [t.name])
       )
     ) {
       return;
@@ -528,7 +515,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
                     type="button"
                     className="icon-btn"
                     onClick={() => void handleRemoveFolderFromSelectedProject(pf.id)}
-                    title={isHu ? "Eltávolítás a projektből" : "Remove"}
+                    title={tr("Eltávolítás a projektből", "Remove")}
                   >
                     <X size={10} />
                   </button>
@@ -566,7 +553,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
               handleSelectProject(created.id);
               setNewProjectTitle("");
               setNewProjectOpen(false);
-              onShowToast(isHu ? `Projekt létrehozva: ${created.name}` : `Created: ${created.name}`);
+              onShowToast(trf("Projekt létrehozva: {0}", "Created: {0}", [created.name]));
             } catch (err) {
               onShowToast(String(err));
             }
@@ -575,7 +562,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
           <input
             value={newProjectTitle}
             onChange={(e) => setNewProjectTitle(e.target.value)}
-            placeholder={isHu ? "Új projekt neve..." : "Project name..."}
+            placeholder={tr("Új projekt neve...", "Project name...")}
             style={{ flex: "1 1 180px", minWidth: 0 }}
             required
           />
@@ -601,9 +588,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <strong style={{ fontSize: 12.5 }}>
-              {isHu
-                ? `Mappák kijelölése a(z) "${selectedProject.name}" projekthez (több mappa is látható lesz bal oldalt):`
-                : `Select multiple folders for "${selectedProject.name}":`}
+              {trf("Mappák kijelölése a(z) \"{0}\" projekthez (több mappa is látható lesz bal oldalt):", "Select multiple folders for \"{0}\":", [selectedProject.name])}
             </strong>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {volumes.slice(0, 4).map((v) => (
@@ -737,10 +722,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
                       setCheckedBrowseUris({});
                     }}
                   >
-                    {tr(
-                      `Kijelölt mappák (${browseDirs.filter((d) => checkedBrowseUris[d.uri]).length}) hozzáadása`,
-                      `Add selected folders (${browseDirs.filter((d) => checkedBrowseUris[d.uri]).length})`
-                    )}
+                    {trf("Kijelölt mappák ({0}) hozzáadása", "Add selected folders ({0})", [browseDirs.filter((d) => checkedBrowseUris[d.uri]).length])}
                   </button>
                 </div>
               )}
@@ -779,7 +761,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
               type="button"
               className={`btn-sm ${explorerOpen ? "primary" : ""}`}
               onClick={() => setExplorerOpen((v) => !v)}
-              title={isHu ? "Projekt & Fájlfa oldalsáv ki/be" : "Toggle Explorer"}
+              title={tr("Projekt & Fájlfa oldalsáv ki/be", "Toggle Explorer")}
             >
               <FolderTree size={14} />
             </button>
@@ -832,9 +814,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
               <Edit3 size={42} strokeWidth={1.3} />
               <h3>{tr("EditPass IDE & Dokumentumstúdió", "EditPass IDE & Document Studio")}</h3>
               <p>
-                {isHu
-                  ? "Válassz egy fájlt a bal oldali Projekt Fájlfából, nyiss meg mappát/projektet, vagy hozz létre új dokumentumot!"
-                  : "Pick any file from the left Project Explorer, open a folder/project, or create a blank document."}
+                {tr("Válassz egy fájlt a bal oldali Projekt Fájlfából, nyiss meg mappát/projektet, vagy hozz létre új dokumentumot!", "Pick any file from the left Project Explorer, open a folder/project, or create a blank document.")}
               </p>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                 <button
@@ -843,7 +823,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
                   onClick={() => onOpenBlankNote(workspaceUri)}
                 >
                   <FilePlus2 size={15} />
-                  <span>{isHu ? "Új Markdown jegyzet indítása" : "Create Blank Note"}</span>
+                  <span>{tr("Új Markdown jegyzet indítása", "Create Blank Note")}</span>
                 </button>
                 {!explorerOpen && (
                   <button
@@ -851,7 +831,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
                     className="btn-sm"
                     onClick={() => setExplorerOpen(true)}
                   >
-                    <FolderTree size={14} /> {isHu ? "Projekt Fájlfa megnyitása" : "Show Explorer"}
+                    <FolderTree size={14} /> {tr("Projekt Fájlfa megnyitása", "Show Explorer")}
                   </button>
                 )}
               </div>
@@ -936,10 +916,10 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
             </button>
 
             <div className="seg-group">
-              <button type="button" className="seg-btn" onClick={() => handleExport("html")} title="HTML export">
+              <button type="button" className="seg-btn" onClick={() => handleExport("html")} title={tr("HTML exportálás", "HTML export")}>
                 <Download size={12} /> HTML
               </button>
-              <button type="button" className="seg-btn" onClick={() => handleExport("doc")} title="Word export">
+              <button type="button" className="seg-btn" onClick={() => handleExport("doc")} title={tr("Word exportálás", "Word export")}>
                 DOC
               </button>
               <button type="button" className="seg-btn" onClick={() => handleExport("print")} title={tr("Nyomtatás / PDF", "Print / PDF")}>
@@ -980,7 +960,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
               className={`btn-sm ${drawer === "ai" ? "primary" : ""}`}
               onClick={runAiCoPartner}
             >
-              <Bot size={13} /> AI Partner
+              <Bot size={13} /> {tr("AI Partner", "AI Partner")}
             </button>
 
             <button
@@ -1150,7 +1130,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
                               onShowToast(tr("Commit elmentve.", "Commit saved."));
                             }}
                           >
-                            <GitCommit size={13} /> Commit
+                            <GitCommit size={13} /> {tr("Commit", "Commit")}
                           </button>
                         </div>
                         <strong>
@@ -1183,10 +1163,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
                                   onClick={async () => {
                                     if (
                                       !window.confirm(
-                                        tr(
-                                          `Visszaállítod a(z) ${c.short_hash} verziót?`,
-                                          `Restore version ${c.short_hash}?`
-                                        )
+                                        trf("Visszaállítod a(z) {0} verziót?", "Restore version {0}?", [c.short_hash])
                                       )
                                     )
                                       return;
@@ -1197,7 +1174,7 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
                                       savedContent: fresh,
                                       dirty: false,
                                     });
-                                    onShowToast(tr(`Visszaállítva: ${c.short_hash}`, `Restored: ${c.short_hash}`));
+                                    onShowToast(trf("Visszaállítva: {0}", "Restored: {0}", [c.short_hash]));
                                   }}
                                 >
                                   <RotateCcw size={11} /> {tr("Visszaállít", "Restore")}

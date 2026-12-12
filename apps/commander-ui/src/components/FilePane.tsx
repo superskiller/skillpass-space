@@ -189,8 +189,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   onContextMenuEntry,
   isMobile = false,
 }) => {
-  const { lang, bcp47, t, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { bcp47, t, tr, trf } = useI18n();
   const [filterText, setFilterText] = useState("");
   const [editingPath, setEditingPath] = useState(false);
   const [pathDraft, setPathDraft] = useState(currentUri);
@@ -316,9 +315,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
             onClick={onRefreshVolumes}
             disabled={refreshingVolumes}
             title={
-              lang === "hu"
-                ? "Külső meghajtók keresése / frissítése"
-                : "Refresh external drives"
+              tr("Külső meghajtók keresése / frissítése", "Refresh external drives")
             }
           >
             <RefreshCw size={13} className={refreshingVolumes ? "spin" : ""} />
@@ -355,11 +352,15 @@ export const FilePane: React.FC<FilePaneProps> = ({
               key={`cat-${cv.id}`}
               className={`drive-pill ${isCurrent ? "active" : ""}`}
               onClick={() => onNavigate(catUri)}
-              title={`${cv.mount_path} · ${cv.file_count} files (${cv.is_online ? "Online" : "Offline Catalog"})`}
+              title={trf("{0} · {1} fájl ({2})", "{0} · {1} files ({2})", [
+                cv.mount_path,
+                cv.file_count,
+                cv.is_online ? tr("Online", "Online") : tr("Offline katalógus", "Offline Catalog"),
+              ])}
             >
               <Database size={12} />
               <span>{cv.label}</span>
-              {!cv.is_online && <span className="drive-free">offline</span>}
+              {!cv.is_online && <span className="drive-free">{tr("offline", "offline")}</span>}
             </button>
           );
         })}
@@ -398,7 +399,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
             <button
               className="pane-tab-add"
               onClick={() => onCopyTabToOther(activeTab)}
-              title={isHu ? "Aktuális fül másolása a másik panelre" : "Copy tab to other pane"}
+              title={tr("Aktuális fül másolása a másik panelre", "Copy tab to other pane")}
             >
               <ArrowRightLeft size={12} />
             </button>
@@ -502,7 +503,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                 e.preventDefault();
                 setHotlistOpen((o) => !o);
               }}
-              title={`Hotlist (${fmtShortcut("Ctrl+D")}) · ${isHu ? "Jobbklikk: lista" : "Right-click: list"}`}
+              title={`Hotlist (${fmtShortcut("Ctrl+D")}) · ${tr("Jobbklikk: lista", "Right-click: list")}`}
             >
               <Star size={13} fill={isStarred ? "currentColor" : "none"} />
             </button>
@@ -518,7 +519,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
             {hotlistOpen && (
               <div className="hotlist-popover" onMouseLeave={() => setHotlistOpen(false)}>
                 {hotlist.length === 0 ? (
-                  <div className="dict-ref" style={{ padding: 6 }}>Nincs mentett hely</div>
+                  <div className="dict-ref" style={{ padding: 6 }}>
+                    {tr("Nincs mentett hely", "No saved locations")}
+                  </div>
                 ) : (
                   hotlist.map((h) => (
                     <button
@@ -547,12 +550,12 @@ export const FilePane: React.FC<FilePaneProps> = ({
           onChange={(e) => setFilterText(e.target.value)}
         />
         {onChangeViewMode && (
-          <div className="view-mode-group" title={isHu ? "Nézet mód" : "View Mode"}>
+          <div className="view-mode-group" title={tr("Nézet mód", "View Mode")}>
             <button
               type="button"
               className={`icon-btn ${viewMode === "list" ? "starred" : ""}`}
               onClick={() => onChangeViewMode("list")}
-              title={isHu ? "Lista nézet" : "List view"}
+              title={tr("Lista nézet", "List view")}
             >
               <List size={13} />
             </button>
@@ -560,7 +563,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
               type="button"
               className={`icon-btn ${viewMode === "compact" ? "starred" : ""}`}
               onClick={() => onChangeViewMode("compact")}
-              title={isHu ? "Kompakt lista" : "Compact list"}
+              title={tr("Kompakt lista", "Compact list")}
             >
               <Rows3 size={13} />
             </button>
@@ -568,7 +571,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
               type="button"
               className={`icon-btn ${viewMode === "grid" ? "starred" : ""}`}
               onClick={() => onChangeViewMode("grid")}
-              title={isHu ? "Rács / Kép előnézet" : "Grid & Thumbnails"}
+              title={tr("Rács / Kép előnézet", "Grid & Thumbnails")}
             >
               <LayoutGrid size={13} />
             </button>
@@ -605,12 +608,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
             <div className="pane-perm-card">
               <ShieldAlert size={28} className="warn-ico" />
               <strong>
-                {isHu ? "Tárhely-hozzáférés szükséges" : "Storage Permission Required"}
+                {tr("Tárhely-hozzáférés szükséges", "Storage Permission Required")}
               </strong>
               <p>
-                {isHu
-                  ? "A mappa olvasásához engedélyezd a telefon Beállításokban a „Minden fájl kezelése” jogosultságot a SkillPass Space számára, vagy nyisd meg fent a SkillPass Mappa kötetet."
-                  : "Please allow 'All files access' for SkillPass Space in Android Settings, or switch to the SkillPass Mappa drive above."}
+                {tr("A mappa olvasásához engedélyezd a telefon Beállításokban a „Minden fájl kezelése” jogosultságot a SkillPass Space számára, vagy nyisd meg fent a SkillPass Mappa kötetet.", "Please allow 'All files access' for SkillPass Space in Android Settings, or switch to the SkillPass Mappa drive above.")}
               </p>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                 {typeof window !== "undefined" &&
@@ -620,12 +621,12 @@ export const FilePane: React.FC<FilePaneProps> = ({
                       onClick={() => requestAndroidStoragePermission()}
                     >
                       <ShieldCheck size={13} />
-                      <span>{isHu ? "Jogosultság megnyitása" : "Grant Access"}</span>
+                      <span>{tr("Jogosultság megnyitása", "Grant Access")}</span>
                     </button>
                   )}
                 <button className="btn-sm" onClick={onRefresh}>
                   <RefreshCw size={13} />
-                  <span>{isHu ? "Újrapróbálás" : "Retry"}</span>
+                  <span>{tr("Újrapróbálás", "Retry")}</span>
                 </button>
                 {volumes[0] && volumes[0].uri !== currentUri && (
                   <button className="btn-sm" onClick={() => onNavigate(volumes[0].uri)}>
@@ -738,7 +739,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                         onCursorChange(vRow.index);
                         onToggleSelect(entry.uri);
                       }}
-                      aria-label={isHu ? "Kijelölés" : "Select"}
+                      aria-label={tr("Kijelölés", "Select")}
                     >
                       {isSelected ? (
                         <Check size={16} />

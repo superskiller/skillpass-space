@@ -268,6 +268,7 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
 };
 
 const JsonPrettyView: React.FC<{ content: string }> = ({ content }) => {
+  const { tr } = useI18n();
   const { formatted, error } = useMemo(() => {
     try {
       const parsed = JSON.parse(content);
@@ -282,7 +283,7 @@ const JsonPrettyView: React.FC<{ content: string }> = ({ content }) => {
 
   return (
     <div>
-      {error && <div className="viewer-warn">JSON parse notice: {error}</div>}
+      {error && <div className="viewer-warn">{tr("JSON elemzési megjegyzés:", "JSON parse notice:")} {error}</div>}
       <pre className="viewer-pre json-pretty">{formatted}</pre>
     </div>
   );
@@ -488,8 +489,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
   onSaved,
   onClose,
 }) => {
-  const { lang, t, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { t, tr, trf } = useI18n();
   const ext = entry.extension.toLowerCase();
   const isImage = IMAGE_EXTS.has(ext);
   const isPdf = PDF_EXTS.has(ext);
@@ -762,8 +762,8 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
             <span className="pill-badge muted">{ext ? `.${ext}` : "file"}</span>
             {dirty && <span className="pill-badge warn">{t("viewer.unsaved")}</span>}
             {dirty && prefs.autosave && (
-              <span className="pill-badge" title={isHu ? "Automatikus helyi piszkozat aktív" : "Autosave draft enabled"}>
-                {isHu ? "Piszkozat" : "Draft"}
+              <span className="pill-badge" title={tr("Automatikus helyi piszkozat aktív", "Autosave draft enabled")}>
+                {tr("Piszkozat", "Draft")}
               </span>
             )}
             {saveMsg && (
@@ -799,7 +799,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                 <button
                   className={`btn-sm ${isIdeMode ? "primary" : ""}`}
                   onClick={() => updatePref("editor_mode", isIdeMode ? "standard" : "ide")}
-                  title={isHu ? "IDE mód (sorszámok, állapotsor, keresés)" : "IDE Mode"}
+                  title={tr("IDE mód (sorszámok, állapotsor, keresés)", "IDE Mode")}
                 >
                   <Code2 size={13} /> IDE
                 </button>
@@ -814,7 +814,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                   setCsvTableMode((v) => !v);
                 }}
               >
-                <Table size={13} /> {isHu ? "CSV Táblázat" : "CSV Table"}
+                <Table size={13} /> {tr("CSV Táblázat", "CSV Table")}
               </button>
             )}
 
@@ -854,7 +854,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                 <button
                   className={`btn-sm ${findOpen ? "primary" : ""}`}
                   onClick={() => setFindOpen((o) => !o)}
-                  title={`${isHu ? "Keresés" : "Find"} (${fmtShortcut("Ctrl+F")})`}
+                  title={`${tr("Keresés", "Find")} (${fmtShortcut("Ctrl+F")})`}
                 >
                   <Search size={13} />
                 </button>
@@ -862,7 +862,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                   className={`btn-sm ${sidePanel === "kb" ? "primary" : ""}`}
                   onClick={() => setSidePanel((p) => (p === "kb" ? "none" : "kb"))}
                 >
-                  <BookOpen size={13} /> {isHu ? "Tudásbázis" : "KB"}
+                  <BookOpen size={13} /> {tr("Tudásbázis", "KB")}
                 </button>
                 {entry.uri.startsWith("local://") && (
                   <button
@@ -876,7 +876,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                   <button
                     className={`btn-sm ${settingsPopover ? "primary" : ""}`}
                     onClick={() => setSettingsPopover((s) => !s)}
-                    title={isHu ? "Szerkesztő beállítások" : "Editor settings"}
+                    title={tr("Szerkesztő beállítások", "Editor settings")}
                   >
                     <Settings2 size={13} />
                   </button>
@@ -888,7 +888,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                           checked={prefs.autosave}
                           onChange={(e) => updatePref("autosave", e.target.checked)}
                         />
-                        <span>{isHu ? "Automatikus piszkozat" : "Autosave draft"}</span>
+                        <span>{tr("Automatikus piszkozat", "Autosave draft")}</span>
                       </label>
                       <label className="modal-check">
                         <input
@@ -898,7 +898,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                             updatePref("confirm_unsaved_close", e.target.checked)
                           }
                         />
-                        <span>{isHu ? "Kilépési jóváhagyás" : "Confirm unsaved close"}</span>
+                        <span>{tr("Kilépési jóváhagyás", "Confirm unsaved close")}</span>
                       </label>
                       <label className="modal-check">
                         <input
@@ -906,7 +906,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                           checked={prefs.csv_colorize}
                           onChange={(e) => updatePref("csv_colorize", e.target.checked)}
                         />
-                        <span>{isHu ? "CSV oszlopszínezés" : "CSV column colors"}</span>
+                        <span>{tr("CSV oszlopszínezés", "CSV column colors")}</span>
                       </label>
                       <label className="modal-check">
                         <input
@@ -914,10 +914,10 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                           checked={wordWrap}
                           onChange={(e) => setWordWrap(e.target.checked)}
                         />
-                        <span>{isHu ? "Sortörés (Word Wrap)" : "Word wrap"}</span>
+                        <span>{tr("Sortörés (Word Wrap)", "Word wrap")}</span>
                       </label>
                       <label className="modal-field" style={{ marginTop: 4 }}>
-                        <span>{isHu ? `Betűméret (${prefs.font_size}px)` : `Font size (${prefs.font_size}px)`}</span>
+                        <span>{trf("Betűméret ({0}px)", "Font size ({0}px)", [prefs.font_size])}</span>
                         <input
                           type="range"
                           min={11}
@@ -960,9 +960,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
         {restorableDraft !== null && (
           <div className="viewer-warn" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <span style={{ flex: 1 }}>
-              {isHu
-                ? "Mentetlen automatikus piszkozat található ehhez a fájlhoz."
-                : "An unsaved autosave draft was found for this file."}
+              {tr("Mentetlen automatikus piszkozat található ehhez a fájlhoz.", "An unsaved autosave draft was found for this file.")}
             </span>
             <button
               className="btn-sm primary"
@@ -972,7 +970,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                 setMode("edit");
               }}
             >
-              {isHu ? "Piszkozat betöltése" : "Restore draft"}
+              {tr("Piszkozat betöltése", "Restore draft")}
             </button>
             <button
               className="btn-sm"
@@ -985,7 +983,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                 }
               }}
             >
-              {isHu ? "Elvetés" : "Discard"}
+              {tr("Elvetés", "Discard")}
             </button>
           </div>
         )}
@@ -999,7 +997,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
               style={{ maxWidth: 280 }}
               value={findQuery}
               onChange={(e) => setFindQuery(e.target.value)}
-              placeholder={isHu ? "Keresés a szövegben…" : "Find in file…"}
+              placeholder={tr("Keresés a szövegben…", "Find in file…")}
             />
             <span className="muted" style={{ fontSize: 12 }}>
               {findQuery.trim() ? `${findCount} ${tr("találat", "matches")}` : ""}
@@ -1033,7 +1031,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
             >
               {tr("Táblázat", "Table")}
             </button>
-            <button type="button" className="btn-sm" onClick={() => insertSnippet(tr("[leírás](https://)", "[label](https://)"))}>Link</button>
+            <button type="button" className="btn-sm" onClick={() => insertSnippet(tr("[leírás](https://)", "[label](https://)"))}>{tr("Link", "Link")}</button>
           </div>
         )}
 
@@ -1055,7 +1053,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                     className="btn-sm"
                     onClick={() => window.open(mediaUrl, "_blank", "noopener,noreferrer")}
                   >
-                    <ExternalLink size={12} /> {isHu ? "Megnyitás külön" : "Open External"}
+                    <ExternalLink size={12} /> {tr("Megnyitás külön", "Open External")}
                   </button>
                 </div>
                 <img
@@ -1074,7 +1072,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                     className="btn-sm"
                     onClick={() => window.open(mediaUrl, "_blank", "noopener,noreferrer")}
                   >
-                    <ExternalLink size={12} /> {isHu ? "Megnyitás böngészőben" : "Open Externally"}
+                    <ExternalLink size={12} /> {tr("Megnyitás böngészőben", "Open Externally")}
                   </button>
                 </div>
                 <iframe
@@ -1192,15 +1190,13 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
           {sidePanel === "kb" && (
             <aside className="viewer-side-panel">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>{isHu ? "Markdown & IDE Tudásbázis" : "Markdown & IDE Guide"}</strong>
+                <strong>{tr("Markdown & IDE Tudásbázis", "Markdown & IDE Guide")}</strong>
                 <button className="icon-btn" onClick={() => setSidePanel("none")}>
                   <X size={13} />
                 </button>
               </div>
               <p className="muted" style={{ fontSize: 11.5, margin: "4px 0 8px" }}>
-                {isHu
-                  ? "Kattints a „Beszúrás” gombra a szintaxis azonnali beillesztéséhez."
-                  : "Click Insert to add formatted Markdown blocks at the cursor."}
+                {tr("Kattints a „Beszúrás” gombra a szintaxis azonnali beillesztéséhez.", "Click Insert to add formatted Markdown blocks at the cursor.")}
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {MD_KB_ITEMS.map((item) => (
@@ -1212,7 +1208,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                           className="btn-sm"
                           onClick={() => insertSnippet(tr(item.snippetHu, item.snippetEn))}
                         >
-                          <Plus size={11} /> {isHu ? "Beszúrás" : "Insert"}
+                          <Plus size={11} /> {tr("Beszúrás", "Insert")}
                         </button>
                       )}
                     </div>
@@ -1220,7 +1216,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                   </div>
                 ))}
                 <div className="ws-card" style={{ padding: 8, fontSize: 11.5 }}>
-                  <strong>{isHu ? "Gyorsbillentyűk" : "Shortcuts"}</strong>
+                  <strong>{tr("Gyorsbillentyűk", "Shortcuts")}</strong>
                   <div>{tr("Mentés:", "Save:")} <code>{fmtShortcut("Ctrl+S")}</code></div>
                   <div>{tr("Keresés:", "Find:")} <code>{fmtShortcut("Ctrl+F")}</code></div>
                   <div>{tr("Bezárás:", "Close:")} <code>Esc</code></div>
@@ -1247,9 +1243,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
               {gitStatus && !gitStatus.is_repo ? (
                 <div className="ws-card" style={{ marginTop: 8 }}>
                   <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>
-                    {isHu
-                      ? "Ez a mappa még nem Git verziókövetett tároló."
-                      : "This folder is not a Git repository yet."}
+                    {tr("Ez a mappa még nem Git verziókövetett tároló.", "This folder is not a Git repository yet.")}
                   </p>
                   <button
                     className="btn-sm primary"
@@ -1283,7 +1277,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                       className="path-input"
                       value={commitMsg}
                       onChange={(e) => setCommitMsg(e.target.value)}
-                      placeholder={isHu ? "Commit üzenet…" : "Commit message…"}
+                      placeholder={tr("Commit üzenet…", "Commit message…")}
                     />
                     <label className="modal-check" style={{ margin: 0, fontSize: 11.5 }}>
                       <input
@@ -1291,7 +1285,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                         checked={commitAll}
                         onChange={(e) => setCommitAll(e.target.checked)}
                       />
-                      <span>{isHu ? "Összes módosított fájl (-A)" : "Stage all changed files (-A)"}</span>
+                      <span>{tr("Összes módosított fájl (-A)", "Stage all changed files (-A)")}</span>
                     </label>
                     <button
                       className="btn-sm primary"
@@ -1316,7 +1310,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                         }
                       }}
                     >
-                      <GitCommit size={12} /> Commit
+                      <GitCommit size={12} /> {tr("Commit", "Commit")}
                     </button>
                   </div>
 
@@ -1365,16 +1359,14 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
           <div className="modal-backdrop" onClick={() => setUnsavedPrompt(false)}>
             <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
               <h3 style={{ marginTop: 0 }}>
-                {isHu ? "Mentetlen módosítások" : "Unsaved changes"}
+                {tr("Mentetlen módosítások", "Unsaved changes")}
               </h3>
               <p className="modal-sub">
-                {isHu
-                  ? `A(z) ${entry.name} fájl módosításai még nincsenek mentve lemezre.`
-                  : `Changes to ${entry.name} have not been saved yet.`}
+                {trf("A(z) {0} fájl módosításai még nincsenek mentve lemezre.", "Changes to {0} have not been saved yet.", [entry.name])}
               </p>
               <div className="modal-actions">
                 <button className="btn-sm" onClick={() => setUnsavedPrompt(false)}>
-                  {isHu ? "Maradás" : "Stay"}
+                  {tr("Maradás", "Stay")}
                 </button>
                 <button
                   className="btn-sm danger"
@@ -1383,7 +1375,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                     onClose();
                   }}
                 >
-                  {isHu ? "Elvetés és bezárás" : "Discard & Close"}
+                  {tr("Elvetés és bezárás", "Discard & Close")}
                 </button>
                 <button
                   className="btn-sm primary"
@@ -1393,7 +1385,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                     if (ok) onClose();
                   }}
                 >
-                  {isHu ? "Mentés és bezárás" : "Save & Close"}
+                  {tr("Mentés és bezárás", "Save & Close")}
                 </button>
               </div>
             </div>

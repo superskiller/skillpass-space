@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
-import { useI18n } from "../i18n/I18nContext";
+import { useI18n, type TemplateParams } from "../i18n/I18nContext";
 import type {
   AgentDto,
   AutomationActionStepDto,
@@ -171,25 +171,32 @@ const TEMPLATE_VARS = [
   { token: "{{transfer_name}}", labelHu: "+ Átvitel neve", labelEn: "+ Transfer name" },
 ];
 
-function formatMinutes(mins: number, tr: (hu: string, en: string) => string): string {
+type TrfFn = (huTpl: string, enTpl: string, params: TemplateParams) => string;
+
+function formatMinutes(
+  mins: number,
+  tr: (hu: string, en: string) => string,
+  trf: TrfFn
+): string {
   if (mins >= 10080 && mins % 10080 === 0) {
     const w = mins / 10080;
-    return tr(`${w} hetente`, w === 1 ? "Weekly" : `Every ${w} weeks`);
+    return w === 1 ? tr("Hetente", "Weekly") : trf("{0} hetente", "Every {0} weeks", [w]);
   }
   if (mins >= 1440 && mins % 1440 === 0) {
     const d = mins / 1440;
-    return tr(`${d} naponta`, d === 1 ? "Daily" : `Every ${d} days`);
+    return d === 1 ? tr("Naponta", "Daily") : trf("{0} naponta", "Every {0} days", [d]);
   }
   if (mins >= 60 && mins % 60 === 0) {
     const h = mins / 60;
-    return tr(`${h} óránként`, h === 1 ? "Hourly" : `Every ${h} hours`);
+    return h === 1 ? tr("Óránként", "Hourly") : trf("{0} óránként", "Every {0} hours", [h]);
   }
-  return tr(`${mins} percenként`, `Every ${mins} min`);
+  return trf("{0} percenként", "Every {0} min", [mins]);
 }
 
 function shortConditionLabel(
   c: AutomationConditionDto,
-  tr: (hu: string, en: string) => string
+  tr: (hu: string, en: string) => string,
+  trf: TrfFn
 ): string {
   const ct = CONDITION_TYPES.find((x) => x.id === c.kind);
   const opSym =
@@ -197,7 +204,7 @@ function shortConditionLabel(
   if (c.kind === "path_exists") return tr("Fájl/mappa létezik", "File/folder exists");
   if (c.kind === "transfer_completed") {
     return c.value
-      ? tr(`Átvitel ~ "${c.value}"`, `Transfer ~ "${c.value}"`)
+      ? trf("Átvitel ~ \"{0}\"", "Transfer ~ \"{0}\"", [c.value])
       : tr("Bármely befejezett átvitel", "Any completed transfer");
   }
   const unit = ct?.unitHu ? ` ${tr(ct.unitHu, ct.unitEn)}` : "";
@@ -222,13 +229,16 @@ function describeSentence(
     conditions: AutomationConditionDto[];
     actions: AutomationActionStepDto[];
   },
-  tr: (hu: string, en: string) => string
+  tr: (hu: string, en: string) => string,
+  trf: TrfFn
 ): string {
+  const watchLabel = params.watchPath.trim() || tr("kiválasztott", "selected");
   const whenPart =
     params.triggerKind === "watch"
-      ? tr(
-          `30 másodpercenként figyeli a(z) „${params.watchPath.trim() || "kiválasztott"}” útvonalat (${params.cooldownMin}p türelmi idővel)`,
-          `Monitors "${params.watchPath.trim() || "selected"}" every 30s (${params.cooldownMin}m cooldown)`
+      ? trf(
+          "30 másodpercenként figyeli a(z) „{0}” útvonalat ({1}p türelmi idővel)",
+          'Monitors "{0}" every 30s ({1}m cooldown)',
+          [watchLabel, params.cooldownMin]
         )
       : params.triggerKind === "event"
         ? tr(
@@ -236,16 +246,15 @@ function describeSentence(
             "When a SafeCopy copy / transfer completes"
           )
         : params.triggerKind === "schedule"
-          ? tr(
-              `Időzítve: ${formatMinutes(Math.max(1, params.intervalMin), tr)}`,
-              `Scheduled: ${formatMinutes(Math.max(1, params.intervalMin), tr)}`
-            )
+          ? trf("Időzítve: {0}", "Scheduled: {0}", [
+              formatMinutes(Math.max(1, params.intervalMin), tr, trf),
+            ])
           : tr("Kézi indításkor", "When triggered manually");
 
   const condPart =
     params.conditions.length > 0
       ? ` — ${tr("HA", "IF")} ${params.conditions
-          .map((c) => shortConditionLabel(c, tr))
+          .map((c) => shortConditionLabel(c, tr, trf))
           .join(params.conditionLogic === "any" ? ` ${tr("VAGY", "OR")} ` : ` ${tr("ÉS", "AND")} `)}`
       : "";
 
@@ -469,7 +478,7 @@ function getRecipes(tr: (hu: string, en: string) => string): RecipePreset[] {
 }
 
 export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
-  const { tr, bcp47 } = useI18n();
+  const { tr, bcp47, trf } = useI18n();
   const recipes = useMemo(() => getRecipes(tr), [tr]);
 
   const [items, setItems] = useState<AutomationDto[]>([]);
@@ -595,7 +604,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
 
   const populateBuilderFromDto = (a: AutomationDto, asCopy: boolean) => {
     setEditingId(asCopy ? null : a.id);
-    setName(asCopy ? tr(`${a.name} (másolat)`, `${a.name} (copy)`) : a.name);
+    setName(asCopy ? trf("{0} (másolat)", "{0} (copy)", [a.name]) : a.name);
     setDescription(a.description);
     setTriggerKind((a.trigger_kind as TriggerKind) || "schedule");
     setEventType(a.event_type || "folder_size_exceeds");
@@ -692,8 +701,8 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
       setItems((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
       onShowToast(
         saved.enabled
-          ? tr(`${saved.name} bekapcsolva.`, `${saved.name} enabled.`)
-          : tr(`${saved.name} szüneteltetve.`, `${saved.name} paused.`)
+          ? trf("{0} bekapcsolva.", "{0} enabled.", [saved.name])
+          : trf("{0} szüneteltetve.", "{0} paused.", [saved.name])
       );
     } catch (err) {
       onShowToast(String(err));
@@ -800,9 +809,10 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
           conditions,
           actions,
         },
-        tr
+        tr,
+        trf
       ),
-    [triggerKind, watchPath, intervalMin, cooldownMin, conditionLogic, conditions, actions, tr]
+    [triggerKind, watchPath, intervalMin, cooldownMin, conditionLogic, conditions, actions, tr, trf]
   );
 
   return (
@@ -961,7 +971,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 : tKind === "event"
                   ? tr("⚡ SafeCopy átvitel kész", "⚡ SafeCopy transfer complete")
                   : tKind === "schedule"
-                    ? `⏰ ${formatMinutes(a.interval_minutes || 60, tr)}`
+                    ? `⏰ ${formatMinutes(a.interval_minutes || 60, tr, trf)}`
                     : tr("👆 Kézi indítás", "👆 Manual trigger");
 
             return (
@@ -1057,7 +1067,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                             </span>
                           )}
                           <span className="auto-flow-pill cond">
-                            {shortConditionLabel(c, tr)}
+                            {shortConditionLabel(c, tr, trf)}
                           </span>
                         </React.Fragment>
                       ))}

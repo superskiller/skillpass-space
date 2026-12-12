@@ -203,8 +203,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   onRefreshHistory,
   onShowToast,
 }) => {
-  const { t, lang, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { t, tr, trf } = useI18n();
 
   const [deckOpen, setDeckOpen] = useState(false);
   const [deckTab, setDeckTab] = useState<SpaceDeckTab>("apps");
@@ -368,7 +367,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
       const next = [item, ...customWebApps];
       setCustomWebApps(next);
       saveCustomWebApps(next);
-      onShowToast(tr(`${item.name} — kitűzve`, `${item.name} — pinned`));
+      onShowToast(trf("{0} — kitűzve", "{0} — pinned", [item.name]));
     },
     onRemoveCustomWebApp: (id: string) => {
       const next = customWebApps.filter((x) => x.id !== id);
@@ -393,7 +392,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           if (!opened && start.browser_warning) {
             onShowToast(start.browser_warning);
           } else {
-            onShowToast(isHu ? "SkillPass.ID belépés megnyitva..." : "Opening login...");
+            onShowToast(tr("SkillPass.ID belépés megnyitva...", "Opening login..."));
           }
         })
         .catch((e) => onShowToast(String(e)));
@@ -433,7 +432,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               type="button"
               className="icon-btn sp-mobile-ring-btn"
               onClick={() => toggleDeckAt(pendingConflict ? "sync" : "storage")}
-              title={isHu ? "Tárhely, Szinkron & Space Deck" : "Storage, Sync & Deck"}
+              title={tr("Tárhely, Szinkron & Space Deck", "Storage, Sync & Deck")}
               aria-label="Space Deck"
             >
               <SpaceRingGauge
@@ -488,9 +487,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             onClick={() => toggleDeckAt("apps")}
             aria-expanded={deckOpen && deckTab === "apps"}
             title={
-              isHu
-                ? "Ökoszisztéma, Appok & WebPass (Space Deck)"
-                : "Ecosystem, Apps & WebPass (Space Deck)"
+              tr("Ökoszisztéma, Appok & WebPass (Space Deck)", "Ecosystem, Apps & WebPass (Space Deck)")
             }
           >
             <SkillPassLogo size={22} />
@@ -509,16 +506,12 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             onClick={() => (searchScope === "everywhere" ? onOpenVaultSearch() : onOpenPalette())}
             title={
               searchScope === "everywhere"
-                ? isHu
-                  ? "Keresés mindenhol (Vault)"
-                  : "Search everywhere (Vault)"
-                : isHu
-                  ? "Gyors parancs & munkatér keresés (⌘K)"
-                  : "Command & workspace search (⌘K)"
+                ? tr("Keresés mindenhol (Vault)", "Search everywhere (Vault)")
+                : tr("Gyors parancs & munkatér keresés (⌘K)", "Command & workspace search (⌘K)")
             }
           >
             <Search size={14} />
-            <span>{isHu ? "Keresés (⌘K)" : "Search (⌘K)"}</span>
+            <span>{tr("Keresés (⌘K)", "Search (⌘K)")}</span>
           </button>
 
           <div className="sp-search-scope">
@@ -530,7 +523,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 onOpenPalette();
               }}
             >
-              {isHu ? "Ez a munkatér" : "This workspace"}
+              {tr("Ez a munkatér", "This workspace")}
             </button>
             <button
               type="button"
@@ -540,7 +533,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 onOpenVaultSearch();
               }}
             >
-              {isHu ? "Mindenhol" : "Everywhere"}
+              {tr("Mindenhol", "Everywhere")}
             </button>
           </div>
 
@@ -555,11 +548,27 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             className={`sp-rings-capsule ${deckOpen && deckTab === "storage" ? "active" : ""}`}
             onClick={() => toggleDeckAt("storage")}
             aria-expanded={deckOpen && deckTab === "storage"}
-            title={
-              isHu
-                ? `${primaryFreeVolume ? `${primaryFreeVolume.label}: ${fmtCompactBytes(usedBytes)} / ${fmtCompactBytes(totalBytes)} (${usedPct ?? 0}% használt) · ` : ""}Felhő: ${cloudHasUsed ? `${fmtCompactBytes(cloudUsedBytes)} / ${fmtCompactBytes(cloudTotalBytes)}` : `${cloudTokens} Token`} — Kattints a részletekért`
-                : "Local & Cloud Storage Rings — Click for details"
-            }
+            title={trf(
+              "{0}Felhő: {1} — Kattints a részletekért",
+              "{0}Cloud: {1} — Click for details",
+              [
+                primaryFreeVolume
+                  ? trf(
+                      "{0}: {1} / {2} ({3}% használt) · ",
+                      "{0}: {1} / {2} ({3}% used) · ",
+                      [
+                        primaryFreeVolume.label,
+                        fmtCompactBytes(usedBytes),
+                        fmtCompactBytes(totalBytes),
+                        usedPct ?? 0,
+                      ]
+                    )
+                  : "",
+                cloudHasUsed
+                  ? `${fmtCompactBytes(cloudUsedBytes)} / ${fmtCompactBytes(cloudTotalBytes)}`
+                  : trf("{0} Token", "{0} Tokens", [cloudTokens]),
+              ]
+            )}
           >
             {capabilities.localDisk && totalBytes > 0 && (
               <SpaceRingGauge
@@ -591,9 +600,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             onClick={() => toggleDeckAt("sync")}
             aria-expanded={deckOpen && deckTab === "sync"}
             title={
-              isHu
-                ? "SkillPass Space Szinkron, Beállítások & Git Verzióelőzmények"
-                : "SkillPass Space Sync & Version History"
+              tr("SkillPass Space Szinkron, Beállítások & Git Verzióelőzmények", "SkillPass Space Sync & Version History")
             }
           >
             {pendingConflict ? (
@@ -605,20 +612,14 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             )}
             <span className="sp-sync-label">
               {pendingConflict
-                ? isHu
-                  ? "Ütközés!"
-                  : "Conflict"
+                ? tr("Ütközés!", "Conflict")
                 : !authStatus?.authenticated
                   ? "SkillPass.ID"
                   : !isCloudSyncOn
-                    ? isHu
-                      ? "Szinkron"
-                      : "Setup Sync"
+                    ? tr("Szinkron", "Setup Sync")
                     : totalPeers > 0
-                      ? `${onlinePeers}/${totalPeers} ${isHu ? "gép" : "peers"}`
-                      : isHu
-                        ? "Szinkron aktív"
-                        : "Synced"}
+                      ? `${onlinePeers}/${totalPeers} ${tr("gép", "peers")}`
+                      : tr("Szinkron aktív", "Synced")}
             </span>
           </button>
 
@@ -628,9 +629,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             className={`sp-deck-trigger-btn ${deckOpen ? "open" : ""}`}
             onClick={() => setDeckOpen((o) => !o)}
             aria-expanded={deckOpen}
-            title={isHu ? "Space Control Deck lenyitása (⌘⇧Space)" : "Toggle Space Deck"}
+            title={tr("Space Control Deck lenyitása (⌘⇧Space)", "Toggle Space Deck")}
           >
-            <span>{deckOpen ? (isHu ? "Bezár" : "Close") : "Space Deck"}</span>
+            <span>{deckOpen ? (tr("Bezár", "Close")) : "Space Deck"}</span>
             {deckOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
 
@@ -639,7 +640,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               type="button"
               className="icon-btn sp-header-icon-btn"
               onClick={onOpenQuickClipPass}
-              title={isHu ? "ClipPass Gyorsvezérlő (⌘⇧V)" : "ClipPass Quick Controller (⌘⇧V)"}
+              title={tr("ClipPass Gyorsvezérlő (⌘⇧V)", "ClipPass Quick Controller (⌘⇧V)")}
               aria-label="ClipPass"
             >
               <Clipboard size={15} />
@@ -650,15 +651,11 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             type="button"
             className="icon-btn sp-header-icon-btn sp-theme-btn"
             onClick={onToggleTheme}
-            aria-label={isHu ? "Téma váltás" : "Toggle theme"}
+            aria-label={tr("Téma váltás", "Toggle theme")}
             title={
               theme === "dark"
-                ? isHu
-                  ? "Világos mód"
-                  : "Light Mode"
-                : isHu
-                  ? "Sötét mód"
-                  : "Dark Mode"
+                ? tr("Világos mód", "Light Mode")
+                : tr("Sötét mód", "Dark Mode")
             }
           >
             {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
@@ -728,8 +725,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                     onDoubleClick={openWsEdit}
                     title={
                       ws.description
-                        ? `${ws.description} (${isHu ? "Dupla katt: szerkesztés" : "Double-click to edit"})`
-                        : `${ws.name} (${isHu ? "Dupla katt: szerkesztés" : "Double-click to edit"})`
+                        ? `${ws.description} (${tr("Dupla katt: szerkesztés", "Double-click to edit")})`
+                        : `${ws.name} (${tr("Dupla katt: szerkesztés", "Double-click to edit")})`
                     }
                   >
                     <span className="sp-ws-badge" style={{ background: badgeColor }}>
@@ -737,7 +734,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                     </span>
                     <span>{ws.name}</span>
                     <span className="sp-ws-app-tag">
-                      {favCount} {isHu ? "app" : "apps"}
+                      {favCount} {tr("app", "apps")}
                     </span>
                   </button>
                   <button
@@ -751,7 +748,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                         openWsEdit();
                       }
                     }}
-                    title={isHu ? "Munkatér szerkesztése" : "Edit workspace"}
+                    title={tr("Munkatér szerkesztése", "Edit workspace")}
                   >
                     <Pencil size={11} />
                   </button>
@@ -779,9 +776,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                       setNewWsName("");
                     }
                   }}
-                  placeholder={isHu ? "Munkatér neve..." : "Workspace name..."}
+                  placeholder={tr("Munkatér neve...", "Workspace name...")}
                 />
-                <button type="submit" className="icon-btn" title={isHu ? "Létrehozás" : "Create"}>
+                <button type="submit" className="icon-btn" title={tr("Létrehozás", "Create")}>
                   <Check size={13} />
                 </button>
                 <button
@@ -802,7 +799,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 onClick={() => setCreatingWs(true)}
               >
                 <Plus size={12} />
-                <span>{isHu ? "Új munkatér" : "New workspace"}</span>
+                <span>{tr("Új munkatér", "New workspace")}</span>
               </button>
             )}
 
@@ -810,10 +807,10 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               type="button"
               className="sp-ws-manage-btn"
               onClick={() => toggleDeckAt("marketplace")}
-              title={isHu ? "Marketplace & Munkaterek" : "Marketplace & Workspaces"}
+              title={tr("Marketplace & Munkaterek", "Marketplace & Workspaces")}
             >
               <SlidersHorizontal size={12} />
-              <span>Lego</span>
+              <span>{tr("Lego", "Lego")}</span>
             </button>
           </div>
 
@@ -854,7 +851,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
 
                 <button className="btn-sm" onClick={onOpenMultiRename} title={t("ops.rename")}>
                   <Sparkles size={13} />
-                  <span className="topbar-compact-label">Multi-Rename</span>
+                  <span className="topbar-compact-label">{t("ops.rename")}</span>
                 </button>
 
                 <button
@@ -863,7 +860,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                   title={`${t("ops.compare")} (Ctrl+Shift+D)`}
                 >
                   <GitCompare size={13} />
-                  <span className="topbar-compact-label">Diff</span>
+                  <span className="topbar-compact-label">{tr("Összehasonlítás", "Diff")}</span>
                 </button>
               </>
             )}
@@ -888,7 +885,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               type="button"
               className="icon-btn"
               onClick={() => void openExternalBrowserUrl("https://app.skillpass.space/tamogatas/")}
-              title="SkillPass Support"
+              title={tr("SkillPass Támogatás", "SkillPass Support")}
             >
               <LifeBuoy size={14} />
             </button>
@@ -906,7 +903,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                   // ignore
                 }
               }}
-              title={isHu ? "Munkatér sáv elrejtése (Zen mód)" : "Hide workspace bar (Zen)"}
+              title={tr("Munkatér sáv elrejtése (Zen mód)", "Hide workspace bar (Zen)")}
             >
               <ChevronUp size={13} />
             </button>
@@ -928,7 +925,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               }}
             >
               <span className="sp-ws-edit-title">
-                {isHu ? "Munkatér szerkesztése:" : "Edit Workspace:"}
+                {tr("Munkatér szerkesztése:", "Edit Workspace:")}
               </span>
               <input
                 type="text"
@@ -936,7 +933,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 style={{ minWidth: 160 }}
                 value={editWsName}
                 onChange={(e) => setEditWsName(e.target.value)}
-                placeholder={isHu ? "Munkatér neve..." : "Workspace name..."}
+                placeholder={tr("Munkatér neve...", "Workspace name...")}
                 autoFocus
               />
               <input
@@ -945,7 +942,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 style={{ minWidth: 180, flex: "1 1 180px" }}
                 value={editWsDesc}
                 onChange={(e) => setEditWsDesc(e.target.value)}
-                placeholder={isHu ? "Rövid leírás..." : "Short description..."}
+                placeholder={tr("Rövid leírás...", "Short description...")}
               />
               <div className="sp-ws-color-row">
                 {WS_BADGE_COLORS.map((c) => (
@@ -960,7 +957,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 ))}
               </div>
               <button type="submit" className="btn-sm primary" disabled={!editWsName.trim()}>
-                <Check size={12} /> {isHu ? "Mentés" : "Save"}
+                <Check size={12} /> {tr("Mentés", "Save")}
               </button>
               <button type="button" className="btn-sm" onClick={() => setEditingWsId(null)}>
                 <X size={12} />
@@ -982,7 +979,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               // ignore
             }
           }}
-          title={isHu ? "Munkatér sáv visszakapcsolása" : "Show workspace bar"}
+          title={tr("Munkatér sáv visszakapcsolása", "Show workspace bar")}
         >
           <ChevronDown size={11} />
           <span>{workspaces.find((w) => w.id === activeWorkspaceId)?.name || "Workspace"}</span>

@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
+import { extractPlaceholders, isHungarianLeak, scanCodebaseI18n } from "./i18n-ast-extract.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC_DIR = path.join(ROOT, "src");
+const PHRASES_DIR = path.join(SRC_DIR, "i18n", "phrases");
+const EXTRA_CODES = ["de", "es", "tr", "ro", "sk", "sr"];
 
 let failed = false;
 
@@ -50,92 +53,138 @@ if (!huKeys || !enKeys || huKeys.size === 0) {
     reportPass(`Base locales (hu, en) share 100% key parity (${huKeys.size} keys)`);
   }
 
-  for (const code of ["de", "es", "tr", "ro", "sk", "sr"]) {
+  let extraLocalesOk = true;
+  for (const code of EXTRA_CODES) {
     const map = extractBlockKeys(extraText, new RegExp(`^\\s{2}${code}:\\s*\\{`, "m"), "\n  },");
     if (!map) {
       reportFail(`Missing '${code}' block in src/i18n/extraLocales.ts`);
+      extraLocalesOk = false;
       continue;
     }
     const missing = [...huSet].filter((k) => !map.has(k));
     const empty = [...map.entries()].filter(([, v]) => !v.trim()).map(([k]) => k);
     if (missing.length || empty.length) {
-      reportFail(`Locale '${code}' missing=${missing.length}, empty=${empty.length}`);
+      reportFail(`extraLocales '${code}' missing=${missing.length}, empty=${empty.length}`);
+      extraLocalesOk = false;
     }
   }
-  if (!failed) {
-    reportPass("All 6 extra locales (de, es, tr, ro, sk, sr) have 100% key parity and non-empty values");
-  }
-}
-
-// 2. Scan src/ outside src/i18n/ for hardcoded "hu-HU" and untranslated Hungarian diacritics
-const files = [];
-function walk(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === "i18n") continue;
-      walk(full);
-    } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
-      files.push(full);
-    }
-  }
-}
-walk(SRC_DIR);
-
-const HU_DIACRITICS = /[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]/;
-const BILINGUAL_CONTEXT =
-  /\b(?:tr|translatePair)\s*\(|\bisHu\b|lang\s*[!=]==\s*["']hu["']|isHungarian\b|[A-Za-z0-9]+Hu\s*:|\bhu\s*:/;
-const NON_UI_ALLOWLIST =
-  /Kerek István|1054 Budapest, Szabadság tér 7\.|\.includes\(\s*["']pillanatkép["']\s*\)|\/egykattintásos|\/válaszd ki/;
-
-const huLocaleViolations = [];
-const untranslatedViolations = [];
-
-for (const file of files.sort()) {
-  const rel = path.relative(ROOT, file);
-  const lines = fs.readFileSync(file, "utf8").split("\n");
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
-      continue;
-    }
-
-    if (/["']hu-HU["']/.test(line)) {
-      huLocaleViolations.push(`${rel}:${i + 1}: ${trimmed.slice(0, 100)}`);
-    }
-
-    if (!HU_DIACRITICS.test(trimmed)) continue;
-    if (NON_UI_ALLOWLIST.test(trimmed)) continue;
-
-    // Look back up to 35 lines for multi-line `isHu ? [ ... ] : [ ... ]` arrays or `tr(...)`
-    const windowStart = Math.max(0, i - 35);
-    const windowEnd = Math.min(lines.length, i + 4);
-    const windowText = lines.slice(windowStart, windowEnd).join("\n");
-    if (!BILINGUAL_CONTEXT.test(windowText)) {
-      untranslatedViolations.push(`${rel}:${i + 1}: ${trimmed.slice(0, 110)}`);
-    }
+  if (extraLocalesOk) {
+    reportPass("All 6 extra locales (de, es, tr, ro, sk, sr) in extraLocales.ts have 100% key parity");
   }
 }
 
-if (huLocaleViolations.length > 0) {
-  reportFail(`Found ${huLocaleViolations.length} hardcoded 'hu-HU' locale call(s):`);
-  for (const v of huLocaleViolations.slice(0, 30)) console.error(`  ${v}`);
+// 2. AST codebase audit (0 isHu ternaries, 0 dynamic tr(), 0 mismatched trf(), 0 hardcoded JSX/attrs, 0 hu-HU)
+const scan = scanCodebaseI18n(ROOT);
+
+if (scan.hardcodedHuHuCalls.length > 0) {
+  reportFail(`Found ${scan.hardcodedHuHuCalls.length} hardcoded 'hu-HU' call(s):`);
+  scan.hardcodedHuHuCalls.slice(0, 20).forEach((v) => console.error(`  ${v}`));
 } else {
   reportPass("Zero hardcoded 'hu-HU' date/number locale strings outside src/i18n/");
 }
 
-if (untranslatedViolations.length > 0) {
-  reportFail(`Found ${untranslatedViolations.length} untranslated Hungarian line(s):`);
-  for (const v of untranslatedViolations.slice(0, 60)) console.error(`  ${v}`);
-  if (untranslatedViolations.length > 60) {
-    console.error(`  ... and ${untranslatedViolations.length - 60} more`);
-  }
+if (scan.isHuTernaries.length > 0) {
+  reportFail(`Found ${scan.isHuTernaries.length} legacy isHu / lang === 'hu' ternary expression(s):`);
+  scan.isHuTernaries.slice(0, 30).forEach((v) => console.error(`  ${v}`));
 } else {
-  reportPass("Zero untranslated hardcoded Hungarian lines outside src/i18n/");
+  reportPass(`Zero legacy isHu / lang === 'hu' ternaries across all ${scan.filesCount} src/ files`);
+}
+
+if (scan.dynamicTrCalls.length > 0) {
+  reportFail(`Found ${scan.dynamicTrCalls.length} unparameterized dynamic tr()/translatePair() call(s):`);
+  scan.dynamicTrCalls.slice(0, 30).forEach((v) => console.error(`  ${v}`));
+} else {
+  reportPass("Zero unparameterized dynamic tr()/translatePair() template calls (all use trf)");
+}
+
+if (scan.mismatchedTrfCalls.length > 0) {
+  reportFail(`Found ${scan.mismatchedTrfCalls.length} trf()/translateTemplate() placeholder mismatch(es):`);
+  scan.mismatchedTrfCalls.slice(0, 30).forEach((v) => console.error(`  ${v}`));
+} else {
+  reportPass("100% trf()/translateTemplate() placeholder parity between HU and EN");
+}
+
+if (scan.hardcodedJsxTexts.length > 0) {
+  reportFail(`Found ${scan.hardcodedJsxTexts.length} hardcoded JSX text node(s):`);
+  scan.hardcodedJsxTexts.slice(0, 30).forEach((v) => console.error(`  ${v}`));
+} else {
+  reportPass("Zero unlocalized hardcoded JSX text nodes");
+}
+
+if (scan.hardcodedAttrs.length > 0) {
+  reportFail(`Found ${scan.hardcodedAttrs.length} hardcoded UI attribute(s) (placeholder/title/aria-label/alt):`);
+  scan.hardcodedAttrs.slice(0, 30).forEach((v) => console.error(`  ${v}`));
+} else {
+  reportPass("Zero unlocalized UI attributes (placeholder/title/aria-label/alt)");
+}
+
+// 3. 100% phrase dictionary completeness + placeholder parity + anti-leakage across all 6 JSONs
+for (const code of EXTRA_CODES) {
+  const jsonPath = path.join(PHRASES_DIR, `${code}.json`);
+  if (!fs.existsSync(jsonPath)) {
+    reportFail(`Missing phrase dictionary file: ${jsonPath}`);
+    continue;
+  }
+  let dict;
+  try {
+    dict = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+  } catch (e) {
+    reportFail(`Invalid JSON in ${jsonPath}: ${e.message}`);
+    continue;
+  }
+
+  const missing = [];
+  const empty = [];
+  const phMismatches = [];
+  const huLeaks = [];
+  let multiWordTotal = 0;
+  let multiWordTranslated = 0;
+
+  for (const [enKey, huVal] of scan.phrases.entries()) {
+    if (!Object.prototype.hasOwnProperty.call(dict, enKey)) {
+      missing.push(enKey);
+      continue;
+    }
+    const val = dict[enKey];
+    if (typeof val !== "string" || !val.trim()) {
+      empty.push(enKey);
+      continue;
+    }
+    const pEn = extractPlaceholders(enKey).join(",");
+    const pVal = extractPlaceholders(val).join(",");
+    if (pEn !== pVal) {
+      phMismatches.push(`"${enKey}" ({${pEn}}) => "${val}" ({${pVal}})`);
+    }
+    if (isHungarianLeak(enKey, huVal, val)) {
+      huLeaks.push(`"${enKey}" => "${val}"`);
+    }
+    if (enKey.includes(" ") && enKey.length > 12) {
+      multiWordTotal++;
+      if (val !== enKey) multiWordTranslated++;
+    }
+  }
+
+  if (missing.length || empty.length || phMismatches.length || huLeaks.length) {
+    reportFail(
+      `phrases/${code}.json failed: missing=${missing.length}, empty=${empty.length}, phMismatch=${phMismatches.length}, huLeak=${huLeaks.length}`
+    );
+    missing.slice(0, 10).forEach((k) => console.error(`  MISSING [${code}]: ${k}`));
+    empty.slice(0, 10).forEach((k) => console.error(`  EMPTY [${code}]: ${k}`));
+    phMismatches.slice(0, 10).forEach((m) => console.error(`  PH_MISMATCH [${code}]: ${m}`));
+    huLeaks.slice(0, 10).forEach((l) => console.error(`  HU_LEAK [${code}]: ${l}`));
+  } else {
+    const pct = ((multiWordTranslated / Math.max(1, multiWordTotal)) * 100).toFixed(1);
+    if (Number(pct) < 90) {
+      reportFail(`phrases/${code}.json multi-word localization too low: ${pct}% (expected >= 90%)`);
+    } else {
+      reportPass(
+        `phrases/${code}.json: 100% coverage (${scan.phrases.size} keys), 0 HU leaks, ${pct}% localized multi-word phrases`
+      );
+    }
+  }
 }
 
 if (failed) {
   process.exit(1);
 }
-console.log("All i18n verification checks passed.");
+console.log("All AST & 8-language i18n verification checks passed.");

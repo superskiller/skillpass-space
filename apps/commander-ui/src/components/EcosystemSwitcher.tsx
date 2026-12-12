@@ -137,8 +137,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
   hasUpdate,
   onOpenUpdates,
 }) => {
-  const { lang, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { tr } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -425,9 +424,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
           className={`eco-brand-trigger ${open ? "open" : ""}`}
           onClick={() => setOpen((o) => !o)}
           title={
-            isHu
-              ? "SkillPass Space — App kereső, Kedvencek & Munkaterek"
-              : "SkillPass Space — App search, Favorites & Workspaces"
+            tr("SkillPass Space — App kereső, Kedvencek & Munkaterek", "SkillPass Space — App search, Favorites & Workspaces")
           }
         >
           <SkillPassLogo size={20} />
@@ -440,10 +437,10 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
           type="button"
           className={`btn-sm ${open ? "primary" : ""}`}
           onClick={() => setOpen((o) => !o)}
-          title={isHu ? "SkillPass Ökoszisztéma & App Váltó" : "SkillPass Ecosystem & App Switcher"}
+          title={tr("SkillPass Ökoszisztéma & App Váltó", "SkillPass Ecosystem & App Switcher")}
         >
           <LayoutGrid size={14} />
-          <span>{isHu ? "Appok" : "Apps"}</span>
+          <span>{tr("Appok", "Apps")}</span>
           <ChevronDown size={13} />
         </button>
       )}
@@ -466,9 +463,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                 }
               }}
               placeholder={
-                isHu
-                  ? "App keresése (pl. RemotePass, Jegyzet, Agent, Felhő)..."
-                  : "Search apps..."
+                tr("App keresése (pl. RemotePass, Jegyzet, Agent, Felhő)...", "Search apps...")
               }
             />
             {query && (
@@ -476,7 +471,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                 type="button"
                 className="icon-btn"
                 onClick={() => setQuery("")}
-                title={isHu ? "Keresés törlése" : "Clear search"}
+                title={tr("Keresés törlése", "Clear search")}
               >
                 <X size={12} />
               </button>
@@ -487,7 +482,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
           {workspaces.length > 0 && onSelectWorkspace && (
             <div className="eco-ws-strip">
               <span className="eco-ws-caption">
-                <Layers size={11} /> {isHu ? "Munkatér kedvencek:" : "Workspace:"}
+                <Layers size={11} /> {tr("Munkatér kedvencek:", "Workspace:")}
               </span>
               {workspaces.map((ws) => (
                 <button
@@ -507,9 +502,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
             <div className="eco-fav-order-box">
               <div className="eco-fav-order-head">
                 <span>
-                  {isHu
-                    ? "Bal oldali sáv sorrendje (húzd át a rendezéshez):"
-                    : "Left sidebar order (drag to reorder):"}
+                  {tr("Bal oldali sáv sorrendje (húzd át a rendezéshez):", "Left sidebar order (drag to reorder):")}
                 </span>
               </div>
               <div className="eco-fav-order-list">
@@ -529,9 +522,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                         setOpen(false);
                       }}
                       title={
-                        isHu
-                          ? "Húzd a kívánt helyre — a bal oldali sáv élőben követi"
-                          : "Drag to reorder live"
+                        tr("Húzd a kívánt helyre — a bal oldali sáv élőben követi", "Drag to reorder live")
                       }
                     >
                       <GripVertical size={11} style={{ opacity: 0.55, flexShrink: 0 }} />
@@ -544,7 +535,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                           e.stopPropagation();
                           onToggleFavoriteApp(favId);
                         }}
-                        title={isHu ? "Levétel" : "Remove"}
+                        title={tr("Levétel", "Remove")}
                       >
                         <X size={10} />
                       </button>
@@ -558,16 +549,14 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
           <div className="eco-section-head">
             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <span className="eco-section-title">
-                {isHu ? "SkillPass Space Modulok" : "SkillPass Space Modules"}
+                {tr("SkillPass Space Modulok", "SkillPass Space Modules")}
               </span>
               <button
                 type="button"
                 className={`eco-fav-filter ${onlyFavorites ? "active" : ""}`}
                 onClick={() => setOnlyFavorites((v) => !v)}
                 title={
-                  isHu
-                    ? "Csak az aktív munkatér kedvenc appjainak mutatása"
-                    : "Filter to workspace favorites"
+                  tr("Csak az aktív munkatér kedvenc appjainak mutatása", "Filter to workspace favorites")
                 }
               >
                 <Star size={11} fill={onlyFavorites ? "#f59e0b" : "none"} />
@@ -584,16 +573,14 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                 }}
               >
                 v{versionLabel}
-                {hasUpdate ? (isHu ? " · Frissítés!" : " · Update!") : ""}
+                {hasUpdate ? (tr(" · Frissítés!", " · Update!")) : ""}
               </button>
             )}
           </div>
 
           {filteredModules.length === 0 ? (
             <div className="muted-sm" style={{ padding: "12px 4px", textAlign: "center" }}>
-              {isHu
-                ? "Nincs találat erre az appra vagy még nincs csillagozott kedvenc ebben a munkatérben."
-                : "No matching apps."}
+              {tr("Nincs találat erre az appra vagy még nincs csillagozott kedvenc ebben a munkatérben.", "No matching apps.")}
             </div>
           ) : (
             <div className="eco-grid-modules">
@@ -628,12 +615,8 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                       className={`eco-tile-star ${isFav ? "starred" : ""}`}
                       title={
                         isFav
-                          ? isHu
-                            ? "Eltávolítás a bal oldali sáv kedvenceiből"
-                            : "Remove from sidebar favorites"
-                          : isHu
-                            ? "Kedvencelés a bal oldali sávba"
-                            : "Pin to sidebar favorites"
+                          ? tr("Eltávolítás a bal oldali sáv kedvenceiből", "Remove from sidebar favorites")
+                          : tr("Kedvencelés a bal oldali sávba", "Pin to sidebar favorites")
                       }
                       onClick={(e) => {
                         e.stopPropagation();
@@ -652,7 +635,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
             <>
               <div className="eco-sep" />
               <div className="eco-section-title">
-                {isHu ? "SkillPass Ökoszisztéma Munkaterek" : "SkillPass Ecosystem Workspaces"}
+                {tr("SkillPass Ökoszisztéma Munkaterek", "SkillPass Ecosystem Workspaces")}
               </div>
               <div className="eco-list-sites">
                 {filteredEcosystem.map((site) => (
@@ -672,12 +655,8 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                     </div>
                     <span className="pill-badge">
                       {site.current
-                        ? isHu
-                          ? "Aktív"
-                          : "Active"
-                        : isHu
-                          ? site.tagHu
-                          : site.tagEn}
+                        ? tr("Aktív", "Active")
+                        : tr(site.tagHu, site.tagEn)}
                     </span>
                     <ExternalLink size={12} style={{ opacity: 0.65 }} />
                   </button>

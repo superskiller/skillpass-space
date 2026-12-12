@@ -45,7 +45,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
   onOpenInCommander,
   onOpenDrivePass,
 }) => {
-  const { lang, t, tr } = useI18n();
+  const { t, tr } = useI18n();
   const [data, setData] = useState<SyncDashboardDto | null>(null);
   const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
   const [tab, setTab] = useState<SyncTab>("overview");
@@ -241,7 +241,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                 setRenameDraft(folder.name);
               }}
             >
-              {lang === "hu" ? "Átnevezés" : "Rename"}
+              {tr("Átnevezés", "Rename")}
             </button>
           )}
         </div>
@@ -374,10 +374,10 @@ export const SyncView: React.FC<SyncViewProps> = ({
             <button
               className="btn-sm"
               onClick={() => onOpenDrivePass(localDeviceRecord?.id || "__local__")}
-              title={lang === "hu" ? "Gép nevének & színének szerkesztése DrivePass-ban" : "Edit machine in DrivePass"}
+              title={tr("Gép nevének & színének szerkesztése DrivePass-ban", "Edit machine in DrivePass")}
             >
               <HardDrive size={13} />
-              <span>{lang === "hu" ? "DrivePass gépek" : "DrivePass Machines"}</span>
+              <span>{tr("DrivePass gépek", "DrivePass Machines")}</span>
             </button>
           )}
           <button
@@ -439,26 +439,26 @@ export const SyncView: React.FC<SyncViewProps> = ({
           <strong>
             {onlinePeers} / {data?.peers.length ?? 0}
           </strong>
-          <span>{lang === "hu" ? "Online / Ismert gép" : "Online / Known Peers"}</span>
+          <span>{tr("Online / Ismert gép", "Online / Known Peers")}</span>
         </div>
         <div className="vault-kpi-card">
           <strong>{data?.folders.length ?? 0}</strong>
-          <span>{lang === "hu" ? "Szinkronizált mappa" : "Synced Folders"}</span>
+          <span>{tr("Szinkronizált mappa", "Synced Folders")}</span>
         </div>
         <div className="vault-kpi-card">
           <strong>{data?.files.length ?? 0}</strong>
-          <span>{lang === "hu" ? "Követett fájl" : "Tracked Files"}</span>
+          <span>{tr("Követett fájl", "Tracked Files")}</span>
         </div>
         <div className="vault-kpi-card">
           <strong>{data?.status.last_sync || "—"}</strong>
-          <span>{lang === "hu" ? "Utolsó szinkron" : "Last Sync"}</span>
+          <span>{tr("Utolsó szinkron", "Last Sync")}</span>
         </div>
       </div>
 
       {/* Sync Key Bar */}
       <div className="sync-key-bar">
         <KeyRound size={15} />
-        <strong>{lang === "hu" ? "P2P Kulcs:" : "Sync Key:"}</strong>
+        <strong>{tr("P2P Kulcs:", "Sync Key:")}</strong>
         <code style={{ flex: 1 }}>
           {showKey
             ? data?.key || "—"
@@ -517,7 +517,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
             autoFocus
           />
           <button className="btn-sm primary" type="submit">
-            {lang === "hu" ? "Mentés és újracsatlakozás" : "Save & Reconnect"}
+            {tr("Mentés és újracsatlakozás", "Save & Reconnect")}
           </button>
         </form>
       )}
@@ -547,9 +547,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
           <div className="vault-list">
             {(data?.peers ?? []).length === 0 ? (
               <div className="pane-empty">
-                {lang === "hu"
-                  ? "Még nincs társgép. Másold át a fenti FilePass kulcsot a másik gépedre!"
-                  : "No peer devices yet. Copy the FilePass key above to your other machine!"}
+                {tr("Még nincs társgép. Másold át a fenti FilePass kulcsot a másik gépedre!", "No peer devices yet. Copy the FilePass key above to your other machine!")}
               </div>
             ) : (
               data!.peers.map((peer) => {
@@ -611,13 +609,11 @@ export const SyncView: React.FC<SyncViewProps> = ({
                               onOpenDrivePass(dev?.id || peer.endpoint_id || peer.device_name)
                             }
                             title={
-                              lang === "hu"
-                                ? "Gép adatainak szerkesztése és meghajtóinak megnyitása DrivePass-ban"
-                                : "Open & edit machine in DrivePass"
+                              tr("Gép adatainak szerkesztése és meghajtóinak megnyitása DrivePass-ban", "Open & edit machine in DrivePass")
                             }
                           >
                             <HardDrive size={11} />{" "}
-                            {lang === "hu" ? "DrivePass részletek" : "DrivePass Details"}{" "}
+                            {tr("DrivePass részletek", "DrivePass Details")}{" "}
                             <ArrowUpRight size={11} />
                           </button>
                         )}
@@ -652,7 +648,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
               <input
                 className="filter-input"
                 style={{ minWidth: 200 }}
-                placeholder={lang === "hu" ? "Új mappa neve…" : "New folder name…"}
+                placeholder={tr("Új mappa neve…", "New folder name…")}
                 value={newFolderName}
                 onChange={(e) => setNewFolderName(e.target.value)}
               />
@@ -665,16 +661,14 @@ export const SyncView: React.FC<SyncViewProps> = ({
                 <option value="local_only">{t("sync.vis.local_only")}</option>
               </select>
               <button className="btn-sm primary" type="submit">
-                {lang === "hu" ? "Létrehozás" : "Create"}
+                {tr("Létrehozás", "Create")}
               </button>
             </form>
 
             <div className="vault-list">
               {(data?.folders ?? []).length === 0 ? (
                 <div className="pane-empty">
-                  {lang === "hu"
-                    ? "Még nincsenek mappák a szinkron mappában."
-                    : "No folders yet in sync directory."}
+                  {tr("Még nincsenek mappák a szinkron mappában.", "No folders yet in sync directory.")}
                 </div>
               ) : (
                 data!.folders.map((folder) => (
@@ -752,7 +746,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                               f.synced_peers >= f.total_peers ? "" : "warn"
                             }`}
                           >
-                            {f.synced_peers}/{f.total_peers} peer
+                            {f.synced_peers}/{f.total_peers} {tr("gép", "peer")}
                             {f.missing_peers.length > 0
                               ? ` (${tr("hiányzik:", "missing:")} ${f.missing_peers.join(", ")})`
                               : ""}
@@ -772,7 +766,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
             {(data?.trash ?? []).length === 0 ? (
               <div className="pane-empty">
                 <Trash2 size={16} />{" "}
-                {lang === "hu" ? "A szinkron kuka üres." : "Sync trash is empty."}
+                {tr("A szinkron kuka üres.", "Sync trash is empty.")}
               </div>
             ) : (
               data!.trash.map((item) => (
@@ -796,7 +790,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
                     }
                   >
                     <RotateCcw size={13} />
-                    <span>{lang === "hu" ? "Visszaállítás" : "Restore"}</span>
+                    <span>{tr("Visszaállítás", "Restore")}</span>
                   </button>
                 </div>
               ))
@@ -821,13 +815,11 @@ export const SyncView: React.FC<SyncViewProps> = ({
           >
             {data?.engine_mode === "bridged_v056" && (
               <div className="viewer-warn" style={{ marginBottom: 8 }}>
-                {lang === "hu"
-                  ? "v0.5.6 híd módban a szinkron mappa és eszköz beállítások csak a régi folyamat leállítása és beágyazott motorra váltás után módosíthatók."
-                  : "In v0.5.6 bridge mode, stop the legacy process and switch to the embedded engine to edit directory & device settings."}
+                {tr("v0.5.6 híd módban a szinkron mappa és eszköz beállítások csak a régi folyamat leállítása és beágyazott motorra váltás után módosíthatók.", "In v0.5.6 bridge mode, stop the legacy process and switch to the embedded engine to edit directory & device settings.")}
               </div>
             )}
             <label className="modal-field">
-              <span>{lang === "hu" ? "Szinkronizált mappa (FILEPASS_SYNC_DIR)" : "Sync directory"}</span>
+              <span>{tr("Szinkronizált mappa (FILEPASS_SYNC_DIR)", "Sync directory")}</span>
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <input
                   className="path-input"
@@ -850,7 +842,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
               </div>
             </label>
             <label className="modal-field">
-              <span>{lang === "hu" ? "Eszköz neve (FILEPASS_DEVICE_NAME)" : "Device name"}</span>
+              <span>{tr("Eszköz neve (FILEPASS_DEVICE_NAME)", "Device name")}</span>
               <input
                 className="path-input"
                 value={deviceNameDraft}
@@ -862,7 +854,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
               />
             </label>
             <label className="modal-field">
-              <span>{lang === "hu" ? "Szinkronizálási ciklus (mp)" : "Sync interval (secs)"}</span>
+              <span>{tr("Szinkronizálási ciklus (mp)", "Sync interval (secs)")}</span>
               <input
                 type="number"
                 min={3}
@@ -881,7 +873,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
               disabled={data?.engine_mode === "bridged_v056"}
             >
               <Save size={13} />
-              <span>{lang === "hu" ? "Mentés és motor újraindítása" : "Save & Reload Sync Engine"}</span>
+              <span>{tr("Mentés és motor újraindítása", "Save & Reload Sync Engine")}</span>
             </button>
           </form>
         )}

@@ -61,8 +61,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onVolumesChanged,
   onAuthChanged,
 }) => {
-  const { lang, t, tr, bcp47 } = useI18n();
-  const isHu = lang === "hu";
+  const { t, tr, bcp47, trf } = useI18n();
 
   const [tab, setTab] = useState<"catalog" | "search" | "secrets" | "skillpass">(initialTab);
   const [status, setStatus] = useState<VaultStatusDto | null>(null);
@@ -202,9 +201,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
         is_cloud: targetIsCloud,
       });
       setScanMsg(
-        isHu
-          ? `Indexelve: ${res.label} (${res.scanned_files} fájl, ${res.hashed_files} új BLAKE3 hash)`
-          : `Indexed: ${res.label} (${res.scanned_files} files, ${res.hashed_files} newly hashed)`
+        trf("Indexelve: {0} ({1} fájl, {2} új BLAKE3 hash)", "Indexed: {0} ({1} files, {2} newly hashed)", [res.label, res.scanned_files, res.hashed_files])
       );
       await refreshAll();
       onVolumesChanged();
@@ -250,20 +247,14 @@ export const VaultView: React.FC<VaultViewProps> = ({
           <Database size={20} />
           <div>
             <strong>
-              {isHu ? "SkillPass Vault & 3-2-1 Adatvagyon-katalógus" : "SkillPass Vault & 3-2-1 Asset Catalog"}
+              {tr("SkillPass Vault & 3-2-1 Adatvagyon-katalógus", "SkillPass Vault & 3-2-1 Asset Catalog")}
             </strong>
             <div className="dict-ref">
               {status?.initialized
                 ? status.unlocked
-                  ? isHu
-                    ? "Vault feloldva (DEK aktív a memóriában)"
-                    : "Vault unlocked (DEK active in memory)"
-                  : isHu
-                  ? "Vault zárolva"
-                  : "Vault locked"
-                : isHu
-                ? "Még nincs inicializálva"
-                : "Not initialized yet"}
+                  ? tr("Vault feloldva (DEK aktív a memóriában)", "Vault unlocked (DEK active in memory)")
+                  : tr("Vault zárolva", "Vault locked")
+                : tr("Még nincs inicializálva", "Not initialized yet")}
             </div>
           </div>
         </div>
@@ -273,19 +264,19 @@ export const VaultView: React.FC<VaultViewProps> = ({
             className={`btn-sm ${tab === "catalog" ? "primary" : ""}`}
             onClick={() => setTab("catalog")}
           >
-            <HardDrive size={13} /> {isHu ? "3-2-1 Katalógus" : "3-2-1 Catalog"}
+            <HardDrive size={13} /> {tr("3-2-1 Katalógus", "3-2-1 Catalog")}
           </button>
           <button
             className={`btn-sm ${tab === "search" ? "primary" : ""}`}
             onClick={() => setTab("search")}
           >
-            <Search size={13} /> {isHu ? "Globális keresés (Ctrl+K)" : "Global Search (Ctrl+K)"}
+            <Search size={13} /> {tr("Globális keresés (Ctrl+K)", "Global Search (Ctrl+K)")}
           </button>
           <button
             className={`btn-sm ${tab === "secrets" ? "primary" : ""}`}
             onClick={() => setTab("secrets")}
           >
-            <KeyRound size={13} /> {isHu ? "Titkos Kulcstár" : "Encrypted Secrets"} ({secrets.length})
+            <KeyRound size={13} /> {tr("Titkos Kulcstár", "Encrypted Secrets")} ({secrets.length})
           </button>
           <button
             className={`btn-sm ${tab === "skillpass" ? "primary" : ""}`}
@@ -301,19 +292,19 @@ export const VaultView: React.FC<VaultViewProps> = ({
       {/* KPI Strip */}
       <div className="vault-kpi-grid">
         <div className="vault-kpi-card">
-          <span>{isHu ? "Indexelt tárolók" : "Indexed Volumes"}</span>
+          <span>{tr("Indexelt tárolók", "Indexed Volumes")}</span>
           <strong>{status?.total_volumes ?? 0}</strong>
         </div>
         <div className="vault-kpi-card">
-          <span>🔴 {isHu ? "1 példány (Veszélyben)" : "1 Copy (At Risk)"}</span>
+          <span>🔴 {tr("1 példány (Veszélyben)", "1 Copy (At Risk)")}</span>
           <strong style={{ color: "#ef4444" }}>{status?.red_files ?? 0}</strong>
         </div>
         <div className="vault-kpi-card">
-          <span>🟡 {isHu ? "2 példány (Részleges)" : "2 Copies (Partial)"}</span>
+          <span>🟡 {tr("2 példány (Részleges)", "2 Copies (Partial)")}</span>
           <strong style={{ color: "#f59e0b" }}>{status?.yellow_files ?? 0}</strong>
         </div>
         <div className="vault-kpi-card">
-          <span>🟢 {isHu ? "3+ helyen (Biztonságos)" : "3+ Copies (Safe)"}</span>
+          <span>🟢 {tr("3+ helyen (Biztonságos)", "3+ Copies (Safe)")}</span>
           <strong style={{ color: "#22c55e" }}>{status?.green_files ?? 0}</strong>
         </div>
       </div>
@@ -333,12 +324,12 @@ export const VaultView: React.FC<VaultViewProps> = ({
               <div className="vault-health-card">
                 <div className="vault-health-head">
                   <strong>
-                    {isHu ? "3-2-1 Adatbiztonsági lefedettség" : "3-2-1 Backup Coverage"}
+                    {tr("3-2-1 Adatbiztonsági lefedettség", "3-2-1 Backup Coverage")}
                   </strong>
                   <span className="muted-sm">
-                    {greenPct}% {isHu ? "védett (3+ példány)" : "protected (3+ copies)"} ·{" "}
-                    {yellowPct}% {isHu ? "részleges" : "partial"} ·{" "}
-                    {redPct}% {isHu ? "egypéldányos" : "at risk"}
+                    {greenPct}% {tr("védett (3+ példány)", "protected (3+ copies)")} ·{" "}
+                    {yellowPct}% {tr("részleges", "partial")} ·{" "}
+                    {redPct}% {tr("egypéldányos", "at risk")}
                   </span>
                 </div>
                 <div className="vault-health-track">
@@ -376,7 +367,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
               style={{ width: 170 }}
               value={scanLabel}
               onChange={(e) => setScanLabel(e.target.value)}
-              placeholder={isHu ? "Címke (pl. Piros USB)" : "Label (e.g. Red USB)"}
+              placeholder={tr("Címke (pl. Piros USB)", "Label (e.g. Red USB)")}
             />
             <label className="modal-check" style={{ marginBottom: 0 }}>
               <input
@@ -384,17 +375,13 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 checked={scanIsCloud}
                 onChange={(e) => setScanIsCloud(e.target.checked)}
               />
-              <span>{isHu ? "Felhő tároló" : "Cloud mirror"}</span>
+              <span>{tr("Felhő tároló", "Cloud mirror")}</span>
             </label>
             <button className="btn-sm primary" disabled={scanning} onClick={handleScan}>
               <RefreshCw size={13} className={scanning ? "spin" : ""} />{" "}
               {scanning
-                ? isHu
-                  ? "Indexelés…"
-                  : "Indexing…"
-                : isHu
-                ? "Mappa BLAKE3 indexelése"
-                : "Index Folder (BLAKE3)"}
+                ? tr("Indexelés…", "Indexing…")
+                : tr("Mappa BLAKE3 indexelése", "Index Folder (BLAKE3)")}
             </button>
           </div>
 
@@ -407,13 +394,11 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   </div>
                   <div>
                     <strong>
-                      {isHu ? "3-2-1 Katalógus BLAKE3 szkennelés:" : "3-2-1 Catalog Scan:"}{" "}
+                      {tr("3-2-1 Katalógus BLAKE3 szkennelés:", "3-2-1 Catalog Scan:")}{" "}
                       {scanLabel || scanUri}
                     </strong>
                     <div className="muted-sm">
-                      {isHu
-                        ? "Fájlok kriptográfiai ujjlenyomatának és másolatszámainak elemzése…"
-                        : "Computing BLAKE3 hashes & 3-2-1 redundancy counts…"}
+                      {tr("Fájlok kriptográfiai ujjlenyomatának és másolatszámainak elemzése…", "Computing BLAKE3 hashes & 3-2-1 redundancy counts…")}
                     </div>
                   </div>
                 </div>
@@ -436,14 +421,10 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   <ShieldCheck size={32} color="#fff" />
                 </div>
                 <h3>
-                  {isHu
-                    ? "Még nincs indexelt tároló a 3-2-1 Adatvagyon-katalógusban"
-                    : "No volumes indexed in your 3-2-1 Asset Catalog yet"}
+                  {tr("Még nincs indexelt tároló a 3-2-1 Adatvagyon-katalógusban", "No volumes indexed in your 3-2-1 Asset Catalog yet")}
                 </h3>
                 <p className="muted" style={{ maxWidth: 520, margin: "0 auto" }}>
-                  {isHu
-                    ? "Indíts egy gyors BLAKE3 leltárszkennelést: azonnal látod, mely fájlok vannak veszélyben (1 példány), hol van már 2 mentésed, és mely fájlok védettek teljes 3-2-1 szabály szerint — offline meghajtókon is kereshetően."
-                    : "Run a quick BLAKE3 scan to detect single-copy files at risk and search across offline & cloud volumes."}
+                  {tr("Indíts egy gyors BLAKE3 leltárszkennelést: azonnal látod, mely fájlok vannak veszélyben (1 példány), hol van már 2 mentésed, és mely fájlok védettek teljes 3-2-1 szabály szerint — offline meghajtókon is kereshetően.", "Run a quick BLAKE3 scan to detect single-copy files at risk and search across offline & cloud volumes.")}
                 </p>
                 <div className="vault-hero-actions">
                   <button
@@ -459,7 +440,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     }
                   >
                     <Sparkles size={15} />{" "}
-                    {isHu ? "3-2-1 Szkennelés indítása most" : "Start 3-2-1 Scan Now"}
+                    {tr("3-2-1 Szkennelés indítása most", "Start 3-2-1 Scan Now")}
                   </button>
                   <button
                     type="button"
@@ -467,7 +448,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     disabled={scanning}
                     onClick={() => setScanPickerOpen(true)}
                   >
-                    <FolderOpen size={14} /> {isHu ? "Másik mappa kiválasztása…" : "Choose folder…"}
+                    <FolderOpen size={14} /> {tr("Másik mappa kiválasztása…", "Choose folder…")}
                   </button>
                 </div>
               </div>
@@ -484,7 +465,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                       </span>
                     </div>
                     <div className="dict-ref" style={{ marginTop: 4 }}>
-                      {v.mount_path} · <strong>{v.file_count.toLocaleString(bcp47)}</strong> {isHu ? "fájl" : "files"}
+                      {v.mount_path} · <strong>{v.file_count.toLocaleString(bcp47)}</strong> {tr("fájl", "files")}
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -502,9 +483,9 @@ export const VaultView: React.FC<VaultViewProps> = ({
                             v.is_cloud
                           )
                         }
-                        title={isHu ? "Tároló újraszkennelése" : "Re-scan volume"}
+                        title={tr("Tároló újraszkennelése", "Re-scan volume")}
                       >
-                        <RefreshCw size={12} /> {isHu ? "Újraszkennelés" : "Re-scan"}
+                        <RefreshCw size={12} /> {tr("Újraszkennelés", "Re-scan")}
                       </button>
                     )}
                     <button
@@ -512,7 +493,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                       onClick={() => onOpenCatalogUri(`catalog://${v.id}/`)}
                     >
                       <FolderSearch size={13} />{" "}
-                      {isHu ? "Böngészés (catalog://)" : "Browse (catalog://)"}
+                      {tr("Böngészés (catalog://)", "Browse (catalog://)")}
                     </button>
                   </div>
                 </div>
@@ -531,10 +512,10 @@ export const VaultView: React.FC<VaultViewProps> = ({
               style={{ flex: 1 }}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isHu ? "Fájlnév vagy útvonal keresése minden online és offline lemezen…" : "Search files across online and offline volumes…"}
+              placeholder={tr("Fájlnév vagy útvonal keresése minden online és offline lemezen…", "Search files across online and offline volumes…")}
             />
             <button type="submit" className="btn-sm primary" disabled={searching}>
-              <Search size={13} /> {isHu ? "Keresés" : "Search"}
+              <Search size={13} /> {tr("Keresés", "Search")}
             </button>
           </form>
 
@@ -546,11 +527,11 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     <span className={`rdot ${dotClass(h.redundancy)}`} />
                     <strong>{h.name}</strong>
                     <span className="pill-badge muted">{h.volume_label}</span>
-                    {!h.is_online && <span className="pill-badge warn">Offline</span>}
+                    {!h.is_online && <span className="pill-badge warn">{tr("Offline", "Offline")}</span>}
                     {h.has_cloud && <Cloud size={12} className="badge-cloud" />}
                   </div>
                   <div className="dict-ref" style={{ marginTop: 4 }}>
-                    {h.rel_path} · {fmtBytes(h.size)} · {h.copy_count} {isHu ? "helyen:" : "copies:"}{" "}
+                    {h.rel_path} · {fmtBytes(h.size)} · {h.copy_count} {tr("helyen:", "copies:")}{" "}
                     {h.copy_volumes.join(", ")}
                   </div>
                 </div>
@@ -564,7 +545,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     onOpenCatalogUri(parent);
                   }}
                 >
-                  {isHu ? "Mappa megnyitása" : "Open folder"}
+                  {tr("Mappa megnyitása", "Open folder")}
                 </button>
               </div>
             ))}
@@ -577,14 +558,10 @@ export const VaultView: React.FC<VaultViewProps> = ({
           {!status?.initialized ? (
             <div className="faq-card">
               <strong>
-                {isHu
-                  ? "Vault létrehozása (Argon2id + ChaCha20Poly1305 + BIP39)"
-                  : "Initialize Encrypted Vault (Argon2id + ChaCha20Poly1305 + BIP39)"}
+                {tr("Vault létrehozása (Argon2id + ChaCha20Poly1305 + BIP39)", "Initialize Encrypted Vault (Argon2id + ChaCha20Poly1305 + BIP39)")}
               </strong>
               <p>
-                {isHu
-                  ? "Adj meg egy mesterjelszót (min. 6 karakter). Automatikusan generálunk 12 BIP39 helyreállító szót vészhelyzeti feloldáshoz."
-                  : "Choose a master password (min 6 chars). A 12-word BIP39 recovery phrase will be generated once."}
+                {tr("Adj meg egy mesterjelszót (min. 6 karakter). Automatikusan generálunk 12 BIP39 helyreállító szót vészhelyzeti feloldáshoz.", "Choose a master password (min 6 chars). A 12-word BIP39 recovery phrase will be generated once.")}
               </p>
               <div className="dict-add-row">
                 <input
@@ -593,7 +570,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   style={{ flex: 1 }}
                   value={masterPass}
                   onChange={(e) => setMasterPass(e.target.value)}
-                  placeholder={isHu ? "Mesterjelszó…" : "Master password…"}
+                  placeholder={tr("Mesterjelszó…", "Master password…")}
                 />
                 <button
                   className="btn-sm primary"
@@ -609,13 +586,13 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     }
                   }}
                 >
-                  <Unlock size={13} /> {isHu ? "Vault létrehozása" : "Initialize Vault"}
+                  <Unlock size={13} /> {tr("Vault létrehozása", "Initialize Vault")}
                 </button>
               </div>
             </div>
           ) : !status.unlocked ? (
             <div className="faq-card">
-              <strong>{isHu ? "Vault feloldása" : "Unlock Vault"}</strong>
+              <strong>{tr("Vault feloldása", "Unlock Vault")}</strong>
               <div className="dict-add-row">
                 <input
                   type="password"
@@ -623,7 +600,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   style={{ flex: 1 }}
                   value={masterPass}
                   onChange={(e) => setMasterPass(e.target.value)}
-                  placeholder={isHu ? "Mesterjelszó…" : "Master password…"}
+                  placeholder={tr("Mesterjelszó…", "Master password…")}
                 />
                 <button
                   className="btn-sm primary"
@@ -638,7 +615,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     }
                   }}
                 >
-                  <Unlock size={13} /> {isHu ? "Feloldás jelszóval" : "Unlock"}
+                  <Unlock size={13} /> {tr("Feloldás jelszóval", "Unlock")}
                 </button>
               </div>
               <div className="dict-add-row">
@@ -647,7 +624,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   style={{ flex: 1 }}
                   value={recoveryInput}
                   onChange={(e) => setRecoveryInput(e.target.value)}
-                  placeholder={isHu ? "Vagy 12 szavas BIP39 helyreállító kifejezés…" : "Or 12-word BIP39 recovery phrase…"}
+                  placeholder={tr("Vagy 12 szavas BIP39 helyreállító kifejezés…", "Or 12-word BIP39 recovery phrase…")}
                 />
                 <button
                   className="btn-sm"
@@ -662,7 +639,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     }
                   }}
                 >
-                  {isHu ? "Feloldás szavakkal" : "Unlock with phrase"}
+                  {tr("Feloldás szavakkal", "Unlock with phrase")}
                 </button>
               </div>
             </div>
@@ -671,9 +648,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
               {generatedPhrase && (
                 <div className="faq-first-box" style={{ flexDirection: "column", alignItems: "stretch" }}>
                   <strong>
-                    {isHu
-                      ? "12 szavas BIP39 helyreállító szavaid (mentsd el biztonságos helyre!):"
-                      : "Your 12-word BIP39 Recovery Phrase (store offline safely!):"}
+                    {tr("12 szavas BIP39 helyreállító szavaid (mentsd el biztonságos helyre!):", "Your 12-word BIP39 Recovery Phrase (store offline safely!):")}
                   </strong>
                   <code style={{ padding: 8, background: "var(--panel)", borderRadius: 6 }}>
                     {generatedPhrase}
@@ -702,7 +677,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   style={{ width: 160 }}
                   value={secName}
                   onChange={(e) => setSecName(e.target.value)}
-                  placeholder={isHu ? "Kulcs neve" : "Secret name"}
+                  placeholder={tr("Kulcs neve", "Secret name")}
                 />
                 <select
                   className="lang-select"
@@ -720,7 +695,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   style={{ flex: 1, minWidth: 180 }}
                   value={secVal}
                   onChange={(e) => setSecVal(e.target.value)}
-                  placeholder={isHu ? "Titkos érték…" : "Secret value…"}
+                  placeholder={tr("Titkos érték…", "Secret value…")}
                 />
                 <button
                   className="btn-sm primary"
@@ -741,7 +716,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     }
                   }}
                 >
-                  <Plus size={13} /> {isHu ? "Mentés Vaultba" : "Store Secret"}
+                  <Plus size={13} /> {tr("Mentés Vaultba", "Store Secret")}
                 </button>
                 <button
                   className="btn-sm warn"
@@ -750,7 +725,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     await refreshAll();
                   }}
                 >
-                  <Lock size={13} /> {isHu ? "Zárolás" : "Lock"}
+                  <Lock size={13} /> {tr("Zárolás", "Lock")}
                 </button>
               </div>
             </>
@@ -790,9 +765,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
               <div>
                 <strong>
-                  {isHu
-                    ? "SkillPass.ID — RFC 8252 / OIDC + PKCE Belépés"
-                    : "SkillPass.ID — RFC 8252 / OIDC + PKCE Sign-In"}
+                  {tr("SkillPass.ID — RFC 8252 / OIDC + PKCE Belépés", "SkillPass.ID — RFC 8252 / OIDC + PKCE Sign-In")}
                 </strong>
                 <div className="sp-auth-sub">
                   {t("auth.rfc8252_hint")}
@@ -969,9 +942,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                             value={manualCbUrl}
                             onChange={(e) => setManualCbUrl(e.target.value)}
                             placeholder={
-                              isHu
-                                ? "Ha a 127.0.0.1 callback hiba van, másold be ide a böngésző teljes URL-jét…"
-                                : "If 127.0.0.1 failed, paste full browser callback URL here…"
+                              tr("Ha a 127.0.0.1 callback hiba van, másold be ide a böngésző teljes URL-jét…", "If 127.0.0.1 failed, paste full browser callback URL here…")
                             }
                             style={{ flex: 1 }}
                           />
@@ -994,7 +965,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                               }
                             }}
                           >
-                            {isHu ? "Befejezés" : "Complete"}
+                            {tr("Befejezés", "Complete")}
                           </button>
                         </div>
                       </>
@@ -1006,7 +977,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
 
             <div className="sp-preset-row">
               <span style={{ fontSize: 12, opacity: 0.72 }}>
-                {isHu ? "Környezet:" : "Environment:"}
+                {tr("Környezet:", "Environment:")}
               </span>
               <button
                 className="btn-xs"
@@ -1038,7 +1009,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
 
             <div className="sp-auth-grid">
               <label className="modal-field">
-                <span>Issuer URL</span>
+                <span>{tr("Kibocsátó URL (Issuer)", "Issuer URL")}</span>
                 <input
                   className="path-input"
                   value={authCfg.issuer_url}
@@ -1046,7 +1017,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 />
               </label>
               <label className="modal-field">
-                <span>Client ID</span>
+                <span>{tr("Kliens azonosító (Client ID)", "Client ID")}</span>
                 <input
                   className="path-input"
                   value={authCfg.client_id}
@@ -1054,7 +1025,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 />
               </label>
               <label className="modal-field">
-                <span>Scopes</span>
+                <span>{tr("Hatókörök (Scopes)", "Scopes")}</span>
                 <input
                   className="path-input"
                   value={authCfg.scopes ?? "openid profile email offline_access"}
@@ -1062,7 +1033,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 />
               </label>
               <label className="modal-field">
-                <span>{isHu ? "Szervezet UUID (org, opcionális)" : "Organization UUID (org, optional)"}</span>
+                <span>{tr("Szervezet UUID (org, opcionális)", "Organization UUID (org, optional)")}</span>
                 <input
                   className="path-input"
                   placeholder={tr("pl. 550e8400-e29b-41d4-...", "e.g. 550e8400-e29b-41d4-...")}
@@ -1071,7 +1042,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 />
               </label>
               <label className="modal-field">
-                <span>{isHu ? "Fix loopback port (üres = automatikus)" : "Fixed loopback port (empty = auto)"}</span>
+                <span>{tr("Fix loopback port (üres = automatikus)", "Fixed loopback port (empty = auto)")}</span>
                 <input
                   className="path-input"
                   type="number"
@@ -1093,7 +1064,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     setAuthCfg({ ...authCfg, allow_insecure_http_issuer: e.target.checked })
                   }
                 />
-                <span>{isHu ? "HTTP engedélyezése localhost/dev módban" : "Allow HTTP for localhost dev stack"}</span>
+                <span>{tr("HTTP engedélyezése localhost/dev módban", "Allow HTTP for localhost dev stack")}</span>
               </label>
             </div>
 
@@ -1108,8 +1079,8 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 }}
               >
                 {showAdvancedOidc
-                  ? isHu ? "Kézi OIDC végpontok elrejtése" : "Hide manual OIDC endpoints"
-                  : isHu ? "Kézi OIDC végpontok (sios-test SSH-alagút)" : "Manual OIDC endpoints (sios-test SSH tunnel)"}
+                  ? tr("Kézi OIDC végpontok elrejtése", "Hide manual OIDC endpoints")
+                  : tr("Kézi OIDC végpontok (sios-test SSH-alagút)", "Manual OIDC endpoints (sios-test SSH tunnel)")}
               </button>
             </div>
 
@@ -1168,11 +1139,11 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   }
                 }}
               >
-                {isHu ? "Beállítás mentése" : "Save Config"}
+                {tr("Beállítás mentése", "Save Config")}
               </button>
               {authSavedMsg && (
                 <span className="dict-status">
-                  <Check size={12} /> {isHu ? "Elmentve!" : "Saved!"}
+                  <Check size={12} /> {tr("Elmentve!", "Saved!")}
                 </span>
               )}
             </div>

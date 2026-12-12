@@ -111,7 +111,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
   compact = false,
   onClose,
 }) => {
-  const { tr } = useI18n();
+  const { tr, trf } = useI18n();
   const [items, setItems] = useState<ClipboardItemDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -153,7 +153,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         setSelectedId(list[0].id);
       }
     } catch (err) {
-      flash(tr(`Betöltési hiba: ${String(err)}`, `Load error: ${String(err)}`));
+      flash(trf("Betöltési hiba: {0}", "Load error: {0}", [String(err)]));
     } finally {
       setLoading(false);
     }
@@ -240,7 +240,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
       }
       flash(tr("A rendszer vágólapja jelenleg üres.", "System clipboard is currently empty."));
     } catch (err) {
-      flash(tr(`Vágólap olvasási hiba: ${String(err)}`, `Clipboard read error: ${String(err)}`));
+      flash(trf("Vágólap olvasási hiba: {0}", "Clipboard read error: {0}", [String(err)]));
     } finally {
       setBusy(false);
     }
@@ -254,14 +254,11 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
       }
       setCopiedId(item.id);
       flash(
-        tr(
-          `Vágólapra másolva: ${item.title || item.kind}`,
-          `Copied to clipboard: ${item.title || item.kind}`
-        )
+        trf("Vágólapra másolva: {0}", "Copied to clipboard: {0}", [item.title || item.kind])
       );
       window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
     } catch (err) {
-      flash(tr(`Másolási hiba: ${String(err)}`, `Copy error: ${String(err)}`));
+      flash(trf("Másolási hiba: {0}", "Copy error: {0}", [String(err)]));
     }
   };
 
@@ -301,7 +298,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
       setShowComposer(false);
       flash(tr("Új ClipPass elem létrehozva.", "New ClipPass item created."));
     } catch (err) {
-      flash(tr(`Mentési hiba: ${String(err)}`, `Save error: ${String(err)}`));
+      flash(trf("Mentési hiba: {0}", "Save error: {0}", [String(err)]));
     } finally {
       setBusy(false);
     }
@@ -322,7 +319,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
       setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
       flash(tr("Változások mentve.", "Changes saved."));
     } catch (err) {
-      flash(tr(`Mentési hiba: ${String(err)}`, `Save error: ${String(err)}`));
+      flash(trf("Mentési hiba: {0}", "Save error: {0}", [String(err)]));
     } finally {
       setBusy(false);
     }
@@ -342,7 +339,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
         )
       );
     } catch (err) {
-      flash(tr(`Frissítési hiba: ${String(err)}`, `Update error: ${String(err)}`));
+      flash(trf("Frissítési hiba: {0}", "Update error: {0}", [String(err)]));
     }
   };
 

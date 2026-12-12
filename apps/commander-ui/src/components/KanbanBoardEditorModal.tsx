@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useI18n } from "../i18n/I18nContext";
+import { translatePair, useI18n } from "../i18n/I18nContext";
 import type { KanbanBoardDto, KanbanColumnDto } from "../types/api";
 
 export const BOARD_COLORS = [
@@ -37,23 +37,23 @@ export function makeSlugId(prefix: string, seed = ""): string {
   return `${prefix}_${clean ? `${clean}_` : ""}${rand}`;
 }
 
-export function defaultBoardsForLang(isHu: boolean): KanbanBoardDto[] {
+export function defaultBoardsForLang(lang: string): KanbanBoardDto[] {
   return [
     {
       id: "default",
-      name: isHu ? "Fő tábla" : "Main Board",
+      name: translatePair(lang, "Fő tábla", "Main Board"),
       description: "",
       color: "#2563eb",
       columns: [
-        { id: "todo", name: isHu ? "Teendő" : "To Do", color: "#64748b", is_done: false },
+        { id: "todo", name: translatePair(lang, "Teendő", "To Do"), color: "#64748b", is_done: false },
         {
           id: "in_progress",
-          name: isHu ? "Folyamatban" : "In Progress",
+          name: translatePair(lang, "Folyamatban", "In Progress"),
           color: "#2563eb",
           is_done: false,
         },
-        { id: "review", name: isHu ? "Ellenőrzés" : "Review", color: "#d97706", is_done: false },
-        { id: "done", name: isHu ? "Kész" : "Done", color: "#16a34a", is_done: true },
+        { id: "review", name: translatePair(lang, "Ellenőrzés", "Review"), color: "#d97706", is_done: false },
+        { id: "done", name: translatePair(lang, "Kész", "Done"), color: "#16a34a", is_done: true },
       ],
     },
   ];
@@ -61,11 +61,11 @@ export function defaultBoardsForLang(isHu: boolean): KanbanBoardDto[] {
 
 export function normalizeProjectBoards(
   boards: KanbanBoardDto[] | undefined | null,
-  isHu: boolean
+  lang: string
 ): KanbanBoardDto[] {
-  if (!boards || boards.length === 0) return defaultBoardsForLang(isHu);
+  if (!boards || boards.length === 0) return defaultBoardsForLang(lang);
   const valid = boards.filter((b) => b.name.trim() && b.columns && b.columns.length > 0);
-  return valid.length > 0 ? valid : defaultBoardsForLang(isHu);
+  return valid.length > 0 ? valid : defaultBoardsForLang(lang);
 }
 
 export interface BoardTemplate {
@@ -279,28 +279,28 @@ export const DEPARTMENT_PRESETS: DepartmentPreset[] = [
 
 export function instantiateBoardFromTemplate(
   tpl: BoardTemplate,
-  isHu: boolean,
+  lang: string,
   boardId?: string,
   customName?: string
 ): KanbanBoardDto {
   return {
     id: boardId || makeSlugId("brd", tpl.id),
-    name: customName || (isHu ? tpl.labelHu : tpl.labelEn),
-    description: isHu ? tpl.descriptionHu : tpl.descriptionEn,
+    name: customName || translatePair(lang, tpl.labelHu, tpl.labelEn),
+    description: translatePair(lang, tpl.descriptionHu, tpl.descriptionEn),
     color: tpl.color,
     columns: tpl.columns.map((c, idx) => ({
       id: idx === 0 && !boardId ? "todo" : makeSlugId("col", c.nameEn),
-      name: isHu ? c.nameHu : c.nameEn,
+      name: translatePair(lang, c.nameHu, c.nameEn),
       color: c.color,
       is_done: c.is_done,
     })),
   };
 }
 
-export function departmentLabel(dept: string, isHu: boolean): string {
+export function departmentLabel(dept: string, lang: string): string {
   if (!dept) return "";
   const found = DEPARTMENT_PRESETS.find((d) => d.id === dept);
-  if (found) return isHu ? found.labelHu : found.labelEn;
+  if (found) return translatePair(lang, found.labelHu, found.labelEn);
   return dept;
 }
 
@@ -319,8 +319,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
   onDelete,
   onClose,
 }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { lang, tr, trf } = useI18n();
 
   const [name, setName] = useState(board?.name || "");
   const [description, setDescription] = useState(board?.description || "");
@@ -328,7 +327,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
   const [columns, setColumns] = useState<KanbanColumnDto[]>(
     board?.columns.length
       ? board.columns.map((c) => ({ ...c }))
-      : instantiateBoardFromTemplate(BOARD_TEMPLATES[0], isHu).columns
+      : instantiateBoardFromTemplate(BOARD_TEMPLATES[0], lang).columns
   );
   const [newColName, setNewColName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -347,7 +346,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
   }, [onClose]);
 
   const applyTemplate = (tpl: BoardTemplate) => {
-    const inst = instantiateBoardFromTemplate(tpl, isHu, board?.id);
+    const inst = instantiateBoardFromTemplate(tpl, lang, board?.id);
     if (!name.trim() || !board) {
       setName(inst.name);
       setDescription(inst.description);
@@ -418,12 +417,8 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
             <Columns3 size={18} color={color} />
             <h3>
               {board
-                ? isHu
-                  ? "Kanban board testreszabása"
-                  : "Customize Kanban Board"
-                : isHu
-                  ? "Új Kanban board létrehozása"
-                  : "Create New Kanban Board"}
+                ? tr("Kanban board testreszabása", "Customize Kanban Board")
+                : tr("Új Kanban board létrehozása", "Create New Kanban Board")}
             </h3>
           </div>
           <button type="button" className="icon-btn" onClick={onClose}>
@@ -436,9 +431,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
             <div className="muted-sm" style={{ marginBottom: 6, display: "flex", alignItems: "center", gap: 5 }}>
               <Sparkles size={12} />
               <span>
-                {isHu
-                  ? "Sablon betöltése (opcionális):"
-                  : "Load starter template (optional):"}
+                {tr("Sablon betöltése (opcionális):", "Load starter template (optional):")}
               </span>
             </div>
             <div className="board-template-row">
@@ -448,10 +441,10 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                   type="button"
                   className="prj-preset-chip"
                   onClick={() => applyTemplate(tpl)}
-                  title={isHu ? tpl.descriptionHu : tpl.descriptionEn}
+                  title={tr(tpl.descriptionHu, tpl.descriptionEn)}
                 >
                   <span className="prj-dot" style={{ background: tpl.color }} />
-                  <span>{isHu ? tpl.labelHu : tpl.labelEn}</span>
+                  <span>{tr(tpl.labelHu, tpl.labelEn)}</span>
                 </button>
               ))}
             </div>
@@ -459,29 +452,29 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
 
           <div className="task-meta-grid">
             <div className="task-modal-field">
-              <label>{isHu ? "Board neve*" : "Board Name*"}</label>
+              <label>{tr("Board neve*", "Board Name*")}</label>
               <input
                 required
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={
-                  isHu ? "Pl. Sprint #3, Pénzügy, Sales Pipeline..." : "e.g. Sprint #3, Sales..."
+                  tr("Pl. Sprint #3, Pénzügy, Sales Pipeline...", "e.g. Sprint #3, Sales...")
                 }
               />
             </div>
             <div className="task-modal-field">
-              <label>{isHu ? "Rövid leírás" : "Description"}</label>
+              <label>{tr("Rövid leírás", "Description")}</label>
               <input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder={isHu ? "Mire szolgál ez a board?" : "What is this board for?"}
+                placeholder={tr("Mire szolgál ez a board?", "What is this board for?")}
               />
             </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span className="muted-sm">{isHu ? "Board színe:" : "Board color:"}</span>
+            <span className="muted-sm">{tr("Board színe:", "Board color:")}</span>
             {BOARD_COLORS.map((c) => (
               <button
                 key={c}
@@ -508,9 +501,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
 
           <div className="task-modal-field">
             <label>
-              {isHu
-                ? `Oszlopok (${columns.length})`
-                : `Columns (${columns.length})`}
+              {trf("Oszlopok ({0})", "Columns ({0})", [columns.length])}
             </label>
             <div className="board-cols-editor">
               {columns.map((col, idx) => (
@@ -521,7 +512,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                       className="icon-btn"
                       disabled={idx === 0}
                       onClick={() => moveCol(idx, -1)}
-                      title={isHu ? "Feljebb" : "Move up"}
+                      title={tr("Feljebb", "Move up")}
                     >
                       <ChevronUp size={13} />
                     </button>
@@ -530,7 +521,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                       className="icon-btn"
                       disabled={idx === columns.length - 1}
                       onClick={() => moveCol(idx, 1)}
-                      title={isHu ? "Lejjebb" : "Move down"}
+                      title={tr("Lejjebb", "Move down")}
                     >
                       <ChevronDown size={13} />
                     </button>
@@ -545,7 +536,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                       )
                     }
                     className="board-col-color-input"
-                    title={isHu ? "Oszlop színe" : "Column color"}
+                    title={tr("Oszlop színe", "Column color")}
                   />
 
                   <input
@@ -556,16 +547,14 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                         prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x))
                       )
                     }
-                    placeholder={isHu ? "Oszlop neve..." : "Column name..."}
+                    placeholder={tr("Oszlop neve...", "Column name...")}
                     style={{ flex: 1, minWidth: 120 }}
                   />
 
                   <label
                     className="board-col-done-toggle"
                     title={
-                      isHu
-                        ? "Az itt lévő feladatok 100% késznek számítanak"
-                        : "Tasks here count as Done"
+                      tr("Az itt lévő feladatok 100% késznek számítanak", "Tasks here count as Done")
                     }
                   >
                     <input
@@ -577,7 +566,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                         )
                       }
                     />
-                    <span>{isHu ? "Kész" : "Done"}</span>
+                    <span>{tr("Kész", "Done")}</span>
                   </label>
 
                   <button
@@ -589,12 +578,8 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                     }
                     title={
                       columns.length <= 1
-                        ? isHu
-                          ? "Legalább 1 oszlop szükséges"
-                          : "At least 1 column is required"
-                        : isHu
-                          ? "Oszlop törlése"
-                          : "Delete column"
+                        ? tr("Legalább 1 oszlop szükséges", "At least 1 column is required")
+                        : tr("Oszlop törlése", "Delete column")
                     }
                   >
                     <Trash2 size={13} />
@@ -613,11 +598,11 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                     handleAddColumn();
                   }
                 }}
-                placeholder={isHu ? "+ Új oszlop neve (pl. QA, Jóváhagyva)..." : "+ New column name..."}
+                placeholder={tr("+ Új oszlop neve (pl. QA, Jóváhagyva)...", "+ New column name...")}
                 style={{ flex: 1 }}
               />
               <button type="button" className="btn-sm" onClick={handleAddColumn}>
-                <Plus size={13} /> {isHu ? "Oszlop" : "Add column"}
+                <Plus size={13} /> {tr("Oszlop", "Add column")}
               </button>
             </div>
           </div>
@@ -631,9 +616,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                   onClick={async () => {
                     if (
                       window.confirm(
-                        isHu
-                          ? `Törlöd a(z) "${board.name}" boardot? A benne lévő feladatok átkerülnek az első megmaradó boardra.`
-                          : `Delete board "${board.name}"? Its tasks will move to the first remaining board.`
+                        trf("Törlöd a(z) \"{0}\" boardot? A benne lévő feladatok átkerülnek az első megmaradó boardra.", "Delete board \"{0}\"? Its tasks will move to the first remaining board.", [board.name])
                       )
                     ) {
                       setBusy(true);
@@ -646,16 +629,16 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                     }
                   }}
                 >
-                  <Trash2 size={13} /> {isHu ? "Board törlése" : "Delete Board"}
+                  <Trash2 size={13} /> {tr("Board törlése", "Delete Board")}
                 </button>
               )}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" className="btn-sm" onClick={onClose}>
-                {isHu ? "Mégse" : "Cancel"}
+                {tr("Mégse", "Cancel")}
               </button>
               <button type="submit" className="btn-primary" disabled={busy}>
-                <Save size={14} /> {isHu ? "Mentés" : "Save Board"}
+                <Save size={14} /> {tr("Mentés", "Save Board")}
               </button>
             </div>
           </div>

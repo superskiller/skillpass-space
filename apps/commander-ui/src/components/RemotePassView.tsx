@@ -61,7 +61,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
   onShowToast,
   currentUserLabel,
 }) => {
-  const { tr } = useI18n();
+  const { tr, trf } = useI18n();
   const resolvedUserLabel = currentUserLabel || tr("Operátor", "Operator");
   const [tab, setTab] = useState<"devices" | "share">("devices");
   const [devicesResp, setDevicesResp] = useState<RemoteDevicesResponseDto | null>(null);
@@ -122,7 +122,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       setActiveShares(shares);
     } catch (e) {
       onShowToast(
-        tr(`RemotePass betöltési hiba: ${String(e)}`, `RemotePass load error: ${String(e)}`)
+        trf("RemotePass betöltési hiba: {0}", "RemotePass load error: {0}", [String(e)])
       );
     } finally {
       setLoadingDevices(false);
@@ -144,9 +144,9 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       await navigator.clipboard?.writeText(val);
       setCopiedKey(keyId);
       window.setTimeout(() => setCopiedKey(null), 1400);
-      onShowToast(tr(`${label} vágólapra másolva!`, `${label} copied to clipboard!`));
+      onShowToast(trf("{0} vágólapra másolva!", "{0} copied to clipboard!", [label]));
     } catch {
-      onShowToast(tr(`Nem sikerült másolni: ${label}`, `Failed to copy: ${label}`));
+      onShowToast(trf("Nem sikerült másolni: {0}", "Failed to copy: {0}", [label]));
     }
   };
 
@@ -180,20 +180,22 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         }
         const dispCount = Math.max(1, list.length);
         onShowToast(
-          tr(
-            `Csatlakozva: ${resolvedTarget.name} (${dispCount} monitor)`,
-            `Connected: ${resolvedTarget.name} (${dispCount} display${dispCount === 1 ? "" : "s"})`
-          )
+          dispCount === 1
+            ? trf("Csatlakozva: {0} ({1} monitor)", "Connected: {0} ({1} display)", [
+                resolvedTarget.name,
+                dispCount,
+              ])
+            : trf("Csatlakozva: {0} ({1} monitor)", "Connected: {0} ({1} displays)", [
+                resolvedTarget.name,
+                dispCount,
+              ])
         );
       } catch (e) {
         setDisplays([]);
         setSelectedDisplay("all");
         setWallError(String(e));
         onShowToast(
-          tr(
-            `Kapcsolódási hiba (${nextTarget.name}): ${String(e)}`,
-            `Connection error (${nextTarget.name}): ${String(e)}`
-          )
+          trf("Kapcsolódási hiba ({0}): {1}", "Connection error ({0}): {1}", [nextTarget.name, String(e)])
         );
       }
     },
@@ -429,7 +431,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       }
     } catch (e) {
       if (action !== "move") {
-        setLastInputNote(tr(`Input hiba: ${String(e)}`, `Input error: ${String(e)}`));
+        setLastInputNote(trf("Input hiba: {0}", "Input error: {0}", [String(e)]));
       }
     }
   };
@@ -492,7 +494,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         key,
         modifiers,
       });
-      setLastInputNote(res.detail || tr(`Billentyű elküldve: ${key}`, `Key sent: ${key}`));
+      setLastInputNote(res.detail || trf("Billentyű elküldve: {0}", "Key sent: {0}", [key]));
       if (res.needs_accessibility) {
         onShowToast(
           tr(
@@ -579,13 +581,10 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         await navigator.clipboard.writeText(sess.invite_token || sess.code).catch(() => {});
       }
       onShowToast(
-        tr(
-          `12 számjegyű megosztási kód kész: ${sess.code}`,
-          `12-digit share code ready: ${sess.code}`
-        )
+        trf("12 számjegyű megosztási kód kész: {0}", "12-digit share code ready: {0}", [sess.code])
       );
     } catch (e) {
-      onShowToast(tr(`Kód generálási hiba: ${String(e)}`, `Code generation error: ${String(e)}`));
+      onShowToast(trf("Kód generálási hiba: {0}", "Code generation error: {0}", [String(e)]));
     }
   };
 
@@ -596,10 +595,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
     try {
       const res = await api.joinRemoteShareCode(joinInput.trim(), resolvedUserLabel);
       onShowToast(
-        tr(
-          `Csatlakozva a partner gépéhez: ${res.session.host_name}`,
-          `Connected to partner machine: ${res.session.host_name}`
-        )
+        trf("Csatlakozva a partner gépéhez: {0}", "Connected to partner machine: {0}", [res.session.host_name])
       );
       await connectTarget(
         {
@@ -613,7 +609,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         res.displays
       );
     } catch (err) {
-      onShowToast(tr(`Csatlakozási hiba: ${String(err)}`, `Connection error: ${String(err)}`));
+      onShowToast(trf("Csatlakozási hiba: {0}", "Connection error: {0}", [String(err)]));
     } finally {
       setJoining(false);
     }
@@ -635,7 +631,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       await loadAll();
       onShowToast(tr("Távoli gép elmentve!", "Remote host saved!"));
     } catch (err) {
-      onShowToast(tr(`Mentési hiba: ${String(err)}`, `Save error: ${String(err)}`));
+      onShowToast(trf("Mentési hiba: {0}", "Save error: {0}", [String(err)]));
     }
   };
 
@@ -719,10 +715,9 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             <span style={{ fontSize: 13 }}>
               <strong>{tr("Ez a gép:", "This machine:")}</strong> {devicesResp.self_device.name} (
               {devicesResp.self_display_count ?? 1}{" "}
-              {tr(
-                "monitor",
-                (devicesResp.self_display_count ?? 1) === 1 ? "display" : "displays"
-              )}
+              {(devicesResp.self_display_count ?? 1) === 1
+                ? tr("monitor", "display")
+                : tr("monitor", "displays")}
               )
             </span>
             {devicesResp.self_node_id && (
@@ -772,7 +767,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   await loadAll();
                 } catch (err) {
                   onShowToast(
-                    tr(`Engedélykérés hiba: ${String(err)}`, `Permission request error: ${String(err)}`)
+                    trf("Engedélykérés hiba: {0}", "Permission request error: {0}", [String(err)])
                   );
                 } finally {
                   setPermBusy(false);
@@ -807,7 +802,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   await loadAll();
                 } catch (err) {
                   onShowToast(
-                    tr(`Engedélykérés hiba: ${String(err)}`, `Permission request error: ${String(err)}`)
+                    trf("Engedélykérés hiba: {0}", "Permission request error: {0}", [String(err)])
                   );
                 } finally {
                   setPermBusy(false);
@@ -1101,14 +1096,11 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                         type="button"
                         className="remote-wall-tile"
                         onClick={() => setSelectedDisplay(d.index)}
-                        title={tr(
-                          `Kattints a(z) ${d.index}. monitor nagyításához és vezérléséhez`,
-                          `Click to zoom in and control display #${d.index}`
-                        )}
+                        title={trf("Kattints a(z) {0}. monitor nagyításához és vezérléséhez", "Click to zoom in and control display #{0}", [d.index])}
                       >
                         <div className="remote-wall-tile-head">
                           <span>
-                            <strong>{tr(`Monitor #${d.index}`, `Display #${d.index}`)}</strong>
+                            <strong>{trf("Monitor #{0}", "Display #{0}", [d.index])}</strong>
                             {d.is_main ? tr(" ★ Fő", " ★ Main") : ""}
                           </span>
                           <span className="muted-sm">
@@ -1208,10 +1200,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 ) : (
                   <div style={{ color: "#94a3b8", padding: 36, textAlign: "center" }}>
                     {singleError ||
-                      tr(
-                        `Monitor #${selectedDisplay} élő képkocka betöltése…`,
-                        `Loading live frame for display #${selectedDisplay}…`
-                      )}
+                      trf("Monitor #{0} élő képkocka betöltése…", "Loading live frame for display #{0}…", [selectedDisplay])}
                   </div>
                 )}
               </div>
@@ -1418,10 +1407,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     <span className="pill-badge">
                       🖥️ {dev.display_count ?? 1}{" "}
-                      {tr(
-                        "monitor",
-                        (dev.display_count ?? 1) === 1 ? "display" : "displays"
-                      )}
+                      {(dev.display_count ?? 1) === 1 ? tr("monitor", "display") : tr("monitor", "displays")}
                     </span>
                     <span className="pill-badge">
                       {dev.transport === "lan"
@@ -1506,10 +1492,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                         ? tr("Teljes vezérlés", "Full control")
                         : tr("Csak nézet", "View only")}{" "}
                       · {s.display_count ?? 1}{" "}
-                      {tr(
-                        "monitor",
-                        (s.display_count ?? 1) === 1 ? "display" : "displays"
-                      )}
+                      {(s.display_count ?? 1) === 1 ? tr("monitor", "display") : tr("monitor", "displays")}
                       {s.viewer_name ? ` · ${tr("Partner", "Viewer")}: ${s.viewer_name}` : ""}
                     </div>
                     <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>

@@ -77,8 +77,8 @@ interface ProjectPassViewProps {
 
 const COLORS = ["#2563eb", "#7c3aed", "#059669", "#d97706", "#db2777", "#0891b2"];
 
-function getDoneColSet(prj: ProjectDto, isHu: boolean): Set<string> {
-  const boards = normalizeProjectBoards(prj.boards, isHu);
+function getDoneColSet(prj: ProjectDto, lang: string): Set<string> {
+  const boards = normalizeProjectBoards(prj.boards, lang);
   const doneIds = boards.flatMap((b) =>
     b.columns.filter((c) => c.is_done).map((c) => c.id)
   );
@@ -95,7 +95,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   onOpenTalkPass,
   onShowToast,
 }) => {
-  const { lang, t, tr } = useI18n();
+  const { lang, t, tr, trf } = useI18n();
   const isHu = lang === "hu";
 
   const [projects, setProjects] = useState<ProjectDto[]>([]);
@@ -293,7 +293,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   }, [activeProject, childrenByParent]);
 
   const boardsForActive = useMemo(
-    () => (activeProject ? normalizeProjectBoards(activeProject.boards, isHu) : []),
+    () => (activeProject ? normalizeProjectBoards(activeProject.boards, lang) : []),
     [activeProject, isHu]
   );
 
@@ -312,7 +312,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         p.client_name.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
         p.department.toLowerCase().includes(q) ||
-        departmentLabel(p.department, isHu).toLowerCase().includes(q) ||
+        departmentLabel(p.department, lang).toLowerCase().includes(q) ||
         p.tags.some((t) => t.toLowerCase().includes(q))
     );
   }, [projects, search, isHu]);
@@ -353,7 +353,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         ? BOARD_TEMPLATES.find((b) => b.id === deptPreset.templateId)
         : undefined;
       const boards = tpl
-        ? [instantiateBoardFromTemplate(tpl, isHu, "default")]
+        ? [instantiateBoardFromTemplate(tpl, lang, "default")]
         : undefined;
       const created = await api.createProject({
         name: newName.trim(),
@@ -383,9 +383,10 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       setNewDepartment("");
       setShowNewProject(false);
       onShowToast(
-        isHu
-          ? `${created.parent_id ? "Alprojekt" : "Projekt"} létrehozva: ${created.name}`
-          : `Created: ${created.name}`
+        trf("{0} létrehozva: {1}", "{0} created: {1}", [
+          created.parent_id ? tr("Alprojekt", "Subproject") : tr("Projekt", "Project"),
+          created.name,
+        ])
       );
     } catch (err) {
       onShowToast(String(err));
@@ -405,15 +406,13 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         parent_id: activeProject.id,
         department: subDept,
         color: subColor,
-        boards: [instantiateBoardFromTemplate(tpl, isHu, "default")],
+        boards: [instantiateBoardFromTemplate(tpl, lang, "default")],
       });
       setProjects((prev) => [created, ...prev]);
       setCollapsedNodes((prev) => ({ ...prev, [activeProject.id]: false }));
       setSubName("");
       onShowToast(
-        isHu
-          ? `Alprojekt létrehozva: ${created.name}`
-          : `Subproject created: ${created.name}`
+        trf("Alprojekt létrehozva: {0}", "Subproject created: {0}", [created.name])
       );
     } catch (err) {
       onShowToast(String(err));
@@ -425,7 +424,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
     deletedColumnIds: string[]
   ) => {
     if (!activeProject) return;
-    const currentBoards = normalizeProjectBoards(activeProject.boards, isHu);
+    const currentBoards = normalizeProjectBoards(activeProject.boards, lang);
     const exists = currentBoards.some((b) => b.id === savedBoard.id);
     const nextBoards = exists
       ? currentBoards.map((b) => (b.id === savedBoard.id ? savedBoard : b))
@@ -467,15 +466,13 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       [activeProject.id]: savedBoard.id,
     }));
     onShowToast(
-      isHu
-        ? `Kanban board elmentve: ${savedBoard.name}`
-        : `Board saved: ${savedBoard.name}`
+      trf("Kanban board elmentve: {0}", "Board saved: {0}", [savedBoard.name])
     );
   };
 
   const handleDeleteBoard = async (boardId: string) => {
     if (!activeProject) return;
-    const currentBoards = normalizeProjectBoards(activeProject.boards, isHu);
+    const currentBoards = normalizeProjectBoards(activeProject.boards, lang);
     if (currentBoards.length <= 1) return;
     const remaining = currentBoards.filter((b) => b.id !== boardId);
     const fallbackBoard = remaining[0];
@@ -501,15 +498,13 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       ...prev,
       [activeProject.id]: fallbackBoard.id,
     }));
-    onShowToast(isHu ? "Kanban board törölve." : "Board deleted.");
+    onShowToast(tr("Kanban board törölve.", "Board deleted."));
   };
 
   const handleDeleteProject = async (prj: ProjectDto) => {
     if (
       !window.confirm(
-        isHu
-          ? `Biztosan törlöd a(z) "${prj.name}" projektet az összes feladatával együtt?`
-          : `Delete project "${prj.name}" and all its tasks?`
+        trf("Biztosan törlöd a(z) \"{0}\" projektet az összes feladatával együtt?", "Delete project \"{0}\" and all its tasks?", [prj.name])
       )
     ) {
       return;
@@ -521,7 +516,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       if (selectedId === prj.id) {
         setSelectedId(prj.parent_id || refreshed[0]?.id || "");
       }
-      onShowToast(isHu ? "Projekt törölve." : "Project deleted.");
+      onShowToast(tr("Projekt törölve.", "Project deleted."));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -561,7 +556,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
             : p
         )
       );
-      onShowToast(isHu ? "Feladat frissítve." : "Task updated.");
+      onShowToast(tr("Feladat frissítve.", "Task updated."));
     } else {
       const created = await api.createProjectTask(activeProject.id, {
         ...payload,
@@ -570,7 +565,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       setProjects((prev) =>
         prev.map((p) => (p.id === activeProject.id ? { ...p, tasks: [created, ...p.tasks] } : p))
       );
-      onShowToast(isHu ? "Részletes feladat létrehozva." : "Task created.");
+      onShowToast(tr("Részletes feladat létrehozva.", "Task created."));
     }
   };
 
@@ -603,7 +598,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
             : p
         )
       );
-      onShowToast(isHu ? "Feladat törölve." : "Task deleted.");
+      onShowToast(tr("Feladat törölve.", "Task deleted."));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -627,7 +622,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       setFolderLabel("");
       setFolderUri("");
       setFolderMachine("");
-      onShowToast(isHu ? "Mappa csatolva a projekthez." : "Folder linked to project.");
+      onShowToast(tr("Mappa csatolva a projekthez.", "Folder linked to project."));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -671,7 +666,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       });
       setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? updated : p)));
       setDsDirty(false);
-      onShowToast(isHu ? "Projekt adatlap elmentve." : "Project datasheet saved.");
+      onShowToast(tr("Projekt adatlap elmentve.", "Project datasheet saved."));
     } catch (err) {
       onShowToast(String(err));
     }
@@ -692,13 +687,13 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
           )
         );
         setTab("folders");
-        onShowToast(isHu ? "Mappa/útvonal csatolva." : "Linked to project folders.");
+        onShowToast(tr("Mappa/útvonal csatolva.", "Linked to project folders."));
       } else if (action === "description") {
         const appended = `${activeProject.description ? `${activeProject.description}\n\n` : ""}### ${tr("Csatolt tartalom:", "Attached content:")} ${pendingAttachment.name}\n${tr("Útvonal:", "Path:")} \`${pendingAttachment.uri}\`\n${pendingAttachment.contentPreview ? `\n\`\`\`\n${pendingAttachment.contentPreview.slice(0, 1500)}\n\`\`\`\n` : ""}`;
         const updated = await api.updateProject(activeProject.id, { description: appended });
         setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? updated : p)));
         setTab("overview");
-        onShowToast(isHu ? "Tartalom hozzáadva a projektleíráshoz." : "Added to overview.");
+        onShowToast(tr("Tartalom hozzáadva a projektleíráshoz.", "Added to overview."));
       } else {
         const targetBoard = activeBoard || boardsForActive[0];
         const t = await api.createProjectTask(activeProject.id, {
@@ -718,7 +713,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
           prev.map((p) => (p.id === activeProject.id ? { ...p, tasks: [t, ...p.tasks] } : p))
         );
         setTab("tasks");
-        onShowToast(isHu ? "Új feladat létrehozva csatolmánnyal." : "Task created with attachment.");
+        onShowToast(tr("Új feladat létrehozva csatolmánnyal.", "Task created with attachment."));
       }
       onClearPendingAttachment?.();
     } catch (err) {
@@ -727,7 +722,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   };
 
   const activeDoneColIds = activeProject
-    ? getDoneColSet(activeProject, isHu)
+    ? getDoneColSet(activeProject, lang)
     : new Set<string>(["done"]);
   const doneCount = activeProject
     ? activeProject.tasks.filter((t) => activeDoneColIds.has(t.status)).length
@@ -747,7 +742,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
     if (visited.has(p.id)) return null;
     const nextVisited = new Set(visited);
     nextVisited.add(p.id);
-    const doneSet = getDoneColSet(p, isHu);
+    const doneSet = getDoneColSet(p, lang);
     const done = p.tasks.filter((t) => doneSet.has(t.status)).length;
     const pPct = p.tasks.length ? Math.round((done / p.tasks.length) * 100) : 0;
     const children = childrenByParent.get(p.id) || [];
@@ -778,7 +773,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   e.stopPropagation();
                   setCollapsedNodes((prev) => ({ ...prev, [p.id]: !isCollapsed }));
                 }}
-                aria-label="Toggle subprojects"
+                aria-label={tr("Alprojektek nyitása / zárása", "Toggle subprojects")}
               >
                 {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
               </button>
@@ -802,7 +797,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
             <button
               type="button"
               className="icon-btn prj-tree-add-sub"
-              title={isHu ? "Alprojekt hozzáadása ehhez" : "Add subproject"}
+              title={tr("Alprojekt hozzáadása ehhez", "Add subproject")}
               onClick={(e) => {
                 e.stopPropagation();
                 startNewSubprojectFromSidebar(p);
@@ -818,12 +813,12 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", paddingLeft: 18 }}>
               {p.department && (
                 <span className="prj-dept-badge" style={{ borderColor: p.color }}>
-                  {departmentLabel(p.department, isHu)}
+                  {departmentLabel(p.department, lang)}
                 </span>
               )}
               {hasChildren && (
                 <span className="muted-sm">
-                  {children.length} {isHu ? "alprojekt" : "sub"}
+                  {children.length} {tr("alprojekt", "sub")}
                 </span>
               )}
               {p.client_name && (
@@ -857,7 +852,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               type="button"
               className="icon-btn"
               onClick={() => loadAll()}
-              title={isHu ? "Frissítés" : "Refresh"}
+              title={tr("Frissítés", "Refresh")}
             >
               <RefreshCw size={14} />
             </button>
@@ -871,7 +866,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               }}
             >
               <Plus size={14} />
-              <span>{isHu ? "Új" : "New"}</span>
+              <span>{tr("Új", "New")}</span>
             </button>
           </div>
         </div>
@@ -881,7 +876,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={isHu ? "Projekt vagy ügyfél keresése..." : "Search projects..."}
+            placeholder={tr("Projekt vagy ügyfél keresése...", "Search projects...")}
           />
         </div>
 
@@ -891,14 +886,14 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               <div className="prj-subform-banner">
                 <span>
                   <GitBranch size={12} />{" "}
-                  {isHu ? "Alprojekt ide:" : "Subproject of:"}{" "}
+                  {tr("Alprojekt ide:", "Subproject of:")}{" "}
                   <strong>{projectById.get(newParentId)?.name || newParentId}</strong>
                 </span>
                 <button
                   type="button"
                   className="icon-btn"
                   onClick={() => setNewParentId("")}
-                  title={isHu ? "Főprojektként létrehozás" : "Make root project"}
+                  title={tr("Főprojektként létrehozás", "Make root project")}
                 >
                   <X size={12} />
                 </button>
@@ -907,12 +902,12 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
             <select
               value={newParentId}
               onChange={(e) => setNewParentId(e.target.value)}
-              title={isHu ? "Szülő projekt" : "Parent project"}
+              title={tr("Szülő projekt", "Parent project")}
             >
-              <option value="">{isHu ? "Főprojekt (legfelső szint)" : "Top-level Project"}</option>
+              <option value="">{tr("Főprojekt (legfelső szint)", "Top-level Project")}</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  ↳ {isHu ? "Alprojekt:" : "Under:"} {p.name}
+                  ↳ {tr("Alprojekt:", "Under:")} {p.name}
                 </option>
               ))}
             </select>
@@ -925,15 +920,15 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                 if (preset) {
                   setNewColor(preset.color);
                   if (!newName.trim()) {
-                    setNewName(isHu ? preset.defaultNameHu : preset.defaultNameEn);
+                    setNewName(tr(preset.defaultNameHu, preset.defaultNameEn));
                   }
                 }
               }}
             >
-              <option value="">{isHu ? "Terület / Részleg (opcionális)" : "Department (optional)"}</option>
+              <option value="">{tr("Terület / Részleg (opcionális)", "Department (optional)")}</option>
               {DEPARTMENT_PRESETS.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {isHu ? d.labelHu : d.labelEn}
+                  {tr(d.labelHu, d.labelEn)}
                 </option>
               ))}
             </select>
@@ -943,35 +938,31 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               onChange={(e) => setNewName(e.target.value)}
               placeholder={
                 newParentId
-                  ? isHu
-                    ? "Alprojekt neve (pl. Pénzügy, Marketing)*"
-                    : "Subproject name*"
-                  : isHu
-                    ? "Projekt neve*"
-                    : "Project name*"
+                  ? tr("Alprojekt neve (pl. Pénzügy, Marketing)*", "Subproject name*")
+                  : tr("Projekt neve*", "Project name*")
               }
             />
             <input
               value={newClient}
               onChange={(e) => setNewClient(e.target.value)}
-              placeholder={isHu ? "Ügyfél / Megrendelő" : "Client"}
+              placeholder={tr("Ügyfél / Megrendelő", "Client")}
             />
             <input
               type="date"
               value={newDue}
               onChange={(e) => setNewDue(e.target.value)}
-              title={isHu ? "Határidő" : "Due date"}
+              title={tr("Határidő", "Due date")}
             />
             <textarea
               rows={2}
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
-              placeholder={isHu ? "Rövid leírás (opcionális)" : "Description"}
+              placeholder={tr("Rövid leírás (opcionális)", "Description")}
             />
             <input
               value={newTags}
               onChange={(e) => setNewTags(e.target.value)}
-              placeholder={isHu ? "Címkék (vesszővel)" : "Tags"}
+              placeholder={tr("Címkék (vesszővel)", "Tags")}
             />
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               {COLORS.map((c) => (
@@ -991,7 +982,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               ))}
               <div style={{ flex: 1 }} />
               <button type="submit" className="btn-sm primary">
-                {isHu ? "Létrehozás" : "Create"}
+                {tr("Létrehozás", "Create")}
               </button>
             </div>
           </form>
@@ -1000,17 +991,15 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         <div className="superapp-list">
           {loading && projects.length === 0 ? (
             <div className="muted-sm" style={{ padding: 12 }}>
-              {isHu ? "Betöltés..." : "Loading..."}
+              {tr("Betöltés...", "Loading...")}
             </div>
           ) : filteredProjects.length === 0 ? (
             <div className="muted-sm" style={{ padding: 12 }}>
-              {isHu
-                ? "Még nincs projekt. Kattints az „+ Új” gombra!"
-                : "No projects yet."}
+              {tr("Még nincs projekt. Kattints az „+ Új” gombra!", "No projects yet.")}
             </div>
           ) : search.trim() ? (
             filteredProjects.map((p) => {
-              const doneSet = getDoneColSet(p, isHu);
+              const doneSet = getDoneColSet(p, lang);
               const done = p.tasks.filter((t) => doneSet.has(t.status)).length;
               const pPct = p.tasks.length ? Math.round((done / p.tasks.length) * 100) : 0;
               return (
@@ -1040,7 +1029,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   {(p.department || p.client_name) && (
                     <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                       {p.department && (
-                        <span className="prj-dept-badge">{departmentLabel(p.department, isHu)}</span>
+                        <span className="prj-dept-badge">{departmentLabel(p.department, lang)}</span>
                       )}
                       {p.client_name && (
                         <span className="muted-sm truncate">{p.client_name}</span>
@@ -1065,7 +1054,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         {pendingAttachment && (
           <div className="pending-attach-banner">
             <div>
-              <strong>{isHu ? "Beérkező fájl/mappa küldés:" : "Incoming attachment:"}</strong>{" "}
+              <strong>{tr("Beérkező fájl/mappa küldés:", "Incoming attachment:")}</strong>{" "}
               <code>{pendingAttachment.name}</code>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -1077,7 +1066,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     onClick={() => handleApplyPending("task")}
                   >
                     <FilePlus2 size={13} />
-                    <span>{isHu ? "Új feladatként csatol" : "Attach as Task"}</span>
+                    <span>{tr("Új feladatként csatol", "Attach as Task")}</span>
                   </button>
                   <button
                     type="button"
@@ -1085,7 +1074,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     onClick={() => handleApplyPending("folder")}
                   >
                     <FolderPlus size={13} />
-                    <span>{isHu ? "Projekt mappákhoz ad" : "Add to Folders"}</span>
+                    <span>{tr("Projekt mappákhoz ad", "Add to Folders")}</span>
                   </button>
                   <button
                     type="button"
@@ -1093,7 +1082,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     onClick={() => handleApplyPending("description")}
                   >
                     <Edit3 size={13} />
-                    <span>{isHu ? "Leírásba másol" : "Append to Overview"}</span>
+                    <span>{tr("Leírásba másol", "Append to Overview")}</span>
                   </button>
                 </>
               ) : (
@@ -1113,11 +1102,9 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         {!activeProject ? (
           <div className="superapp-empty">
             <FolderKanban size={40} strokeWidth={1.4} />
-            <h3>{isHu ? "Üdvözlünk a ProjectPass-ban!" : "Welcome to ProjectPass"}</h3>
+            <h3>{tr("Üdvözlünk a ProjectPass-ban!", "Welcome to ProjectPass")}</h3>
             <p>
-              {isHu
-                ? "Részletes projekt adatlapok, többféle feladatnézet (Kanban, Lista, Táblázat, Határidők), feladatonként csatolható mappák és TalkPass integráció."
-                : "Detailed project datasheets, Kanban/List/Table/Timeline views and folder-linked tasks."}
+              {tr("Részletes projekt adatlapok, többféle feladatnézet (Kanban, Lista, Táblázat, Határidők), feladatonként csatolható mappák és TalkPass integráció.", "Detailed project datasheets, Kanban/List/Table/Timeline views and folder-linked tasks.")}
             </p>
             <button
               type="button"
@@ -1125,7 +1112,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               onClick={() => setShowNewProject(true)}
             >
               <Plus size={15} />
-              <span>{isHu ? "Első projekt létrehozása" : "Create First Project"}</span>
+              <span>{tr("Első projekt létrehozása", "Create First Project")}</span>
             </button>
           </div>
         ) : (
@@ -1171,7 +1158,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       className="prj-dept-badge"
                       style={{ borderColor: activeProject.color }}
                     >
-                      {departmentLabel(activeProject.department, isHu)}
+                      {departmentLabel(activeProject.department, lang)}
                     </span>
                   )}
                   <select
@@ -1184,9 +1171,9 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       setProjects((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
                     }}
                   >
-                    <option value="active">{isHu ? "Aktív" : "Active"}</option>
-                    <option value="paused">{isHu ? "Szünetel" : "Paused"}</option>
-                    <option value="archived">{isHu ? "Archivált" : "Archived"}</option>
+                    <option value="active">{tr("Aktív", "Active")}</option>
+                    <option value="paused">{tr("Szünetel", "Paused")}</option>
+                    <option value="archived">{tr("Archivált", "Archived")}</option>
                   </select>
                   <span className="pill-badge">{pct}% {tr("kész", "done")}</span>
                 </div>
@@ -1215,7 +1202,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     className={`seg-btn ${tab === "subprojects" ? "active" : ""}`}
                     onClick={() => setTab("subprojects")}
                   >
-                    {isHu ? "Alprojektek" : "Subprojects"} ({subprojectsOfActive.length})
+                    {tr("Alprojektek", "Subprojects")} ({subprojectsOfActive.length})
                   </button>
                   <button
                     type="button"
@@ -1243,16 +1230,16 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   type="button"
                   className="btn-sm"
                   onClick={() => setTab("subprojects")}
-                  title={isHu ? "Új alprojekt létrehozása (Pénzügy, Marketing, Sales, Gyártás, Logisztika...)" : "Add Subproject"}
+                  title={tr("Új alprojekt létrehozása (Pénzügy, Marketing, Sales, Gyártás, Logisztika...)", "Add Subproject")}
                 >
                   <GitBranch size={13} />
-                  <span>+ {isHu ? "Alprojekt" : "Sub"}</span>
+                  <span>+ {tr("Alprojekt", "Sub")}</span>
                 </button>
                 <button
                   type="button"
                   className="btn-sm danger"
                   onClick={() => handleDeleteProject(activeProject)}
-                  title={isHu ? "Projekt törlése" : "Delete Project"}
+                  title={tr("Projekt törlése", "Delete Project")}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -1294,7 +1281,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               <div className="prj-tasks-panel">
                 {/* Multi-Board Switcher & Customize Bar */}
                 <div className="prj-board-bar">
-                  <div className="prj-board-tabs" role="tablist" aria-label={isHu ? "Kanban boardok" : "Kanban Boards"}>
+                  <div className="prj-board-tabs" role="tablist" aria-label={tr("Kanban boardok", "Kanban Boards")}>
                     {boardsForActive.map((brd, idx) => {
                       const isFirst = idx === 0;
                       const boardIdSet = new Set(boardsForActive.map((b) => b.id));
@@ -1331,10 +1318,10 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       type="button"
                       className="btn-sm"
                       onClick={() => setBoardEditorState({ open: true, board: activeBoard })}
-                      title={isHu ? "Oszlopok, nevek és színek szerkesztése" : "Edit board columns & settings"}
+                      title={tr("Oszlopok, nevek és színek szerkesztése", "Edit board columns & settings")}
                     >
                       <Pencil size={12} />
-                      <span>{isHu ? "Board szerkesztése" : "Edit Board"}</span>
+                      <span>{tr("Board szerkesztése", "Edit Board")}</span>
                     </button>
                     <button
                       type="button"
@@ -1342,7 +1329,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       onClick={() => setBoardEditorState({ open: true, board: null })}
                     >
                       <Plus size={13} />
-                      <span>{isHu ? "Új board" : "New Board"}</span>
+                      <span>{tr("Új board", "New Board")}</span>
                     </button>
                   </div>
                 </div>
@@ -1382,14 +1369,14 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   <input
                     value={taskSearch}
                     onChange={(e) => setTaskSearch(e.target.value)}
-                    placeholder={isHu ? "Feladat szűrése..." : "Filter tasks..."}
+                    placeholder={tr("Feladat szűrése...", "Filter tasks...")}
                     style={{ width: 170 }}
                   />
                   <select
                     value={filterAssignee}
                     onChange={(e) => setFilterAssignee(e.target.value)}
                   >
-                    <option value="all">{isHu ? "Minden felelős" : "All assignees"}</option>
+                    <option value="all">{tr("Minden felelős", "All assignees")}</option>
                     {Array.from(new Set(boardTasks.map((t) => t.assignee).filter(Boolean))).map(
                       (a) => (
                         <option key={a} value={a}>
@@ -1402,7 +1389,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     value={filterPrio}
                     onChange={(e) => setFilterPrio(e.target.value)}
                   >
-                    <option value="all">{isHu ? "Minden prioritás" : "All priorities"}</option>
+                    <option value="all">{tr("Minden prioritás", "All priorities")}</option>
                     <option value="urgent">{tr("Sürgős", "Urgent")}</option>
                     <option value="high">{tr("Magas", "High")}</option>
                     <option value="medium">{tr("Közepes", "Medium")}</option>
@@ -1424,9 +1411,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     value={taskTitle}
                     onChange={(e) => setTaskTitle(e.target.value)}
                     placeholder={
-                      isHu
-                        ? `+ Gyors feladat a(z) "${activeBoard.name}" táblára...`
-                        : `+ Quick task on ${activeBoard.name}...`
+                      trf("+ Gyors feladat a(z) \"{0}\" táblára...", "+ Quick task on {0}...", [activeBoard.name])
                     }
                     style={{ flex: 2, minWidth: 180 }}
                   />
@@ -1506,7 +1491,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                 <button
                                   type="button"
                                   className="icon-btn"
-                                  title={isHu ? `Új feladat: ${col.name}` : `New task in ${col.name}`}
+                                  title={trf("Új feladat: {0}", "New task in {0}", [col.name])}
                                   onClick={() =>
                                     setTaskModalState({
                                       open: true,
@@ -1845,15 +1830,11 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     <h4 style={{ margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
                       <GitBranch size={16} color={activeProject.color} />
                       <span>
-                        {isHu
-                          ? `Alprojekt létrehozása a(z) "${activeProject.name}" projekten belül`
-                          : `Create Subproject inside "${activeProject.name}"`}
+                        {trf("Alprojekt létrehozása a(z) \"{0}\" projekten belül", "Create Subproject inside \"{0}\"", [activeProject.name])}
                       </span>
                     </h4>
                     <span className="muted-sm">
-                      {isHu
-                        ? "Testreszabott alap Kanban táblával indul"
-                        : "Starts with tailored Kanban board"}
+                      {tr("Testreszabott alap Kanban táblával indul", "Starts with tailored Kanban board")}
                     </span>
                   </div>
 
@@ -1870,14 +1851,15 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                             setSubColor(preset.color);
                             setSubTplId(preset.templateId);
                             setSubName(
-                              isHu
-                                ? `${activeProject.name} · ${preset.labelHu}`
-                                : `${activeProject.name} · ${preset.labelEn}`
+                              trf("{0} · {1}", "{0} · {1}", [
+                                activeProject.name,
+                                tr(preset.labelHu, preset.labelEn),
+                              ])
                             );
                           }}
                         >
                           <span className="prj-dot" style={{ background: preset.color }} />
-                          <span>{isHu ? preset.labelHu : preset.labelEn}</span>
+                          <span>{tr(preset.labelHu, preset.labelEn)}</span>
                         </button>
                       );
                     })}
@@ -1889,9 +1871,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       value={subName}
                       onChange={(e) => setSubName(e.target.value)}
                       placeholder={
-                        isHu
-                          ? "Alprojekt neve (pl. Pénzügy, Marketing, Sales, Gyártás, Logisztika)*"
-                          : "Subproject name*"
+                        tr("Alprojekt neve (pl. Pénzügy, Marketing, Sales, Gyártás, Logisztika)*", "Subproject name*")
                       }
                       style={{ flex: 2, minWidth: 220 }}
                     />
@@ -1907,26 +1887,26 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                         }
                       }}
                     >
-                      <option value="">{isHu ? "Egyéni részleg" : "Custom dept"}</option>
+                      <option value="">{tr("Egyéni részleg", "Custom dept")}</option>
                       {DEPARTMENT_PRESETS.map((d) => (
                         <option key={d.id} value={d.id}>
-                          {isHu ? d.labelHu : d.labelEn}
+                          {tr(d.labelHu, d.labelEn)}
                         </option>
                       ))}
                     </select>
                     <select
                       value={subTplId}
                       onChange={(e) => setSubTplId(e.target.value)}
-                      title={isHu ? "Kezdő Kanban board sablon" : "Starter Kanban board template"}
+                      title={tr("Kezdő Kanban board sablon", "Starter Kanban board template")}
                     >
                       {BOARD_TEMPLATES.map((tpl) => (
                         <option key={tpl.id} value={tpl.id}>
-                          {isHu ? `Tábla: ${tpl.labelHu}` : `Board: ${tpl.labelEn}`}
+                          {trf("Tábla: {0}", "Board: {0}", [tr(tpl.labelHu, tpl.labelEn)])}
                         </option>
                       ))}
                     </select>
                     <button type="submit" className="btn-sm primary">
-                      <Plus size={14} /> {isHu ? "Alprojekt felvétele" : "Add Subproject"}
+                      <Plus size={14} /> {tr("Alprojekt felvétele", "Add Subproject")}
                     </button>
                   </div>
                 </form>
@@ -1934,23 +1914,21 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                 {subprojectsOfActive.length === 0 ? (
                   <div className="superapp-empty" style={{ minHeight: 190 }}>
                     <GitBranch size={34} strokeWidth={1.4} />
-                    <h3>{isHu ? "Még nincs alprojekt ennél a projektnél" : "No subprojects yet"}</h3>
+                    <h3>{tr("Még nincs alprojekt ennél a projektnél", "No subprojects yet")}</h3>
                     <p>
-                      {isHu
-                        ? "Kattints felül egy részleg-sablonra (Pénzügy, Marketing, Sales, Gyártás, Logisztika…), és hozd létre külön Kanban táblákkal és felelősökkel."
-                        : "Pick a department preset above to create subprojects with custom Kanban boards."}
+                      {tr("Kattints felül egy részleg-sablonra (Pénzügy, Marketing, Sales, Gyártás, Logisztika…), és hozd létre külön Kanban táblákkal és felelősökkel.", "Pick a department preset above to create subprojects with custom Kanban boards.")}
                     </p>
                   </div>
                 ) : (
                   <div className="prj-subprojects-grid">
                     {subprojectsOfActive.map((sub) => {
-                      const subDoneSet = getDoneColSet(sub, isHu);
+                      const subDoneSet = getDoneColSet(sub, lang);
                       const subDone = sub.tasks.filter((t) => subDoneSet.has(t.status)).length;
                       const subPct = sub.tasks.length
                         ? Math.round((subDone / sub.tasks.length) * 100)
                         : 0;
                       const subChildren = (childrenByParent.get(sub.id) || []).length;
-                      const subBoards = normalizeProjectBoards(sub.boards, isHu).length;
+                      const subBoards = normalizeProjectBoards(sub.boards, lang).length;
                       return (
                         <div
                           key={sub.id}
@@ -1964,7 +1942,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                             </div>
                             {sub.department && (
                               <span className="prj-dept-badge" style={{ borderColor: sub.color }}>
-                                {departmentLabel(sub.department, isHu)}
+                                {departmentLabel(sub.department, lang)}
                               </span>
                             )}
                           </div>
@@ -1973,10 +1951,10 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                           )}
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             <span className="pill-badge">
-                              {subDone}/{sub.tasks.length} {isHu ? "feladat" : "tasks"}
+                              {subDone}/{sub.tasks.length} {tr("feladat", "tasks")}
                             </span>
                             <span className="pill-badge">
-                              <Columns3 size={10} /> {subBoards} board
+                              <Columns3 size={10} /> {subBoards} {tr("tábla", "board")}
                             </span>
                             {subChildren > 0 && (
                               <span className="pill-badge">
@@ -1999,13 +1977,13 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                 setTab("tasks");
                               }}
                             >
-                              {isHu ? "Megnyitás" : "Open"} →
+                              {tr("Megnyitás", "Open")} →
                             </button>
                             <button
                               type="button"
                               className="btn-sm danger"
                               onClick={() => handleDeleteProject(sub)}
-                              title={isHu ? "Alprojekt törlése" : "Delete subproject"}
+                              title={tr("Alprojekt törlése", "Delete subproject")}
                             >
                               <Trash2 size={13} />
                             </button>
@@ -2024,7 +2002,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   <input
                     value={folderLabel}
                     onChange={(e) => setFolderLabel(e.target.value)}
-                    placeholder={isHu ? "Megjelenő név (pl. Grafika USB)" : "Label"}
+                    placeholder={tr("Megjelenő név (pl. Grafika USB)", "Label")}
                   />
                   <input
                     required
@@ -2054,7 +2032,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   <input
                     value={folderMachine}
                     onChange={(e) => setFolderMachine(e.target.value)}
-                    placeholder={isHu ? "Gép neve (opcionális)" : "Machine name"}
+                    placeholder={tr("Gép neve (opcionális)", "Machine name")}
                   />
                   <button type="submit" className="btn-sm primary">
                     <FolderPlus size={14} /> {tr("Csatolás", "Attach")}
@@ -2280,7 +2258,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       />
                     </div>
                     <div className="task-modal-field">
-                      <label>{isHu ? "Szülő projekt (hierarchia)" : "Parent Project"}</label>
+                      <label>{tr("Szülő projekt (hierarchia)", "Parent Project")}</label>
                       <select
                         value={dsParentId}
                         onChange={(e) => {
@@ -2288,7 +2266,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                           setDsDirty(true);
                         }}
                       >
-                        <option value="">{isHu ? "Főprojekt (nincs szülő)" : "Top-level (None)"}</option>
+                        <option value="">{tr("Főprojekt (nincs szülő)", "Top-level (None)")}</option>
                         {projects
                           .filter((p) => !descendantIdsOfActive.has(p.id))
                           .map((p) => (
@@ -2299,7 +2277,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       </select>
                     </div>
                     <div className="task-modal-field">
-                      <label>{isHu ? "Terület / Részleg" : "Department"}</label>
+                      <label>{tr("Terület / Részleg", "Department")}</label>
                       <select
                         value={dsDepartment}
                         onChange={(e) => {
@@ -2307,10 +2285,10 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                           setDsDirty(true);
                         }}
                       >
-                        <option value="">{isHu ? "Nincs megadva" : "None"}</option>
+                        <option value="">{tr("Nincs megadva", "None")}</option>
                         {DEPARTMENT_PRESETS.map((d) => (
                           <option key={d.id} value={d.id}>
-                            {isHu ? d.labelHu : d.labelEn}
+                            {tr(d.labelHu, d.labelEn)}
                           </option>
                         ))}
                       </select>
@@ -2377,7 +2355,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                 <div className="prj-overview-split">
                   <div className="prj-overview-editor">
                     <strong style={{ display: "block", marginBottom: 6 }}>
-                      {isHu ? "Projekt leírás (Markdown)" : "Project Description (Markdown)"}
+                      {tr("Projekt leírás (Markdown)", "Project Description (Markdown)")}
                     </strong>
                     <textarea
                       value={dsDesc}
@@ -2387,19 +2365,17 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       }}
                       rows={13}
                       placeholder={
-                        isHu
-                          ? "Írd le a projekt céljait, mérföldköveit..."
-                          : "Write project goals..."
+                        tr("Írd le a projekt céljait, mérföldköveit...", "Write project goals...")
                       }
                     />
                   </div>
                   <div className="prj-overview-preview">
                     <strong style={{ display: "block", marginBottom: 6 }}>
-                      {isHu ? "Előnézet" : "Preview"}
+                      {tr("Előnézet", "Preview")}
                     </strong>
                     <SharedMarkdownPreview
                       content={
-                        dsDesc || (isHu ? "_Még nincs projektleírás._" : "_No description yet._")
+                        dsDesc || (tr("_Még nincs projektleírás._", "_No description yet._"))
                       }
                     />
                   </div>
@@ -2419,7 +2395,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       const res = await api.dispatchAgentSession({
                         agent_id: agentSelectId,
                         project_id: activeProject.id,
-                        title: agentTitle.trim() || tr(`${activeProject.name} · Agent feladat`, `${activeProject.name} · Agent task`),
+                        title: agentTitle.trim() || trf("{0} · Agent feladat", "{0} · Agent task", [activeProject.name]),
                         prompt: agentPrompt.trim(),
                         execute_live: agentExecLive,
                       });
@@ -2427,9 +2403,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       setAgentTitle("");
                       setAgentPrompt("");
                       onShowToast(
-                        isHu
-                          ? "Agent Session elindítva és rögzítve a TalkPass-ban!"
-                          : "Agent session dispatched & recorded in TalkPass!"
+                        tr("Agent Session elindítva és rögzítve a TalkPass-ban!", "Agent session dispatched & recorded in TalkPass!")
                       );
                     } catch (err) {
                       onShowToast(String(err));
@@ -2441,9 +2415,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                     <Bot size={16} />
                     <strong>
-                      {isHu
-                        ? "Kétirányú Agent kommunikáció — Feladat kiosztása + TalkPass naplózás"
-                        : "Two-way Agent Dispatch & TalkPass Logging"}
+                      {tr("Kétirányú Agent kommunikáció — Feladat kiosztása + TalkPass naplózás", "Two-way Agent Dispatch & TalkPass Logging")}
                     </strong>
                   </div>
                   <div className="prj-datasheet-grid">
@@ -2466,10 +2438,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       <input
                         value={agentTitle}
                         onChange={(e) => setAgentTitle(e.target.value)}
-                        placeholder={tr(
-                          `pl. ${activeProject.name} backlog feldolgozás`,
-                          `e.g. ${activeProject.name} backlog triage`
-                        )}
+                        placeholder={trf("pl. {0} backlog feldolgozás", "e.g. {0} backlog triage", [activeProject.name])}
                       />
                     </div>
                   </div>
@@ -2578,9 +2547,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                 )
                               );
                               onShowToast(
-                                isHu
-                                  ? `${res.created_tasks.length} feladat bevéve és TalkPass-ban rögzítve!`
-                                  : `Ingested ${res.created_tasks.length} tasks!`
+                                trf("{0} feladat bevéve és TalkPass-ban rögzítve!", "Ingested {0} tasks!", [res.created_tasks.length])
                               );
                             }}
                           >
@@ -2644,7 +2611,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                 p.id === activeProject.id ? { ...p, tasks: [created, ...p.tasks] } : p
               )
             );
-            onShowToast(isHu ? `Alfeladat létrehozva: ${created.title}` : `Sub-task created: ${created.title}`);
+            onShowToast(trf("Alfeladat létrehozva: {0}", "Sub-task created: {0}", [created.title]));
             return created;
           }}
           onToggleSubtaskStatus={async (sub) => {
@@ -2668,7 +2635,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               linked_task_id: taskId,
             });
             setProjectNotes((prev) => [created, ...prev]);
-            onShowToast(isHu ? "Aljegyzet hozzáadva a feladathoz." : "Sub-note added to task.");
+            onShowToast(tr("Aljegyzet hozzáadva a feladathoz.", "Sub-note added to task."));
             return created;
           }}
           onSave={handleSaveTaskDetail}
@@ -2676,7 +2643,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
           onDispatchedToAgent={() => {
             void loadAll();
             setTab("agents");
-            onShowToast(isHu ? "Feladat kiosztva Agentnek és rögzítve a TalkPass-ban!" : "Dispatched!");
+            onShowToast(tr("Feladat kiosztva Agentnek és rögzítve a TalkPass-ban!", "Dispatched!"));
           }}
           onClose={() => setTaskModalState({ open: false, task: null })}
         />
@@ -2712,7 +2679,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                 )
               );
             }
-            onShowToast(`${uris.length} ${isHu ? "mappa csatolva." : "folders attached."}`);
+            onShowToast(`${uris.length} ${tr("mappa csatolva.", "folders attached.")}`);
           }}
           onClose={() => setFolderPickerOpen(false)}
         />

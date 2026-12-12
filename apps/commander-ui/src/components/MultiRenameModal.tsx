@@ -29,8 +29,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
   onClose,
   onRenamed,
 }) => {
-  const { lang, tr, bcp47 } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, bcp47, trf } = useI18n();
   const [tab, setTab] = useState<"rename" | "snapshots">("rename");
 
   const [mask, setMask] = useState("[N].[E]");
@@ -116,9 +115,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
         strip_accents: stripAccents,
       });
       setMsg(
-        isHu
-          ? `Átnevezve: ${snap.count} fájl (Snapshot #${snap.id} mentve a Visszavonás fülön)`
-          : `Renamed ${snap.count} files (Snapshot #${snap.id} saved for 1-click Undo)`
+        trf("Átnevezve: {0} fájl (Snapshot #{1} mentve a Visszavonás fülön)", "Renamed {0} files (Snapshot #{1} saved for 1-click Undo)", [snap.count, snap.id])
       );
       await loadSnapshots();
       onRenamed();
@@ -135,9 +132,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
     try {
       const res = await api.opsRenameUndo(id);
       setMsg(
-        isHu
-          ? `Visszaállítva: ${res.reverted} fájl (Snapshot #${id})`
-          : `Reverted ${res.reverted} files (Snapshot #${id})`
+        trf("Visszaállítva: {0} fájl (Snapshot #{1})", "Reverted {0} files (Snapshot #{1})", [res.reverted, id])
       );
       await loadSnapshots();
       onRenamed();
@@ -155,7 +150,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Sparkles size={18} />
             <h3 style={{ margin: 0 }}>
-              {isHu ? "Content-Aware Multi-Rename & Snapshot Undo" : "Content-Aware Multi-Rename"}
+              {tr("Content-Aware Multi-Rename & Snapshot Undo", "Content-Aware Multi-Rename")}
             </h3>
             <span className="pill-badge">{uris.length} {tr("elem", "items")}</span>
           </div>
@@ -169,14 +164,14 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
             className={tab === "rename" ? "active" : ""}
             onClick={() => setTab("rename")}
           >
-            {isHu ? "Átnevezési szabályok" : "Rename Rules"}
+            {tr("Átnevezési szabályok", "Rename Rules")}
           </button>
           <button
             className={tab === "snapshots" ? "active" : ""}
             onClick={() => setTab("snapshots")}
           >
             <History size={13} />{" "}
-            {isHu ? `Snapshot Visszavonás (${snapshots.length})` : `Undo Snapshots (${snapshots.length})`}
+            {trf("Snapshot Visszavonás ({0})", "Undo Snapshots ({0})", [snapshots.length])}
           </button>
         </div>
 
@@ -191,7 +186,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
           <div style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0 }}>
             <div className="rename-grid">
               <label className="modal-field">
-                <span>{isHu ? "Névmaszk" : "Name Mask"}</span>
+                <span>{tr("Névmaszk", "Name Mask")}</span>
                 <input
                   className="path-input"
                   value={mask}
@@ -221,7 +216,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
 
               <div className="rename-subgrid">
                 <label className="modal-field">
-                  <span>{isHu ? "Keresés" : "Find"}</span>
+                  <span>{tr("Keresés", "Find")}</span>
                   <input
                     className="path-input"
                     value={find}
@@ -229,7 +224,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                   />
                 </label>
                 <label className="modal-field">
-                  <span>{isHu ? "Csere erre" : "Replace with"}</span>
+                  <span>{tr("Csere erre", "Replace with")}</span>
                   <input
                     className="path-input"
                     value={replace}
@@ -237,13 +232,13 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                   />
                 </label>
                 <label className="modal-field">
-                  <span>{isHu ? "Kis/nagybetű" : "Case"}</span>
+                  <span>{tr("Kis/nagybetű", "Case")}</span>
                   <select
                     className="lang-select"
                     value={caseMode}
                     onChange={(e) => setCaseMode(e.target.value as RenameCaseMode)}
                   >
-                    <option value="unchanged">{isHu ? "Változatlan" : "Unchanged"}</option>
+                    <option value="unchanged">{tr("Változatlan", "Unchanged")}</option>
                     <option value="lower">{tr("kisbetűs", "lowercase")}</option>
                     <option value="upper">{tr("NAGYBETŰS", "UPPERCASE")}</option>
                     <option value="title">{tr("Címsor (Title)", "Title Case")}</option>
@@ -256,7 +251,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
 
             <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
               <label style={{ display: "inline-flex", gap: 4, alignItems: "center", fontSize: 12 }}>
-                <span>Start:</span>
+                <span>{tr("Kezdés:", "Start:")}</span>
                 <input
                   type="number"
                   className="filter-input"
@@ -266,7 +261,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                 />
               </label>
               <label style={{ display: "inline-flex", gap: 4, alignItems: "center", fontSize: 12 }}>
-                <span>Step:</span>
+                <span>{tr("Lépés:", "Step:")}</span>
                 <input
                   type="number"
                   className="filter-input"
@@ -276,7 +271,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                 />
               </label>
               <label style={{ display: "inline-flex", gap: 4, alignItems: "center", fontSize: 12 }}>
-                <span>Pad:</span>
+                <span>{tr("Hossz:", "Pad:")}</span>
                 <input
                   type="number"
                   min={1}
@@ -293,7 +288,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                   checked={stripAccents}
                   onChange={(e) => setStripAccents(e.target.checked)}
                 />
-                <span>{isHu ? "Ékezetek eltávolítása (á→a)" : "Strip accents"}</span>
+                <span>{tr("Ékezetek eltávolítása (á→a)", "Strip accents")}</span>
               </label>
               <label className="modal-check" style={{ margin: 0 }}>
                 <input
@@ -301,7 +296,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                   checked={caseSensitive}
                   onChange={(e) => setCaseSensitive(e.target.checked)}
                 />
-                <span>{isHu ? "Kis/nagybetű érzékeny" : "Case-sensitive"}</span>
+                <span>{tr("Kis/nagybetű érzékeny", "Case-sensitive")}</span>
               </label>
             </div>
 
@@ -309,10 +304,10 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
               <table className="sync-table">
                 <thead>
                   <tr>
-                    <th>{isHu ? "Eredeti név" : "Original Name"}</th>
-                    <th>{isHu ? "Új név (Előnézet)" : "New Name (Preview)"}</th>
+                    <th>{tr("Eredeti név", "Original Name")}</th>
+                    <th>{tr("Új név (Előnézet)", "New Name (Preview)")}</th>
                     <th>EXIF</th>
-                    <th>{isHu ? "Állapot" : "Status"}</th>
+                    <th>{tr("Állapot", "Status")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -346,7 +341,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
 
             <div className="modal-actions">
               <button className="btn-sm" onClick={onClose} disabled={busy}>
-                {isHu ? "Bezárás" : "Close"}
+                {tr("Bezárás", "Close")}
               </button>
               <button
                 className="btn-sm primary"
@@ -360,9 +355,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
               >
                 <Play size={13} />
                 <span>
-                  {isHu
-                    ? `Átnevezés indítása (${preview?.changed_count ?? 0} fájl)`
-                    : `Apply Rename (${preview?.changed_count ?? 0})`}
+                  {trf("Átnevezés indítása ({0} fájl)", "Apply Rename ({0})", [preview?.changed_count ?? 0])}
                 </span>
               </button>
             </div>
@@ -371,9 +364,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
           <div className="vault-list" style={{ maxHeight: 360, overflowY: "auto" }}>
             {snapshots.length === 0 ? (
               <div className="pane-empty">
-                {isHu
-                  ? "Még nincs mentett Multi-Rename Snapshot."
-                  : "No saved Multi-Rename snapshots yet."}
+                {tr("Még nincs mentett Multi-Rename Snapshot.", "No saved Multi-Rename snapshots yet.")}
               </div>
             ) : (
               snapshots.map((s) => (
@@ -399,7 +390,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
                     onClick={() => handleUndo(s.id)}
                   >
                     <RotateCcw size={13} />
-                    <span>{isHu ? "Művelet visszavonása (Undo)" : "Undo Operation"}</span>
+                    <span>{tr("Művelet visszavonása (Undo)", "Undo Operation")}</span>
                   </button>
                 </div>
               ))

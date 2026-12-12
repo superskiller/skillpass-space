@@ -83,9 +83,9 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
   onOpenSupport,
   onClose,
 }) => {
-  const { lang, t } = useI18n();
+  const { lang, t, tr, trf } = useI18n();
   const isHu = lang === "hu";
-  const locale = isHu ? "hu" : "en";
+  const locale = tr("hu", "en");
   const [activeTab, setActiveTab] = useState<"faq" | "shortcuts">("faq");
   const [query, setQuery] = useState("");
 
@@ -94,8 +94,8 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
   const filteredFaq = useMemo(() => {
     if (!q) return FAQ_ITEMS;
     return FAQ_ITEMS.filter((it) => {
-      const title = (isHu ? it.qHu : it.qEn).toLowerCase();
-      const body = (isHu ? it.aHu : it.aEn).toLowerCase();
+      const title = (tr(it.qHu, it.qEn)).toLowerCase();
+      const body = (tr(it.aHu, it.aEn)).toLowerCase();
       return title.includes(q) || body.includes(q);
     });
   }, [isHu, q]);
@@ -104,7 +104,7 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
     if (!q) return SHORTCUTS;
     return SHORTCUTS.filter((s) => {
       const label = fmtShortcut(s.key).toLowerCase();
-      const desc = (isHu ? s.hu : s.en).toLowerCase();
+      const desc = (tr(s.hu, s.en)).toLowerCase();
       return s.key.toLowerCase().includes(q) || label.includes(q) || desc.includes(q);
     });
   }, [isHu, q]);
@@ -131,16 +131,14 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
             onClick={() => setActiveTab("faq")}
           >
             <HelpCircle size={13} />{" "}
-            {isHu ? `Gyakori kérdések (${filteredFaq.length})` : `FAQ (${filteredFaq.length})`}
+            {trf("Gyakori kérdések ({0})", "FAQ ({0})", [filteredFaq.length])}
           </button>
           <button
             className={`btn-sm ${activeTab === "shortcuts" ? "primary" : ""}`}
             onClick={() => setActiveTab("shortcuts")}
           >
             <Keyboard size={13} />{" "}
-            {isHu
-              ? `Gyorsbillentyűk (${filteredShortcuts.length})`
-              : `Keyboard Shortcuts (${filteredShortcuts.length})`}
+            {trf("Gyorsbillentyűk ({0})", "Keyboard Shortcuts ({0})", [filteredShortcuts.length])}
           </button>
         </div>
 
@@ -160,18 +158,16 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
             <div className="faq-list">
               {filteredFaq.length === 0 ? (
                 <div className="faq-card">
-                  <strong>{isHu ? "Nincs találat a keresésre" : "No matching FAQ entries"}</strong>
+                  <strong>{tr("Nincs találat a keresésre", "No matching FAQ entries")}</strong>
                   <p>
-                    {isHu
-                      ? "Próbálj más kulcsszót, vagy válts a Gyorsbillentyűk fülre."
-                      : "Try another keyword or switch to the Keyboard Shortcuts tab."}
+                    {tr("Próbálj más kulcsszót, vagy válts a Gyorsbillentyűk fülre.", "Try another keyword or switch to the Keyboard Shortcuts tab.")}
                   </p>
                 </div>
               ) : (
                 filteredFaq.map((it, idx) => (
                   <div key={idx} className="faq-card">
-                    <strong>{isHu ? it.qHu : it.qEn}</strong>
-                    <p>{isHu ? it.aHu : it.aEn}</p>
+                    <strong>{tr(it.qHu, it.qEn)}</strong>
+                    <p>{tr(it.aHu, it.aEn)}</p>
                   </div>
                 ))
               )}
@@ -181,7 +177,7 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
               {filteredShortcuts.map((s) => (
                 <div key={s.key} className="shortcut-row">
                   <kbd>{fmtShortcut(s.key)}</kbd>
-                  <span>{isHu ? s.hu : s.en}</span>
+                  <span>{tr(s.hu, s.en)}</span>
                 </div>
               ))}
             </div>
@@ -205,12 +201,8 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
             >
               <MessageSquarePlus size={13} />{" "}
               {authAuthenticated
-                ? isHu
-                  ? "Hibajegy (SkillPass.ID)"
-                  : "Open Ticket (SkillPass.ID)"
-                : isHu
-                  ? "Visszajelzés (GitHub)"
-                  : "Feedback (GitHub)"}
+                ? tr("Hibajegy (SkillPass.ID)", "Open Ticket (SkillPass.ID)")
+                : tr("Visszajelzés (GitHub)", "Feedback (GitHub)")}
             </button>
           </div>
           <button className="btn-sm primary" onClick={onClose}>

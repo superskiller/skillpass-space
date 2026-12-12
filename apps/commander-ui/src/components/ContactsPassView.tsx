@@ -171,7 +171,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   onOpenAgentPass,
   onShowToast,
 }) => {
-  const { lang, tr, bcp47 } = useI18n();
+  const { tr, bcp47, trf } = useI18n();
   const companyTypeLabel = useCallback(
     (t: string) => {
       const m = COMPANY_TYPE_LABELS[t];
@@ -316,9 +316,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         setCopiedKey(badgeKey);
         window.setTimeout(() => setCopiedKey(null), 1400);
       }
-      onShowToast(tr(`${label} vágólapra másolva.`, `${label} copied to clipboard.`));
+      onShowToast(trf("{0} vágólapra másolva.", "{0} copied to clipboard.", [label]));
     } catch {
-      onShowToast(tr(`Nem sikerült másolni: ${label}`, `Failed to copy: ${label}`));
+      onShowToast(trf("Nem sikerült másolni: {0}", "Failed to copy: {0}", [label]));
     }
   };
 
@@ -774,10 +774,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     a.click();
     URL.revokeObjectURL(url);
     onShowToast(
-      tr(
-        `CSV exportálva (${filteredRows.length} elem).`,
-        `CSV exported (${filteredRows.length} items).`
-      )
+      trf("CSV exportálva ({0} elem).", "CSV exported ({0} items).", [filteredRows.length])
     );
   };
 
@@ -803,7 +800,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     a.download = `${p.name.replace(/[^a-zA-Z0-9_-]+/g, "_") || "contact"}.vcf`;
     a.click();
     URL.revokeObjectURL(url);
-    onShowToast(tr(`vCard (.vcf) letöltve: ${p.name}`, `vCard (.vcf) downloaded: ${p.name}`));
+    onShowToast(trf("vCard (.vcf) letöltve: {0}", "vCard (.vcf) downloaded: {0}", [p.name]));
   };
 
   const resetAllFilters = () => {
@@ -1216,7 +1213,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                       </div>
                       <span className="pill-badge ok">
                         {group.items.length}{" "}
-                        {tr("gép", group.items.length === 1 ? "device" : "devices")}
+                        {group.items.length === 1 ? tr("gép", "device") : tr("gép", "devices")}
                       </span>
                     </div>
 
@@ -1455,7 +1452,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         <button
                           type="button"
                           className="icon-btn"
-                          title={tr(`E-mail másolása: ${row.email}`, `Copy email: ${row.email}`)}
+                          title={trf("E-mail másolása: {0}", "Copy email: {0}", [row.email])}
                           onClick={(e) => {
                             e.stopPropagation();
                             void copyText(row.email || "", tr("E-mail cím", "Email address"));
@@ -1556,7 +1553,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         style={{ cursor: "pointer" }}
                         onClick={() =>
                           openExternalBrowserUrl(
-                            `https://skillpass.id/${lang === "hu" ? "hu" : "en"}/account/dashboard`
+                            `https://skillpass.id/${tr("hu", "en")}/account/dashboard`
                           )
                         }
                         title={tr("SkillPass.id Szervezet megnyitása", "Open SkillPass.id Organization")}
@@ -1695,7 +1692,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                           type="button"
                           className="crm-copy-btn"
                           onClick={() => void copyText(field.value, field.label, field.key)}
-                          title={tr(`${field.label} másolása`, `Copy ${field.label}`)}
+                          title={trf("{0} másolása", "Copy {0}", [field.label])}
                         >
                           {copiedKey === field.key ? <Check size={11} /> : <Copy size={11} />}
                         </button>
@@ -2393,7 +2390,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         className="btn-xs"
                         onClick={() =>
                           openExternalBrowserUrl(
-                            `https://skillpass.id/${lang === "hu" ? "hu" : "en"}/account/dashboard`
+                            `https://skillpass.id/${tr("hu", "en")}/account/dashboard`
                           )
                         }
                       >
@@ -2621,7 +2618,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         <div className="modal-backdrop" onClick={() => setEditingAgent(null)}>
           <div className="modal-box" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>{tr(`Agent besorolása: ${editingAgent.name}`, `Assign Agent: ${editingAgent.name}`)}</h3>
+              <h3>{trf("Agent besorolása: {0}", "Assign Agent: {0}", [editingAgent.name])}</h3>
               <button type="button" className="icon-btn" onClick={() => setEditingAgent(null)}>
                 <X size={16} />
               </button>

@@ -59,7 +59,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
   onSelectMultiple,
   onClose,
 }) => {
-  const { t } = useI18n();
+  const { t, tr } = useI18n();
 
   const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
   const [currentDir, setCurrentDir] = useState<string>(() =>
@@ -234,7 +234,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
             style={{ flex: 1, minWidth: 0 }}
             value={pathDraft}
             onChange={(e) => setPathDraft(e.target.value)}
-            placeholder="local:///Users/... vagy C:\..."
+            placeholder={tr("local:///Users/... vagy C:\\...", "local:///Users/... or C:\\...")}
           />
           <button
             type="button"

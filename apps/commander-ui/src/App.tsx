@@ -222,7 +222,7 @@ function isArchiveUriOrName(uri: string): boolean {
 }
 
 export const App: React.FC = () => {
-  const { lang, setLang, t, tr, reloadCustomLocales } = useI18n();
+  const { lang, setLang, t, tr, reloadCustomLocales, trf } = useI18n();
   const popoutApp = useMemo<SpaceAppId | null>(() => {
     return resolvePopoutSpaceAppId(new URLSearchParams(window.location.search).get("app"));
   }, []);
@@ -668,15 +668,11 @@ export const App: React.FC = () => {
           }
           if (added.length > 0) {
             showToastRef.current(
-              lang === "hu"
-                ? `Új külső meghajtó csatlakoztatva: ${added.join(", ")}`
-                : `External drive connected: ${added.join(", ")}`
+              trf("Új külső meghajtó csatlakoztatva: {0}", "External drive connected: {0}", [added.join(", ")])
             );
           } else if (removed.length > 0) {
             showToastRef.current(
-              lang === "hu"
-                ? `Külső meghajtó eltávolítva: ${removed.join(", ")}`
-                : `External drive removed: ${removed.join(", ")}`
+              trf("Külső meghajtó eltávolítva: {0}", "External drive removed: {0}", [removed.join(", ")])
             );
           }
         }
@@ -684,9 +680,7 @@ export const App: React.FC = () => {
 
         if (manual) {
           showToastRef.current(
-            lang === "hu"
-              ? `Meghajtók frissítve (${vols.length} db)`
-              : `Drives refreshed (${vols.length})`
+            trf("Meghajtók frissítve ({0} db)", "Drives refreshed ({0})", [vols.length])
           );
         }
       } catch {
@@ -1253,9 +1247,7 @@ export const App: React.FC = () => {
         setPendingConflict(null);
         refreshProfileHistory();
         showToastRef.current?.(
-          lang === "hu"
-            ? "SkillPass Space felhőbe szinkronizálva!"
-            : "Synced to SkillPass Space cloud!"
+          tr("SkillPass Space felhőbe szinkronizálva!", "Synced to SkillPass Space cloud!")
         );
       } catch (err) {
         const conflict = (err as { payload?: { conflict?: CloudPushConflictDto } })?.payload
@@ -1264,9 +1256,7 @@ export const App: React.FC = () => {
           setPendingConflict(conflict);
           refreshProfileHistory();
           showToastRef.current?.(
-            lang === "hu"
-              ? "Verzióütközés — válassz megoldást a Szinkron fülön!"
-              : "Sync conflict — resolve in the Sync tab!"
+            tr("Verzióütközés — válassz megoldást a Szinkron fülön!", "Sync conflict — resolve in the Sync tab!")
           );
         } else {
           showToastRef.current?.(err instanceof Error ? err.message : String(err));
@@ -1288,9 +1278,7 @@ export const App: React.FC = () => {
         setPendingConflict(null);
         refreshProfileHistory();
         showToastRef.current?.(
-          lang === "hu"
-            ? "Beállítások letöltve a SkillPass Space-ből!"
-            : "Settings pulled from SkillPass Space!"
+          tr("Beállítások letöltve a SkillPass Space-ből!", "Settings pulled from SkillPass Space!")
         );
       } catch (err) {
         showToastRef.current?.(err instanceof Error ? err.message : String(err));
@@ -1307,7 +1295,7 @@ export const App: React.FC = () => {
       try {
         await api.profileHistorySnapshot(label);
         refreshProfileHistory();
-        showToastRef.current?.(lang === "hu" ? "Visszaállítási pont létrehozva." : "Restore checkpoint created.");
+        showToastRef.current?.(tr("Visszaállítási pont létrehozva.", "Restore checkpoint created."));
       } catch (err) {
         showToastRef.current?.(err instanceof Error ? err.message : String(err));
       } finally {
@@ -1325,7 +1313,7 @@ export const App: React.FC = () => {
         await applyImportedProfile(restored);
         setPendingConflict(null);
         refreshProfileHistory();
-        showToastRef.current?.(lang === "hu" ? "Korábbi verzió visszaállítva!" : "Previous version restored!");
+        showToastRef.current?.(tr("Korábbi verzió visszaállítva!", "Previous version restored!"));
       } catch (err) {
         showToastRef.current?.(err instanceof Error ? err.message : String(err));
       } finally {
@@ -1380,9 +1368,7 @@ export const App: React.FC = () => {
                 await applyImportedProfile(finalCfg);
                 if (!cfg?.etag) {
                   showToastRef.current?.(
-                    lang === "hu"
-                      ? "SkillPass.space fiókadatok és beállítások letöltve!"
-                      : "SkillPass.space profile & data restored!"
+                    tr("SkillPass.space fiókadatok és beállítások letöltve!", "SkillPass.space profile & data restored!")
                   );
                 }
                 try {
@@ -1396,7 +1382,7 @@ export const App: React.FC = () => {
               .catch(() => {});
           }
           if (st.authenticated && callbackUrl) {
-            showToastRef.current?.(lang === "hu" ? "SkillPass.ID belépés sikeres" : "SkillPass.ID signed in");
+            showToastRef.current?.(tr("SkillPass.ID belépés sikeres", "SkillPass.ID signed in"));
           }
         }
       } catch (err) {
@@ -1547,9 +1533,7 @@ export const App: React.FC = () => {
                 await applyImportedProfile(finalCfg);
                 if (!cfg?.etag) {
                   showToastRef.current?.(
-                    lang === "hu"
-                      ? "SkillPass.space fiókadatok és beállítások letöltve!"
-                      : "SkillPass.space profile & data restored!"
+                    tr("SkillPass.space fiókadatok és beállítások letöltve!", "SkillPass.space profile & data restored!")
                   );
                 }
                 try {
@@ -1718,16 +1702,12 @@ export const App: React.FC = () => {
         });
         setWorkspaces((prev) => prev.map((w) => (w.id === saved.id ? saved : w)));
         showToast(
-          lang === "hu"
-            ? `Munkatér frissítve: „${saved.name}”`
-            : `Workspace updated: "${saved.name}"`
+          trf("Munkatér frissítve: „{0}”", "Workspace updated: \"{0}\"", [saved.name])
         );
       } catch (e) {
         console.error("Failed to update workspace:", e);
         showToast(
-          lang === "hu"
-            ? "Nem sikerült menteni a munkatér módosításait."
-            : "Failed to update workspace."
+          tr("Nem sikerült menteni a munkatér módosításait.", "Failed to update workspace.")
         );
       }
     },
@@ -1769,16 +1749,12 @@ export const App: React.FC = () => {
         setWorkspaces((prev) => [...prev, saved]);
         await applyWorkspace(saved, leftUri, rightUri);
         showToast(
-          lang === "hu"
-            ? `Munkatér létrehozva: „${saved.name}”`
-            : `Workspace created: "${saved.name}"`
+          trf("Munkatér létrehozva: „{0}”", "Workspace created: \"{0}\"", [saved.name])
         );
       } catch (e) {
         console.error("Failed to create workspace:", e);
         showToast(
-          lang === "hu"
-            ? "Nem sikerült létrehozni a munkateret."
-            : "Failed to create workspace."
+          tr("Nem sikerült létrehozni a munkateret.", "Failed to create workspace.")
         );
       }
     },
@@ -1826,7 +1802,7 @@ export const App: React.FC = () => {
       const saved = await api.upsertWorkspace(wsId, {
         name: reg.name,
         description:
-          (lang === "hu" ? reg.descriptionHu : reg.descriptionEn) ||
+          tr(reg.descriptionHu || "", reg.descriptionEn || "") ||
           reg.descriptionEn ||
           reg.descriptionHu ||
           reg.id,
@@ -1848,9 +1824,7 @@ export const App: React.FC = () => {
       setWorkspaces((prev) => [...prev, saved]);
       await applyWorkspace(saved, leftUri, rightUri);
       showToast(
-        lang === "hu"
-          ? `Munkatér létrehozva: „${saved.name}”`
-          : `Workspace created: "${saved.name}"`
+        trf("Munkatér létrehozva: „{0}”", "Workspace created: \"{0}\"", [saved.name])
       );
     },
     [
@@ -1925,7 +1899,7 @@ export const App: React.FC = () => {
       const targetSide = sideOverride ?? activeSide;
       const targetUri = targetSide === "left" ? leftUri : rightUri;
       if (targetUri.startsWith("archive://")) {
-        showToast(lang === "hu" ? "Archívumon belül nem hozható létre fájl." : "Cannot create files inside an archive.");
+        showToast(tr("Archívumon belül nem hozható létre fájl.", "Cannot create files inside an archive."));
         return;
       }
       setNewFileModal({ mode, side: targetSide, dirUri: targetUri });
@@ -1950,9 +1924,7 @@ export const App: React.FC = () => {
         setJobs((prev) => [job, ...prev]);
         if (fileClipboard.mode === "cut") setFileClipboard(null);
         showToast(
-          lang === "hu"
-            ? `${fileClipboard.uris.length} elem beillesztése elindítva`
-            : `Pasting ${fileClipboard.uris.length} item(s)`
+          trf("{0} elem beillesztése elindítva", "Pasting {0} item(s)", [fileClipboard.uris.length])
         );
         window.setTimeout(() => loadDir(side, destDir, undefined, false), 400);
       } catch (err) {
@@ -1977,9 +1949,7 @@ export const App: React.FC = () => {
         });
         setJobs((prev) => [job, ...prev]);
         showToast(
-          lang === "hu"
-            ? `Elküldve a FilePass Sync mappába (${uris.length} elem)`
-            : `Sent to FilePass Sync (${uris.length} item(s))`
+          trf("Elküldve a FilePass Sync mappába ({0} elem)", "Sent to FilePass Sync ({0} item(s))", [uris.length])
         );
       } catch (err) {
         showToast(err instanceof Error ? err.message : String(err));
@@ -2235,7 +2205,7 @@ export const App: React.FC = () => {
           if (uris.length > 0) {
             e.preventDefault();
             setFileClipboard({ mode: "copy", uris });
-            showToast(lang === "hu" ? `${uris.length} elem másolva` : `Copied ${uris.length} item(s)`);
+            showToast(trf("{0} elem másolva", "Copied {0} item(s)", [uris.length]));
           }
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "x") {
@@ -2244,7 +2214,7 @@ export const App: React.FC = () => {
           if (uris.length > 0) {
             e.preventDefault();
             setFileClipboard({ mode: "cut", uris });
-            showToast(lang === "hu" ? `${uris.length} elem kivágva` : `Cut ${uris.length} item(s)`);
+            showToast(trf("{0} elem kivágva", "Cut {0} item(s)", [uris.length]));
           }
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") {
@@ -2341,9 +2311,9 @@ export const App: React.FC = () => {
       }));
       loadDir(toSide, tab.uri);
       showToast(
-        lang === "hu"
-          ? `Fül átmásolva a ${toSide === "right" ? "jobb" : "bal"} panelre`
-          : `Tab copied to ${toSide} pane`
+        trf("Fül átmásolva a {0} panelre", "Tab copied to {0} pane", [
+          toSide === "right" ? tr("jobb", "right") : tr("bal", "left"),
+        ])
       );
     },
     [lang, loadDir, showToast]
@@ -2382,13 +2352,9 @@ export const App: React.FC = () => {
         }
         const wsLabel = activeWorkspace?.name || "Default";
         showToast(
-          lang === "hu"
-            ? exists
-              ? `Eltávolítva a(z) „${wsLabel}” kedvenceiből.`
-              : `Hozzáadva a(z) „${wsLabel}” bal oldali sávjához.`
-            : exists
-              ? `Removed from "${wsLabel}" favorites.`
-              : `Added to "${wsLabel}" sidebar favorites.`
+          exists
+            ? trf("Eltávolítva a(z) „{0}” kedvenceiből.", 'Removed from "{0}" favorites.', [wsLabel])
+            : trf("Hozzáadva a(z) „{0}” bal oldali sávjához.", 'Added to "{0}" sidebar favorites.', [wsLabel])
         );
         return nextMap;
       });
@@ -2520,9 +2486,7 @@ export const App: React.FC = () => {
       },
       {
         id: "cmd-app-copypass",
-        title: lang === "hu"
-          ? "CopyPass — Okos Másolás, Áthelyezés & Kapacitás-tervező"
-          : "CopyPass — Smart Copy, Move & Capacity Planner",
+        title: tr("CopyPass — Okos Másolás, Áthelyezés & Kapacitás-tervező", "CopyPass — Smart Copy, Move & Capacity Planner"),
         category: "App",
         run: () => setActiveApp("copypass"),
       },
@@ -2556,7 +2520,7 @@ export const App: React.FC = () => {
       },
       {
         id: "cmd-app-drives",
-        title: lang === "hu" ? "DrivePass — Meghajtókezelő & Adatleltár" : "DrivePass — Drives & Inventory",
+        title: tr("DrivePass — Meghajtókezelő & Adatleltár", "DrivePass — Drives & Inventory"),
         category: "App",
         run: () => setActiveApp("drives"),
       },
@@ -2658,7 +2622,7 @@ export const App: React.FC = () => {
       },
       {
         id: "cmd-wizard",
-        title: lang === "hu" ? "SkillPass Space Varázsló (Útmutató)" : "SkillPass Space Wizard",
+        title: tr("SkillPass Space Varázsló (Útmutató)", "SkillPass Space Wizard"),
         category: "System",
         run: () => setWizardOpen(true),
       },
@@ -2786,8 +2750,11 @@ export const App: React.FC = () => {
             <div className="widget-chip">
               <ShieldCheck size={13} />
               <span>
-                SafeCopy: {defaultVerify ? "BLAKE3 Read-Back ON" : "Fast On-the-Fly BLAKE3"} ·{" "}
-                {activeJobCount} {tr("aktív átvitel", "active transfers")}
+                SafeCopy:{" "}
+                {defaultVerify
+                  ? tr("BLAKE3 Visszaolvasás BE", "BLAKE3 Read-Back ON")
+                  : tr("Gyors On-the-Fly BLAKE3", "Fast On-the-Fly BLAKE3")}{" "}
+                · {activeJobCount} {tr("aktív átvitel", "active transfers")}
               </span>
             </div>
           )}
@@ -2848,9 +2815,7 @@ export const App: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <ShieldCheck size={15} color="#2563eb" />
                 <span>
-                  {lang === "hu"
-                    ? "Kösd össze a SkillPass.ID fiókodat a közös szerkesztéshez, ticketekhez, szinkronhoz és a Space felhőhöz!"
-                    : "Connect your SkillPass.ID to unlock collaborative editing, synced settings, tickets and cloud access!"}
+                  {tr("Kösd össze a SkillPass.ID fiókodat a közös szerkesztéshez, ticketekhez, szinkronhoz és a Space felhőhöz!", "Connect your SkillPass.ID to unlock collaborative editing, synced settings, tickets and cloud access!")}
                 </span>
               </div>
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -2869,7 +2834,7 @@ export const App: React.FC = () => {
                     }
                   }}
                 >
-                  {lang === "hu" ? "Belépés SkillPass.ID-vel" : "Connect SkillPass.ID"}
+                  {tr("Belépés SkillPass.ID-vel", "Connect SkillPass.ID")}
                 </button>
                 <button
                   type="button"
@@ -2907,7 +2872,7 @@ export const App: React.FC = () => {
                     onClick={() =>
                       setActiveSide((s) => (s === "left" ? "right" : "left"))
                     }
-                    title={lang === "hu" ? "Oldalváltás" : "Switch panel"}
+                    title={tr("Oldalváltás", "Switch panel")}
                   >
                     <ArrowLeftRight size={15} />
                   </button>
@@ -3088,9 +3053,7 @@ export const App: React.FC = () => {
                         return [upd, ...prev];
                       });
                       showToast(
-                        lang === "hu"
-                          ? "Másolás teljes újraindítása elindítva (naplózva)."
-                          : "Transfer restarted from 0% (logged)."
+                        tr("Másolás teljes újraindítása elindítva (naplózva).", "Transfer restarted from 0% (logged).")
                       );
                     })
                     .catch((err) => showToast(String(err)));
@@ -3101,9 +3064,7 @@ export const App: React.FC = () => {
                     .then(() => {
                       setJobs((prev) => prev.filter((j) => j.id !== id));
                       showToast(
-                        lang === "hu"
-                          ? "Feladat törölve a sávról — minden előzmény megmaradt az Audit Naplóban."
-                          : "Transfer removed — permanent entry written to Audit Log."
+                        tr("Feladat törölve a sávról — minden előzmény megmaradt az Audit Naplóban.", "Transfer removed — permanent entry written to Audit Log.")
                       );
                     })
                     .catch((err) => showToast(String(err)));
@@ -3156,11 +3117,11 @@ export const App: React.FC = () => {
                     title={`${t("fkey.move")} → ${tabTitleFromUri(oppositeUri, volumes)}`}
                   >
                     <MoveRight size={16} />
-                    <span>{lang === "hu" ? "Áthelyez" : "Move"}</span>
+                    <span>{tr("Áthelyez", "Move")}</span>
                   </button>
                   <button onClick={() => setMobileNewMenuOpen(true)}>
                     <FilePlus2 size={16} />
-                    <span>{lang === "hu" ? "Új +" : "New +"}</span>
+                    <span>{tr("Új +", "New +")}</span>
                   </button>
                   <button onClick={() => handleOpenViewer("view")}>
                     <Eye size={16} />
@@ -3172,7 +3133,7 @@ export const App: React.FC = () => {
                   </button>
                   <button onClick={toggleSelectAllActive}>
                     <CheckSquare size={16} />
-                    <span>{lang === "hu" ? "Kijelöl" : "Select"}</span>
+                    <span>{tr("Kijelöl", "Select")}</span>
                   </button>
                 </div>
               ) : (
@@ -3336,7 +3297,7 @@ export const App: React.FC = () => {
                             : x
                         )
                       );
-                      showToast(lang === "hu" ? `Mentve: ${target.name}` : `Saved: ${target.name}`);
+                      showToast(trf("Mentve: {0}", "Saved: {0}", [target.name]));
                     } catch (e) {
                       showToast(String(e));
                     }
@@ -3418,9 +3379,7 @@ export const App: React.FC = () => {
                         )
                       );
                       showToast(
-                        lang === "hu"
-                          ? `${savedCount} dokumentum elmentve.`
-                          : `Saved ${savedCount} documents.`
+                        trf("{0} dokumentum elmentve.", "Saved {0} documents.", [savedCount])
                       );
                     }
                   }}
@@ -3565,16 +3524,14 @@ export const App: React.FC = () => {
                   onRestartJob={(id) => {
                     void api.restartTransfer(id).then((upd) => {
                       setJobs((prev) => prev.map((j) => (j.id === upd.id ? upd : j)));
-                      showToast(lang === "hu" ? "Másolás újraindítva (naplózva)." : "Restarted (logged).");
+                      showToast(tr("Másolás újraindítva (naplózva).", "Restarted (logged)."));
                     });
                   }}
                   onDeleteJob={(id) => {
                     void api.deleteTransfer(id).then(() => {
                       setJobs((prev) => prev.filter((j) => j.id !== id));
                       showToast(
-                        lang === "hu"
-                          ? "Eltávolítva a sorból (naplózva az Előzményekben)."
-                          : "Deleted (recorded in History)."
+                        tr("Eltávolítva a sorból (naplózva az Előzményekben).", "Deleted (recorded in History).")
                       );
                     });
                   }}
@@ -3863,7 +3820,7 @@ export const App: React.FC = () => {
             onClick={() => setMobileMenuOpen(true)}
           >
             <LayoutGrid size={18} />
-            <span>{lang === "hu" ? "Több" : "More"}</span>
+            <span>{tr("Több", "More")}</span>
           </button>
         </nav>
       )}
@@ -3965,7 +3922,7 @@ export const App: React.FC = () => {
                 }}
               >
                 <Disc3 size={16} />
-                <span>{lang === "hu" ? "DrivePass — Meghajtók" : "Drives"}</span>
+                <span>{tr("DrivePass — Meghajtók", "Drives")}</span>
               </button>
               <button
                 className={activeApp === "talkpass" ? "active" : ""}
@@ -4095,7 +4052,12 @@ export const App: React.FC = () => {
                 }}
               >
                 <LayoutGrid size={16} />
-                <span>Space Hub (Share · Contacts · Tickets · News)</span>
+                <span>
+                  {tr(
+                    "Space Hub (Megosztás · Kapcsolat · Ticketek · Hírek)",
+                    "Space Hub (Share · Contacts · Tickets · News)"
+                  )}
+                </span>
               </button>
               <button
                 onClick={() => {
@@ -4104,7 +4066,7 @@ export const App: React.FC = () => {
                 }}
               >
                 <Sparkles size={16} />
-                <span>Multi-Rename</span>
+                <span>{t("ops.rename")}</span>
               </button>
               <button
                 onClick={() => {
@@ -4113,7 +4075,7 @@ export const App: React.FC = () => {
                 }}
               >
                 <GitCompare size={16} />
-                <span>Diff</span>
+                <span>{tr("Összehasonlítás", "Diff")}</span>
               </button>
               <button
                 onClick={() => {
@@ -4162,7 +4124,7 @@ export const App: React.FC = () => {
         <div className="modal-backdrop" onClick={() => setMobileNewMenuOpen(false)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>{lang === "hu" ? "Létrehozás / Műveletek" : "Create / Actions"}</h3>
+              <h3>{tr("Létrehozás / Műveletek", "Create / Actions")}</h3>
               <button className="icon-btn" onClick={() => setMobileNewMenuOpen(false)}>
                 <X size={16} />
               </button>
@@ -4505,16 +4467,14 @@ export const App: React.FC = () => {
           onRestartJob={(id) => {
             void api.restartTransfer(id).then((upd) => {
               setJobs((prev) => prev.map((j) => (j.id === upd.id ? upd : j)));
-              showToast(lang === "hu" ? "Másolás újraindítva (naplózva)." : "Restarted (logged).");
+              showToast(tr("Másolás újraindítva (naplózva).", "Restarted (logged)."));
             });
           }}
           onDeleteJob={(id) => {
             void api.deleteTransfer(id).then(() => {
               setJobs((prev) => prev.filter((j) => j.id !== id));
               showToast(
-                lang === "hu"
-                  ? "Eltávolítva a sorból (naplózva az Előzményekben)."
-                  : "Deleted (recorded in History)."
+                tr("Eltávolítva a sorból (naplózva az Előzményekben).", "Deleted (recorded in History).")
               );
             });
           }}
@@ -4620,8 +4580,8 @@ export const App: React.FC = () => {
             if (!tpl.templatePayload) return;
             const wsId = `${tpl.id}-${Date.now()}`;
             const saved = await api.upsertWorkspace(wsId, {
-              name: lang === "hu" ? tpl.nameHu : tpl.nameEn,
-              description: lang === "hu" ? tpl.descHu : tpl.descEn,
+              name: tr(tpl.nameHu, tpl.nameEn),
+              description: tr(tpl.descHu, tpl.descEn),
               left_uri: leftUri,
               right_uri: rightUri,
               show_hidden: showHidden,
@@ -4640,10 +4600,7 @@ export const App: React.FC = () => {
             setWorkspaces((prev) => [...prev, saved]);
             await applyWorkspace(saved, leftUri, rightUri);
             showToast(
-              tr(
-                `Munkatér sablon telepítve: „${saved.name}”`,
-                `Workspace template installed: "${saved.name}"`
-              )
+              trf("Munkatér sablon telepítve: „{0}”", "Workspace template installed: \"{0}\"", [saved.name])
             );
           }}
           onInstallRegistryWorkspace={handleInstallRegistryWorkspace}
@@ -4893,9 +4850,7 @@ export const App: React.FC = () => {
               if (targetUris.length > 0) {
                 setFileClipboard({ mode: "copy", uris: targetUris });
                 showToast(
-                  lang === "hu"
-                    ? `${targetUris.length} elem másolva vágólapra`
-                    : `Copied ${targetUris.length} item(s)`
+                  trf("{0} elem másolva vágólapra", "Copied {0} item(s)", [targetUris.length])
                 );
               }
             }}
@@ -4904,9 +4859,7 @@ export const App: React.FC = () => {
               if (cuttable.length > 0) {
                 setFileClipboard({ mode: "cut", uris: cuttable });
                 showToast(
-                  lang === "hu"
-                    ? `${cuttable.length} elem kivágva`
-                    : `Cut ${cuttable.length} item(s)`
+                  trf("{0} elem kivágva", "Cut {0} item(s)", [cuttable.length])
                 );
               }
             }}
@@ -4979,7 +4932,7 @@ export const App: React.FC = () => {
                   ? selectedEntries.map((it) => it.path).join("\n")
                   : entry.path;
               await navigator.clipboard.writeText(txt).catch(() => null);
-              showToast(lang === "hu" ? "Útvonal vágólapra másolva" : "Path copied");
+              showToast(tr("Útvonal vágólapra másolva", "Path copied"));
             }}
             onCopyName={async (entry) => {
               const selectedEntries = ctxPane.entries.filter((it) => targetUris.includes(it.uri));
@@ -4988,7 +4941,7 @@ export const App: React.FC = () => {
                   ? selectedEntries.map((it) => it.name).join("\n")
                   : entry.name;
               await navigator.clipboard.writeText(txt).catch(() => null);
-              showToast(lang === "hu" ? "Fájlnév vágólapra másolva" : "File name copied");
+              showToast(tr("Fájlnév vágólapra másolva", "File name copied"));
             }}
             onCopyNameAndSize={async (entry) => {
               const selectedEntries = ctxPane.entries.filter((it) => targetUris.includes(it.uri));
@@ -4998,9 +4951,7 @@ export const App: React.FC = () => {
                 .join("\n");
               await navigator.clipboard.writeText(txt).catch(() => null);
               showToast(
-                lang === "hu"
-                  ? "Fájlnév és méret vágólapra másolva"
-                  : "File name & size copied"
+                tr("Fájlnév és méret vágólapra másolva", "File name & size copied")
               );
             }}
             onPackZip={() => {
@@ -5051,7 +5002,7 @@ export const App: React.FC = () => {
               const targetDir = newFileModal.dirUri;
               setNewFileModal(null);
               await loadDir(targetSide, targetDir, undefined, false);
-              showToast(lang === "hu" ? "Fájl létrehozva!" : "File created!");
+              showToast(tr("Fájl létrehozva!", "File created!"));
               if (openInEditor) {
                 const name = createdUri.split("/").pop() || "file";
                 void openUriInEditPass(createdUri, name);
@@ -5074,9 +5025,9 @@ export const App: React.FC = () => {
       {singleRenameModal && (
         <div className="modal-backdrop" onClick={() => setSingleRenameModal(null)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <h3>{lang === "hu" ? "Fájl / Mappa átnevezése" : "Rename Item"}</h3>
+            <h3>{tr("Fájl / Mappa átnevezése", "Rename Item")}</h3>
             <label className="modal-field">
-              <span>{lang === "hu" ? "Új név" : "New name"}</span>
+              <span>{tr("Új név", "New name")}</span>
               <input
                 className="path-input"
                 autoFocus
@@ -5127,7 +5078,7 @@ export const App: React.FC = () => {
                   }
                 }}
               >
-                {lang === "hu" ? "Átnevezés" : "Rename"}
+                {tr("Átnevezés", "Rename")}
               </button>
             </div>
           </div>
@@ -5163,9 +5114,7 @@ export const App: React.FC = () => {
             );
             setTermsAccepted(true);
             showToast(
-              lang === "hu"
-                ? "Early Alpha ÁSZF elfogadva. Üdv a SkillPass Space-ben!"
-                : "Early Alpha Terms accepted. Welcome to SkillPass Space!"
+              tr("Early Alpha ÁSZF elfogadva. Üdv a SkillPass Space-ben!", "Early Alpha Terms accepted. Welcome to SkillPass Space!")
             );
           }}
           onOpenExternalUrl={(url) => openExternalBrowserUrl(url)}

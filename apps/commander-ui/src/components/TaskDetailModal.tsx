@@ -98,12 +98,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onDispatchedToAgent,
   onClose,
 }) => {
-  const { lang, t, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { lang, t, tr, trf } = useI18n();
 
   const boards = React.useMemo(
-    () => normalizeProjectBoards(project.boards, isHu),
-    [project.boards, isHu]
+    () => normalizeProjectBoards(project.boards, lang),
+    [project.boards, lang]
   );
   const initialBoardId = React.useMemo(() => {
     const candidate = task?.board_id || activeBoardId || boards[0].id;
@@ -214,15 +213,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <h3>
               {task
                 ? task.parent_task_id
-                  ? isHu
-                    ? "Alfeladat adatlapja"
-                    : "Sub-task Details"
-                  : isHu
-                    ? "Feladat részletes adatlapja"
-                    : "Task Details"
-                : isHu
-                  ? "Új részletes feladat"
-                  : "New Detailed Task"}
+                  ? tr("Alfeladat adatlapja", "Sub-task Details")
+                  : tr("Feladat részletes adatlapja", "Task Details")
+                : tr("Új részletes feladat", "New Detailed Task")}
             </h3>
             <span className="pill-badge">{project.name}</span>
             {parentTask && onSelectTask && (
@@ -230,7 +223,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 type="button"
                 className="btn-xs"
                 onClick={() => onSelectTask(parentTask)}
-                title={isHu ? "Vissza a szülő feladathoz" : "Back to parent task"}
+                title={tr("Vissza a szülő feladathoz", "Back to parent task")}
               >
                 <ArrowLeft size={12} /> {parentTask.title}
               </button>
@@ -243,20 +236,20 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
         <form className="task-modal-form" onSubmit={handleSubmit}>
           <div className="task-modal-field">
-            <label>{isHu ? "Feladat címe*" : "Task Title*"}</label>
+            <label>{tr("Feladat címe*", "Task Title*")}</label>
             <input
               required
               autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={isHu ? "Pl. Árajánlat véglegesítése..." : "Task title..."}
+              placeholder={tr("Pl. Árajánlat véglegesítése...", "Task title...")}
             />
           </div>
 
           <div className="task-meta-grid">
             {boards.length > 0 && (
               <div className="task-modal-field">
-                <label>{isHu ? "Kanban board" : "Kanban Board"}</label>
+                <label>{tr("Kanban board", "Kanban Board")}</label>
                 <select
                   value={selectedBoard.id}
                   onChange={(e) => {
@@ -280,7 +273,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </div>
             )}
             <div className="task-modal-field">
-              <label>{isHu ? "Oszlop / Állapot" : "Column / Status"}</label>
+              <label>{tr("Oszlop / Állapot", "Column / Status")}</label>
               <select value={status} onChange={(e) => setStatus(e.target.value)}>
                 {selectedBoard.columns.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -293,17 +286,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </select>
             </div>
             <div className="task-modal-field">
-              <label>{isHu ? "Prioritás" : "Priority"}</label>
+              <label>{tr("Prioritás", "Priority")}</label>
               <select value={priority} onChange={(e) => setPriority(e.target.value)}>
-                <option value="low">{isHu ? "Alacsony" : "Low"}</option>
-                <option value="medium">{isHu ? "Közepes" : "Medium"}</option>
-                <option value="high">{isHu ? "Magas" : "High"}</option>
-                <option value="urgent">{isHu ? "Sürgős" : "Urgent"}</option>
+                <option value="low">{tr("Alacsony", "Low")}</option>
+                <option value="medium">{tr("Közepes", "Medium")}</option>
+                <option value="high">{tr("Magas", "High")}</option>
+                <option value="urgent">{tr("Sürgős", "Urgent")}</option>
               </select>
             </div>
             <div className="task-modal-field">
               <label>
-                <User size={12} /> {isHu ? "Felelős" : "Assignee"}
+                <User size={12} /> {tr("Felelős", "Assignee")}
               </label>
               <div style={{ display: "flex", gap: 4 }}>
                 <select
@@ -313,7 +306,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   }}
                   style={{ width: 120 }}
                 >
-                  <option value="">{isHu ? "Válassz…" : "Pick…"}</option>
+                  <option value="">{tr("Válassz…", "Pick…")}</option>
                   {assigneeChoices.map((n) => (
                     <option key={n} value={n}>
                       {n}
@@ -323,14 +316,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 <input
                   value={assignee}
                   onChange={(e) => setAssignee(e.target.value)}
-                  placeholder={isHu ? "Név vagy @tag" : "Name"}
+                  placeholder={tr("Név vagy @tag", "Name")}
                   style={{ flex: 1 }}
                 />
               </div>
             </div>
             <div className="task-modal-field">
               <label>
-                <Calendar size={12} /> {isHu ? "Határidő" : "Due Date"}
+                <Calendar size={12} /> {tr("Határidő", "Due Date")}
               </label>
               <input
                 type="date"
@@ -342,7 +335,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           <div className="task-modal-field">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <label>{isHu ? "Részletes leírás (Markdown)" : "Detailed Description (Markdown)"}</label>
+              <label>{tr("Részletes leírás (Markdown)", "Detailed Description (Markdown)")}</label>
               <div className="seg-group">
                 <button
                   type="button"
@@ -366,15 +359,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={
-                  isHu
-                    ? "Részletes feladatleírás, elfogadási feltételek, hivatkozások..."
-                    : "Detailed notes, acceptance criteria..."
+                  tr("Részletes feladatleírás, elfogadási feltételek, hivatkozások...", "Detailed notes, acceptance criteria...")
                 }
               />
             ) : (
               <div className="task-desc-preview">
                 <SharedMarkdownPreview
-                  content={description || (isHu ? "_Nincs leírás._" : "_No description._")}
+                  content={description || (tr("_Nincs leírás._", "_No description._"))}
                 />
               </div>
             )}
@@ -382,7 +373,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           <div className="task-modal-field">
             <label>
-              <FolderPlus size={12} /> {isHu ? "Feladathoz kapcsolt mappa / meghajtó" : "Linked Folder / Drive"}
+              <FolderPlus size={12} /> {tr("Feladathoz kapcsolt mappa / meghajtó", "Linked Folder / Drive")}
             </label>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <input
@@ -462,7 +453,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           <div className="task-modal-field">
             <label>
-              <CheckSquare size={12} /> {isHu ? "Ellenőrzőlista / Részlépések" : "Checklist"} (
+              <CheckSquare size={12} /> {tr("Ellenőrzőlista / Részlépések", "Checklist")} (
               {doneChecklist}/{checklist.length})
             </label>
             <div style={{ display: "flex", gap: 6 }}>
@@ -479,7 +470,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     setNewCheckText("");
                   }
                 }}
-                placeholder={isHu ? "+ Új alfeladat hozzáadása..." : "+ Add checklist item..."}
+                placeholder={tr("+ Új alfeladat hozzáadása...", "+ Add checklist item...")}
                 style={{ flex: 1 }}
               />
               <button
@@ -537,13 +528,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
           <div className="task-modal-field">
             <label>
-              <Paperclip size={12} /> {isHu ? "Csatolt fájlok" : "Attachments"} ({attachments.length})
+              <Paperclip size={12} /> {tr("Csatolt fájlok", "Attachments")} ({attachments.length})
             </label>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <input
                 value={newAttName}
                 onChange={(e) => setNewAttName(e.target.value)}
-                placeholder={isHu ? "Fájlnév" : "File name"}
+                placeholder={tr("Fájlnév", "File name")}
                 style={{ width: 150 }}
               />
               <input
@@ -613,9 +604,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <div className="task-modal-field task-sub-section">
               <label>
                 <GitBranch size={12} />{" "}
-                {isHu
-                  ? `Alfeladatok (${subtasks.filter((s) => s.status === "done").length}/${subtasks.length})`
-                  : `Sub-tasks (${subtasks.length})`}
+                {trf("Alfeladatok ({0}/{1})", "Sub-tasks ({0}/{1})", [
+                  subtasks.filter((s) => s.status === "done").length,
+                  subtasks.length,
+                ])}
               </label>
               {subtasks.length > 0 && (
                 <div className="task-subtasks-list">
@@ -630,7 +622,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         type="button"
                         className="task-subtask-link"
                         onClick={() => onSelectTask && onSelectTask(st)}
-                        title={isHu ? "Alfeladat adatlap megnyitása" : "Open sub-task page"}
+                        title={tr("Alfeladat adatlap megnyitása", "Open sub-task page")}
                       >
                         <span
                           style={{
@@ -664,7 +656,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         }
                       }
                     }}
-                    placeholder={isHu ? "+ Új alfeladat (saját adatlappal)..." : "+ Add sub-task..."}
+                    placeholder={tr("+ Új alfeladat (saját adatlappal)...", "+ Add sub-task...")}
                     style={{ flex: 1 }}
                   />
                   <button
@@ -682,7 +674,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       }
                     }}
                   >
-                    <Plus size={13} /> {isHu ? "Alfeladat" : "Sub-task"}
+                    <Plus size={13} /> {tr("Alfeladat", "Sub-task")}
                   </button>
                 </div>
               )}
@@ -694,15 +686,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <div className="task-modal-field task-sub-section">
               <label>
                 <FileText size={12} />{" "}
-                {isHu
-                  ? `Feladathoz kapcsolódó aljegyzetek (${linkedNotes.length})`
-                  : `Task Sub-notes (${linkedNotes.length})`}
+                {trf("Feladathoz kapcsolódó aljegyzetek ({0})", "Task Sub-notes ({0})", [linkedNotes.length])}
               </label>
               {linkedNotes.length > 0 && (
                 <div className="task-subnotes-list">
                   {linkedNotes.map((ln) => (
                     <div key={ln.id} className="task-subnote-card">
-                      <strong>{ln.title || (isHu ? "Jegyzet" : "Note")}</strong>
+                      <strong>{ln.title || (tr("Jegyzet", "Note"))}</strong>
                       {ln.body && (
                         <div className="muted-sm" style={{ marginTop: 2, whiteSpace: "pre-wrap" }}>
                           {ln.body.slice(0, 180)}
@@ -719,7 +709,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     <input
                       value={newSubnoteTitle}
                       onChange={(e) => setNewSubnoteTitle(e.target.value)}
-                      placeholder={isHu ? "Aljegyzet címe..." : "Sub-note title..."}
+                      placeholder={tr("Aljegyzet címe...", "Sub-note title...")}
                       style={{ flex: 1 }}
                     />
                     <button
@@ -732,7 +722,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           await onCreateTaskSubnote(
                             task.id,
                             project.id,
-                            newSubnoteTitle.trim() || tr(`${task.title} — aljegyzet`, `${task.title} — sub-note`),
+                            newSubnoteTitle.trim() || trf("{0} — aljegyzet", "{0} — sub-note", [task.title]),
                             newSubnoteBody
                           );
                           setNewSubnoteTitle("");
@@ -742,14 +732,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         }
                       }}
                     >
-                      <Plus size={13} /> {isHu ? "Aljegyzet" : "Add Note"}
+                      <Plus size={13} /> {tr("Aljegyzet", "Add Note")}
                     </button>
                   </div>
                   <textarea
                     rows={2}
                     value={newSubnoteBody}
                     onChange={(e) => setNewSubnoteBody(e.target.value)}
-                    placeholder={isHu ? "Gyors jegyzet / ötlet ehhez a feladathoz..." : "Quick sub-note content..."}
+                    placeholder={tr("Gyors jegyzet / ötlet ehhez a feladathoz...", "Quick sub-note content...")}
                   />
                 </div>
               )}
@@ -764,7 +754,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     value={selectedAgentId}
                     onChange={(e) => setSelectedAgentId(e.target.value)}
                     style={{ maxWidth: 165 }}
-                    title={isHu ? "Agent kiválasztása" : "Select AI Agent"}
+                    title={tr("Agent kiválasztása", "Select AI Agent")}
                   >
                     {agents.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -784,7 +774,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           agent_id: selectedAgentId,
                           project_id: project.id,
                           task_id: task.id,
-                          title: tr(`Feladat: ${title}`, `Task: ${title}`),
+                          title: trf("Feladat: {0}", "Task: {0}", [title]),
                           prompt: `${title}\n\n${description}\n\n${tr("Mappa:", "Folder:")} ${folderUri || tr("nincs", "none")}`.trim(),
                           execute_live: true,
                         });
@@ -811,7 +801,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   className="btn-sm danger"
                   disabled={busy}
                   onClick={async () => {
-                    if (!window.confirm(isHu ? "Biztosan törlöd ezt a feladatot?" : "Delete this task?")) {
+                    if (!window.confirm(tr("Biztosan törlöd ezt a feladatot?", "Delete this task?"))) {
                       return;
                     }
                     setBusy(true);
@@ -823,17 +813,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     }
                   }}
                 >
-                  <Trash2 size={14} /> {isHu ? "Feladat törlése" : "Delete Task"}
+                  <Trash2 size={14} /> {tr("Feladat törlése", "Delete Task")}
                 </button>
               )}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" className="btn-sm" onClick={onClose}>
-                {isHu ? "Mégse" : "Cancel"}
+                {tr("Mégse", "Cancel")}
               </button>
               <button type="submit" className="btn-primary" disabled={busy || !title.trim()}>
                 <Save size={14} />
-                <span>{task ? (isHu ? "Változások mentése" : "Save Changes") : (isHu ? "Feladat létrehozása" : "Create Task")}</span>
+                <span>{task ? (tr("Változások mentése", "Save Changes")) : (tr("Feladat létrehozása", "Create Task"))}</span>
               </button>
             </div>
           </div>

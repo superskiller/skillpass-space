@@ -61,7 +61,7 @@ export const AppRail: React.FC<AppRailProps> = ({
   onSelectVaultCatalog,
   onOpenStore,
 }) => {
-  const { t, tr } = useI18n();
+  const { t, tr, trf } = useI18n();
   const [dragGhost, setDragGhost] = useState<{
     app: SpaceAppId;
     label: string;
@@ -348,10 +348,7 @@ export const AppRail: React.FC<AppRailProps> = ({
           type="button"
           className="rail-ws-pill"
           onClick={handleCycleWorkspace}
-          title={tr(
-            `Munkatér kedvencei: ${activeWorkspaceName} (kattints a váltáshoz)`,
-            `Workspace favorites: ${activeWorkspaceName} (click to switch)`
-          )}
+          title={trf("Munkatér kedvencei: {0} (kattints a váltáshoz)", "Workspace favorites: {0} (click to switch)", [activeWorkspaceName])}
         >
           <span className="rail-ws-dot">{activeWorkspaceName.slice(0, 2).toUpperCase()}</span>
           <span className="truncate">{activeWorkspaceName}</span>

@@ -20,8 +20,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
   onEdit,
   onMultiRename,
 }) => {
-  const { lang, bcp47 } = useI18n();
-  const isHu = lang === "hu";
+  const { bcp47, tr, trf } = useI18n();
 
   const [info, setInfo] = useState<FileInspectResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,7 +67,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
         <div className="modal-head">
           <strong style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
             <Info size={16} />
-            {isHu ? "Fájlinformációk és tulajdonságok" : "File Info & Properties"}
+            {tr("Fájlinformációk és tulajdonságok", "File Info & Properties")}
           </strong>
           <button className="icon-btn" onClick={onClose}>
             <X size={14} />
@@ -77,60 +76,54 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
 
         <div className="modal-body">
           <div className="info-grid">
-            <div className="info-label">{isHu ? "Név" : "Name"}</div>
+            <div className="info-label">{tr("Név", "Name")}</div>
             <div className="info-val">
               <strong>{entry.name}</strong>
               <button
                 className="btn-xs"
                 onClick={() => copyText("name", entry.name)}
-                title={isHu ? "Név másolása" : "Copy name"}
+                title={tr("Név másolása", "Copy name")}
               >
                 {copiedKey === "name" ? <Check size={12} /> : <Copy size={12} />}
               </button>
             </div>
 
-            <div className="info-label">{isHu ? "Útvonal" : "Path"}</div>
+            <div className="info-label">{tr("Útvonal", "Path")}</div>
             <div className="info-val">
               <code style={{ wordBreak: "break-all" }}>{entry.path}</code>
               <button
                 className="btn-xs"
                 onClick={() => copyText("path", entry.path)}
-                title={isHu ? "Útvonal másolása" : "Copy path"}
+                title={tr("Útvonal másolása", "Copy path")}
               >
                 {copiedKey === "path" ? <Check size={12} /> : <Copy size={12} />}
               </button>
             </div>
 
-            <div className="info-label">{isHu ? "Típus" : "Kind"}</div>
+            <div className="info-label">{tr("Típus", "Kind")}</div>
             <div className="info-val">
               {entry.is_dir
-                ? isHu
-                  ? "Mappa"
-                  : "Folder"
+                ? tr("Mappa", "Folder")
                 : entry.is_archive
-                  ? isHu
-                    ? `Archívum (.${entry.extension})`
-                    : `Archive (.${entry.extension})`
+                  ? trf("Archívum (.{0})", "Archive (.{0})", [entry.extension])
                   : entry.extension
                     ? `.${entry.extension.toUpperCase()}`
-                    : isHu
-                      ? "Fájl"
-                      : "File"}
+                    : tr("Fájl", "File")}
             </div>
 
-            <div className="info-label">{isHu ? "Méret" : "Size"}</div>
+            <div className="info-label">{tr("Méret", "Size")}</div>
             <div className="info-val">
               {entry.is_dir
                 ? "—"
                 : `${fmtBytes(info?.size ?? entry.size)} (${(info?.size ?? entry.size).toLocaleString()} B)`}
             </div>
 
-            <div className="info-label">{isHu ? "Módosítva" : "Modified"}</div>
+            <div className="info-label">{tr("Módosítva", "Modified")}</div>
             <div className="info-val">{modifiedStr}</div>
 
             {info?.line_count != null && (
               <>
-                <div className="info-label">{isHu ? "Sorok száma" : "Line count"}</div>
+                <div className="info-label">{tr("Sorok száma", "Line count")}</div>
                 <div className="info-val">{info.line_count.toLocaleString()}</div>
               </>
             )}
@@ -139,7 +132,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
             <div className="info-val">
               {loading ? (
                 <span style={{ color: "var(--muted)" }}>
-                  {isHu ? "Számítás…" : "Computing…"}
+                  {tr("Számítás…", "Computing…")}
                 </span>
               ) : info?.blake3 ? (
                 <>
@@ -147,7 +140,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
                   <button
                     className="btn-xs"
                     onClick={() => copyText("blake3", info.blake3!)}
-                    title="Copy BLAKE3"
+                    title={tr("BLAKE3 másolása", "Copy BLAKE3")}
                   >
                     {copiedKey === "blake3" ? <Check size={12} /> : <Copy size={12} />}
                   </button>
@@ -182,7 +175,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
                 }}
               >
                 <FolderOpen size={13} />{" "}
-                {isHu ? "Megjelenítés Finderben / Intézőben" : "Reveal in OS File Manager"}
+                {tr("Megjelenítés Finderben / Intézőben", "Reveal in OS File Manager")}
               </button>
             )}
             {!entry.is_dir && !entry.uri.startsWith("archive://") && (
@@ -193,7 +186,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
                   onEdit(entry);
                 }}
               >
-                <Edit3 size={13} /> {isHu ? "Szerkesztés (F4)" : "Edit (F4)"}
+                <Edit3 size={13} /> {tr("Szerkesztés (F4)", "Edit (F4)")}
               </button>
             )}
             {!entry.uri.startsWith("archive://") && (
@@ -204,12 +197,12 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
                   onMultiRename(entry);
                 }}
               >
-                <Sparkles size={13} /> Multi-Rename
+                <Sparkles size={13} /> {tr("Csoportos átnevezés", "Multi-Rename")}
               </button>
             )}
           </div>
           <button className="btn-sm primary" onClick={onClose}>
-            {isHu ? "Bezárás" : "Close"}
+            {tr("Bezárás", "Close")}
           </button>
         </div>
       </div>

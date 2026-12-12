@@ -85,8 +85,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
   onAddProjectFolder,
   onRemoveProjectFolder,
 }) => {
-  const { lang, t, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { t, tr, trf } = useI18n();
 
   const [projects, setProjects] = useState<ProjectDto[]>([]);
   const [openEditorsExpanded, setOpenEditorsExpanded] = useState(true);
@@ -168,7 +167,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
     try {
       if (creatingKind === "folder") {
         await api.mkdir(baseUri, name);
-        onShowToast(isHu ? `Mappa létrehozva: ${name}` : `Folder created: ${name}`);
+        onShowToast(trf("Mappa létrehozva: {0}", "Folder created: {0}", [name]));
       } else {
         const targetUri = joinUri(baseUri, name);
         await api.writeText(targetUri, "");
@@ -279,7 +278,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
               setCreatingKind((k) => (k === "file" ? null : "file"));
               setCreatingName(tr("uj-jegyzet.md", "new-note.md"));
             }}
-            title={isHu ? "Új fájl ebben a mappában" : "New File"}
+            title={tr("Új fájl ebben a mappában", "New File")}
           >
             <FilePlus2 size={14} />
           </button>
@@ -291,7 +290,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
               setCreatingKind((k) => (k === "folder" ? null : "folder"));
               setCreatingName("");
             }}
-            title={isHu ? "Új mappa" : "New Folder"}
+            title={tr("Új mappa", "New Folder")}
           >
             <FolderPlus size={14} />
           </button>
@@ -299,7 +298,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
             type="button"
             className="icon-btn"
             onClick={() => setShowHidden((s) => !s)}
-            title={isHu ? "Rejtett fájlok ki/be" : "Toggle hidden files"}
+            title={tr("Rejtett fájlok ki/be", "Toggle hidden files")}
           >
             {showHidden ? <Eye size={14} /> : <EyeOff size={14} />}
           </button>
@@ -307,7 +306,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
             type="button"
             className="icon-btn"
             onClick={() => void reloadAllOpenDirs()}
-            title={isHu ? "Fájlfa frissítése" : "Refresh"}
+            title={tr("Fájlfa frissítése", "Refresh")}
           >
             <RefreshCw size={13} className={loadingUri ? "spin" : ""} />
           </button>
@@ -330,7 +329,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
               onChangeWorkspaceUri(e.target.value);
             }
           }}
-          title={isHu ? "Projekt vagy meghajtó megnyitása" : "Open project or volume"}
+          title={tr("Projekt vagy meghajtó megnyitása", "Open project or volume")}
         >
           {activeLocalUri && (
             <option value={activeLocalUri}>
@@ -347,7 +346,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
             </optgroup>
           )}
           {volumes.length > 0 && (
-            <optgroup label={isHu ? "Meghajtók / Kötetek" : "Volumes"}>
+            <optgroup label={tr("Meghajtók / Kötetek", "Volumes")}>
               {volumes.map((v) => (
                 <option key={v.id} value={v.uri}>
                   {v.is_removable ? "🔌" : "💾"} {v.label}
@@ -356,7 +355,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
             </optgroup>
           )}
           <option value="__custom__">
-            {isHu ? `Egyéni: ${workspaceTitle}` : `Custom: ${workspaceTitle}`}
+            {trf("Egyéni: {0}", "Custom: {0}", [workspaceTitle])}
           </option>
         </select>
 
@@ -375,7 +374,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
               const p = parentMap[workspaceUri];
               if (p) onChangeWorkspaceUri(p);
             }}
-            title={isHu ? "Szülő mappa" : "Parent folder"}
+            title={tr("Szülő mappa", "Parent folder")}
           >
             <ArrowUp size={13} />
           </button>
@@ -393,7 +392,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
           >
             <FolderOpen size={12} />
           </button>
-          <button type="submit" className="btn-xs" title={isHu ? "Mappa megnyitása" : "Open folder"}>
+          <button type="submit" className="btn-xs" title={tr("Mappa megnyitása", "Open folder")}>
             <FolderKanban size={12} />
           </button>
         </form>
@@ -452,7 +451,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
               type="button"
               className="btn-xs primary"
               onClick={onSaveAllDirty}
-              title={isHu ? "Összes módosított fájl mentése" : "Save all"}
+              title={tr("Összes módosított fájl mentése", "Save all")}
             >
               <Save size={11} /> ({dirtyCount})
             </button>
@@ -500,7 +499,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
               type="button"
               className="btn-xs"
               onClick={() => void onAddProjectFolder(activeLocalUri)}
-              title={isHu ? "Aktív FilePass mappa hozzáadása ehhez a projekthez" : "Attach active folder"}
+              title={tr("Aktív FilePass mappa hozzáadása ehhez a projekthez", "Attach active folder")}
             >
               {tr("+ Aktív mappa", "+ Active folder")}
             </button>
@@ -518,9 +517,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
           {selectedProject ? (
             selectedProject.folders.length === 0 ? (
               <div className="muted-sm" style={{ padding: 10 }}>
-                {isHu
-                  ? "Ehhez a projekthez még nincs mappa rendelve. Adj hozzá egy vagy több mappát a felső sávban!"
-                  : "No folders attached to this project yet. Add one from the top project bar!"}
+                {tr("Ehhez a projekthez még nincs mappa rendelve. Adj hozzá egy vagy több mappát a felső sávban!", "No folders attached to this project yet. Add one from the top project bar!")}
               </div>
             ) : (
               selectedProject.folders.map((pf) => {
@@ -573,7 +570,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
                         <button
                           type="button"
                           className="icon-btn"
-                          title={isHu ? "Új fájl ebben a mappában" : "New File here"}
+                          title={tr("Új fájl ebben a mappában", "New File here")}
                           onClick={(e) => {
                             e.stopPropagation();
                             setCreatingParentUri(pf.uri);
@@ -586,7 +583,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
                         <button
                           type="button"
                           className="icon-btn"
-                          title={isHu ? "Új mappa itt" : "New Subfolder here"}
+                          title={tr("Új mappa itt", "New Subfolder here")}
                           onClick={(e) => {
                             e.stopPropagation();
                             setCreatingParentUri(pf.uri);
@@ -599,7 +596,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
                         <button
                           type="button"
                           className="icon-btn"
-                          title={isHu ? "Mappa frissítése" : "Refresh"}
+                          title={tr("Mappa frissítése", "Refresh")}
                           onClick={(e) => {
                             e.stopPropagation();
                             void loadFolder(pf.uri);
@@ -611,7 +608,7 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
                           <button
                             type="button"
                             className="icon-btn"
-                            title={isHu ? "Mappa eltávolítása a projektből" : "Detach folder"}
+                            title={tr("Mappa eltávolítása a projektből", "Detach folder")}
                             onClick={(e) => {
                               e.stopPropagation();
                               void onRemoveProjectFolder(pf.id);
@@ -627,12 +624,8 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
                         {pfEntries.length === 0 ? (
                           <div className="muted-sm" style={{ padding: "4px 16px" }}>
                             {loadingUri === pf.uri
-                              ? isHu
-                                ? "Betöltés…"
-                                : "Loading…"
-                              : isHu
-                                ? "(üres vagy kattints a frissítésre)"
-                                : "(empty)"}
+                              ? tr("Betöltés…", "Loading…")
+                              : tr("(üres vagy kattints a frissítésre)", "(empty)")}
                           </div>
                         ) : (
                           renderTree(pfEntries, 1)
@@ -646,12 +639,8 @@ export const EditPassExplorer: React.FC<EditPassExplorerProps> = ({
           ) : rootEntries.length === 0 ? (
             <div className="muted-sm" style={{ padding: 10 }}>
               {loadingUri === workspaceUri
-                ? isHu
-                  ? "Mappa betöltése…"
-                  : "Loading folder…"
-                : isHu
-                  ? "Üres mappa vagy nincs jogosultság."
-                  : "Empty folder."}
+                ? tr("Mappa betöltése…", "Loading folder…")
+                : tr("Üres mappa vagy nincs jogosultság.", "Empty folder.")}
             </div>
           ) : (
             renderTree(rootEntries, 0)

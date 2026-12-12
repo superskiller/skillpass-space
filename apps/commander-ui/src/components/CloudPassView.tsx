@@ -308,7 +308,7 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
   onOpenUriInFilePass,
   onShowToast,
 }) => {
-  const { tr } = useI18n();
+  const { tr, trf } = useI18n();
   const cloudProviders = React.useMemo(() => getCloudProviders(tr), [tr]);
 
   const [conns, setConns] = useState<CloudConnectionDto[]>([]);
@@ -442,10 +442,7 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
       setConns((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
       onShowToast(
         updated.mounted
-          ? tr(
-              `Csatlakoztatva virtuális meghajtóként: ${updated.mount_local_dir}`,
-              `Mounted as virtual drive: ${updated.mount_local_dir}`
-            )
+          ? trf("Csatlakoztatva virtuális meghajtóként: {0}", "Mounted as virtual drive: {0}", [updated.mount_local_dir])
           : tr("Virtuális meghajtó lecsatolva.", "Virtual drive unmounted.")
       );
     } catch (err) {
@@ -560,11 +557,8 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <strong>
             {editingId
-              ? tr(`Kapcsolat szerkesztése (${name})`, `Edit connection (${name})`)
-              : tr(
-                  `Új ${activeMeta.name} kapcsolat beállítása`,
-                  `Set up new ${activeMeta.name} connection`
-                )}
+              ? trf("Kapcsolat szerkesztése ({0})", "Edit connection ({0})", [name])
+              : trf("Új {0} kapcsolat beállítása", "Set up new {0} connection", [activeMeta.name])}
           </strong>
           {editingId && (
             <button type="button" className="btn-xs" onClick={resetForm}>
@@ -790,10 +784,7 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
             onClick={() => openExternalBrowserUrl(activeMeta.consoleUrl)}
           >
             <ExternalLink size={12} />{" "}
-            {tr(
-              `${activeMeta.name} webes konzol megnyitása`,
-              `Open ${activeMeta.name} Web Console`
-            )}
+            {trf("{0} webes konzol megnyitása", "Open {0} Web Console", [activeMeta.name])}
           </button>
           <button type="submit" className="btn-primary">
             <Plus size={14} />{" "}
@@ -899,16 +890,10 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
                   {c.bucket ? ` · Bucket: ${c.bucket}` : ""}
                   {c.has_secret ? tr(" · 🔐 Vault titkosítva", " · 🔐 Vault encrypted") : ""}
                   {c.mount_local_dir
-                    ? tr(
-                        ` · Helyi pont: ${c.mount_local_dir}`,
-                        ` · Local mount: ${c.mount_local_dir}`
-                      )
+                    ? trf(" · Helyi pont: {0}", " · Local mount: {0}", [c.mount_local_dir])
                     : ""}
                   {c.backup_source_uri
-                    ? tr(
-                        ` · Backup forrás: ${c.backup_source_uri}`,
-                        ` · Backup source: ${c.backup_source_uri}`
-                      )
+                    ? trf(" · Backup forrás: {0}", " · Backup source: {0}", [c.backup_source_uri])
                     : ""}
                 </div>
                 {c.last_error && (

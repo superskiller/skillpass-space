@@ -68,8 +68,8 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   onOpenFullAuthView,
   onShowToast,
 }) => {
-  const { lang, tr, bcp47 } = useI18n();
-  const locale = lang === "hu" ? "hu" : "en";
+  const { tr, bcp47, trf } = useI18n();
+  const locale = tr("hu", "en");
 
   const [accountOpen, setAccountOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -165,10 +165,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
       setSwitcherOpen(false);
       const target = res.registry.profiles.find((p) => p.sub === sub);
       onShowToast(
-        tr(
-          `Aktív profil: ${target?.name || target?.email || "Helyi mód"}`,
-          `Active profile: ${target?.name || target?.email || "Local Mode"}`
-        )
+        trf("Aktív profil: {0}", "Active profile: {0}", [
+          target?.name || target?.email || tr("Helyi mód", "Local Mode"),
+        ])
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -194,7 +193,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
         )}
       </span>
       {verified && (
-        <span className="sp-avatar-verified" title="SkillPass.ID Verified">
+        <span className="sp-avatar-verified" title={tr("SkillPass.ID Hitelesítve", "SkillPass.ID Verified")}>
           <Check size={large ? 10 : 8} strokeWidth={3} />
         </span>
       )}

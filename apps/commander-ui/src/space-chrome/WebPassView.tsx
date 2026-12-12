@@ -52,7 +52,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
   onOpenNativeWindow,
   onOpenExternalUrl,
 }) => {
-  const { lang } = useI18n();
+  const { lang, tr, trf } = useI18n();
   const isHu = lang === "hu";
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0] || null;
   const [urlDraft, setUrlDraft] = useState(activeTab?.url || "");
@@ -106,9 +106,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
               status: "blocked",
               blockReason:
                 res.reason ||
-                (isHu
-                  ? "A webhely nem engedélyezi a beágyazott megjelenítést."
-                  : "Site blocks embedded frame rendering."),
+                (tr("A webhely nem engedélyezi a beágyazott megjelenítést.", "Site blocks embedded frame rendering.")),
               isFirstParty: res.is_first_party,
               isCheckout: res.is_checkout_domain,
             });
@@ -183,7 +181,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
                     e.stopPropagation();
                     onCloseTab(tab.id);
                   }}
-                  aria-label={isHu ? "Bezárás" : "Close"}
+                  aria-label={tr("Bezárás", "Close")}
                 >
                   <X size={11} />
                 </button>
@@ -194,7 +192,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
             type="button"
             className="sp-webpass-newtab"
             onClick={() => onOpenUrl("https://app.superskiller.com", "SuperSkiller")}
-            title={isHu ? "Új ökoszisztéma lap" : "New ecosystem tab"}
+            title={tr("Új ökoszisztéma lap", "New ecosystem tab")}
           >
             <Plus size={13} />
           </button>
@@ -227,7 +225,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
               className="icon-btn"
               disabled={activeTab.historyIndex <= 0}
               onClick={() => onGoBackTab(activeTab.id)}
-              title={isHu ? "Vissza" : "Back"}
+              title={tr("Vissza", "Back")}
             >
               <ArrowLeft size={14} />
             </button>
@@ -236,7 +234,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
               className="icon-btn"
               disabled={activeTab.historyIndex >= activeTab.history.length - 1}
               onClick={() => onGoForwardTab(activeTab.id)}
-              title={isHu ? "Előre" : "Forward"}
+              title={tr("Előre", "Forward")}
             >
               <ArrowRight size={14} />
             </button>
@@ -244,7 +242,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
               type="button"
               className="icon-btn"
               onClick={() => handleTriggerReload(activeTab.id)}
-              title={isHu ? "Frissítés" : "Reload"}
+              title={tr("Frissítés", "Reload")}
             >
               <RefreshCw size={13} className={activeTab.status === "probing" ? "spin" : ""} />
             </button>
@@ -255,12 +253,8 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
               className={`sp-webpass-lock ${activeTab.isFirstParty ? "verified" : ""}`}
               title={
                 activeTab.isFirstParty
-                  ? isHu
-                    ? "Hitelesített SkillPass ökoszisztéma domain"
-                    : "Verified ecosystem domain"
-                  : isHu
-                    ? "HTTPS külső webhely (0 natív jogosultság)"
-                    : "External HTTPS site (zero native bridge access)"
+                  ? tr("Hitelesített SkillPass ökoszisztéma domain", "Verified ecosystem domain")
+                  : tr("HTTPS külső webhely (0 natív jogosultság)", "External HTTPS site (zero native bridge access)")
               }
             >
               <Lock size={12} />
@@ -282,23 +276,21 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
                 className="btn-xs"
                 onClick={() => onOpenNativeWindow(activeTab.url, activeTab.title)}
                 title={
-                  isHu
-                    ? "Megnyitás külön izolált natív WebKit/Chromium ablakban (0 IPC)"
-                    : "Open in isolated native WebView window"
+                  tr("Megnyitás külön izolált natív WebKit/Chromium ablakban (0 IPC)", "Open in isolated native WebView window")
                 }
               >
                 <Monitor size={12} />
-                <span>{isHu ? "Natív ablak" : "Native Window"}</span>
+                <span>{tr("Natív ablak", "Native Window")}</span>
               </button>
             )}
             <button
               type="button"
               className="btn-xs"
               onClick={() => onOpenExternalUrl(activeTab.url)}
-              title={isHu ? "Megnyitás rendszerböngészőben" : "Open in system browser"}
+              title={tr("Megnyitás rendszerböngészőben", "Open in system browser")}
             >
               <ExternalLink size={12} />
-              <span>{isHu ? "Böngésző" : "Browser"}</span>
+              <span>{tr("Böngésző", "Browser")}</span>
             </button>
           </div>
         </form>
@@ -309,11 +301,9 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
         {tabs.length === 0 ? (
           <div className="sp-webpass-empty">
             <Globe size={36} />
-            <h3>{isHu ? "WebPass Ökoszisztéma Böngésző" : "WebPass Ecosystem Browser"}</h3>
+            <h3>{tr("WebPass Ökoszisztéma Böngésző", "WebPass Ecosystem Browser")}</h3>
             <p className="muted-sm">
-              {isHu
-                ? "Nyisd meg a SuperSkiller, AI2Know, AIBOS Club vagy más HTTPS weboldalakat közvetlenül a munkateredben."
-                : "Open SuperSkiller, AI2Know, AIBOS Club, or partner HTTPS sites inside your workspace."}
+              {tr("Nyisd meg a SuperSkiller, AI2Know, AIBOS Club vagy más HTTPS weboldalakat közvetlenül a munkateredben.", "Open SuperSkiller, AI2Know, AIBOS Club, or partner HTTPS sites inside your workspace.")}
             </p>
             <div className="sp-webpass-launch-grid">
               {ECOSYSTEM_WEB_APPS.filter((a) => !a.isCurrentHost).map((app) => (
@@ -347,18 +337,12 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
                     <ShieldCheck size={32} className="sp-webpass-fp-ico" />
                     <h4>
                       {tab.isCheckout
-                        ? isHu
-                          ? "Fizetési / pénztár oldal védelmi módban"
-                          : "Checkout routed cleanly for your security"
-                        : isHu
-                          ? "Az oldal külső vagy külön ablakot kér"
-                          : "This site restricts embedded iframes"}
+                        ? tr("Fizetési / pénztár oldal védelmi módban", "Checkout routed cleanly for your security")
+                        : tr("Az oldal külső vagy külön ablakot kér", "This site restricts embedded iframes")}
                     </h4>
                     <p className="muted-sm">
                       {tab.blockReason ||
-                        (isHu
-                          ? `${tab.url} letiltotta az iframe beágyazást (X-Frame-Options / CSP).`
-                          : `${tab.url} sets X-Frame-Options / CSP frame-ancestors.`)}
+                        (trf("{0} letiltotta az iframe beágyazást (X-Frame-Options / CSP).", "{0} sets X-Frame-Options / CSP frame-ancestors.", [tab.url]))}
                     </p>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                       {capabilities.nativeWebviewPopout && onOpenNativeWindow && !tab.isCheckout && (
@@ -369,7 +353,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
                         >
                           <Monitor size={14} />
                           <span>
-                            {isHu ? "Megnyitás natív WebPass ablakban" : "Open Native Window"}
+                            {tr("Megnyitás natív WebPass ablakban", "Open Native Window")}
                           </span>
                         </button>
                       )}
@@ -380,7 +364,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
                       >
                         <ExternalLink size={14} />
                         <span>
-                          {isHu ? "Megnyitás rendszerböngészőben" : "Open in System Browser"}
+                          {tr("Megnyitás rendszerböngészőben", "Open in System Browser")}
                         </span>
                       </button>
                     </div>

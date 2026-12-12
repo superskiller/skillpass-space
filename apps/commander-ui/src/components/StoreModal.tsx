@@ -458,8 +458,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   onExportActiveWorkspace,
   onClose,
 }) => {
-  const { lang, t, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { t, tr, trf } = useI18n();
   const [viewMode, setViewMode] = useState<"catalog" | "standard">("catalog");
   const [filter, setFilter] = useState<"all" | StoreItemKind | "webshop">("all");
   const [query, setQuery] = useState("");
@@ -525,13 +524,14 @@ export const StoreModal: React.FC<StoreModalProps> = ({
     try {
       await onInstallWorkspaceTemplate(item);
       setStatusMsg(
-        tr(
-          `„${item.nameHu}” munkatér sablon telepítve és aktiválva!`,
-          `Workspace template "${item.nameEn}" installed and activated!`
+        trf(
+          "„{0}” munkatér sablon telepítve és aktiválva!",
+          'Workspace template "{0}" installed and activated!',
+          [tr(item.nameHu, item.nameEn)]
         )
       );
     } catch (err) {
-      setStatusMsg(tr(`Sablon hiba: ${String(err)}`, `Template error: ${String(err)}`));
+      setStatusMsg(trf("Sablon hiba: {0}", "Template error: {0}", [String(err)]));
     } finally {
       setBusyId(null);
     }
@@ -550,13 +550,10 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       a.click();
       URL.revokeObjectURL(url);
       setStatusMsg(
-        tr(
-          `„${activeWs.name}” exportálva Marketplace csomagként (jogosultságokkal és védett adatforrás-deklarációkkal)!`,
-          `"${activeWs.name}" exported as Marketplace bundle (with permissions and protected data source declarations)!`
-        )
+        trf("„{0}” exportálva Marketplace csomagként (jogosultságokkal és védett adatforrás-deklarációkkal)!", "\"{0}\" exported as Marketplace bundle (with permissions and protected data source declarations)!", [activeWs.name])
       );
     } catch (err) {
-      setStatusMsg(tr(`Export hiba: ${String(err)}`, `Export error: ${String(err)}`));
+      setStatusMsg(trf("Export hiba: {0}", "Export error: {0}", [String(err)]));
     } finally {
       setBusyId(null);
     }
@@ -614,10 +611,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
               onClick={handleExportWorkspace}
             >
               <Upload size={13} />{" "}
-              {tr(
-                `„${activeWs.name}” feltöltése Marketplace csomagként`,
-                `Export "${activeWs.name}" as Marketplace bundle`
-              )}
+              {trf("„{0}” feltöltése Marketplace csomagként", "Export \"{0}\" as Marketplace bundle", [activeWs.name])}
             </button>
           )}
         </div>
@@ -683,20 +677,20 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                 <strong>{tr("2. Bizalmi Szintek (Trust Tiers)", "2. Trust Tiers")}</strong>
                 <ul>
                   <li>
-                    <span className="pill-badge ok">Core Certified</span> —{" "}
+                    <span className="pill-badge ok">{tr("Core Hitelesített", "Core Certified")}</span> —{" "}
                     {tr("Hivatalos ", "Official ")}
                     <code>github.com/superskiller</code>
                     {tr(" repók teljes forrás-audittal", " repos with full source audit")}
                   </li>
                   <li>
-                    <span className="pill-badge muted">Verified Partner</span> —{" "}
+                    <span className="pill-badge muted">{tr("Hitelesített Partner", "Verified Partner")}</span> —{" "}
                     {tr(
                       "Aláírt partner bővítmények és céges munkatér sablonok",
                       "Signed partner extensions and enterprise workspace templates"
                     )}
                   </li>
                   <li>
-                    <span className="pill-badge warn">Community Sandbox</span> —{" "}
+                    <span className="pill-badge warn">{tr("Közösségi Sandbox", "Community Sandbox")}</span> —{" "}
                     {tr(
                       "Alapértelmezés szerint izolált, nyers fájl- és hálózati tiltással",
                       "Isolated by default with raw file and network restrictions"
@@ -807,16 +801,12 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                   className="btn-sm"
                   disabled={registryLoading}
                   onClick={() => void refreshRegistry(true)}
-                  title={isHu ? "Élő Registry frissítése" : "Refresh live registry"}
+                  title={tr("Élő Registry frissítése", "Refresh live registry")}
                 >
                   <RefreshCw size={12} className={registryLoading ? "spin" : ""} />{" "}
                   {registrySource === "live"
-                    ? isHu
-                      ? "Élő Registry"
-                      : "Live Registry"
-                    : isHu
-                      ? "Registry frissítés"
-                      : "Refresh"}
+                    ? tr("Élő Registry", "Live Registry")
+                    : tr("Registry frissítés", "Refresh")}
                 </button>
                 <div className="clippass-search-wrap">
                   <Search size={13} />
@@ -840,9 +830,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                   }}
                 >
                   <strong>
-                    {isHu
-                      ? "Élő Registry (superskiller/marketplace-registry)"
-                      : "Live Registry (superskiller/marketplace-registry)"}
+                    {tr("Élő Registry (superskiller/marketplace-registry)", "Live Registry (superskiller/marketplace-registry)")}
                   </strong>
                   <span className="pill-badge ok">
                     {liveFilteredItems.length} {tr("modul", "modules")}
@@ -870,14 +858,14 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                               {reg.kind.toUpperCase()}
                             </span>
                             <span className="pill-badge ok">
-                              <ShieldCheck size={10} /> Registry
+                              <ShieldCheck size={10} /> {tr("Registry", "Registry")}
                             </span>
                           </div>
                           <span className="dict-ref">v{reg.version}</span>
                         </div>
                         <strong>{reg.name}</strong>
                         <p className="store-card-desc">
-                          {(isHu ? reg.descriptionHu : reg.descriptionEn) ||
+                          {tr(reg.descriptionHu || "", reg.descriptionEn || "") ||
                             reg.descriptionEn ||
                             reg.descriptionHu ||
                             reg.id}
@@ -895,7 +883,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                               className="btn-sm"
                               onClick={() => void openExternalBrowserUrl(reg.repoUrl!)}
                             >
-                              <ExternalLink size={12} /> Repo
+                              <ExternalLink size={12} /> {tr("Repó", "Repo")}
                             </button>
                           )}
                           {reg.entryUrl && onOpenWebApp && (
@@ -922,9 +910,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                             >
                               <Globe size={12} />{" "}
                               {useExternal
-                                ? isHu
-                                  ? "Böngésző"
-                                  : "Open Shop"
+                                ? tr("Böngésző", "Open Shop")
                                 : "WebPass"}
                             </button>
                           )}
@@ -937,10 +923,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                                 try {
                                   await onInstallRegistryWorkspace(reg);
                                   setStatusMsg(
-                                    tr(
-                                      `„${reg.name}” munkatér létrehozva!`,
-                                      `Workspace "${reg.name}" created!`
-                                    )
+                                    trf("„{0}” munkatér létrehozva!", "Workspace \"{0}\" created!", [reg.name])
                                   );
                                 } finally {
                                   setBusyId(null);
@@ -948,7 +931,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                               }}
                             >
                               <Download size={13} />{" "}
-                              {isHu ? "Munkatér létrehozása" : "Create Workspace"}
+                              {tr("Munkatér létrehozása", "Create Workspace")}
                             </button>
                           ) : (
                             <button
@@ -1018,15 +1001,15 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                             className="pill-badge muted"
                             title={tr("Igény szerint töltődik be", "Loaded on demand")}
                           >
-                            On-Demand
+                            {tr("Igény szerinti", "On-Demand")}
                           </span>
                         )}
                       </div>
                       <span className="dict-ref">v{item.version}</span>
                     </div>
 
-                    <strong>{isHu ? item.nameHu : item.nameEn}</strong>
-                    <p className="store-card-desc">{isHu ? item.descHu : item.descEn}</p>
+                    <strong>{tr(item.nameHu, item.nameEn)}</strong>
+                    <p className="store-card-desc">{tr(item.descHu, item.descEn)}</p>
 
                     <div className="perm-tags">
                       {item.permissions.map((perm) => (
@@ -1044,7 +1027,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                           void openExternalBrowserUrl(item.repoUrl);
                         }}
                       >
-                        <ExternalLink size={12} /> Repo
+                        <ExternalLink size={12} /> {tr("Repó", "Repo")}
                       </button>
 
                       {active && item.popoutAppId && (
@@ -1053,7 +1036,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                           onClick={() =>
                             openAppWindow(
                               item.popoutAppId!,
-                              isHu ? item.nameHu : item.nameEn
+                              tr(item.nameHu, item.nameEn)
                             )
                           }
                         >
@@ -1095,9 +1078,10 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                           className="btn-sm"
                           onClick={() =>
                             setStatusMsg(
-                              tr(
-                                `„${item.nameHu}” hozzáadható a Beállítások → Munkaterek → Védett Adatforrások fülön.`,
-                                `"${item.nameEn}" can be attached under Settings → Workspaces → Protected Data Sources.`
+                              trf(
+                                "„{0}” hozzáadható a Beállítások → Munkaterek → Védett Adatforrások fülön.",
+                                '"{0}" can be attached under Settings → Workspaces → Protected Data Sources.',
+                                [tr(item.nameHu, item.nameEn)]
                               )
                             )
                           }

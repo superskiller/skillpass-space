@@ -8,6 +8,7 @@ Verifies:
 """
 import functools
 import http.server
+import json
 import os
 import sys
 import threading
@@ -17,6 +18,139 @@ from playwright.sync_api import sync_playwright
 
 UI_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DIST_DIR = os.path.join(UI_DIR, "dist")
+PHRASES_DIR = os.path.join(UI_DIR, "src", "i18n", "phrases")
+
+
+def load_phrases(lang: str) -> dict:
+    with open(os.path.join(PHRASES_DIR, f"{lang}.json"), "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def assert_localized_shell_and_notes(browser, base_url: str, lang: str, expected_html_lang: str) -> None:
+    phrases = load_phrases(lang)
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.add_init_script(
+        f"""
+        localStorage.setItem("filepass2-lang", {json.dumps(lang)});
+        localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({{
+            accepted: true,
+            terms_version: "2026.05-alpha"
+        }}));
+        localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({{
+            default: ["filepass", "projectpass", "notespass", "contactspass", "talkpass", "drives"]
+        }}));
+        """
+    )
+    page.goto(base_url, wait_until="domcontentloaded")
+    page.wait_for_selector(".app-topbar", timeout=10000)
+    page.wait_for_timeout(250)
+
+    doc_lang = page.evaluate("document.documentElement.lang")
+    assert doc_lang == expected_html_lang, f"[{lang}] Expected <html lang='{expected_html_lang}'>, got: {doc_lang}"
+
+    # Verify Topbar + Left Rail + Widget strip localized strings (using exact phrase dictionary)
+    shell_keys = ["This workspace", "Everywhere", "New workspace", "Contacts"]
+    body_text = page.locator("body").inner_text()
+    for en_key in shell_keys:
+        translated = phrases.get(en_key)
+        assert translated, f"[{lang}] Missing key in phrases/{lang}.json: {en_key}"
+        assert translated in body_text, (
+            f"[{lang}] Expected localized shell string '{translated}' (from '{en_key}') in rendered UI"
+        )
+
+    # Open Space Deck Drawer and check localized tabs
+    page.locator(".eco-brand-trigger").first.click()
+    page.wait_for_selector(".sp-deck-panel", timeout=5000)
+    deck_text = page.locator(".sp-deck-panel").inner_text()
+    for tab_en in ["Apps & Web", "Sync & Versions", "Storage & Tokens"]:
+        assert phrases[tab_en] in deck_text, (
+            f"[{lang}] Expected Space Deck tab '{phrases[tab_en]}' (for '{tab_en}') in drawer"
+        )
+    assert "Szinkron & Verziók" not in deck_text
+    # Close Space Deck Drawer via Escape
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+
+    # Ensure zero Hungarian or untranslated English leaks in Topbar/Rail/Widgets
+    forbidden_shell_leaks = [
+        "Ez a munkatér",
+        "Mindenhol",
+        "Új munkatér",
+        "Kapcsolat",
+        "aktív átvitel",
+        "kötet",
+        "This workspace",
+        "Everywhere",
+        "New workspace",
+        "active transfers",
+        "Fast On-the-Fly BLAKE3",
+    ]
+    for leak in forbidden_shell_leaks:
+        assert leak not in body_text, f"[{lang}] Untranslated shell string leaked into UI: '{leak}'"
+
+    # Open NotesPass from the Left Rail
+    notes_btn = page.locator("aside.app-rail button[data-rail-app='notespass']").first
+    notes_btn.click()
+    page.wait_for_selector(".keep-brand-badge", timeout=8000)
+    page.wait_for_timeout(250)
+
+    notes_text = page.locator("body").inner_text()
+    placeholders = page.evaluate(
+        "Array.from(document.querySelectorAll('input[placeholder], textarea[placeholder]')).map(el => el.placeholder)"
+    )
+
+    # Verify positive NotesPass translations rendered cleanly
+    expected_notes_text_keys = [
+        "Notes, tag studio & live ProjectPass task links",
+        "Active",
+        "Unfiled",
+        "New folder",
+        "Take a note...",
+        "Sign in with SkillPass.ID to sync notes across desktop and mobile.",
+    ]
+    for en_key in expected_notes_text_keys:
+        translated = phrases.get(en_key)
+        assert translated, f"[{lang}] Missing NotesPass phrase '{en_key}'"
+        assert translated in notes_text, (
+            f"[{lang}] Expected translated NotesPass string '{translated}' (for '{en_key}') in rendered NotesPass view"
+        )
+
+    search_ph = phrases.get("Search notes...")
+    assert search_ph and search_ph in placeholders, (
+        f"[{lang}] Expected search placeholder '{search_ph}', got placeholders={placeholders}"
+    )
+
+    # Verify ZERO Hungarian or English leaks in NotesPass rendered DOM & placeholders
+    forbidden_notes_leaks = [
+        "Aktívak",
+        "KITŰZÖTT",
+        "EGYÉB JEGYZETEK",
+        "Teendő",
+        "Projektbe",
+        "+ Feladat",
+        "Új mappa",
+        "Jegyzet írása...",
+        "Search notes...",
+        "Take a note...",
+        "Notes, tag studio & live ProjectPass task links",
+        "NotesPass Cloud Sync active",
+        "Sync now",
+        "Unfiled",
+        "New folder",
+        "PINNED",
+        "OTHER NOTES",
+        "Sign in with SkillPass.ID to sync notes across desktop and mobile.",
+    ]
+    for leak in forbidden_notes_leaks:
+        assert leak not in notes_text, f"[{lang}] Untranslated string leaked in NotesPass text: '{leak}'"
+        assert leak not in placeholders, f"[{lang}] Untranslated string leaked in NotesPass placeholder: '{leak}'"
+
+    assert_no_alerts_or_errors(page, errors, f"Desktop {lang} NotesPass")
+    print(f"PASS: Desktop 1440x900 {lang} ({expected_html_lang}) Topbar, Rail & NotesPass 100% localized (0 leaks)")
+    ctx.close()
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -149,6 +283,39 @@ def main() -> int:
                 assert_no_alerts_or_errors(mpage, m_errors, "Mobile 390x844")
                 print("PASS: Mobile 390x844 English layout, <html lang='en-US'> & single-row topbar (0 overflow)")
                 mctx.close()
+
+                # 4. Desktop (1440x900) Turkish (tr) & German (de) Live Localization & NotesPass Checks
+                assert_localized_shell_and_notes(browser, base_url, "tr", "tr-TR")
+                assert_localized_shell_and_notes(browser, base_url, "de", "de-DE")
+
+                # 5. Live LanguageSwitcher check (HU -> TR live switch on NotesPass without reload)
+                sctx = browser.new_context(viewport={"width": 1440, "height": 900})
+                spage = sctx.new_page()
+                s_errors = []
+                spage.on("pageerror", lambda err: s_errors.append(str(err)))
+                spage.add_init_script("""
+                    localStorage.setItem("filepass2-lang", "hu");
+                    localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({
+                        accepted: true,
+                        terms_version: "2026.05-alpha"
+                    }));
+                """)
+                spage.goto(base_url, wait_until="domcontentloaded")
+                spage.wait_for_selector(".app-topbar", timeout=10000)
+                spage.locator("aside.app-rail button[data-rail-app='notespass']").first.click()
+                spage.wait_for_selector(".keep-brand-badge", timeout=8000)
+                assert "Aktívak" in spage.locator("body").inner_text()
+                spage.locator(".app-topbar .lang-trigger").first.click()
+                spage.locator(".lang-popover-item").filter(has_text="Türkçe").first.click()
+                spage.wait_for_timeout(200)
+                assert spage.evaluate("document.documentElement.lang") == "tr-TR"
+                tr_live = load_phrases("tr")
+                live_body = spage.locator("body").inner_text()
+                assert tr_live["Active"] in live_body and "Aktívak" not in live_body
+                assert tr_live["Take a note..."] in live_body and "Jegyzet írása..." not in live_body
+                assert_no_alerts_or_errors(spage, s_errors, "Live HU->TR Switch")
+                print("PASS: Live LanguageSwitcher (HU -> TR) updates Topbar & NotesPass immediately")
+                sctx.close()
 
             finally:
                 browser.close()

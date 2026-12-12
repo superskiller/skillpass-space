@@ -87,7 +87,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
   engine,
   onShowToast,
 }) => {
-  const { tr } = useI18n();
+  const { tr, trf } = useI18n();
   const [callState, setCallState] = useState<TalkCallState>(() => engine.getState());
   const [devices, setDevices] = useState<MediaDeviceLists>({ audioInputs: [], videoInputs: [] });
   const [selectedAudioId, setSelectedAudioId] = useState("");
@@ -162,7 +162,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
           ) : (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span className="muted-sm">
-                {tr(`TalkPass WebRTC Szoba · #${channelName}`, `TalkPass WebRTC Room · #${channelName}`)}
+                {trf("TalkPass WebRTC Szoba · #{0}", "TalkPass WebRTC Room · #{0}", [channelName])}
               </span>
               <span
                 className={`pill-badge ${syncStatus?.p2p_active && (syncStatus?.authorized_peers ?? 0) > 0 ? "ok" : ""}`}
@@ -173,10 +173,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               >
                 {syncStatus?.p2p_active
                   ? (syncStatus?.authorized_peers ?? 0) > 0
-                    ? tr(
-                        `P2P jelzés aktív (${syncStatus?.authorized_peers} gép)`,
-                        `P2P signaling active (${syncStatus?.authorized_peers} peers)`
-                      )
+                    ? trf("P2P jelzés aktív ({0} gép)", "P2P signaling active ({0} peers)", [syncStatus?.authorized_peers])
                     : tr("P2P jelzés kész", "P2P signaling ready")
                   : tr("Helyi hívás", "Local call")}
               </span>
@@ -252,7 +249,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               {devices.audioInputs.map((d) => (
                 <option key={d.deviceId} value={d.deviceId}>
                   {d.label ||
-                    tr(`Mikrofon (${d.deviceId.slice(0, 6)})`, `Microphone (${d.deviceId.slice(0, 6)})`)}
+                    trf("Mikrofon ({0})", "Microphone ({0})", [d.deviceId.slice(0, 6)])}
                 </option>
               ))}
             </select>
@@ -270,7 +267,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
               {devices.videoInputs.map((d) => (
                 <option key={d.deviceId} value={d.deviceId}>
                   {d.label ||
-                    tr(`Kamera (${d.deviceId.slice(0, 6)})`, `Camera (${d.deviceId.slice(0, 6)})`)}
+                    trf("Kamera ({0})", "Camera ({0})", [d.deviceId.slice(0, 6)])}
                 </option>
               ))}
             </select>
@@ -388,7 +385,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                 <option value="ro">RO</option>
                 <option value="sk">SK</option>
                 <option value="sr">SR</option>
-                <option value="off">Off</option>
+                <option value="off">{tr("Ki", "Off")}</option>
               </select>
             </label>
             <button

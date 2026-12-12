@@ -77,8 +77,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
   onClose,
   onRefreshBoth,
 }) => {
-  const { lang, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, trf } = useI18n();
   const defaultTab: CompareTab =
     leftSelected.length === 1 && rightSelected.length === 1 ? "files" : "dirs";
   const [tab, setTab] = useState<CompareTab>(defaultTab);
@@ -271,9 +270,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
         actions,
       });
       setMsg(
-        isHu
-          ? `Szinkron elindítva (${res.jobs.length} feladat, ${res.deleted_count} törlés) a folytatható SafeCopy motorral.`
-          : `Synchronization started (${res.jobs.length} jobs, ${res.deleted_count} deletes) with SafeCopy.`
+        trf("Szinkron elindítva ({0} feladat, {1} törlés) a folytatható SafeCopy motorral.", "Synchronization started ({0} jobs, {1} deletes) with SafeCopy.", [res.jobs.length, res.deleted_count])
       );
       onRefreshBoth();
     } catch (e) {
@@ -292,15 +289,15 @@ export const CompareModal: React.FC<CompareModalProps> = ({
   });
 
   const actionBadge = (act: RowAction) => {
-    if (act === "left_to_right") return { text: "→", cls: "pill-badge ok", title: isHu ? "Másolás Bal → Jobb" : "Copy Left → Right" };
-    if (act === "right_to_left") return { text: "←", cls: "pill-badge", title: isHu ? "Másolás Jobb → Bal" : "Copy Right → Left" };
+    if (act === "left_to_right") return { text: "→", cls: "pill-badge ok", title: tr("Másolás Bal → Jobb", "Copy Left → Right") };
+    if (act === "right_to_left") return { text: "←", cls: "pill-badge", title: tr("Másolás Jobb → Bal", "Copy Right → Left") };
     if (act === "delete_left" || act === "delete_right")
       return {
         text: "🗑",
         cls: "pill-badge danger",
-        title: act === "delete_left" ? (isHu ? "Bal törlése" : "Delete Left") : isHu ? "Jobb törlése" : "Delete Right",
+        title: act === "delete_left" ? (tr("Bal törlése", "Delete Left")) : tr("Jobb törlése", "Delete Right"),
       };
-    return { text: "⊘", cls: "pill-badge muted", title: isHu ? "Kihagyás" : "Skip" };
+    return { text: "⊘", cls: "pill-badge muted", title: tr("Kihagyás", "Skip") };
   };
 
   return (
@@ -310,9 +307,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <GitCompare size={18} />
             <h3 style={{ margin: 0 }}>
-              {isHu
-                ? "Mappa-összehasonlítás, Szinkronizálás & Duplikátumok"
-                : "Directory Compare, Synchronize & Duplicates"}
+              {tr("Mappa-összehasonlítás, Szinkronizálás & Duplikátumok", "Directory Compare, Synchronize & Duplicates")}
             </h3>
           </div>
           <button className="icon-btn" onClick={onClose}>
@@ -322,13 +317,13 @@ export const CompareModal: React.FC<CompareModalProps> = ({
 
         <div className="settings-tabs" style={{ marginTop: 10 }}>
           <button className={tab === "dirs" ? "active" : ""} onClick={() => setTab("dirs")}>
-            <FolderGit2 size={13} /> {isHu ? "Összehasonlítás & Szinkron" : "Compare & Sync"}
+            <FolderGit2 size={13} /> {tr("Összehasonlítás & Szinkron", "Compare & Sync")}
           </button>
           <button className={tab === "files" ? "active" : ""} onClick={() => setTab("files")}>
-            <FileDiff size={13} /> {isHu ? "Fájl Diff / Hex" : "File Diff / Hex"}
+            <FileDiff size={13} /> {tr("Fájl Diff / Hex", "File Diff / Hex")}
           </button>
           <button className={tab === "duplicates" ? "active" : ""} onClick={() => setTab("duplicates")}>
-            <Layers size={13} /> {isHu ? "Duplikátumok (BLAKE3)" : "Duplicates (BLAKE3)"}
+            <Layers size={13} /> {tr("Duplikátumok (BLAKE3)", "Duplicates (BLAKE3)")}
           </button>
         </div>
 
@@ -349,9 +344,9 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 value={mode}
                 onChange={(e) => setMode(e.target.value as CompareMode)}
               >
-                <option value="metadata">{isHu ? "Gyors (Méret + Dátum)" : "Fast (Size + Date)"}</option>
-                <option value="blake3">{isHu ? "Tartalom szerint (BLAKE3)" : "By Content (BLAKE3)"}</option>
-                <option value="byte_exact">{isHu ? "Byte-pontos" : "Byte-Exact"}</option>
+                <option value="metadata">{tr("Gyors (Méret + Dátum)", "Fast (Size + Date)")}</option>
+                <option value="blake3">{tr("Tartalom szerint (BLAKE3)", "By Content (BLAKE3)")}</option>
+                <option value="byte_exact">{tr("Byte-pontos", "Byte-Exact")}</option>
               </select>
               <input
                 className="path-input"
@@ -359,7 +354,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 value={pattern}
                 onChange={(e) => setPattern(e.target.value)}
                 placeholder="*.jpg;*.md"
-                title={isHu ? "Fájlszűrő minta (pl. *.jpg;*.raw)" : "Wildcard filter (e.g. *.jpg;*.raw)"}
+                title={tr("Fájlszűrő minta (pl. *.jpg;*.raw)", "Wildcard filter (e.g. *.jpg;*.raw)")}
               />
               <label className="modal-check" style={{ margin: 0 }}>
                 <input
@@ -367,7 +362,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   checked={recursive}
                   onChange={(e) => setRecursive(e.target.checked)}
                 />
-                <span>{isHu ? "Alkönyvtárak" : "Subdirs"}</span>
+                <span>{tr("Alkönyvtárak", "Subdirs")}</span>
               </label>
               <label className="modal-check" style={{ margin: 0 }}>
                 <input
@@ -375,7 +370,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   checked={ignoreDate}
                   onChange={(e) => setIgnoreDate(e.target.checked)}
                 />
-                <span>{isHu ? "Dátum mellőzése" : "Ignore date"}</span>
+                <span>{tr("Dátum mellőzése", "Ignore date")}</span>
               </label>
               {selectedRelPaths.length > 0 && (
                 <label className="modal-check" style={{ margin: 0 }}>
@@ -384,24 +379,24 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     checked={onlySelected}
                     onChange={(e) => setOnlySelected(e.target.checked)}
                   />
-                  <span>{isHu ? `Csak kijelöltek (${selectedRelPaths.length})` : `Selected (${selectedRelPaths.length})`}</span>
+                  <span>{trf("Csak kijelöltek ({0})", "Selected ({0})", [selectedRelPaths.length])}</span>
                 </label>
               )}
               <button className="btn-sm primary" disabled={busy} onClick={runDirCompare}>
-                {isHu ? "Összehasonlítás" : "Compare"}
+                {tr("Összehasonlítás", "Compare")}
               </button>
             </div>
 
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
               <span style={{ fontSize: 11.5, color: "var(--muted)", fontWeight: 600 }}>
-                {isHu ? "Szinkron mód:" : "Sync preset:"}
+                {tr("Szinkron mód:", "Sync preset:")}
               </span>
               {(
                 [
-                  ["bidirectional", isHu ? "Kétirányú (A ⇄ B)" : "Two-way (A ⇄ B)"],
-                  ["mirror_lr", isHu ? "Aszimmetrikus Tükör (A → B)" : "Asymmetric Mirror (A → B)"],
-                  ["only_lr", isHu ? "Csak A → B (új/friss)" : "Only A → B"],
-                  ["only_rl", isHu ? "Csak B → A (új/friss)" : "Only B → A"],
+                  ["bidirectional", tr("Kétirányú (A ⇄ B)", "Two-way (A ⇄ B)")],
+                  ["mirror_lr", tr("Aszimmetrikus Tükör (A → B)", "Asymmetric Mirror (A → B)")],
+                  ["only_lr", tr("Csak A → B (új/friss)", "Only A → B")],
+                  ["only_rl", tr("Csak B → A (új/friss)", "Only B → A")],
                 ] as [SyncPreset, string][]
               ).map(([pKey, pLabel]) => (
                 <button
@@ -432,7 +427,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     = ({dirRes.summary.equal})
                   </button>
                   <button className={`btn-sm ${dirFilter === "all" ? "primary" : ""}`} onClick={() => setDirFilter("all")}>
-                    {isHu ? "Mind" : "All"} ({dirRes.items.length})
+                    {tr("Mind", "All")} ({dirRes.items.length})
                   </button>
                 </>
               )}
@@ -442,11 +437,11 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               <table className="sync-table">
                 <thead>
                   <tr>
-                    <th style={{ width: 52 }}>{isHu ? "Művelet" : "Action"}</th>
-                    <th>{isHu ? "Relatív útvonal" : "Relative Path"}</th>
-                    <th>{isHu ? "Bal (A)" : "Left (A)"}</th>
-                    <th>{isHu ? "Állapot" : "Status"}</th>
-                    <th>{isHu ? "Jobb (B)" : "Right (B)"}</th>
+                    <th style={{ width: 52 }}>{tr("Művelet", "Action")}</th>
+                    <th>{tr("Relatív útvonal", "Relative Path")}</th>
+                    <th>{tr("Bal (A)", "Left (A)")}</th>
+                    <th>{tr("Állapot", "Status")}</th>
+                    <th>{tr("Jobb (B)", "Right (B)")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -462,7 +457,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                               type="button"
                               className={badge.cls}
                               style={{ cursor: "pointer", border: "none", minWidth: 32 }}
-                              title={`${badge.title} (${isHu ? "kattints a váltáshoz" : "click to cycle"})`}
+                              title={`${badge.title} (${tr("kattints a váltáshoz", "click to cycle")})`}
                               onClick={() => cycleRowAction(it)}
                             >
                               {badge.text}
@@ -522,19 +517,15 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   onChange={(e) => setVerifyBlake3(e.target.checked)}
                 />
                 <ShieldCheck size={13} />
-                <span>{isHu ? "BLAKE3 ellenőrzés másolás után" : "Verify BLAKE3 after copy"}</span>
+                <span>{tr("BLAKE3 ellenőrzés másolás után", "Verify BLAKE3 after copy")}</span>
               </label>
               <span className="dict-ref" style={{ flex: 1 }}>
                 {syncStats.total > 0
-                  ? isHu
-                    ? `Terv: ${syncStats.lr} A→B, ${syncStats.rl} B→A, ${syncStats.del} törlés · ${fmtBytes(syncStats.bytes)}`
-                    : `Plan: ${syncStats.lr} A→B, ${syncStats.rl} B→A, ${syncStats.del} delete · ${fmtBytes(syncStats.bytes)}`
-                  : isHu
-                    ? "Nincs kijelölt szinkronművelet"
-                    : "No sync actions queued"}
+                  ? trf("Terv: {0} A→B, {1} B→A, {2} törlés · {3}", "Plan: {0} A→B, {1} B→A, {2} delete · {3}", [syncStats.lr, syncStats.rl, syncStats.del, fmtBytes(syncStats.bytes)])
+                  : tr("Nincs kijelölt szinkronművelet", "No sync actions queued")}
               </span>
               <button className="btn-sm" onClick={onClose}>
-                {isHu ? "Bezárás" : "Close"}
+                {tr("Bezárás", "Close")}
               </button>
               <button
                 className="btn-sm primary"
@@ -543,9 +534,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               >
                 <Copy size={13} />
                 <span>
-                  {isHu
-                    ? `Szinkronizálás indítása (${syncStats.total})`
-                    : `Synchronize Now (${syncStats.total})`}
+                  {trf("Szinkronizálás indítása ({0})", "Synchronize Now ({0})", [syncStats.total])}
                 </span>
               </button>
             </div>
@@ -636,10 +625,10 @@ export const CompareModal: React.FC<CompareModalProps> = ({
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <span className="dict-ref" style={{ flex: 1 }}>
-                {isHu ? "Célmappa:" : "Target:"} <code>{leftUri}</code>
+                {tr("Célmappa:", "Target:")} <code>{leftUri}</code>
               </span>
               <button className="btn-sm primary" disabled={busy} onClick={runDupScan}>
-                {isHu ? "Duplikátumok keresése" : "Scan Duplicates"}
+                {tr("Duplikátumok keresése", "Scan Duplicates")}
               </button>
             </div>
 

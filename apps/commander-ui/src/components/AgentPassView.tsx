@@ -156,7 +156,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
   onOpenUriInEditPass,
   onShowToast,
 }) => {
-  const { tr, t, bcp47 } = useI18n();
+  const { tr, t, bcp47, trf } = useI18n();
 
   const [tab, setTab] = useState<AgentPassTab>("overview");
   const [agents, setAgents] = useState<AgentDto[]>([]);
@@ -257,10 +257,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         });
         if (!silent) {
           onShowToast(
-            tr(
-              `Gép szkennelve: ${res.agents.length} agent, ${res.local_models.length} helyi modell, ${res.workspace_files.length} agent fájl.`,
-              `Scan complete: ${res.agents.length} agents, ${res.local_models.length} local models, ${res.workspace_files.length} workspace files.`
-            )
+            trf("Gép szkennelve: {0} agent, {1} helyi modell, {2} agent fájl.", "Scan complete: {0} agents, {1} local models, {2} workspace files.", [res.agents.length, res.local_models.length, res.workspace_files.length])
           );
         }
       } catch (err) {
@@ -345,14 +342,14 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       setNewModelName("");
       setNewBinaryPath("");
       setNewNotes("");
-      onShowToast(tr(`Agent mentve: ${saved.name}`, `Saved agent: ${saved.name}`));
+      onShowToast(trf("Agent mentve: {0}", "Saved agent: {0}", [saved.name]));
     } catch (err) {
       onShowToast(String(err));
     }
   };
 
   const handleDeleteAgent = async (a: AgentDto) => {
-    if (!window.confirm(tr(`Törlöd a(z) "${a.name}" agentet?`, `Delete agent "${a.name}"?`))) {
+    if (!window.confirm(trf("Törlöd a(z) \"{0}\" agentet?", "Delete agent \"{0}\"?", [a.name]))) {
       return;
     }
     try {
@@ -381,10 +378,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       setDispatchPrompt("");
       setTab("sessions");
       onShowToast(
-        tr(
-          `Session rögzítve (${res.session.status}) és naplózva a TalkPass-ban!`,
-          `Session dispatched (${res.session.status}) and logged in TalkPass!`
-        )
+        trf("Session rögzítve ({0}) és naplózva a TalkPass-ban!", "Session dispatched ({0}) and logged in TalkPass!", [res.session.status])
       );
     } catch (err) {
       onShowToast(String(err));
@@ -403,10 +397,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       const res = await api.ingestAgentTasks(sess.id, { raw_text: raw });
       setSessions((prev) => prev.map((s) => (s.id === sess.id ? res.session : s)));
       onShowToast(
-        tr(
-          `${res.created_tasks.length} feladat bevéve a ProjectPass-ba és rögzítve a TalkPass-ban!`,
-          `${res.created_tasks.length} tasks ingested into ProjectPass and logged in TalkPass!`
-        )
+        trf("{0} feladat bevéve a ProjectPass-ba és rögzítve a TalkPass-ban!", "{0} tasks ingested into ProjectPass and logged in TalkPass!", [res.created_tasks.length])
       );
     } catch (err) {
       onShowToast(String(err));
@@ -433,7 +424,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         model_name: m.name,
         endpoint_url: m.endpoint_url || (m.runtime === "ollama" ? ollamaUrl : mlxUrl),
         status: m.is_running ? "online" : "cached",
-        notes: tr(`Lokális ${m.runtime} modell (${m.category})`, `Local ${m.runtime} model (${m.category})`),
+        notes: trf("Lokális {0} modell ({1})", "Local {0} model ({1})", [m.runtime, m.category]),
       });
       setAgents((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
       setDispatchAgentId(created.id);
@@ -568,10 +559,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
           </div>
           <p className="muted-sm" style={{ margin: "4px 0 0" }}>
             {machineScan
-              ? tr(
-                  `Lokális rendszer-leltár (${machineScan.host_os.toUpperCase()} · ${machineScan.home_dir}) — CLI agentek, asztali AI appok, MLX/Ollama modellek, mappák és MCP`,
-                  `Local system inventory (${machineScan.host_os.toUpperCase()} · ${machineScan.home_dir}) — CLI agents, desktop AI apps, MLX/Ollama models, folders & MCP`
-                )
+              ? trf("Lokális rendszer-leltár ({0} · {1}) — CLI agentek, asztali AI appok, MLX/Ollama modellek, mappák és MCP", "Local system inventory ({0} · {1}) — CLI agents, desktop AI apps, MLX/Ollama models, folders & MCP", [machineScan.host_os.toUpperCase(), machineScan.home_dir])
               : t("agentpass.subtitle")}
           </p>
         </div>
@@ -823,8 +811,8 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                     </span>
                     <span className={`pill-badge ${srv.online ? "ok" : ""}`}>
                       {srv.online
-                        ? tr(`Fut · ${srv.model_count} modell`, `Running · ${srv.model_count} models`)
-                        : tr(`Áll · ${srv.model_count} lemezen`, `Stopped · ${srv.model_count} on disk`)}
+                        ? trf("Fut · {0} modell", "Running · {0} models", [srv.model_count])
+                        : trf("Áll · {0} lemezen", "Stopped · {0} on disk", [srv.model_count])}
                     </span>
                   </div>
                 ))}
@@ -1772,10 +1760,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div className="prj-overview-card" style={{ marginBottom: 0 }}>
               <strong style={{ display: "block", marginBottom: 6, fontSize: 14.5 }}>
-                {tr(
-                  `SkillPass Space Beépített MCP Szerver — 1 kattintásos összekapcsolás (${mcpConfig.tool_count} tool)`,
-                  `SkillPass Space Built-in MCP Server — 1-click integration (${mcpConfig.tool_count} tools)`
-                )}
+                {trf("SkillPass Space Beépített MCP Szerver — 1 kattintásos összekapcsolás ({0} tool)", "SkillPass Space Built-in MCP Server — 1-click integration ({0} tools)", [mcpConfig.tool_count])}
               </strong>
               <p className="muted-sm" style={{ marginTop: 0 }}>
                 {tr(

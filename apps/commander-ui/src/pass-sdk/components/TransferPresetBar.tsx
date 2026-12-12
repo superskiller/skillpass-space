@@ -1,9 +1,10 @@
 import React from "react";
 import { Bookmark, Save, Trash2 } from "lucide-react";
+import { useI18n } from "../../i18n/I18nContext";
 import type { CopyPassPreset } from "../../types/api";
 
 export interface TransferPresetBarProps {
-  isHu: boolean;
+  isHu?: boolean;
   presets: CopyPassPreset[];
   presetNameDraft: string;
   onChangePresetNameDraft: (name: string) => void;
@@ -13,25 +14,27 @@ export interface TransferPresetBarProps {
 }
 
 export const TransferPresetBar: React.FC<TransferPresetBarProps> = ({
-  isHu,
+  isHu: _isHu,
   presets,
   presetNameDraft,
   onChangePresetNameDraft,
   onSavePreset,
   onApplyPreset,
   onDeletePreset,
-}) => (
+}) => {
+  const { tr } = useI18n();
+  return (
   <div className="copypass-subpanel">
     <strong style={{ fontSize: 12 }}>
       <Bookmark size={12} style={{ verticalAlign: "-1px" }} />{" "}
-      {isHu ? "Újrahasznosítható másolási sablonok (Presets)" : "Reusable Presets"}
+      {tr("Újrahasznosítható másolási sablonok (Presets)", "Reusable Presets")}
     </strong>
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
       <input
         style={{ flex: "1 1 180px" }}
         value={presetNameDraft}
         onChange={(e) => onChangePresetNameDraft(e.target.value)}
-        placeholder={isHu ? "Új sablon neve (pl. S22 -> Fotó SSD)..." : "New preset name..."}
+        placeholder={tr("Új sablon neve (pl. S22 -> Fotó SSD)...", "New preset name...")}
       />
       <button
         type="button"
@@ -39,7 +42,7 @@ export const TransferPresetBar: React.FC<TransferPresetBarProps> = ({
         disabled={!presetNameDraft.trim()}
         onClick={onSavePreset}
       >
-        <Save size={12} /> {isHu ? "Jelenlegi mentése sablonként" : "Save Preset"}
+        <Save size={12} /> {tr("Jelenlegi mentése sablonként", "Save Preset")}
       </button>
     </div>
     {presets.length > 0 && (
@@ -57,4 +60,5 @@ export const TransferPresetBar: React.FC<TransferPresetBarProps> = ({
       </div>
     )}
   </div>
-);
+  );
+};

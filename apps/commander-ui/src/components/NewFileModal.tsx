@@ -58,14 +58,13 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
   onClose,
   onCreated,
 }) => {
-  const { lang } = useI18n();
-  const isHu = lang === "hu";
+  const { tr } = useI18n();
 
   const [filename, setFilename] = useState<string>(() => {
     if (mode === "md") {
-      return isHu ? "jegyzet.md" : "note.md";
+      return tr("jegyzet.md", "note.md");
     }
-    return isHu ? "uj-fajl.txt" : "new-file.txt";
+    return tr("uj-fajl.txt", "new-file.txt");
   });
   const [selectedExt, setSelectedExt] = useState<string>(mode === "md" ? "md" : "txt");
   const [customExt, setCustomExt] = useState("");
@@ -89,14 +88,12 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
     e?.preventDefault();
     setError(null);
     if (!trimmedName || trimmedName === "." || trimmedName === "..") {
-      setError(isHu ? "Adj meg érvényes fájlnevet." : "Please enter a valid file name.");
+      setError(tr("Adj meg érvényes fájlnevet.", "Please enter a valid file name."));
       return;
     }
     if (trimmedName.includes("/") || trimmedName.includes("\\")) {
       setError(
-        isHu
-          ? "A fájlnév nem tartalmazhat / vagy \\ karaktert."
-          : "File name cannot contain / or \\ characters."
+        tr("A fájlnév nem tartalmazhat / vagy \\ karaktert.", "File name cannot contain / or \\ characters.")
       );
       return;
     }
@@ -127,12 +124,8 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
           <strong style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
             {mode === "md" ? <FileText size={16} /> : <FilePlus2 size={16} />}
             {mode === "md"
-              ? isHu
-                ? "Új Markdown fájl (.md) — F1"
-                : "New Markdown File (.md) — F1"
-              : isHu
-                ? "Új fájl létrehozása — F2"
-                : "Create New File — F2"}
+              ? tr("Új Markdown fájl (.md) — F1", "New Markdown File (.md) — F1")
+              : tr("Új fájl létrehozása — F2", "Create New File — F2")}
           </strong>
           <button className="icon-btn" onClick={onClose}>
             <X size={14} />
@@ -141,13 +134,13 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
 
         <form className="modal-body" onSubmit={handleCreate}>
           <div style={{ fontSize: 12, color: "var(--muted)" }}>
-            {isHu ? "Célmappa:" : "Target folder:"} <code>{dirUri}</code>
+            {tr("Célmappa:", "Target folder:")} <code>{dirUri}</code>
           </div>
 
           {mode === "custom" && (
             <div>
               <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                {isHu ? "Fájltípus / sablon választása" : "File type / template"}
+                {tr("Fájltípus / sablon választása", "File type / template")}
               </div>
               <div className="type-chip-row">
                 {FILE_TYPES.map((ft) => (
@@ -163,7 +156,7 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
                 <input
                   className="path-input"
                   style={{ width: 92, padding: "4px 8px", fontSize: 12 }}
-                  placeholder={isHu ? ".egyéb" : ".other"}
+                  placeholder={tr(".egyéb", ".other")}
                   value={customExt}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -180,7 +173,7 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
           )}
 
           <label className="modal-field">
-            <span>{isHu ? "Fájlnév" : "File name"}</span>
+            <span>{tr("Fájlnév", "File name")}</span>
             <input
               className="path-input"
               autoFocus
@@ -195,9 +188,7 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
 
           {alreadyExists && (
             <div className="sp-auth-warn">
-              {isHu
-                ? "Ilyen nevű fájl már létezik ebben a mappában — mentéskor felül lesz írva."
-                : "A file with this name already exists here — creating will overwrite it."}
+              {tr("Ilyen nevű fájl már létezik ebben a mappában — mentéskor felül lesz írva.", "A file with this name already exists here — creating will overwrite it.")}
             </div>
           )}
 
@@ -208,7 +199,7 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
                 checked={useTemplate}
                 onChange={(e) => setUseTemplate(e.target.checked)}
               />
-              <span>{isHu ? "Kezdő sablon beszúrása" : "Insert starter template"}</span>
+              <span>{tr("Kezdő sablon beszúrása", "Insert starter template")}</span>
             </label>
             <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <input
@@ -216,7 +207,7 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
                 checked={openInEditor}
                 onChange={(e) => setOpenInEditor(e.target.checked)}
               />
-              <span>{isHu ? "Megnyitás szerkesztőben (F4)" : "Open in editor right away (F4)"}</span>
+              <span>{tr("Megnyitás szerkesztőben (F4)", "Open in editor right away (F4)")}</span>
             </label>
           </div>
 
@@ -224,16 +215,12 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
 
           <div className="modal-actions">
             <button type="button" className="btn-sm" onClick={onClose}>
-              {isHu ? "Mégse" : "Cancel"}
+              {tr("Mégse", "Cancel")}
             </button>
             <button type="submit" className="btn-sm primary" disabled={busy}>
               {busy
-                ? isHu
-                  ? "Létrehozás…"
-                  : "Creating…"
-                : isHu
-                  ? "Fájl létrehozása"
-                  : "Create File"}
+                ? tr("Létrehozás…", "Creating…")
+                : tr("Fájl létrehozása", "Create File")}
             </button>
           </div>
         </form>

@@ -31,7 +31,7 @@ export const InspectorPane: React.FC<InspectorPaneProps> = ({
   onEdit,
   onMultiRename,
 }) => {
-  const { lang, t } = useI18n();
+  const { t, tr } = useI18n();
   const [inspect, setInspect] = useState<FileInspectResponse | null>(null);
   const [preview, setPreview] = useState<PreviewPayload | null>(null);
   const [rawUrl, setRawUrl] = useState<string | null>(null);
@@ -148,7 +148,7 @@ export const InspectorPane: React.FC<InspectorPaneProps> = ({
             </div>
             {inspect?.line_count !== null && inspect?.line_count !== undefined && (
               <div className="inspector-meta-row">
-                <span>{lang === "hu" ? "Sorok" : "Lines"}</span>
+                <span>{tr("Sorok", "Lines")}</span>
                 <span className="mono-num">{inspect.line_count}</span>
               </div>
             )}
@@ -207,7 +207,7 @@ export const InspectorPane: React.FC<InspectorPaneProps> = ({
                       setCopiedHash(true);
                       window.setTimeout(() => setCopiedHash(false), 1500);
                     }}
-                    title="Copy BLAKE3"
+                    title={tr("BLAKE3 másolása", "Copy BLAKE3")}
                   >
                     {copiedHash ? <Check size={12} /> : <Copy size={12} />}
                   </button>
@@ -219,7 +219,7 @@ export const InspectorPane: React.FC<InspectorPaneProps> = ({
                     api.opsInspect(entry.uri, true).then(setInspect).catch(() => {})
                   }
                 >
-                  {lang === "hu" ? "BLAKE3 számítása" : "Compute BLAKE3"}
+                  {tr("BLAKE3 számítása", "Compute BLAKE3")}
                 </button>
               )}
             </div>

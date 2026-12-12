@@ -59,7 +59,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
   onOpenCopyPass,
   onOpenHistory,
 }) => {
-  const { tr, t, bcp47 } = useI18n();
+  const { tr, t, bcp47, trf } = useI18n();
 
   const [collapsed, setCollapsed] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -293,11 +293,11 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                       className="btn-sm primary"
                       onClick={() => onResume(latest.id)}
                     >
-                      <Play size={12} /> {tr("Folytatás", t("transfer.resume"))}
+                      <Play size={12} /> {t("transfer.resume")}
                     </button>
                   ) : (
                     <button className="btn-sm" onClick={() => onPause(latest.id)}>
-                      <Pause size={12} /> {tr("Megállítás", t("transfer.pause"))}
+                      <Pause size={12} /> {t("transfer.pause")}
                     </button>
                   )}
                   <button
@@ -409,10 +409,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
             title={statusLineText}
           >
             {statusLineText ||
-              tr(
-                `${pendingCount.toLocaleString(bcp47)} fájl várakozik · ${latest.skipped_files.toLocaleString(bcp47)} kihagyva`,
-                `${pendingCount.toLocaleString(bcp47)} pending · ${latest.skipped_files.toLocaleString(bcp47)} skipped`
-              )}
+              trf("{0} fájl várakozik · {1} kihagyva", "{0} pending · {1} skipped", [pendingCount.toLocaleString(bcp47), latest.skipped_files.toLocaleString(bcp47)])}
           </div>
 
           <div className="transfer-progress-track">
@@ -969,10 +966,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 onClick={() => setAuditTab("cloud")}
               >
                 <Cloud size={13} />{" "}
-                {tr(
-                  `Felhőbe mentett átvitelek (${cloudBackups.length})`,
-                  `Cloud Saved Transfers (${cloudBackups.length})`
-                )}
+                {trf("Felhőbe mentett átvitelek ({0})", "Cloud Saved Transfers ({0})", [cloudBackups.length])}
               </button>
             </div>
 

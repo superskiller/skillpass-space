@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "verify:ui": "node scripts/verify-mobile-safety.mjs",
     "verify:i18n": "node scripts/verify-i18n.mjs",
+    "test:i18n": "node --test scripts/test-i18n.unit.mjs",
     "verify:store": "node scripts/verify-store-compliance.mjs",
     "verify:e2e": "python3 scripts/verify-e2e-smoke.py",
     "preview": "vite preview",

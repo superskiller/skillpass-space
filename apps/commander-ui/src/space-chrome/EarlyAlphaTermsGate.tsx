@@ -27,8 +27,7 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
   onOpenExternalUrl,
   onQuit,
 }) => {
-  const { setLang } = useI18n();
-  const isHu = lang === "hu";
+  const { setLang, tr, trf } = useI18n();
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -47,10 +46,10 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
       <div className="sp-terms-card">
         <div className="sp-terms-spectrum" aria-hidden="true" />
         <div className="sp-terms-top-bar">
-          <div className="sp-terms-lang-pills" role="group" aria-label={isHu ? "Gyors nyelvváltás" : "Quick language"}>
+          <div className="sp-terms-lang-pills" role="group" aria-label={tr("Gyors nyelvváltás", "Quick language")}>
             <button
               type="button"
-              className={`sp-terms-lang-btn ${lang === "hu" ? "active" : ""}`}
+              className={`sp-terms-lang-btn ${tr("active", "")}`}
               onClick={() => setLang("hu")}
             >
               Magyar (HU)
@@ -70,12 +69,10 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
             <SkillPassLogo size={28} />
             <div>
               <h2 id="sp-terms-title" style={{ margin: 0, fontSize: 17 }}>
-                {isHu
-                  ? "SkillPass Space — Early Alpha ÁSZF"
-                  : "SkillPass Space — Early Alpha Terms of Use"}
+                {tr("SkillPass Space — Early Alpha ÁSZF", "SkillPass Space — Early Alpha Terms of Use")}
               </h2>
               <div className="muted-sm">
-                {isHu ? "Verzió" : "Version"}: <code>{CURRENT_ALPHA_TERMS_VERSION}</code>
+                {tr("Verzió", "Version")}: <code>{CURRENT_ALPHA_TERMS_VERSION}</code>
               </div>
             </div>
           </div>
@@ -89,12 +86,10 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
             <HardDrive size={16} className="sp-terms-point-ico ok" />
             <div>
               <strong>
-                {isHu ? "1. Helyi adataid a gépeden maradnak" : "1. Local files remain private on your device"}
+                {tr("1. Helyi adataid a gépeden maradnak", "1. Local files remain private on your device")}
               </strong>
               <p>
-                {isHu
-                  ? "A fájlkezelő és a másolás (BLAKE3 ellenőrzéssel) lokálisan működik; felhőbe kizárólag a te külön beállításoddal és engedélyeddel kerül bármi."
-                  : "File browsing and BLAKE3 verified transfers run locally; nothing is synced to the cloud unless you explicitly enable it."}
+                {tr("A fájlkezelő és a másolás (BLAKE3 ellenőrzéssel) lokálisan működik; felhőbe kizárólag a te külön beállításoddal és engedélyeddel kerül bármi.", "File browsing and BLAKE3 verified transfers run locally; nothing is synced to the cloud unless you explicitly enable it.")}
               </p>
             </div>
           </div>
@@ -103,12 +98,10 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
             <ShieldAlert size={16} className="sp-terms-point-ico warn" />
             <div>
               <strong>
-                {isHu ? "2. Early Alpha — Saját felelősségre használható" : "2. Early Alpha — Use strictly at your own risk"}
+                {tr("2. Early Alpha — Saját felelősségre használható", "2. Early Alpha — Use strictly at your own risk")}
               </strong>
               <p>
-                {isHu
-                  ? "Ez egy korai, aktív fejlesztés alatt álló verzió. Előfordulhatnak hibák vagy változások — kritikus adataidról mindig tarts független biztonsági mentést."
-                  : "This is early-stage software under active development. Bugs or breaking changes may occur — always keep independent backups."}
+                {tr("Ez egy korai, aktív fejlesztés alatt álló verzió. Előfordulhatnak hibák vagy változások — kritikus adataidról mindig tarts független biztonsági mentést.", "This is early-stage software under active development. Bugs or breaking changes may occur — always keep independent backups.")}
               </p>
             </div>
           </div>
@@ -117,18 +110,16 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
             <ShieldCheck size={16} className="sp-terms-point-ico brand" />
             <div>
               <strong>
-                {isHu ? "3. Általános Szerződési Feltételek (ÁSZF)" : "3. Terms of Use (ÁSZF)"}
+                {tr("3. Általános Szerződési Feltételek (ÁSZF)", "3. Terms of Use (ÁSZF)")}
               </strong>
               <p>
-                {isHu
-                  ? "A használattal elfogadod a SkillPass Space felhasználási szabályzatát. "
-                  : "By continuing, you accept the SkillPass Space Terms of Use. "}
+                {tr("A használattal elfogadod a SkillPass Space felhasználási szabályzatát. ", "By continuing, you accept the SkillPass Space Terms of Use. ")}
                 <button
                   type="button"
                   className="sp-link-inline"
                   onClick={() => onOpenExternalUrl("https://skillpass.space/aszf")}
                 >
-                  {isHu ? "ÁSZF megnyitása" : "Open Terms"}{" "}
+                  {tr("ÁSZF megnyitása", "Open Terms")}{" "}
                   <ExternalLink size={11} />
                 </button>
               </p>
@@ -138,9 +129,7 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
           <div className="sp-terms-privacy-note">
             <CheckCircle2 size={13} />
             <span>
-              {isHu
-                ? "Az adatkezelési (GDPR) hozzájárulásokat nem itt, hanem kizárólag a SkillPass.ID belépéskor kezeled."
-                : "Privacy Policy & GDPR consents are handled separately during SkillPass.ID sign-in."}
+              {tr("Az adatkezelési (GDPR) hozzájárulásokat nem itt, hanem kizárólag a SkillPass.ID belépéskor kezeled.", "Privacy Policy & GDPR consents are handled separately during SkillPass.ID sign-in.")}
             </span>
           </div>
 
@@ -151,9 +140,7 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
               onChange={(e) => setChecked(e.target.checked)}
             />
             <span>
-              {isHu
-                ? `Megértettem, hogy ez egy Early Alpha rendszer, saját felelősségre használom, és elfogadom az ÁSZF-et (${CURRENT_ALPHA_TERMS_VERSION}).`
-                : `I understand this is Early Alpha software, use it at my own risk, and accept the Terms (${CURRENT_ALPHA_TERMS_VERSION}).`}
+              {trf("Megértettem, hogy ez egy Early Alpha rendszer, saját felelősségre használom, és elfogadom az ÁSZF-et ({0}).", "I understand this is Early Alpha software, use it at my own risk, and accept the Terms ({0}).", [CURRENT_ALPHA_TERMS_VERSION])}
             </span>
           </label>
         </div>
@@ -164,13 +151,13 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
               type="button"
               className="btn-sm"
               onClick={() => window.print()}
-              title={isHu ? "Összefoglaló nyomtatása / PDF" : "Print summary"}
+              title={tr("Összefoglaló nyomtatása / PDF", "Print summary")}
             >
               <Printer size={13} />
             </button>
             {onQuit && (
               <button type="button" className="btn-sm" onClick={onQuit}>
-                {isHu ? "Kilépés" : "Quit"}
+                {tr("Kilépés", "Quit")}
               </button>
             )}
           </div>
@@ -183,12 +170,8 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
             <ShieldCheck size={15} />
             <span>
               {busy
-                ? isHu
-                  ? "Mentés…"
-                  : "Saving…"
-                : isHu
-                  ? "Elfogadom és belépek"
-                  : "Accept & Continue"}
+                ? tr("Mentés…", "Saving…")
+                : tr("Elfogadom és belépek", "Accept & Continue")}
             </span>
           </button>
         </div>

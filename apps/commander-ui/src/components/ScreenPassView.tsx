@@ -123,8 +123,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
   onOpenClipPass,
   onShowToast,
 }) => {
-  const { lang, tr } = useI18n();
-  const isHu = lang === "hu";
+  const { tr, trf } = useI18n();
 
   const [displays, setDisplays] = useState<RemoteDisplayInfoDto[]>([]);
   const [selectedDisplay, setSelectedDisplay] = useState<number>(1);
@@ -393,7 +392,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         commitLayerMutation(() => [
           {
             id: `bg_${Date.now()}`,
-            name: isHu ? "Görgetett alap" : "Scrolling Base",
+            name: tr("Görgetett alap", "Scrolling Base"),
             kind: "raster",
             visible: true,
             imageDataUrl: stitchedUrl,
@@ -401,7 +400,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           },
           {
             id: "shapes_1",
-            name: isHu ? "Jelölések" : "Annotations",
+            name: tr("Jelölések", "Annotations"),
             kind: "shapes",
             visible: true,
             shapes: [],
@@ -409,9 +408,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         ]);
         setActiveLayerId("shapes_1");
         onShowToast(
-          isHu
-            ? `Görgetett rész hozzáfűzve (${newW}×${newH}px)`
-            : `Appended scroll slice (${newW}×${newH}px)`
+          trf("Görgetett rész hozzáfűzve ({0}×{1}px)", "Appended scroll slice ({0}×{1}px)", [newW, newH])
         );
         return;
       }
@@ -426,7 +423,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
     setLayers([
       {
         id: "bg_raster",
-        name: isHu ? "Képernyőkép" : "Screenshot",
+        name: tr("Képernyőkép", "Screenshot"),
         kind: "raster",
         visible: true,
         imageDataUrl: dataUrl,
@@ -434,7 +431,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       },
       {
         id: "shapes_1",
-        name: isHu ? "Jelölések" : "Annotations",
+        name: tr("Jelölések", "Annotations"),
         kind: "shapes",
         visible: true,
         shapes: [],
@@ -454,7 +451,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         display_index: selectedDisplay,
       });
       if (!res.captures || res.captures.length === 0) {
-        onShowToast(isHu ? "A felvétel megszakítva vagy üres." : "Capture cancelled.");
+        onShowToast(tr("A felvétel megszakítva vagy üres.", "Capture cancelled."));
         return;
       }
       if (mode === "all_displays" && res.captures.length > 1) {
@@ -478,9 +475,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             appendVertically
           );
           onShowToast(
-            isHu
-              ? `${res.captures.length} monitor rögzítve és összefűzve.`
-              : `Captured & stitched ${res.captures.length} displays.`
+            trf("{0} monitor rögzítve és összefűzve.", "Captured & stitched {0} displays.", [res.captures.length])
           );
           return;
         }
@@ -488,7 +483,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       const first = res.captures[0];
       await loadImageIntoStudio(first.data_url, first.name, appendVertically);
       if (!appendVertically) {
-        onShowToast(isHu ? `Felvétel kész: ${first.name}` : `Captured: ${first.name}`);
+        onShowToast(trf("Felvétel kész: {0}", "Captured: {0}", [first.name]));
       }
     } catch (e) {
       onShowToast(e instanceof Error ? e.message : String(e));
@@ -528,9 +523,9 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       setRecording(true);
     } catch (e) {
       onShowToast(
-        isHu
-          ? `Videó felvétel indítási hiba: ${e instanceof Error ? e.message : String(e)}`
-          : String(e)
+        trf("Videó felvétel indítási hiba: {0}", "Video recording start error: {0}", [
+          e instanceof Error ? e.message : String(e),
+        ])
       );
     }
   };
@@ -548,7 +543,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       filename: `${docName}.webm`,
       base64_data: uint8ToBase64(arr),
     });
-    onShowToast(isHu ? `Videó elmentve: ${saved.saved_path}` : `Saved video: ${saved.saved_path}`);
+    onShowToast(trf("Videó elmentve: {0}", "Saved video: {0}", [saved.saved_path]));
   };
 
   // Pointer coordinates mapped to internal canvas pixels
@@ -619,7 +614,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           ...prev,
           {
             id: newLayerId,
-            name: isHu ? "Jelölés réteg" : "Annotation Layer",
+            name: tr("Jelölés réteg", "Annotation Layer"),
             kind: "shapes",
             visible: true,
             shapes: [sh],
@@ -653,9 +648,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
     const { pdfBytes, pageCount } = exportCanvasToMultiPagePdf(c);
     downloadBlob(pdfBytes as BlobPart, `${docName}.pdf`, "application/pdf");
     onShowToast(
-      isHu
-        ? `Többoldalas PDF mentve (${pageCount} oldal): ${docName}.pdf`
-        : `Saved ${pageCount}-page PDF: ${docName}.pdf`
+      trf("Többoldalas PDF mentve ({0} oldal): {1}.pdf", "Saved {0}-page PDF: {1}.pdf", [pageCount, docName])
     );
   };
 
@@ -699,9 +692,11 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
     if (!psd) return;
     downloadBlob(psd as BlobPart, `${docName}.psd`, "image/vnd.adobe.photoshop");
     onShowToast(
-      isHu
-        ? `Layeres szerkeszthető PSD elmentve: ${docName}.psd (${layers.length} réteg)`
-        : `Saved layered PSD: ${docName}.psd`
+      trf(
+        "Layeres szerkeszthető PSD elmentve: {0}.psd ({1} réteg)",
+        "Saved layered PSD: {0}.psd ({1} layers)",
+        [docName, layers.length]
+      )
     );
   };
 
@@ -718,9 +713,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         const firstShapeLayer = restored.find((l) => l.kind === "shapes") || restored[0];
         if (firstShapeLayer) setActiveLayerId(firstShapeLayer.id);
         onShowToast(
-          isHu
-            ? `Szerkeszthető réteges PSD betöltve (${restored.length} réteg)!`
-            : `Loaded editable layered PSD (${restored.length} layers)!`
+          trf("Szerkeszthető réteges PSD betöltve ({0} réteg)!", "Loaded editable layered PSD ({0} layers)!", [restored.length])
         );
         return;
       }
@@ -736,7 +729,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         );
         octx.putImageData(imgData, 0, 0);
         await loadImageIntoStudio(off.toDataURL("image/png"), file.name);
-        onShowToast(isHu ? "Külső PSD kép rétegként betöltve." : "Loaded external PSD image.");
+        onShowToast(tr("Külső PSD kép rétegként betöltve.", "Loaded external PSD image."));
         return;
       }
     } else {
@@ -766,9 +759,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       });
     }
     onShowToast(
-      isHu
-        ? `Mentve PNG + layeres PSD: ${saved.saved_path}`
-        : `Saved PNG + PSD locally: ${saved.saved_path}`
+      trf("Mentve PNG + layeres PSD: {0}", "Saved PNG + PSD locally: {0}", [saved.saved_path])
     );
   };
 
@@ -788,7 +779,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       source_app: "ScreenPass",
       tags: ["screenpass"],
     });
-    onShowToast(isHu ? "Képernyőkép átadva a ClipPass-ba!" : "Sent screenshot to ClipPass!");
+    onShowToast(tr("Képernyőkép átadva a ClipPass-ba!", "Sent screenshot to ClipPass!"));
     onOpenClipPass?.();
   };
 
@@ -812,7 +803,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           source_ref: "screenpass",
         });
         setHandoffModal(null);
-        onShowToast(isHu ? "Átadva ProjectPass feladatnak!" : "Created task in ProjectPass!");
+        onShowToast(tr("Átadva ProjectPass feladatnak!", "Created task in ProjectPass!"));
         onOpenProjectPass?.(handoffProjId);
       } else if (handoffModal === "note") {
         if (handoffNoteId) {
@@ -843,7 +834,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           });
         }
         setHandoffModal(null);
-        onShowToast(isHu ? "Csatolva NotesPass jegyzethez!" : "Attached to NotesPass!");
+        onShowToast(tr("Csatolva NotesPass jegyzethez!", "Attached to NotesPass!"));
         onOpenNotesPass?.();
       }
     } catch (err) {
@@ -865,9 +856,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           <div>
             <h2 style={{ margin: 0 }}>ScreenPass</h2>
             <div className="muted-sm">
-              {isHu
-                ? "Képernyő, ablak, görgetett oldal & videó felvétel · Rajzoló stúdió · Réteges PSD & Többoldalas PDF"
-                : "Screen, region, scrolling & video capture · Layered PSD & Multi-page PDF"}
+              {tr("Képernyő, ablak, görgetett oldal & videó felvétel · Rajzoló stúdió · Réteges PSD & Többoldalas PDF", "Screen, region, scrolling & video capture · Layered PSD & Multi-page PDF")}
             </div>
           </div>
         </div>
@@ -878,7 +867,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               className="lang-select"
               value={selectedDisplay}
               onChange={(e) => setSelectedDisplay(Number(e.target.value))}
-              title={isHu ? "Kijelző választása" : "Select display"}
+              title={tr("Kijelző választása", "Select display")}
             >
               {displays.map((d, i) => (
                 <option key={d.index} value={i + 1}>
@@ -893,7 +882,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             disabled={capturing}
             onClick={() => void handleCapture("display")}
           >
-            <Monitor size={13} /> {isHu ? "Képernyő" : "Display"}
+            <Monitor size={13} /> {tr("Képernyő", "Display")}
           </button>
           <button
             type="button"
@@ -901,7 +890,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             disabled={capturing}
             onClick={() => void handleCapture("all_displays")}
           >
-            <Layers size={13} /> {isHu ? "Minden monitor" : "All Displays"}
+            <Layers size={13} /> {tr("Minden monitor", "All Displays")}
           </button>
           <button
             type="button"
@@ -909,7 +898,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             disabled={capturing}
             onClick={() => void handleCapture("window")}
           >
-            <Square size={13} /> {isHu ? "Ablak" : "Window"}
+            <Square size={13} /> {tr("Ablak", "Window")}
           </button>
           <button
             type="button"
@@ -917,7 +906,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             disabled={capturing}
             onClick={() => void handleCapture("region")}
           >
-            <Scissors size={13} /> {isHu ? "Kijelölt terület" : "Region"}
+            <Scissors size={13} /> {tr("Kijelölt terület", "Region")}
           </button>
           <button
             type="button"
@@ -931,16 +920,12 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 void handleCapture("region", true);
               }
             }}
-            title={isHu ? "Görgetett hosszú oldal összefűzése részletekből" : "Scrolling capture"}
+            title={tr("Görgetett hosszú oldal összefűzése részletekből", "Scrolling capture")}
           >
             <ScrollText size={13} />{" "}
             {scrollSessionActive
-              ? isHu
-                ? "+ Következő görgetett rész"
-                : "+ Next Scroll Slice"
-              : isHu
-                ? "Görgetett oldal"
-                : "Scrolling"}
+              ? tr("+ Következő görgetett rész", "+ Next Scroll Slice")
+              : tr("Görgetett oldal", "Scrolling")}
           </button>
           {scrollSessionActive && (
             <button
@@ -948,7 +933,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               className="btn-xs"
               onClick={() => setScrollSessionActive(false)}
             >
-              <Check size={12} /> {isHu ? "Görgetés kész" : "Done"}
+              <Check size={12} /> {tr("Görgetés kész", "Done")}
             </button>
           )}
           {!recording ? (
@@ -957,7 +942,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               className="btn-sm"
               onClick={() => void handleStartVideo()}
             >
-              <Video size={13} color="#ef4444" /> {isHu ? "Videó felvétel" : "Record Video"}
+              <Video size={13} color="#ef4444" /> {tr("Videó felvétel", "Record Video")}
             </button>
           ) : (
             <button
@@ -965,7 +950,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               className="btn-sm danger"
               onClick={handleStopVideo}
             >
-              <Video size={13} /> REC {recordSecs}s · Stop
+              <Video size={13} /> {trf("REC {0}s · Állj", "REC {0}s · Stop", [recordSecs])}
             </button>
           )}
           <button
@@ -973,7 +958,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             className="btn-sm"
             onClick={() => fileInputRef.current?.click()}
           >
-            <Upload size={13} /> {isHu ? ".PSD / Kép" : "Open .PSD / Image"}
+            <Upload size={13} /> {tr(".PSD / Kép", "Open .PSD / Image")}
           </button>
           <input
             ref={fileInputRef}
@@ -992,10 +977,10 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       {recordedVideoUrl && (
         <div className="ws-card" style={{ flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-            <strong>🎬 {isHu ? "Rögzített videó felvétel" : "Recorded Video"}</strong>
+            <strong>🎬 {tr("Rögzített videó felvétel", "Recorded Video")}</strong>
             <div style={{ display: "flex", gap: 6 }}>
               <button type="button" className="btn-sm primary" onClick={() => void handleSaveVideoLocal()}>
-                <Save size={13} /> {isHu ? "Mentés ~/SkillPass/ScreenPass" : "Save Locally"}
+                <Save size={13} /> {tr("Mentés ~/SkillPass/ScreenPass", "Save Locally")}
               </button>
               <a className="btn-sm" href={recordedVideoUrl} download={`${docName}.webm`}>
                 <Download size={13} /> .webm
@@ -1014,18 +999,16 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           <div className="vault-hero-icon" style={{ background: "linear-gradient(135deg, #f43f5e, #ea580c)" }}>
             <Camera size={32} color="#fff" />
           </div>
-          <h3>{isHu ? "Készíts képernyő- vagy videófelvételt másodpercek alatt" : "Capture Screen, Region, Scroll or Video"}</h3>
+          <h3>{tr("Készíts képernyő- vagy videófelvételt másodpercek alatt", "Capture Screen, Region, Scroll or Video")}</h3>
           <p className="muted" style={{ maxWidth: 540 }}>
-            {isHu
-              ? "Használd a fenti gombokat kijelző, ablak, kijelölt terület vagy több részből összefűzött görgetett oldal felvételéhez. Rajzolhatsz rá, kitakarhatsz érzékeny adatokat, és elmentheted réteges .PSD vagy többoldalas .PDF formátumban is."
-              : "Capture displays, windows, regions or scrolling pages. Annotate, redact sensitive text, and export to PNG, multi-page PDF or layered editable PSD."}
+            {tr("Használd a fenti gombokat kijelző, ablak, kijelölt terület vagy több részből összefűzött görgetett oldal felvételéhez. Rajzolhatsz rá, kitakarhatsz érzékeny adatokat, és elmentheted réteges .PSD vagy többoldalas .PDF formátumban is.", "Capture displays, windows, regions or scrolling pages. Annotate, redact sensitive text, and export to PNG, multi-page PDF or layered editable PSD.")}
           </p>
           <div className="vault-hero-actions">
             <button type="button" className="btn-primary" onClick={() => void handleCapture("region")}>
-              <Scissors size={14} /> {isHu ? "Kijelölt terület rögzítése" : "Capture Region"}
+              <Scissors size={14} /> {tr("Kijelölt terület rögzítése", "Capture Region")}
             </button>
             <button type="button" className="btn-sm" onClick={() => void handleCapture("display")}>
-              <Monitor size={14} /> {isHu ? "Teljes képernyő" : "Full Display"}
+              <Monitor size={14} /> {tr("Teljes képernyő", "Full Display")}
             </button>
           </div>
         </div>
@@ -1036,14 +1019,14 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             <div className="screenpass-toolbar">
               {(
                 [
-                  ["arrow", ArrowRight, isHu ? "Nyíl" : "Arrow"],
-                  ["rect", Square, isHu ? "Téglalap" : "Rectangle"],
-                  ["ellipse", Circle, isHu ? "Kör / Ellipszis" : "Ellipse"],
-                  ["pen", PenTool, isHu ? "Szabad rajz" : "Pen"],
-                  ["highlighter", Highlighter, isHu ? "Kiemelő" : "Highlighter"],
-                  ["text", Type, isHu ? "Szöveg" : "Text"],
-                  ["blur", Droplet, isHu ? "Kitakarás (Blur)" : "Blur / Redact"],
-                  ["step", Hash, isHu ? "Lépésszám (1,2,3)" : "Step Badge"],
+                  ["arrow", ArrowRight, tr("Nyíl", "Arrow")],
+                  ["rect", Square, tr("Téglalap", "Rectangle")],
+                  ["ellipse", Circle, tr("Kör / Ellipszis", "Ellipse")],
+                  ["pen", PenTool, tr("Szabad rajz", "Pen")],
+                  ["highlighter", Highlighter, tr("Kiemelő", "Highlighter")],
+                  ["text", Type, tr("Szöveg", "Text")],
+                  ["blur", Droplet, tr("Kitakarás (Blur)", "Blur / Redact")],
+                  ["step", Hash, tr("Lépésszám (1,2,3)", "Step Badge")],
                 ] as const
               ).map(([tid, Icon, label]) => (
                 <button
@@ -1082,7 +1065,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 value={strokeSize}
                 onChange={(e) => setStrokeSize(Number(e.target.value))}
                 style={{ width: 72 }}
-                title={isHu ? `Vastagság: ${strokeSize}px` : "Stroke size"}
+                title={trf("Vastagság: {0}px", "Stroke size: {0}px", [strokeSize])}
               />
 
               <button type="button" className="btn-xs" disabled={undoStack.length === 0} onClick={handleUndo} title="Undo">
@@ -1096,12 +1079,10 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             {isTallCanvas && (
               <div className="dict-status" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span>
-                  {isHu
-                    ? `Hosszú felvétel (${canvasW}×${canvasH}px): ajánlott többoldalas PDF formátumban menteni.`
-                    : `Tall capture (${canvasW}×${canvasH}px): multi-page PDF recommended.`}
+                  {trf("Hosszú felvétel ({0}×{1}px): ajánlott többoldalas PDF formátumban menteni.", "Tall capture ({0}×{1}px): multi-page PDF recommended.", [canvasW, canvasH])}
                 </span>
                 <button type="button" className="btn-xs primary" onClick={handleExportPdf}>
-                  <FileDown size={12} /> {isHu ? "Többoldalas PDF" : "Multi-page PDF"}
+                  <FileDown size={12} /> {tr("Többoldalas PDF", "Multi-page PDF")}
                 </button>
               </div>
             )}
@@ -1127,7 +1108,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 placeholder={tr("Fájlnév...", "File name...")}
               />
               <button type="button" className="btn-sm primary" onClick={() => void handleSaveLocalFilePass()}>
-                <Save size={13} /> {isHu ? "Mentés (PNG + PSD)" : "Save (PNG + PSD)"}
+                <Save size={13} /> {tr("Mentés (PNG + PSD)", "Save (PNG + PSD)")}
               </button>
               <button type="button" className="btn-sm" onClick={handleExportPng}>
                 <Download size={13} /> PNG
@@ -1149,7 +1130,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                   setHandoffModal("project");
                 }}
               >
-                <FolderKanban size={13} /> {isHu ? "Feladatba" : "To Task"}
+                <FolderKanban size={13} /> {tr("Feladatba", "To Task")}
               </button>
               <button
                 type="button"
@@ -1159,7 +1140,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                   setHandoffModal("note");
                 }}
               >
-                <StickyNote size={13} /> {isHu ? "Jegyzetbe" : "To Note"}
+                <StickyNote size={13} /> {tr("Jegyzetbe", "To Note")}
               </button>
             </div>
           </div>
@@ -1168,7 +1149,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           <div className="screenpass-layers-panel">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <strong style={{ fontSize: 13 }}>
-                <Layers size={14} style={{ verticalAlign: "middle" }} /> {isHu ? "Rétegek (.PSD)" : "Layers (.PSD)"}
+                <Layers size={14} style={{ verticalAlign: "middle" }} /> {tr("Rétegek (.PSD)", "Layers (.PSD)")}
               </strong>
               <button
                 type="button"
@@ -1179,7 +1160,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                     ...prev,
                     {
                       id,
-                      name: `${isHu ? "Réteg" : "Layer"} ${prev.length + 1}`,
+                      name: `${tr("Réteg", "Layer")} ${prev.length + 1}`,
                       kind: "shapes",
                       visible: true,
                       shapes: [],
@@ -1188,7 +1169,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                   setActiveLayerId(id);
                 }}
               >
-                <Plus size={12} /> {isHu ? "Új réteg" : "New"}
+                <Plus size={12} /> {tr("Új réteg", "New")}
               </button>
             </div>
             <div className="screenpass-layers-list">
@@ -1240,7 +1221,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         <div className="modal-backdrop" onClick={() => setTextModal(null)}>
           <div className="modal-box" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>{isHu ? "Szöveg beszúrása" : "Insert Text"}</h3>
+              <h3>{tr("Szöveg beszúrása", "Insert Text")}</h3>
               <button type="button" className="icon-btn" onClick={() => setTextModal(null)}>
                 <X size={15} />
               </button>
@@ -1267,7 +1248,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 autoFocus
                 value={textModal.value}
                 onChange={(e) => setTextModal({ ...textModal, value: e.target.value })}
-                placeholder={isHu ? "Írd be a feliratot..." : "Text label..."}
+                placeholder={tr("Írd be a feliratot...", "Text label...")}
               />
               <div className="modal-actions">
                 <button type="button" className="btn-sm" onClick={() => setTextModal(null)}>
@@ -1288,12 +1269,8 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             <div className="modal-head">
               <h3>
                 {handoffModal === "project"
-                  ? isHu
-                    ? "ScreenPass → ProjectPass feladat"
-                    : "Send to ProjectPass"
-                  : isHu
-                    ? "ScreenPass → NotesPass jegyzet"
-                    : "Send to NotesPass"}
+                  ? tr("ScreenPass → ProjectPass feladat", "Send to ProjectPass")
+                  : tr("ScreenPass → NotesPass jegyzet", "Send to NotesPass")}
               </h3>
               <button type="button" className="icon-btn" onClick={() => setHandoffModal(null)}>
                 <X size={16} />
@@ -1302,7 +1279,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             <form className="task-modal-form" onSubmit={handleConfirmHandoff}>
               {handoffModal === "project" ? (
                 <label className="task-modal-field">
-                  <span>{isHu ? "Projekt" : "Project"}</span>
+                  <span>{tr("Projekt", "Project")}</span>
                   <select value={handoffProjId} onChange={(e) => setHandoffProjId(e.target.value)}>
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -1313,9 +1290,9 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 </label>
               ) : (
                 <label className="task-modal-field">
-                  <span>{isHu ? "Létező jegyzet (vagy hagyd üresen újhoz)" : "Existing note (or blank for new)"}</span>
+                  <span>{tr("Létező jegyzet (vagy hagyd üresen újhoz)", "Existing note (or blank for new)")}</span>
                   <select value={handoffNoteId} onChange={(e) => setHandoffNoteId(e.target.value)}>
-                    <option value="">{isHu ? "+ Új jegyzet létrehozása" : "+ Create new note"}</option>
+                    <option value="">{tr("+ Új jegyzet létrehozása", "+ Create new note")}</option>
                     {notes.slice(0, 40).map((n) => (
                       <option key={n.id} value={n.id}>
                         {n.title || n.id}
@@ -1325,7 +1302,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 </label>
               )}
               <label className="task-modal-field">
-                <span>{isHu ? "Cím" : "Title"}</span>
+                <span>{tr("Cím", "Title")}</span>
                 <input
                   value={handoffTaskTitle}
                   onChange={(e) => setHandoffTaskTitle(e.target.value)}
@@ -1337,7 +1314,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                   {tr("Mégse", "Cancel")}
                 </button>
                 <button type="submit" className="btn-primary" disabled={handoffBusy}>
-                  <Check size={14} /> {isHu ? "Küldés" : "Send"}
+                  <Check size={14} /> {tr("Küldés", "Send")}
                 </button>
               </div>
             </form>

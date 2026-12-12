@@ -1,5 +1,5 @@
 import { getPublicCallWsUrl } from "../api/client";
-import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
+import { getActiveUiLang, translatePair, translateTemplate } from "../i18n/I18nContext";
 
 export interface CallPeerMedia {
   peerId: string;
@@ -272,18 +272,10 @@ export class TalkCallEngine {
               "Camera unavailable — call started in audio-only mode."
             );
           } catch (err2) {
-            warning = translatePair(
-              getActiveUiLang(),
-              `Mikrofon/kamera nem elérhető (${String(err2)}) — hallgatói módban csatlakoztál.`,
-              `Microphone/camera unavailable (${String(err2)}) — joined in listener mode.`
-            );
+            warning = translateTemplate(getActiveUiLang(), "Mikrofon/kamera nem elérhető ({0}) — hallgatói módban csatlakoztál.", "Microphone/camera unavailable ({0}) — joined in listener mode.", [String(err2)]);
           }
         } else {
-          warning = translatePair(
-            getActiveUiLang(),
-            `Médiaeszköz hiba (${String(err)}) — hallgatói módban csatlakoztál.`,
-            `Media device error (${String(err)}) — joined in listener mode.`
-          );
+          warning = translateTemplate(getActiveUiLang(), "Médiaeszköz hiba ({0}) — hallgatói módban csatlakoztál.", "Media device error ({0}) — joined in listener mode.", [String(err)]);
         }
       }
     } else if (opts.wantAudio || opts.wantVideo) {
@@ -391,11 +383,7 @@ export class TalkCallEngine {
             this.sendSignal("webrtc_answer", { to: remotePeer, sdp: pc.localDescription });
           } catch (e) {
             this.emit({
-              warning: translatePair(
-                getActiveUiLang(),
-                `WebRTC offer hiba: ${String(e)}`,
-                `WebRTC offer error: ${String(e)}`
-              ),
+              warning: translateTemplate(getActiveUiLang(), "WebRTC offer hiba: {0}", "WebRTC offer error: {0}", [String(e)]),
             });
           }
         } else if (kind === "webrtc_answer" && msg.sdp) {
@@ -455,11 +443,7 @@ export class TalkCallEngine {
       this.sendSignal("webrtc_offer", { to: remotePeer, sdp: pc.localDescription });
     } catch (e) {
       this.emit({
-        warning: translatePair(
-          getActiveUiLang(),
-          `Offer küldési hiba: ${String(e)}`,
-          `Offer send error: ${String(e)}`
-        ),
+        warning: translateTemplate(getActiveUiLang(), "Offer küldési hiba: {0}", "Offer send error: {0}", [String(e)]),
       });
     } finally {
       this.makingOffer.set(remotePeer, false);
@@ -584,11 +568,7 @@ export class TalkCallEngine {
         }
       } catch (e) {
         this.emit({
-          warning: translatePair(
-            getActiveUiLang(),
-            `Mikrofon hiba: ${String(e)}`,
-            `Microphone error: ${String(e)}`
-          ),
+          warning: translateTemplate(getActiveUiLang(), "Mikrofon hiba: {0}", "Microphone error: {0}", [String(e)]),
         });
       }
       return;
@@ -617,11 +597,7 @@ export class TalkCallEngine {
         }
       } catch (e) {
         this.emit({
-          warning: translatePair(
-            getActiveUiLang(),
-            `Kamera hiba: ${String(e)}`,
-            `Camera error: ${String(e)}`
-          ),
+          warning: translateTemplate(getActiveUiLang(), "Kamera hiba: {0}", "Camera error: {0}", [String(e)]),
         });
       }
       return;
@@ -649,11 +625,7 @@ export class TalkCallEngine {
         }
       } catch (e) {
         this.emit({
-          warning: translatePair(
-            getActiveUiLang(),
-            `Kamera hiba: ${String(e)}`,
-            `Camera error: ${String(e)}`
-          ),
+          warning: translateTemplate(getActiveUiLang(), "Kamera hiba: {0}", "Camera error: {0}", [String(e)]),
         });
       }
       return;
@@ -715,11 +687,7 @@ export class TalkCallEngine {
       this.broadcastMediaState();
     } catch (e) {
       this.emit({
-        warning: translatePair(
-          getActiveUiLang(),
-          `Képernyőmegosztás megszakítva: ${String(e)}`,
-          `Screen sharing interrupted: ${String(e)}`
-        ),
+        warning: translateTemplate(getActiveUiLang(), "Képernyőmegosztás megszakítva: {0}", "Screen sharing interrupted: {0}", [String(e)]),
       });
     }
   }
@@ -763,11 +731,7 @@ export class TalkCallEngine {
       this.broadcastMediaState();
     } catch (e) {
       this.emit({
-        warning: translatePair(
-          getActiveUiLang(),
-          `Eszközváltás sikertelen: ${String(e)}`,
-          `Failed to switch device: ${String(e)}`
-        ),
+        warning: translateTemplate(getActiveUiLang(), "Eszközváltás sikertelen: {0}", "Failed to switch device: {0}", [String(e)]),
       });
     }
   }

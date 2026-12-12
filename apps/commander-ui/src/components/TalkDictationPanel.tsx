@@ -1,5 +1,6 @@
 import React from "react";
 import { Cpu, Download, Loader2, Mic, Square, X } from "lucide-react";
+import { useI18n } from "../i18n/I18nContext";
 import {
   WHISPER_LANGUAGES,
   WHISPER_MODELS,
@@ -7,7 +8,7 @@ import {
 } from "../utils/whisperDictation";
 
 interface TalkDictationPanelProps {
-  isHu: boolean;
+  isHu?: boolean;
   expanded: boolean;
   state: DictationState;
   language: string;
@@ -28,7 +29,7 @@ function fmtSec(sec: number): string {
 }
 
 export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
-  isHu,
+  isHu: _isHu,
   expanded,
   state,
   language,
@@ -41,6 +42,7 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
   onCancelRecord,
   onClosePanel,
 }) => {
+  const { tr } = useI18n();
   const modelReady = state.readyModelId === state.modelId && state.phase !== "loading";
   const isActive =
     state.phase === "loading" ||
@@ -56,11 +58,11 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <Cpu size={14} color="#10b981" />
           <strong>
-            {isHu ? "Helyi Whisper CPU diktálás (ingyenes, privát)" : "Local CPU Whisper Dictation"}
+            {tr("Helyi Whisper CPU diktálás (ingyenes, privát)", "Local CPU Whisper Dictation")}
           </strong>
           {modelReady && (
             <span className="pill-badge ok">
-              {isHu ? "Modell betöltve" : "Model ready"}
+              {tr("Modell betöltve", "Model ready")}
               {state.lastElapsedMs !== null ? ` · ${state.lastElapsedMs} ms` : ""}
             </span>
           )}
@@ -79,11 +81,11 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
             value={state.modelId}
             disabled={state.phase === "recording" || state.phase === "transcribing"}
             onChange={(e) => onChangeModel(e.target.value)}
-            title={isHu ? "Lokális CPU modell" : "Local CPU Model"}
+            title={tr("Lokális CPU modell", "Local CPU Model")}
           >
             {WHISPER_MODELS.map((m) => (
               <option key={m.id} value={m.id}>
-                {isHu ? m.labelHu : m.labelEn}
+                {tr(m.labelHu, m.labelEn)}
               </option>
             ))}
           </select>
@@ -93,7 +95,7 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
             value={language}
             disabled={state.phase === "recording" || state.phase === "transcribing"}
             onChange={(e) => onChangeLanguage(e.target.value)}
-            title={isHu ? "Beszélt nyelv" : "Spoken language"}
+            title={tr("Beszélt nyelv", "Spoken language")}
           >
             {WHISPER_LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>
@@ -108,12 +110,12 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
               checked={autoSend}
               onChange={(e) => onToggleAutoSend(e.target.checked)}
             />
-            <span>{isHu ? "Azonnali küldés" : "Auto-send"}</span>
+            <span>{tr("Azonnali küldés", "Auto-send")}</span>
           </label>
 
           {!modelReady && state.phase !== "loading" && (
             <button type="button" className="btn-xs" onClick={onPreload}>
-              <Download size={12} /> {isHu ? "Előtöltés" : "Preload"}
+              <Download size={12} /> {tr("Előtöltés", "Preload")}
             </button>
           )}
         </div>
@@ -123,7 +125,7 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
         <div className="talk-dictation-status">
           <Loader2 size={13} className="spin" />
           <span>
-            {isHu ? "CPU modell letöltése / betöltése:" : "Loading CPU model:"}{" "}
+            {tr("CPU modell letöltése / betöltése:", "Loading CPU model:")}{" "}
             {state.progressPct}% {state.progressFile ? `(${state.progressFile})` : ""}
           </span>
           <div className="dictation-progress-track">
@@ -139,7 +141,7 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
         <div className="talk-dictation-status recording">
           <Mic size={13} color="#ef4444" />
           <strong>
-            {isHu ? "Diktálás aktív" : "Listening"} · {fmtSec(state.durationSec)}
+            {tr("Diktálás aktív", "Listening")} · {fmtSec(state.durationSec)}
           </strong>
           <div className="dictation-vu-track">
             <div
@@ -148,10 +150,10 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
             />
           </div>
           <button type="button" className="btn-xs primary" onClick={onToggleRecord}>
-            <Square size={11} /> {isHu ? "Kész & Átírás" : "Finish"}
+            <Square size={11} /> {tr("Kész & Átírás", "Finish")}
           </button>
           <button type="button" className="btn-xs" onClick={onCancelRecord}>
-            {isHu ? "Mégse" : "Cancel"}
+            {tr("Mégse", "Cancel")}
           </button>
         </div>
       )}
@@ -160,9 +162,7 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
         <div className="talk-dictation-status">
           <Loader2 size={13} className="spin" />
           <span>
-            {isHu
-              ? "Beszéd feldolgozása helyben CPU-n (Whisper ONNX)…"
-              : "Transcribing locally on CPU…"}
+            {tr("Beszéd feldolgozása helyben CPU-n (Whisper ONNX)…", "Transcribing locally on CPU…")}
           </span>
         </div>
       )}
@@ -170,7 +170,7 @@ export const TalkDictationPanel: React.FC<TalkDictationPanelProps> = ({
       {state.phase === "error" && state.errorMsg && (
         <div className="talk-dictation-status err">
           <span>
-            {isHu ? "Diktálási hiba:" : "Dictation error:"} {state.errorMsg}
+            {tr("Diktálási hiba:", "Dictation error:")} {state.errorMsg}
           </span>
         </div>
       )}
