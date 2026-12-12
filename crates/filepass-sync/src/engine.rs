@@ -1528,7 +1528,7 @@ mod tests {
             auth_mode: AuthMode::PreSharedKey {
                 key: key.to_string(),
             },
-            update_repo: "skillpass-id/filepass".to_string(),
+            update_repo: "superskiller/skillpass-space".to_string(),
         };
         std::fs::create_dir_all(&cfg.sync_dir).unwrap();
         let state_path = dir.join("state.json");

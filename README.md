@@ -26,13 +26,13 @@ Válaszd ki a rendszeredhez illő telepítőt, töltsd le, és indítsd el egy k
 
 | Rendszer / Platform | Letöltés (1 kattintás) | Telepítés |
 |---|---|---|
-| **Windows 10 / 11 (x64)** | [SkillPass-Space-Windows-x64-Setup.exe](https://github.com/skillpass-id/skillpass/releases/latest/download/SkillPass-Space-Windows-x64-Setup.exe) | Kattints kétszer a `.exe` fájlra (magyar & angol telepítő, admin jog nélkül). |
-| **macOS (Apple Silicon M1–M4)** | [SkillPass-Space-macOS-AppleSilicon.dmg](https://github.com/skillpass-id/skillpass/releases/latest/download/SkillPass-Space-macOS-AppleSilicon.dmg) | Nyisd meg a `.dmg`-t és húzd a **SkillPass Space** ikont az *Applications* mappába. |
-| **macOS (Intel)** | [SkillPass-Space-macOS-Intel.dmg](https://github.com/skillpass-id/skillpass/releases/latest/download/SkillPass-Space-macOS-Intel.dmg) | Nyisd meg a `.dmg`-t és húzd a **SkillPass Space** ikont az *Applications* mappába. |
-| **Android (telefon / tablet)** | [SkillPass-Space-Android-arm64.apk](https://github.com/skillpass-id/skillpass/releases/latest/download/SkillPass-Space-Android-arm64.apk) | Nyisd meg a letöltött `.apk` fájlt és koppints a **Telepítés** gombra. |
-| **Linux Desktop** | [AppImage](https://github.com/skillpass-id/skillpass/releases/latest/download/SkillPass-Space-Linux-x64.AppImage) · [.deb](https://github.com/skillpass-id/skillpass/releases/latest/download/SkillPass-Space-Linux-x64.deb) | Futtatható AppImage vagy `sudo apt install ./SkillPass-Space-Linux-x64.deb`. |
+| **Windows 10 / 11 (x64)** | [SkillPass-Space-Windows-x64-Setup.exe](https://github.com/superskiller/skillpass-space/releases/latest/download/SkillPass-Space-Windows-x64-Setup.exe) · [MSI](https://github.com/superskiller/skillpass-space/releases/latest/download/SkillPass-Space-Windows-x64.msi) | Rendszerszintű (`perMachine`) `.exe` (`/S`) vagy `.msi` (`/qn`) telepítő. |
+| **macOS (Apple Silicon M1–M4)** | [SkillPass-Space-macOS-AppleSilicon.dmg](https://github.com/superskiller/skillpass-space/releases/latest/download/SkillPass-Space-macOS-AppleSilicon.dmg) | Nyisd meg a `.dmg`-t és húzd a **SkillPass Space** ikont az *Applications* mappába (**Developer ID aláírt és Apple notarizált**). |
+| **macOS (Intel)** | [SkillPass-Space-macOS-Intel.dmg](https://github.com/superskiller/skillpass-space/releases/latest/download/SkillPass-Space-macOS-Intel.dmg) | Nyisd meg a `.dmg`-t és húzd a **SkillPass Space** ikont az *Applications* mappába (**Developer ID aláírt és Apple notarizált**). |
+| **Android (telefon / tablet)** | [SkillPass-Space-Android-arm64.apk](https://github.com/superskiller/skillpass-space/releases/latest/download/SkillPass-Space-Android-arm64.apk) | Nyisd meg a letöltött `.apk` fájlt és koppints a **Telepítés** gombra. |
+| **Linux Desktop** | [AppImage](https://github.com/superskiller/skillpass-space/releases/latest/download/SkillPass-Space-Linux-x64.AppImage) · [.deb](https://github.com/superskiller/skillpass-space/releases/latest/download/SkillPass-Space-Linux-x64.deb) | Futtatható AppImage vagy `sudo apt install ./SkillPass-Space-Linux-x64.deb`. |
 
-Összes kiadás és ellenőrzőösszeg: [GitHub Releases](https://github.com/skillpass-id/skillpass/releases)
+Összes kiadás és ellenőrzőösszeg: [GitHub Releases (`superskiller/skillpass-space`)](https://github.com/superskiller/skillpass-space/releases)
 
 ### Terminálos / Homebrew telepítés és eltávolítás
 
@@ -43,23 +43,23 @@ brew install --cask skillpass-id/tap/skillpass-space
 brew uninstall --cask skillpass-id/tap/skillpass-space
 ```
 
-**macOS & Linux (`sh`, Gatekeeper karantén feloldásával):**
+**macOS & Linux (`sh`):**
 ```sh
-curl -fsSL https://raw.githubusercontent.com/skillpass-id/skillpass/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/superskiller/skillpass-space/main/install.sh | sh
 # Eltávolítás (a szinkronizált fájlok megmaradnak; teljes törléshez add hozzá: -s -- --purge):
-curl -fsSL https://raw.githubusercontent.com/skillpass-id/skillpass/main/uninstall.sh | sh
+curl -fsSL https://raw.githubusercontent.com/superskiller/skillpass-space/main/uninstall.sh | sh
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/skillpass-id/skillpass/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/superskiller/skillpass-space/main/install.ps1 | iex
 # Eltávolítás:
-irm https://raw.githubusercontent.com/skillpass-id/skillpass/main/uninstall.ps1 | iex
+irm https://raw.githubusercontent.com/superskiller/skillpass-space/main/uninstall.ps1 | iex
 ```
 
-> **Első indítás tipp:** Mivel a nyílt forráskódú telepítők még közösségi tanúsítvánnyal készülnek:
-> - **Windows:** SmartScreen ablaknál kattints a *További információ → Futtatás mindenképpen* gombra.
-> - **macOS:** első alkalommal jobb klikk az appra az *Applications* mappában → *Megnyitás*.
+> **Első indítás tipp:**
+> - **macOS:** a `.dmg` csomagok hiteles Developer ID tanúsítvánnyal aláírtak és Apple által notarizáltak.
+> - **Windows:** SmartScreen jelzés esetén kattints a *További információ → Futtatás mindenképpen* gombra.
 > - **Android:** engedélyezd a böngészőben az *Ismeretlen alkalmazások telepítése* opciót.
 
 ---
