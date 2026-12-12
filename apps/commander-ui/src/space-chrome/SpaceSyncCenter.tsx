@@ -7,17 +7,25 @@ import {
   Cloud,
   CloudDownload,
   CloudUpload,
+  Download,
   GitBranch,
   History,
+  KeyRound,
+  Lock,
   LogIn,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Upload,
   Wifi,
 } from "lucide-react";
 import { useI18n } from "../i18n/I18nContext";
+import {
+  decryptJsonWithPassphrase,
+  encryptJsonWithPassphrase,
+} from "../utils/cryptoBackup";
 import type {
   CloudPushConflictDto,
   ProfileHistoryEntryDto,
@@ -141,6 +149,12 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
   const [devGitView, setDevGitView] = useState(false);
   const [checkpointLabel, setCheckpointLabel] = useState("");
   const [showAllPrefs, setShowAllPrefs] = useState(false);
+  const [showConflictJsonDiff, setShowConflictJsonDiff] = useState(false);
+  const [showZkBox, setShowZkBox] = useState(false);
+  const [zkPassphrase, setZkPassphrase] = useState("");
+  const [zkBusy, setZkBusy] = useState(false);
+  const [zkStatus, setZkStatus] = useState<string | null>(null);
+  const [zkError, setZkError] = useState<string | null>(null);
 
   const effectiveMask = profileConfig?.sync_mask ?? maskDraft;
   const isAuth = Boolean(authStatus?.authenticated);
@@ -431,25 +445,70 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
           </div>
 
           <div className="sp-sync-diff-table">
-            <div className="sp-sync-diff-row header">
-              <span>{isHu ? "Kategória" : "Category"}</span>
-              <span>{isHu ? "Helyi gép" : "This Device"}</span>
-              <span>{isHu ? "SkillPass.space Felhő" : "Cloud"}</span>
+            <div className="sp-sync-diff-row header" style={{ gridTemplateColumns: "1.4fr 0.7fr 0.7fr 0.6fr" }}>
+              <span>{tr("Kategória", "Category")}</span>
+              <span>{tr("Helyi gép", "This Device")}</span>
+              <span>{tr("SkillPass.space Felhő", "Cloud")}</span>
+              <span>Δ</span>
             </div>
-            {[
-              [isHu ? "Munkaterek" : "Workspaces", pendingConflict.local_summary.workspaces, pendingConflict.remote_summary.workspaces],
-              [isHu ? "Projektek" : "Projects", pendingConflict.local_summary.projects, pendingConflict.remote_summary.projects],
-              [isHu ? "Jegyzetek" : "Notes", pendingConflict.local_summary.notes, pendingConflict.remote_summary.notes],
-              [isHu ? "Meghajtók" : "Drives", pendingConflict.local_summary.drives, pendingConflict.remote_summary.drives],
-              [isHu ? "Agentek" : "Agents", pendingConflict.local_summary.agents, pendingConflict.remote_summary.agents],
-              [isHu ? "Összes elem" : "Total Items", pendingConflict.local_summary.total_items, pendingConflict.remote_summary.total_items],
-            ].map(([label, loc, rem]) => (
-              <div key={String(label)} className="sp-sync-diff-row">
-                <span>{label}</span>
-                <strong>{loc}</strong>
-                <strong>{rem}</strong>
-              </div>
-            ))}
+            {(
+              [
+                [tr("Munkaterek", "Workspaces"), pendingConflict.local_summary.workspaces, pendingConflict.remote_summary.workspaces],
+                [tr("Projektek", "Projects"), pendingConflict.local_summary.projects, pendingConflict.remote_summary.projects],
+                [tr("Jegyzetek", "Notes"), pendingConflict.local_summary.notes, pendingConflict.remote_summary.notes],
+                [tr("Meghajtók", "Drives"), pendingConflict.local_summary.drives, pendingConflict.remote_summary.drives],
+                [tr("Agentek", "Agents"), pendingConflict.local_summary.agents, pendingConflict.remote_summary.agents],
+                [tr("Összes elem", "Total Items"), pendingConflict.local_summary.total_items, pendingConflict.remote_summary.total_items],
+              ] as Array<[string, number, number]>
+            ).map(([label, loc, rem]) => {
+              const delta = loc - rem;
+              const deltaText = delta > 0 ? `+${delta}` : delta < 0 ? `${delta}` : "=";
+              const deltaColor = delta > 0 ? "#059669" : delta < 0 ? "#dc2626" : "inherit";
+              return (
+                <div key={label} className="sp-sync-diff-row" style={{ gridTemplateColumns: "1.4fr 0.7fr 0.7fr 0.6fr" }}>
+                  <span>{label}</span>
+                  <strong>{loc}</strong>
+                  <strong>{rem}</strong>
+                  <strong style={{ color: deltaColor }}>{deltaText}</strong>
+                </div>
+              );
+            })}
+          </div>
+
+          <div>
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={() => setShowConflictJsonDiff((v) => !v)}
+            >
+              {showConflictJsonDiff
+                ? tr("Metaadat Diff elrejtése", "Hide Metadata Diff")
+                : tr("Részletes JSON / Metaadat Diff", "Detailed Metadata Diff")}
+            </button>
+            {showConflictJsonDiff && (
+              <pre
+                style={{
+                  marginTop: 6,
+                  padding: 8,
+                  borderRadius: 8,
+                  background: "rgba(15, 23, 42, 0.06)",
+                  fontSize: 11,
+                  overflowX: "auto",
+                }}
+              >
+                {JSON.stringify(
+                  {
+                    reason: pendingConflict.reason,
+                    local_summary: pendingConflict.local_summary,
+                    remote_summary: pendingConflict.remote_summary,
+                    local_etag: profileConfig.etag || null,
+                    local_updated_at_ms: profileConfig.updated_at_ms,
+                  },
+                  null,
+                  2
+                )}
+              </pre>
+            )}
           </div>
 
           <div className="sp-sync-conflict-actions">
@@ -495,6 +554,115 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
               </label>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Zero-Knowledge AES-256-GCM Encrypted Backup & Restore */}
+      {profileConfig && (
+        <div className="sp-sync-wizard-card" style={{ marginBottom: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <strong style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+              <Lock size={13} />{" "}
+              {tr(
+                "Zero-Knowledge Titkosított Mentés (AES-256-GCM)",
+                "Zero-Knowledge Encrypted Backup (AES-256-GCM)"
+              )}
+            </strong>
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={() => setShowZkBox((v) => !v)}
+            >
+              <KeyRound size={11} />{" "}
+              {showZkBox ? tr("Elrejt", "Hide") : tr("Megnyitás", "Open")}
+            </button>
+          </div>
+          {showZkBox && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+              <div className="muted-sm">
+                {tr(
+                  "A böngésző / eszköz helyben PBKDF2-SHA256 (250k) + AES-256-GCM kulccsal titkosítja a profilod, így a jelszavad soha nem hagyja el a géped.",
+                  "Encrypted locally with PBKDF2-SHA256 (250k) + AES-256-GCM so your passphrase never leaves your device."
+                )}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <input
+                  type="password"
+                  value={zkPassphrase}
+                  onChange={(e) => setZkPassphrase(e.target.value)}
+                  placeholder={tr("Titkosító jelszó (min. 6 karakter)…", "Encryption passphrase (min 6 chars)…")}
+                  style={{ flex: "1 1 200px", padding: "5px 8px", borderRadius: 6, border: "1px solid var(--border, #cbd5e1)" }}
+                />
+                <button
+                  type="button"
+                  className="btn-xs primary"
+                  disabled={zkBusy || busy}
+                  onClick={async () => {
+                    setZkBusy(true);
+                    setZkError(null);
+                    setZkStatus(null);
+                    try {
+                      const cipherJson = await encryptJsonWithPassphrase(profileConfig, zkPassphrase);
+                      const blob = new Blob([cipherJson], { type: "application/json" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `skillpass-zk-backup-${new Date().toISOString().slice(0, 10)}.spvault.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      setZkStatus(
+                        tr(
+                          "Titkosított Zero-Knowledge mentés letöltve!",
+                          "Encrypted Zero-Knowledge backup downloaded!"
+                        )
+                      );
+                    } catch (err) {
+                      setZkError(err instanceof Error ? err.message : String(err));
+                    } finally {
+                      setZkBusy(false);
+                    }
+                  }}
+                >
+                  <Download size={11} />{" "}
+                  {tr("Titkosított export (.spvault.json)", "Encrypted Export (.spvault.json)")}
+                </button>
+                <label className="btn-xs" style={{ cursor: "pointer" }}>
+                  <Upload size={11} />{" "}
+                  {tr("Titkosított import", "Encrypted Import")}
+                  <input
+                    type="file"
+                    accept=".json,.spvault.json"
+                    style={{ display: "none" }}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      setZkBusy(true);
+                      setZkError(null);
+                      setZkStatus(null);
+                      try {
+                        const raw = await file.text();
+                        const restored = await decryptJsonWithPassphrase<SpaceProfileConfig>(raw, zkPassphrase);
+                        await onSaveProfile(restored);
+                        setZkStatus(
+                          tr(
+                            "Zero-Knowledge mentés sikeresen visszafejtve és betöltve!",
+                            "Zero-Knowledge backup decrypted and restored!"
+                          )
+                        );
+                      } catch (err) {
+                        setZkError(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setZkBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              {zkStatus && <div className="dict-status">{zkStatus}</div>}
+              {zkError && <div className="viewer-warn">{zkError}</div>}
+            </div>
+          )}
         </div>
       )}
 

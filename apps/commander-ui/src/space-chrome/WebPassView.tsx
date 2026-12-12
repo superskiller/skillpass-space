@@ -64,6 +64,31 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
     }
   }, [activeTab?.id, activeTab?.url]);
 
+  // Sandboxed postMessage PassBridge handshake for embedded marketplace/web apps (zero secrets exposed)
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (!ev.data || ev.data.type !== "skillpass:hello") return;
+      const src = ev.source as Window | null;
+      if (!src || typeof src.postMessage !== "function") return;
+      try {
+        src.postMessage(
+          {
+            type: "skillpass:host_ready",
+            version: "2.10.0",
+            runtime: capabilities.runtime,
+            lang,
+            permissions: ["ui:read"],
+          },
+          ev.origin && ev.origin !== "null" ? ev.origin : "*"
+        );
+      } catch {
+        // ignore cross-origin postMessage restrictions
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [capabilities.runtime, lang]);
+
   // Run lightweight preflight probe when a tab enters "probing" state
   useEffect(() => {
     tabs.forEach((tab) => {

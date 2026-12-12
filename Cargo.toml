@@ -15,7 +15,7 @@ members = [
 exclude = ["apps/commander-ui/src-tauri"]
 
 [workspace.package]
-version = "2.9.2"
+version = "2.10.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 

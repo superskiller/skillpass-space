@@ -1196,32 +1196,93 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                         <strong style={{ fontSize: 12 }}>{osIntegration.label}</strong>
                         <div className="muted-sm">{osIntegration.detail}</div>
                       </div>
-                      {osIntegration.can_install && (
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        {osIntegration.can_install && (
+                          <button
+                            type="button"
+                            className={`btn-sm ${osIntegration.installed ? "" : "primary"}`}
+                            disabled={osInstalling}
+                            onClick={async () => {
+                              setOsInstalling(true);
+                              try {
+                                await bridge.installOsIntegration();
+                                const refreshed = await bridge.getOsIntegration();
+                                setOsIntegration(refreshed);
+                                setStatusMsg(
+                                  tr("Rendszer jobbklikk menü telepítve!", "OS context menu installed!")
+                                );
+                              } catch (err) {
+                                setPlanErr(err instanceof Error ? err.message : String(err));
+                              } finally {
+                                setOsInstalling(false);
+                              }
+                            }}
+                          >
+                            {osIntegration.installed
+                              ? tr("✓ Telepítve (Újratelepítés)", "✓ Installed (Reinstall)")
+                              : tr("Jobbklikk menü telepítése", "Install OS Right-Click")}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className={`btn-sm ${osIntegration.installed ? "" : "primary"}`}
-                          disabled={osInstalling}
+                          className="btn-sm"
+                          onClick={() => {
+                            const regText = [
+                              "Windows Registry Editor Version 5.00",
+                              "",
+                              '[HKEY_CURRENT_USER\\Software\\Classes\\*\\shell\\SkillPassCopyPass]',
+                              '@="Küldés CopyPass-be (SkillPass Space)"',
+                              '"Icon"="%LOCALAPPDATA%\\\\SkillPass Space\\\\SkillPass Space.exe"',
+                              '[HKEY_CURRENT_USER\\Software\\Classes\\*\\shell\\SkillPassCopyPass\\command]',
+                              '@="\\"%LOCALAPPDATA%\\\\SkillPass Space\\\\SkillPass Space.exe\\" --copypass \\"%1\\""',
+                              "",
+                              '[HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\SkillPassCopyPass]',
+                              '@="Küldés CopyPass-be (SkillPass Space)"',
+                              '[HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\SkillPassCopyPass\\command]',
+                              '@="\\"%LOCALAPPDATA%\\\\SkillPass Space\\\\SkillPass Space.exe\\" --copypass \\"%1\\""',
+                              "",
+                            ].join("\n");
+                            const blob = new Blob([regText], { type: "text/plain;charset=utf-8" });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = "copypass-context-menu.reg";
+                            a.click();
+                            URL.revokeObjectURL(url);
+                            setStatusMsg(
+                              tr("Windows .reg fájl letöltve!", "Windows .reg file downloaded!")
+                            );
+                          }}
+                        >
+                          <Download size={12} /> {tr("Windows .reg", "Windows .reg")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-sm"
                           onClick={async () => {
-                            setOsInstalling(true);
+                            const script = [
+                              "#!/usr/bin/env bash",
+                              "set -euo pipefail",
+                              'if [ "$#" -eq 0 ]; then exit 0; fi',
+                              'open -a "SkillPass Space" --args --copypass "$@"',
+                              "",
+                            ].join("\n");
                             try {
-                              await bridge.installOsIntegration();
-                              const refreshed = await bridge.getOsIntegration();
-                              setOsIntegration(refreshed);
+                              await navigator.clipboard.writeText(script);
                               setStatusMsg(
-                                tr("Rendszer jobbklikk menü telepítve!", "OS context menu installed!")
+                                tr(
+                                  "macOS Finder Quick Action szkript a vágólapra másolva!",
+                                  "macOS Finder Quick Action script copied to clipboard!"
+                                )
                               );
                             } catch (err) {
                               setPlanErr(err instanceof Error ? err.message : String(err));
-                            } finally {
-                              setOsInstalling(false);
                             }
                           }}
                         >
-                          {osIntegration.installed
-                            ? tr("✓ Telepítve (Újratelepítés)", "✓ Installed (Reinstall)")
-                            : tr("Jobbklikk menü telepítése", "Install OS Right-Click")}
+                          <Copy size={12} /> {tr("macOS Quick Action", "macOS Quick Action")}
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 )}

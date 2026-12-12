@@ -4,6 +4,21 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.10.0] - 2026-12-12
+
+### Added & Improved
+- **Dynamic Marketplace (`superskiller/marketplace-registry` + `@skillpass/space-chrome@0.2.0`)**: Real install/uninstall across built-in and live Registry apps/widgets/webshops, 1-click Workspace template creation (`workspacePreset`), local Dev Manifest preview + `manifest.json` download + 1-click PR submission, and sandboxed `postMessage` (`skillpass:hello` -> `skillpass:host_ready`) WebPass bridge.
+- **Zero-Knowledge Encrypted Profile Backup & Diff (`SpaceSyncCenter`)**: Client-side PBKDF2-SHA256 (250k iterations) + AES-256-GCM `.spvault.json` encrypted export/import, plus delta column (`Δ`) and collapsible JSON metadata diff on cloud sync conflicts.
+- **Full 8-Language Localization (`verify:i18n`)**: Eliminated all 1,348 untranslated UI lines and hardcoded `hu-HU` locale calls across 47 files; added `tr(hu, en)`, `translatePair`, 8-language phrase coverage (`hu`, `en`, `de`, `es`, `tr`, `ro`, `sk`, `sr`), and automatic `<html lang>` sync.
+- **CopyPass OS Integration & Modular SDK (`@skillpass/app-copypass@2.10.0`)**: Extracted pure green-fit capacity planner engine & unit tests plus 1-click Windows `.reg` download and macOS Finder Quick Action clipboard export inside CopyPass.
+- **Production Resilience & Store Compliance (`ErrorBoundary`, `verify:store`, `verify:e2e`)**: Added app- and module-level React `ErrorBoundary`, enforced mobile Store self-update/APK-download restrictions (`isMobileStoreBuild()`), exposed mandatory in-app Privacy Policy & Account Deletion links, migrated default updater to `superskiller/skillpass-space` (with archive fallback + Pages rollback URL allowlist), and added headless Playwright E2E smoke tests.
+
+## [2.9.2] - 2026-12-10
+
+### Fixed & Improved
+- **Cross-Platform SkillPass.ID Auth**: Added native Android `AuthWebViewDialog` bypassing Chrome Local Network Access loopback hangs, awaited token exchange before callback HTML, and improved desktop window focus return.
+- **Space Deck, WebPass & Store Compliance**: Mobile ring gauge centering fix, instant language switcher on Early Alpha Terms Gate, and automated zero-redirect Microsoft Store `.exe` hosting on GitHub Pages.
+
 ## [2.8.1] - 2026-12-08
 
 ### Added — In-App Self-Updater & Offline Local Version Rollback Vault

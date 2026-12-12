@@ -5,6 +5,7 @@ import {
   Cloud,
   Code2,
   Coins,
+  Download,
   ExternalLink,
   Globe,
   HardDrive,
@@ -444,6 +445,52 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
     const next = devItems.filter((x) => x.id !== id);
     setDevItems(next);
     saveDevMarketplaceItems(next);
+  };
+
+  const handleExportDevManifest = (mode: "download" | "pr") => {
+    if (!devPreview || capabilities.storeMobileRestricted) return;
+    const manifestObj = {
+      id: devPreview.id,
+      kind: devPreview.kind,
+      name: devPreview.name,
+      version: devPreview.version,
+      runtimeMode: devPreview.entryUrl ? "web_iframe" : "declarative_json",
+      commerceKind: devPreview.commerceKind || "none",
+      ...(devPreview.entryUrl ? { entryUrl: devPreview.entryUrl } : {}),
+      firstParty: false,
+      mobileSupported: true,
+      webSupported: true,
+      permissions: devPreview.permissions,
+    };
+    const jsonText = JSON.stringify(manifestObj, null, 2) + "\n";
+    if (mode === "download") {
+      const blob = new Blob([jsonText], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${devPreview.id}-manifest.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+    const prUrl = `https://github.com/superskiller/marketplace-registry/new/main?filename=${encodeURIComponent(
+      `manifests/${devPreview.id}/manifest.json`
+    )}&value=${encodeURIComponent(jsonText)}`;
+    onOpenWebApp(
+      {
+        id: `pr-${devPreview.id}`,
+        name: "GitHub Marketplace PR",
+        domain: "github.com",
+        url: prUrl,
+        tagHu: "Marketplace PR",
+        tagEn: "Marketplace PR",
+        category: "custom",
+        commerceKind: "none",
+        embedMode: "external",
+        isFirstParty: false,
+      },
+      "external"
+    );
   };
 
   const tabs: Array<{ id: SpaceDeckTab; label: string; badge?: number; alert?: boolean }> = [
@@ -1061,6 +1108,21 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       >
                         <Plus size={11} /> {isHu ? "Telepítés helyi tesztre" : "Install for Local Test"}
                       </button>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => handleExportDevManifest("download")}
+                      >
+                        <Download size={11} /> manifest.json
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => handleExportDevManifest("pr")}
+                      >
+                        <ExternalLink size={11} />{" "}
+                        {tr("PR beküldése (Registry)", "Submit PR (Registry)")}
+                      </button>
                     </div>
                   )}
                   {devItems.length > 0 && (
@@ -1362,7 +1424,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       )
                 }
               >
-                v{updateStatus?.current_version || "2.9.2"}
+                v{updateStatus?.current_version || "2.10.0"}
                 {!capabilities.storeMobileRestricted && updateStatus?.update_available
                   ? tr(" · Frissítés elérhető", " · Update available")
                   : capabilities.storeMobileRestricted

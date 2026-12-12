@@ -553,7 +553,7 @@ dependencies = [
 
 [[package]]
 name = "copypass-cli"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -981,7 +981,7 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "filepass-auth"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1006,7 +1006,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-cli"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1021,7 +1021,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-core"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-daemon"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1055,7 +1055,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-ops"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-sync"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-transfer"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vault"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1128,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vfs"
-version = "2.9.2"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "filepass-core",
