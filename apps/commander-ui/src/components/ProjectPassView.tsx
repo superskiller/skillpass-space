@@ -1791,8 +1791,8 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
 
                 {taskLayout === "timeline" && (
                   <div className="prj-timeline-list">
-                    {[...filteredTasks]
-                      .sort((a, b) =>
+                    {filteredTasks
+                      .toSorted((a, b) =>
                         (a.due_date || "9999-99-99").localeCompare(b.due_date || "9999-99-99")
                       )
                       .map((t) => {
@@ -2336,6 +2336,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                         value={newMemberInput}
                         onChange={(e) => setNewMemberInput(e.target.value)}
                         onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                           if (e.key === "Enter" && newMemberInput.trim()) {
                             e.preventDefault();
                             if (!dsMembers.includes(newMemberInput.trim())) {

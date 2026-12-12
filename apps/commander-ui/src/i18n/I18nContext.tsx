@@ -4,7 +4,10 @@ import type { CustomLocale } from "../types/api";
 import {
   BUILTIN_LANGUAGE_META,
   bcp47ForLang,
+  ensureExtraPhrasesLoaded,
   isBuiltinLocale,
+  isExtraPhraseLocale,
+  isExtraPhrasesLoaded,
   translateKey,
   translatePair,
   translateTemplate,
@@ -57,6 +60,20 @@ export function getActiveUiLang(): string {
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [lang, setLangState] = useState<string>(() => getActiveUiLang());
   const [customLocales, setCustomLocales] = useState<CustomLocale[]>([]);
+  const [phraseRev, setPhraseRev] = useState(0);
+
+  useEffect(() => {
+    if (!isExtraPhraseLocale(lang) || isExtraPhrasesLoaded(lang)) return;
+    let active = true;
+    void ensureExtraPhrasesLoaded(lang).then((loaded) => {
+      if (active && loaded) {
+        setPhraseRev((v) => v + 1);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [lang]);
 
   const reloadCustomLocales = useCallback(async () => {
     try {
@@ -77,6 +94,11 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem("filepass2-lang", code);
     } catch {
       // ignore
+    }
+    if (isExtraPhraseLocale(code) && !isExtraPhrasesLoaded(code)) {
+      void ensureExtraPhrasesLoaded(code).then((loaded) => {
+        if (loaded) setPhraseRev((v) => v + 1);
+      });
     }
   }, []);
 
@@ -138,18 +160,20 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const tr = useCallback(
     (hu: string, en: string): string => {
+      void phraseRev;
       const custom = customLocales.find((l) => l.code === lang);
       return translatePair(lang, hu, en, custom?.strings);
     },
-    [customLocales, lang]
+    [customLocales, lang, phraseRev]
   );
 
   const trf = useCallback(
     (huTpl: string, enTpl: string, params: TemplateParams): string => {
+      void phraseRev;
       const custom = customLocales.find((l) => l.code === lang);
       return translateTemplate(lang, huTpl, enTpl, params, custom?.strings);
     },
-    [customLocales, lang]
+    [customLocales, lang, phraseRev]
   );
 
   return (

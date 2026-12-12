@@ -17,16 +17,22 @@ let tmpDir;
 
 before(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sp-i18n-unit-"));
-  const outFile = path.join(tmpDir, "core.mjs");
+  fs.writeFileSync(path.join(tmpDir, "package.json"), JSON.stringify({ type: "module" }));
   esbuild.buildSync({
     entryPoints: [path.join(UI_ROOT, "src/i18n/core.ts")],
     bundle: true,
+    splitting: true,
     format: "esm",
     platform: "neutral",
-    target: "es2022",
-    outfile: outFile,
+    target: "es2023",
+    chunkNames: "chunk-[name]-[hash]",
+    outdir: tmpDir,
   });
-  core = await import(pathToFileURL(outFile).href);
+  core = await import(pathToFileURL(path.join(tmpDir, "core.js")).href);
+  assert.equal(core.isExtraPhrasesLoaded("tr"), false, "Extra phrases should start unloaded before lazy import");
+  assert.equal(await core.ensureExtraPhrasesLoaded("tr"), true, "ensureExtraPhrasesLoaded('tr') must succeed");
+  assert.equal(core.isExtraPhrasesLoaded("tr"), true, "tr must be marked loaded after ensureExtraPhrasesLoaded");
+  await core.preloadAllExtraPhrases();
 });
 
 after(() => {

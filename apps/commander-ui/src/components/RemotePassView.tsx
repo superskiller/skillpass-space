@@ -1230,6 +1230,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                     value={remoteText}
                     onChange={(e) => setRemoteText(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter") void handleSendText();
                     }}
                   />

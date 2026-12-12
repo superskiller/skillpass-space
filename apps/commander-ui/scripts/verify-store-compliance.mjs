@@ -106,7 +106,14 @@ const nsisHooks = fs.readFileSync(path.join(ROOT, "src-tauri", "nsis-hooks.nsh")
 const nsisCfg = tauriConf?.bundle?.windows?.nsis;
 const wixCfg = tauriConf?.bundle?.windows?.wix;
 const webviewMode = tauriConf?.bundle?.windows?.webviewInstallMode?.type;
+const csp = tauriConf?.app?.security?.csp;
 const postInstallBody = (nsisHooks.match(/!macro NSIS_HOOK_POSTINSTALL([\s\S]*?)!macroend/) || [])[1] || "";
+
+if (typeof csp === "string" && csp.includes("default-src") && csp.includes("object-src 'none'")) {
+  pass("Strict Tauri Content Security Policy (CSP) enabled in tauri.conf.json");
+} else {
+  fail("tauri.conf.json app.security.csp must define a strict CSP (object-src 'none'), not null");
+}
 
 if (
   tauriConf?.bundle?.publisher === "SuperSkiller.com ZRt." &&

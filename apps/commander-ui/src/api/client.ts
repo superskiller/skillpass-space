@@ -354,7 +354,7 @@ export function getClientDiagnosticsSnapshot(): ClientDiagnosticsSnapshot {
     viewport:
       typeof window !== "undefined" ? `${window.innerWidth}x${window.innerHeight}` : "",
     androidDevice: getAndroidDeviceDiagnostics(),
-    recentErrors: [...recentClientErrors].reverse(),
+    recentErrors: recentClientErrors.toReversed(),
   };
 }
 

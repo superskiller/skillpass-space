@@ -1173,7 +1173,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               </button>
             </div>
             <div className="screenpass-layers-list">
-              {[...layers].reverse().map((l) => (
+              {layers.toReversed().map((l) => (
                 <div
                   key={l.id}
                   className={`screenpass-layer-row ${l.id === activeLayerId ? "active" : ""}`}

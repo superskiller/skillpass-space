@@ -455,6 +455,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter" && filteredModules.length > 0) {
                   e.preventDefault();
                   const first = filteredModules[0];

@@ -43,6 +43,12 @@ const steps = [
     cwd: UI_DIR,
   },
   {
+    pillar: "3. Frontend Unit, CSP & Bundle Budget Tesztek",
+    cmd: "npm",
+    args: ["run", "test:unit"],
+    cwd: UI_DIR,
+  },
+  {
     pillar: "4. Mobil UI Biztonsági Szabályok",
     cmd: "npm",
     args: ["run", "verify:ui"],

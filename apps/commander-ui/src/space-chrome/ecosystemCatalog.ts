@@ -226,11 +226,9 @@ export async function fetchLiveMarketplaceRegistryWithMeta(
       source: "cache",
     };
   }
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const resp = await fetch(MARKETPLACE_REGISTRY_URL, {
-      signal: controller.signal,
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
     if (!resp.ok) {
@@ -256,8 +254,6 @@ export async function fetchLiveMarketplaceRegistryWithMeta(
       source: "error",
       error: err instanceof Error ? err.message : "Network error",
     };
-  } finally {
-    window.clearTimeout(timer);
   }
 }
 

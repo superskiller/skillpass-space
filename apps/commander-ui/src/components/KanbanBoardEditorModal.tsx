@@ -593,6 +593,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
                 value={newColName}
                 onChange={(e) => setNewColName(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === "Enter") {
                     e.preventDefault();
                     handleAddColumn();

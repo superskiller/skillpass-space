@@ -461,6 +461,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 value={newCheckText}
                 onChange={(e) => setNewCheckText(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === "Enter" && newCheckText.trim()) {
                     e.preventDefault();
                     setChecklist((prev) => [
@@ -645,6 +646,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     value={newSubtaskTitle}
                     onChange={(e) => setNewSubtaskTitle(e.target.value)}
                     onKeyDown={async (e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter" && newSubtaskTitle.trim() && !subtaskBusy) {
                         e.preventDefault();
                         setSubtaskBusy(true);

@@ -5036,6 +5036,7 @@ export const App: React.FC = () => {
                   setSingleRenameModal({ ...singleRenameModal, name: e.target.value })
                 }
                 onKeyDown={async (e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === "Enter" && singleRenameModal.name.trim()) {
                     try {
                       setSingleRenameModal({ ...singleRenameModal, busy: true, error: null });

@@ -1,4 +1,11 @@
-import { EXTRA_PHRASES, isExtraPhraseLocale, type ExtraPhraseLocale } from "./extraPhrases";
+import {
+  EXTRA_PHRASES,
+  ensureExtraPhrasesLoaded,
+  isExtraPhraseLocale,
+  isExtraPhrasesLoaded,
+  preloadAllExtraPhrases,
+  type ExtraPhraseLocale,
+} from "./extraPhrases";
 import {
   BUILTIN_LANGUAGE_META,
   BUILTIN_LOCALES,
@@ -12,9 +19,12 @@ export {
   BUILTIN_LANGUAGE_META,
   BUILTIN_LOCALES,
   bcp47ForLang,
+  ensureExtraPhrasesLoaded,
   EXTRA_PHRASES,
   isBuiltinLocale,
   isExtraPhraseLocale,
+  isExtraPhrasesLoaded,
+  preloadAllExtraPhrases,
   type BuiltinLocaleCode,
   type ExtraPhraseLocale,
   type TranslationKey,

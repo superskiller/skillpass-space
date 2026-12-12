@@ -446,6 +446,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
             onChange={(e) => setPathDraft(e.target.value)}
             onBlur={() => setEditingPath(false)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter") {
                 setEditingPath(false);
                 if (pathDraft.trim()) onNavigate(pathDraft.trim());

@@ -7,6 +7,7 @@ use std::time::UNIX_EPOCH;
 
 pub mod drives;
 pub use drives::*;
+pub mod migrations;
 pub mod superapp;
 pub use superapp::*;
 pub mod suite;
@@ -304,25 +305,7 @@ impl VaultManager {
             CREATE INDEX IF NOT EXISTS idx_drive_changes ON drive_change_events(drive_id, detected_at_ms DESC);
             ",
         )?;
-        for (col, def) in [
-            ("custom_name", "TEXT NOT NULL DEFAULT ''"),
-            ("color", "TEXT NOT NULL DEFAULT ''"),
-            ("description", "TEXT NOT NULL DEFAULT ''"),
-            ("physical_location", "TEXT NOT NULL DEFAULT ''"),
-            ("group_name", "TEXT NOT NULL DEFAULT ''"),
-            ("owner_contact_id", "TEXT NOT NULL DEFAULT ''"),
-            ("owner_name", "TEXT NOT NULL DEFAULT ''"),
-        ] {
-            let pragma = "PRAGMA table_info(drives)";
-            let mut stmt = conn.prepare(pragma)?;
-            let exists = stmt
-                .query_map([], |r| r.get::<_, String>(1))?
-                .filter_map(std::result::Result::ok)
-                .any(|name| name == col);
-            if !exists {
-                conn.execute(&format!("ALTER TABLE drives ADD COLUMN {col} {def}"), [])?;
-            }
-        }
+        migrations::run_migrations(&conn, &db_path)?;
         init_superapp_schema(&conn)?;
         init_suite_schema(&conn)?;
 
@@ -331,6 +314,11 @@ impl VaultManager {
             conn: Arc::new(Mutex::new(conn)),
             unlocked_dek: Arc::new(Mutex::new(None)),
         })
+    }
+
+    pub fn schema_version(&self) -> Result<u32> {
+        let guard = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        migrations::get_schema_version(&guard)
     }
 
     fn meta_path(&self) -> PathBuf {

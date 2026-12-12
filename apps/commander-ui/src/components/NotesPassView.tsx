@@ -245,6 +245,7 @@ const LabelChipsEditor: React.FC<{
             }
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter") {
               e.preventDefault();
               commitTag(draft);
@@ -1686,6 +1687,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
               value={inlineTaskText}
               onChange={(e) => setInlineTaskText(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
                   void appendTaskToNote(n, inlineTaskText);
@@ -2201,6 +2203,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                   value={newCheckLine}
                   onChange={(e) => setNewCheckLine(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       addComposerCheck();
@@ -2768,6 +2771,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                   value={editNewCheck}
                   onChange={(e) => setEditNewCheck(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     if (e.key === "Enter" && editNewCheck.trim()) {
                       e.preventDefault();
                       setEditChecklist((prev) => [
@@ -2833,6 +2837,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                   value={newSubNoteTitle}
                   onChange={(e) => setNewSubNoteTitle(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     if (e.key === "Enter" && newSubNoteTitle.trim() && editingNote) {
                       e.preventDefault();
                       void handleCreateSubNote(editingNote, newSubNoteTitle);

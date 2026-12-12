@@ -1738,6 +1738,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     value={inlineTagText}
                     onChange={(e) => setInlineTagText(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter" && inlineTagText.trim()) {
                         e.preventDefault();
                         void mutateEntityTagsGroups("tags", "add", inlineTagText);
@@ -1750,6 +1751,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     value={inlineGroupText}
                     onChange={(e) => setInlineGroupText(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter" && inlineGroupText.trim()) {
                         e.preventDefault();
                         void mutateEntityTagsGroups("groups", "add", inlineGroupText);
@@ -2027,6 +2029,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     value={inlineTagText}
                     onChange={(e) => setInlineTagText(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter" && inlineTagText.trim()) {
                         e.preventDefault();
                         void mutateEntityTagsGroups("tags", "add", inlineTagText);
@@ -2039,6 +2042,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     value={inlineGroupText}
                     onChange={(e) => setInlineGroupText(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter" && inlineGroupText.trim()) {
                         e.preventDefault();
                         void mutateEntityTagsGroups("groups", "add", inlineGroupText);
@@ -2195,6 +2199,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     value={inlineTagText}
                     onChange={(e) => setInlineTagText(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter" && inlineTagText.trim()) {
                         e.preventDefault();
                         void mutateEntityTagsGroups("tags", "add", inlineTagText);
@@ -2207,6 +2212,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     value={inlineGroupText}
                     onChange={(e) => setInlineGroupText(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter" && inlineGroupText.trim()) {
                         e.preventDefault();
                         void mutateEntityTagsGroups("groups", "add", inlineGroupText);

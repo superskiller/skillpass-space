@@ -39,6 +39,7 @@ use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
 pub(crate) mod agents;
+pub mod diagnostics;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
 pub(crate) mod superapp;
