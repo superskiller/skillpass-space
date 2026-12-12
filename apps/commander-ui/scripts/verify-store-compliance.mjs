@@ -109,10 +109,22 @@ const webviewMode = tauriConf?.bundle?.windows?.webviewInstallMode?.type;
 const csp = tauriConf?.app?.security?.csp;
 const postInstallBody = (nsisHooks.match(/!macro NSIS_HOOK_POSTINSTALL([\s\S]*?)!macroend/) || [])[1] || "";
 
-if (typeof csp === "string" && csp.includes("default-src") && csp.includes("object-src 'none'")) {
-  pass("Strict Tauri Content Security Policy (CSP) enabled in tauri.conf.json");
+const connectSrcMatch = typeof csp === "string" ? csp.match(/connect-src\s+([^;]+)/i) : null;
+const connectSrc = connectSrcMatch ? connectSrcMatch[1] : "";
+const cspHasNoWildcardConnect =
+  Boolean(connectSrc) && !/(^|\s)(https:|wss:|\*)(\s|$)/.test(connectSrc);
+
+if (
+  typeof csp === "string" &&
+  csp.includes("default-src") &&
+  csp.includes("object-src 'none'") &&
+  cspHasNoWildcardConnect
+) {
+  pass("Strict Tauri Content Security Policy (CSP) enabled without connect-src https:/wss: wildcards");
 } else {
-  fail("tauri.conf.json app.security.csp must define a strict CSP (object-src 'none'), not null");
+  fail(
+    "tauri.conf.json app.security.csp must define a strict CSP (object-src 'none') and NO wildcard https:/wss: in connect-src"
+  );
 }
 
 if (

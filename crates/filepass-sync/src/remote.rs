@@ -125,6 +125,10 @@ pub fn normalize_share_code_digits(raw: &str) -> Option<String> {
     Some(format!("{}-{}-{}", &digits[0..4], &digits[4..8], &digits[8..12]))
 }
 
+pub fn generate_ephemeral_node_id() -> String {
+    SecretKey::generate().public().to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ActiveShareGrant {
     pub code: String,
@@ -231,6 +235,19 @@ pub struct RemoteRpcAuth {
     pub viewer_name: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct MeshPeerRecord {
+    pub node_id: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub addrs: Vec<String>,
+    #[serde(default)]
+    pub is_hub: bool,
+    #[serde(default)]
+    pub last_seen_ms: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum RemoteRpcOp {
@@ -252,6 +269,12 @@ pub enum RemoteRpcOp {
     ClipboardPull,
     TalkExchange {
         envelope: TalkP2pEnvelope,
+    },
+    MeshGossipPeers {
+        sender_label: String,
+        sender_addrs: Vec<String>,
+        sender_is_hub: bool,
+        known_peers: Vec<MeshPeerRecord>,
     },
 }
 
@@ -290,6 +313,8 @@ pub struct RemoteRpcResp {
     pub input_result: Option<RemoteInputResult>,
     #[serde(default)]
     pub text: String,
+    #[serde(default)]
+    pub mesh_peers: Vec<MeshPeerRecord>,
 }
 
 impl RemoteRpcResp {
@@ -304,6 +329,7 @@ impl RemoteRpcResp {
             thumbs: Vec::new(),
             input_result: None,
             text: String::new(),
+            mesh_peers: Vec::new(),
         }
     }
 }
@@ -461,11 +487,28 @@ impl RemoteP2pNode {
     ) -> Result<Arc<Self>> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let secret_key = load_or_create_remote_secret(key_path.as_deref());
-        let endpoint = crate::config::bind_sovereign_endpoint(
+        let sov_profile = if let Ok(raw_mode) = std::env::var("FILEPASS_NETWORK_MODE")
+            .or_else(|_| std::env::var("SKILLPASS_NETWORK_MODE"))
+        {
+            let mut p = crate::config::load_active_network_sovereignty_profile();
+            if let Ok(m) = crate::config::NetworkSovereigntyMode::parse(&raw_mode) {
+                p.mode = m;
+            }
+            if let Some(r) = crate::config::custom_relay_from_env() {
+                p.relay_url = Some(r);
+            }
+            p
+        } else {
+            let mut p = crate::config::load_active_network_sovereignty_profile();
+            if let Some(r) = crate::config::custom_relay_from_env() {
+                p.relay_url = Some(r);
+            }
+            p
+        };
+        let endpoint = crate::config::bind_sovereign_endpoint_with_profile(
             secret_key,
             vec![REMOTE_ALPN.to_vec()],
-            crate::config::NetworkSovereigntyMode::from_env(),
-            crate::config::custom_relay_from_env().as_deref(),
+            &sov_profile,
         )
         .await?;
 
@@ -591,6 +634,125 @@ impl RemoteP2pNode {
             .write()
             .await
             .insert(addr.id.to_string(), addr);
+    }
+
+    pub async fn register_static_vpn_peer(
+        &self,
+        peer: &crate::config::StaticVpnPeer,
+    ) -> Result<()> {
+        let ep_id = EndpointId::from_str(peer.node_id.trim())
+            .with_context(|| format!("Invalid peer EndpointId '{}'", peer.node_id))?;
+        let mut parsed_addrs = Vec::new();
+        for a in &peer.addrs {
+            if let Ok(sock) = a.trim().parse::<SocketAddr>() {
+                parsed_addrs.push(iroh::TransportAddr::Ip(sock));
+            }
+        }
+        if !parsed_addrs.is_empty() {
+            let ep_addr = EndpointAddr::from_parts(ep_id, parsed_addrs);
+            self.register_peer_addr(ep_addr).await;
+        }
+        let now = now_unix_ms_remote();
+        let short_id = if peer.node_id.len() > 10 {
+            format!("{}…", &peer.node_id[..10])
+        } else {
+            peer.node_id.clone()
+        };
+        let label = if peer.label.trim().is_empty() {
+            short_id.clone()
+        } else {
+            peer.label.trim().to_string()
+        };
+        let id_snap = self.identity.read().await.clone();
+        self.lan_peers.write().await.insert(
+            peer.node_id.clone(),
+            DiscoveredRemotePeer {
+                node_id: peer.node_id.clone(),
+                short_id,
+                device_name: label,
+                os: if peer.is_hub { "mesh-hub".to_string() } else { "vpn".to_string() },
+                display_count: 1,
+                account_hash: String::new(),
+                sync_key_hash: String::new(),
+                account_tag: lan_discovery_account_tag(&id_snap.account_hash),
+                sync_key_tag: lan_discovery_sync_tag(&id_snap.sync_key_hash),
+                user_name: String::new(),
+                skillpass_verified: false,
+                share_code_hashes: Vec::new(),
+                transport: "vpn_static".to_string(),
+                last_seen_ms: now,
+            },
+        );
+        Ok(())
+    }
+
+    pub async fn remove_static_vpn_peer(&self, node_id: &str) {
+        self.static_addrs.write().await.remove(node_id);
+        self.lan_peers.write().await.remove(node_id);
+    }
+
+    pub async fn snapshot_mesh_records(&self) -> Vec<MeshPeerRecord> {
+        let addrs_map = self.static_addrs.read().await;
+        let disc_map = self.lan_peers.read().await;
+        let mut out = Vec::new();
+        for (nid, ep_addr) in addrs_map.iter() {
+            let addrs: Vec<String> = ep_addr.ip_addrs().map(|s| s.to_string()).collect();
+            if addrs.is_empty() {
+                continue;
+            }
+            let disc = disc_map.get(nid);
+            out.push(MeshPeerRecord {
+                node_id: nid.clone(),
+                label: disc.map(|d| d.device_name.clone()).unwrap_or_default(),
+                addrs,
+                is_hub: disc.is_some_and(|d| d.os == "mesh-hub"),
+                last_seen_ms: disc.map(|d| d.last_seen_ms).unwrap_or_else(now_unix_ms_remote),
+            });
+        }
+        out
+    }
+
+    pub async fn apply_mesh_peer_records(&self, records: &[MeshPeerRecord]) {
+        for rec in records {
+            if rec.node_id.trim().is_empty() || rec.node_id == self.node_id {
+                continue;
+            }
+            let vpn_peer = crate::config::StaticVpnPeer {
+                node_id: rec.node_id.clone(),
+                addrs: rec.addrs.clone(),
+                label: rec.label.clone(),
+                is_hub: rec.is_hub,
+                added_at_ms: rec.last_seen_ms,
+            };
+            let _ = self.register_static_vpn_peer(&vpn_peer).await;
+        }
+    }
+
+    pub async fn gossip_with_peer(
+        &self,
+        target_node_id: &str,
+        sender_is_hub: bool,
+    ) -> Result<Vec<MeshPeerRecord>> {
+        let id_snap = self.identity.read().await.clone();
+        let sender_addrs: Vec<String> = self
+            .endpoint_addr()
+            .map(|a| a.ip_addrs().map(|s| s.to_string()).collect())
+            .unwrap_or_default();
+        let known_peers = self.snapshot_mesh_records().await;
+        let (resp, _) = self
+            .call_peer(
+                target_node_id,
+                None,
+                RemoteRpcOp::MeshGossipPeers {
+                    sender_label: id_snap.device_name,
+                    sender_addrs,
+                    sender_is_hub,
+                    known_peers,
+                },
+            )
+            .await?;
+        self.apply_mesh_peer_records(&resp.mesh_peers).await;
+        Ok(resp.mesh_peers)
     }
 
     pub fn is_enabled(&self) -> bool {
@@ -954,6 +1116,7 @@ impl RemoteP2pNode {
                     thumbs: Vec::new(),
                     input_result: None,
                     text: String::new(),
+                    mesh_peers: Vec::new(),
                 }
             }
             RemoteRpcOp::ListDisplays => {
@@ -970,6 +1133,7 @@ impl RemoteP2pNode {
                     thumbs: Vec::new(),
                     input_result: None,
                     text: String::new(),
+                    mesh_peers: Vec::new(),
                 }
             }
             RemoteRpcOp::CaptureDisplay {
@@ -995,6 +1159,7 @@ impl RemoteP2pNode {
                             thumbs: Vec::new(),
                             input_result: None,
                             text: String::new(),
+                            mesh_peers: Vec::new(),
                         }
                     }
                     Ok(Err(e)) => RemoteRpcResp::err(format!("{e:#}")),
@@ -1044,6 +1209,7 @@ impl RemoteP2pNode {
                             thumbs,
                             input_result: None,
                             text: String::new(),
+                            mesh_peers: Vec::new(),
                         }
                     }
                     Err(e) => RemoteRpcResp::err(format!("{e}")),
@@ -1070,6 +1236,7 @@ impl RemoteP2pNode {
                         thumbs: Vec::new(),
                         input_result: Some(res),
                         text: String::new(),
+                        mesh_peers: Vec::new(),
                     }
                 }
             }
@@ -1085,6 +1252,7 @@ impl RemoteP2pNode {
                     thumbs: Vec::new(),
                     input_result: None,
                     text,
+                    mesh_peers: Vec::new(),
                 }
             }
             RemoteRpcOp::ClipboardPull => RemoteRpcResp {
@@ -1097,6 +1265,7 @@ impl RemoteP2pNode {
                 thumbs: Vec::new(),
                 input_result: None,
                 text: id_snap.clipboard_text,
+                mesh_peers: Vec::new(),
             },
             RemoteRpcOp::TalkExchange { envelope } => {
                 let handler_opt = self.talk_handler.read().await.clone();
@@ -1112,11 +1281,53 @@ impl RemoteP2pNode {
                             thumbs: Vec::new(),
                             input_result: None,
                             text: resp_text,
+                            mesh_peers: Vec::new(),
                         },
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
                 } else {
                     RemoteRpcResp::err("TalkPass P2P fogadó nincs inicializálva.")
+                }
+            }
+            RemoteRpcOp::MeshGossipPeers {
+                sender_label,
+                sender_addrs,
+                sender_is_hub,
+                known_peers,
+            } => {
+                let sender_record = MeshPeerRecord {
+                    node_id: caller_node_id.to_string(),
+                    label: sender_label,
+                    addrs: sender_addrs,
+                    is_hub: sender_is_hub,
+                    last_seen_ms: now_unix_ms_remote(),
+                };
+                self.apply_mesh_peer_records(&[sender_record]).await;
+                self.apply_mesh_peer_records(&known_peers).await;
+
+                let mut response_peers = self.snapshot_mesh_records().await;
+                let self_addrs: Vec<String> = self
+                    .endpoint_addr()
+                    .map(|a| a.ip_addrs().map(|s| s.to_string()).collect())
+                    .unwrap_or_default();
+                response_peers.push(MeshPeerRecord {
+                    node_id: self.node_id.clone(),
+                    label: id_snap.device_name.clone(),
+                    addrs: self_addrs,
+                    is_hub: true,
+                    last_seen_ms: now_unix_ms_remote(),
+                });
+                RemoteRpcResp {
+                    ok: true,
+                    error: String::new(),
+                    device_name: id_snap.device_name,
+                    os: id_snap.os,
+                    allow_control,
+                    displays: Vec::new(),
+                    thumbs: Vec::new(),
+                    input_result: None,
+                    text: String::new(),
+                    mesh_peers: response_peers,
                 }
             }
         };
@@ -1339,6 +1550,7 @@ impl RemoteP2pNode {
                     thumbs: Vec::new(),
                     input_result: None,
                     text: String::new(),
+                    mesh_peers: Vec::new(),
                 },
             ));
         }
@@ -1703,5 +1915,62 @@ mod tests {
         assert!(ctrl);
 
         host.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn mesh_hub_gossip_propagates_vpn_peer_addresses_over_iroh() {
+        let hub = RemoteP2pNode::start_local_for_test(
+            "OfficeHub".into(),
+            Arc::new(MockMultiDisplayBackend {
+                count: 1,
+                last_inputs: std::sync::Mutex::new(Vec::new()),
+            }),
+        )
+        .await
+        .unwrap();
+        let client_a = RemoteP2pNode::start_local_for_test(
+            "Laptop-A".into(),
+            Arc::new(MockMultiDisplayBackend {
+                count: 1,
+                last_inputs: std::sync::Mutex::new(Vec::new()),
+            }),
+        )
+        .await
+        .unwrap();
+        let client_b = RemoteP2pNode::start_local_for_test(
+            "Phone-B".into(),
+            Arc::new(MockMultiDisplayBackend {
+                count: 1,
+                last_inputs: std::sync::Mutex::new(Vec::new()),
+            }),
+        )
+        .await
+        .unwrap();
+
+        for node in [&hub, &client_a, &client_b] {
+            node.update_identity(None, Some("team@corp.local"), Some("mesh-vpn-secret"), Some(1))
+                .await;
+        }
+
+        // Neither A nor B knows each other initially — both only know Hub's static address.
+        let hub_addr = hub.endpoint_addr().unwrap();
+        client_a.register_peer_addr(hub_addr.clone()).await;
+        client_b.register_peer_addr(hub_addr).await;
+
+        let shared_by_a = client_a.gossip_with_peer(hub.node_id(), false).await.unwrap();
+        assert!(shared_by_a.iter().any(|p| p.node_id == hub.node_id()));
+
+        let shared_by_b = client_b.gossip_with_peer(hub.node_id(), false).await.unwrap();
+        assert!(
+            shared_by_b.iter().any(|p| p.node_id == client_a.node_id()),
+            "Expected Hub gossip to teach B about A's address without external servers"
+        );
+
+        let b_known_a = client_b.static_addrs.read().await.contains_key(client_a.node_id());
+        assert!(b_known_a);
+
+        client_a.shutdown().await;
+        client_b.shutdown().await;
+        hub.shutdown().await;
     }
 }

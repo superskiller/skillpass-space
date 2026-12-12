@@ -141,6 +141,9 @@ export function writeCachedSovereignty(profile: NetworkSovereigntyProfile): void
     };
     window.localStorage.setItem(SOVEREIGNTY_STORAGE_KEY, JSON.stringify(normalized));
     window.localStorage.setItem(LEGACY_MODE_STORAGE_KEY, normalized.mode);
+    window.dispatchEvent(
+      new CustomEvent("skillpass-sovereignty-changed", { detail: normalized })
+    );
   } catch {
     // ignore storage errors
   }

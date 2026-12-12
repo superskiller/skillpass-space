@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
   Calendar,
@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Cloud,
+  Copy,
   Database,
   Disc3,
   Download,
@@ -44,12 +45,11 @@ import {
   setAutostartEnabled,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
-import {
-  BUILTIN_LANGUAGE_META,
-  BUILTIN_LOCALES,
-  isBuiltinLocale,
-  type TranslationKey,
-} from "../i18n/locales";
+import { BUILTIN_LANGUAGE_META } from "../i18n/core";
+
+const LanguageStudio = lazy(() =>
+  import("./LanguageStudio").then((m) => ({ default: m.LanguageStudio }))
+);
 import type {
   AppSettingsBundle,
   ClientDiagnosticsSnapshot,
@@ -59,6 +59,8 @@ import type {
   DriveFileEntryDto,
   DriveSummaryDto,
   LocalRollbackVersionDto,
+  NetworkEgressAuditDto,
+  NetworkMeshStatusDto,
   NetworkSovereigntyMode,
   NetworkSovereigntyProfile,
   ProfileHistoryEntryDto,
@@ -66,6 +68,7 @@ import type {
   SpaceProfileConfig,
   UpdatePrefsDto,
   UpdateStatusDto,
+  VaultAuditChainResponseDto,
   WorkspaceDataSourceDto,
   WorkspaceDto,
   WorkspaceMemberDto,
@@ -385,8 +388,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRestoreProfileHistory,
   onClose,
 }) => {
-  const { lang, bcp47, setLang, customLocales, t, tr, saveCustomLocale, deleteCustomLocale, trf } =
-    useI18n();
+  const { lang, bcp47, setLang, t, tr, trf } = useI18n();
   const mobileStoreBuild = isMobileStoreBuild();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
 
@@ -409,6 +411,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [sovMsg, setSovMsg] = useState<string | null>(null);
   const [sovErr, setSovErr] = useState<string | null>(null);
   const [sovShowAdvanced, setSovShowAdvanced] = useState(false);
+  const [egressAudit, setEgressAudit] = useState<NetworkEgressAuditDto | null>(null);
+  const [meshStatus, setMeshStatus] = useState<NetworkMeshStatusDto | null>(null);
+  const [meshUriInput, setMeshUriInput] = useState("");
+  const [meshBusy, setMeshBusy] = useState(false);
+  const [auditChain, setAuditChain] = useState<VaultAuditChainResponseDto | null>(null);
+
+  const loadSovAndAudit = () => {
+    api
+      .getNetworkEgressAudit()
+      .then((res) => setEgressAudit(res))
+      .catch(() => {});
+    api
+      .getNetworkMesh()
+      .then((res) => setMeshStatus(res))
+      .catch(() => {});
+    api
+      .getVaultAuditChain(20)
+      .then((res) => setAuditChain(res))
+      .catch(() => {});
+  };
 
   useEffect(() => {
     let active = true;
@@ -420,10 +442,129 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         writeCachedSovereignty(res.profile);
       })
       .catch(() => {});
+    api
+      .getNetworkEgressAudit()
+      .then((res) => {
+        if (active) setEgressAudit(res);
+      })
+      .catch(() => {});
+    api
+      .getNetworkMesh()
+      .then((res) => {
+        if (active) setMeshStatus(res);
+      })
+      .catch(() => {});
+    api
+      .getVaultAuditChain(20)
+      .then((res) => {
+        if (active) setAuditChain(res);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
+
+  const handleCopyInviteUri = async () => {
+    const uri = meshStatus?.local_invite_uri || "";
+    if (!uri) return;
+    try {
+      await navigator.clipboard.writeText(uri);
+      setSovMsg(tr("Mesh meghívó URI kimásolva a vágólapra.", "Mesh invite URI copied to clipboard."));
+    } catch {
+      setSovErr(tr("Vágólap másolása sikertelen.", "Failed to copy to clipboard."));
+    }
+  };
+
+  const handleAddMeshPeer = async () => {
+    const uri = meshUriInput.trim();
+    if (!uri) return;
+    setMeshBusy(true);
+    setSovErr(null);
+    setSovMsg(null);
+    try {
+      const res = await api.addNetworkMeshPeer({ uri });
+      setMeshUriInput("");
+      setMeshStatus((prev) =>
+        prev ? { ...prev, static_peers: res.static_peers } : prev
+      );
+      loadSovAndAudit();
+      setSovMsg(
+        trf("VPN / LAN mesh gép hozzáadva: {0}", "VPN / LAN mesh peer added: {0}", [
+          res.peer?.label || res.peer?.node_id || "",
+        ])
+      );
+    } catch (e) {
+      setSovErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMeshBusy(false);
+    }
+  };
+
+  const handleRemoveMeshPeer = async (nodeId: string) => {
+    setMeshBusy(true);
+    setSovErr(null);
+    try {
+      const res = await api.removeNetworkMeshPeer(nodeId);
+      setMeshStatus((prev) =>
+        prev ? { ...prev, static_peers: res.static_peers } : prev
+      );
+      loadSovAndAudit();
+    } catch (e) {
+      setSovErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMeshBusy(false);
+    }
+  };
+
+  const handleMeshGossipSync = async () => {
+    setMeshBusy(true);
+    setSovErr(null);
+    setSovMsg(null);
+    try {
+      const res = await api.triggerNetworkMeshGossip();
+      setMeshStatus((prev) =>
+        prev ? { ...prev, connected_peers: res.connected_peers } : prev
+      );
+      setSovMsg(
+        trf(
+          "Mesh szinkron kész: {0}/{1} gép elérve, {2} ismert csomópont.",
+          "Mesh gossip complete: {0}/{1} peers reached, {2} known nodes.",
+          [res.succeeded, res.attempted, res.connected_peers.length]
+        )
+      );
+    } catch (e) {
+      setSovErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMeshBusy(false);
+    }
+  };
+
+  const handleDownloadComplianceReport = async (fmt: "md" | "json") => {
+    setSovErr(null);
+    try {
+      const content =
+        fmt === "md"
+          ? await api.getComplianceReportMarkdown()
+          : JSON.stringify(await api.getComplianceReportJson(), null, 2);
+      const blob = new Blob([content], {
+        type: fmt === "md" ? "text/markdown;charset=utf-8" : "application/json;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `skillpass-compliance-report.${fmt}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setSovMsg(
+        tr("Zero-Cloud & GDPR megfelelőségi riport letöltve.", "Zero-Cloud & GDPR compliance report downloaded.")
+      );
+    } catch (e) {
+      setSovErr(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const sovEffective = useMemo(
     () => resolveEffectiveEndpoints(sovDraft),
@@ -439,6 +580,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const saved = res?.profile || nextProfile;
       setSovDraft(saved);
       writeCachedSovereignty(saved);
+      loadSovAndAudit();
       setSovMsg(
         res?.restart_recommended
           ? tr(
@@ -475,16 +617,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
   }, [profileConfig]);
 
-  // Dictionary Editor state
-  const [editingCode, setEditingCode] = useState<string>(
-    customLocales[0]?.code || "hu"
-  );
-  const [dictDraft, setDictDraft] = useState<Record<string, string>>({});
-  const [dictName, setDictName] = useState<string>("");
-  const [newCode, setNewCode] = useState("");
-  const [newName, setNewName] = useState("");
-  const [search, setSearch] = useState("");
-  const [dictStatus, setDictStatus] = useState<string | null>(null);
+  // (Dictionary Editor moved to lazy-loaded LanguageStudio component)
 
   // Workspaces state
   const [newWsName, setNewWsName] = useState("");
@@ -720,112 +853,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   }, [tab]);
 
-  useEffect(() => {
-    if (isBuiltinLocale(editingCode)) {
-      const meta = BUILTIN_LANGUAGE_META.find((m) => m.code === editingCode);
-      setDictName(meta?.name || editingCode.toUpperCase());
-      setDictDraft({ ...BUILTIN_LOCALES[editingCode] });
-    } else {
-      const found = customLocales.find((l) => l.code === editingCode);
-      if (found) {
-        setDictName(found.name);
-        setDictDraft({ ...BUILTIN_LOCALES.en, ...found.strings });
-      }
-    }
-  }, [customLocales, editingCode]);
-
-  const allKeys = useMemo(
-    () => Object.keys(BUILTIN_LOCALES.hu) as TranslationKey[],
-    []
-  );
-
-  const filteredKeys = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return allKeys;
-    return allKeys.filter(
-      (k) =>
-        k.toLowerCase().includes(q) ||
-        BUILTIN_LOCALES.hu[k].toLowerCase().includes(q) ||
-        BUILTIN_LOCALES.en[k].toLowerCase().includes(q) ||
-        (dictDraft[k] || "").toLowerCase().includes(q)
-    );
-  }, [allKeys, dictDraft, search]);
-
-  const isCustomEditing = !isBuiltinLocale(editingCode);
-
-  const handleCreateLanguage = async () => {
-    const clean = newCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
-    if (clean.length < 2) {
-      setDictStatus(
-        tr(
-          "Adj meg legalább 2 karakteres nyelvi kódot (pl. de, sk)!",
-          "Enter at least a 2-character language code (e.g., de, sk)!"
-        )
-      );
-      return;
-    }
-    const name = newName.trim() || clean.toUpperCase();
-    await saveCustomLocale(clean, name, { ...BUILTIN_LOCALES.en });
-    setEditingCode(clean);
-    setLang(clean);
-    setNewCode("");
-    setNewName("");
-    setDictStatus(t("settings.i18n.saved"));
-  };
-
-  const handleSaveDictionary = async () => {
-    if (!isCustomEditing) return;
-    await saveCustomLocale(editingCode, dictName || editingCode.toUpperCase(), dictDraft);
-    setDictStatus(t("settings.i18n.saved"));
-  };
-
-  const handleExportJson = () => {
-    const payload = {
-      code: editingCode,
-      name: dictName || editingCode,
-      strings: dictDraft,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `skillpass-${editingCode}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text()) as {
-        code?: string;
-        name?: string;
-        strings?: Record<string, string>;
-      };
-      const code = (parsed.code || file.name.replace(/\.json$/i, "")).toLowerCase();
-      if (!code || !parsed.strings) {
-        setDictStatus(tr("Érvénytelen nyelvi JSON fájl.", "Invalid locale JSON file."));
-        return;
-      }
-      await saveCustomLocale(code, parsed.name || code.toUpperCase(), parsed.strings);
-      setEditingCode(code);
-      setLang(code);
-      setDictStatus(t("settings.i18n.saved"));
-    } catch {
-      setDictStatus(tr("Nem sikerült beolvasni a JSON fájlt.", "Failed to read JSON file."));
-    }
-    e.target.value = "";
-  };
-
   const diagText = useMemo(() => {
     const aDev = diagClient.androidDevice;
     const lines: string[] = [
       `=== SkillPass Space Diagnostics Report ===`,
       `Generated: ${new Date().toISOString()}`,
-      `App Version: v${diag?.version || updateStatus?.current_version || "2.0.2"}`,
+      `App Version: v${diag?.version || updateStatus?.current_version || "2.11.0"}`,
       "",
       `[APP & DEVICE]`,
       `OS / Arch: ${diag?.os || "?"} / ${diag?.arch || "?"}${diag?.hostname ? ` (${diag.hostname})` : ""}`,
@@ -1179,8 +1212,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="muted-sm">
                 {tr(
-                  "Alapértelmezésben 100%-ban EU GDPR-megfelelő, Big-Tech mentes Cosmos infrastruktúra fut, de bármikor saját céges szerverre, offline módra vagy publikus hálózatra válthatsz kötöttség nélkül.",
-                  "Runs 100% EU GDPR-compliant, Big-Tech-free Cosmos infrastructure by default, with zero vendor lock-in so companies can switch anytime to self-hosted servers, air-gapped LAN, or public interop."
+                  "Alapértelmezésben EU adatközpontban futó, Big-Tech szolgáltatóktól függetlenített Cosmos infrastruktúra működik kliensoldali Zero-Knowledge AEAD titkosítással, de bármikor 100% offline módra, saját céges szerverre vagy nyílt hálózatra válthatsz kötöttség nélkül.",
+                  "Runs on EU-datacenter Cosmos infrastructure independent of Big-Tech providers with client-side Zero-Knowledge AEAD encryption by default, with zero lock-in to switch anytime to 100% offline mode, self-hosted servers, or public interop."
+                )}
+              </div>
+
+              <div className={`sov-offline-hero ${sovDraft.mode === "local_only" ? "active" : ""}`}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <div style={{ minWidth: 0, flex: "1 1 220px" }}>
+                    <strong style={{ fontSize: 13 }}>
+                      {sovDraft.mode === "local_only"
+                        ? tr("🔒 Teljes Offline / Air-Gapped mód AKTÍV (0 külső adat)", "🔒 Full Offline / Air-Gapped Mode ACTIVE (0 external data)")
+                        : tr("1-Kattintásos Teljes Offline / Saját Hálózat Kapcsoló", "1-Click Full Offline / Local Network Switch")}
+                    </strong>
+                    <div className="muted-sm">
+                      {tr(
+                        "Kizárólag a saját gépeden, LAN-on vagy saját VPN-eden fut; a Rust tűzfal blokkol minden kimenő internetes kérést (HTTP 451).",
+                        "Runs exclusively on your machine, LAN or private VPN; Rust egress firewall blocks all public internet requests (HTTP 451)."
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn-sm ${sovDraft.mode === "local_only" ? "primary" : ""}`}
+                    disabled={sovBusy}
+                    data-testid="sov-instant-offline-toggle"
+                    onClick={() =>
+                      void handleSaveSovereignty(
+                        sovDraft.mode === "local_only"
+                          ? { mode: "eu_cosmos" }
+                          : { ...sovDraft, mode: "local_only" }
+                      )
+                    }
+                  >
+                    <ShieldCheck size={14} />
+                    <span>
+                      {sovDraft.mode === "local_only"
+                        ? tr("Offline feloldása (EU Cosmos)", "Exit Offline (EU Cosmos)")
+                        : tr("Offline mód bekapcsolása azonnal", "Enable Offline Mode Now")}
+                    </span>
+                  </button>
+                </div>
+
+                {egressAudit && (
+                  <div className="sov-zk-badge">
+                    <span>
+                      {trf(
+                        "Blokkolt külső hívások: {0} · Zero-Knowledge AEAD: {1} · Vault: {2}",
+                        "Blocked outbound calls: {0} · Zero-Knowledge AEAD: {1} · Vault: {2}",
+                        [
+                          egressAudit.blocked_count,
+                          egressAudit.zk_aead_enabled ? tr("Aktív (SPZK1)", "Active (SPZK1)") : tr("Ki", "Off"),
+                          egressAudit.vault_unlocked ? tr("Feloldva", "Unlocked") : tr("Zárva", "Locked"),
+                        ]
+                      )}
+                    </span>
+                  </div>
                 )}
               </div>
 
@@ -1350,6 +1437,153 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 )}
               </div>
+
+              {/* Self-Forming LAN / Own-VPN Mesh Hub */}
+              <div className="sov-mesh-card">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                  <div>
+                    <strong style={{ fontSize: 13 }}>
+                      {tr("Beépített LAN & Saját VPN Mesh Hub", "Built-in LAN & Own-VPN Mesh Hub")}
+                    </strong>
+                    <div className="muted-sm">
+                      {tr(
+                        "Külső szerver nélküli Iroh QUIC gép-gép kapcsolat WireGuard, Tailscale vagy LAN IP-ken keresztül.",
+                        "Zero-server Iroh QUIC peer-to-peer mesh over WireGuard, Tailscale, or local LAN IPs."
+                      )}
+                    </div>
+                  </div>
+                  <label className="modal-check" style={{ margin: 0, fontWeight: 600 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(sovDraft.mesh_hub_enabled)}
+                      onChange={(e) => {
+                        const next = { ...sovDraft, mesh_hub_enabled: e.target.checked };
+                        setSovDraft(next);
+                        void handleSaveSovereignty(next);
+                      }}
+                    />
+                    <span>{tr("Mesh Hub mód", "Mesh Hub Mode")}</span>
+                  </label>
+                </div>
+
+                {meshStatus?.local_invite_uri && (
+                  <div className="sov-uri-row">
+                    <code className="sov-uri-code">{meshStatus.local_invite_uri}</code>
+                    <button
+                      type="button"
+                      className="btn-inline"
+                      onClick={() => void handleCopyInviteUri()}
+                    >
+                      <Copy size={13} />
+                      <span>{tr("Meghívó másolása", "Copy invite")}</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="sov-uri-row">
+                  <input
+                    type="text"
+                    style={{ flex: "1 1 220px", minWidth: 0 }}
+                    value={meshUriInput}
+                    placeholder={tr("sp-peer://node_id@100.64.0.12:48201?label=Iroda", "sp-peer://node_id@100.64.0.12:48201?label=Office")}
+                    onChange={(e) => setMeshUriInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn-inline"
+                    disabled={meshBusy || !meshUriInput.trim()}
+                    onClick={() => void handleAddMeshPeer()}
+                  >
+                    <Plus size={13} />
+                    <span>{tr("Gép hozzáadása", "Add peer")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-inline"
+                    disabled={meshBusy || !(meshStatus?.static_peers?.length)}
+                    onClick={() => void handleMeshGossipSync()}
+                  >
+                    <RefreshCw size={13} />
+                    <span>{tr("Mesh szinkron", "Gossip sync")}</span>
+                  </button>
+                </div>
+
+                {(meshStatus?.static_peers?.length ?? 0) > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {meshStatus?.static_peers.map((p) => (
+                      <div key={p.node_id} className="sov-peer-row">
+                        <div className="sov-peer-meta">
+                          <strong style={{ fontSize: 12 }}>
+                            {p.label} {p.is_hub ? "· Hub" : ""}
+                          </strong>
+                          <span className="muted-sm">{p.addrs.join(", ")}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-sm danger"
+                          disabled={meshBusy}
+                          onClick={() => void handleRemoveMeshPeer(p.node_id)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Tamper-Evident Audit Chain & Compliance Report */}
+              <div className="sov-compliance-card">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <ShieldCheck size={16} color={auditChain?.verify?.valid !== false ? "#10b981" : "#ef4444"} />
+                    <div>
+                      <strong style={{ fontSize: 13 }}>
+                        {tr("Manipuláció-védett Auditlánc & GDPR Riport", "Tamper-Evident Audit Chain & GDPR Report")}
+                      </strong>
+                      <div className="muted-sm">
+                        {auditChain
+                          ? trf(
+                              "Állapot: {0} · Bejegyzések: {1} · BLAKE3 fej: {2}",
+                              "Integrity: {0} · Entries: {1} · BLAKE3 head: {2}",
+                              [
+                                auditChain.verify.valid ? tr("Érvényes", "Valid") : tr("Sérült", "Tampered"),
+                                auditChain.verify.total_entries,
+                                (auditChain.verify.head_hash || "").slice(0, 12) || "-",
+                              ]
+                            )
+                          : tr("BLAKE3 láncolt audit napló betöltése...", "Loading BLAKE3 audit chain...")}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn-inline"
+                      onClick={() => loadSovAndAudit()}
+                    >
+                      <RefreshCw size={13} />
+                      <span>{tr("Ellenőrzés", "Verify")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-inline"
+                      onClick={() => void handleDownloadComplianceReport("md")}
+                    >
+                      <Download size={13} />
+                      <span>{tr("Riport (.md)", "Report (.md)")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-inline"
+                      onClick={() => void handleDownloadComplianceReport("json")}
+                    >
+                      <Download size={13} />
+                      <span>{tr("Riport (.json)", "Report (.json)")}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </section>
           </div>
         )}
@@ -1396,6 +1630,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>{t("settings.sync.enable")}</span>
                 </label>
               </div>
+
+              <div className="sov-zk-badge" style={{ marginTop: 8 }}>
+                <ShieldCheck size={13} style={{ flexShrink: 0 }} />
+                <span>
+                  {egressAudit && !egressAudit.vault_unlocked
+                    ? tr(
+                        "Zero-Knowledge AEAD (SPZK1): A Vault jelenleg zárva van — a felhő feltöltés előtt oldd fel a Vaultot!",
+                        "Zero-Knowledge AEAD (SPZK1): Vault is currently locked — unlock your Vault before cloud uploads!"
+                      )
+                    : tr(
+                        "Zero-Knowledge AEAD (SPZK1 · ChaCha20-Poly1305) aktív: minden felhőbe küldött adat a gépeden titkosítva indul el.",
+                        "Zero-Knowledge AEAD (SPZK1 · ChaCha20-Poly1305) active: all cloud payloads are encrypted client-side before leaving your device."
+                      )}
+                </span>
+              </div>
+              {sovDraft.mode === "local_only" && (
+                <div className="sov-feedback err" style={{ marginTop: 6 }}>
+                  {tr(
+                    "Teljes Offline mód aktív: a felhőszinkron kéréseket a helyi tűzfal automatikusan blokkolja.",
+                    "Full Offline mode is active: outbound cloud sync calls are automatically blocked by the local firewall."
+                  )}
+                </div>
+              )}
 
               <div className="sp-auth-session-card" style={{ marginTop: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
@@ -3068,101 +3325,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {tab === "i18n" && (
           <div className="settings-body">
-            <div className="dict-add-row">
-              <input
-                className="filter-input"
-                style={{ width: 130 }}
-                placeholder={t("settings.i18n.code_ph")}
-                value={newCode}
-                onChange={(e) => setNewCode(e.target.value)}
-              />
-              <input
-                className="filter-input"
-                style={{ flex: 1 }}
-                placeholder={t("settings.i18n.name_ph")}
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-              />
-              <button className="btn-sm primary" onClick={handleCreateLanguage}>
-                <Plus size={13} /> {t("settings.i18n.add_btn")}
-              </button>
-              <label className="btn-sm" style={{ cursor: "pointer" }}>
-                <Upload size={13} /> {t("settings.i18n.import_btn")}
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  style={{ display: "none" }}
-                  onChange={handleImportJson}
-                />
-              </label>
-            </div>
-
-            <LanguageSwitcher
-              variant="pills"
-              value={editingCode}
-              onChange={(code) => {
-                setEditingCode(code);
-                setDictStatus(null);
-              }}
-            />
-
-            <div className="dict-toolbar">
-              <input
-                type="search"
-                className="filter-input"
-                style={{ flex: 1 }}
-                placeholder={t("settings.i18n.search_ph")}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-
-              <button className="btn-sm" onClick={handleExportJson}>
-                <Download size={13} /> {t("settings.i18n.export_btn")}
-              </button>
-
-              {isCustomEditing && (
-                <>
-                  <button className="btn-sm primary" onClick={handleSaveDictionary}>
-                    <Save size={13} /> {t("settings.i18n.save_btn")}
-                  </button>
-                  <button
-                    className="btn-sm danger"
-                    onClick={() => {
-                      deleteCustomLocale(editingCode);
-                      setEditingCode("hu");
-                    }}
-                  >
-                    <Trash2 size={13} /> {t("settings.i18n.delete_btn")}
-                  </button>
-                </>
-              )}
-            </div>
-
-            {!isCustomEditing && (
-              <div className="dict-note">{t("settings.i18n.readonly_note")}</div>
-            )}
-            {dictStatus && <div className="dict-status">{dictStatus}</div>}
-
-            <div className="dict-list">
-              {filteredKeys.map((k) => (
-                <div key={k} className="dict-item">
-                  <div className="dict-key">
-                    <code>{k}</code>
-                    <span className="dict-ref">
-                      HU: {BUILTIN_LOCALES.hu[k]} | EN: {BUILTIN_LOCALES.en[k]}
-                    </span>
-                  </div>
-                  <input
-                    className="path-input"
-                    readOnly={!isCustomEditing}
-                    value={dictDraft[k] ?? ""}
-                    onChange={(e) =>
-                      setDictDraft((prev) => ({ ...prev, [k]: e.target.value }))
-                    }
-                  />
+            <Suspense
+              fallback={
+                <div className="muted-sm" style={{ padding: 24, textAlign: "center" }}>
+                  {tr("Nyelvi Stúdió betöltése…", "Loading Language Studio…")}
                 </div>
-              ))}
-            </div>
+              }
+            >
+              <LanguageStudio />
+            </Suspense>
           </div>
         )}
 
@@ -3171,7 +3342,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="ws-card">
               <div>
                 <strong>
-                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.8.1"}
+                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.11.0"}
                 </strong>
                 <div className="dict-ref" style={{ marginTop: 3 }}>
                   {updateStatus?.last_error

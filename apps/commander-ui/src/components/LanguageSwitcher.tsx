@@ -77,7 +77,6 @@ export const LanguageFlag: React.FC<{
   switch (norm) {
     case "en":
     case "gb":
-    case "uk":
       return renderSvg(
         <>
           <rect x="0" y="0" width="24" height="18" fill="#012169" />
@@ -179,10 +178,108 @@ export const LanguageFlag: React.FC<{
         </>
       );
     case "ua":
+    case "uk":
       return renderSvg(
         <>
           <rect x="0" y="0" width="24" height="9" fill="#0057B7" />
           <rect x="0" y="9" width="24" height="9" fill="#FFD700" />
+        </>
+      );
+    case "ja":
+    case "jp":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#FFFFFF" />
+          <circle cx="12" cy="9" r="4.8" fill="#BC002D" />
+        </>
+      );
+    case "zh":
+    case "cn":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#DE2910" />
+          <polygon points="4.5,2.5 5.2,4.5 7.2,4.5 5.6,5.7 6.2,7.6 4.5,6.4 2.8,7.6 3.4,5.7 1.8,4.5 3.8,4.5" fill="#FFDE00" />
+          <circle cx="8.8" cy="2.6" r="0.7" fill="#FFDE00" />
+          <circle cx="9.8" cy="4.2" r="0.7" fill="#FFDE00" />
+          <circle cx="9.8" cy="6.1" r="0.7" fill="#FFDE00" />
+          <circle cx="8.6" cy="7.6" r="0.7" fill="#FFDE00" />
+        </>
+      );
+    case "ko":
+    case "kr":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#FFFFFF" />
+          <path d="M12 4.5 A4.5 4.5 0 0 1 12 13.5 A2.25 2.25 0 0 1 12 9 A2.25 2.25 0 0 0 12 4.5 Z" fill="#C60C30" />
+          <path d="M12 13.5 A4.5 4.5 0 0 1 12 4.5 A2.25 2.25 0 0 1 12 9 A2.25 2.25 0 0 0 12 13.5 Z" fill="#003478" />
+        </>
+      );
+    case "sv":
+    case "se":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#006AA7" />
+          <rect x="7" y="0" width="3.5" height="18" fill="#FECC00" />
+          <rect x="0" y="7.2" width="24" height="3.6" fill="#FECC00" />
+        </>
+      );
+    case "fi":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#FFFFFF" />
+          <rect x="6.5" y="0" width="4" height="18" fill="#003580" />
+          <rect x="0" y="7" width="24" height="4" fill="#003580" />
+        </>
+      );
+    case "da":
+    case "dk":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#C8102E" />
+          <rect x="7" y="0" width="3" height="18" fill="#FFFFFF" />
+          <rect x="0" y="7.5" width="24" height="3" fill="#FFFFFF" />
+        </>
+      );
+    case "no":
+    case "nb":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#BA0C2F" />
+          <rect x="6.5" y="0" width="4.5" height="18" fill="#FFFFFF" />
+          <rect x="0" y="6.8" width="24" height="4.4" fill="#FFFFFF" />
+          <rect x="7.5" y="0" width="2.5" height="18" fill="#00205B" />
+          <rect x="0" y="7.8" width="24" height="2.4" fill="#00205B" />
+        </>
+      );
+    case "el":
+    case "gr":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#0D5EAF" />
+          <rect x="0" y="2" width="24" height="2" fill="#FFFFFF" />
+          <rect x="0" y="6" width="24" height="2" fill="#FFFFFF" />
+          <rect x="0" y="10" width="24" height="2" fill="#FFFFFF" />
+          <rect x="0" y="14" width="24" height="2" fill="#FFFFFF" />
+          <rect x="0" y="0" width="10" height="10" fill="#0D5EAF" />
+          <rect x="4" y="0" width="2" height="10" fill="#FFFFFF" />
+          <rect x="0" y="4" width="10" height="2" fill="#FFFFFF" />
+        </>
+      );
+    case "bg":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="6" fill="#FFFFFF" />
+          <rect x="0" y="6" width="24" height="6" fill="#00966E" />
+          <rect x="0" y="12" width="24" height="6" fill="#D62612" />
+        </>
+      );
+    case "sl":
+    case "si":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="6" fill="#FFFFFF" />
+          <rect x="0" y="6" width="24" height="6" fill="#005DA4" />
+          <rect x="0" y="12" width="24" height="6" fill="#ED1C24" />
         </>
       );
     case "pt":

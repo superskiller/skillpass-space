@@ -8,6 +8,11 @@ import type {
   AgentSquadDto,
   AgentWorkflowDto,
   AndroidDeviceDiagnostics,
+  ComplianceReportDto,
+  MeshPeerRecordDto,
+  NetworkMeshStatusDto,
+  StaticVpnPeerDto,
+  VaultAuditChainResponseDto,
   AutomationActionStepDto,
   AutomationConditionDto,
   AutomationDto,
@@ -35,6 +40,7 @@ import type {
   DaemonConnection,
   DeviceDirectoryDto,
   DiagnosticsPayload,
+  NetworkEgressAuditDto,
   NetworkSovereigntyProfile,
   NetworkSovereigntyResponseDto,
   DirCompareResponse,
@@ -136,6 +142,7 @@ import type {
   VolumeInfo,
   WorkspaceDto,
 } from "../types/api";
+import { readCachedSovereignty, resolveEffectiveEndpoints } from "../utils/sovereignty";
 
 declare global {
   interface Window {
@@ -2016,6 +2023,61 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(profile),
     }),
+  getNetworkEgressAudit: () =>
+    apiFetch<NetworkEgressAuditDto>("/api/network/egress-audit"),
+  getNetworkMesh: () => apiFetch<NetworkMeshStatusDto>("/api/network/mesh"),
+  addNetworkMeshPeer: (req: {
+    uri?: string;
+    node_id?: string;
+    label?: string;
+    addrs?: string[];
+    is_hub?: boolean;
+  }) =>
+    apiFetch<{ ok: boolean; peer: StaticVpnPeerDto; static_peers: StaticVpnPeerDto[] }>(
+      "/api/network/mesh/peers",
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  removeNetworkMeshPeer: (nodeId: string) =>
+    apiFetch<{ ok: boolean; removed: boolean; static_peers: StaticVpnPeerDto[] }>(
+      `/api/network/mesh/peers/${encodeURIComponent(nodeId)}`,
+      { method: "DELETE" }
+    ),
+  triggerNetworkMeshGossip: () =>
+    apiFetch<{
+      ok: boolean;
+      attempted: number;
+      succeeded: number;
+      discovered_count: number;
+      connected_peers: MeshPeerRecordDto[];
+    }>("/api/network/mesh/gossip", { method: "POST" }),
+  getVaultAuditChain: (limit = 30) =>
+    apiFetch<VaultAuditChainResponseDto>(`/api/vault/audit-chain?limit=${limit}`),
+  getComplianceReportJson: () =>
+    apiFetch<ComplianceReportDto>("/api/network/compliance-report?format=json"),
+  getComplianceReportMarkdown: async (): Promise<string> => {
+    const path = "/api/network/compliance-report?format=md";
+    const hasTauri = typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
+    if (activeTransport === "tauri-ipc" && hasTauri) {
+      const proxied = await tauriProxyRequest(path, { method: "GET" });
+      if (proxied.status < 200 || proxied.status >= 300) {
+        throw new Error(parseProxyError(proxied));
+      }
+      return proxied.body;
+    }
+    const conn = await getDaemonConnection();
+    const res = await fetch(`${conn.url}${path}`, {
+      headers: { "X-FilePass-Token": conn.token },
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.text();
+  },
+  fetchSovereignRegistryProxy: () =>
+    apiFetch<{ items?: unknown[]; generatedAt?: string }>("/api/network/proxy/registry"),
   getTalkIceServers: () => apiFetch<TalkIceServersResponseDto>("/api/talk/ice-servers"),
   spaceRemoteCommands: () =>
     apiFetch<{ connected: boolean; commands: SpaceRemoteCommandDto[] }>(
@@ -2189,9 +2251,6 @@ export async function getPublicCallFallbackWsUrl(room: string, peer: string): Pr
 }
 
 export async function getPublicCallWsUrl(room: string, peer: string): Promise<string> {
-  const { readCachedSovereignty, resolveEffectiveEndpoints } = await import(
-    "../utils/sovereignty"
-  );
   const eff = resolveEffectiveEndpoints(readCachedSovereignty());
   if (eff.mode === "local_only" || !eff.signal_ws_url) {
     return getPublicCallFallbackWsUrl(room, peer);

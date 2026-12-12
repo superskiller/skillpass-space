@@ -2082,6 +2082,8 @@ export interface QueueWorkerDto {
   hardware_label: string;
   pq_ready: boolean;
   privacy_guarantee: string;
+  trust_tier?: number;
+  risk_label?: string;
 }
 
 export interface QueueShardDto {
@@ -2105,7 +2107,7 @@ export interface QueueJobDto {
   title: string;
   job_type: string;
   distribution_mode: "own_machines" | "space_network" | string;
-  encryption_scheme: "none" | "pq_mlkem768_chacha20" | string;
+  encryption_scheme: "none" | "x25519_blake3_chacha20" | string;
   zero_knowledge_blind: boolean;
   source_folder_uri: string;
   output_folder_uri: string;
@@ -2466,6 +2468,7 @@ export type NetworkSovereigntyMode =
 
 export interface NetworkSovereigntyProfile {
   mode: NetworkSovereigntyMode;
+  mesh_hub_enabled?: boolean;
   relay_url?: string | null;
   pkarr_url?: string | null;
   dns_origin?: string | null;
@@ -2506,4 +2509,89 @@ export interface TalkIceServersResponseDto {
   source: string;
   ttlSeconds?: number;
   expiresAt?: string;
+}
+
+export interface EgressBlockedEventDto {
+  timestamp_ms: number;
+  service: string;
+  target: string;
+  reason: string;
+}
+
+export interface NetworkEgressAuditDto {
+  mode: NetworkSovereigntyMode;
+  offline_locked: boolean;
+  zero_internet_enforced: boolean;
+  blocked_count: number;
+  recent_blocked: EgressBlockedEventDto[];
+  zk_aead_enabled: boolean;
+  vault_unlocked: boolean;
+}
+
+export interface StaticVpnPeerDto {
+  node_id: string;
+  addrs: string[];
+  label: string;
+  is_hub: boolean;
+  added_at_ms: number;
+}
+
+export interface MeshPeerRecordDto {
+  node_id: string;
+  addrs: string[];
+  label: string;
+  is_hub: boolean;
+  last_seen_ms: number;
+}
+
+export interface NetworkMeshStatusDto {
+  local_node_id: string;
+  local_invite_uri: string;
+  direct_addrs: string[];
+  mesh_hub_enabled: boolean;
+  sovereignty_mode: NetworkSovereigntyMode;
+  static_peers: StaticVpnPeerDto[];
+  connected_peers: MeshPeerRecordDto[];
+  device_x25519_key_id?: string | null;
+}
+
+export interface AuditChainEntryDto {
+  seq: number;
+  id: string;
+  ts_ms: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail_json: string;
+  prev_hash: string;
+  entry_hash: string;
+}
+
+export interface AuditChainVerifyDto {
+  valid: boolean;
+  total_entries: number;
+  broken_at_seq?: number | null;
+  head_hash: string;
+  detail: string;
+}
+
+export interface VaultAuditChainResponseDto {
+  verify: AuditChainVerifyDto;
+  entries: AuditChainEntryDto[];
+}
+
+export interface ComplianceReportDto {
+  version: string;
+  generated_at_ms: number;
+  sovereignty_mode: NetworkSovereigntyMode;
+  zero_internet_enforced: boolean;
+  mesh_hub_enabled: boolean;
+  static_vpn_peers_count: number;
+  blocked_egress_count: number;
+  zk_cloud_aead: string;
+  queue_shard_crypto: string;
+  vault_unlocked: boolean;
+  audit_chain_valid: boolean;
+  audit_chain_entries: number;
+  audit_chain_head_hash: string;
 }

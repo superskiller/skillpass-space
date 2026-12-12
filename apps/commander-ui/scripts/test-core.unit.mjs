@@ -96,6 +96,11 @@ describe("Security, Build & Bundle Budgets", () => {
     assert.ok(csp.includes("default-src 'self'"), "CSP must anchor default-src 'self'");
     assert.ok(csp.includes("object-src 'none'"), "CSP must disallow object/plugin embeds");
     assert.ok(!csp.includes("'unsafe-eval'"), "CSP must not allow arbitrary JS unsafe-eval");
+    const connectSrc = (csp.match(/connect-src\s+([^;]+)/i) || [])[1] || "";
+    assert.ok(
+      !/(^|\s)(https:|wss:|\*)(\s|$)/.test(connectSrc),
+      `CSP connect-src must not contain wildcard https:, wss:, or *; got: ${connectSrc}`
+    );
   });
 
   test("tsconfig.json targets ES2023 or newer for native toSorted/toReversed", () => {
@@ -115,9 +120,13 @@ describe("Security, Build & Bundle Budgets", () => {
       sizeBytes < 1_200_000,
       `Initial bundle ${indexJs} is ${(sizeBytes / 1024).toFixed(1)} KB; expected < 1200 KB (i18n must stay lazy-loaded)`
     );
-    for (const locale of ["de", "es", "ro", "sk", "sr", "tr"]) {
+    for (const locale of ["de", "es", "ro", "sk", "sr", "tr", "catalog"]) {
       const chunk = files.find((f) => new RegExp(`^${locale}-.*\\.js$`).test(f));
-      assert.ok(chunk, `Expected lazy phrase chunk ${locale}-*.js in dist/assets/`);
+      assert.ok(chunk, `Expected lazy i18n chunk ${locale}-*.js in dist/assets/`);
+    }
+    for (const lazyModal of ["SettingsModal", "LanguageStudio"]) {
+      const chunk = files.find((f) => new RegExp(`^${lazyModal}-.*\\.js$`).test(f));
+      assert.ok(chunk, `Expected lazy-split UI chunk ${lazyModal}-*.js in dist/assets/`);
     }
     const oversizedWasm = files.filter((f) => {
       if (!f.endsWith(".wasm")) return false;

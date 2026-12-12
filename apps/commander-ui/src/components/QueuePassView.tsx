@@ -76,7 +76,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
         title: title.trim(),
         job_type: jobType,
         distribution_mode: distributionMode,
-        encryption_scheme: pqEncrypted ? "pq_mlkem768_chacha20" : "none",
+        encryption_scheme: pqEncrypted ? "x25519_blake3_chacha20" : "none",
         zero_knowledge_blind: pqEncrypted,
         source_folder_uri: sourceFolder.trim(),
         model_id: modelId.trim(),
@@ -144,8 +144,8 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             <ShieldCheck size={18} />
           </div>
           <div>
-            <div className="muted-sm">{tr("Kvantum-vak titkosítás", "Post-Quantum Blind Enclave")}</div>
-            <div className="agp-kpi-val">ML-KEM-768</div>
+            <div className="muted-sm">{tr("Végpontközi vak boríték", "Zero-Knowledge Blind Enclave")}</div>
+            <div className="agp-kpi-val">{"X25519 + ChaCha20"}</div>
             <div className="agp-kpi-sub">
               {tr("Nyers fájl rejtve marad a munkás gépén", "Worker never sees raw file contents")}
             </div>
@@ -243,7 +243,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             />
             <Lock size={13} />
             <span>
-              {tr("Kvantum-rezisztens vak szeletelés (ML-KEM-768 + ChaCha20) — a távoli gép nem látja a fájlokat, csak a számítási borítékot dolgozza fel", "Post-Quantum blind sharding (ML-KEM-768 + ChaCha20) — worker cannot inspect raw files")}
+              {tr("Zero-Knowledge vak szeletelés (X25519 + BLAKE3 + ChaCha20-Poly1305) — a távoli gép nem látja a fájlokat, csak a számítási borítékot dolgozza fel", "Zero-Knowledge blind sharding (X25519 + BLAKE3 + ChaCha20-Poly1305) — worker cannot inspect raw files")}
             </span>
           </label>
           <button type="submit" className="btn-primary">
@@ -264,7 +264,9 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
               <strong style={{ fontSize: 12 }}>{w.name}</strong>
               <div className="muted-sm">{w.hardware_label}</div>
             </div>
-            <span className="pill-badge">{w.kind === "space_community" ? "PQ Space" : "Own"}</span>
+            <span className="pill-badge">
+              {w.risk_label || (w.kind === "space_community" ? "Tier 3 · Space" : "Tier 1 · Own")}
+            </span>
           </div>
         ))}
       </div>

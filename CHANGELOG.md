@@ -4,6 +4,16 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.12.0] - 2026-12-12
+
+### Sovereign Air-Gapped / Own-VPN Mesh, Local PII Firewall, Real X25519 Envelopes & Tamper-Evident Audit Chain
+- **Hard Offline / Air-Gapped Kill Switch (`filepass-sync` + `filepass-daemon` + `commander-ui`)**: Enforces `RelayMode::Disabled` and empty DNS/Pkarr/ICE/TURN/Registry/Update/Models endpoints in `local_only` mode, blocks any accidental non-loopback/non-VPN outbound calls with HTTP `451 offline_egress_blocked`, removes `https:`/`wss:` wildcards from Tauri CSP `connect-src`, and surfaces an interactive Offline Shield pill in `AppTopbar` and `SettingsModal`.
+- **Self-Forming LAN & Own-VPN Mesh Hub (`filepass-sync`, `static_peers.json`)**: Added `sp-peer://` invite URI formatting/parsing, persistent static VPN/LAN peer registration hydrated on daemon startup, Iroh QUIC `RemoteRpcOp::MeshGossipPeers` gossip discovery across peers, and a dedicated Mesh Hub UI in `SettingsModal`.
+- **Real X25519 + BLAKE3 + ChaCha20-Poly1305 Queue Envelopes (`filepass-vault`)**: Replaced legacy QueuePass `pqenv_mlkem768_` stub IDs with real RFC 7748 X25519 (`curve25519-dalek`) + BLAKE3 KDF + ChaCha20-Poly1305 AEAD shard envelopes (`x25519_blake3_chacha20`, `spzk_x25519_...`), alongside Machine Trust Tiers (`Tier 0` Local, `Tier 1` Own LAN/VPN Mesh, `Tier 3` Community blind compute).
+- **Local Reversible PII & Irreversible Secret Redaction (`filepass-vault::pii` + `agents.rs`)**: Added 100% local in-memory redaction stripping secrets (`[[SP:SECRET:REDACTED]]`) and deterministically tokenizing emails, IBANs, Luhn-checked payment cards, EU VAT/HU tax/TAJ IDs, and phone numbers (`[[SP:<KIND>:<8HEX>]]`) with Vault-encrypted session rehydration (`/api/vault/pii/redact`, `/api/vault/pii/rehydrate`) and automatic protection before external AI dispatch.
+- **Tamper-Evident BLAKE3 Audit Chain & Compliance Report (`/api/vault/audit-chain`, `/api/network/compliance-report`)**: Added sequential hash-chained audit logging strip-verified on read and 1-click `.md` / `.json` Zero-Cloud & GDPR Art. 25/32 Compliance Report export in Settings.
+- **Zero-Knowledge Profile & DrivePass Cloud Sealing (`SPZK1`) + Language Studio**: Client-side ChaCha20-Poly1305 + BLAKE3 AAD envelopes for cloud profile sections and DrivePass uploads, conflict diff viewer, built-in 8-language Language Studio editor (`LanguageStudio.tsx`), and 100% AST/Playwright verification across 3,250 phrases.
+
 ## [2.11.0] - 2026-12-12
 
 ### 100% Big-Tech-Free EU Cosmos Sovereign Default & Zero Vendor Lock-In

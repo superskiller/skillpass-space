@@ -53,11 +53,9 @@ import {
   subscribeTransferEvents,
   syncAndroidTheme,
 } from "./api/client";
-import { AboutModal } from "./components/AboutModal";
 import { AppRail } from "./components/AppRail";
 import { AppTopbar } from "./components/AppTopbar";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
-import { CompareModal } from "./components/CompareModal";
 import { FileContextMenu } from "./components/FileContextMenu";
 import { FileInfoModal } from "./components/FileInfoModal";
 import { FolderPickerModal } from "./components/FolderPickerModal";
@@ -65,18 +63,38 @@ import { FilePane, type FileViewMode, fmtBytes, type PaneTab } from "./component
 import { fmtShortcut } from "./utils/platform";
 import { writeCachedSovereignty } from "./utils/sovereignty";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { HelpFaqModal } from "./components/HelpFaqModal";
 import { InspectorPane } from "./components/InspectorPane";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
-import { MultiRenameModal } from "./components/MultiRenameModal";
 import { NewFileModal } from "./components/NewFileModal";
-import { OnboardingWizardModal } from "./components/OnboardingWizardModal";
 import type { PendingProjectAttachment } from "./components/ProjectPassView";
-import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
+import type { SettingsTab } from "./components/SettingsModal";
 import { SkillPassLogo } from "./components/SkillPassLogo";
-import { StoreModal } from "./components/StoreModal";
 import { TransferBar } from "./components/TransferBar";
-import { ViewerEditorModal } from "./components/ViewerEditorModal";
+
+const AboutModal = lazy(() =>
+  import("./components/AboutModal").then((m) => ({ default: m.AboutModal }))
+);
+const CompareModal = lazy(() =>
+  import("./components/CompareModal").then((m) => ({ default: m.CompareModal }))
+);
+const HelpFaqModal = lazy(() =>
+  import("./components/HelpFaqModal").then((m) => ({ default: m.HelpFaqModal }))
+);
+const MultiRenameModal = lazy(() =>
+  import("./components/MultiRenameModal").then((m) => ({ default: m.MultiRenameModal }))
+);
+const OnboardingWizardModal = lazy(() =>
+  import("./components/OnboardingWizardModal").then((m) => ({ default: m.OnboardingWizardModal }))
+);
+const SettingsModal = lazy(() =>
+  import("./components/SettingsModal").then((m) => ({ default: m.SettingsModal }))
+);
+const StoreModal = lazy(() =>
+  import("./components/StoreModal").then((m) => ({ default: m.StoreModal }))
+);
+const ViewerEditorModal = lazy(() =>
+  import("./components/ViewerEditorModal").then((m) => ({ default: m.ViewerEditorModal }))
+);
 import { resolvePopoutSpaceAppId } from "./pass-sdk";
 
 const CopyPassView = lazy(() =>
@@ -4546,25 +4564,27 @@ export const App: React.FC = () => {
 
       {/* F3 / F4 Viewer & Editor Modal */}
       {viewerState && (
-        <ViewerEditorModal
-          entry={viewerState.entry}
-          initialMode={viewerState.mode}
-          editorPrefs={editorPrefs}
-          onUpdateEditorPrefs={(nextPrefs) => {
-            setEditorPrefs(nextPrefs);
-            const updatedCfg = buildLiveProfile({
-              ...liveProfileConfig,
-              sections: {
-                ...liveProfileConfig.sections,
-                editor_prefs: nextPrefs,
-              },
-            });
-            setProfileConfig(updatedCfg);
-            api.profileSave(updatedCfg).catch(() => null);
-          }}
-          onSaved={() => loadDir(activeSide, activeUri)}
-          onClose={() => setViewerState(null)}
-        />
+        <Suspense fallback={null}>
+          <ViewerEditorModal
+            entry={viewerState.entry}
+            initialMode={viewerState.mode}
+            editorPrefs={editorPrefs}
+            onUpdateEditorPrefs={(nextPrefs) => {
+              setEditorPrefs(nextPrefs);
+              const updatedCfg = buildLiveProfile({
+                ...liveProfileConfig,
+                sections: {
+                  ...liveProfileConfig.sections,
+                  editor_prefs: nextPrefs,
+                },
+              });
+              setProfileConfig(updatedCfg);
+              api.profileSave(updatedCfg).catch(() => null);
+            }}
+            onSaved={() => loadDir(activeSide, activeUri)}
+            onClose={() => setViewerState(null)}
+          />
+        </Suspense>
       )}
 
       {/* Quick ClipPass Controller Modal (⌘⇧V / Ctrl+Shift+V) */}
@@ -4630,7 +4650,8 @@ export const App: React.FC = () => {
 
       {/* Store Modal */}
       {storeOpen && (
-        <StoreModal
+        <Suspense fallback={null}>
+          <StoreModal
           installedApps={installedApps}
           pinnedWidgets={pinnedWidgets}
           workspaces={workspaces}
@@ -4669,35 +4690,41 @@ export const App: React.FC = () => {
           onExportActiveWorkspace={(wsId) => api.exportWorkspaceMarketplace(wsId)}
           onClose={() => setStoreOpen(false)}
         />
+        </Suspense>
       )}
 
       {wizardOpen && (
-        <OnboardingWizardModal
-          isAuthenticated={Boolean(authStatus?.authenticated)}
-          onClose={() => setWizardOpen(false)}
-          onStartLogin={() => {
-            setVaultTab("skillpass");
-            setActiveApp("vault");
-          }}
-          onNavigateApp={(app) => setActiveApp(app)}
-        />
+        <Suspense fallback={null}>
+          <OnboardingWizardModal
+            isAuthenticated={Boolean(authStatus?.authenticated)}
+            onClose={() => setWizardOpen(false)}
+            onStartLogin={() => {
+              setVaultTab("skillpass");
+              setActiveApp("vault");
+            }}
+            onNavigateApp={(app) => setActiveApp(app)}
+          />
+        </Suspense>
       )}
 
       {/* Help / FAQ Modal */}
       {helpOpen && (
-        <HelpFaqModal
-          authAuthenticated={!!authStatus?.authenticated}
-          onOpenSupport={() => {
-            setHelpOpen(false);
-            setSettingsTab("support");
-          }}
-          onClose={() => setHelpOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <HelpFaqModal
+            authAuthenticated={!!authStatus?.authenticated}
+            onOpenSupport={() => {
+              setHelpOpen(false);
+              setSettingsTab("support");
+            }}
+            onClose={() => setHelpOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Settings Modal */}
       {settingsTab && (
-        <SettingsModal
+        <Suspense fallback={null}>
+          <SettingsModal
           initialTab={settingsTab}
           theme={theme}
           onChangeTheme={handleChangeTheme}
@@ -4822,9 +4849,14 @@ export const App: React.FC = () => {
           }}
           onClose={() => setSettingsTab(null)}
         />
+        </Suspense>
       )}
 
-      {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
+      {aboutOpen && (
+        <Suspense fallback={null}>
+          <AboutModal onClose={() => setAboutOpen(false)} />
+        </Suspense>
+      )}
 
       {paletteOpen && (
         <CommandPalette
@@ -4834,26 +4866,30 @@ export const App: React.FC = () => {
       )}
 
       {renameUris && (
-        <MultiRenameModal
-          uris={renameUris}
-          onRenamed={() => loadDir(activeSide, activeUri, undefined, false)}
-          onClose={() => setRenameUris(null)}
-        />
+        <Suspense fallback={null}>
+          <MultiRenameModal
+            uris={renameUris}
+            onRenamed={() => loadDir(activeSide, activeUri, undefined, false)}
+            onClose={() => setRenameUris(null)}
+          />
+        </Suspense>
       )}
 
       {compareOpen && (
-        <CompareModal
-          leftUri={leftUri}
-          rightUri={rightUri}
-          leftSelected={Array.from(left.selected)}
-          rightSelected={Array.from(right.selected)}
-          showHidden={showHidden}
-          onRefreshBoth={() => {
-            loadDir("left", leftUri, undefined, false);
-            loadDir("right", rightUri, undefined, false);
-          }}
-          onClose={() => setCompareOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <CompareModal
+            leftUri={leftUri}
+            rightUri={rightUri}
+            leftSelected={Array.from(left.selected)}
+            rightSelected={Array.from(right.selected)}
+            showHidden={showHidden}
+            onRefreshBoth={() => {
+              loadDir("left", leftUri, undefined, false);
+              loadDir("right", rightUri, undefined, false);
+            }}
+            onClose={() => setCompareOpen(false)}
+          />
+        </Suspense>
       )}
 
       {contextMenu && (() => {
@@ -5150,7 +5186,11 @@ export const App: React.FC = () => {
       {!popoutApp && !popoutNoteId && !termsChecking && !termsAccepted && (
         <EarlyAlphaTermsGate
           lang={lang}
-          onAccept={async () => {
+          onAccept={async (opts) => {
+            if (opts?.startOffline) {
+              await api.saveNetworkSovereignty({ mode: "local_only" }).catch(() => null);
+              writeCachedSovereignty({ mode: "local_only" });
+            }
             const res = await api
               .acceptTerms({
                 terms_version: CURRENT_ALPHA_TERMS_VERSION,

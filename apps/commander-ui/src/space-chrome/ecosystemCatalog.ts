@@ -1,4 +1,6 @@
 import type { EcosystemWebApp } from "./types";
+import { api } from "../api/client";
+import { readCachedSovereignty, resolveEffectiveEndpoints } from "../utils/sovereignty";
 
 export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
   {
@@ -227,9 +229,6 @@ export async function fetchLiveMarketplaceRegistryWithMeta(
       source: "cache",
     };
   }
-  const { readCachedSovereignty, resolveEffectiveEndpoints } = await import(
-    "../utils/sovereignty"
-  );
   const eff = resolveEffectiveEndpoints(readCachedSovereignty());
   if (eff.mode === "local_only" || !eff.registry_url) {
     return {
@@ -239,6 +238,23 @@ export async function fetchLiveMarketplaceRegistryWithMeta(
       error: eff.mode === "local_only" ? "local_only" : undefined,
     };
   }
+  if (eff.mode === "custom_self_hosted" || eff.mode === "standard") {
+    try {
+      const proxied = await api.fetchSovereignRegistryProxy();
+      if (proxied && Array.isArray(proxied.items)) {
+        const items = proxied.items as MarketplaceRegistryItem[];
+        const fetchedAt =
+          typeof proxied.generatedAt === "string" && proxied.generatedAt
+            ? proxied.generatedAt
+            : new Date().toISOString();
+        cachedRegistryResult = { items, fetchedAt };
+        return { items, fetchedAt, source: "live" };
+      }
+    } catch {
+      // Fall back to direct fetch if running standalone web without daemon proxy
+    }
+  }
+
   const candidateUrls =
     eff.mode === "standard"
       ? [eff.registry_url, MARKETPLACE_REGISTRY_URL]

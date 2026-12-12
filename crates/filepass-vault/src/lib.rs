@@ -10,14 +10,16 @@ pub use drives::*;
 pub mod migrations;
 pub mod superapp;
 pub use superapp::*;
+pub mod pii;
 pub mod suite;
 pub use suite::*;
 
 use anyhow::{Context, Result, bail};
 use argon2::Argon2;
 use bip39::Mnemonic;
-use chacha20poly1305::aead::{Aead, KeyInit};
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
+use curve25519_dalek::{constants::X25519_BASEPOINT, montgomery::MontgomeryPoint};
 use filepass_core::{EntryBadges, FileEntry, ListDirResponse, RedundancyLevel, VfsUri};
 use rand::RngCore;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -27,6 +29,192 @@ use walkdir::WalkDir;
 use zeroize::Zeroizing;
 
 pub const VOLUME_MARKER_FILE: &str = ".filepass-volume.json";
+pub const ZK_CLOUD_BLOB_MAGIC: &[u8; 6] = b"SPZK1\0";
+pub const ZK_CLOUD_BLOB_CONTEXT: &str = "skillpass-zk/v1/cloud-blob";
+pub const ZK_CLOUD_JSON_CONTEXT: &str = "skillpass-zk/v1/cloud-json";
+pub const QUEUE_SHARD_ENVELOPE_ALG: &str = "x25519_blake3_chacha20";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct X25519KeypairDto {
+    pub public_key_hex: String,
+    pub key_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct QueueShardEnvelope {
+    pub version: u8,
+    pub alg: String,
+    pub key_id: String,
+    pub aad: String,
+    pub epk_hex: String,
+    pub nonce_hex: String,
+    pub ciphertext_hex: String,
+    pub payload_commitment_hex: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AuditChainEntryDto {
+    pub seq: i64,
+    pub id: String,
+    pub ts_ms: u64,
+    pub actor: String,
+    pub action: String,
+    pub target: String,
+    pub detail_json: String,
+    pub prev_hash: String,
+    pub entry_hash: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AuditChainVerifyDto {
+    pub valid: bool,
+    pub total_entries: usize,
+    pub broken_at_seq: Option<i64>,
+    pub head_hash: String,
+    pub detail: String,
+}
+
+pub fn x25519_public_from_secret(sk: &[u8; 32]) -> [u8; 32] {
+    X25519_BASEPOINT.mul_clamped(*sk).to_bytes()
+}
+
+pub fn x25519_key_id(pk: &[u8; 32]) -> String {
+    let hex = blake3::hash(pk).to_hex();
+    format!("x25519_{}", &hex[..16])
+}
+
+pub fn seal_x25519_shard_envelope(
+    recipient_pk: &[u8; 32],
+    aad: &str,
+    plaintext: &[u8],
+) -> Result<QueueShardEnvelope> {
+    let mut esk = Zeroizing::new([0u8; 32]);
+    rand::rng().fill_bytes(&mut *esk);
+    let epk = X25519_BASEPOINT.mul_clamped(*esk).to_bytes();
+    let shared = Zeroizing::new(MontgomeryPoint(*recipient_pk).mul_clamped(*esk).to_bytes());
+    if *shared == [0u8; 32] {
+        bail!("Invalid X25519 recipient public key (low-order point rejected)");
+    }
+
+    let mut ikm = Zeroizing::new(Vec::with_capacity(96));
+    ikm.extend_from_slice(&*shared);
+    ikm.extend_from_slice(&epk);
+    ikm.extend_from_slice(recipient_pk);
+    let sym_key = Zeroizing::new(blake3::derive_key("skillpass-zk/v1/x25519-shard-chacha20", &ikm));
+
+    let mut nonce_bytes = [0u8; 12];
+    rand::rng().fill_bytes(&mut nonce_bytes);
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(&*sym_key));
+    let ciphertext = cipher
+        .encrypt(
+            Nonce::from_slice(&nonce_bytes),
+            Payload {
+                msg: plaintext,
+                aad: aad.as_bytes(),
+            },
+        )
+        .map_err(|_| anyhow::anyhow!("Queue shard X25519 AEAD encryption failed"))?;
+    let commitment = blake3::hash(&ciphertext).to_hex().to_string();
+
+    Ok(QueueShardEnvelope {
+        version: 1,
+        alg: QUEUE_SHARD_ENVELOPE_ALG.to_string(),
+        key_id: x25519_key_id(recipient_pk),
+        aad: aad.to_string(),
+        epk_hex: hex::encode(epk),
+        nonce_hex: hex::encode(nonce_bytes),
+        ciphertext_hex: hex::encode(&ciphertext),
+        payload_commitment_hex: commitment,
+    })
+}
+
+pub fn open_x25519_shard_envelope(
+    recipient_sk: &[u8; 32],
+    expected_aad: &str,
+    env: &QueueShardEnvelope,
+) -> Result<Vec<u8>> {
+    if env.version != 1 {
+        bail!("Unsupported queue shard envelope version: {}", env.version);
+    }
+    if env.aad != expected_aad {
+        bail!("Queue shard envelope AAD mismatch");
+    }
+    let recipient_pk = x25519_public_from_secret(recipient_sk);
+    let epk_vec = hex::decode(&env.epk_hex).context("Invalid epk_hex")?;
+    let epk: [u8; 32] = epk_vec
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("epk_hex must be 32 bytes"))?;
+    let shared = Zeroizing::new(MontgomeryPoint(epk).mul_clamped(*recipient_sk).to_bytes());
+    if *shared == [0u8; 32] {
+        bail!("Invalid X25519 ephemeral public key (low-order point rejected)");
+    }
+
+    let mut ikm = Zeroizing::new(Vec::with_capacity(96));
+    ikm.extend_from_slice(&*shared);
+    ikm.extend_from_slice(&epk);
+    ikm.extend_from_slice(&recipient_pk);
+    let sym_key = Zeroizing::new(blake3::derive_key("skillpass-zk/v1/x25519-shard-chacha20", &ikm));
+
+    let nonce_vec = hex::decode(&env.nonce_hex).context("Invalid nonce_hex")?;
+    if nonce_vec.len() != 12 {
+        bail!("nonce_hex must be 12 bytes");
+    }
+    let ct = hex::decode(&env.ciphertext_hex).context("Invalid ciphertext_hex")?;
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(&*sym_key));
+    cipher
+        .decrypt(
+            Nonce::from_slice(&nonce_vec),
+            Payload {
+                msg: ct.as_slice(),
+                aad: expected_aad.as_bytes(),
+            },
+        )
+        .map_err(|_| anyhow::anyhow!("X25519 queue shard AEAD verification failed"))
+}
+
+fn compute_audit_entry_hash(
+    seq: i64,
+    id: &str,
+    ts_ms: u64,
+    actor: &str,
+    action: &str,
+    target: &str,
+    detail_json: &str,
+    prev_hash: &str,
+) -> String {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"sp-audit-v1|");
+    hasher.update(seq.to_string().as_bytes());
+    hasher.update(b"|");
+    hasher.update(id.as_bytes());
+    hasher.update(b"|");
+    hasher.update(ts_ms.to_string().as_bytes());
+    hasher.update(b"|");
+    hasher.update(actor.as_bytes());
+    hasher.update(b"|");
+    hasher.update(action.as_bytes());
+    hasher.update(b"|");
+    hasher.update(target.as_bytes());
+    hasher.update(b"|");
+    hasher.update(detail_json.as_bytes());
+    hasher.update(b"|");
+    hasher.update(prev_hash.as_bytes());
+    hasher.finalize().to_hex().to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ZkCloudEnvelope {
+    pub version: u8,
+    pub alg: String,
+    pub aad: String,
+    pub nonce_hex: String,
+    pub ciphertext_hex: String,
+}
+
+/// Returns true if `data` starts with the `SPZK1\0` client-side Zero-Knowledge AEAD header.
+pub fn is_zk_cloud_blob(data: &[u8]) -> bool {
+    data.starts_with(ZK_CLOUD_BLOB_MAGIC)
+}
 
 fn now_unix_ms() -> u64 {
     std::time::SystemTime::now()
@@ -303,6 +491,26 @@ impl VaultManager {
                 detected_at_ms INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_drive_changes ON drive_change_events(drive_id, detected_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS audit_chain (
+                seq INTEGER PRIMARY KEY,
+                id TEXT NOT NULL UNIQUE,
+                ts_ms INTEGER NOT NULL,
+                actor TEXT NOT NULL,
+                action TEXT NOT NULL,
+                target TEXT NOT NULL,
+                detail_json TEXT NOT NULL DEFAULT '{}',
+                prev_hash TEXT NOT NULL,
+                entry_hash TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_audit_chain_ts ON audit_chain(ts_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS pii_sessions (
+                session_id TEXT PRIMARY KEY,
+                token_envelope_json TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
             ",
         )?;
         migrations::run_migrations(&conn, &db_path)?;
@@ -539,6 +747,405 @@ impl VaultManager {
         let conn = self.conn.lock().unwrap();
         let affected = conn.execute("DELETE FROM vault_secrets WHERE id = ?1", params![id])?;
         Ok(affected > 0)
+    }
+
+    /// Encrypts an arbitrary binary cloud payload client-side using a BLAKE3 domain-separated
+    /// subkey derived from the unlocked Vault DEK and bound via AAD to `aad_path`.
+    /// Fails closed if the Vault is not initialized or is currently locked.
+    pub fn seal_cloud_blob(&self, aad_path: &str, plaintext: &[u8]) -> Result<Vec<u8>> {
+        let dek = self.current_dek()?;
+        let subkey = Zeroizing::new(blake3::derive_key(ZK_CLOUD_BLOB_CONTEXT, &*dek));
+        let mut nonce = [0u8; 12];
+        rand::rng().fill_bytes(&mut nonce);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&*subkey));
+        let ct = cipher
+            .encrypt(
+                Nonce::from_slice(&nonce),
+                Payload {
+                    msg: plaintext,
+                    aad: aad_path.as_bytes(),
+                },
+            )
+            .map_err(|e| anyhow::anyhow!("Zero-Knowledge cloud blob encryption failed: {e}"))?;
+        let mut out = Vec::with_capacity(ZK_CLOUD_BLOB_MAGIC.len() + nonce.len() + ct.len());
+        out.extend_from_slice(ZK_CLOUD_BLOB_MAGIC);
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&ct);
+        Ok(out)
+    }
+
+    /// Decrypts a `SPZK1\0` client-side Zero-Knowledge AEAD cloud payload and verifies its AAD
+    /// binding against `aad_path`. Fails closed if the Vault is locked or authentication fails.
+    pub fn open_cloud_blob(&self, aad_path: &str, data: &[u8]) -> Result<Vec<u8>> {
+        const MIN_LEN: usize = 6 + 12 + 16;
+        if data.len() < MIN_LEN || !data.starts_with(ZK_CLOUD_BLOB_MAGIC) {
+            bail!("Invalid Zero-Knowledge cloud blob header or truncated ciphertext");
+        }
+        let dek = self.current_dek()?;
+        let subkey = Zeroizing::new(blake3::derive_key(ZK_CLOUD_BLOB_CONTEXT, &*dek));
+        let nonce = &data[6..18];
+        let ct = &data[18..];
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&*subkey));
+        cipher
+            .decrypt(
+                Nonce::from_slice(nonce),
+                Payload {
+                    msg: ct,
+                    aad: aad_path.as_bytes(),
+                },
+            )
+            .map_err(|_| {
+                anyhow::anyhow!(
+                    "Zero-Knowledge cloud blob decryption failed — wrong Vault key or tampered/mismatched path"
+                )
+            })
+    }
+
+    /// Serializes and encrypts a JSON structure client-side into a `ZkCloudEnvelope` bound to `aad`.
+    pub fn seal_cloud_json<T: Serialize>(&self, aad: &str, value: &T) -> Result<ZkCloudEnvelope> {
+        let dek = self.current_dek()?;
+        let subkey = Zeroizing::new(blake3::derive_key(ZK_CLOUD_JSON_CONTEXT, &*dek));
+        let raw = Zeroizing::new(serde_json::to_vec(value)?);
+        let mut nonce = [0u8; 12];
+        rand::rng().fill_bytes(&mut nonce);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&*subkey));
+        let ct = cipher
+            .encrypt(
+                Nonce::from_slice(&nonce),
+                Payload {
+                    msg: raw.as_slice(),
+                    aad: aad.as_bytes(),
+                },
+            )
+            .map_err(|e| anyhow::anyhow!("Zero-Knowledge cloud JSON encryption failed: {e}"))?;
+        Ok(ZkCloudEnvelope {
+            version: 1,
+            alg: "chacha20poly1305-blake3".to_string(),
+            aad: aad.to_string(),
+            nonce_hex: hex::encode(nonce),
+            ciphertext_hex: hex::encode(ct),
+        })
+    }
+
+    /// Decrypts and deserializes a `ZkCloudEnvelope`, verifying version and `expected_aad` binding.
+    pub fn open_cloud_json<T: for<'de> Deserialize<'de>>(
+        &self,
+        expected_aad: &str,
+        env: &ZkCloudEnvelope,
+    ) -> Result<T> {
+        if env.version != 1 {
+            bail!("Unsupported Zero-Knowledge envelope version: {}", env.version);
+        }
+        if env.aad != expected_aad {
+            bail!(
+                "Zero-Knowledge envelope AAD mismatch (expected '{expected_aad}', got '{}')",
+                env.aad
+            );
+        }
+        let dek = self.current_dek()?;
+        let subkey = Zeroizing::new(blake3::derive_key(ZK_CLOUD_JSON_CONTEXT, &*dek));
+        let nonce_bytes = hex::decode(&env.nonce_hex).context("Corrupt ZK envelope nonce")?;
+        if nonce_bytes.len() != 12 {
+            bail!("Invalid ZK envelope nonce length");
+        }
+        let ct_bytes = hex::decode(&env.ciphertext_hex).context("Corrupt ZK envelope ciphertext")?;
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&*subkey));
+        let pt = Zeroizing::new(
+            cipher
+                .decrypt(
+                    Nonce::from_slice(&nonce_bytes),
+                    Payload {
+                        msg: ct_bytes.as_slice(),
+                        aad: expected_aad.as_bytes(),
+                    },
+                )
+                .map_err(|_| {
+                    anyhow::anyhow!(
+                        "Zero-Knowledge cloud JSON decryption failed — wrong Vault key or tampered payload"
+                    )
+                })?,
+        );
+        serde_json::from_slice(&pt).context("Corrupt decrypted ZK JSON payload")
+    }
+
+    pub fn device_x25519_keypair(&self) -> Result<(Zeroizing<[u8; 32]>, X25519KeypairDto)> {
+        let dek = self.current_dek()?;
+        let sk = Zeroizing::new(blake3::derive_key("skillpass-zk/v1/device-x25519-sk", &*dek));
+        let pk = x25519_public_from_secret(&sk);
+        Ok((
+            sk,
+            X25519KeypairDto {
+                public_key_hex: hex::encode(pk),
+                key_id: x25519_key_id(&pk),
+            },
+        ))
+    }
+
+    fn pii_session_salt(&self) -> [u8; 32] {
+        if let Ok(dek) = self.current_dek() {
+            return blake3::derive_key("skillpass-pii/v1/vault-salt", &*dek);
+        }
+        blake3::derive_key(
+            "skillpass-pii/v1/vault-dir-salt",
+            self.vault_dir.to_string_lossy().as_bytes(),
+        )
+    }
+
+    fn current_unix_ms() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    }
+
+    pub fn redact_for_ai(
+        &self,
+        text: &str,
+        policy: &pii::PiiRedactionPolicy,
+        session_id: Option<&str>,
+    ) -> Result<pii::PiiRedactionResult> {
+        let salt = self.pii_session_salt();
+        let mut res = pii::redact_text_locally(text, policy, &salt);
+        if let Some(sid) = session_id.map(str::trim).filter(|s| !s.is_empty())
+            && self.is_unlocked()
+            && !res.token_map.is_empty()
+        {
+            let mut merged = self.load_pii_session_tokens(sid).unwrap_or_default();
+            for entry in &res.token_map {
+                if !merged.iter().any(|m| m.token == entry.token) {
+                    merged.push(entry.clone());
+                }
+            }
+            let aad = format!("skillpass-zk/v1/pii-session:{sid}");
+            let env = self.seal_cloud_json(&aad, &merged)?;
+            let env_json = serde_json::to_string(&env)?;
+            let now = Self::current_unix_ms() as i64;
+            let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+            conn.execute(
+                "INSERT INTO pii_sessions (session_id, token_envelope_json, created_at_ms, updated_at_ms)
+                 VALUES (?1, ?2, ?3, ?3)
+                 ON CONFLICT(session_id) DO UPDATE SET token_envelope_json = excluded.token_envelope_json, updated_at_ms = excluded.updated_at_ms",
+                params![sid, env_json, now],
+            )?;
+            res.token_map = merged;
+        }
+        Ok(res)
+    }
+
+    pub fn load_pii_session_tokens(&self, session_id: &str) -> Result<Vec<pii::PiiRedactionEntry>> {
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return Ok(Vec::new());
+        }
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        let env_json: Option<String> = conn
+            .query_row(
+                "SELECT token_envelope_json FROM pii_sessions WHERE session_id = ?1",
+                params![sid],
+                |r| r.get(0),
+            )
+            .optional()?;
+        drop(conn);
+        let Some(raw) = env_json else {
+            return Ok(Vec::new());
+        };
+        let env: ZkCloudEnvelope = serde_json::from_str(&raw)?;
+        let aad = format!("skillpass-zk/v1/pii-session:{sid}");
+        self.open_cloud_json(&aad, &env)
+    }
+
+    pub fn rehydrate_from_ai(
+        &self,
+        text: &str,
+        explicit_tokens: Option<&[pii::PiiRedactionEntry]>,
+        session_id: Option<&str>,
+    ) -> Result<String> {
+        let mut entries: Vec<pii::PiiRedactionEntry> = Vec::new();
+        if let Some(sid) = session_id.map(str::trim).filter(|s| !s.is_empty())
+            && self.is_unlocked()
+            && let Ok(stored) = self.load_pii_session_tokens(sid)
+        {
+            entries.extend(stored);
+        }
+        if let Some(extra) = explicit_tokens {
+            for e in extra {
+                if !entries.iter().any(|x| x.token == e.token) {
+                    entries.push(e.clone());
+                }
+            }
+        }
+        Ok(pii::rehydrate_text_locally(text, &entries))
+    }
+
+    pub fn append_audit_chain_entry(
+        &self,
+        actor: &str,
+        action: &str,
+        target: &str,
+        detail: serde_json::Value,
+    ) -> Result<AuditChainEntryDto> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        let tx = conn.unchecked_transaction()?;
+        let (last_seq, prev_hash): (i64, String) = tx
+            .query_row(
+                "SELECT seq, entry_hash FROM audit_chain ORDER BY seq DESC LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .unwrap_or_else(|| (0, "0".repeat(64)));
+        let seq = last_seq + 1;
+        let id = format!("aud_{}", Uuid::new_v4().simple());
+        let ts_ms = Self::current_unix_ms();
+        let detail_json = serde_json::to_string(&detail)?;
+        let actor_s = actor.trim();
+        let action_s = action.trim();
+        let target_s = target.trim();
+        let entry_hash = compute_audit_entry_hash(
+            seq,
+            &id,
+            ts_ms,
+            actor_s,
+            action_s,
+            target_s,
+            &detail_json,
+            &prev_hash,
+        );
+        tx.execute(
+            "INSERT INTO audit_chain (seq, id, ts_ms, actor, action, target, detail_json, prev_hash, entry_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                seq,
+                &id,
+                ts_ms as i64,
+                actor_s,
+                action_s,
+                target_s,
+                &detail_json,
+                &prev_hash,
+                &entry_hash,
+            ],
+        )?;
+        tx.commit()?;
+        Ok(AuditChainEntryDto {
+            seq,
+            id,
+            ts_ms,
+            actor: actor_s.to_string(),
+            action: action_s.to_string(),
+            target: target_s.to_string(),
+            detail_json,
+            prev_hash,
+            entry_hash,
+        })
+    }
+
+    pub fn list_audit_chain(&self, limit: usize) -> Result<Vec<AuditChainEntryDto>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        let lim = limit.clamp(1, 1000) as i64;
+        let mut stmt = conn.prepare(
+            "SELECT seq, id, ts_ms, actor, action, target, detail_json, prev_hash, entry_hash
+             FROM audit_chain ORDER BY seq DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![lim], |r| {
+            Ok(AuditChainEntryDto {
+                seq: r.get(0)?,
+                id: r.get(1)?,
+                ts_ms: r.get::<_, i64>(2)? as u64,
+                actor: r.get(3)?,
+                action: r.get(4)?,
+                target: r.get(5)?,
+                detail_json: r.get(6)?,
+                prev_hash: r.get(7)?,
+                entry_hash: r.get(8)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn verify_audit_chain(&self) -> Result<AuditChainVerifyDto> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        let mut stmt = conn.prepare(
+            "SELECT seq, id, ts_ms, actor, action, target, detail_json, prev_hash, entry_hash
+             FROM audit_chain ORDER BY seq ASC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(AuditChainEntryDto {
+                seq: r.get(0)?,
+                id: r.get(1)?,
+                ts_ms: r.get::<_, i64>(2)? as u64,
+                actor: r.get(3)?,
+                action: r.get(4)?,
+                target: r.get(5)?,
+                detail_json: r.get(6)?,
+                prev_hash: r.get(7)?,
+                entry_hash: r.get(8)?,
+            })
+        })?;
+        let mut expected_seq = 1i64;
+        let mut expected_prev = "0".repeat(64);
+        let mut total = 0usize;
+        for row in rows {
+            let e = row?;
+            total += 1;
+            if e.seq != expected_seq {
+                return Ok(AuditChainVerifyDto {
+                    valid: false,
+                    total_entries: total,
+                    broken_at_seq: Some(e.seq),
+                    head_hash: expected_prev,
+                    detail: format!(
+                        "Audit sequence gap at seq={} (expected {})",
+                        e.seq, expected_seq
+                    ),
+                });
+            }
+            if e.prev_hash != expected_prev {
+                return Ok(AuditChainVerifyDto {
+                    valid: false,
+                    total_entries: total,
+                    broken_at_seq: Some(e.seq),
+                    head_hash: e.entry_hash,
+                    detail: format!("Audit prev_hash mismatch at seq={}", e.seq),
+                });
+            }
+            let recomputed = compute_audit_entry_hash(
+                e.seq,
+                &e.id,
+                e.ts_ms,
+                &e.actor,
+                &e.action,
+                &e.target,
+                &e.detail_json,
+                &e.prev_hash,
+            );
+            if recomputed != e.entry_hash {
+                return Ok(AuditChainVerifyDto {
+                    valid: false,
+                    total_entries: total,
+                    broken_at_seq: Some(e.seq),
+                    head_hash: e.entry_hash,
+                    detail: format!("Audit entry_hash tampered at seq={}", e.seq),
+                });
+            }
+            expected_prev = e.entry_hash;
+            expected_seq += 1;
+        }
+        Ok(AuditChainVerifyDto {
+            valid: true,
+            total_entries: total,
+            broken_at_seq: None,
+            head_hash: expected_prev,
+            detail: if total == 0 {
+                "Audit chain initialized (0 entries)".to_string()
+            } else {
+                format!("BLAKE3 audit chain verified across {total} entries")
+            },
+        })
     }
 
     pub fn status(&self) -> Result<VaultStatusDto> {
@@ -3082,6 +3689,158 @@ mod tests {
             let det = vm.get_drive_details(&first_online.id).unwrap();
             assert!(det.summary.is_online, "expected detected drive {} to stay online in details", first_online.id);
         }
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn zk_cloud_blob_roundtrip_and_aad_binding() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_zk_blob_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+
+        // Fail closed while uninitialized / locked
+        assert!(vm.seal_cloud_blob("DrivePass/USB/secret.txt", b"top-secret").is_err());
+
+        vm.init("super-strong-pass").unwrap();
+        let pt = b"Confidential Hungarian client contract data: Taj 123-456-789";
+        let path = "DrivePass/WorkUSB/contract.pdf";
+        let sealed = vm.seal_cloud_blob(path, pt).unwrap();
+        assert!(is_zk_cloud_blob(&sealed));
+        assert!(!sealed.windows(pt.len()).any(|w| w == pt));
+
+        let opened = vm.open_cloud_blob(path, &sealed).unwrap();
+        assert_eq!(opened, pt);
+
+        // Wrong AAD path must fail authentication
+        assert!(vm.open_cloud_blob("DrivePass/WorkUSB/other.pdf", &sealed).is_err());
+
+        // Tampered ciphertext must fail authentication
+        let mut tampered = sealed.clone();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0xFF;
+        assert!(vm.open_cloud_blob(path, &tampered).is_err());
+
+        // Locked vault must fail closed
+        vm.lock();
+        assert!(vm.seal_cloud_blob(path, pt).is_err());
+        assert!(vm.open_cloud_blob(path, &sealed).is_err());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn zk_cloud_json_roundtrip_and_tamper_rejection() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_zk_json_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+        vm.init("vault-json-pass").unwrap();
+
+        #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+        struct SecretPayload {
+            contact: String,
+            notes: String,
+        }
+
+        let input = SecretPayload {
+            contact: "Kovács Anna <anna@example.hu>".to_string(),
+            notes: "Ügyvédi megbízás".to_string(),
+        };
+        let env = vm.seal_cloud_json("skillpass-zk/v1/profile-sections", &input).unwrap();
+        assert_eq!(env.version, 1);
+        assert!(!env.ciphertext_hex.contains("Kov"));
+
+        let decoded: SecretPayload = vm
+            .open_cloud_json("skillpass-zk/v1/profile-sections", &env)
+            .unwrap();
+        assert_eq!(decoded, input);
+
+        // Wrong expected AAD must fail
+        assert!(
+            vm.open_cloud_json::<SecretPayload>("skillpass-zk/v1/wrong-aad", &env)
+                .is_err()
+        );
+
+        // Locked vault must fail closed
+        vm.lock();
+        assert!(
+            vm.seal_cloud_json("skillpass-zk/v1/profile-sections", &input)
+                .is_err()
+        );
+        assert!(
+            vm.open_cloud_json::<SecretPayload>("skillpass-zk/v1/profile-sections", &env)
+                .is_err()
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn x25519_shard_envelope_and_tamper_evident_audit_chain() {
+        let tmp = std::env::temp_dir().join(format!("fp_x25519_audit_{}", Uuid::new_v4()));
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+        vm.init("audit-passphrase-123").unwrap();
+
+        let (sk, kp) = vm.device_x25519_keypair().unwrap();
+        assert!(kp.key_id.starts_with("x25519_"));
+        let mut pk_bytes = [0u8; 32];
+        pk_bytes.copy_from_slice(&hex::decode(&kp.public_key_hex).unwrap());
+
+        let aad = "skillpass-zk/v1/shard:job1:0";
+        let env = seal_x25519_shard_envelope(&pk_bytes, aad, b"confidential-shard-data").unwrap();
+        assert_eq!(env.alg, QUEUE_SHARD_ENVELOPE_ALG);
+        let decrypted = open_x25519_shard_envelope(&sk, aad, &env).unwrap();
+        assert_eq!(decrypted, b"confidential-shard-data");
+        assert!(open_x25519_shard_envelope(&sk, "wrong-aad", &env).is_err());
+
+        // Vault-backed PII session redaction + rehydration
+        let pii_res = vm
+            .redact_for_ai(
+                "Kapcsolat: anna@ceg.hu, IBAN: HU42 1177 3016 1111 1018 0000 0000, kulcs: sk-proj-secret1234567890abcd",
+                &pii::PiiRedactionPolicy::default(),
+                Some("agent-sess-1"),
+            )
+            .unwrap();
+        assert!(!pii_res.redacted_text.contains("anna@ceg.hu"));
+        assert!(!pii_res.redacted_text.contains("sk-proj-secret"));
+        let restored = vm
+            .rehydrate_from_ai(&pii_res.redacted_text, None, Some("agent-sess-1"))
+            .unwrap();
+        assert!(restored.contains("anna@ceg.hu"));
+        assert!(restored.contains("HU42 1177 3016 1111 1018 0000 0000"));
+        assert!(!restored.contains("sk-proj-secret"));
+
+        // Audit chain append + verification + tamper detection
+        vm.append_audit_chain_entry(
+            "system",
+            "sovereignty_switch",
+            "local_only",
+            serde_json::json!({"prev": "eu_cosmos"}),
+        )
+        .unwrap();
+        let e2 = vm
+            .append_audit_chain_entry(
+                "daemon",
+                "egress_blocked",
+                "https://api.openai.com/v1",
+                serde_json::json!({"mode": "local_only"}),
+            )
+            .unwrap();
+        let ok = vm.verify_audit_chain().unwrap();
+        assert!(ok.valid);
+        assert_eq!(ok.total_entries, 2);
+
+        {
+            let conn = vm.conn.lock().unwrap();
+            conn.execute(
+                "UPDATE audit_chain SET action = 'tampered' WHERE seq = ?1",
+                params![e2.seq],
+            )
+            .unwrap();
+        }
+        let tampered = vm.verify_audit_chain().unwrap();
+        assert!(!tampered.valid);
+        assert_eq!(tampered.broken_at_seq, Some(e2.seq));
 
         let _ = fs::remove_dir_all(&tmp);
     }

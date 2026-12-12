@@ -8,6 +8,7 @@ import {
   isBuiltinLocale,
   isExtraPhraseLocale,
   isExtraPhrasesLoaded,
+  isRtlLocale,
   translateKey,
   translatePair,
   translateTemplate,
@@ -147,8 +148,9 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (typeof document !== "undefined") {
       document.documentElement.lang = bcp47;
+      document.documentElement.dir = isRtlLocale(lang) ? "rtl" : "ltr";
     }
-  }, [bcp47]);
+  }, [bcp47, lang]);
 
   const t = useCallback(
     (key: TranslationKey): string => {

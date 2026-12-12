@@ -16,7 +16,7 @@ export const TERMS_LOCAL_STORAGE_KEY = "skillpass-alpha-terms-acceptance-v1";
 
 interface EarlyAlphaTermsGateProps {
   lang: string;
-  onAccept: () => Promise<void> | void;
+  onAccept: (opts?: { startOffline?: boolean }) => Promise<void> | void;
   onOpenExternalUrl: (url: string) => void;
   onQuit?: () => void;
 }
@@ -29,13 +29,14 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
 }) => {
   const { setLang, tr, trf } = useI18n();
   const [checked, setChecked] = useState(false);
+  const [startOffline, setStartOffline] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const handleContinue = async () => {
     if (!checked || busy) return;
     setBusy(true);
     try {
-      await onAccept();
+      await onAccept({ startOffline });
     } finally {
       setBusy(false);
     }
@@ -136,6 +137,22 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
           <label className="sp-terms-check">
             <input
               type="checkbox"
+              data-testid="terms-offline-checkbox"
+              checked={startOffline}
+              onChange={(e) => setStartOffline(e.target.checked)}
+            />
+            <span>
+              {tr(
+                "Indítás 100% Teljes Offline / Air-Gapped módban (0 internetes forgalom — csak helyi gép, LAN és saját VPN)",
+                "Start in 100% Offline / Air-Gapped mode (zero internet traffic — local machine, LAN and own VPN only)"
+              )}
+            </span>
+          </label>
+
+          <label className="sp-terms-check">
+            <input
+              type="checkbox"
+              data-testid="terms-accept-checkbox"
               checked={checked}
               onChange={(e) => setChecked(e.target.checked)}
             />

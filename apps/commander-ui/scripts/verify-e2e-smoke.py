@@ -233,7 +233,7 @@ def main() -> int:
                 )
 
                 # Accept terms and continue
-                page.locator(".sp-terms-check input[type='checkbox']").check()
+                page.locator("[data-testid='terms-accept-checkbox']").check()
                 continue_btn = page.locator(".sp-terms-foot button.btn-primary").last
                 continue_btn.click()
                 page.wait_for_selector(".app-topbar", timeout=8000)

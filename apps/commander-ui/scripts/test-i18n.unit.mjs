@@ -13,13 +13,17 @@ const EXTRA_CODES = ["de", "es", "tr", "ro", "sk", "sr"];
 const ALL_CODES = ["hu", "en", ...EXTRA_CODES];
 
 let core;
+let studio;
 let tmpDir;
 
 before(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sp-i18n-unit-"));
   fs.writeFileSync(path.join(tmpDir, "package.json"), JSON.stringify({ type: "module" }));
   esbuild.buildSync({
-    entryPoints: [path.join(UI_ROOT, "src/i18n/core.ts")],
+    entryPoints: [
+      path.join(UI_ROOT, "src/i18n/core.ts"),
+      path.join(UI_ROOT, "src/i18n/studioUtils.ts"),
+    ],
     bundle: true,
     splitting: true,
     format: "esm",
@@ -29,6 +33,7 @@ before(async () => {
     outdir: tmpDir,
   });
   core = await import(pathToFileURL(path.join(tmpDir, "core.js")).href);
+  studio = await import(pathToFileURL(path.join(tmpDir, "studioUtils.js")).href);
   assert.equal(core.isExtraPhrasesLoaded("tr"), false, "Extra phrases should start unloaded before lazy import");
   assert.equal(await core.ensureExtraPhrasesLoaded("tr"), true, "ensureExtraPhrasesLoaded('tr') must succeed");
   assert.equal(core.isExtraPhrasesLoaded("tr"), true, "tr must be marked loaded after ensureExtraPhrasesLoaded");
@@ -66,6 +71,12 @@ describe("SkillPass i18n Core & Built-in Locales", () => {
     assert.equal(core.bcp47ForLang("ro"), "ro-RO");
     assert.equal(core.bcp47ForLang("sk"), "sk-SK");
     assert.equal(core.bcp47ForLang("sr"), "sr-RS");
+    assert.equal(core.bcp47ForLang("fr"), "fr-FR");
+    assert.equal(core.bcp47ForLang("uk"), "uk-UA");
+    assert.equal(core.bcp47ForLang("ja"), "ja-JP");
+    assert.equal(core.isRtlLocale("ar"), true);
+    assert.equal(core.isRtlLocale("he-IL"), true);
+    assert.equal(core.isRtlLocale("fr"), false);
   });
 
   test("translatePair resolves hu, en, custom overrides, and fallback", () => {
@@ -79,6 +90,10 @@ describe("SkillPass i18n Core & Built-in Locales", () => {
     assert.equal(
       core.translatePair("xx", "Aktívak", "Other", { "Aktívak": "CustomHU" }),
       "CustomHU"
+    );
+    assert.equal(
+      core.translatePair("hu", "Aktívak", "Active", { Active: "Saját felülírás" }),
+      "Saját felülírás"
     );
   });
 
@@ -196,5 +211,103 @@ describe("6-Language Phrase Dictionaries & Screenshot Regression Coverage", () =
       const ratio = multiWordTranslated / Math.max(1, multiWordTotal);
       assert.ok(ratio >= 0.9, `${code}: expected >=90% localized multi-word phrases, got ${(ratio * 100).toFixed(1)}%`);
     }
+  });
+});
+
+describe("Language Studio Engine (studioUtils.ts)", () => {
+  const sampleEntries = [
+    {
+      id: "topbar.settings",
+      kind: "core",
+      group: "Core UI",
+      hu: "Beállítások",
+      en: "Settings",
+      placeholders: [],
+    },
+    {
+      id: "Saved {0} items in {1}.",
+      kind: "phrase",
+      group: "CopyPass",
+      hu: "{0} elem elmentve ide: {1}.",
+      en: "Saved {0} items in {1}.",
+      placeholders: ["0", "1"],
+    },
+    {
+      id: "Longer Hungarian sentence check",
+      kind: "phrase",
+      group: "NotesPass",
+      hu: "Hosszabb magyar nyelvű ellenőrző mondat",
+      en: "Longer Hungarian sentence check",
+      placeholders: [],
+    },
+  ];
+
+  test("validates missing entries, placeholder parity, and Hungarian leaks", () => {
+    assert.equal(studio.validateStudioValue(sampleEntries[0], "", "fr").status, "missing");
+    assert.equal(studio.validateStudioValue(sampleEntries[0], "Paramètres", "fr").status, "ok");
+
+    const phErr = studio.validateStudioValue(sampleEntries[1], "{0} éléments enregistrés.", "fr");
+    assert.equal(phErr.status, "placeholder_error");
+    assert.deepEqual(phErr.missingPlaceholders, ["1"]);
+
+    const huLeak = studio.validateStudioValue(
+      sampleEntries[2],
+      "Hosszabb magyar nyelvű ellenőrző mondat",
+      "fr"
+    );
+    assert.equal(huLeak.status, "hu_leak");
+    assert.equal(
+      studio.validateStudioValue(sampleEntries[2], "Hosszabb magyar nyelvű ellenőrző mondat", "hu").status,
+      "ok"
+    );
+  });
+
+  test("computes accurate stats, compact JSON/Missing exports, and RFC-4180 CSV roundtrip", () => {
+    const draft = {
+      "topbar.settings": 'Paramètres, "général"',
+      "Saved {0} items in {1}.": "",
+    };
+    const stats = studio.computeStudioStats(sampleEntries, draft, {}, "fr");
+    assert.equal(stats.total, 3);
+    assert.equal(stats.translated, 1);
+    assert.equal(stats.missing, 2);
+    assert.equal(stats.modified, 1);
+
+    const csv = studio.exportLocaleCsv(sampleEntries, draft);
+    const parsedCsv = studio.parseImportedLocaleFile(csv, "skillpass-fr.csv");
+    assert.equal(parsedCsv.format, "csv");
+    assert.equal(parsedCsv.code, "fr");
+    assert.equal(parsedCsv.strings["topbar.settings"], 'Paramètres, "général"');
+
+    const missingOnly = JSON.parse(studio.exportMissingOnlyJson(sampleEntries, draft, "fr"));
+    assert.deepEqual(Object.keys(missingOnly).sort(), [
+      "Longer Hungarian sentence check",
+      "Saved {0} items in {1}.",
+    ]);
+  });
+
+  test("supports AI JSON code-fence parsing, merge vs overwrite, and batch prompt building", () => {
+    const batch = studio.buildAiTranslationPrompt(sampleEntries, { "topbar.settings": "Paramètres" }, "fr", "Français", 10);
+    assert.equal(batch.batchCount, 2);
+    assert.ok(batch.promptText.includes("Français"));
+    assert.ok(batch.promptText.includes("Saved {0} items in {1}."));
+
+    const fenced = "```json\n" + JSON.stringify({
+      "topbar.settings": "ShouldNotOverwriteInMerge",
+      "Saved {0} items in {1}.": "{0} éléments dans {1}.",
+      "unknown.extra.key": "ignored",
+    }) + "\n```";
+    const parsed = studio.parseImportedLocaleFile(fenced, "fr.json");
+    const valid = new Set(sampleEntries.map((e) => e.id));
+
+    const merged = studio.mergeImportedStrings({ "topbar.settings": "Paramètres" }, parsed.strings, valid, "merge");
+    assert.equal(merged.nextDraft["topbar.settings"], "Paramètres");
+    assert.equal(merged.nextDraft["Saved {0} items in {1}."], "{0} éléments dans {1}.");
+    assert.equal(merged.appliedCount, 1);
+    assert.equal(merged.unknownKeysCount, 1);
+
+    const overwritten = studio.mergeImportedStrings({ "topbar.settings": "Paramètres" }, parsed.strings, valid, "overwrite");
+    assert.equal(overwritten.nextDraft["topbar.settings"], "ShouldNotOverwriteInMerge");
+    assert.equal(overwritten.appliedCount, 2);
   });
 });

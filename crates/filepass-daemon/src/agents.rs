@@ -1472,6 +1472,40 @@ pub(crate) async fn dispatch_agent_session_core(
     })
     .await??;
 
+    let prepare_ai_prompt = |base_url: &str, sess_id: &str, raw: &str| -> std::result::Result<(String, bool), String> {
+        if crate::enforce_outbound_egress(state, "agent_ai_dispatch", base_url).is_err() {
+            return Err(format!(
+                "Offline / Air-Gapped mód aktív: külső AI végpont blokkolva ({base_url})."
+            ));
+        }
+        let host = crate::extract_host_for_egress(base_url);
+        if crate::is_private_or_vpn_host(&host) {
+            return Ok((raw.to_string(), false));
+        }
+        match state.vault.redact_for_ai(
+            raw,
+            &filepass_vault::pii::PiiRedactionPolicy::default(),
+            Some(sess_id),
+        ) {
+            Ok(res) => {
+                if res.secrets_redacted_count > 0 || res.pii_tokens_count > 0 {
+                    let _ = state.vault.append_audit_chain_entry(
+                        "agent_guard",
+                        "agent_ai_pii_redacted",
+                        &host,
+                        serde_json::json!({
+                            "session_id": sess_id,
+                            "secrets_redacted": res.secrets_redacted_count,
+                            "pii_tokens": res.pii_tokens_count,
+                        }),
+                    );
+                }
+                Ok((res.redacted_text, true))
+            }
+            Err(_) => Ok((raw.to_string(), false)),
+        }
+    };
+
     // Live execution for Ollama / MLX if requested
     let mut final_status = if agent.provider == "ollama" || agent.provider == "mlx" {
         "completed".to_string()
@@ -1489,37 +1523,55 @@ pub(crate) async fn dispatch_agent_session_core(
         } else {
             agent.model_name.clone()
         };
-        let client = filepass_auth::net::build_http_client(
-            Some(&format!("SkillPass/{CURRENT_VERSION}")),
-            Duration::from_secs(30),
-        );
-        let body = serde_json::json!({
-            "model": model,
-            "prompt": prompt,
-            "stream": false
-        });
-        let body_bytes = serde_json::to_vec(&body).unwrap_or_default();
-        match client
-            .post(format!("{base}/api/generate"))
-            .header("Content-Type", "application/json")
-            .body(body_bytes)
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => resp
-                .bytes()
-                .await
-                .ok()
-                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-                .and_then(|v| v.get("response").and_then(|r| r.as_str()).map(str::to_string))
-                .unwrap_or_else(|| "Ollama üres választ adott.".to_string()),
-            Ok(resp) => {
-                final_status = "error".to_string();
-                format!("Ollama hiba ({})", resp.status())
+        match prepare_ai_prompt(&base, &session.id, &prompt) {
+            Err(blocked_msg) => {
+                final_status = "blocked".to_string();
+                blocked_msg
             }
-            Err(e) => {
-                final_status = "queued_mcp".to_string();
-                format!("Az Ollama szerver nem elérhető ({base}): {e}")
+            Ok((outbound_prompt, was_redacted)) => {
+                let client = filepass_auth::net::build_http_client(
+                    Some(&format!("SkillPass/{CURRENT_VERSION}")),
+                    Duration::from_secs(30),
+                );
+                let body = serde_json::json!({
+                    "model": model,
+                    "prompt": outbound_prompt,
+                    "stream": false
+                });
+                let body_bytes = serde_json::to_vec(&body).unwrap_or_default();
+                match client
+                    .post(format!("{base}/api/generate"))
+                    .header("Content-Type", "application/json")
+                    .body(body_bytes)
+                    .send()
+                    .await
+                {
+                    Ok(resp) if resp.status().is_success() => {
+                        let raw_ans = resp
+                            .bytes()
+                            .await
+                            .ok()
+                            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                            .and_then(|v| v.get("response").and_then(|r| r.as_str()).map(str::to_string))
+                            .unwrap_or_else(|| "Ollama üres választ adott.".to_string());
+                        if was_redacted {
+                            state
+                                .vault
+                                .rehydrate_from_ai(&raw_ans, None, Some(&session.id))
+                                .unwrap_or(raw_ans)
+                        } else {
+                            raw_ans
+                        }
+                    }
+                    Ok(resp) => {
+                        final_status = "error".to_string();
+                        format!("Ollama hiba ({})", resp.status())
+                    }
+                    Err(e) => {
+                        final_status = "queued_mcp".to_string();
+                        format!("Az Ollama szerver nem elérhető ({base}): {e}")
+                    }
+                }
             }
         }
     } else if req.execute_live && agent.provider == "mlx" {
@@ -1533,45 +1585,63 @@ pub(crate) async fn dispatch_agent_session_core(
         } else {
             agent.model_name.clone()
         };
-        let client = filepass_auth::net::build_http_client(
-            Some(&format!("SkillPass/{CURRENT_VERSION}")),
-            Duration::from_secs(30),
-        );
-        let body = serde_json::json!({
-            "model": model,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.2
-        });
-        let body_bytes = serde_json::to_vec(&body).unwrap_or_default();
-        match client
-            .post(format!("{base}/v1/chat/completions"))
-            .header("Content-Type", "application/json")
-            .body(body_bytes)
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => resp
-                .bytes()
-                .await
-                .ok()
-                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-                .and_then(|v| {
-                    v.get("choices")
-                        .and_then(|c| c.as_array())
-                        .and_then(|arr| arr.first())
-                        .and_then(|first| first.get("message"))
-                        .and_then(|msg| msg.get("content"))
-                        .and_then(|s| s.as_str())
-                        .map(str::to_string)
-                })
-                .unwrap_or_else(|| "MLX üres választ adott.".to_string()),
-            Ok(resp) => {
-                final_status = "error".to_string();
-                format!("MLX szerver hiba ({})", resp.status())
+        match prepare_ai_prompt(&base, &session.id, &prompt) {
+            Err(blocked_msg) => {
+                final_status = "blocked".to_string();
+                blocked_msg
             }
-            Err(e) => {
-                final_status = "queued_mcp".to_string();
-                format!("Az MLX szerver nem elérhető ({base}): {e}")
+            Ok((outbound_prompt, was_redacted)) => {
+                let client = filepass_auth::net::build_http_client(
+                    Some(&format!("SkillPass/{CURRENT_VERSION}")),
+                    Duration::from_secs(30),
+                );
+                let body = serde_json::json!({
+                    "model": model,
+                    "messages": [{"role": "user", "content": outbound_prompt}],
+                    "temperature": 0.2
+                });
+                let body_bytes = serde_json::to_vec(&body).unwrap_or_default();
+                match client
+                    .post(format!("{base}/v1/chat/completions"))
+                    .header("Content-Type", "application/json")
+                    .body(body_bytes)
+                    .send()
+                    .await
+                {
+                    Ok(resp) if resp.status().is_success() => {
+                        let raw_ans = resp
+                            .bytes()
+                            .await
+                            .ok()
+                            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                            .and_then(|v| {
+                                v.get("choices")
+                                    .and_then(|c| c.as_array())
+                                    .and_then(|arr| arr.first())
+                                    .and_then(|first| first.get("message"))
+                                    .and_then(|msg| msg.get("content"))
+                                    .and_then(|s| s.as_str())
+                                    .map(str::to_string)
+                            })
+                            .unwrap_or_else(|| "MLX üres választ adott.".to_string());
+                        if was_redacted {
+                            state
+                                .vault
+                                .rehydrate_from_ai(&raw_ans, None, Some(&session.id))
+                                .unwrap_or(raw_ans)
+                        } else {
+                            raw_ans
+                        }
+                    }
+                    Ok(resp) => {
+                        final_status = "error".to_string();
+                        format!("MLX szerver hiba ({})", resp.status())
+                    }
+                    Err(e) => {
+                        final_status = "queued_mcp".to_string();
+                        format!("Az MLX szerver nem elérhető ({base}): {e}")
+                    }
+                }
             }
         }
     } else {

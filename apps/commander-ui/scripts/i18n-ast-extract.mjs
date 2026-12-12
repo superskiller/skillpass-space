@@ -70,11 +70,37 @@ export function extractPlaceholders(str) {
   return [...new Set([...str.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]))].sort();
 }
 
+export function classifyModuleGroup(relPath) {
+  const norm = String(relPath || "").replace(/\\/g, "/");
+  if (/CopyPass/i.test(norm)) return "CopyPass";
+  if (/ProjectPass/i.test(norm)) return "ProjectPass";
+  if (/TalkPass|webrtcCall|whisper/i.test(norm)) return "TalkPass & AI";
+  if (/DrivesView|DrivePass/i.test(norm)) return "DrivePass";
+  if (/NotesPass/i.test(norm)) return "NotesPass";
+  if (/EditPass|ViewerEditor/i.test(norm)) return "EditPass";
+  if (/AgentPass/i.test(norm)) return "AgentPass";
+  if (/RemotePass/i.test(norm)) return "RemotePass";
+  if (/ScreenPass/i.test(norm)) return "ScreenPass";
+  if (/CloudPass/i.test(norm)) return "CloudPass";
+  if (/AutoPass/i.test(norm)) return "AutoPass";
+  if (/ClipPass/i.test(norm)) return "ClipPass";
+  if (/ContactsPass/i.test(norm)) return "ContactsPass";
+  if (/ModelPass/i.test(norm)) return "ModelPass";
+  if (/QueuePass/i.test(norm)) return "QueuePass";
+  if (/SpaceHub/i.test(norm)) return "SpaceHub";
+  if (/space-chrome|WebPass|SpaceDeck|StoreModal/i.test(norm)) return "SpaceDeck & Store";
+  if (/SettingsModal|Language|AccountMenu|Auth|EarlyAlpha|sovereignty/i.test(norm)) {
+    return "Settings & Auth";
+  }
+  return "Core UI";
+}
+
 export function scanCodebaseI18n(uiRoot) {
   const srcDir = path.join(uiRoot, "src");
   const files = walkSrcFiles(srcDir);
 
   const phrases = new Map(); // en -> hu
+  const phraseGroups = new Map(); // en -> module group
   const isHuTernaries = [];
   const dynamicTrCalls = [];
   const mismatchedTrfCalls = [];
@@ -84,6 +110,7 @@ export function scanCodebaseI18n(uiRoot) {
 
   for (const file of files) {
     const rel = path.relative(uiRoot, file);
+    const modGroup = classifyModuleGroup(rel);
     const code = fs.readFileSync(file, "utf8");
     const lines = code.split("\n");
     for (let i = 0; i < lines.length; i++) {
@@ -115,8 +142,11 @@ export function scanCodebaseI18n(uiRoot) {
           const huArg = node.arguments[offset];
           const enArg = node.arguments[offset + 1];
           if (isStringLiteralNode(huArg) && isStringLiteralNode(enArg)) {
-            if (enArg.text && !phrases.has(enArg.text)) {
-              phrases.set(enArg.text, huArg.text);
+            if (enArg.text) {
+              if (!phrases.has(enArg.text)) phrases.set(enArg.text, huArg.text);
+              if (!phraseGroups.has(enArg.text) || (phraseGroups.get(enArg.text) === "Core UI" && modGroup !== "Core UI")) {
+                phraseGroups.set(enArg.text, modGroup);
+              }
             }
           } else {
             const okDyn =
@@ -140,8 +170,11 @@ export function scanCodebaseI18n(uiRoot) {
                 `${rel}:${ln}: hu={${phHu.join(",")}} en={${phEn.join(",")}} | "${enArg.text}"`
               );
             }
-            if (enArg.text && !phrases.has(enArg.text)) {
-              phrases.set(enArg.text, huArg.text);
+            if (enArg.text) {
+              if (!phrases.has(enArg.text)) phrases.set(enArg.text, huArg.text);
+              if (!phraseGroups.has(enArg.text) || (phraseGroups.get(enArg.text) === "Core UI" && modGroup !== "Core UI")) {
+                phraseGroups.set(enArg.text, modGroup);
+              }
             }
           } else if (
             !(
@@ -168,8 +201,11 @@ export function scanCodebaseI18n(uiRoot) {
           if (props.has(huKey) && props.has(enKey)) {
             const enVal = props.get(enKey);
             const huVal = props.get(huKey);
-            if (enVal && !phrases.has(enVal)) {
-              phrases.set(enVal, huVal);
+            if (enVal) {
+              if (!phrases.has(enVal)) phrases.set(enVal, huVal);
+              if (!phraseGroups.has(enVal) || (phraseGroups.get(enVal) === "Core UI" && modGroup !== "Core UI")) {
+                phraseGroups.set(enVal, modGroup);
+              }
             }
           }
         }
@@ -208,6 +244,7 @@ export function scanCodebaseI18n(uiRoot) {
   return {
     filesCount: files.length,
     phrases,
+    phraseGroups,
     isHuTernaries,
     dynamicTrCalls,
     mismatchedTrfCalls,

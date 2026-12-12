@@ -166,7 +166,7 @@ pub fn init_suite_schema(conn: &Connection) -> Result<()> {
             title TEXT NOT NULL,
             job_type TEXT NOT NULL DEFAULT 'photo_ai_batch',
             distribution_mode TEXT NOT NULL DEFAULT 'own_machines',
-            encryption_scheme TEXT NOT NULL DEFAULT 'pq_mlkem768_chacha20',
+            encryption_scheme TEXT NOT NULL DEFAULT 'x25519_blake3_chacha20',
             zero_knowledge_blind INTEGER NOT NULL DEFAULT 1,
             source_folder_uri TEXT NOT NULL DEFAULT '',
             output_folder_uri TEXT NOT NULL DEFAULT '',
@@ -1553,7 +1553,7 @@ pub struct QueueJobDto {
     pub title: String,
     pub job_type: String,          // "photo_ai_batch" | "video_transcode" | "audio_transcribe" | "llm_batch" | "embedding"
     pub distribution_mode: String, // "own_machines" | "space_network"
-    pub encryption_scheme: String, // "none" | "pq_mlkem768_chacha20"
+    pub encryption_scheme: String, // "none" | "x25519_blake3_chacha20"
     pub zero_knowledge_blind: bool,
     pub source_folder_uri: String,
     pub output_folder_uri: String,
@@ -1601,7 +1601,7 @@ fn default_dist_mode() -> String {
     "own_machines".to_string()
 }
 fn default_pq_scheme() -> String {
-    "pq_mlkem768_chacha20".to_string()
+    "x25519_blake3_chacha20".to_string()
 }
 fn default_shard_count() -> u32 {
     4
@@ -3406,6 +3406,26 @@ impl VaultManager {
             0.0
         };
         let job_id = format!("qjob_{}", Uuid::new_v4().simple());
+        let scheme = if req.encryption_scheme.trim().eq_ignore_ascii_case("none") {
+            "none".to_string()
+        } else {
+            crate::QUEUE_SHARD_ENVELOPE_ALG.to_string()
+        };
+        let recipient_pk: [u8; 32] = if let Ok((_sk, kp)) = self.device_x25519_keypair() {
+            let mut buf = [0u8; 32];
+            if let Ok(raw) = hex::decode(&kp.public_key_hex)
+                && raw.len() == 32
+            {
+                buf.copy_from_slice(&raw);
+                buf
+            } else {
+                let fallback_sk = blake3::derive_key("skillpass-zk/v1/fallback-worker-sk", job_id.as_bytes());
+                crate::x25519_public_from_secret(&fallback_sk)
+            }
+        } else {
+            let fallback_sk = blake3::derive_key("skillpass-zk/v1/fallback-worker-sk", job_id.as_bytes());
+            crate::x25519_public_from_secret(&fallback_sk)
+        };
         let now = now_unix_ms();
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         conn.execute(
@@ -3419,7 +3439,7 @@ impl VaultManager {
                 &title,
                 &req.job_type,
                 &req.distribution_mode,
-                &req.encryption_scheme,
+                &scheme,
                 bool_to_i64(req.zero_knowledge_blind),
                 req.source_folder_uri.trim(),
                 req.output_folder_uri.trim(),
@@ -3431,13 +3451,16 @@ impl VaultManager {
         )?;
         for (idx, inp) in inputs.iter().enumerate() {
             let sid = format!("qsh_{}", Uuid::new_v4().simple());
-            let hash = blake3::hash(format!("{job_id}:{idx}:{inp}").as_bytes())
-                .to_hex()
-                .to_string();
-            let pq_env = if req.encryption_scheme != "none" {
-                format!("pqenv_mlkem768_{}", &hash[..16])
+            let (hash, pq_env) = if scheme != "none" {
+                let aad = format!("skillpass-zk/v1/shard:{job_id}:{idx}");
+                let env = crate::seal_x25519_shard_envelope(&recipient_pk, &aad, inp.as_bytes())?;
+                let id_tag = format!("spzk_x25519_{}", &env.payload_commitment_hex[..16]);
+                (env.payload_commitment_hex, id_tag)
             } else {
-                String::new()
+                let plain_hash = blake3::hash(format!("{job_id}:{idx}:{inp}").as_bytes())
+                    .to_hex()
+                    .to_string();
+                (plain_hash, String::new())
             };
             conn.execute(
                 "INSERT INTO queue_shards (
@@ -4091,7 +4114,7 @@ mod tests {
                 title: "Fotó AI javítás (PQ vak)".into(),
                 job_type: "photo_ai_batch".into(),
                 distribution_mode: "space_network".into(),
-                encryption_scheme: "pq_mlkem768_chacha20".into(),
+                encryption_scheme: "x25519_blake3_chacha20".into(),
                 zero_knowledge_blind: true,
                 shard_count: 3,
                 reward_per_shard: 5.0,
@@ -4099,7 +4122,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(job.shards.len(), 3);
-        assert!(job.shards[0].pq_envelope_id.starts_with("pqenv_mlkem768_"));
+        assert!(job.shards[0].pq_envelope_id.starts_with("spzk_x25519_"));
         let summary_hold = vm.get_space_credit_summary().unwrap();
         assert!((summary_hold.escrow_held - 15.0).abs() < 0.01);
         assert!((summary_hold.balance - 235.0).abs() < 0.01);

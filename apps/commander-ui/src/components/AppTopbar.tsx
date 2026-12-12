@@ -20,6 +20,7 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -42,6 +43,8 @@ import {
 import type {
   CloudPushConflictDto,
   HubTabId,
+  NetworkEgressAuditDto,
+  NetworkSovereigntyMode,
   ProfileHistoryEntryDto,
   ProfileRegistryDto,
   SkillPassSessionStatusDto,
@@ -57,6 +60,7 @@ import { AccountMenu } from "./AccountMenu";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { SkillPassLogo } from "./SkillPassLogo";
 import type { SettingsTab } from "./SettingsModal";
+import { readCachedSovereignty } from "../utils/sovereignty";
 
 interface AppTopbarProps {
   isMobile: boolean;
@@ -224,6 +228,23 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   const [editWsDesc, setEditWsDesc] = useState("");
   const [editWsColor, setEditWsColor] = useState("#2563EB");
   const [spaceQuota, setSpaceQuota] = useState<SpaceQuotaResponseDto | null>(null);
+  const [sovMode, setSovMode] = useState<NetworkSovereigntyMode>(
+    () => readCachedSovereignty().mode
+  );
+  const [egressAudit, setEgressAudit] = useState<NetworkEgressAuditDto | null>(null);
+
+  useEffect(() => {
+    const syncSov = () => {
+      setSovMode(readCachedSovereignty().mode);
+      api
+        .getNetworkEgressAudit()
+        .then((res) => setEgressAudit(res))
+        .catch(() => {});
+    };
+    syncSov();
+    window.addEventListener("skillpass-sovereignty-changed", syncSov);
+    return () => window.removeEventListener("skillpass-sovereignty-changed", syncSov);
+  }, []);
 
   useEffect(() => {
     if (!deckRequest) return;
@@ -461,9 +482,13 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           <div className="mobile-topbar-btns">
             <button
               type="button"
-              className="icon-btn sp-mobile-ring-btn"
+              className={`icon-btn sp-mobile-ring-btn ${sovMode === "local_only" ? "is-offline-locked" : ""}`}
               onClick={() => toggleDeckAt(pendingConflict ? "sync" : "storage")}
-              title={tr("Tárhely, Szinkron & Space Deck", "Storage, Sync & Deck")}
+              title={
+                sovMode === "local_only"
+                  ? tr("Offline Pajzs aktív (0 külső internet) · Space Deck", "Offline Shield Active (0 internet) · Space Deck")
+                  : tr("Tárhely, Szinkron & Space Deck", "Storage, Sync & Deck")
+              }
               aria-label="Space Deck"
             >
               <SpaceRingGauge
@@ -616,43 +641,62 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             />
           </button>
 
-          {/* Stateful Sync & Activation Pill */}
-          <button
-            type="button"
-            className={`sp-sync-pill ${
-              pendingConflict
-                ? "conflict"
-                : !authStatus?.authenticated
-                  ? "nudge sp-cta-glow"
-                  : !isCloudSyncOn
-                    ? "setup"
-                    : "online"
-            }`}
-            onClick={() => toggleDeckAt("sync")}
-            aria-expanded={deckOpen && deckTab === "sync"}
-            title={
-              tr("SkillPass Space Szinkron, Beállítások & Git Verzióelőzmények", "SkillPass Space Sync & Version History")
-            }
-          >
-            {pendingConflict ? (
-              <AlertTriangle size={13} />
-            ) : authStatus?.authenticated && isCloudSyncOn ? (
-              <CheckCircle2 size={13} />
-            ) : (
-              <Cloud size={13} />
-            )}
-            <span className="sp-sync-label">
-              {pendingConflict
-                ? tr("Ütközés!", "Conflict")
-                : !authStatus?.authenticated
-                  ? "SkillPass.ID"
-                  : !isCloudSyncOn
-                    ? tr("Szinkron", "Setup Sync")
-                    : totalPeers > 0
-                      ? `${onlinePeers}/${totalPeers} ${tr("gép", "peers")}`
-                      : tr("Szinkron aktív", "Synced")}
-            </span>
-          </button>
+          {/* Stateful Sync & Offline Shield Pill */}
+          {sovMode === "local_only" ? (
+            <button
+              type="button"
+              className="sp-sync-pill offline-shield"
+              data-testid="topbar-offline-shield"
+              onClick={() => onOpenSettings("general")}
+              title={trf(
+                "Teljes Offline / Air-Gapped mód aktív (0 külső internet · blokkolt hívások: {0}). Kattints a hálózati beállításokhoz.",
+                "Offline / Air-Gapped mode active (0 internet traffic · blocked: {0}). Click for network settings.",
+                [egressAudit?.blocked_count ?? 0]
+              )}
+            >
+              <ShieldCheck size={13} />
+              <span className="sp-sync-label">
+                {tr("Offline · 0 B", "Offline · 0 B")}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`sp-sync-pill ${
+                pendingConflict
+                  ? "conflict"
+                  : !authStatus?.authenticated
+                    ? "nudge sp-cta-glow"
+                    : !isCloudSyncOn
+                      ? "setup"
+                      : "online"
+              }`}
+              onClick={() => toggleDeckAt("sync")}
+              aria-expanded={deckOpen && deckTab === "sync"}
+              title={
+                tr("SkillPass Space Szinkron, Beállítások & Git Verzióelőzmények", "SkillPass Space Sync & Version History")
+              }
+            >
+              {pendingConflict ? (
+                <AlertTriangle size={13} />
+              ) : authStatus?.authenticated && isCloudSyncOn ? (
+                <CheckCircle2 size={13} />
+              ) : (
+                <Cloud size={13} />
+              )}
+              <span className="sp-sync-label">
+                {pendingConflict
+                  ? tr("Ütközés!", "Conflict")
+                  : !authStatus?.authenticated
+                    ? "SkillPass.ID"
+                    : !isCloudSyncOn
+                      ? tr("Szinkron", "Setup Sync")
+                      : totalPeers > 0
+                        ? `${onlinePeers}/${totalPeers} ${tr("gép", "peers")}`
+                        : tr("Szinkron aktív", "Synced")}
+              </span>
+            </button>
+          )}
 
           {/* Dedicated Space Deck Pull-Down Toggle */}
           <button
@@ -690,6 +734,24 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             }
           >
             {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+
+          <button
+            type="button"
+            className={`icon-btn sp-header-icon-btn ${sovMode === "local_only" ? "active" : ""}`}
+            onClick={() => onOpenSettings("general")}
+            title={
+              sovMode === "local_only"
+                ? tr("Hálózati Pajzs: Teljes Offline (LAN/VPN)", "Network Shield: Full Offline (LAN/VPN)")
+                : sovMode === "custom_self_hosted"
+                ? tr("Hálózati Pajzs: Saját szerver (BYO)", "Network Shield: Self-Hosted (BYO)")
+                : sovMode === "standard"
+                ? tr("Hálózati Pajzs: Nyílt / Big-Tech átjárhatóság", "Network Shield: Public Interop")
+                : tr("Hálózati Pajzs: EU adatközpontú Cosmos (0 Big-Tech) · Kattints az Offline módhoz", "Network Shield: EU Datacenter Cosmos (Zero Big-Tech) · Click for Offline mode")
+            }
+            aria-label={tr("Hálózati szuverenitás és offline pajzs", "Network sovereignty and offline shield")}
+          >
+            <ShieldCheck size={15} />
           </button>
 
           <LanguageSwitcher

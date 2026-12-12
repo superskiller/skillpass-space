@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -219,6 +219,20 @@ impl DaemonTrayControl {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EgressBlockedEvent {
+    pub timestamp_ms: u64,
+    pub service: String,
+    pub target: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct EgressAuditLog {
+    pub blocked_count: u64,
+    pub recent_blocked: VecDeque<EgressBlockedEvent>,
+}
+
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) token: Arc<String>,
@@ -240,6 +254,7 @@ pub(crate) struct AppState {
     pub(crate) pass_inboxes: Arc<tokio::sync::Mutex<HashMap<String, filepass_core::PassIntentPayload>>>,
     pub(crate) drive_scans: Arc<std::sync::Mutex<HashMap<String, filepass_vault::DriveScanProgressDto>>>,
     pub(crate) talk_peer_cache: Arc<RwLock<HashMap<String, talk_mesh::TalkPeerInfoDto>>>,
+    pub(crate) egress_audit: Arc<std::sync::Mutex<EgressAuditLog>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -708,8 +723,19 @@ fn build_router_and_state(
         pass_inboxes: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         drive_scans: Arc::new(std::sync::Mutex::new(HashMap::new())),
         talk_peer_cache: Arc::new(RwLock::new(HashMap::new())),
+        egress_audit: Arc::new(std::sync::Mutex::new(EgressAuditLog::default())),
     };
     let state_for_bg = state.clone();
+    if let Ok(rt) = tokio::runtime::Handle::try_current() {
+        let state_mesh = state.clone();
+        rt.spawn(async move {
+            let base_dir = updater_base_dir(&state_mesh);
+            let saved_peers = filepass_sync::load_static_vpn_peers(&base_dir);
+            for peer in saved_peers {
+                let _ = state_mesh.remote_p2p.register_static_vpn_peer(&peer).await;
+            }
+        });
+    }
 
     let protected = Router::new()
         .route("/api/health", get(health_handler))
@@ -999,6 +1025,19 @@ fn build_router_and_state(
             "/api/network/sovereignty",
             get(network_sovereignty_get_handler).put(network_sovereignty_put_handler),
         )
+        .route("/api/network/egress-audit", get(network_egress_audit_handler))
+        .route("/api/network/mesh", get(network_mesh_get_handler))
+        .route("/api/network/mesh/peers", post(network_mesh_add_peer_handler))
+        .route(
+            "/api/network/mesh/peers/{node_id}",
+            axum::routing::delete(network_mesh_remove_peer_handler),
+        )
+        .route("/api/network/mesh/gossip", post(network_mesh_gossip_handler))
+        .route("/api/network/compliance-report", get(network_compliance_report_handler))
+        .route("/api/vault/pii/redact", post(vault_pii_redact_handler))
+        .route("/api/vault/pii/rehydrate", post(vault_pii_rehydrate_handler))
+        .route("/api/vault/audit-chain", get(vault_audit_chain_handler))
+        .route("/api/network/proxy/registry", get(network_proxy_registry_handler))
         .route("/api/talk/ice-servers", get(talk_ice_servers_handler))
         .route("/api/space/remote-commands", get(space_remote_commands_handler))
         .route(
@@ -2003,6 +2042,9 @@ pub struct TermsAcceptanceRecord {
 }
 
 pub const CURRENT_TERMS_VERSION: &str = "2026.05-alpha";
+const CLOUD_PROFILE_SECTIONS_AAD: &str = "skillpass-zk/v1/profile-sections";
+const HEADER_ZK_AEAD: &str = "x-skillpass-zk-aead";
+const HEADER_ZK_AEAD_VAL: &str = "spzk1-chacha20poly1305";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpaceProfileConfig {
@@ -2022,6 +2064,8 @@ pub struct SpaceProfileConfig {
     pub sync_mask: ProfileSyncMask,
     #[serde(default)]
     pub sections: SpaceProfileSections,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zk_sections_envelope: Option<filepass_vault::ZkCloudEnvelope>,
     #[serde(default)]
     pub terms_acceptance: Option<TermsAcceptanceRecord>,
 }
@@ -2037,9 +2081,30 @@ impl Default for SpaceProfileConfig {
             etag: None,
             sync_mask: ProfileSyncMask::default(),
             sections: SpaceProfileSections::default(),
+            zk_sections_envelope: None,
             terms_acceptance: None,
         }
     }
+}
+
+fn seal_profile_for_cloud(
+    vault: &filepass_vault::VaultManager,
+    mut cfg: SpaceProfileConfig,
+) -> Result<SpaceProfileConfig> {
+    let env = vault.seal_cloud_json(CLOUD_PROFILE_SECTIONS_AAD, &cfg.sections)?;
+    cfg.zk_sections_envelope = Some(env);
+    cfg.sections = SpaceProfileSections::default();
+    Ok(cfg)
+}
+
+fn open_profile_from_cloud(
+    vault: &filepass_vault::VaultManager,
+    mut cfg: SpaceProfileConfig,
+) -> Result<SpaceProfileConfig> {
+    if let Some(env) = cfg.zk_sections_envelope.take() {
+        cfg.sections = vault.open_cloud_json(CLOUD_PROFILE_SECTIONS_AAD, &env)?;
+    }
+    Ok(cfg)
 }
 
 #[derive(Deserialize)]
@@ -2420,6 +2485,7 @@ fn save_profile_file(path: &Path, cfg: &SpaceProfileConfig) -> Result<()> {
 fn filter_profile_by_mask(cfg: &SpaceProfileConfig, mask: &ProfileSyncMask) -> SpaceProfileConfig {
     let mut filtered = cfg.clone();
     filtered.etag = None;
+    filtered.zk_sections_envelope = None;
     if !mask.general {
         filtered.sections.general = GeneralProfileSection::default();
     }
@@ -3216,6 +3282,116 @@ struct WebPassProbeResult {
     is_checkout_domain: bool,
 }
 
+pub(crate) fn is_private_or_vpn_host(host: &str) -> bool {
+    let clean = host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase();
+    if clean.is_empty()
+        || clean == "localhost"
+        || clean.ends_with(".local")
+        || clean.ends_with(".localhost")
+        || clean.ends_with(".lan")
+        || clean.ends_with(".internal")
+    {
+        return true;
+    }
+    if let Ok(ip) = clean.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                let octets = v4.octets();
+                let is_cgnat_vpn = octets[0] == 100 && (64..=127).contains(&octets[1]);
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    || is_cgnat_vpn
+            }
+            std::net::IpAddr::V6(v6) => {
+                let seg = v6.segments();
+                let is_ula = (seg[0] & 0xfe00) == 0xfc00;
+                let is_link_local = (seg[0] & 0xffc0) == 0xfe80;
+                v6.is_loopback() || v6.is_unspecified() || is_ula || is_link_local
+            }
+        };
+    }
+    false
+}
+
+pub(crate) fn extract_host_for_egress(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if let Ok(u) = reqwest::Url::parse(trimmed) {
+        return u.host_str().unwrap_or("").to_string();
+    }
+    trimmed
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_string()
+}
+
+pub(crate) fn enforce_outbound_egress(
+    state: &AppState,
+    service: &str,
+    target_url: &str,
+) -> std::result::Result<(), Response> {
+    let base_dir = updater_base_dir(state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    if profile.mode != filepass_sync::NetworkSovereigntyMode::LocalOnly {
+        return Ok(());
+    }
+    let host = extract_host_for_egress(target_url);
+    if is_private_or_vpn_host(&host) {
+        return Ok(());
+    }
+    let target_label = if host.is_empty() {
+        target_url.chars().take(80).collect::<String>()
+    } else {
+        host
+    };
+    if let Ok(mut log) = state.egress_audit.lock() {
+        log.blocked_count = log.blocked_count.saturating_add(1);
+        if log.recent_blocked.len() >= 50 {
+            log.recent_blocked.pop_front();
+        }
+        log.recent_blocked.push_back(EgressBlockedEvent {
+            timestamp_ms: now_unix_ms(),
+            service: service.to_string(),
+            target: target_label.clone(),
+            reason: "local_only_air_gapped_kill_switch".to_string(),
+        });
+    }
+    let _ = state.vault.append_audit_chain_entry(
+        "daemon",
+        "egress_blocked",
+        &target_label,
+        serde_json::json!({
+            "service": service,
+            "mode": "local_only",
+            "reason": "local_only_air_gapped_kill_switch"
+        }),
+    );
+    Err((
+        StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS,
+        Json(serde_json::json!({
+            "error": format!(
+                "Offline / Air-Gapped mód aktív: kimenő internetes kapcsolat blokkolva ({service} → {target_label})."
+            ),
+            "code": "offline_egress_blocked",
+            "service": service,
+            "target": target_label,
+        })),
+    )
+        .into_response())
+}
+
 fn is_private_or_loopback_host(host: &str) -> bool {
     let lower = host.trim().to_lowercase();
     if lower.is_empty()
@@ -3339,8 +3515,14 @@ fn parse_frame_embeddable(
     }
 }
 
-async fn webpass_probe_handler(Json(req): Json<WebPassProbeReq>) -> Response {
+async fn webpass_probe_handler(
+    State(state): State<AppState>,
+    Json(req): Json<WebPassProbeReq>,
+) -> Response {
     let trimmed = req.url.trim();
+    if let Err(resp) = enforce_outbound_egress(&state, "webpass_probe", trimmed) {
+        return resp;
+    }
     let parsed = match reqwest::Url::parse(trimmed) {
         Ok(u) if u.scheme() == "https" => u,
         _ => {
@@ -3416,6 +3598,14 @@ async fn profile_cloud_push_handler(
         Ok(c) => c,
         Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
     };
+    let egress_target = if cfg.cloud_endpoint_url.trim().is_empty() {
+        "https://app.skillpass.space"
+    } else {
+        cfg.cloud_endpoint_url.as_str()
+    };
+    if let Err(resp) = enforce_outbound_egress(&state, "skillpass_space_push", egress_target) {
+        return resp;
+    }
     if !cfg.sync_mask.cloud_sync_enabled {
         return api_err(
             StatusCode::BAD_REQUEST,
@@ -3426,6 +3616,9 @@ async fn profile_cloud_push_handler(
         Ok(u) => u,
         Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     };
+    if let Err(resp) = enforce_outbound_egress(&state, "skillpass_space_pull", &endpoint) {
+        return resp;
+    }
     let access_token = match state.auth.access_token().await {
         Ok(t) => t,
         Err(e) => {
@@ -3485,6 +3678,19 @@ async fn profile_cloud_push_handler(
         if let Ok(rbytes) = preflight.bytes().await
             && let Ok(mut remote_cfg) = serde_json::from_slice::<SpaceProfileConfig>(&rbytes)
         {
+            if remote_cfg.zk_sections_envelope.is_some() {
+                remote_cfg = match open_profile_from_cloud(&state.vault, remote_cfg) {
+                    Ok(opened) => opened,
+                    Err(e) => {
+                        return api_err(
+                            StatusCode::LOCKED,
+                            format!(
+                                "Zero-Knowledge védelem: a felhőben tárolt pillanatkép visszafejtéséhez oldd fel a Vaultot ({e:#})"
+                            ),
+                        );
+                    }
+                };
+            }
             if header_etag.is_some() {
                 remote_cfg.etag = header_etag.clone();
             }
@@ -3541,7 +3747,19 @@ async fn profile_cloud_push_handler(
         }
     }
 
-    let body = match serde_json::to_vec(&payload) {
+    let sealed_payload = match seal_profile_for_cloud(&state.vault, payload.clone()) {
+        Ok(s) => s,
+        Err(e) => {
+            return api_err(
+                StatusCode::LOCKED,
+                format!(
+                    "Zero-Knowledge védelem: oldd fel (vagy inicializáld) a helyi Vaultot a SkillPass.space felhőszinkron előtt — nyílt szövegű feltöltés letiltva! ({e:#})"
+                ),
+            );
+        }
+    };
+
+    let body = match serde_json::to_vec(&sealed_payload) {
         Ok(b) => b,
         Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     };
@@ -3560,7 +3778,8 @@ async fn profile_cloud_push_handler(
         let mut req_builder = cli
             .put(&endpoint)
             .bearer_auth(access_token.as_str())
-            .header("Content-Type", "application/json");
+            .header("Content-Type", "application/json")
+            .header(HEADER_ZK_AEAD, HEADER_ZK_AEAD_VAL);
         if let Some(ref etag) = remote_if_match {
             req_builder = req_builder.header("If-Match", etag.as_str());
         }
@@ -3679,6 +3898,9 @@ async fn profile_cloud_pull_handler(State(state): State<AppState>) -> Response {
         Ok(u) => u,
         Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     };
+    if let Err(resp) = enforce_outbound_egress(&state, "skillpass_space_pull", &endpoint) {
+        return resp;
+    }
     let access_token = match state.auth.access_token().await {
         Ok(t) => t,
         Err(e) => {
@@ -3775,6 +3997,19 @@ async fn profile_cloud_pull_handler(State(state): State<AppState>) -> Response {
         Ok(r) => r,
         Err(e) => return api_err(StatusCode::BAD_GATEWAY, format!("Érvénytelen profil JSON: {e:#}")),
     };
+    if remote.zk_sections_envelope.is_some() {
+        remote = match open_profile_from_cloud(&state.vault, remote) {
+            Ok(opened) => opened,
+            Err(e) => {
+                return api_err(
+                    StatusCode::LOCKED,
+                    format!(
+                        "Zero-Knowledge védelem: oldd fel a Vaultot a megfelelő kulccsal a felhő-pillanatkép visszafejtéséhez ({e:#})"
+                    ),
+                );
+            }
+        };
+    }
     if header_etag.is_some() {
         remote.etag = header_etag;
     }
@@ -3967,6 +4202,7 @@ impl StandaloneMcpServer {
             pass_inboxes: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             drive_scans: Arc::new(std::sync::Mutex::new(HashMap::new())),
             talk_peer_cache: Arc::new(RwLock::new(HashMap::new())),
+            egress_audit: Arc::new(std::sync::Mutex::new(EgressAuditLog::default())),
         };
         Self { state }
     }
@@ -4918,6 +5154,9 @@ async fn updates_install_handler(
     State(state): State<AppState>,
     Json(req): Json<InstallUpdateReq>,
 ) -> Response {
+    if let Err(resp) = enforce_outbound_egress(&state, "app_update_download", &req.download_url) {
+        return resp;
+    }
     let base_dir = updater_base_dir(&state);
     let silent = req.silent.unwrap_or(true);
     match perform_update_download_and_install(
@@ -5390,6 +5629,9 @@ async fn auth_skillpass_login_handler(
     State(state): State<AppState>,
     body: Option<Json<LoginStartReq>>,
 ) -> Response {
+    if let Err(resp) = enforce_outbound_egress(&state, "skillpass_id_oidc", "https://skillpass.id") {
+        return resp;
+    }
     let hint = body.and_then(|b| b.0.login_hint);
     match state.auth.start_login_with_hint(hint).await {
         Ok(res) => Json(res).into_response(),
@@ -6274,6 +6516,7 @@ fn rule_mode_for_remote_tier(tier: Option<&str>) -> &'static str {
 }
 
 async fn upload_drive_file_bytes_to_space(
+    vault: &filepass_vault::VaultManager,
     client: &reqwest::Client,
     access_token: &str,
     drive_folder: &str,
@@ -6282,18 +6525,26 @@ async fn upload_drive_file_bytes_to_space(
     tier: &str,
 ) -> anyhow::Result<u64> {
     let remote_key = format!("DrivePass/{drive_folder}/{clean_rel}");
+    let sealed_bytes = vault
+        .seal_cloud_blob(&remote_key, &bytes)
+        .map_err(|e| {
+            anyhow::anyhow!(
+                "Zero-Knowledge védelem: oldd fel (vagy inicializáld) a Vaultot a felhős fájltitkosításhoz ({e:#})"
+            )
+        })?;
     let encoded_key = encode_query_value(&remote_key);
     let encoded_tier = encode_query_value(tier);
     let upload_url = format!(
         "https://app.skillpass.space/api/v1/space-sync/file?key={encoded_key}&tier={encoded_tier}"
     );
-    let sz = bytes.len() as u64;
+    let sz = sealed_bytes.len() as u64;
     let resp = client
         .put(&upload_url)
         .bearer_auth(access_token)
         .header("Content-Type", "application/octet-stream")
         .header("x-skillpass-security-tier", tier)
-        .body(bytes)
+        .header(HEADER_ZK_AEAD, HEADER_ZK_AEAD_VAL)
+        .body(sealed_bytes)
         .send()
         .await?;
     if resp.status().is_success() {
@@ -6328,6 +6579,7 @@ async fn upload_single_drive_file_to_space_cloud(
     let bytes = tokio::fs::read(&disk_path).await?;
     let drive_folder = drive_cloud_folder_name(&drive.label, &drive.id);
     upload_drive_file_bytes_to_space(
+        &state.vault,
         client,
         access_token,
         &drive_folder,
@@ -6402,6 +6654,7 @@ async fn backup_drive_files_to_space_cloud(
         };
         let tier = security_tier_for_rule_mode(&entry.effective_mode);
         match upload_drive_file_bytes_to_space(
+            &state.vault,
             client,
             access_token,
             &drive_folder,
@@ -6506,11 +6759,14 @@ async fn validate_sovereignty_profile(
         let u = url::Url::parse(raw)
             .map_err(|e| (StatusCode::BAD_REQUEST, format!("Invalid URL for {label}: {e}")))?;
         let scheme = u.scheme();
-        let is_loopback = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "::1"));
+        let is_local_or_vpn = u
+            .host_str()
+            .map(is_private_or_vpn_host)
+            .unwrap_or(false);
         let ok = if allow_ws {
-            scheme == "wss" || (scheme == "ws" && is_loopback)
+            scheme == "wss" || (scheme == "ws" && is_local_or_vpn)
         } else {
-            scheme == "https" || (scheme == "http" && is_loopback)
+            scheme == "https" || (scheme == "http" && is_local_or_vpn)
         };
         if !ok {
             return Err((
@@ -6584,6 +6840,18 @@ async fn network_sovereignty_put_handler(
         )
             .into_response();
     }
+    let vault = state.vault.clone();
+    let mode_s = profile.mode.as_str().to_string();
+    let mesh_hub_enabled = profile.mesh_hub_enabled;
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = vault.append_audit_chain_entry(
+            "user",
+            "sovereignty_mode_changed",
+            &mode_s,
+            serde_json::json!({ "mesh_hub_enabled": mesh_hub_enabled }),
+        );
+    })
+    .await;
     let effective = profile.effective_endpoints();
     Json(serde_json::json!({
         "ok": true,
@@ -6592,6 +6860,472 @@ async fn network_sovereignty_put_handler(
         "restart_recommended": true,
     }))
     .into_response()
+}
+
+fn local_machine_label() -> String {
+    std::env::var("HOSTNAME")
+        .or_else(|_| std::env::var("COMPUTERNAME"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("skillpass-{}", std::env::consts::OS))
+}
+
+async fn network_mesh_get_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    let static_peers = filepass_sync::load_static_vpn_peers(&base_dir);
+    let local_node_id = state.remote_p2p.node_id().to_string();
+    let direct_sock_addrs: Vec<SocketAddr> = state
+        .remote_p2p
+        .endpoint_addr()
+        .map(|addr| addr.ip_addrs().copied().collect())
+        .unwrap_or_default();
+    let direct_addrs: Vec<String> = direct_sock_addrs.iter().map(ToString::to_string).collect();
+    let local_invite_uri = filepass_sync::format_sp_peer_uri(
+        &local_node_id,
+        &direct_sock_addrs,
+        Some(&local_machine_label()),
+        profile.mesh_hub_enabled,
+    );
+    let connected_peers = state.remote_p2p.snapshot_mesh_records().await;
+    let vault = state.vault.clone();
+    let device_x25519_key_id = tokio::task::spawn_blocking(move || {
+        vault
+            .device_x25519_keypair()
+            .ok()
+            .map(|(_sk, kp)| kp.key_id)
+    })
+    .await
+    .ok()
+    .flatten();
+
+    Json(serde_json::json!({
+        "local_node_id": local_node_id,
+        "local_invite_uri": local_invite_uri,
+        "direct_addrs": direct_addrs,
+        "mesh_hub_enabled": profile.mesh_hub_enabled,
+        "sovereignty_mode": profile.mode.as_str(),
+        "static_peers": static_peers,
+        "connected_peers": connected_peers,
+        "device_x25519_key_id": device_x25519_key_id,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct AddMeshPeerReq {
+    #[serde(default)]
+    uri: String,
+    #[serde(default)]
+    node_id: String,
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    addrs: Vec<String>,
+    #[serde(default)]
+    is_hub: bool,
+}
+
+async fn network_mesh_add_peer_handler(
+    State(state): State<AppState>,
+    Json(req): Json<AddMeshPeerReq>,
+) -> Response {
+    let peer = if !req.uri.trim().is_empty() {
+        match filepass_sync::parse_sp_peer_uri(&req.uri) {
+            Ok(p) => p,
+            Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        }
+    } else {
+        let nid = req.node_id.trim().to_string();
+        if nid.is_empty() {
+            return api_err(
+                StatusCode::BAD_REQUEST,
+                "Adj meg egy sp-peer:// meghívó linket vagy Node ID-t.",
+            );
+        }
+        let clean_addrs: Vec<String> = req
+            .addrs
+            .iter()
+            .map(|a| a.trim().to_string())
+            .filter(|a| a.parse::<SocketAddr>().is_ok())
+            .collect();
+        if clean_addrs.is_empty() {
+            return api_err(
+                StatusCode::BAD_REQUEST,
+                "Legalább egy érvényes IP:port végpont szükséges (pl. 100.64.0.12:48201).",
+            );
+        }
+        let short: String = nid.chars().take(8).collect();
+        filepass_sync::StaticVpnPeer {
+            node_id: nid,
+            label: if req.label.trim().is_empty() {
+                format!("Mesh Peer {short}")
+            } else {
+                req.label.trim().to_string()
+            },
+            is_hub: req.is_hub,
+            addrs: clean_addrs,
+            added_at_ms: now_unix_ms(),
+        }
+    };
+
+    let base_dir = updater_base_dir(&state);
+    let mut peers = filepass_sync::load_static_vpn_peers(&base_dir);
+    if let Some(existing) = peers.iter_mut().find(|p| p.node_id == peer.node_id) {
+        existing.label = peer.label.clone();
+        for addr in &peer.addrs {
+            if !existing.addrs.contains(addr) {
+                existing.addrs.push(addr.clone());
+            }
+        }
+    } else {
+        peers.push(peer.clone());
+    }
+    if let Err(e) = filepass_sync::save_static_vpn_peers(&base_dir, &peers) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    if let Err(e) = state.remote_p2p.register_static_vpn_peer(&peer).await {
+        return api_err(StatusCode::BAD_REQUEST, format!("{e:#}"));
+    }
+    let vault = state.vault.clone();
+    let nid_log = peer.node_id.clone();
+    let label_log = peer.label.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = vault.append_audit_chain_entry(
+            "user",
+            "mesh_peer_added",
+            &nid_log,
+            serde_json::json!({ "label": label_log }),
+        );
+    })
+    .await;
+
+    Json(serde_json::json!({
+        "ok": true,
+        "peer": peer,
+        "static_peers": peers,
+    }))
+    .into_response()
+}
+
+async fn network_mesh_remove_peer_handler(
+    State(state): State<AppState>,
+    AxumPath(node_id): AxumPath<String>,
+) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let mut peers = filepass_sync::load_static_vpn_peers(&base_dir);
+    let before = peers.len();
+    peers.retain(|p| p.node_id != node_id);
+    let removed = peers.len() < before;
+    if let Err(e) = filepass_sync::save_static_vpn_peers(&base_dir, &peers) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    state.remote_p2p.remove_static_vpn_peer(&node_id).await;
+    let vault = state.vault.clone();
+    let nid_log = node_id.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = vault.append_audit_chain_entry(
+            "user",
+            "mesh_peer_removed",
+            &nid_log,
+            serde_json::json!({ "removed": removed }),
+        );
+    })
+    .await;
+    Json(serde_json::json!({
+        "ok": true,
+        "removed": removed,
+        "static_peers": peers,
+    }))
+    .into_response()
+}
+
+async fn network_mesh_gossip_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    let static_peers = filepass_sync::load_static_vpn_peers(&base_dir);
+    let mut attempted = 0usize;
+    let mut succeeded = 0usize;
+    let mut discovered_count = 0usize;
+    for p in &static_peers {
+        attempted += 1;
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(4),
+            state
+                .remote_p2p
+                .gossip_with_peer(&p.node_id, profile.mesh_hub_enabled),
+        )
+        .await
+        {
+            Ok(Ok(records)) => {
+                succeeded += 1;
+                discovered_count += records.len();
+            }
+            _ => {}
+        }
+    }
+    let connected_peers = state.remote_p2p.snapshot_mesh_records().await;
+    Json(serde_json::json!({
+        "ok": true,
+        "attempted": attempted,
+        "succeeded": succeeded,
+        "discovered_count": discovered_count,
+        "connected_peers": connected_peers,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct VaultPiiRedactReq {
+    text: String,
+    #[serde(default)]
+    session_id: Option<String>,
+    #[serde(default)]
+    policy: filepass_vault::pii::PiiRedactionPolicy,
+}
+
+async fn vault_pii_redact_handler(
+    State(state): State<AppState>,
+    Json(req): Json<VaultPiiRedactReq>,
+) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || {
+        vault.redact_for_ai(&req.text, &req.policy, req.session_id.as_deref())
+    })
+    .await
+    {
+        Ok(Ok(res)) => Json(res).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct VaultPiiRehydrateReq {
+    text: String,
+    #[serde(default)]
+    session_id: Option<String>,
+    #[serde(default)]
+    token_map: Option<Vec<filepass_vault::pii::PiiRedactionEntry>>,
+}
+
+async fn vault_pii_rehydrate_handler(
+    State(state): State<AppState>,
+    Json(req): Json<VaultPiiRehydrateReq>,
+) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || {
+        vault.rehydrate_from_ai(
+            &req.text,
+            req.token_map.as_deref(),
+            req.session_id.as_deref(),
+        )
+    })
+    .await
+    {
+        Ok(Ok(restored)) => Json(serde_json::json!({ "text": restored })).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct AuditChainQuery {
+    limit: Option<usize>,
+}
+
+async fn vault_audit_chain_handler(
+    State(state): State<AppState>,
+    Query(q): Query<AuditChainQuery>,
+) -> Response {
+    let limit = q.limit.unwrap_or(50).clamp(1, 500);
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let verify = vault.verify_audit_chain()?;
+        let entries = vault.list_audit_chain(limit)?;
+        Ok((verify, entries))
+    })
+    .await
+    {
+        Ok(Ok((verify, entries))) => Json(serde_json::json!({
+            "verify": verify,
+            "entries": entries,
+        }))
+        .into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ComplianceReportQuery {
+    format: Option<String>,
+}
+
+async fn network_compliance_report_handler(
+    State(state): State<AppState>,
+    Query(q): Query<ComplianceReportQuery>,
+) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    let static_peers = filepass_sync::load_static_vpn_peers(&base_dir);
+    let blocked_count = state
+        .egress_audit
+        .lock()
+        .map(|l| l.blocked_count)
+        .unwrap_or(0);
+    let vault = state.vault.clone();
+    let (vault_unlocked, audit_verify) = tokio::task::spawn_blocking(move || {
+        let unlocked = vault.is_unlocked();
+        let verify = vault.verify_audit_chain().ok();
+        (unlocked, verify)
+    })
+    .await
+    .unwrap_or((false, None));
+
+    let offline_locked = profile.mode == filepass_sync::NetworkSovereigntyMode::LocalOnly;
+    let generated_at_ms = now_unix_ms();
+    let chain_valid = audit_verify.as_ref().map(|v| v.valid).unwrap_or(false);
+    let chain_entries = audit_verify.as_ref().map(|v| v.total_entries).unwrap_or(0);
+    let chain_head = audit_verify
+        .as_ref()
+        .map(|v| v.head_hash.clone())
+        .unwrap_or_default();
+
+    let fmt = q.format.as_deref().unwrap_or("json").trim().to_ascii_lowercase();
+    if fmt == "md" || fmt == "markdown" {
+        let md = format!(
+            "# SkillPass Space · Zero-Cloud & GDPR Compliance Report\n\n\
+- **Version:** `{CURRENT_VERSION}`\n\
+- **Generated (Unix ms):** `{generated_at_ms}`\n\
+- **Network Sovereignty Mode:** `{}`\n\
+- **Zero-Internet Kill Switch Enforced:** `{offline_locked}`\n\
+- **Local Mesh Hub Enabled:** `{}`\n\
+- **Static VPN / LAN Mesh Peers:** `{}`\n\
+- **Blocked Outbound Egress Attempts (Session):** `{blocked_count}`\n\n\
+## Cryptographic Guarantees (GDPR Art. 25 & Art. 32)\n\n\
+| Control | Status / Algorithm |\n\
+|---|---|\n\
+| Cloud Sync & Profile Envelope | `SPZK1 (ChaCha20-Poly1305 + BLAKE3 + Argon2id)` |\n\
+| QueuePass Blind Compute Shards | `x25519_blake3_chacha20` |\n\
+| Local Vault Unlocked | `{vault_unlocked}` |\n\
+| Local PII & Secret Redaction | `Irreversible Secrets + Salted BLAKE3 TokenVault` |\n\
+| Tamper-Evident Audit Chain | `valid={chain_valid}` (`{chain_entries}` entries) |\n\
+| Audit Chain Head BLAKE3 | `{chain_head}` |\n",
+            profile.mode.as_str(),
+            profile.mesh_hub_enabled,
+            static_peers.len(),
+        );
+        return (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+            md,
+        )
+            .into_response();
+    }
+
+    Json(serde_json::json!({
+        "version": CURRENT_VERSION,
+        "generated_at_ms": generated_at_ms,
+        "sovereignty_mode": profile.mode.as_str(),
+        "zero_internet_enforced": offline_locked,
+        "mesh_hub_enabled": profile.mesh_hub_enabled,
+        "static_vpn_peers_count": static_peers.len(),
+        "blocked_egress_count": blocked_count,
+        "zk_cloud_aead": "SPZK1 (ChaCha20-Poly1305 + BLAKE3)",
+        "queue_shard_crypto": filepass_vault::QUEUE_SHARD_ENVELOPE_ALG,
+        "vault_unlocked": vault_unlocked,
+        "audit_chain_valid": chain_valid,
+        "audit_chain_entries": chain_entries,
+        "audit_chain_head_hash": chain_head,
+    }))
+    .into_response()
+}
+
+async fn network_egress_audit_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    let offline_locked = profile.mode == filepass_sync::NetworkSovereigntyMode::LocalOnly;
+    let vault_unlocked = state
+        .vault
+        .status()
+        .map(|st| st.unlocked)
+        .unwrap_or(false);
+    let (blocked_count, recent_blocked) = if let Ok(log) = state.egress_audit.lock() {
+        (
+            log.blocked_count,
+            log.recent_blocked.iter().cloned().collect::<Vec<_>>(),
+        )
+    } else {
+        (0, Vec::new())
+    };
+    Json(serde_json::json!({
+        "mode": profile.mode.as_str(),
+        "offline_locked": offline_locked,
+        "zero_internet_enforced": offline_locked,
+        "blocked_count": blocked_count,
+        "recent_blocked": recent_blocked,
+        "zk_aead_enabled": true,
+        "vault_unlocked": vault_unlocked,
+    }))
+    .into_response()
+}
+
+async fn network_proxy_registry_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    let eff = profile.effective_endpoints();
+    if eff.registry_url.trim().is_empty() {
+        return api_err(
+            StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS,
+            "Offline / Air-Gapped mód aktív: a Marketplace Registry le van tiltva.",
+        );
+    }
+    if let Err(resp) = enforce_outbound_egress(&state, "marketplace_registry", &eff.registry_url) {
+        return resp;
+    }
+    let parsed = match reqwest::Url::parse(&eff.registry_url) {
+        Ok(u) => u,
+        Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("Invalid registry URL: {e}")),
+    };
+    let host = parsed.host_str().unwrap_or("");
+    let scheme_ok = parsed.scheme() == "https"
+        || (parsed.scheme() == "http" && is_private_or_vpn_host(host));
+    if !scheme_ok {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "Registry URL must use HTTPS (or HTTP only on private LAN/VPN).",
+        );
+    }
+
+    let client = filepass_auth::net::build_http_client(
+        Some(&format!("SkillPass/{CURRENT_VERSION}")),
+        std::time::Duration::from_secs(10),
+    );
+    let resp = match client
+        .get(parsed)
+        .header("Accept", "application/json")
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return api_err(StatusCode::BAD_GATEWAY, format!("Registry fetch failed: {e}")),
+    };
+    if !resp.status().is_success() {
+        return api_err(
+            StatusCode::BAD_GATEWAY,
+            format!("Registry HTTP {}", resp.status()),
+        );
+    }
+    let body = match resp.text().await {
+        Ok(t) => t,
+        Err(e) => return api_err(StatusCode::BAD_GATEWAY, format!("Registry read failed: {e}")),
+    };
+    match serde_json::from_str::<serde_json::Value>(&body) {
+        Ok(val) => Json(val).into_response(),
+        Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("Invalid registry JSON: {e}")),
+    }
 }
 
 async fn talk_ice_servers_handler(State(state): State<AppState>) -> Response {
@@ -6683,6 +7417,13 @@ async fn talk_ice_servers_handler(State(state): State<AppState>) -> Response {
 }
 
 async fn space_quota_handler(State(state): State<AppState>) -> Response {
+    if let Err(resp) = enforce_outbound_egress(
+        &state,
+        "skillpass_space_quota",
+        "https://app.skillpass.space/api/v1/storage/quota",
+    ) {
+        return resp;
+    }
     let Ok(access_token) = state.auth.access_token().await else {
         return Json(serde_json::json!({
             "connected": false,
@@ -6907,6 +7648,13 @@ async fn poll_and_execute_remote_commands(
 }
 
 async fn space_remote_commands_handler(State(state): State<AppState>) -> Response {
+    if let Err(resp) = enforce_outbound_egress(
+        &state,
+        "skillpass_space_remote_commands",
+        "https://app.skillpass.space/api/v1/remote-commands",
+    ) {
+        return resp;
+    }
     let Ok(access_token) = state.auth.access_token().await else {
         return Json(serde_json::json!({ "connected": false, "commands": [] })).into_response();
     };
@@ -6936,6 +7684,13 @@ async fn space_remote_commands_handler(State(state): State<AppState>) -> Respons
 }
 
 async fn space_remote_commands_poll_handler(State(state): State<AppState>) -> Response {
+    if let Err(resp) = enforce_outbound_egress(
+        &state,
+        "skillpass_space_remote_poll",
+        "https://app.skillpass.space/api/v1/remote-commands",
+    ) {
+        return resp;
+    }
     let access_token =
         match acquire_space_access_token(&state, "távoli webes parancsok lekéréséhez").await {
             Ok(t) => t,
@@ -6977,6 +7732,11 @@ fn spawn_space_remote_command_poller(
                     }
                 }
                 _ = ticker.tick() => {
+                    let sov_base = updater_base_dir(&state);
+                    let sov_prof = filepass_sync::load_network_sovereignty_profile(&sov_base);
+                    if sov_prof.mode == filepass_sync::NetworkSovereigntyMode::LocalOnly {
+                        continue;
+                    }
                     if let Ok(cfg) = load_enriched_profile(&state).await
                         && cfg.sync_mask.cloud_sync_enabled
                         && let Ok(access_token) = state.auth.access_token().await
@@ -6998,6 +7758,13 @@ async fn drive_cloud_sync_handler(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
 ) -> Response {
+    if let Err(resp) = enforce_outbound_egress(
+        &state,
+        "drivepass_cloud_sync",
+        "https://app.skillpass.space/api/v1/files",
+    ) {
+        return resp;
+    }
     let access_token = match acquire_space_access_token(&state, "SkillPass.space feltöltéshez").await {
         Ok(t) => t,
         Err(resp) => return resp,
@@ -7027,13 +7794,16 @@ async fn drive_cloud_sync_handler(
         {
             payload.sections.superapp_snapshot = Some(snap);
         }
-        if let Ok(body) = serde_json::to_vec(&payload) {
+        if let Ok(sealed_payload) = seal_profile_for_cloud(&state.vault, payload)
+            && let Ok(body) = serde_json::to_vec(&sealed_payload)
+        {
             let endpoint = validate_cloud_endpoint(&cfg.cloud_endpoint_url)
                 .unwrap_or_else(|_| default_cloud_endpoint());
             let _ = client
                 .put(&endpoint)
                 .bearer_auth(access_token.as_str())
                 .header("Content-Type", "application/json")
+                .header(HEADER_ZK_AEAD, HEADER_ZK_AEAD_VAL)
                 .body(body)
                 .send()
                 .await;
@@ -7047,6 +7817,13 @@ async fn drive_cloud_files_handler(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
 ) -> Response {
+    if let Err(resp) = enforce_outbound_egress(
+        &state,
+        "drivepass_cloud_files",
+        "https://app.skillpass.space/api/v1/files",
+    ) {
+        return resp;
+    }
     let access_token =
         match acquire_space_access_token(&state, "SkillPass.space felhő mentések listázásához").await
         {
@@ -7106,6 +7883,13 @@ async fn drive_cloud_restore_handler(
     AxumPath(id): AxumPath<String>,
     Json(req): Json<DriveCloudRestoreReq>,
 ) -> Response {
+    if let Err(resp) = enforce_outbound_egress(
+        &state,
+        "drivepass_cloud_restore",
+        "https://app.skillpass.space/api/v1/files",
+    ) {
+        return resp;
+    }
     let access_token =
         match acquire_space_access_token(&state, "SkillPass.space visszaállításhoz").await {
             Ok(t) => t,
@@ -7200,6 +7984,17 @@ async fn drive_cloud_restore_handler(
                 continue;
             }
         };
+        let plain_bytes: Vec<u8> = if filepass_vault::is_zk_cloud_blob(&bytes) {
+            match state.vault.open_cloud_blob(&key, &bytes) {
+                Ok(pt) => pt,
+                Err(e) => {
+                    errors.push(format!("{clean_rel}: {e:#}"));
+                    continue;
+                }
+            }
+        } else {
+            bytes.to_vec()
+        };
         if let Some(parent) = dest_path.parent()
             && !parent.exists()
             && let Err(e) = tokio::fs::create_dir_all(parent).await
@@ -7207,12 +8002,12 @@ async fn drive_cloud_restore_handler(
             errors.push(format!("{clean_rel}: {e}"));
             continue;
         }
-        if let Err(e) = tokio::fs::write(&dest_path, &bytes).await {
+        if let Err(e) = tokio::fs::write(&dest_path, &plain_bytes).await {
             errors.push(format!("{clean_rel}: {e}"));
             continue;
         }
         restored_files += 1;
-        restored_bytes += bytes.len() as u64;
+        restored_bytes += plain_bytes.len() as u64;
     }
 
     Json(DriveCloudRestoreResultDto {
@@ -8422,8 +9217,23 @@ async fn push_transfer_profile_updates_to_cloud(
         if let Ok(bytes) = get_resp.bytes().await
             && let Ok(parsed) = serde_json::from_slice::<SpaceProfileConfig>(&bytes)
         {
-            put_etag = h_etag.or(parsed.etag.clone());
-            remote_base = parsed;
+            let opened = if parsed.zk_sections_envelope.is_some() {
+                match open_profile_from_cloud(&state.vault, parsed) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        return Ok((
+                            false,
+                            Some(format!(
+                                "Zero-Knowledge védelem: oldd fel a Vaultot a felhős átviteli előzmény visszafejtéséhez ({e:#})"
+                            )),
+                        ));
+                    }
+                }
+            } else {
+                parsed
+            };
+            put_etag = h_etag.or(opened.etag.clone());
+            remote_base = opened;
         }
     }
     if !new_states.is_empty() {
@@ -8436,13 +9246,25 @@ async fn push_transfer_profile_updates_to_cloud(
     }
     remote_base.updated_at_ms = now_unix_ms();
 
-    let Ok(body) = serde_json::to_vec(&remote_base) else {
+    let sealed_remote_base = match seal_profile_for_cloud(&state.vault, remote_base) {
+        Ok(s) => s,
+        Err(e) => {
+            return Ok((
+                false,
+                Some(format!(
+                    "Zero-Knowledge védelem: oldd fel a Vaultot a felhős mentéshez ({e:#})"
+                )),
+            ));
+        }
+    };
+    let Ok(body) = serde_json::to_vec(&sealed_remote_base) else {
         return Ok((false, Some("JSON szerializációs hiba".to_string())));
     };
     let mut req_b = client
         .put(&endpoint)
         .bearer_auth(access_token.as_str())
-        .header("Content-Type", "application/json");
+        .header("Content-Type", "application/json")
+        .header(HEADER_ZK_AEAD, HEADER_ZK_AEAD_VAL);
     if let Some(ref etag) = put_etag
         && !etag.trim().is_empty()
     {
@@ -10129,5 +10951,233 @@ mod tests {
         assert!(!is_allowed_cors_origin("http://localhost.evil.com"));
         assert!(!is_allowed_cors_origin("http://127.0.0.1.evil.com:47832"));
         assert!(!is_allowed_cors_origin("https://app.skillpass.space.evil.com"));
+    }
+
+    #[test]
+    fn zk_profile_cloud_seal_strips_plaintext_and_roundtrips() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_zk_prof_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let vault = filepass_vault::VaultManager::open(tmp.clone()).unwrap();
+
+        let mut cfg = SpaceProfileConfig::default();
+        cfg.sections.workspaces.push(WorkspaceDto {
+            id: "ws-secret".to_string(),
+            name: "Bizalmas Munkaterület".to_string(),
+            description: "Ügyfél adatok".to_string(),
+            left_uri: "local:///Users/kerek/ugyfel_szerzodesek".to_string(),
+            right_uri: "local:///Volumes/Backup".to_string(),
+            show_hidden: false,
+            theme: "dark".to_string(),
+            language: "hu".to_string(),
+            verify_after_copy: true,
+            conflict_policy: "ask".to_string(),
+            installed_apps: Vec::new(),
+            pinned_widgets: Vec::new(),
+            color: "#112233".to_string(),
+            members: Vec::new(),
+            data_sources: Vec::new(),
+            marketplace_items: Vec::new(),
+            published_to_marketplace: false,
+            updated_at_ms: 1,
+        });
+
+        // Must fail closed while Vault is uninitialized/locked
+        assert!(seal_profile_for_cloud(&vault, cfg.clone()).is_err());
+
+        vault.init("vault-profile-pass").unwrap();
+        let sealed = seal_profile_for_cloud(&vault, cfg.clone()).unwrap();
+        assert!(sealed.zk_sections_envelope.is_some());
+        assert!(sealed.sections.workspaces.is_empty());
+
+        let wire_json = serde_json::to_string(&sealed).unwrap();
+        assert!(!wire_json.contains("Bizalmas Munkaterület"));
+        assert!(!wire_json.contains("ugyfel_szerzodesek"));
+
+        let reopened = open_profile_from_cloud(&vault, sealed).unwrap();
+        assert!(reopened.zk_sections_envelope.is_none());
+        assert_eq!(reopened.sections.workspaces.len(), 1);
+        assert_eq!(reopened.sections.workspaces[0].name, "Bizalmas Munkaterület");
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn offline_egress_kill_switch_blocks_public_and_allows_private_vpn_hosts() {
+        assert!(is_private_or_vpn_host("127.0.0.1"));
+        assert!(is_private_or_vpn_host("localhost"));
+        assert!(is_private_or_vpn_host("192.168.1.25"));
+        assert!(is_private_or_vpn_host("10.0.4.12"));
+        assert!(is_private_or_vpn_host("100.64.0.5"));
+        assert!(is_private_or_vpn_host("nas.local"));
+        assert!(is_private_or_vpn_host("ollama.corp.internal"));
+        assert!(!is_private_or_vpn_host("app.skillpass.space"));
+        assert!(!is_private_or_vpn_host("api.openai.com"));
+        assert!(!is_private_or_vpn_host("8.8.8.8"));
+
+        let tmp = std::env::temp_dir().join(format!("skillpass_egress_kill_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "secret-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let sync = filepass_sync::SyncService::disabled();
+        let app = build_router_with_sync(&cfg, sync);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let send_req = |raw: String| async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut buf = Vec::new();
+            stream.read_to_end(&mut buf).await.unwrap();
+            String::from_utf8_lossy(&buf).into_owned()
+        };
+
+        let put_body = serde_json::json!({ "mode": "local_only" }).to_string();
+        let _ = send_req(format!(
+            "PUT /api/network/sovereignty HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            put_body.len(),
+            put_body
+        ))
+        .await;
+
+        let blocked_push = send_req(
+            "POST /api/profile/cloud/push HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                .to_string(),
+        )
+        .await;
+        assert!(
+            blocked_push.contains("451") && blocked_push.contains("offline_egress_blocked"),
+            "Expected HTTP 451 offline_egress_blocked on cloud push in local_only mode, got: {blocked_push}"
+        );
+
+        let audit_resp = send_req(
+            "GET /api/network/egress-audit HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                .to_string(),
+        )
+        .await;
+        assert!(audit_resp.contains("\"offline_locked\":true"), "audit={audit_resp}");
+        assert!(audit_resp.contains("\"blocked_count\":1"), "audit={audit_resp}");
+        assert!(audit_resp.contains("\"zk_aead_enabled\":true"), "audit={audit_resp}");
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn mesh_hub_pii_audit_chain_and_compliance_report_work() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_mesh_audit_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "secret-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let sync = filepass_sync::SyncService::disabled();
+        let app = build_router_with_sync(&cfg, sync);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let send_req = |raw: String| async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut buf = Vec::new();
+            stream.read_to_end(&mut buf).await.unwrap();
+            String::from_utf8_lossy(&buf).into_owned()
+        };
+
+        // 1. Add a static VPN peer via sp-peer:// URI
+        let peer_node_id = filepass_sync::remote::generate_ephemeral_node_id();
+        let peer_sock: SocketAddr = "100.64.0.21:48201".parse().unwrap();
+        let uri = filepass_sync::format_sp_peer_uri(
+            &peer_node_id,
+            &[peer_sock],
+            Some("Corp-VPN-Box"),
+            true,
+        );
+        let add_body = serde_json::json!({ "uri": uri }).to_string();
+        let add_resp = send_req(format!(
+            "POST /api/network/mesh/peers HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            add_body.len(),
+            add_body
+        ))
+        .await;
+        assert!(add_resp.contains("Corp-VPN-Box"), "add={add_resp}");
+
+        let mesh_resp = send_req(
+            "GET /api/network/mesh HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                .to_string(),
+        )
+        .await;
+        assert!(mesh_resp.contains("Corp-VPN-Box"), "mesh={mesh_resp}");
+        assert!(mesh_resp.contains("local_invite_uri"), "mesh={mesh_resp}");
+
+        // 2. Local PII redaction & rehydration
+        let pii_body = serde_json::json!({
+            "text": "Küldd el ide: eva@ceg.hu és kulcs: ghp_1234567890abcdefghijklmnopqrstuvwx"
+        })
+        .to_string();
+        let pii_resp = send_req(format!(
+            "POST /api/vault/pii/redact HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            pii_body.len(),
+            pii_body
+        ))
+        .await;
+        let (_, json_str) = pii_resp.split_once("\r\n\r\n").unwrap();
+        let pii_val: serde_json::Value = serde_json::from_str(json_str).unwrap();
+        let redacted_str = pii_val["redacted_text"].as_str().unwrap_or("");
+        assert!(!redacted_str.contains("eva@ceg.hu"), "pii_resp={pii_resp}");
+        assert!(redacted_str.contains("[[SP:SECRET:REDACTED]]"), "pii_resp={pii_resp}");
+        let rehyd_body = serde_json::json!({
+            "text": pii_val["redacted_text"],
+            "token_map": pii_val["token_map"],
+        })
+        .to_string();
+        let rehyd_resp = send_req(format!(
+            "POST /api/vault/pii/rehydrate HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            rehyd_body.len(),
+            rehyd_body
+        ))
+        .await;
+        assert!(rehyd_resp.contains("eva@ceg.hu"), "rehyd={rehyd_resp}");
+        assert!(!rehyd_resp.contains("ghp_1234"), "rehyd={rehyd_resp}");
+
+        // 3. Audit chain + Markdown Compliance Report
+        let chain_resp = send_req(
+            "GET /api/vault/audit-chain HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                .to_string(),
+        )
+        .await;
+        assert!(chain_resp.contains("\"valid\":true"), "chain={chain_resp}");
+        assert!(chain_resp.contains("mesh_peer_added"), "chain={chain_resp}");
+
+        let report_resp = send_req(
+            "GET /api/network/compliance-report?format=md HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                .to_string(),
+        )
+        .await;
+        assert!(
+            report_resp.contains("Zero-Cloud & GDPR Compliance Report")
+                && report_resp.contains("x25519_blake3_chacha20"),
+            "report={report_resp}"
+        );
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

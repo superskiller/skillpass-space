@@ -11,6 +11,7 @@ import {
   BUILTIN_LOCALES,
   bcp47ForLang,
   isBuiltinLocale,
+  isRtlLocale,
   type BuiltinLocaleCode,
   type TranslationKey,
 } from "./locales";
@@ -24,6 +25,7 @@ export {
   isBuiltinLocale,
   isExtraPhraseLocale,
   isExtraPhrasesLoaded,
+  isRtlLocale,
   preloadAllExtraPhrases,
   type BuiltinLocaleCode,
   type ExtraPhraseLocale,
@@ -43,11 +45,11 @@ export function translatePair(
   en: string,
   customStrings?: Record<string, string>
 ): string {
-  if (lang === "hu") return hu;
   if (customStrings) {
     if (customStrings[en]) return customStrings[en];
     if (customStrings[hu]) return customStrings[hu];
   }
+  if (lang === "hu") return hu;
   if (isExtraPhraseLocale(lang)) {
     const localized = EXTRA_PHRASES[lang][en];
     if (localized) return localized;

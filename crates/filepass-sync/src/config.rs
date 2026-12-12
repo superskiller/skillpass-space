@@ -123,6 +123,20 @@ pub struct NetworkSovereigntyProfile {
     pub updates_url: Option<String>,
     #[serde(default)]
     pub models_base_url: Option<String>,
+    #[serde(default)]
+    pub mesh_hub_enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaticVpnPeer {
+    pub node_id: String,
+    pub addrs: Vec<String>,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub is_hub: bool,
+    #[serde(default)]
+    pub added_at_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -268,6 +282,110 @@ pub fn save_network_sovereignty_profile(
     let p = network_sovereignty_path_in_dir(dir);
     fs::write(p, serde_json::to_string_pretty(profile)?)?;
     Ok(())
+}
+
+pub fn static_vpn_peers_path_in_dir(dir: &Path) -> PathBuf {
+    dir.join("static_peers.json")
+}
+
+pub fn load_static_vpn_peers(dir: &Path) -> Vec<StaticVpnPeer> {
+    let p = static_vpn_peers_path_in_dir(dir);
+    fs::read_to_string(&p)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Vec<StaticVpnPeer>>(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_static_vpn_peers(dir: &Path, peers: &[StaticVpnPeer]) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let p = static_vpn_peers_path_in_dir(dir);
+    let tmp = p.with_extension("json.tmp");
+    fs::write(&tmp, serde_json::to_string_pretty(peers)?)?;
+    fs::rename(&tmp, &p)?;
+    Ok(())
+}
+
+pub fn parse_sp_peer_uri(raw: &str) -> Result<StaticVpnPeer> {
+    let trimmed = raw.trim();
+    let rest = trimmed
+        .strip_prefix("sp-peer://")
+        .context("Érvénytelen sp-peer:// formátum (sp-peer://<node_id>@<ip>:<port> szükséges)")?;
+    let (main_part, query_part) = match rest.split_once('?') {
+        Some((m, q)) => (m, Some(q)),
+        None => (rest, None),
+    };
+    let (node_raw, addrs_raw) = main_part
+        .split_once('@')
+        .context("Hiányzó '@' elválasztó a peer azonosító és IP:port között")?;
+    let node_id = node_raw.trim();
+    node_id
+        .parse::<iroh::EndpointId>()
+        .with_context(|| format!("Érvénytelen Iroh node_id: '{node_id}'"))?;
+
+    let mut addrs = Vec::new();
+    for piece in addrs_raw.split(',') {
+        let cand = piece.trim();
+        if cand.is_empty() {
+            continue;
+        }
+        let parsed: std::net::SocketAddr = cand
+            .parse()
+            .with_context(|| format!("Érvénytelen IP:port cím: '{cand}'"))?;
+        addrs.push(parsed.to_string());
+    }
+    if addrs.is_empty() {
+        anyhow::bail!("Legalább egy érvényes IP:port cím szükséges az sp-peer:// meghívóban");
+    }
+
+    let mut label = String::new();
+    let mut is_hub = false;
+    if let Some(q) = query_part {
+        for (k, v) in url::form_urlencoded::parse(q.as_bytes()) {
+            if k == "label" {
+                label = v.trim().to_string();
+            } else if k == "hub" {
+                is_hub = matches!(v.trim(), "1" | "true" | "yes");
+            }
+        }
+    }
+
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+
+    Ok(StaticVpnPeer {
+        node_id: node_id.to_string(),
+        addrs,
+        label,
+        is_hub,
+        added_at_ms: now_ms,
+    })
+}
+
+pub fn format_sp_peer_uri(
+    node_id: &str,
+    addrs: &[std::net::SocketAddr],
+    label: Option<&str>,
+    is_hub: bool,
+) -> String {
+    let addr_list: Vec<String> = addrs.iter().map(ToString::to_string).collect();
+    let mut uri = format!("sp-peer://{}@{}", node_id.trim(), addr_list.join(","));
+    let mut qp: Vec<(String, String)> = Vec::new();
+    if let Some(lbl) = label.map(str::trim).filter(|s| !s.is_empty()) {
+        qp.push(("label".to_string(), lbl.to_string()));
+    }
+    if is_hub {
+        qp.push(("hub".to_string(), "1".to_string()));
+    }
+    if !qp.is_empty() {
+        let encoded = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(qp)
+            .finish();
+        uri.push('?');
+        uri.push_str(&encoded);
+    }
+    uri
 }
 
 pub fn load_active_network_sovereignty_profile() -> NetworkSovereigntyProfile {
@@ -813,6 +931,16 @@ pub fn ensure_or_auto_init() -> Result<(Config, bool)> {
 
     let key = generate_sync_key();
     let normalized_key = normalize_key(&key)?;
+        let active_sov = load_active_network_sovereignty_profile();
+        let network_mode = if std::env::var("FILEPASS_NETWORK_MODE")
+            .or_else(|_| std::env::var("SKILLPASS_NETWORK_MODE"))
+            .is_ok()
+        {
+            NetworkSovereigntyMode::from_env()
+        } else {
+            active_sov.mode
+        };
+        let custom_relay_url = custom_relay_from_env().or(active_sov.relay_url);
         let cfg = Config {
             key,
             normalized_key,
@@ -822,8 +950,8 @@ pub fn ensure_or_auto_init() -> Result<(Config, bool)> {
             sync_interval_secs: 15,
             auth_mode: AuthMode::PreSharedKey { key: String::new() },
             update_repo: DEFAULT_UPDATE_REPO.to_string(),
-            network_mode: NetworkSovereigntyMode::from_env(),
-            custom_relay_url: custom_relay_from_env(),
+            network_mode,
+            custom_relay_url,
         };
     cfg.save_env()?;
     fs::create_dir_all(&cfg.sync_dir)?;
@@ -1059,5 +1187,30 @@ mod tests {
         .await
         .unwrap();
         ep_eu.close().await;
+    }
+
+    #[test]
+    fn sp_peer_uri_roundtrip_and_static_peers_persistence() {
+        let sk = SecretKey::from_bytes(&[9u8; 32]);
+        let node_id = sk.public().to_string();
+        let addrs: Vec<std::net::SocketAddr> = vec![
+            "10.8.0.12:41920".parse().unwrap(),
+            "192.168.1.44:41920".parse().unwrap(),
+        ];
+        let uri = format_sp_peer_uri(&node_id, &addrs, Some("Iroda Mac Mini"), true);
+        assert!(uri.starts_with(&format!("sp-peer://{node_id}@10.8.0.12:41920,192.168.1.44:41920")));
+        let parsed = parse_sp_peer_uri(&uri).unwrap();
+        assert_eq!(parsed.node_id, node_id);
+        assert_eq!(parsed.addrs, vec!["10.8.0.12:41920", "192.168.1.44:41920"]);
+        assert_eq!(parsed.label, "Iroda Mac Mini");
+        assert!(parsed.is_hub);
+
+        let tmp = std::env::temp_dir().join(format!("sp_static_peers_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        save_static_vpn_peers(&tmp, &[parsed.clone()]).unwrap();
+        let loaded = load_static_vpn_peers(&tmp);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].node_id, node_id);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

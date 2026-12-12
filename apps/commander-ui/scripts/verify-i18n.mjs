@@ -184,6 +184,22 @@ for (const code of EXTRA_CODES) {
   }
 }
 
+const catalogPath = path.join(PHRASES_DIR, "catalog.json");
+if (!fs.existsSync(catalogPath)) {
+  reportFail("Missing src/i18n/phrases/catalog.json (run `npm run sync:i18n-catalog`)");
+} else {
+  const catalogObj = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
+  const missingCat = [...scan.phrases.keys()].filter((k) => !(k in catalogObj));
+  const extraCat = Object.keys(catalogObj).filter((k) => !scan.phrases.has(k));
+  if (missingCat.length > 0 || extraCat.length > 0) {
+    reportFail(
+      `phrases/catalog.json out of sync: missing=${missingCat.length}, stale=${extraCat.length} (run \`npm run sync:i18n-catalog\`)`
+    );
+  } else {
+    reportPass(`phrases/catalog.json is 100% synced (${scan.phrases.size} AST phrases with module groups)`);
+  }
+}
+
 if (failed) {
   process.exit(1);
 }

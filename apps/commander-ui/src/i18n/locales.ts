@@ -643,10 +643,48 @@ export const BUILTIN_LANGUAGE_META: ReadonlyArray<{
   { code: "sr", name: "Srpski", englishName: "Serbian", bcp47: "sr-RS", region: "RS" },
 ];
 
+const EXTENDED_BCP47: Record<string, string> = {
+  fr: "fr-FR",
+  it: "it-IT",
+  pl: "pl-PL",
+  nl: "nl-NL",
+  pt: "pt-PT",
+  cs: "cs-CZ",
+  uk: "uk-UA",
+  hr: "hr-HR",
+  ja: "ja-JP",
+  zh: "zh-CN",
+  ko: "ko-KR",
+  ar: "ar-SA",
+  he: "he-IL",
+  sv: "sv-SE",
+  fi: "fi-FI",
+  da: "da-DK",
+  no: "nb-NO",
+  nb: "nb-NO",
+  el: "el-GR",
+  bg: "bg-BG",
+  sl: "sl-SI",
+  ru: "ru-RU",
+};
+
+const RTL_LANG_PREFIXES = new Set(["ar", "he", "iw", "fa", "ur"]);
+
 export function isBuiltinLocale(code: string): code is BuiltinLocaleCode {
   return Object.prototype.hasOwnProperty.call(BUILTIN_LOCALES, code);
 }
 
+export function isRtlLocale(code: string): boolean {
+  const base = (code || "").trim().toLowerCase().split(/[-_]/)[0];
+  return RTL_LANG_PREFIXES.has(base);
+}
+
 export function bcp47ForLang(code: string): string {
-  return BUILTIN_LANGUAGE_META.find((l) => l.code === code)?.bcp47 || code || "en-US";
+  const clean = (code || "").trim();
+  if (!clean) return "en-US";
+  const found = BUILTIN_LANGUAGE_META.find((l) => l.code === clean);
+  if (found) return found.bcp47;
+  const base = clean.toLowerCase().split(/[-_]/)[0];
+  if (EXTENDED_BCP47[base]) return EXTENDED_BCP47[base];
+  return clean;
 }

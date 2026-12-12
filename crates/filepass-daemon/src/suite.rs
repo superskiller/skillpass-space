@@ -1637,9 +1637,12 @@ pub struct QueueWorkerDto {
     pub hardware_label: String,
     pub pq_ready: bool,
     pub privacy_guarantee: String,
+    pub trust_tier: u8,
+    pub risk_label: String,
 }
 
 async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
+    let profile = filepass_sync::load_network_sovereignty_profile(&crate::updater_base_dir(state));
     let mut workers = vec![QueueWorkerDto {
         id: "node_local_self".to_string(),
         name: std::env::var("HOSTNAME").unwrap_or_else(|_| "Ez a gép (Helyi)".to_string()),
@@ -1648,6 +1651,8 @@ async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
         hardware_label: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
         pq_ready: true,
         privacy_guarantee: "Teljes helyi feldolgozás".to_string(),
+        trust_tier: 0,
+        risk_label: "Tier 0 · Helyi eszköz (Zero Egress)".to_string(),
     }];
 
     if let Ok(dash) = state.sync.dashboard().await {
@@ -1660,6 +1665,8 @@ async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
                 hardware_label: format!("{} ({})", peer.connection_kind, peer.short_id),
                 pq_ready: true,
                 privacy_guarantee: "Saját eszköz (P2P titkosított csatorna)".to_string(),
+                trust_tier: 1,
+                risk_label: "Tier 1 · Saját LAN / VPN Mesh (E2EE)".to_string(),
             });
         }
     }
@@ -1676,30 +1683,38 @@ async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
                     hardware_label: format!("{} ({})", h.host_os, h.kind),
                     pq_ready: true,
                     privacy_guarantee: "Saját NodePass gép".to_string(),
+                    trust_tier: 1,
+                    risk_label: "Tier 1 · Saját LAN / VPN Mesh (E2EE)".to_string(),
                 });
             }
         }
     }
 
-    // Community Space Network blind-compute worker topology preview
-    workers.push(QueueWorkerDto {
-        id: "space_comm_alpha".to_string(),
-        name: "Space Worker #EU-M4-01 (Közösségi)".to_string(),
-        kind: "space_community".to_string(),
-        online: true,
-        hardware_label: "Apple M4 Max · PQ Blind Enclave".to_string(),
-        pq_ready: true,
-        privacy_guarantee: "ML-KEM-768 + ChaCha20 vak boríték — nyers fájlt nem lát".to_string(),
-    });
-    workers.push(QueueWorkerDto {
-        id: "space_comm_beta".to_string(),
-        name: "Space Worker #DE-RTX-08 (Közösségi)".to_string(),
-        kind: "space_community".to_string(),
-        online: true,
-        hardware_label: "24GB VRAM GPU · PQ Blind Enclave".to_string(),
-        pq_ready: true,
-        privacy_guarantee: "ML-KEM-768 + ChaCha20 vak boríték — nyers fájlt nem lát".to_string(),
-    });
+    if profile.mode != filepass_sync::NetworkSovereigntyMode::LocalOnly {
+        // Community Space Network blind-compute worker topology preview
+        workers.push(QueueWorkerDto {
+            id: "space_comm_alpha".to_string(),
+            name: "Space Worker #EU-M4-01 (Közösségi)".to_string(),
+            kind: "space_community".to_string(),
+            online: true,
+            hardware_label: "Apple M4 Max · X25519 Blind Enclave".to_string(),
+            pq_ready: true,
+            privacy_guarantee: "X25519 + BLAKE3 + ChaCha20-Poly1305 vak boríték — nyers fájlt nem lát".to_string(),
+            trust_tier: 3,
+            risk_label: "Tier 3 · Közösségi vak csomópont".to_string(),
+        });
+        workers.push(QueueWorkerDto {
+            id: "space_comm_beta".to_string(),
+            name: "Space Worker #DE-RTX-08 (Közösségi)".to_string(),
+            kind: "space_community".to_string(),
+            online: true,
+            hardware_label: "24GB VRAM GPU · X25519 Blind Enclave".to_string(),
+            pq_ready: true,
+            privacy_guarantee: "X25519 + BLAKE3 + ChaCha20-Poly1305 vak boríték — nyers fájlt nem lát".to_string(),
+            trust_tier: 3,
+            risk_label: "Tier 3 · Közösségi vak csomópont".to_string(),
+        });
+    }
     workers
 }
 

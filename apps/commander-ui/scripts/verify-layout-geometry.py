@@ -384,6 +384,54 @@ def install_mock_daemon_routes(page) -> None:
                 "mode": "eu_cosmos",
                 "source": "eu_cosmos_default",
             }
+        elif ep == "/api/network/egress-audit":
+            data = {
+                "mode": "eu_cosmos",
+                "offline_locked": False,
+                "zero_internet_enforced": False,
+                "blocked_count": 0,
+                "recent_blocked": [],
+                "zk_aead_enabled": True,
+                "vault_unlocked": True,
+            }
+        elif ep == "/api/network/mesh":
+            data = {
+                "local_node_id": "sp-node-mock-01",
+                "local_invite_uri": "sp-peer://sp-node-mock-01@100.64.0.10:48201?label=MacStudio&hub=1",
+                "direct_addrs": ["100.64.0.10:48201"],
+                "mesh_hub_enabled": True,
+                "sovereignty_mode": "eu_cosmos",
+                "static_peers": [],
+                "connected_peers": [],
+                "device_x25519_key_id": "x25519_mockkey01",
+            }
+        elif ep == "/api/vault/audit-chain":
+            data = {
+                "verify": {
+                    "valid": True,
+                    "total_entries": 2,
+                    "broken_at_seq": None,
+                    "head_hash": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                    "detail": "BLAKE3 audit chain verified across 2 entries",
+                },
+                "entries": [],
+            }
+        elif ep == "/api/network/compliance-report":
+            data = {
+                "version": "2.12.0",
+                "generated_at_ms": 1765560000000,
+                "sovereignty_mode": "eu_cosmos",
+                "zero_internet_enforced": False,
+                "mesh_hub_enabled": True,
+                "static_vpn_peers_count": 0,
+                "blocked_egress_count": 0,
+                "zk_cloud_aead": "SPZK1 (ChaCha20-Poly1305 + BLAKE3)",
+                "queue_shard_crypto": "x25519_blake3_chacha20",
+                "vault_unlocked": True,
+                "audit_chain_valid": True,
+                "audit_chain_entries": 2,
+                "audit_chain_head_hash": "a1b2c3d4e5f6",
+            }
         route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
 
     page.route("**/api/**", handle_route)
