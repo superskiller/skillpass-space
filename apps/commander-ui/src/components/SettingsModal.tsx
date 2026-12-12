@@ -732,9 +732,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const isAndroid =
       typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
     if (isAndroid) {
-      openExternalBrowserUrl(downloadUrl);
+      const targetApkUrl =
+        downloadUrl.includes(".apk")
+          ? downloadUrl
+          : "https://updates.skillpass.space/latest/SkillPass-Space-Android-arm64.apk";
+      openExternalBrowserUrl(targetApkUrl);
       setInstallStatusMsg(
-        tr("APK letöltés megnyitva a böngészőben.", "Opened APK download in system browser.")
+        tr(
+          "Hitelesített .apk telepítő letöltése megnyitva a böngészőben. Koppints a letöltött fájlra a frissítéshez!",
+          "Opened verified .apk installer in system browser. Tap the downloaded file to update!"
+        )
       );
       return;
     }
@@ -1058,7 +1065,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       id: "updates",
       icon: <Download size={16} />,
       title: t("settings.tab.updates"),
-      sub: `v${updateStatus?.current_version || "2.11.0"}`,
+      sub: updateStatus?.update_available
+        ? trf("Új: {0}", "New: {0}", [updateStatus.latest_version || ""])
+        : `v${updateStatus?.current_version || "2.13.0"}`,
     },
     {
       id: "support",
@@ -3400,14 +3409,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {installErrorMsg && <div className="viewer-warn">{installErrorMsg}</div>}
 
             {mobileStoreBuild ? (
-              <div className="release-rollback-hint">
-                <ShieldCheck size={14} style={{ flexShrink: 0 }} />
-                <span>
-                  {tr(
-                    "Az alkalmazás frissítéseit a Google Play / Apple App Store kezeli automatikusan. A kiadási jegyzék alább továbbra is megtekinthető.",
-                    "App updates are managed automatically via Google Play / Apple App Store. Release notes remain visible below."
-                  )}
-                </span>
+              <div className="release-rollback-hint" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <ShieldCheck size={14} style={{ flexShrink: 0 }} />
+                  <span>
+                    {tr(
+                      "Az alkalmazás frissítéseit a Google Play / Apple App Store kezeli automatikusan. A kiadási jegyzék alább továbbra is megtekinthető.",
+                      "App updates are managed automatically via Google Play / Apple App Store. Release notes remain visible below."
+                    )}
+                  </span>
+                </div>
+                {typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "") && (
+                  <button
+                    type="button"
+                    className="btn-sm primary"
+                    onClick={() =>
+                      openExternalBrowserUrl(
+                        "https://play.google.com/store/apps/details?id=space.skillpass.desktop"
+                      )
+                    }
+                  >
+                    <ExternalLink size={12} />{" "}
+                    {tr("Megnyitás a Google Play Áruházban", "Open in Google Play")}
+                  </button>
+                )}
               </div>
             ) : (
               <>

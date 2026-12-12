@@ -4720,6 +4720,7 @@ fn prune_local_rollbacks(base: &Path, keep: usize) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn find_running_macos_app_bundle() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         for anc in exe.ancestors() {
@@ -7138,6 +7139,10 @@ struct SaveDeviceReq {
     owner_contact_id: String,
     #[serde(default)]
     owner_name: String,
+    #[serde(default)]
+    owner_company_id: String,
+    #[serde(default)]
+    allowed_contact_ids: Vec<String>,
 }
 
 async fn devices_save_handler(
@@ -7157,6 +7162,8 @@ async fn devices_save_handler(
             group_name: req.group_name,
             owner_contact_id: req.owner_contact_id,
             owner_name: req.owner_name,
+            owner_company_id: req.owner_company_id,
+            allowed_contact_ids: req.allowed_contact_ids,
         })
     })
     .await
@@ -10306,6 +10313,7 @@ async fn pass_inbox_push_handler(
     Json(serde_json::json!({ "ok": true, "payload": payload })).into_response()
 }
 
+#[cfg(target_os = "macos")]
 fn copypass_macos_workflow_path() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|h| {
         PathBuf::from(h)

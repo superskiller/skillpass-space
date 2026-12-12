@@ -1216,6 +1216,21 @@ jobs:
               }}
 
               @JavascriptInterface
+              fun isPlayStoreInstall(): Boolean {{
+                return try {{
+                  val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {{
+                    activity.packageManager.getInstallSourceInfo(activity.packageName).installingPackageName
+                  }} else {{
+                    @Suppress("DEPRECATION")
+                    activity.packageManager.getInstallerPackageName(activity.packageName)
+                  }}
+                  installer == "com.android.vending"
+                }} catch (_: Exception) {{
+                  false
+                }}
+              }}
+
+              @JavascriptInterface
               fun getDeviceDiagnosticsJson(): String {{
                 return try {{
                   val root = File("/storage/emulated/0")

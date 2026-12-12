@@ -2517,6 +2517,8 @@ export interface DeviceDirectoryDto {
   physical_location?: string;
   group_name?: string;
   owner_contact_id?: string;
+  owner_company_id?: string;
+  allowed_contact_ids?: string[];
   updated_at_ms: number;
 }
 
@@ -2706,6 +2708,12 @@ export interface MonitorAlertRuleConfig {
   cpu_used_pct_max: number;
   lan_rtt_ms_max: number;
   internet_mbps_min: number;
+  notify_in_app?: boolean;
+  notify_talkpass?: boolean;
+  notify_os_badge?: boolean;
+  alert_on_peer_offline?: boolean;
+  security_section_enabled?: boolean;
+  enabled_security_plugins?: Record<string, boolean>;
 }
 
 export interface MonitorDiskDto {
@@ -2724,6 +2732,15 @@ export interface MonitorNetIfaceDto {
   tx_bytes_total: number;
   rx_kbps: number;
   tx_kbps: number;
+  ipv4_addrs?: string[];
+  ipv6_addrs?: string[];
+}
+
+export interface MonitorSoftwareItemDto {
+  name: string;
+  version: string;
+  publisher: string;
+  category: string;
 }
 
 export interface MonitorPeerLinkDto {
@@ -2736,6 +2753,17 @@ export interface MonitorPeerLinkDto {
   rtt_ms?: number | null;
   is_self: boolean;
   source: string;
+  device_id?: string | null;
+  custom_name?: string;
+  group_name?: string;
+  color?: string;
+  owner_name?: string;
+  owner_contact_id?: string;
+  owner_company_id?: string;
+  allowed_contact_ids?: string[];
+  ownership_kind?: string;
+  reachability_kind?: string;
+  last_seen_ms?: number;
 }
 
 export interface MonitorAlertEventDto {
@@ -2756,6 +2784,7 @@ export interface MonitorSecuritySensorDto {
   installable_plugin: boolean;
   detail: string;
   version: string;
+  enabled?: boolean;
 }
 
 export interface MonitorSpeedTestResultDto {
@@ -2793,6 +2822,10 @@ export interface MonitorSnapshotDto {
   runtimes: string[];
   disks: MonitorDiskDto[];
   networks: MonitorNetIfaceDto[];
+  local_ips?: string[];
+  primary_lan_ip?: string | null;
+  installed_software?: MonitorSoftwareItemDto[];
+  installed_software_count?: number;
   peers: MonitorPeerLinkDto[];
   active_alerts: MonitorAlertEventDto[];
   rules: MonitorAlertRuleConfig;

@@ -1938,12 +1938,29 @@ pub async fn queue_shard_complete_handler(
     }
 }
 
-fn read_safe_shard_input_text(req: &filepass_sync::QueueShardExecReq) -> String {
-    if !req.sample_text.trim().is_empty() {
-        return req.sample_text.clone();
-    }
-    let trimmed = req.input_ref.trim();
-    let candidate_path = if let Some(rest) = trimmed.strip_prefix("local://") {
+fn parse_local_uri_path(trimmed: &str) -> Option<PathBuf> {
+    if let Some(rest) = trimmed.strip_prefix("local://") {
+        let rest_bytes = rest.as_bytes();
+        // Windows drive letter forms: local://C:\foo or local://C:/foo
+        let is_win_drive = rest_bytes.len() >= 3
+            && rest_bytes[0].is_ascii_alphabetic()
+            && rest_bytes[1] == b':'
+            && (rest_bytes[2] == b'\\' || rest_bytes[2] == b'/');
+        if is_win_drive {
+            return Some(PathBuf::from(rest));
+        }
+        // Slashed Windows drive letter form: local:///C:/foo or local:///C:\foo
+        if rest_bytes.len() >= 4
+            && rest_bytes[0] == b'/'
+            && rest_bytes[1].is_ascii_alphabetic()
+            && rest_bytes[2] == b':'
+            && (rest_bytes[3] == b'\\' || rest_bytes[3] == b'/')
+        {
+            #[cfg(windows)]
+            return Some(PathBuf::from(&rest[1..]));
+            #[cfg(not(windows))]
+            return Some(PathBuf::from(rest));
+        }
         if rest.starts_with('/') {
             Some(PathBuf::from(rest))
         } else {
@@ -1953,7 +1970,15 @@ fn read_safe_shard_input_text(req: &filepass_sync::QueueShardExecReq) -> String 
         Some(PathBuf::from(trimmed))
     } else {
         None
-    };
+    }
+}
+
+fn read_safe_shard_input_text(req: &filepass_sync::QueueShardExecReq) -> String {
+    if !req.sample_text.trim().is_empty() {
+        return req.sample_text.clone();
+    }
+    let trimmed = req.input_ref.trim();
+    let candidate_path = parse_local_uri_path(trimmed);
 
     if let Some(mut p) = candidate_path {
         if !p.exists()
@@ -2666,7 +2691,7 @@ pub fn spawn_remote_p2p_refresher(
                         break;
                     }
                 }
-                _ = tokio::time::sleep(Duration::from_secs(6)) => {}
+                _ = tokio::time::sleep(Duration::from_secs(30)) => {}
             }
         }
     });
@@ -4033,5 +4058,31 @@ pub async fn screenpass_save_handler(Json(req): Json<ScreenPassSaveReq>) -> Resp
         Ok(Ok(val)) => Json(val).into_response(),
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_local_uri_path_handles_unix_and_windows_drives() {
+        assert_eq!(
+            parse_local_uri_path("local:///tmp/solo.md"),
+            Some(PathBuf::from("/tmp/solo.md"))
+        );
+        assert_eq!(
+            parse_local_uri_path("local://C:\\Users\\test\\solo.md"),
+            Some(PathBuf::from("C:\\Users\\test\\solo.md"))
+        );
+        assert_eq!(
+            parse_local_uri_path("local://C:/Users/test/solo.md"),
+            Some(PathBuf::from("C:/Users/test/solo.md"))
+        );
+        assert_eq!(
+            parse_local_uri_path("/var/tmp/doc.md"),
+            Some(PathBuf::from("/var/tmp/doc.md"))
+        );
+        assert_eq!(parse_local_uri_path("s3://bucket/key"), None);
     }
 }

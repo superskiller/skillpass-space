@@ -4,7 +4,7 @@ use std::net::{SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
@@ -20,6 +20,9 @@ use crate::remote_host::{
     RemoteDisplayInfo, RemoteInputEvent, RemoteInputResult, capture_all_displays_parallel,
     capture_display_jpeg, list_local_displays, send_local_input,
 };
+
+static LAST_PUBLISHED_SYNC_DOC: OnceLock<StdMutex<HashMap<String, (String, u64)>>> =
+    OnceLock::new();
 
 pub const REMOTE_ALPN: &[u8] = b"skillpass/remote/1";
 pub const LAN_BEACON_PORT: u16 = 47839;
@@ -1004,6 +1007,15 @@ impl RemoteP2pNode {
         }
         let id_guard = self.identity.read().await;
         let short_id: String = self.node_id.chars().take(12).collect();
+        let now_ms = now_unix_ms_remote();
+        let account_tag = lan_discovery_account_tag(&id_guard.account_hash);
+        let sync_key_tag = lan_discovery_sync_tag(&id_guard.sync_key_hash);
+        let mut share_code_hashes: Vec<String> = id_guard
+            .share_grants
+            .keys()
+            .map(|digits| share_code_discovery_hint(&self.node_id, digits))
+            .collect();
+        share_code_hashes.sort();
         let peer_doc = DiscoveredRemotePeer {
             node_id: self.node_id.clone(),
             short_id: short_id.clone(),
@@ -1012,25 +1024,60 @@ impl RemoteP2pNode {
             display_count: id_guard.display_count,
             account_hash: String::new(),
             sync_key_hash: String::new(),
-            account_tag: lan_discovery_account_tag(&id_guard.account_hash),
-            sync_key_tag: lan_discovery_sync_tag(&id_guard.sync_key_hash),
+            account_tag: account_tag.clone(),
+            sync_key_tag: sync_key_tag.clone(),
             user_name: id_guard.user_name.clone(),
             skillpass_verified: id_guard.skillpass_verified,
-            share_code_hashes: id_guard
-                .share_grants
-                .keys()
-                .map(|digits| share_code_discovery_hint(&self.node_id, digits))
-                .collect(),
+            share_code_hashes: share_code_hashes.clone(),
             transport: "iroh_p2p".to_string(),
-            last_seen_ms: now_unix_ms_remote(),
+            last_seen_ms: now_ms,
         };
         drop(id_guard);
+
+        // Best-effort cleanup of any legacy conflict copies inside `.skillpass-remote-nodes/`
+        if let Ok(rd) = std::fs::read_dir(&dir) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if let Some(name) = p.file_name().and_then(|s| s.to_str())
+                    && name.contains(" (ütközés - ")
+                {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+
         let dst = dir.join(format!("{short_id}.json"));
+        let fingerprint = format!(
+            "{}|{}|{}|{}|{}|{}|{}|{}",
+            peer_doc.device_name,
+            peer_doc.os,
+            peer_doc.display_count,
+            peer_doc.account_tag,
+            peer_doc.sync_key_tag,
+            peer_doc.user_name,
+            peer_doc.skillpass_verified,
+            peer_doc.share_code_hashes.join(","),
+        );
+        let cache = LAST_PUBLISHED_SYNC_DOC.get_or_init(|| StdMutex::new(HashMap::new()));
+        let skip_write = if dst.exists()
+            && let Ok(guard) = cache.lock()
+            && let Some((prev_fp, prev_ms)) = guard.get(&self.node_id)
+        {
+            prev_fp == &fingerprint && now_ms.saturating_sub(*prev_ms) < 90_000
+        } else {
+            false
+        };
+        if skip_write {
+            return;
+        }
+
         let tmp = dir.join(format!("{short_id}.json.tmp"));
         if let Ok(json) = serde_json::to_vec_pretty(&peer_doc)
             && std::fs::write(&tmp, json).is_ok()
+            && std::fs::rename(&tmp, &dst).is_ok()
+            && let Ok(mut guard) = cache.lock()
         {
-            let _ = std::fs::rename(&tmp, &dst);
+            guard.insert(self.node_id.clone(), (fingerprint, now_ms));
         }
     }
 
@@ -2139,5 +2186,39 @@ mod tests {
 
         caller.shutdown().await;
         host.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn publish_to_sync_dir_cleans_conflicts_and_throttles_rewrites() {
+        let tmp = std::env::temp_dir().join(format!("sp_remote_pub_{}", now_unix_ms_remote()));
+        let nodes_dir = tmp.join(".skillpass-remote-nodes");
+        std::fs::create_dir_all(&nodes_dir).unwrap();
+        let legacy_conflict = nodes_dir.join("abc123456789 (ütközés - peer 20261212-120000).json");
+        std::fs::write(&legacy_conflict, b"{}").unwrap();
+
+        let node = RemoteP2pNode::start_local_for_test(
+            "TestHost".into(),
+            Arc::new(MockMultiDisplayBackend {
+                count: 1,
+                last_inputs: std::sync::Mutex::new(Vec::new()),
+            }),
+        )
+        .await
+        .unwrap();
+
+        node.publish_to_sync_dir(&tmp).await;
+        assert!(!legacy_conflict.exists(), "legacy conflict file should be cleaned up");
+        let short_id: String = node.node_id().chars().take(12).collect();
+        let main_file = nodes_dir.join(format!("{short_id}.json"));
+        assert!(main_file.exists(), "canonical presence descriptor must exist");
+
+        let m1 = std::fs::metadata(&main_file).unwrap().modified().unwrap();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        node.publish_to_sync_dir(&tmp).await;
+        let m2 = std::fs::metadata(&main_file).unwrap().modified().unwrap();
+        assert_eq!(m1, m2, "unchanged metadata within 90s window should skip disk rewrite");
+
+        node.shutdown().await;
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

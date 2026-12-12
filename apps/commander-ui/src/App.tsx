@@ -60,7 +60,13 @@ import { CommandPalette, type PaletteCommand } from "./components/CommandPalette
 import { FileContextMenu } from "./components/FileContextMenu";
 import { FileInfoModal } from "./components/FileInfoModal";
 import { FolderPickerModal } from "./components/FolderPickerModal";
-import { FilePane, type FileViewMode, fmtBytes, type PaneTab } from "./components/FilePane";
+import {
+  FilePane,
+  type FilePaneMeshDevice,
+  type FileViewMode,
+  fmtBytes,
+  type PaneTab,
+} from "./components/FilePane";
 import { fmtShortcut } from "./utils/platform";
 import { writeCachedSovereignty } from "./utils/sovereignty";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -180,6 +186,8 @@ import type {
   ClipboardItemDto,
   CloudPushConflictDto,
   ConflictPolicy,
+  DeviceDirectoryDto,
+  DriveSummaryDto,
   EditPassTabItem,
   EditorPrefsSection,
   FileEntry,
@@ -228,6 +236,10 @@ export const App: React.FC = () => {
   const [pendingProjectAtt, setPendingProjectAtt] = useState<PendingProjectAttachment | null>(null);
   const [targetProjectId, setTargetProjectId] = useState<string | null>(null);
   const [focusDriveDeviceKey, setFocusDriveDeviceKey] = useState<string | null>(null);
+  const [focusDriveMountPath, setFocusDriveMountPath] = useState<string | null>(null);
+  const [focusMonitorDeviceKey, setFocusMonitorDeviceKey] = useState<string | null>(null);
+  const [meshDrivesList, setMeshDrivesList] = useState<DriveSummaryDto[]>([]);
+  const [meshDevicesDirectory, setMeshDevicesDirectory] = useState<DeviceDirectoryDto[]>([]);
   const [pendingShareUri, setPendingShareUri] = useState<string | null>(null);
   const [copyPassCtx, setCopyPassCtx] = useState<{
     mode: TransferMode;
@@ -853,8 +865,16 @@ export const App: React.FC = () => {
     let alive = true;
     const pollSync = async () => {
       try {
-        const dto = await api.syncDashboard();
-        if (alive) setSyncSummary(dto);
+        const [dto, drvs, devs] = await Promise.all([
+          api.syncDashboard(),
+          api.drivesList().catch(() => [] as DriveSummaryDto[]),
+          api.listDevices().catch(() => [] as DeviceDirectoryDto[]),
+        ]);
+        if (alive) {
+          setSyncSummary(dto);
+          setMeshDrivesList(drvs);
+          setMeshDevicesDirectory(devs);
+        }
       } catch {
         // Ignore if sync polling unavailable
       }
@@ -866,6 +886,76 @@ export const App: React.FC = () => {
       window.clearInterval(timer);
     };
   }, []);
+
+  const meshDevices = useMemo<FilePaneMeshDevice[]>(() => {
+    const selfHost = syncSummary?.device_name?.trim() || "Ez a gép";
+    const localDrives = volumes.map((v) => ({
+      id: v.id,
+      label: v.label,
+      uri: v.uri,
+      freeBytes: v.available_bytes,
+      totalBytes: v.total_bytes,
+      isOnline: true,
+    }));
+    const list: FilePaneMeshDevice[] = [
+      {
+        key: "self",
+        name:
+          meshDevicesDirectory.find(
+            (d) => d.device_name.toLowerCase() === selfHost.toLowerCase()
+          )?.custom_name || selfHost,
+        isSelf: true,
+        online: true,
+        connectionKind: "local",
+        rttMs: 0,
+        drives: localDrives,
+      },
+    ];
+    const byKey = new Map<string, FilePaneMeshDevice>();
+    for (const p of syncSummary?.peers ?? []) {
+      const dev = meshDevicesDirectory.find(
+        (d) =>
+          (d.peer_id && d.peer_id === p.endpoint_id) ||
+          d.device_name.toLowerCase() === p.device_name.toLowerCase()
+      );
+      const disp = dev?.custom_name?.trim() || p.device_name;
+      byKey.set(p.device_name.toLowerCase(), {
+        key: p.endpoint_id,
+        name: disp,
+        isSelf: false,
+        online: p.online,
+        connectionKind: p.connection_kind || (p.online ? "lan" : "offline"),
+        rttMs: p.rtt_ms ?? null,
+        drives: [],
+      });
+    }
+    for (const d of meshDrivesList) {
+      const host = d.last_device_name || "";
+      if (host.toLowerCase() === selfHost.toLowerCase()) continue;
+      const hk = (host || "remote").toLowerCase();
+      let entry = byKey.get(hk);
+      if (!entry) {
+        entry = {
+          key: host || d.id,
+          name: host || "Mesh Node",
+          isSelf: false,
+          online: d.is_online,
+          connectionKind: d.is_online ? "lan" : "offline",
+          drives: [],
+        };
+        byKey.set(hk, entry);
+      }
+      entry.drives.push({
+        id: d.id,
+        label: d.custom_name || d.label,
+        uri: `catalog://${d.id}/`,
+        freeBytes: d.available_bytes,
+        totalBytes: d.total_bytes,
+        isOnline: d.is_online,
+      });
+    }
+    return [...list, ...Array.from(byKey.values())];
+  }, [volumes, syncSummary, meshDrivesList, meshDevicesDirectory]);
 
   // Listen for native OS system tray navigation events inside the desktop shell
   useEffect(() => {
@@ -2903,6 +2993,7 @@ export const App: React.FC = () => {
                     onActivate={() => setActiveSide("left")}
                     volumes={volumes}
                     catalogVolumes={catalogVolumes}
+                    meshDevices={meshDevices}
                     tabs={left.tabs}
                     activeTabId={left.activeTabId}
                     currentUri={leftUri}
@@ -2965,6 +3056,7 @@ export const App: React.FC = () => {
                     onActivate={() => setActiveSide("right")}
                     volumes={volumes}
                     catalogVolumes={catalogVolumes}
+                    meshDevices={meshDevices}
                     tabs={right.tabs}
                     activeTabId={right.activeTabId}
                     currentUri={rightUri}
@@ -3249,15 +3341,20 @@ export const App: React.FC = () => {
                 <DrivesView
                   isMobile={isMobile}
                   focusDeviceKey={focusDriveDeviceKey}
+                  focusMountPath={focusDriveMountPath}
+                  onOpenMonitorPass={(deviceKey) => {
+                    setFocusMonitorDeviceKey(deviceKey || null);
+                    setActiveApp("monitorpass");
+                  }}
                   onOpenLocalPath={(mp) => {
                     loadDir(activeSide, `local://${mp.replace(/\\/g, "/")}`);
                     setActiveApp("filepass");
                   }}
-                  onOpenCopyPassWithPath={(mp) => {
+                  onOpenCopyPassWithPath={(mp, destPath) => {
                     setCopyPassCtx({
                       mode: "copy",
                       sources: [`local://${mp.replace(/\\/g, "/")}`],
-                      destDir: oppositeUri,
+                      destDir: destPath ? `local://${destPath.replace(/\\/g, "/")}` : oppositeUri,
                     });
                     setActiveApp("copypass");
                   }}
@@ -3668,8 +3765,15 @@ export const App: React.FC = () => {
 
               {activeApp === "monitorpass" && (
                 <MonitorPassView
+                  isMobile={isMobile}
+                  focusDeviceKey={focusMonitorDeviceKey}
                   onShowToast={showToast}
                   onOpenSync={() => setActiveApp("sync")}
+                  onOpenDrivePass={(deviceKey, mountPath) => {
+                    setFocusDriveDeviceKey(deviceKey || null);
+                    setFocusDriveMountPath(mountPath ?? null);
+                    setActiveApp("drives");
+                  }}
                 />
               )}
 

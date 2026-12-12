@@ -61,9 +61,23 @@ import { FolderPickerModal } from "./FolderPickerModal";
 interface DrivesViewProps {
   isMobile?: boolean;
   onOpenLocalPath?: (mountPath: string) => void;
-  onOpenCopyPassWithPath?: (mountPath: string) => void;
+  onOpenCopyPassWithPath?: (mountPath: string, destPath?: string) => void;
+  onOpenMonitorPass?: (deviceKey: string) => void;
   focusDeviceKey?: string | null;
+  focusMountPath?: string | null;
 }
+
+const CATEGORY_COLORS: Record<string, string> = {
+  video: "#2563EB",
+  images: "#059669",
+  image: "#059669",
+  documents: "#7C3AED",
+  document: "#7C3AED",
+  audio: "#D97706",
+  code: "#0891B2",
+  archive: "#DB2777",
+  other: "#64748B",
+};
 
 const DRIVE_COLORS = [
   "#2563EB",
@@ -123,7 +137,9 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   isMobile = false,
   onOpenLocalPath,
   onOpenCopyPassWithPath,
+  onOpenMonitorPass,
   focusDeviceKey,
+  focusMountPath,
 }) => {
   const { lang, tr, bcp47, trf } = useI18n();
   const isHu = lang === "hu";
@@ -201,6 +217,9 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   const [err, setErr] = useState<string | null>(null);
   const [driveFiles, setDriveFiles] = useState<DriveFileEntryDto[]>([]);
   const [fileQuery, setFileQuery] = useState("");
+  const [browseFolder, setBrowseFolder] = useState("");
+  const [backupTargetDriveId, setBackupTargetDriveId] = useState("");
+  const [backupTargetMachineKey, setBackupTargetMachineKey] = useState("");
   const [cloudFiles, setCloudFiles] = useState<DriveCloudBackupFileDto[]>([]);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudLoaded, setCloudLoaded] = useState(false);
@@ -454,10 +473,12 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   useEffect(() => {
     setCloudFiles([]);
     setCloudLoaded(false);
+    setBrowseFolder("");
+    setBackupTargetDriveId("");
   }, [selectedId]);
 
   useEffect(() => {
-    if (!selectedId || tab !== "files" || selectedId.startsWith("remote::")) {
+    if (!selectedId || (tab !== "files" && tab !== "stats") || selectedId.startsWith("remote::")) {
       return;
     }
     api
@@ -675,7 +696,20 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   }, [devices, drives, isHu, localMachineName, matchDeviceRecord, syncDash]);
 
   useEffect(() => {
-    if (!focusDeviceKey || allMachineGroups.length === 0) return;
+    if ((!focusDeviceKey && !focusMountPath) || allMachineGroups.length === 0) return;
+    if (focusMountPath) {
+      const mpNorm = focusMountPath.trim().replace(/\\/g, "/");
+      const driveMatch = drives.find(
+        (d) =>
+          d.last_mount_path.replace(/\\/g, "/") === mpNorm ||
+          (mpNorm !== "/" && d.last_mount_path.replace(/\\/g, "/").startsWith(mpNorm))
+      );
+      if (driveMatch) {
+        setSelectedId(driveMatch.id);
+        return;
+      }
+    }
+    if (!focusDeviceKey) return;
     const fk = focusDeviceKey.trim().toLowerCase();
     const target = allMachineGroups.find(
       (g) =>
@@ -693,7 +727,41 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
         setSelectedId(target.drives[0].id);
       }
     }
-  }, [focusDeviceKey, allMachineGroups]);
+  }, [focusDeviceKey, focusMountPath, drives, allMachineGroups]);
+
+  const virtualExplorer = useMemo(() => {
+    const prefix = browseFolder ? `${browseFolder.replace(/\/+$/, "")}/` : "";
+    const folderAgg = new Map<string, { name: string; fullPath: string; totalBytes: number; fileCount: number }>();
+    const directFiles: DriveFileEntryDto[] = [];
+    for (const f of driveFiles) {
+      const norm = f.rel_path.replace(/\\/g, "/").replace(/^\/+/, "");
+      if (prefix && !norm.startsWith(prefix)) continue;
+      const rest = norm.slice(prefix.length);
+      if (!rest) continue;
+      const slashIdx = rest.indexOf("/");
+      if (slashIdx >= 0) {
+        const subName = rest.slice(0, slashIdx);
+        const fullPath = prefix ? `${browseFolder.replace(/\/+$/, "")}/${subName}` : subName;
+        const cur = folderAgg.get(fullPath) || { name: subName, fullPath, totalBytes: 0, fileCount: 0 };
+        if (!f.is_dir) {
+          cur.totalBytes += f.size || 0;
+          cur.fileCount += 1;
+        }
+        folderAgg.set(fullPath, cur);
+      } else if (f.is_dir) {
+        const fullPath = prefix ? `${browseFolder.replace(/\/+$/, "")}/${rest}` : rest;
+        if (!folderAgg.has(fullPath)) {
+          folderAgg.set(fullPath, { name: rest, fullPath, totalBytes: 0, fileCount: 0 });
+        }
+      } else {
+        directFiles.push(f);
+      }
+    }
+    const folders = Array.from(folderAgg.values()).sort((a, b) => b.totalBytes - a.totalBytes || a.name.localeCompare(b.name));
+    directFiles.sort((a, b) => (b.size || 0) - (a.size || 0));
+    const maxBytes = Math.max(1, folders[0]?.totalBytes || directFiles[0]?.size || 1);
+    return { folders, directFiles, maxBytes };
+  }, [driveFiles, browseFolder]);
 
   const allGroupsList = useMemo(() => {
     const s = new Set<string>();
@@ -1337,6 +1405,16 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                       </span>
                     </div>
                   </button>
+                  {onOpenMonitorPass && (
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      title={tr("Megnyitás MonitorPass-ban", "Open in MonitorPass")}
+                      onClick={() => onOpenMonitorPass(grp.device?.id || grp.name)}
+                    >
+                      <Activity size={12} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn-xs"
@@ -1616,6 +1694,18 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                     />{" "}
                     {tr("Gyors index", "Quick Scan")}
                   </button>
+                  {onOpenMonitorPass && (
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() =>
+                        onOpenMonitorPass(detail.summary.last_device_name || detail.summary.id)
+                      }
+                      title={tr("Gép állapotának megnyitása MonitorPass-ban", "View host in MonitorPass")}
+                    >
+                      <Activity size={13} /> {"MonitorPass"}
+                    </button>
+                  )}
                   {onOpenLocalPath &&
                     detail.summary.is_online &&
                     !detail.summary.id.startsWith("remote::") && (
@@ -1721,6 +1811,25 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                     <strong style={{ fontSize: 12.5 }}>
                       {tr("Fájltípus megoszlás", "File Types Breakdown")}
                     </strong>
+                    {detail.type_breakdown.length > 0 && detail.summary.used_bytes > 0 && (
+                      <div className="dp-cat-bar" title={tr("Meghajtó kategória arányok", "Storage category proportions")}>
+                        {detail.type_breakdown.map((tb) => {
+                          const pct = Math.max(
+                            2,
+                            Math.round((tb.total_bytes / Math.max(1, detail.summary.used_bytes)) * 100)
+                          );
+                          const col = CATEGORY_COLORS[tb.category.toLowerCase()] || "#64748B";
+                          return (
+                            <div
+                              key={`seg-${tb.category}`}
+                              className="dp-cat-seg"
+                              style={{ width: `${pct}%`, background: col }}
+                              title={`${tb.category}: ${fmtBytes(tb.total_bytes)} (${pct}%)`}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
                     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
                       {detail.type_breakdown.length === 0 ? (
                         <span className="muted" style={{ fontSize: 12 }}>
@@ -1810,67 +1919,221 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
               )}
 
               {tab === "files" && detail && shareDraft && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <div
-                    className="sp-auth-session-card"
-                    style={{
-                      marginTop: 0,
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 10,
-                      flexWrap: "wrap",
-                    }}
-                  >
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  {/* 1. CLEARLY SEPARATED: FULL DRIVE BACKUP (S3 Cloud / Network Machine P2P / Local Drive) */}
+                  <div className="sp-auth-session-card" style={{ marginTop: 0, display: "grid", gap: 10 }}>
                     <div>
-                      <strong>{tr("SkillPass.space Meghajtó Szintű Mód:", "SkillPass.space Drive Mode:")}</strong>
+                      <strong>
+                        <ShieldCheck size={14} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                        {tr("Teljes meghajtó mentése", "Full Drive Backup")}
+                      </strong>
                       <div className="muted-sm">
                         {tr(
-                          "Válaszd ki, hogy ez a meghajtó ne szinkronizáljon fel, csak a fájl-/mappastruktúrát küldje, vagy valódi biztonsági mentést töltsön fel.",
-                          "Choose whether this drive stays local, syncs structure only, or backs up files to cloud."
+                          "Válaszd ki, hogy az egész meghajtó tartalma S3 / SkillPass felhőbe, egy másik hálózati gépre (P2P) vagy egy másik meghajtóra kerüljön mentésre.",
+                          "Back up this entire drive to S3 / SkillPass cloud, another machine on your network (P2P), or another attached drive."
                         )}
                       </div>
                     </div>
-                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                      <select
-                        value={
-                          shareDraft.cloud_sync_mode ||
-                          (shareDraft.cloud_sync_opt_in ? "structure_only" : "off")
-                        }
-                        onChange={async (e) => {
-                          const mode = e.target.value;
-                          const nextPol: DriveSharePolicy = {
-                            ...shareDraft,
-                            cloud_sync_mode: mode,
-                            cloud_sync_opt_in: mode !== "off",
-                          };
-                          setShareDraft(nextPol);
-                          const saved = await api.driveUpdateSharing(detail.summary.id, nextPol);
-                          setShareDraft(saved);
-                          await loadDrives();
-                          const refreshed = await api.driveFiles(
-                            detail.summary.id,
-                            fileQuery.trim() || undefined,
-                            400
-                          );
-                          setDriveFiles(refreshed);
-                          const modeLabel =
-                            mode === "backup_3x"
-                              ? tr("Hetzner 3× biztonság (dupla Space Token)", "Hetzner 3× redundancy (2× Space Token)")
-                              : mode === "backup"
-                                ? tr("Felhő 2× biztonság (1× Space Token)", "Cloud 2× redundancy (1× Space Token)")
-                                : mode === "structure_only"
-                                  ? tr("Csak struktúra (0× token)", "Structure only (0× token)")
-                                  : tr("Local / Kikapcsolva (0× token)", "Local / Off (0× token)");
-                          setMsg(trf("Meghajtó mód frissítve: {0}", "Drive mode updated: {0}", [modeLabel]));
-                        }}
-                      >
-                        <option value="off">{tr("Local · Kikapcsolva (0× token)", "Local · Off (0× token)")}</option>
-                        <option value="structure_only">{tr("Csak a fájl struktúra (0× token)", "Structure only (0× token)")}</option>
-                        <option value="backup">{tr("Felhő 2× biztonság (1× Space Token)", "Cloud 2× redundancy (1× Space Token)")}</option>
-                        <option value="backup_3x">{tr("Hetzner 3× biztonság (dupla Space Token)", "Hetzner 3× redundancy (2× Space Token)")}</option>
-                      </select>
 
+                    <div className="dp-backup-grid">
+                      {/* Destination 1: S3 / SkillPass Cloud */}
+                      <div className="dp-backup-card">
+                        <strong>
+                          <Cloud size={13} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                          {tr("1. S3 / Szuverén Felhő mentés", "1. S3 / Sovereign Cloud")}
+                        </strong>
+                        <select
+                          value={
+                            shareDraft.cloud_sync_mode ||
+                            (shareDraft.cloud_sync_opt_in ? "structure_only" : "off")
+                          }
+                          onChange={async (e) => {
+                            const mode = e.target.value;
+                            const nextPol: DriveSharePolicy = {
+                              ...shareDraft,
+                              cloud_sync_mode: mode,
+                              cloud_sync_opt_in: mode !== "off",
+                            };
+                            setShareDraft(nextPol);
+                            const saved = await api.driveUpdateSharing(detail.summary.id, nextPol);
+                            setShareDraft(saved);
+                            await loadDrives();
+                            const refreshed = await api.driveFiles(
+                              detail.summary.id,
+                              fileQuery.trim() || undefined,
+                              400
+                            );
+                            setDriveFiles(refreshed);
+                            const modeLabel =
+                              mode === "backup_3x"
+                                ? tr("Hetzner 3× biztonság (dupla Space Token)", "Hetzner 3× redundancy (2× Space Token)")
+                                : mode === "backup"
+                                  ? tr("Felhő 2× biztonság (1× Space Token)", "Cloud 2× redundancy (1× Space Token)")
+                                  : mode === "structure_only"
+                                    ? tr("Csak struktúra (0× token)", "Structure only (0× token)")
+                                    : tr("Local / Kikapcsolva (0× token)", "Local / Off (0× token)");
+                            setMsg(trf("Meghajtó mód frissítve: {0}", "Drive mode updated: {0}", [modeLabel]));
+                          }}
+                        >
+                          <option value="off">{tr("Local · Kikapcsolva (0× token)", "Local · Off (0× token)")}</option>
+                          <option value="structure_only">{tr("Csak a fájl struktúra (0× token)", "Structure only (0× token)")}</option>
+                          <option value="backup">{tr("Felhő 2× biztonság (1× Space Token)", "Cloud 2× redundancy (1× Space Token)")}</option>
+                          <option value="backup_3x">{tr("Hetzner 3× biztonság (dupla Space Token)", "Hetzner 3× redundancy (2× Space Token)")}</option>
+                        </select>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="btn-sm primary"
+                            disabled={
+                              busy ||
+                              !detail.summary.is_online ||
+                              detail.summary.id.startsWith("remote::")
+                            }
+                            onClick={async () => {
+                              setBusy(true);
+                              setErr(null);
+                              setMsg(null);
+                              try {
+                                const res = await api.driveCloudSync(detail.summary.id);
+                                setMsg(
+                                  trf(
+                                    "Feltöltés kész: {0} struktúra elem, {1} fájl ({2}) feltöltve SkillPass.space-re.{3}",
+                                    "Upload complete: {0} structure entries, {1} files ({2}) uploaded to SkillPass.space.{3}",
+                                    [
+                                      res.structure_entries,
+                                      res.uploaded_files,
+                                      fmtBytes(res.uploaded_bytes),
+                                      res.skipped_files > 0
+                                        ? trf(" ({0} kihagyva)", " ({0} skipped)", [res.skipped_files])
+                                        : "",
+                                    ]
+                                  )
+                                );
+                                await loadCloudFiles(detail.summary.id);
+                              } catch (e) {
+                                setErr(e instanceof Error ? e.message : String(e));
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            <Cloud size={13} /> {tr("Feltöltés S3 / Felhőbe", "Upload to S3 / Cloud")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-sm"
+                            disabled={busy || detail.summary.id.startsWith("remote::")}
+                            onClick={() =>
+                              setRestorePicker({
+                                title: trf("{0} · Összes felhő mentés visszaállítása mappába", "{0} · Restore all cloud backups to folder", [detail.summary.label]),
+                                initialPath: detail.summary.is_online
+                                  ? detail.summary.last_mount_path
+                                  : "/",
+                              })
+                            }
+                          >
+                            <Download size={13} /> {tr("Visszaállítás…", "Restore…")}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Destination 2: Other P2P Network Machine */}
+                      <div className="dp-backup-card">
+                        <strong>
+                          <Server size={13} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                          {tr("2. Másik gép a hálózaton (P2P)", "2. Another Network Machine (P2P)")}
+                        </strong>
+                        <select
+                          value={backupTargetMachineKey}
+                          onChange={(e) => setBackupTargetMachineKey(e.target.value)}
+                        >
+                          <option value="">
+                            {tr("— Válassz hálózati gépet —", "— Select target machine —")}
+                          </option>
+                          {allMachineGroups
+                            .filter((g) => !g.isLocal)
+                            .map((g) => (
+                              <option key={g.key} value={g.key}>
+                                {(g.device?.custom_name || g.name) +
+                                  (g.isOnline ? " (Online)" : " (Offline)")}
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn-sm"
+                          disabled={
+                            !onOpenCopyPassWithPath ||
+                            !detail.summary.is_online ||
+                            detail.summary.id.startsWith("remote::")
+                          }
+                          onClick={() => {
+                            if (!onOpenCopyPassWithPath) return;
+                            const chosen = allMachineGroups.find(
+                              (g) => g.key === backupTargetMachineKey
+                            );
+                            const destPath =
+                              chosen?.drives.find((d) => d.is_online)?.last_mount_path ||
+                              undefined;
+                            onOpenCopyPassWithPath(detail.summary.last_mount_path, destPath);
+                          }}
+                        >
+                          <Copy size={13} />{" "}
+                          {tr("Teljes mentés indítása CopyPass-szal", "Start P2P Copy via CopyPass")}
+                        </button>
+                      </div>
+
+                      {/* Destination 3: Another Attached Drive */}
+                      <div className="dp-backup-card">
+                        <strong>
+                          <HardDrive size={13} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                          {tr("3. Másik helyi / külső meghajtó", "3. Another Local / USB Drive")}
+                        </strong>
+                        <select
+                          value={backupTargetDriveId}
+                          onChange={(e) => setBackupTargetDriveId(e.target.value)}
+                        >
+                          <option value="">
+                            {tr("— Válassz célmeghajtót —", "— Select destination drive —")}
+                          </option>
+                          {drives
+                            .filter(
+                              (d) =>
+                                d.id !== detail.summary.id &&
+                                d.is_online &&
+                                !d.id.startsWith("remote::") &&
+                                d.last_mount_path
+                            )
+                            .map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {(d.custom_name || d.label) + ` (${d.last_mount_path})`}
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn-sm"
+                          disabled={
+                            !onOpenCopyPassWithPath ||
+                            !detail.summary.is_online ||
+                            detail.summary.id.startsWith("remote::")
+                          }
+                          onClick={() => {
+                            if (!onOpenCopyPassWithPath) return;
+                            const dst = drives.find((d) => d.id === backupTargetDriveId);
+                            onOpenCopyPassWithPath(
+                              detail.summary.last_mount_path,
+                              dst?.last_mount_path || undefined
+                            );
+                          }}
+                        >
+                          <Copy size={13} />{" "}
+                          {tr("Meghajtó tükrözése CopyPass-szal", "Mirror Drive with CopyPass")}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       <button
                         type="button"
                         className="btn-sm"
@@ -1915,46 +2178,6 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                       >
                         <RefreshCw size={13} /> {tr("Webes parancsok lekérése", "Fetch Web Commands")}
                       </button>
-
-                      <button
-                        type="button"
-                        className="btn-sm primary"
-                        disabled={
-                          busy ||
-                          !detail.summary.is_online ||
-                          detail.summary.id.startsWith("remote::")
-                        }
-                        onClick={async () => {
-                          setBusy(true);
-                          setErr(null);
-                          setMsg(null);
-                          try {
-                            const res = await api.driveCloudSync(detail.summary.id);
-                            setMsg(
-                              trf(
-                                "Feltöltés kész: {0} struktúra elem, {1} fájl ({2}) feltöltve SkillPass.space-re.{3}",
-                                "Upload complete: {0} structure entries, {1} files ({2}) uploaded to SkillPass.space.{3}",
-                                [
-                                  res.structure_entries,
-                                  res.uploaded_files,
-                                  fmtBytes(res.uploaded_bytes),
-                                  res.skipped_files > 0
-                                    ? trf(" ({0} kihagyva)", " ({0} skipped)", [res.skipped_files])
-                                    : "",
-                                ]
-                              )
-                            );
-                            await loadCloudFiles(detail.summary.id);
-                          } catch (e) {
-                            setErr(e instanceof Error ? e.message : String(e));
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        <Cloud size={13} /> {tr("Feltöltés SkillPass.space-re", "Upload to SkillPass.space")}
-                      </button>
-
                       <button
                         type="button"
                         className="btn-sm"
@@ -1968,38 +2191,112 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             ? trf("Felhő mentések ({0})", "Cloud Backups ({0})", [cloudFiles.length])
                             : tr("Felhő mentések betöltése", "Load Cloud Backups")}
                       </button>
-
-                      <button
-                        type="button"
-                        className="btn-sm"
-                        disabled={busy || detail.summary.id.startsWith("remote::")}
-                        onClick={() =>
-                          setRestorePicker({
-                            title: trf("{0} · Összes felhő mentés visszaállítása mappába", "{0} · Restore all cloud backups to folder", [detail.summary.label]),
-                            initialPath: detail.summary.is_online
-                              ? detail.summary.last_mount_path
-                              : "/",
-                          })
-                        }
-                      >
-                        <Download size={13} /> {tr("Visszaállítás felhőből…", "Restore from Cloud…")}
-                      </button>
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <Search size={14} />
-                    <input
-                      className="filter-input"
-                      style={{ flex: 1 }}
-                      value={fileQuery}
-                      onChange={(e) => setFileQuery(e.target.value)}
-                      placeholder={tr(
-                        "Keresés fájl vagy mappa nevére… (minden elem külön állítható)",
-                        "Filter by file or folder name… (each item configurable)"
-                      )}
-                    />
+                  {/* 2. VISUAL FILE-SYSTEM EXPLORER + PER-ITEM BACKUP RULES */}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                    <strong>
+                      <FolderOpen size={14} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                      {tr("Egyedi fájlok & mappák böngészője", "Visual File-System Explorer & Per-Item Backup")}
+                    </strong>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flex: "1 1 220px", maxWidth: 380 }}>
+                      <Search size={14} />
+                      <input
+                        className="filter-input"
+                        style={{ flex: 1 }}
+                        value={fileQuery}
+                        onChange={(e) => setFileQuery(e.target.value)}
+                        placeholder={tr(
+                          "Keresés fájl vagy mappa nevére…",
+                          "Filter by file or folder name…"
+                        )}
+                      />
+                    </div>
                   </div>
+
+                  {!fileQuery.trim() && driveFiles.length > 0 && (
+                    <div style={{ display: "grid", gap: 8 }}>
+                      <div className="dp-explorer-breadcrumbs">
+                        <button
+                          type="button"
+                          className={`btn-xs ${!browseFolder ? "primary" : ""}`}
+                          onClick={() => setBrowseFolder("")}
+                        >
+                          {detail.summary.label || "/"}
+                        </button>
+                        {browseFolder
+                          .split("/")
+                          .filter(Boolean)
+                          .map((seg, idx, arr) => {
+                            const target = arr.slice(0, idx + 1).join("/");
+                            return (
+                              <React.Fragment key={target}>
+                                <ChevronRight size={12} />
+                                <button
+                                  type="button"
+                                  className={`btn-xs ${idx === arr.length - 1 ? "primary" : ""}`}
+                                  onClick={() => setBrowseFolder(target)}
+                                >
+                                  {seg}
+                                </button>
+                              </React.Fragment>
+                            );
+                          })}
+                      </div>
+
+                      <div className="dp-explorer-list">
+                        {virtualExplorer.folders.map((fo) => {
+                          const barPct = Math.max(
+                            3,
+                            Math.round((fo.totalBytes / virtualExplorer.maxBytes) * 100)
+                          );
+                          const sep = detail.summary.last_mount_path.includes("\\") ? "\\" : "/";
+                          const folderFull = `${detail.summary.last_mount_path.replace(/[\\/]+$/, "")}${sep}${fo.fullPath.replace(/\//g, sep)}`;
+                          return (
+                            <div key={`exp-dir-${fo.fullPath}`} className="dp-explorer-row">
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                style={{ textAlign: "left", flex: "1 1 200px", justifyContent: "flex-start" }}
+                                onClick={() => setBrowseFolder(fo.fullPath)}
+                              >
+                                <FolderOpen size={13} color="#2563EB" />{" "}
+                                <strong>{fo.name}</strong>{" "}
+                                <span className="muted-sm">({fo.fileCount})</span>
+                              </button>
+                              <div style={{ flex: "1 1 120px", maxWidth: 180 }}>
+                                <div className="mp-bar-track" style={{ height: 6 }}>
+                                  <div
+                                    className="mp-bar-fill"
+                                    style={{ width: `${barPct}%`, background: "#2563EB" }}
+                                  />
+                                </div>
+                              </div>
+                              <span className="mono-num muted-sm">{fmtBytes(fo.totalBytes)}</span>
+                              {onOpenCopyPassWithPath &&
+                                detail.summary.is_online &&
+                                !detail.summary.id.startsWith("remote::") && (
+                                  <button
+                                    type="button"
+                                    className="btn-xs"
+                                    onClick={() => onOpenCopyPassWithPath(folderFull)}
+                                  >
+                                    <Copy size={11} /> CopyPass
+                                  </button>
+                                )}
+                            </div>
+                          );
+                        })}
+                        {virtualExplorer.folders.length === 0 &&
+                          virtualExplorer.directFiles.length === 0 && (
+                            <div className="muted-sm" style={{ padding: 6 }}>
+                              {tr("Üres mappa.", "Empty folder.")}
+                            </div>
+                          )}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="sync-table-wrap" style={{ maxHeight: 330, overflowY: "auto" }}>
                     <table className="sync-table">

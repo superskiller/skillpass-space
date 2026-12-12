@@ -211,6 +211,8 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
     ensure_column(conn, "devices", "physical_location", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "devices", "group_name", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "devices", "owner_contact_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "devices", "owner_company_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "devices", "allowed_contact_ids_json", "TEXT NOT NULL DEFAULT '[]'")?;
 
     ensure_column(conn, "talk_channels", "target_type", "TEXT NOT NULL DEFAULT 'room'")?;
     ensure_column(conn, "talk_channels", "target_id", "TEXT NOT NULL DEFAULT ''")?;
@@ -921,6 +923,10 @@ pub struct DeviceDirectoryDto {
     #[serde(default)]
     pub owner_contact_id: String,
     #[serde(default)]
+    pub owner_company_id: String,
+    #[serde(default)]
+    pub allowed_contact_ids: Vec<String>,
+    #[serde(default)]
     pub updated_at_ms: u64,
 }
 
@@ -946,6 +952,10 @@ pub struct DeviceCustomizationReq {
     pub owner_contact_id: String,
     #[serde(default)]
     pub owner_name: String,
+    #[serde(default)]
+    pub owner_company_id: String,
+    #[serde(default)]
+    pub allowed_contact_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -3041,6 +3051,7 @@ impl VaultManager {
     fn map_device_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<DeviceDirectoryDto> {
         let users_json: String = r.get(9)?;
         let raw_color: String = r.get(3)?;
+        let allowed_json: String = r.get::<_, String>(18).unwrap_or_else(|_| "[]".into());
         Ok(DeviceDirectoryDto {
             id: r.get(0)?,
             device_name: r.get(1)?,
@@ -3059,6 +3070,8 @@ impl VaultManager {
             physical_location: r.get::<_, String>(14).unwrap_or_default(),
             group_name: r.get::<_, String>(15).unwrap_or_default(),
             owner_contact_id: r.get::<_, String>(16).unwrap_or_default(),
+            owner_company_id: r.get::<_, String>(17).unwrap_or_default(),
+            allowed_contact_ids: serde_json::from_str(&allowed_json).unwrap_or_default(),
         })
     }
 
@@ -3116,7 +3129,7 @@ impl VaultManager {
 
         let existing: Option<DeviceDirectoryDto> = conn
             .query_row(
-                "SELECT id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id
+                "SELECT id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json
                  FROM devices WHERE id = ?1 OR (TRIM(?2) != '' AND LOWER(device_name) = LOWER(?2))
                  ORDER BY updated_at_ms DESC LIMIT 1",
                 params![dev.id.trim(), &clean_name],
@@ -3163,6 +3176,8 @@ impl VaultManager {
                 physical_location: dev.physical_location.trim().to_string(),
                 group_name: dev.group_name.trim().to_string(),
                 owner_contact_id: dev.owner_contact_id.trim().to_string(),
+                owner_company_id: dev.owner_company_id.trim().to_string(),
+                allowed_contact_ids: dev.allowed_contact_ids.clone(),
                 updated_at_ms: incoming_ts,
             },
             Some(ex) => DeviceDirectoryDto {
@@ -3239,14 +3254,25 @@ impl VaultManager {
                 } else {
                     ex.owner_contact_id
                 },
+                owner_company_id: if use_incoming_custom && (!dev.owner_company_id.trim().is_empty() || overwrite_customization) {
+                    dev.owner_company_id.trim().to_string()
+                } else {
+                    ex.owner_company_id
+                },
+                allowed_contact_ids: if use_incoming_custom && (!dev.allowed_contact_ids.is_empty() || overwrite_customization) {
+                    dev.allowed_contact_ids.clone()
+                } else {
+                    ex.allowed_contact_ids
+                },
                 updated_at_ms: ex.updated_at_ms.max(incoming_ts),
             },
         };
 
         let users_json = serde_json::to_string(&merged.logged_in_users)?;
+        let allowed_json = serde_json::to_string(&merged.allowed_contact_ids)?;
         conn.execute(
-            "INSERT OR REPLACE INTO devices (id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+            "INSERT OR REPLACE INTO devices (id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
             params![
                 &merged.id,
                 &merged.device_name,
@@ -3265,6 +3291,8 @@ impl VaultManager {
                 &merged.physical_location,
                 &merged.group_name,
                 &merged.owner_contact_id,
+                &merged.owner_company_id,
+                &allowed_json,
             ],
         )?;
         Ok(merged)
@@ -3273,7 +3301,7 @@ impl VaultManager {
     pub fn list_devices(&self) -> Result<Vec<DeviceDirectoryDto>> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut stmt = conn.prepare(
-            "SELECT id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id
+            "SELECT id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json
              FROM devices ORDER BY last_seen_ms DESC, device_name ASC",
         )?;
         let rows = stmt.query_map([], Self::map_device_row)?;
@@ -3304,6 +3332,8 @@ impl VaultManager {
             physical_location: req.physical_location.trim().to_string(),
             group_name: req.group_name.trim().to_string(),
             owner_contact_id: req.owner_contact_id.trim().to_string(),
+            owner_company_id: req.owner_company_id.trim().to_string(),
+            allowed_contact_ids: req.allowed_contact_ids.clone(),
             updated_at_ms: now,
         };
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;

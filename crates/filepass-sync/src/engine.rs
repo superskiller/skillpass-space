@@ -570,7 +570,8 @@ pub async fn run_engine(
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut paused = false;
     let mut last_wall = std::time::SystemTime::now();
-    let wake_threshold = Duration::from_secs(cfg.sync_interval_secs.saturating_mul(2).max(45));
+    let mut last_mono = std::time::Instant::now();
+    let wake_drift_threshold = Duration::from_secs(15);
 
     loop {
         tokio::select! {
@@ -579,6 +580,8 @@ pub async fn run_engine(
                     Some(EngineCommand::SyncNow) => {
                         if !paused {
                             run_sync_round(&endpoint, &ctx, &status_tx).await;
+                            last_wall = std::time::SystemTime::now();
+                            last_mono = std::time::Instant::now();
                         }
                     }
                     Some(EngineCommand::TogglePause) => {
@@ -593,6 +596,8 @@ pub async fn run_engine(
                         });
                         if !paused {
                             run_sync_round(&endpoint, &ctx, &status_tx).await;
+                            last_wall = std::time::SystemTime::now();
+                            last_mono = std::time::Instant::now();
                         }
                     }
                     Some(EngineCommand::Shutdown) | None => {
@@ -605,18 +610,25 @@ pub async fn run_engine(
                 while watch_rx.try_recv().is_ok() {}
                 if !paused {
                     run_sync_round(&endpoint, &ctx, &status_tx).await;
+                    last_wall = std::time::SystemTime::now();
+                    last_mono = std::time::Instant::now();
                 }
             }
             _ = interval.tick() => {
                 let now_wall = std::time::SystemTime::now();
                 let wall_elapsed = now_wall.duration_since(last_wall).unwrap_or_default();
+                let mono_elapsed = last_mono.elapsed();
                 last_wall = now_wall;
-                if wall_elapsed > wake_threshold {
+                last_mono = std::time::Instant::now();
+                // Trigger wake recovery only when wall clock jumped well ahead of monotonic time (real OS sleep).
+                if wall_elapsed.saturating_sub(mono_elapsed) > wake_drift_threshold {
                     crate::config::append_log_line("Rendszer ébredés észlelve — hálózat és P2P újracsatlakozás…");
                     let _ = tokio::time::timeout(Duration::from_secs(5), endpoint.online()).await;
                 }
                 if !paused {
                     run_sync_round(&endpoint, &ctx, &status_tx).await;
+                    last_wall = std::time::SystemTime::now();
+                    last_mono = std::time::Instant::now();
                 }
             }
         }
@@ -979,7 +991,8 @@ async fn apply_pull_phase(
     }
 
     for path in plan.pull_files {
-        if conflict_set.contains(&path) {
+        let skip_conflict = path.starts_with(".skillpass-remote-nodes/");
+        if conflict_set.contains(&path) && !skip_conflict {
             ctx.mark_internal_write();
             match save_conflict_copy(&ctx.cfg.sync_dir, &path, &ctx.cfg.device_name) {
                 Ok(copy_path) => {

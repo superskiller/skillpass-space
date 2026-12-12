@@ -1454,6 +1454,19 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
               />
               <button
                 type="button"
+                className={`btn-xs ${!capabilities.storeMobileRestricted && updateStatus?.update_available ? "primary" : ""}`}
+                onClick={() => {
+                  onClose();
+                  onOpenSettings("updates");
+                }}
+              >
+                v{updateStatus?.current_version || "2.13.0"}
+                {!capabilities.storeMobileRestricted && updateStatus?.update_available
+                  ? tr(" · Új frissítés", " · Update")
+                  : tr(" · Frissítés", " · Updates")}
+              </button>
+              <button
+                type="button"
                 className="btn-xs"
                 onClick={() => {
                   onClose();

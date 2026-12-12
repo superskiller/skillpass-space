@@ -170,6 +170,7 @@ declare global {
       getDeviceDiagnosticsJson?: () => string;
       refreshExternalVolumes?: () => string;
       setThemeMode?: (isDark: boolean) => void;
+      isPlayStoreInstall?: () => boolean;
       consumePendingAuthCallback?: () => string;
       consumePendingCopyPass?: () => string;
     };
@@ -250,7 +251,16 @@ export function syncAndroidTheme(isDark: boolean): void {
 export function isMobileStoreBuild(): boolean {
   if (import.meta.env.VITE_STORE_MOBILE === "1") return true;
   if (typeof window === "undefined") return false;
-  if (Boolean(window.SkillPassAndroid)) return true;
+  if (window.SkillPassAndroid) {
+    if (typeof window.SkillPassAndroid.isPlayStoreInstall === "function") {
+      try {
+        return Boolean(window.SkillPassAndroid.isPlayStoreInstall());
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
   if (Boolean(window.__TAURI_INTERNALS__) && typeof navigator !== "undefined") {
     return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
   }
@@ -2097,6 +2107,8 @@ export const api = {
     group_name?: string;
     owner_contact_id?: string;
     owner_name?: string;
+    owner_company_id?: string;
+    allowed_contact_ids?: string[];
   }) =>
     apiFetch<DeviceDirectoryDto>("/api/devices", {
       method: "POST",

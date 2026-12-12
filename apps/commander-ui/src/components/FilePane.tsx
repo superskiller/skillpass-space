@@ -13,6 +13,7 @@ import {
   File as FileIcon,
   Folder,
   HardDrive,
+  Laptop,
   LayoutGrid,
   List,
   MoreVertical,
@@ -66,12 +67,30 @@ export interface PaneTab {
   uri: string;
 }
 
+export interface FilePaneMeshDevice {
+  key: string;
+  name: string;
+  isSelf: boolean;
+  online: boolean;
+  connectionKind: string;
+  rttMs?: number | null;
+  drives: {
+    id: string;
+    label: string;
+    uri: string;
+    freeBytes?: number;
+    totalBytes?: number;
+    isOnline: boolean;
+  }[];
+}
+
 interface FilePaneProps {
   side: "left" | "right";
   active: boolean;
   onActivate: () => void;
   volumes: VolumeInfo[];
   catalogVolumes?: CatalogVolumeDto[];
+  meshDevices?: FilePaneMeshDevice[];
   tabs: PaneTab[];
   activeTabId: string;
   onSelectTab: (tabId: string) => void;
@@ -160,6 +179,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   onActivate,
   volumes,
   catalogVolumes = [],
+  meshDevices,
   tabs,
   activeTabId,
   onSelectTab,
@@ -201,10 +221,134 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const [pathDraft, setPathDraft] = useState(currentUri);
   const [dragOver, setDragOver] = useState(false);
   const [hotlistOpen, setHotlistOpen] = useState(false);
+  const [meshPickerOpen, setMeshPickerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const parentRef = useRef<HTMLDivElement>(null);
   const crumbsRef = useRef<HTMLDivElement>(null);
+
+  const effectiveMeshDevices = useMemo<FilePaneMeshDevice[]>(() => {
+    if (meshDevices && meshDevices.length > 0) return meshDevices;
+    const localDrives = volumes.map((v) => ({
+      id: v.id,
+      label: v.label,
+      uri: v.uri,
+      freeBytes: v.available_bytes,
+      totalBytes: v.total_bytes,
+      isOnline: true,
+    }));
+    const catDrives = catalogVolumes.map((cv) => ({
+      id: cv.id,
+      label: cv.label,
+      uri: `catalog://${cv.id}/`,
+      freeBytes: cv.available_bytes,
+      totalBytes: cv.total_bytes,
+      isOnline: cv.is_online,
+    }));
+    return [
+      {
+        key: "self",
+        name: tr("Ez a gép", "This Machine"),
+        isSelf: true,
+        online: true,
+        connectionKind: "local",
+        drives: [...localDrives, ...catDrives],
+      },
+    ];
+  }, [meshDevices, volumes, catalogVolumes, tr]);
+
+  const onlineMachinesCount = useMemo(
+    () => effectiveMeshDevices.filter((m) => m.online).length,
+    [effectiveMeshDevices]
+  );
+
+  const renderMachinePicker = () => (
+    <div className="fp-mesh-picker-wrap">
+      <button
+        type="button"
+        className={`drive-pill ${meshPickerOpen ? "active" : ""}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setMeshPickerOpen((v) => !v);
+        }}
+        title={tr("Válassz gépet és meghajtót ebbe a panelbe", "Pick a machine and drive for this pane")}
+      >
+        <Laptop size={13} />
+        <span>{trf("Gépek ({0})", "Machines ({0})", [onlineMachinesCount])}</span>
+      </button>
+      {meshPickerOpen && (
+        <div
+          className="fp-mesh-popover"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong style={{ fontSize: 12.5 }}>
+              {tr("Gépek és meghajtók", "Machines & Drives")}
+            </strong>
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={() => setMeshPickerOpen(false)}
+              aria-label={tr("Bezárás", "Close")}
+            >
+              <X size={12} />
+            </button>
+          </div>
+          {effectiveMeshDevices.map((m) => (
+            <div key={m.key}>
+              <div className="fp-mesh-machine-head">
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <span className={`rdot ${m.online ? "green" : "red"}`} />
+                  <span>{m.name}</span>
+                  {m.isSelf && (
+                    <span className="pill-badge ok" style={{ fontSize: 10 }}>
+                      {tr("Helyi", "Local")}
+                    </span>
+                  )}
+                </span>
+                <span className="muted-sm">
+                  {m.online
+                    ? m.rttMs != null
+                      ? `${m.connectionKind || "LAN"} · ${m.rttMs} ms`
+                      : m.connectionKind || "Online"
+                    : tr("Offline", "Offline")}
+                </span>
+              </div>
+              {m.drives.length === 0 ? (
+                <div className="muted-sm" style={{ padding: "2px 6px 6px" }}>
+                  {tr("Nincs megosztott kötet", "No shared volumes")}
+                </div>
+              ) : (
+                m.drives.map((d) => (
+                  <button
+                    key={`${m.key}-${d.id}`}
+                    type="button"
+                    className={`fp-mesh-drive-btn ${currentUri.startsWith(d.uri) ? "active" : ""}`}
+                    onClick={() => {
+                      setMeshPickerOpen(false);
+                      onNavigate(d.uri);
+                    }}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                      {d.uri.startsWith("catalog://") ? <Database size={12} /> : <HardDrive size={12} />}
+                      <span className="truncate">{d.label}</span>
+                    </span>
+                    <span className="muted-sm">
+                      {d.totalBytes && d.freeBytes != null
+                        ? fmtBytes(d.freeBytes)
+                        : d.isOnline
+                          ? tr("Online", "Online")
+                          : tr("Katalógus", "Catalog")}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   useEffect(() => {
     if (crumbsRef.current) {
@@ -403,6 +547,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
           {mobileToolsOpen && (
             <div className="mobile-file-tools-drawer">
               <div className="drive-bar">
+                {renderMachinePicker()}
                 {onRefreshVolumes && (
                   <button
                     type="button"
@@ -578,6 +723,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
         <>
           {/* Drive / Volume Switcher Bar */}
           <div className="drive-bar">
+        {renderMachinePicker()}
         {onRefreshVolumes && (
           <button
             type="button"
