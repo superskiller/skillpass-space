@@ -553,7 +553,7 @@ dependencies = [
 
 [[package]]
 name = "copypass-cli"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -981,7 +981,7 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "filepass-auth"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1006,7 +1006,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-cli"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1021,7 +1021,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-core"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1029,10 +1029,11 @@ dependencies = [
 
 [[package]]
 name = "filepass-daemon"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "axum",
+ "blake3",
  "filepass-auth",
  "filepass-core",
  "filepass-ops",
@@ -1047,6 +1048,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sysinfo",
  "tokio",
  "tower-http",
  "tracing",
@@ -1056,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-ops"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1070,7 +1072,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-sync"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1093,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-transfer"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1109,7 +1111,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vault"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1118,6 +1120,7 @@ dependencies = [
  "chacha20poly1305",
  "curve25519-dalek",
  "filepass-core",
+ "fips203",
  "flate2",
  "hex",
  "rand 0.9.5",
@@ -1132,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vfs"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "filepass-core",
@@ -1159,6 +1162,18 @@ name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
+
+[[package]]
+name = "fips203"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "602e37d80ffd53e1b6037a91bbc471d94bd18a6d1f86493b721b7ef4609a013c"
+dependencies = [
+ "rand_core 0.6.4",
+ "sha3",
+ "subtle",
+ "zeroize",
+]
 
 [[package]]
 name = "fixedbitset"
@@ -1622,7 +1637,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.57.0",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -2103,6 +2118,15 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "keccak"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653"
+dependencies = [
+ "cpufeatures 0.2.17",
 ]
 
 [[package]]
@@ -3483,6 +3507,17 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
  "digest 0.11.3",
+]
+
+[[package]]
+name = "sha3"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
+dependencies = [
+ "digest 0.10.7",
+ "keccak",
+ "zeroize",
 ]
 
 [[package]]

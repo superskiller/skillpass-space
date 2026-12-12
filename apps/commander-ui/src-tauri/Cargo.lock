@@ -1091,7 +1091,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1373,7 +1373,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-auth"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1398,7 +1398,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-core"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1406,10 +1406,11 @@ dependencies = [
 
 [[package]]
 name = "filepass-daemon"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "axum",
+ "blake3",
  "filepass-auth",
  "filepass-core",
  "filepass-ops",
@@ -1424,15 +1425,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sysinfo",
  "tokio",
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "url",
 ]
 
 [[package]]
 name = "filepass-ops"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1446,7 +1449,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-sync"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1456,18 +1459,20 @@ dependencies = [
  "notify",
  "rand 0.9.5",
  "reqwest",
+ "ring",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tokio",
  "tracing",
+ "url",
  "walkdir",
 ]
 
 [[package]]
 name = "filepass-transfer"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1483,14 +1488,16 @@ dependencies = [
 
 [[package]]
 name = "filepass-vault"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "argon2",
  "bip39",
  "blake3",
  "chacha20poly1305",
+ "curve25519-dalek",
  "filepass-core",
+ "fips203",
  "flate2",
  "hex",
  "rand 0.9.5",
@@ -1505,7 +1512,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vfs"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "filepass-core",
@@ -1532,6 +1539,18 @@ name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
+
+[[package]]
+name = "fips203"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "602e37d80ffd53e1b6037a91bbc471d94bd18a6d1f86493b721b7ef4609a013c"
+dependencies = [
+ "rand_core 0.6.4",
+ "sha3",
+ "subtle",
+ "zeroize",
+]
 
 [[package]]
 name = "fixedbitset"
@@ -2954,6 +2973,15 @@ checksum = "72c22d99362c7aac7d77efab6b49c2181674b165d7e6e7c755b3432ded64bf51"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "keccak"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653"
+dependencies = [
+ "cpufeatures 0.2.17",
 ]
 
 [[package]]
@@ -5000,6 +5028,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha3"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
+dependencies = [
+ "digest 0.10.7",
+ "keccak",
+ "zeroize",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5072,7 +5111,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skillpass-space"
-version = "2.10.0"
+version = "2.13.0"
 dependencies = [
  "filepass-daemon",
  "serde",
@@ -6696,12 +6735,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415"
 
 [[package]]
-name = "windows-link"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
-
-[[package]]
 name = "windows-numerics"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6792,15 +6825,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
-dependencies = [
- "windows-link 0.101.0",
 ]
 
 [[package]]

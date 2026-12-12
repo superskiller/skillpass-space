@@ -27,6 +27,10 @@ pub struct SyncPeerDto {
     pub device_name: String,
     pub online: bool,
     pub connection_kind: String,
+    #[serde(default)]
+    pub remote_addr: Option<String>,
+    #[serde(default)]
+    pub rtt_ms: Option<u64>,
     pub last_seen_ms: u64,
     pub file_count: usize,
 }
@@ -732,6 +736,8 @@ async fn build_embedded_dashboard(dash: &DashboardHandle) -> SyncDashboardDto {
                 device_name: s.device_name.clone(),
                 online: s.online,
                 connection_kind: s.connection_kind.clone(),
+                remote_addr: s.remote_addr.clone(),
+                rtt_ms: s.rtt_ms,
                 last_seen_ms: s.last_seen_ms,
                 file_count,
             }

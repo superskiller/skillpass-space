@@ -7,6 +7,7 @@ import {
   Box as SuiteBoxIcon,
 } from "lucide-react";
 import {
+  Activity,
   Bot,
   Camera,
   ChevronDown,
@@ -42,6 +43,7 @@ interface EcosystemSwitcherProps {
   hubTab?: HubTabId;
   favoriteApps: SpaceAppId[];
   onToggleFavoriteApp: (app: SpaceAppId) => void;
+  onApplyFavoritePreset?: (apps: SpaceAppId[], label: string) => void;
   onReorderFavoriteApps: (fromApp: SpaceAppId, toApp: SpaceAppId) => void;
   workspaces?: WorkspaceDto[];
   activeWorkspaceId?: string;
@@ -126,6 +128,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
   hubTab,
   favoriteApps,
   onToggleFavoriteApp,
+  onApplyFavoritePreset,
   onReorderFavoriteApps,
   workspaces = [],
   activeWorkspaceId = "default",
@@ -336,6 +339,12 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         icon: <SuiteBoxIcon size={16} />,
       },
       {
+        app: "monitorpass",
+        label: "MonitorPass",
+        keywords: tr("monitor gép teljesítmény cpu ram hálózat sebesség riasztás vírus eset", "monitor cpu ram disk network speed test alerts security av eset"),
+        icon: <Activity size={16} />,
+      },
+      {
         app: "drives",
         label: "DrivePass",
         keywords: tr("meghajtó drive lemez backup mentés", "drive disk volume usb backup scan"),
@@ -501,10 +510,50 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
           {/* Live Drag-and-Drop Order Strip for Left Sidebar */}
           {favoriteApps.length > 0 && !query.trim() && (
             <div className="eco-fav-order-box">
-              <div className="eco-fav-order-head">
+              <div className="eco-fav-order-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                 <span>
                   {tr("Bal oldali sáv sorrendje (húzd át a rendezéshez):", "Left sidebar order (drag to reorder):")}
                 </span>
+                {onApplyFavoritePreset && (
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() =>
+                        onApplyFavoritePreset(
+                          ["filepass", "drives", "sync", "vault", "projectpass"],
+                          "Core 5"
+                        )
+                      }
+                    >
+                      {"Core 5"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() =>
+                        onApplyFavoritePreset(
+                          ["filepass", "projectpass", "talkpass", "notespass", "contactspass"],
+                          tr("Csapat", "Team")
+                        )
+                      }
+                    >
+                      {tr("Csapat", "Team")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() =>
+                        onApplyFavoritePreset(
+                          ["filepass", "agentpass", "queuepass", "modelpass", "monitorpass"],
+                          tr("AI & Mesh", "AI & Mesh")
+                        )
+                      }
+                    >
+                      {tr("AI & Mesh", "AI & Mesh")}
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="eco-fav-order-list">
                 {favoriteApps.map((favId) => {

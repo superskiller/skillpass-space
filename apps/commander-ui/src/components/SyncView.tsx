@@ -11,8 +11,10 @@ import {
   KeyRound,
   Laptop,
   MapPin,
+  Network,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   Save,
@@ -20,10 +22,19 @@ import {
   Tag,
   Trash2,
   User,
+  UserPlus,
+  Wifi,
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
-import type { DeviceDirectoryDto, SyncDashboardDto, SyncFolderDto } from "../types/api";
+import type {
+  DeviceDirectoryDto,
+  NetworkMeshStatusDto,
+  PartnerAccessMode,
+  PartnersListResponseDto,
+  SyncDashboardDto,
+  SyncFolderDto,
+} from "../types/api";
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal, normalizeToLocalUri } from "./FolderPickerModal";
 
@@ -33,7 +44,7 @@ interface SyncViewProps {
   isPopout?: boolean;
 }
 
-type SyncTab = "overview" | "folders" | "files" | "trash" | "settings";
+type SyncTab = "overview" | "partners" | "folders" | "files" | "trash" | "settings";
 type FileFilter = "all" | "synced" | "pending" | "local";
 
 function toLocalUri(fsPath: string): string {
@@ -45,20 +56,35 @@ export const SyncView: React.FC<SyncViewProps> = ({
   onOpenInCommander,
   onOpenDrivePass,
 }) => {
-  const { t, tr } = useI18n();
+  const { t, tr, trf } = useI18n();
   const [data, setData] = useState<SyncDashboardDto | null>(null);
   const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
+  const [mesh, setMesh] = useState<NetworkMeshStatusDto | null>(null);
+  const [partnerState, setPartnerState] = useState<PartnersListResponseDto | null>(null);
   const [tab, setTab] = useState<SyncTab>("overview");
   const [syncPickerOpen, setSyncPickerOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
-  // Sync key state
+  // Sync key & inline LAN/VPN mesh state
   const [showKey, setShowKey] = useState(false);
   const [editingKey, setEditingKey] = useState(false);
   const [keyInput, setKeyInput] = useState("");
   const [copiedKey, setCopiedKey] = useState(false);
+  const [copiedMeshUri, setCopiedMeshUri] = useState(false);
+  const [peerUriInput, setPeerUriInput] = useState("");
+
+  // External partner zero-trust state
+  const [partnerName, setPartnerName] = useState("");
+  const [partnerOrg, setPartnerOrg] = useState("");
+  const [partnerEmail, setPartnerEmail] = useState("");
+  const [partnerFolder, setPartnerFolder] = useState("");
+  const [partnerMode, setPartnerMode] = useState<PartnerAccessMode>("read_only");
+  const [partnerTtlDays, setPartnerTtlDays] = useState(30);
+  const [lastPartnerInvite, setLastPartnerInvite] = useState("");
+  const [copiedPartnerInvite, setCopiedPartnerInvite] = useState(false);
+  const [joinPartnerUri, setJoinPartnerUri] = useState("");
 
   // Folders state
   const [newFolderName, setNewFolderName] = useState("");
@@ -78,12 +104,16 @@ export const SyncView: React.FC<SyncViewProps> = ({
 
   const loadDashboard = useCallback(async () => {
     try {
-      const [next, devs] = await Promise.all([
+      const [next, devs, meshNext, partnersNext] = await Promise.all([
         api.syncDashboard(),
         api.listDevices().catch(() => []),
+        api.getNetworkMesh().catch(() => null),
+        api.listPartnerGrants().catch(() => null),
       ]);
       setData(next);
       setDevices(devs);
+      if (meshNext) setMesh(meshNext);
+      if (partnersNext) setPartnerState(partnersNext);
       setErrMsg(next.last_error ?? null);
       if (!settingsDirty) {
         setSyncDirDraft(next.sync_dir);
@@ -526,6 +556,12 @@ export const SyncView: React.FC<SyncViewProps> = ({
         {(
           [
             ["overview", t("sync.tab.overview")],
+            [
+              "partners",
+              trf("Külső Partnerek ({0})", "Partners ({0})", [
+                (partnerState?.grants.length ?? 0) + (partnerState?.incoming.length ?? 0),
+              ]),
+            ],
             ["folders", `${t("sync.tab.folders")} (${data?.folders.length ?? 0})`],
             ["files", `${t("sync.tab.files")} (${data?.files.length ?? 0})`],
             ["trash", `${t("sync.tab.trash")} (${data?.trash.length ?? 0})`],
@@ -545,6 +581,97 @@ export const SyncView: React.FC<SyncViewProps> = ({
       <div className="vault-body">
         {tab === "overview" && (
           <div className="vault-list">
+            <div className="ws-card" style={{ borderLeft: "4px solid #0284C7", display: "grid", gap: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Network size={15} color="#0284C7" />
+                  <strong>{tr("Közvetlen LAN / VPN Mesh csatlakoztatás (sp-peer://)", "Direct LAN / VPN Mesh Pairing (sp-peer://)")}</strong>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {mesh?.local_invite_uri && (
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(mesh.local_invite_uri);
+                        setCopiedMeshUri(true);
+                        window.setTimeout(() => setCopiedMeshUri(false), 1800);
+                      }}
+                    >
+                      {copiedMeshUri ? <Check size={11} /> : <Copy size={11} />}
+                      <span>{tr("Saját sp-peer:// másolása", "Copy my sp-peer://")}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    disabled={!(mesh?.static_peers?.length)}
+                    onClick={() =>
+                      runAction(tr("LAN / VPN szinkron próbálkozás…", "Polling LAN / VPN peers…"), () =>
+                        api.triggerNetworkMeshGossip()
+                      )
+                    }
+                  >
+                    <Wifi size={11} />
+                    <span>{tr("Mesh szinkron indítása", "Ping Mesh Peers")}</span>
+                  </button>
+                </div>
+              </div>
+              {mesh?.local_invite_uri && (
+                <code className="dict-ref" style={{ wordBreak: "break-all", fontSize: 11 }}>
+                  {mesh.local_invite_uri}
+                </code>
+              )}
+              <form
+                style={{ display: "flex", gap: 6, flexWrap: "wrap" }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const uri = peerUriInput.trim();
+                  if (!uri) return;
+                  runAction(tr("Gép csatlakoztatása…", "Pairing peer…"), async () => {
+                    await api.addNetworkMeshPeer({ uri });
+                    setPeerUriInput("");
+                  });
+                }}
+              >
+                <input
+                  className="path-input"
+                  style={{ flex: "1 1 240px", minWidth: 0 }}
+                  placeholder={tr(
+                    "Illeszd be a másik gép sp-peer://... címét (pl. LAN IP vagy Tailscale/WireGuard)",
+                    "Paste peer sp-peer://... URI (local LAN IP or Tailscale/WireGuard)"
+                  )}
+                  value={peerUriInput}
+                  onChange={(e) => setPeerUriInput(e.target.value)}
+                />
+                <button type="submit" className="btn-sm primary" disabled={!peerUriInput.trim()}>
+                  <Plus size={13} />
+                  <span>{tr("Gép csatlakoztatása", "Connect Machine")}</span>
+                </button>
+              </form>
+              {(mesh?.static_peers?.length ?? 0) > 0 && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <span className="muted-sm">{tr("Tárolt LAN/VPN gépek:", "Saved LAN/VPN peers:")}</span>
+                  {mesh!.static_peers.map((sp) => (
+                    <span key={sp.node_id} className="pill-badge" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <span>{`${sp.label} (${sp.addrs[0] || sp.node_id.slice(0, 8)})`}</span>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        aria-label={trf("Gép eltávolítása: {0}", "Remove peer: {0}", [sp.label])}
+                        onClick={() =>
+                          runAction(tr("Gép eltávolítása…", "Removing peer…"), () =>
+                            api.removeNetworkMeshPeer(sp.node_id)
+                          )
+                        }
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
             {(data?.peers ?? []).length === 0 ? (
               <div className="pane-empty">
                 {tr("Még nincs társgép. Másold át a fenti FilePass kulcsot a másik gépedre!", "No peer devices yet. Copy the FilePass key above to your other machine!")}
@@ -599,7 +726,17 @@ export const SyncView: React.FC<SyncViewProps> = ({
                         )}
                       </div>
                       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                        <span className="pill-badge muted">{peer.connection_kind}</span>
+                        <span className={`pill-badge ${peer.online ? "ok" : "muted"}`}>
+                          {peer.connection_kind}
+                        </span>
+                        {peer.remote_addr && (
+                          <code className="dict-ref" style={{ fontSize: 11 }}>{peer.remote_addr}</code>
+                        )}
+                        {peer.rtt_ms != null && (
+                          <span className="pill-badge">
+                            {trf("{0} ms", "{0} ms", [peer.rtt_ms])}
+                          </span>
+                        )}
                         <span className="pill-badge muted">{peer.file_count} {tr("fájl", "files")}</span>
                         {onOpenDrivePass && (
                           <button
@@ -622,6 +759,269 @@ export const SyncView: React.FC<SyncViewProps> = ({
                   </div>
                 );
               })
+            )}
+          </div>
+        )}
+
+        {tab === "partners" && (
+          <div className="vault-list">
+            <div className="ws-card" style={{ borderLeft: "4px solid #7C3AED" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <Shield size={16} color="#7C3AED" />
+                <strong>{tr("Zero-Trust Külső Partner Alagutak (Könyvelő / Beszállító)", "Zero-Trust External Partner Tunnels (Accountant / Vendor)")}</strong>
+              </div>
+              <p className="muted-sm" style={{ margin: 0 }}>
+                {tr(
+                  "A külső partner kizárólag a kijelölt mappához és jogosultsághoz fér hozzá sp-partner:// meghívóval — a céges FilePass kulcs SOHA nem kerül ki, és minden meghívóhoz külön TalkPass Partner szoba is létrejön.",
+                  "External partners only access the assigned folder and mode via an sp-partner:// invite — your internal FilePass key is NEVER shared, and a dedicated TalkPass partner channel is automatically provisioned."
+                )}
+              </p>
+            </div>
+
+            <form
+              className="ws-card"
+              style={{ display: "grid", gap: 10 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!partnerName.trim() || !partnerFolder.trim()) return;
+                runAction(tr("Partner meghívó létrehozása…", "Creating partner invite…"), async () => {
+                  const res = await api.createPartnerGrant({
+                    partner_name: partnerName.trim(),
+                    partner_org: partnerOrg.trim(),
+                    partner_email: partnerEmail.trim(),
+                    shared_folder: partnerFolder.trim(),
+                    access_mode: partnerMode,
+                    ttl_days: Number(partnerTtlDays) || 30,
+                  });
+                  setLastPartnerInvite(res.invite_uri);
+                  setPartnerName("");
+                  setPartnerOrg("");
+                  setPartnerEmail("");
+                  setPartnerFolder("");
+                });
+              }}
+            >
+              <strong>{tr("Új külső partner hozzáférés", "New External Partner Grant")}</strong>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                  gap: 8,
+                }}
+              >
+                <label className="modal-field">
+                  <span>{tr("Partner neve *", "Partner name *")}</span>
+                  <input
+                    className="path-input"
+                    required
+                    placeholder={tr("pl. Kovács Könyvelőiroda", "e.g. Acme Accounting")}
+                    value={partnerName}
+                    onChange={(e) => setPartnerName(e.target.value)}
+                  />
+                </label>
+                <label className="modal-field">
+                  <span>{tr("Cég / Szervezet", "Organization")}</span>
+                  <input
+                    className="path-input"
+                    placeholder={tr("pl. Adó Kft.", "e.g. Tax Advisors Ltd.")}
+                    value={partnerOrg}
+                    onChange={(e) => setPartnerOrg(e.target.value)}
+                  />
+                </label>
+                <label className="modal-field">
+                  <span>{tr("E-mail (opcionális)", "Email (optional)")}</span>
+                  <input
+                    className="path-input"
+                    type="email"
+                    placeholder={tr("partner@example.com", "partner@example.com")}
+                    value={partnerEmail}
+                    onChange={(e) => setPartnerEmail(e.target.value)}
+                  />
+                </label>
+                <label className="modal-field">
+                  <span>{tr("Megosztott mappa kulcs *", "Shared folder key *")}</span>
+                  <input
+                    className="path-input"
+                    required
+                    placeholder={tr("pl. Szamlak-2026", "e.g. Invoices-2026")}
+                    value={partnerFolder}
+                    onChange={(e) => setPartnerFolder(e.target.value)}
+                  />
+                </label>
+                <label className="modal-field">
+                  <span>{tr("Jogosultság", "Access Mode")}</span>
+                  <select
+                    className="lang-select"
+                    value={partnerMode}
+                    onChange={(e) => setPartnerMode(e.target.value as PartnerAccessMode)}
+                  >
+                    <option value="read_only">{tr("Csak olvasás (read_only)", "Read Only (read_only)")}</option>
+                    <option value="drop_box">{tr("Feltöltő doboz (drop_box)", "Drop Box Upload (drop_box)")}</option>
+                    <option value="read_write">{tr("Olvasás & Írás (read_write)", "Read & Write (read_write)")}</option>
+                  </select>
+                </label>
+                <label className="modal-field">
+                  <span>{tr("Lejárat (nap)", "Expiration (days)")}</span>
+                  <input
+                    className="path-input"
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={partnerTtlDays}
+                    onChange={(e) => setPartnerTtlDays(Number(e.target.value))}
+                  />
+                </label>
+              </div>
+              <div>
+                <button type="submit" className="btn-sm primary">
+                  <UserPlus size={13} />
+                  <span>{tr("sp-partner:// meghívó generálása", "Generate sp-partner:// Invite")}</span>
+                </button>
+              </div>
+              {lastPartnerInvite && (
+                <div className="ws-card" style={{ background: "rgba(124,58,237,0.06)", display: "grid", gap: 6 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <strong>{tr("Kész! Ezt küldd el a partnernek:", "Ready! Send this URI to your partner:")}</strong>
+                    <button
+                      type="button"
+                      className="btn-xs primary"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(lastPartnerInvite);
+                        setCopiedPartnerInvite(true);
+                        window.setTimeout(() => setCopiedPartnerInvite(false), 1800);
+                      }}
+                    >
+                      {copiedPartnerInvite ? <Check size={11} /> : <Copy size={11} />}
+                      <span>{tr("Meghívó másolása", "Copy Invite URI")}</span>
+                    </button>
+                  </div>
+                  <code className="dict-ref" style={{ wordBreak: "break-all", fontSize: 11 }}>
+                    {lastPartnerInvite}
+                  </code>
+                </div>
+              )}
+            </form>
+
+            <form
+              className="ws-card"
+              style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!joinPartnerUri.trim()) return;
+                runAction(tr("Csatlakozás partner mappához…", "Joining partner tunnel…"), async () => {
+                  await api.joinPartnerTunnel(joinPartnerUri.trim());
+                  setJoinPartnerUri("");
+                });
+              }}
+            >
+              <input
+                className="path-input"
+                style={{ flex: "1 1 240px", minWidth: 0 }}
+                placeholder={tr("Kapott sp-partner://... meghívó beillesztése", "Paste received sp-partner://... invite URI")}
+                value={joinPartnerUri}
+                onChange={(e) => setJoinPartnerUri(e.target.value)}
+              />
+              <button type="submit" className="btn-sm primary" disabled={!joinPartnerUri.trim()}>
+                <Plus size={13} />
+                <span>{tr("Csatlakozás partnerként", "Join Partner Folder")}</span>
+              </button>
+            </form>
+
+            <div className="ws-card" style={{ display: "grid", gap: 8 }}>
+              <strong>{trf("Kiadott partner engedélyek ({0})", "Issued Partner Grants ({0})", [partnerState?.grants.length ?? 0])}</strong>
+              {(partnerState?.grants.length ?? 0) === 0 ? (
+                <span className="muted-sm">{tr("Még nincs kiadott külső partner hozzáférés.", "No outbound partner grants created yet.")}</span>
+              ) : (
+                partnerState!.grants.map((g) => (
+                  <div
+                    key={g.id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      borderBottom: "1px solid rgba(148,163,184,0.16)",
+                      paddingBottom: 6,
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <strong>{g.partner_name}</strong>
+                        {g.partner_org && <span className="muted-sm">{`(${g.partner_org})`}</span>}
+                        <code className="dict-ref">{g.shared_folder}</code>
+                        <span className="pill-badge muted">{g.access_mode}</span>
+                        <span className={`pill-badge ${g.revoked ? "danger" : "ok"}`}>
+                          {g.revoked ? tr("Visszavonva", "Revoked") : tr("Aktív", "Active")}
+                        </span>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      {!g.revoked && (
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() =>
+                            runAction(tr("Hozzáférés visszavonása…", "Revoking grant…"), () =>
+                              api.revokePartnerGrant(g.id)
+                            )
+                          }
+                        >
+                          <span>{tr("Visszavonás", "Revoke")}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        aria-label={trf("Partner törlése: {0}", "Delete partner grant: {0}", [g.partner_name])}
+                        onClick={() =>
+                          runAction(tr("Partner törlése…", "Deleting grant…"), () =>
+                            api.deletePartnerGrant(g.id)
+                          )
+                        }
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {(partnerState?.incoming.length ?? 0) > 0 && (
+              <div className="ws-card" style={{ display: "grid", gap: 8 }}>
+                <strong>{trf("Bejövő partner alagutak ({0})", "Incoming Partner Tunnels ({0})", [partnerState!.incoming.length])}</strong>
+                {partnerState!.incoming.map((tItem) => (
+                  <div
+                    key={tItem.id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <strong>{tItem.host_label}</strong>
+                      <code className="dict-ref">{tItem.shared_folder}</code>
+                      <span className="pill-badge muted">{tItem.access_mode}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      aria-label={trf("Alagút törlése: {0}", "Remove tunnel: {0}", [tItem.host_label])}
+                      onClick={() =>
+                        runAction(tr("Alagút eltávolítása…", "Removing tunnel…"), () =>
+                          api.deletePartnerGrant(tItem.id)
+                        )
+                      }
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         )}

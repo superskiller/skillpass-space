@@ -15,7 +15,7 @@ members = [
 exclude = ["apps/commander-ui/src-tauri"]
 
 [workspace.package]
-version = "2.12.0"
+version = "2.13.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
@@ -29,6 +29,7 @@ blake3 = "1.8"
 chacha20poly1305 = "0.10"
 chrono = "0.4"
 clap = { version = "4", features = ["derive"] }
+fips203 = "0.5.0"
 flate2 = "1.1"
 hex = "0.4"
 iroh = "1"

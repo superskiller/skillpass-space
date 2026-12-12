@@ -323,6 +323,68 @@ def install_mock_daemon_routes(page) -> None:
             ]}
         elif ep == "/api/drives":
             data = mock_drives
+        elif ep == "/api/drives/safety-321":
+            data = {
+                "total_files": 120,
+                "total_hashed_files": 120,
+                "unhashed_files": 0,
+                "unique_content_hashes": 100,
+                "red_files": 10,
+                "yellow_files": 20,
+                "green_files": 70,
+                "red_bytes": 10485760,
+                "yellow_bytes": 20971520,
+                "green_bytes": 104857600,
+                "total_volumes": 3,
+                "distinct_media_count": 3,
+                "offsite_or_cloud_volumes": 1,
+                "distinct_hosts": 2,
+                "rule_3_copies_pct": 70.0,
+                "rule_2_media_ok": True,
+                "rule_1_offsite_ok": True,
+                "overall_score": 88,
+                "filter": "red",
+                "items": [
+                    {
+                        "blake3_short": "a1b2c3d4e5f6a1b2",
+                        "name": "contract-draft.pdf",
+                        "rel_path": "docs/contract-draft.pdf",
+                        "size": 2048576,
+                        "copy_count": 1,
+                        "redundancy": "red_1_copy",
+                        "has_offsite": False,
+                        "locations": [
+                            {
+                                "volume_id": "vol-1",
+                                "volume_label": "Macintosh HD",
+                                "mount_path": "/Users/demo",
+                                "host_name": "MacBook Pro",
+                                "is_cloud": False,
+                                "is_removable": False,
+                            }
+                        ],
+                    }
+                ],
+            }
+        elif ep == "/api/queue/workers":
+            data = [
+                {
+                    "id": "node_local_self",
+                    "name": "MacBook Pro",
+                    "kind": "local",
+                    "online": True,
+                    "hardware_label": "Apple M3 Max · 14 cores · 36 GB RAM",
+                    "pq_ready": True,
+                    "privacy_guarantee": "Local zero egress",
+                    "trust_tier": 0,
+                    "risk_label": "Tier 0 · Local",
+                    "rtt_ms": 0,
+                    "remote_addr": "127.0.0.1",
+                    "cpu_cores": 14,
+                    "ram_gb": 36.0,
+                    "runtimes": ["ollama", "python3"],
+                }
+            ]
         elif ep.startswith("/api/drives/") and not ep.endswith("/scan"):
             data = {
                 "summary": mock_drives[0], "largest_files": [], "largest_folders": [],
@@ -351,10 +413,59 @@ def install_mock_daemon_routes(page) -> None:
                 "saved_hosts": [],
                 "has_screen_permission": True, "has_accessibility_permission": True,
             }
-        elif ep in ("/api/remote/shares", "/api/notes", "/api/contacts", "/api/companies", "/api/agents", "/api/agent-sessions", "/api/devices", "/api/drives/scans", "/api/transfers", "/api/transfers/audit/cloud", "/api/updates/rollbacks", "/api/profile/history", "/api/i18n/locales"):
+        elif ep in ("/api/remote/shares", "/api/notes", "/api/contacts", "/api/companies", "/api/agents", "/api/agent-sessions", "/api/devices", "/api/drives/scans", "/api/transfers", "/api/transfers/audit/cloud", "/api/updates/rollbacks", "/api/profile/history", "/api/i18n/locales", "/api/vault/containers", "/api/vault/secrets"):
             data = []
+        elif ep == "/api/vault/status":
+            data = {
+                "initialized": True,
+                "unlocked": True,
+                "vault_dir": "/tmp/vault",
+                "secret_count": 0,
+                "skillpass_auth": {"connected": False},
+                "total_volumes": 2,
+                "total_files": 120,
+                "red_files": 10,
+                "yellow_files": 30,
+                "green_files": 80,
+                "pq_algorithm": "mlkem768_x25519_blake3_chacha20",
+                "pq_key_id": "sppq_mock01",
+                "auto_lock_minutes": 15,
+                "container_count": 0,
+                "recovery_words": 24,
+            }
+        elif ep == "/api/vault/pq-identity":
+            data = {
+                "alg": "mlkem768_x25519_blake3_chacha20",
+                "key_id": "sppq_mock01",
+                "mlkem768_ek_hex": "00" * 32,
+                "x25519_pk_hex": "00" * 32,
+            }
         elif ep == "/api/sync/dashboard":
-            data = {"p2p_active": True, "authorized_peers": 1, "peers": [{"id": "mac-studio", "name": "Studio Mac", "online": True}]}
+            data = {
+                "p2p_active": True,
+                "authorized_peers": 1,
+                "sync_dir": "/tmp/sync",
+                "device_name": "MacBook Pro",
+                "sync_interval_secs": 15,
+                "key": "FP-MOCK-MOCK-MOCK-MOCK-MOCK",
+                "status": {"endpoint_id": "sp-node-self"},
+                "peers": [
+                    {
+                        "endpoint_id": "mac-studio",
+                        "short_id": "mac-stud",
+                        "device_name": "Studio Mac",
+                        "online": True,
+                        "connection_kind": "lan",
+                        "remote_addr": "192.168.1.3:48201",
+                        "rtt_ms": 2,
+                        "last_seen_ms": 1765560000000,
+                        "file_count": 222,
+                    }
+                ],
+                "folders": [],
+                "files": [],
+                "trash": [],
+            }
         elif ep == "/api/auth/skillpass/status":
             data = {"authenticated": False}
         elif ep == "/api/profile/config":
@@ -416,9 +527,117 @@ def install_mock_daemon_routes(page) -> None:
                 },
                 "entries": [],
             }
+        elif ep == "/api/monitor/snapshot":
+            data = {
+                "collected_at_ms": 1765560000000,
+                "hostname": "MacBook-Pro",
+                "os_name": "macOS",
+                "os_version": "15.4",
+                "kernel_version": "24.4.0",
+                "arch": "aarch64",
+                "uptime_secs": 86400,
+                "cpu_brand": "Apple M3 Max",
+                "cpu_physical_cores": 14,
+                "cpu_logical_cores": 14,
+                "cpu_usage_pct": 18.5,
+                "load_avg": [1.4, 1.2, 1.1],
+                "ram_total_bytes": 38654705664,
+                "ram_used_bytes": 19327352832,
+                "ram_used_pct": 50.0,
+                "swap_total_bytes": 0,
+                "swap_used_bytes": 0,
+                "apple_silicon": True,
+                "metal_or_gpu": "Apple Metal",
+                "runtimes": ["ollama", "python3"],
+                "disks": [
+                    {
+                        "name": "Macintosh HD",
+                        "mount_point": "/",
+                        "fs_type": "apfs",
+                        "total_bytes": 1000000000000,
+                        "available_bytes": 500000000000,
+                        "used_pct": 50.0,
+                        "is_removable": False,
+                    }
+                ],
+                "networks": [
+                    {
+                        "name": "en0",
+                        "rx_bytes_total": 104857600,
+                        "tx_bytes_total": 52428800,
+                        "rx_kbps": 124.5,
+                        "tx_kbps": 48.2,
+                    }
+                ],
+                "peers": [
+                    {
+                        "id": "mac-studio",
+                        "name": "Studio Mac",
+                        "os": "macos",
+                        "online": True,
+                        "connection_kind": "lan",
+                        "remote_addr": "192.168.1.3:48201",
+                        "rtt_ms": 2,
+                        "is_self": False,
+                        "source": "sync",
+                    }
+                ],
+                "active_alerts": [],
+                "rules": {
+                    "alerts_enabled": True,
+                    "audit_on_trigger": True,
+                    "disk_free_pct_min": 10.0,
+                    "ram_used_pct_max": 88.0,
+                    "cpu_used_pct_max": 92.0,
+                    "lan_rtt_ms_max": 50,
+                    "internet_mbps_min": 10.0,
+                },
+                "security_sensors": [
+                    {
+                        "id": "skillpass_pq_vault",
+                        "name": "SkillPass PQ Vault",
+                        "category": "encryption",
+                        "status": "active",
+                        "installable_plugin": False,
+                        "detail": "FIPS 203 ML-KEM-768 + X25519",
+                        "version": "1.0",
+                    },
+                    {
+                        "id": "eset_endpoint",
+                        "name": "ESET Endpoint Antivirus",
+                        "category": "antivirus",
+                        "status": "available_plugin",
+                        "installable_plugin": True,
+                        "detail": "Installable AV plugin slot",
+                        "version": "",
+                    },
+                ],
+                "last_speed_test": None,
+            }
+        elif ep == "/api/monitor/rules":
+            data = {
+                "alerts_enabled": True,
+                "audit_on_trigger": True,
+                "disk_free_pct_min": 10.0,
+                "ram_used_pct_max": 88.0,
+                "cpu_used_pct_max": 92.0,
+                "lan_rtt_ms_max": 50,
+                "internet_mbps_min": 10.0,
+            }
+        elif ep == "/api/monitor/security":
+            data = []
+        elif ep == "/api/partners/grants":
+            data = {"local_node_id": "sp-node-mock-01", "grants": [], "incoming": []}
+        elif ep == "/api/agents/governance":
+            data = {
+                "policies": [],
+                "approvals": [],
+                "effective_sandbox_roots": ["/Users/demo/Sync"],
+                "blocked_patterns": [".ssh", ".gnupg", ".aws", "master.key", "device.key", "catalog.db", "*.spvault"],
+            }
         elif ep == "/api/network/compliance-report":
             data = {
-                "version": "2.12.0",
+                "version": "2.13.0",
                 "generated_at_ms": 1765560000000,
                 "sovereignty_mode": "eu_cosmos",
                 "zero_internet_enforced": False,

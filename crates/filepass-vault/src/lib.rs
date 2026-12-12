@@ -11,6 +11,7 @@ pub mod migrations;
 pub mod superapp;
 pub use superapp::*;
 pub mod pii;
+pub mod pq;
 pub mod suite;
 pub use suite::*;
 
@@ -292,6 +293,26 @@ struct VaultMetaFile {
     rec_nonce_hex: String,
     rec_wrapped_dek_hex: String,
     created_at_ms: u64,
+    #[serde(default = "default_recovery_words_legacy")]
+    recovery_words: u8,
+}
+
+fn default_recovery_words_legacy() -> u8 {
+    12
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct VaultPrefsFile {
+    auto_lock_minutes: u32,
+}
+
+impl Default for VaultPrefsFile {
+    fn default() -> Self {
+        Self {
+            auto_lock_minutes: 15,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -313,6 +334,11 @@ pub struct VaultStatusDto {
     pub red_files: usize,
     pub yellow_files: usize,
     pub green_files: usize,
+    pub pq_algorithm: String,
+    pub pq_key_id: Option<String>,
+    pub auto_lock_minutes: u32,
+    pub container_count: usize,
+    pub recovery_words: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -367,11 +393,59 @@ pub struct CatalogSearchHit {
     pub copy_volumes: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetCopyLocationDto {
+    pub volume_id: String,
+    pub volume_label: String,
+    pub mount_path: String,
+    pub host_name: String,
+    pub is_cloud: bool,
+    pub is_removable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetSafetyItemDto {
+    pub blake3_short: String,
+    pub name: String,
+    pub rel_path: String,
+    pub size: u64,
+    pub copy_count: u32,
+    pub redundancy: String,
+    pub has_offsite: bool,
+    pub locations: Vec<AssetCopyLocationDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetSafetyReportDto {
+    pub total_files: usize,
+    pub total_hashed_files: usize,
+    pub unhashed_files: usize,
+    pub unique_content_hashes: usize,
+    pub red_files: usize,
+    pub yellow_files: usize,
+    pub green_files: usize,
+    pub red_bytes: u64,
+    pub yellow_bytes: u64,
+    pub green_bytes: u64,
+    pub total_volumes: usize,
+    pub distinct_media_count: usize,
+    pub offsite_or_cloud_volumes: usize,
+    pub distinct_hosts: usize,
+    pub rule_3_copies_pct: f64,
+    pub rule_2_media_ok: bool,
+    pub rule_1_offsite_ok: bool,
+    pub overall_score: u8,
+    pub filter: String,
+    pub items: Vec<AssetSafetyItemDto>,
+}
+
 #[derive(Clone)]
 pub struct VaultManager {
     vault_dir: PathBuf,
     conn: Arc<Mutex<Connection>>,
     unlocked_dek: Arc<Mutex<Option<Zeroizing<[u8; 32]>>>>,
+    last_activity_ms: Arc<Mutex<u64>>,
+    auto_lock_minutes: Arc<Mutex<u32>>,
 }
 
 impl VaultManager {
@@ -511,16 +585,39 @@ impl VaultManager {
                 created_at_ms INTEGER NOT NULL,
                 updated_at_ms INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS vault_containers (
+                id TEXT PRIMARY KEY,
+                label TEXT NOT NULL,
+                original_name TEXT NOT NULL,
+                original_path TEXT NOT NULL,
+                original_size INTEGER NOT NULL DEFAULT 0,
+                original_blake3 TEXT NOT NULL,
+                container_path TEXT NOT NULL,
+                container_size INTEGER NOT NULL DEFAULT 0,
+                pq_alg TEXT NOT NULL,
+                pq_key_id TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_vault_containers_created ON vault_containers(created_at_ms DESC);
             ",
         )?;
         migrations::run_migrations(&conn, &db_path)?;
         init_superapp_schema(&conn)?;
         init_suite_schema(&conn)?;
 
+        let prefs_path = vault_dir.join("vault-prefs.json");
+        let prefs: VaultPrefsFile = fs::read_to_string(&prefs_path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+
         Ok(Self {
             vault_dir,
             conn: Arc::new(Mutex::new(conn)),
             unlocked_dek: Arc::new(Mutex::new(None)),
+            last_activity_ms: Arc::new(Mutex::new(Self::current_unix_ms())),
+            auto_lock_minutes: Arc::new(Mutex::new(prefs.auto_lock_minutes)),
         })
     }
 
@@ -533,6 +630,14 @@ impl VaultManager {
         self.vault_dir.join("vault-meta.json")
     }
 
+    fn prefs_path(&self) -> PathBuf {
+        self.vault_dir.join("vault-prefs.json")
+    }
+
+    fn containers_dir(&self) -> PathBuf {
+        self.vault_dir.join("containers")
+    }
+
     fn skillpass_path(&self) -> PathBuf {
         self.vault_dir.join("skillpass-auth.json")
     }
@@ -541,7 +646,57 @@ impl VaultManager {
         self.meta_path().exists()
     }
 
+    fn enforce_auto_lock_if_expired(&self) {
+        let mins = self.auto_lock_minutes.lock().map(|g| *g).unwrap_or(15);
+        if mins == 0 {
+            return;
+        }
+        let timeout_ms = (mins as u64).saturating_mul(60_000);
+        let now = Self::current_unix_ms();
+        let last = self.last_activity_ms.lock().map(|g| *g).unwrap_or(now);
+        if now.saturating_sub(last) >= timeout_ms
+            && let Ok(mut guard) = self.unlocked_dek.lock()
+            && guard.is_some()
+        {
+            *guard = None;
+        }
+    }
+
+    fn touch_activity(&self) {
+        if let Ok(mut g) = self.last_activity_ms.lock() {
+            *g = Self::current_unix_ms();
+        }
+    }
+
+    pub fn get_auto_lock_minutes(&self) -> u32 {
+        self.auto_lock_minutes.lock().map(|g| *g).unwrap_or(15)
+    }
+
+    pub fn set_auto_lock_minutes(&self, minutes: u32) -> Result<u32> {
+        let clamped = minutes.min(24 * 60);
+        if let Ok(mut g) = self.auto_lock_minutes.lock() {
+            *g = clamped;
+        }
+        fs::create_dir_all(&self.vault_dir)?;
+        let path = self.prefs_path();
+        let tmp = path.with_extension("json.tmp");
+        let prefs = VaultPrefsFile {
+            auto_lock_minutes: clamped,
+        };
+        fs::write(&tmp, serde_json::to_string_pretty(&prefs)?)?;
+        fs::rename(&tmp, &path)?;
+        self.touch_activity();
+        Ok(clamped)
+    }
+
+    pub fn expire_idle_for_test(&self, idle_ms_ago: u64) {
+        if let Ok(mut g) = self.last_activity_ms.lock() {
+            *g = Self::current_unix_ms().saturating_sub(idle_ms_ago);
+        }
+    }
+
     pub fn is_unlocked(&self) -> bool {
+        self.enforce_auto_lock_if_expired();
         self.unlocked_dek.lock().map(|g| g.is_some()).unwrap_or(false)
     }
 
@@ -575,10 +730,10 @@ impl VaultManager {
         let mut dek = Zeroizing::new([0u8; 32]);
         rand::rng().fill_bytes(&mut *dek);
 
-        let mut entropy = Zeroizing::new([0u8; 16]);
+        let mut entropy = Zeroizing::new([0u8; 32]);
         rand::rng().fill_bytes(&mut *entropy);
         let mnemonic = Mnemonic::from_entropy(&*entropy)
-            .context("Failed to generate BIP39 recovery phrase")?;
+            .context("Failed to generate 24-word BIP39 recovery phrase")?;
         let phrase = Zeroizing::new(mnemonic.to_string());
 
         let mut pass_salt = [0u8; 16];
@@ -593,7 +748,7 @@ impl VaultManager {
         let (rec_nonce, rec_wrapped) = wrap_dek(&dek, &kek_rec)?;
 
         let meta = VaultMetaFile {
-            version: 1,
+            version: 2,
             pass_salt_hex: hex::encode(pass_salt),
             pass_nonce_hex: hex::encode(pass_nonce),
             pass_wrapped_dek_hex: hex::encode(pass_wrapped),
@@ -601,6 +756,7 @@ impl VaultManager {
             rec_nonce_hex: hex::encode(rec_nonce),
             rec_wrapped_dek_hex: hex::encode(rec_wrapped),
             created_at_ms: now_unix_ms(),
+            recovery_words: 24,
         };
 
         let meta_path = self.meta_path();
@@ -609,7 +765,19 @@ impl VaultManager {
         fs::rename(&tmp, &meta_path)?;
 
         *self.unlocked_dek.lock().unwrap() = Some(dek);
+        self.touch_activity();
         Ok((*phrase).clone())
+    }
+
+    pub fn verify_master_password(&self, password: &str) -> Result<()> {
+        let meta = self.read_meta()?;
+        let salt = hex::decode(&meta.pass_salt_hex).context("Corrupt pass salt")?;
+        let nonce = hex::decode(&meta.pass_nonce_hex).context("Corrupt pass nonce")?;
+        let wrapped = hex::decode(&meta.pass_wrapped_dek_hex).context("Corrupt wrapped DEK")?;
+        let kek = derive_kek(password, &salt)?;
+        let _dek = unwrap_dek(&wrapped, &nonce, &kek).context("Invalid master password")?;
+        self.touch_activity();
+        Ok(())
     }
 
     pub fn unlock_with_password(&self, password: &str) -> Result<()> {
@@ -620,12 +788,13 @@ impl VaultManager {
         let kek = derive_kek(password, &salt)?;
         let dek = unwrap_dek(&wrapped, &nonce, &kek).context("Invalid master password")?;
         *self.unlocked_dek.lock().unwrap() = Some(dek);
+        self.touch_activity();
         Ok(())
     }
 
     pub fn unlock_with_recovery(&self, phrase: &str) -> Result<()> {
         let parsed = Mnemonic::parse_normalized(phrase.trim())
-            .context("Invalid 12-word BIP39 recovery phrase")?;
+            .context("Invalid 12-word or 24-word BIP39 recovery phrase")?;
         let normalized = parsed.to_string();
         let meta = self.read_meta()?;
         let salt = hex::decode(&meta.rec_salt_hex).context("Corrupt recovery salt")?;
@@ -636,6 +805,7 @@ impl VaultManager {
         let dek = unwrap_dek(&wrapped, &nonce, &kek)
             .context("Recovery phrase does not match this Vault")?;
         *self.unlocked_dek.lock().unwrap() = Some(dek);
+        self.touch_activity();
         Ok(())
     }
 
@@ -652,10 +822,12 @@ impl VaultManager {
     }
 
     fn current_dek(&self) -> Result<Zeroizing<[u8; 32]>> {
+        self.enforce_auto_lock_if_expired();
         let guard = self.unlocked_dek.lock().unwrap();
         let Some(ref dek) = *guard else {
             bail!("Vault is locked — unlock with master password or recovery phrase");
         };
+        self.touch_activity();
         Ok(Zeroizing::new(**dek))
     }
 
@@ -881,6 +1053,194 @@ impl VaultManager {
         ))
     }
 
+    pub fn device_hybrid_pq_keypair(&self) -> Result<pq::HybridPqKeypair> {
+        let dek = self.current_dek()?;
+        Ok(pq::HybridPqKeypair::derive_from_seed(&dek))
+    }
+
+    pub fn device_hybrid_pq_public_key(&self) -> Result<pq::HybridPqPublicKeyDto> {
+        Ok(self.device_hybrid_pq_keypair()?.public_dto())
+    }
+
+    pub fn seal_file_to_vault_container(
+        &self,
+        source_path: &Path,
+        label_override: Option<&str>,
+        remove_source: bool,
+    ) -> Result<pq::VaultContainerMetaDto> {
+        let kp = self.device_hybrid_pq_keypair()?;
+        let meta = fs::metadata(source_path)
+            .with_context(|| format!("Source file not found: {}", source_path.display()))?;
+        if !meta.is_file() {
+            bail!("Container source must be a regular file: {}", source_path.display());
+        }
+        const MAX_CONTAINER_BYTES: u64 = 128 * 1024 * 1024;
+        if meta.len() > MAX_CONTAINER_BYTES {
+            bail!("File exceeds 128 MiB container limit ({} bytes)", meta.len());
+        }
+        let raw_bytes = Zeroizing::new(fs::read(source_path)?);
+        let original_blake3 = blake3::hash(&raw_bytes).to_hex().to_string();
+        let original_name = source_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("asset.bin")
+            .to_string();
+        let label = label_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&original_name)
+            .to_string();
+        let id = format!("vc_{}", Uuid::new_v4().simple());
+        let aad = format!("skillpass-pq/v1/container:{id}:{original_name}:{original_blake3}");
+        let (blob, env) = pq::encode_vault_container_blob(&kp, &aad, &raw_bytes)?;
+
+        let c_dir = self.containers_dir();
+        fs::create_dir_all(&c_dir)?;
+        let container_path = c_dir.join(format!("{id}.spvault"));
+        let tmp = container_path.with_extension("spvault.tmp");
+        fs::write(&tmp, &blob)?;
+        fs::rename(&tmp, &container_path)?;
+
+        let container_path_str = container_path.display().to_string();
+        let container_size = blob.len() as u64;
+        let original_path_str = source_path.display().to_string();
+        let original_size = raw_bytes.len() as u64;
+        let created_at_ms = Self::current_unix_ms();
+
+        {
+            let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+            conn.execute(
+                "INSERT INTO vault_containers (
+                    id, label, original_name, original_path, original_size, original_blake3,
+                    container_path, container_size, pq_alg, pq_key_id, created_at_ms
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    &id,
+                    &label,
+                    &original_name,
+                    &original_path_str,
+                    original_size as i64,
+                    &original_blake3,
+                    &container_path_str,
+                    container_size as i64,
+                    &env.alg,
+                    &env.key_id,
+                    created_at_ms as i64,
+                ],
+            )?;
+        }
+
+        if remove_source {
+            let _ = fs::remove_file(source_path);
+        }
+
+        Ok(pq::VaultContainerMetaDto {
+            id,
+            label,
+            original_name,
+            original_path: original_path_str,
+            original_size,
+            original_blake3,
+            container_path: container_path_str,
+            container_size,
+            pq_alg: env.alg,
+            pq_key_id: env.key_id,
+            created_at_ms,
+        })
+    }
+
+    pub fn list_vault_containers(&self) -> Result<Vec<pq::VaultContainerMetaDto>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, label, original_name, original_path, original_size, original_blake3,
+                    container_path, container_size, pq_alg, pq_key_id, created_at_ms
+             FROM vault_containers ORDER BY created_at_ms DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(pq::VaultContainerMetaDto {
+                id: r.get(0)?,
+                label: r.get(1)?,
+                original_name: r.get(2)?,
+                original_path: r.get(3)?,
+                original_size: r.get::<_, i64>(4)? as u64,
+                original_blake3: r.get(5)?,
+                container_path: r.get(6)?,
+                container_size: r.get::<_, i64>(7)? as u64,
+                pq_alg: r.get(8)?,
+                pq_key_id: r.get(9)?,
+                created_at_ms: r.get::<_, i64>(10)? as u64,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn open_vault_container_to_path(
+        &self,
+        container_id: &str,
+        dest_path: &Path,
+    ) -> Result<pq::VaultContainerOpenDto> {
+        let kp = self.device_hybrid_pq_keypair()?;
+        let row: Option<(String, String, String)> = {
+            let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+            conn.query_row(
+                "SELECT original_name, original_blake3, container_path FROM vault_containers WHERE id = ?1",
+                params![container_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?
+        };
+        let Some((original_name, expected_b3, container_path)) = row else {
+            bail!("Encrypted container not found: {container_id}");
+        };
+        let blob = fs::read(&container_path)
+            .with_context(|| format!("Missing encrypted container file: {container_path}"))?;
+        let aad = format!("skillpass-pq/v1/container:{container_id}:{original_name}:{expected_b3}");
+        let plaintext = Zeroizing::new(pq::decode_vault_container_blob(&kp, &aad, &blob)?);
+        let actual_b3 = blake3::hash(&plaintext).to_hex().to_string();
+        if actual_b3 != expected_b3 {
+            bail!("Vault container BLAKE3 integrity mismatch (expected {expected_b3}, got {actual_b3})");
+        }
+        if let Some(parent) = dest_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let tmp = dest_path.with_extension("spopen.tmp");
+        fs::write(&tmp, &*plaintext)?;
+        fs::rename(&tmp, dest_path)?;
+
+        Ok(pq::VaultContainerOpenDto {
+            id: container_id.to_string(),
+            dest_path: dest_path.display().to_string(),
+            bytes_written: plaintext.len() as u64,
+            blake3_verified: true,
+            blake3: actual_b3,
+        })
+    }
+
+    pub fn delete_vault_container(&self, container_id: &str) -> Result<bool> {
+        let container_path: Option<String> = {
+            let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+            let path: Option<String> = conn
+                .query_row(
+                    "SELECT container_path FROM vault_containers WHERE id = ?1",
+                    params![container_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            conn.execute("DELETE FROM vault_containers WHERE id = ?1", params![container_id])?;
+            path
+        };
+        if let Some(p) = container_path {
+            let _ = fs::remove_file(p);
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+
     fn pii_session_salt(&self) -> [u8; 32] {
         if let Ok(dek) = self.current_dek() {
             return blake3::derive_key("skillpass-pii/v1/vault-salt", &*dek);
@@ -1041,13 +1401,31 @@ impl VaultManager {
     }
 
     pub fn list_audit_chain(&self, limit: usize) -> Result<Vec<AuditChainEntryDto>> {
+        self.list_audit_chain_filtered(limit, None, None)
+    }
+
+    pub fn list_audit_chain_filtered(
+        &self,
+        limit: usize,
+        action_filter: Option<&str>,
+        query: Option<&str>,
+    ) -> Result<Vec<AuditChainEntryDto>> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
-        let lim = limit.clamp(1, 1000) as i64;
+        let lim = limit.clamp(1, 2000) as i64;
+        let act = action_filter
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase);
+        let q = query
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase);
+        let fetch_lim = if act.is_some() || q.is_some() { 2000 } else { lim };
         let mut stmt = conn.prepare(
             "SELECT seq, id, ts_ms, actor, action, target, detail_json, prev_hash, entry_hash
              FROM audit_chain ORDER BY seq DESC LIMIT ?1",
         )?;
-        let rows = stmt.query_map(params![lim], |r| {
+        let rows = stmt.query_map(params![fetch_lim], |r| {
             Ok(AuditChainEntryDto {
                 seq: r.get(0)?,
                 id: r.get(1)?,
@@ -1062,7 +1440,26 @@ impl VaultManager {
         })?;
         let mut out = Vec::new();
         for row in rows {
-            out.push(row?);
+            let entry = row?;
+            if let Some(ref a) = act
+                && !entry.action.to_lowercase().contains(a)
+            {
+                continue;
+            }
+            if let Some(ref needle) = q {
+                let hay = format!(
+                    "{} {} {} {} {}",
+                    entry.actor, entry.action, entry.target, entry.detail_json, entry.entry_hash
+                )
+                .to_lowercase();
+                if !hay.contains(needle) {
+                    continue;
+                }
+            }
+            out.push(entry);
+            if out.len() >= lim as usize {
+                break;
+            }
         }
         Ok(out)
     }
@@ -1149,9 +1546,13 @@ impl VaultManager {
     }
 
     pub fn status(&self) -> Result<VaultStatusDto> {
+        let unlocked = self.is_unlocked();
         let conn = self.conn.lock().unwrap();
         let secret_count: usize = conn
             .query_row("SELECT COUNT(*) FROM vault_secrets", [], |r| r.get::<_, i64>(0))
+            .unwrap_or(0) as usize;
+        let container_count: usize = conn
+            .query_row("SELECT COUNT(*) FROM vault_containers", [], |r| r.get::<_, i64>(0))
             .unwrap_or(0) as usize;
         let total_volumes: usize = conn
             .query_row("SELECT COUNT(*) FROM volumes", [], |r| r.get::<_, i64>(0))
@@ -1183,10 +1584,19 @@ impl VaultManager {
                 red_files += n;
             }
         }
+        drop(stmt);
+        drop(conn);
+
+        let pq_key_id = if unlocked {
+            self.device_hybrid_pq_keypair().ok().map(|kp| kp.key_id)
+        } else {
+            None
+        };
+        let recovery_words = self.read_meta().map(|m| m.recovery_words).unwrap_or(24);
 
         Ok(VaultStatusDto {
             initialized: self.is_initialized(),
-            unlocked: self.is_unlocked(),
+            unlocked,
             vault_dir: self.vault_dir.display().to_string(),
             secret_count,
             skillpass_auth: self.get_skillpass_auth(),
@@ -1195,6 +1605,11 @@ impl VaultManager {
             red_files,
             yellow_files,
             green_files,
+            pq_algorithm: pq::PQ_HYBRID_ALG.to_string(),
+            pq_key_id,
+            auto_lock_minutes: self.get_auto_lock_minutes(),
+            container_count,
+            recovery_words,
         })
     }
 
@@ -1409,6 +1824,288 @@ impl VaultManager {
             out.push(row?);
         }
         Ok(out)
+    }
+
+    pub fn asset_safety_report(
+        &self,
+        filter: Option<&str>,
+        limit: usize,
+    ) -> Result<AssetSafetyReportDto> {
+        let filter_norm = match filter.unwrap_or("red").trim().to_ascii_lowercase().as_str() {
+            "yellow" | "2" => "yellow",
+            "green" | "3" | "safe" => "green",
+            "all" => "all",
+            _ => "red",
+        };
+        let cap = limit.clamp(1, 250);
+        let conn = self.conn.lock().unwrap();
+
+        #[derive(Clone)]
+        struct VolInfo {
+            label: String,
+            mount_path: String,
+            host_name: String,
+            is_cloud: bool,
+            is_removable: bool,
+        }
+
+        let mut vol_map: HashMap<String, VolInfo> = HashMap::new();
+        if let Ok(mut stmt) = conn.prepare("SELECT id, label, mount_path, is_cloud FROM volumes")
+            && let Ok(rows) = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)? != 0,
+                ))
+            })
+        {
+            for row in rows.flatten() {
+                vol_map.insert(
+                    row.0,
+                    VolInfo {
+                        label: row.1,
+                        mount_path: row.2,
+                        host_name: String::new(),
+                        is_cloud: row.3,
+                        is_removable: false,
+                    },
+                );
+            }
+        }
+
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, label, last_mount_path, last_device_name, is_removable, cloud_sync_opt_in FROM drives",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)? != 0,
+                r.get::<_, i64>(5)? != 0,
+            ))
+        }) {
+            for row in rows.flatten() {
+                vol_map
+                    .entry(row.0)
+                    .and_modify(|v| {
+                        if v.label.trim().is_empty() {
+                            v.label = row.1.clone();
+                        }
+                        if v.mount_path.trim().is_empty() {
+                            v.mount_path = row.2.clone();
+                        }
+                        if v.host_name.trim().is_empty() {
+                            v.host_name = row.3.clone();
+                        }
+                        v.is_removable = row.4;
+                        v.is_cloud = v.is_cloud || row.5;
+                    })
+                    .or_insert_with(|| VolInfo {
+                        label: row.1,
+                        mount_path: row.2,
+                        host_name: row.3,
+                        is_cloud: row.5,
+                        is_removable: row.4,
+                    });
+            }
+        }
+
+        let total_files: usize = conn
+            .query_row(
+                "SELECT COUNT(*) FROM entries WHERE is_dir = 0",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            .max(0) as usize;
+        let total_hashed_files: usize = conn
+            .query_row(
+                "SELECT COUNT(*) FROM entries WHERE is_dir = 0 AND blake3 IS NOT NULL",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            .max(0) as usize;
+        let unhashed_files = total_files.saturating_sub(total_hashed_files);
+
+        struct HashAgg {
+            name: String,
+            rel_path: String,
+            size: u64,
+            vol_ids: HashSet<String>,
+            locations: Vec<AssetCopyLocationDto>,
+        }
+
+        let mut by_hash: HashMap<String, HashAgg> = HashMap::new();
+        let mut active_vols: HashSet<String> = HashSet::new();
+
+        let mut stmt = conn.prepare(
+            "SELECT volume_id, rel_path, name, size, blake3
+             FROM entries WHERE is_dir = 0 AND blake3 IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)? as u64,
+                r.get::<_, String>(4)?,
+            ))
+        })?;
+
+        for row in rows.flatten() {
+            let (volume_id, rel_path, name, size, blake3) = row;
+            if blake3.trim().is_empty() {
+                continue;
+            }
+            active_vols.insert(volume_id.clone());
+            let info = vol_map.get(&volume_id).cloned().unwrap_or(VolInfo {
+                label: volume_id.clone(),
+                mount_path: String::new(),
+                host_name: String::new(),
+                is_cloud: false,
+                is_removable: false,
+            });
+            let agg = by_hash.entry(blake3).or_insert_with(|| HashAgg {
+                name: name.clone(),
+                rel_path: rel_path.clone(),
+                size,
+                vol_ids: HashSet::new(),
+                locations: Vec::new(),
+            });
+            if size > agg.size {
+                agg.size = size;
+            }
+            if agg.vol_ids.insert(volume_id.clone()) {
+                agg.locations.push(AssetCopyLocationDto {
+                    volume_id,
+                    volume_label: info.label,
+                    mount_path: info.mount_path,
+                    host_name: info.host_name,
+                    is_cloud: info.is_cloud,
+                    is_removable: info.is_removable,
+                });
+            }
+        }
+
+        let mut red_files = 0usize;
+        let mut yellow_files = 0usize;
+        let mut green_files = 0usize;
+        let mut red_bytes = 0u64;
+        let mut yellow_bytes = 0u64;
+        let mut green_bytes = 0u64;
+        let mut items: Vec<AssetSafetyItemDto> = Vec::new();
+
+        for (hash, agg) in by_hash {
+            let copy_count = agg.locations.len() as u32;
+            let redundancy = if copy_count >= 3 {
+                green_files += 1;
+                green_bytes = green_bytes.saturating_add(agg.size);
+                "green_3_plus"
+            } else if copy_count == 2 {
+                yellow_files += 1;
+                yellow_bytes = yellow_bytes.saturating_add(agg.size);
+                "yellow_2_copies"
+            } else {
+                red_files += 1;
+                red_bytes = red_bytes.saturating_add(agg.size);
+                "red_1_copy"
+            };
+
+            let include = match filter_norm {
+                "red" => copy_count <= 1,
+                "yellow" => copy_count == 2,
+                "green" => copy_count >= 3,
+                _ => true,
+            };
+            if include {
+                let host_set: HashSet<&str> = agg
+                    .locations
+                    .iter()
+                    .map(|l| l.host_name.trim())
+                    .filter(|h| !h.is_empty())
+                    .collect();
+                let has_offsite =
+                    agg.locations.iter().any(|l| l.is_cloud) || host_set.len() >= 2;
+                let short = if hash.len() > 16 {
+                    hash[..16].to_string()
+                } else {
+                    hash
+                };
+                items.push(AssetSafetyItemDto {
+                    blake3_short: short,
+                    name: agg.name,
+                    rel_path: agg.rel_path,
+                    size: agg.size,
+                    copy_count,
+                    redundancy: redundancy.to_string(),
+                    has_offsite,
+                    locations: agg.locations,
+                });
+            }
+        }
+
+        items.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+        items.truncate(cap);
+
+        let unique_content_hashes = red_files + yellow_files + green_files;
+        let total_volumes = vol_map.len().max(active_vols.len());
+        let distinct_media_count = if active_vols.is_empty() {
+            total_volumes
+        } else {
+            active_vols.len()
+        };
+        let offsite_or_cloud_volumes = vol_map.values().filter(|v| v.is_cloud).count();
+        let distinct_hosts = vol_map
+            .values()
+            .map(|v| v.host_name.trim())
+            .filter(|h| !h.is_empty())
+            .collect::<HashSet<_>>()
+            .len();
+
+        let rule_3_copies_pct = if unique_content_hashes > 0 {
+            ((green_files as f64 / unique_content_hashes as f64) * 1000.0).round() / 10.0
+        } else {
+            0.0
+        };
+        let rule_2_media_ok = distinct_media_count >= 2;
+        let rule_1_offsite_ok = offsite_or_cloud_volumes >= 1 || distinct_hosts >= 2;
+
+        let overall_score = if unique_content_hashes == 0 {
+            0u8
+        } else {
+            let copy_pts = ((green_files as f64 + yellow_files as f64 * 0.5)
+                / unique_content_hashes as f64)
+                * 60.0;
+            let media_pts = if rule_2_media_ok { 20.0 } else { 0.0 };
+            let offsite_pts = if rule_1_offsite_ok { 20.0 } else { 0.0 };
+            (copy_pts + media_pts + offsite_pts).round().clamp(0.0, 100.0) as u8
+        };
+
+        Ok(AssetSafetyReportDto {
+            total_files,
+            total_hashed_files,
+            unhashed_files,
+            unique_content_hashes,
+            red_files,
+            yellow_files,
+            green_files,
+            red_bytes,
+            yellow_bytes,
+            green_bytes,
+            total_volumes,
+            distinct_media_count,
+            offsite_or_cloud_volumes,
+            distinct_hosts,
+            rule_3_copies_pct,
+            rule_2_media_ok,
+            rule_1_offsite_ok,
+            overall_score,
+            filter: filter_norm.to_string(),
+            items,
+        })
     }
 
     pub fn enrich_local_entries(&self, dir_path: &Path, entries: &mut [FileEntry]) {
@@ -3416,7 +4113,9 @@ mod tests {
         assert!(!vm.is_unlocked());
 
         let phrase = vm.init("super-secret-pass").unwrap();
-        assert_eq!(phrase.split_whitespace().count(), 12);
+        assert_eq!(phrase.split_whitespace().count(), 24);
+        assert!(vm.verify_master_password("super-secret-pass").is_ok());
+        assert!(vm.verify_master_password("wrong-pass").is_err());
         assert!(vm.is_initialized());
         assert!(vm.is_unlocked());
 
@@ -3841,6 +4540,90 @@ mod tests {
         let tampered = vm.verify_audit_chain().unwrap();
         assert!(!tampered.valid);
         assert_eq!(tampered.broken_at_seq, Some(e2.seq));
+
+        // Filtered audit chain query
+        let only_blocks = vm
+            .list_audit_chain_filtered(20, Some("tampered"), None)
+            .unwrap();
+        assert_eq!(only_blocks.len(), 1);
+        let search_openai = vm
+            .list_audit_chain_filtered(20, None, Some("openai.com"))
+            .unwrap();
+        assert_eq!(search_openai.len(), 1);
+
+        // Post-quantum encrypted file container seal + open + delete + auto-lock
+        let src_doc = tmp.join("bizalmas.txt");
+        fs::write(&src_doc, b"NDA contract & financial ledger 2026").unwrap();
+        let meta = vm
+            .seal_file_to_vault_container(&src_doc, Some("Titkos NDA"), true)
+            .unwrap();
+        assert!(!src_doc.exists());
+        assert_eq!(meta.pq_alg, pq::PQ_HYBRID_ALG);
+        assert_eq!(vm.list_vault_containers().unwrap().len(), 1);
+
+        let restored_doc = tmp.join("restored_bizalmas.txt");
+        let opened = vm
+            .open_vault_container_to_path(&meta.id, &restored_doc)
+            .unwrap();
+        assert!(opened.blake3_verified);
+        assert_eq!(
+            fs::read(&restored_doc).unwrap(),
+            b"NDA contract & financial ledger 2026"
+        );
+
+        assert!(vm.delete_vault_container(&meta.id).unwrap());
+        assert!(vm.list_vault_containers().unwrap().is_empty());
+
+        // Auto-lock expiration test
+        vm.set_auto_lock_minutes(1).unwrap();
+        assert!(vm.is_unlocked());
+        vm.expire_idle_for_test(90_000);
+        assert!(!vm.is_unlocked());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn asset_safety_321_report_computes_scores_and_locations() {
+        let tmp = std::env::temp_dir().join(format!("filepass2_safety_321_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let vault_dir = tmp.join("vault");
+        let v1 = tmp.join("v1");
+        let v2 = tmp.join("v2");
+        let v3 = tmp.join("v3_cloud");
+        fs::create_dir_all(&v1).unwrap();
+        fs::create_dir_all(&v2).unwrap();
+        fs::create_dir_all(&v3).unwrap();
+
+        fs::write(v1.join("only_once.bin"), b"unique single copy data").unwrap();
+        fs::write(v1.join("two_copies.bin"), b"dual copy data").unwrap();
+        fs::write(v2.join("two_copies.bin"), b"dual copy data").unwrap();
+        fs::write(v1.join("safe_three.bin"), b"safely replicated everywhere 321").unwrap();
+        fs::write(v2.join("safe_three.bin"), b"safely replicated everywhere 321").unwrap();
+        fs::write(v3.join("safe_three.bin"), b"safely replicated everywhere 321").unwrap();
+
+        let vm = VaultManager::open(vault_dir).unwrap();
+        vm.scan_local_path(&v1, Some("Primary".into()), false).unwrap();
+        vm.scan_local_path(&v2, Some("Backup SSD".into()), false).unwrap();
+        vm.scan_local_path(&v3, Some("SkillPass Cloud".into()), true).unwrap();
+
+        let red_report = vm.asset_safety_report(Some("red"), 50).unwrap();
+        assert_eq!(red_report.red_files, 1);
+        assert_eq!(red_report.yellow_files, 1);
+        assert_eq!(red_report.green_files, 1);
+        assert_eq!(red_report.unique_content_hashes, 3);
+        assert!(red_report.rule_2_media_ok);
+        assert!(red_report.rule_1_offsite_ok);
+        assert!(red_report.overall_score >= 60);
+        assert_eq!(red_report.items.len(), 1);
+        assert_eq!(red_report.items[0].name, "only_once.bin");
+        assert_eq!(red_report.items[0].redundancy, "red_1_copy");
+
+        let green_report = vm.asset_safety_report(Some("green"), 50).unwrap();
+        assert_eq!(green_report.items.len(), 1);
+        assert_eq!(green_report.items[0].name, "safe_three.bin");
+        assert!(green_report.items[0].has_offsite);
+        assert_eq!(green_report.items[0].locations.len(), 3);
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -33,6 +33,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
   const [workers, setWorkers] = useState<QueueWorkerDto[]>([]);
   const [credits, setCredits] = useState<SpaceCreditSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [executingJobId, setExecutingJobId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const [title, setTitle] = useState("");
@@ -76,7 +77,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
         title: title.trim(),
         job_type: jobType,
         distribution_mode: distributionMode,
-        encryption_scheme: pqEncrypted ? "x25519_blake3_chacha20" : "none",
+        encryption_scheme: pqEncrypted ? "mlkem768_x25519_blake3_chacha20" : "none",
         zero_knowledge_blind: pqEncrypted,
         source_folder_uri: sourceFolder.trim(),
         model_id: modelId.trim(),
@@ -144,8 +145,8 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             <ShieldCheck size={18} />
           </div>
           <div>
-            <div className="muted-sm">{tr("Végpontközi vak boríték", "Zero-Knowledge Blind Enclave")}</div>
-            <div className="agp-kpi-val">{"X25519 + ChaCha20"}</div>
+            <div className="muted-sm">{tr("NIST Kvantumbiztos boríték", "NIST Post-Quantum Enclave")}</div>
+            <div className="agp-kpi-val">{"ML-KEM-768 + X25519"}</div>
             <div className="agp-kpi-sub">
               {tr("Nyers fájl rejtve marad a munkás gépén", "Worker never sees raw file contents")}
             </div>
@@ -172,6 +173,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             <label>{tr("Munkatípus", "Job Type")}</label>
             <select value={jobType} onChange={(e) => setJobType(e.target.value)}>
               <option value="photo_ai_batch">{tr("Fotók feldolgozása Local AI-val", "Photo AI Batch")}</option>
+              <option value="markdown_pii_anonymize">{tr("PII-anonimizált Markdown index", "PII-safe Markdown Index")}</option>
               <option value="video_transcode">{tr("Videó / Render feldolgozás", "Video Render")}</option>
               <option value="audio_transcribe">{tr("Hangátírás (Whisper)", "Audio Transcription")}</option>
               <option value="llm_batch">{tr("Dokumentum / LLM elemzés", "LLM Batch")}</option>
@@ -243,7 +245,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             />
             <Lock size={13} />
             <span>
-              {tr("Zero-Knowledge vak szeletelés (X25519 + BLAKE3 + ChaCha20-Poly1305) — a távoli gép nem látja a fájlokat, csak a számítási borítékot dolgozza fel", "Zero-Knowledge blind sharding (X25519 + BLAKE3 + ChaCha20-Poly1305) — worker cannot inspect raw files")}
+              {tr("NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés — a távoli gép nem látja a fájlokat, csak a számítási borítékot dolgozza fel", "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 blind sharding — worker cannot inspect raw files")}
             </span>
           </label>
           <button type="submit" className="btn-primary">
@@ -263,6 +265,26 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             <div>
               <strong style={{ fontSize: 12 }}>{w.name}</strong>
               <div className="muted-sm">{w.hardware_label}</div>
+              {(w.rtt_ms != null || w.cpu_cores != null || (w.runtimes?.length ?? 0) > 0) && (
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 3 }}>
+                  {w.cpu_cores != null && w.ram_gb != null && (
+                    <span className="pill-badge muted">
+                      {trf("{0} mag · {1} GB RAM", "{0} cores · {1} GB RAM", [
+                        w.cpu_cores,
+                        Math.round(w.ram_gb),
+                      ])}
+                    </span>
+                  )}
+                  {w.rtt_ms != null && (
+                    <span className="pill-badge">{trf("{0} ms", "{0} ms", [w.rtt_ms])}</span>
+                  )}
+                  {(w.runtimes ?? []).slice(0, 3).map((rt) => (
+                    <code key={rt} className="dict-ref" style={{ fontSize: 10 }}>
+                      {rt}
+                    </code>
+                  ))}
+                </div>
+              )}
             </div>
             <span className="pill-badge">
               {w.risk_label || (w.kind === "space_community" ? "Tier 3 · Space" : "Tier 1 · Own")}
@@ -295,10 +317,43 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                       {job.completed_shards}/{job.total_shards} ({pct}%)
                     </span>
                   </div>
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     <button
                       type="button"
                       className="btn-sm primary"
+                      disabled={executingJobId === job.id || job.completed_shards >= job.total_shards}
+                      onClick={async () => {
+                        setExecutingJobId(job.id);
+                        try {
+                          const res = await api.executeQueueJob(job.id);
+                          setJobs((prev) => prev.map((x) => (x.id === res.job.id ? res.job : x)));
+                          setCredits(await api.getSpaceCredits());
+                          const p2pCount = res.executions.filter(
+                            (e) => e.executed_via === "iroh_p2p"
+                          ).length;
+                          const localCount = res.executions.length - p2pCount;
+                          onShowToast(
+                            trf(
+                              "{0} szelet lefuttatva ({1} P2P, {2} helyi).",
+                              "{0} shards executed ({1} P2P, {2} local).",
+                              [res.executions.length, p2pCount, localCount]
+                            )
+                          );
+                        } catch (err) {
+                          onShowToast(String(err));
+                        } finally {
+                          setExecutingJobId(null);
+                        }
+                      }}
+                    >
+                      <Play size={12} />{" "}
+                      {executingJobId === job.id
+                        ? tr("Futtatás…", "Executing…")
+                        : tr("Futtatás (P2P / Helyi)", "Execute on Mesh")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sm"
                       onClick={async () => {
                         const upd = await api.dispatchQueueJob(job.id);
                         setJobs((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));

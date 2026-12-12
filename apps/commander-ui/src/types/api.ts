@@ -529,6 +529,35 @@ export interface SkillPassLoginStartResponse {
   browser_warning?: string | null;
 }
 
+export interface HybridPqPublicKeyDto {
+  alg: string;
+  key_id: string;
+  mlkem768_ek_hex: string;
+  x25519_pk_hex: string;
+}
+
+export interface VaultContainerMetaDto {
+  id: string;
+  label: string;
+  original_name: string;
+  original_path: string;
+  original_size: number;
+  original_blake3: string;
+  container_path: string;
+  container_size: number;
+  pq_alg: string;
+  pq_key_id: string;
+  created_at_ms: number;
+}
+
+export interface VaultContainerOpenDto {
+  id: string;
+  dest_path: string;
+  bytes_written: number;
+  blake3_verified: boolean;
+  blake3: string;
+}
+
 export interface VaultStatusDto {
   initialized: boolean;
   unlocked: boolean;
@@ -540,6 +569,11 @@ export interface VaultStatusDto {
   red_files: number;
   yellow_files: number;
   green_files: number;
+  pq_algorithm?: string;
+  pq_key_id?: string | null;
+  auto_lock_minutes?: number;
+  container_count?: number;
+  recovery_words?: number;
 }
 
 export interface SecretMetaDto {
@@ -627,6 +661,8 @@ export interface SyncPeerDto {
   device_name: string;
   online: boolean;
   connection_kind: string;
+  remote_addr?: string | null;
+  rtt_ms?: number | null;
   last_seen_ms: number;
   file_count: number;
 }
@@ -1351,6 +1387,7 @@ export type SpaceAppId =
   | "cloudpass"
   | "queuepass"
   | "modelpass"
+  | "monitorpass"
   | "webpass"
   | "drives"
   | "sync"
@@ -2084,6 +2121,71 @@ export interface QueueWorkerDto {
   privacy_guarantee: string;
   trust_tier?: number;
   risk_label?: string;
+  rtt_ms?: number | null;
+  remote_addr?: string | null;
+  cpu_cores?: number | null;
+  ram_gb?: number | null;
+  runtimes?: string[];
+}
+
+export interface QueueShardExecRespDto {
+  ok: boolean;
+  worker_node_id: string;
+  worker_name: string;
+  output_blake3: string;
+  summary: string;
+  pii_redacted_count: number;
+  elapsed_ms: number;
+  executed_via: string;
+}
+
+export interface QueueJobExecuteResponseDto {
+  ok: boolean;
+  job: QueueJobDto;
+  executions: QueueShardExecRespDto[];
+}
+
+export interface AssetCopyLocationDto {
+  volume_id: string;
+  volume_label: string;
+  mount_path: string;
+  host_name: string;
+  is_cloud: boolean;
+  is_removable: boolean;
+}
+
+export interface AssetSafetyItemDto {
+  blake3_short: string;
+  name: string;
+  rel_path: string;
+  size: number;
+  copy_count: number;
+  redundancy: string;
+  has_offsite: boolean;
+  locations: AssetCopyLocationDto[];
+}
+
+export interface AssetSafetyReportDto {
+  total_files: number;
+  total_hashed_files: number;
+  unhashed_files: number;
+  unique_content_hashes: number;
+  red_files: number;
+  yellow_files: number;
+  green_files: number;
+  red_bytes: number;
+  yellow_bytes: number;
+  green_bytes: number;
+  total_volumes: number;
+  distinct_media_count: number;
+  offsite_or_cloud_volumes: number;
+  distinct_hosts: number;
+  rule_3_copies_pct: number;
+  rule_2_media_ok: boolean;
+  rule_1_offsite_ok: boolean;
+  overall_score: number;
+  filter: string;
+  items: AssetSafetyItemDto[];
 }
 
 export interface QueueShardDto {
@@ -2107,7 +2209,7 @@ export interface QueueJobDto {
   title: string;
   job_type: string;
   distribution_mode: "own_machines" | "space_network" | string;
-  encryption_scheme: "none" | "x25519_blake3_chacha20" | string;
+  encryption_scheme: "none" | "mlkem768_x25519_blake3_chacha20" | string;
   zero_knowledge_blind: boolean;
   source_folder_uri: string;
   output_folder_uri: string;
@@ -2594,4 +2696,174 @@ export interface ComplianceReportDto {
   audit_chain_valid: boolean;
   audit_chain_entries: number;
   audit_chain_head_hash: string;
+}
+
+export interface MonitorAlertRuleConfig {
+  alerts_enabled: boolean;
+  audit_on_trigger: boolean;
+  disk_free_pct_min: number;
+  ram_used_pct_max: number;
+  cpu_used_pct_max: number;
+  lan_rtt_ms_max: number;
+  internet_mbps_min: number;
+}
+
+export interface MonitorDiskDto {
+  name: string;
+  mount_point: string;
+  fs_type: string;
+  total_bytes: number;
+  available_bytes: number;
+  used_pct: number;
+  is_removable: boolean;
+}
+
+export interface MonitorNetIfaceDto {
+  name: string;
+  rx_bytes_total: number;
+  tx_bytes_total: number;
+  rx_kbps: number;
+  tx_kbps: number;
+}
+
+export interface MonitorPeerLinkDto {
+  id: string;
+  name: string;
+  os: string;
+  online: boolean;
+  connection_kind: string;
+  remote_addr?: string | null;
+  rtt_ms?: number | null;
+  is_self: boolean;
+  source: string;
+}
+
+export interface MonitorAlertEventDto {
+  id: string;
+  severity: string;
+  metric: string;
+  message: string;
+  current_value: number;
+  threshold_value: number;
+  ts_ms: number;
+}
+
+export interface MonitorSecuritySensorDto {
+  id: string;
+  name: string;
+  category: string;
+  status: string;
+  installable_plugin: boolean;
+  detail: string;
+  version: string;
+}
+
+export interface MonitorSpeedTestResultDto {
+  tested_at_ms: number;
+  sovereignty_mode: string;
+  local_disk_mbps: number;
+  lan_peers_tested: number;
+  lan_best_rtt_ms?: number | null;
+  internet_tested: boolean;
+  internet_latency_ms?: number | null;
+  internet_download_mbps?: number | null;
+  note: string;
+}
+
+export interface MonitorSnapshotDto {
+  collected_at_ms: number;
+  hostname: string;
+  os_name: string;
+  os_version: string;
+  kernel_version: string;
+  arch: string;
+  uptime_secs: number;
+  cpu_brand: string;
+  cpu_physical_cores: number;
+  cpu_logical_cores: number;
+  cpu_usage_pct: number;
+  load_avg: [number, number, number];
+  ram_total_bytes: number;
+  ram_used_bytes: number;
+  ram_used_pct: number;
+  swap_total_bytes: number;
+  swap_used_bytes: number;
+  apple_silicon: boolean;
+  metal_or_gpu: string;
+  runtimes: string[];
+  disks: MonitorDiskDto[];
+  networks: MonitorNetIfaceDto[];
+  peers: MonitorPeerLinkDto[];
+  active_alerts: MonitorAlertEventDto[];
+  rules: MonitorAlertRuleConfig;
+  security_sensors: MonitorSecuritySensorDto[];
+  last_speed_test?: MonitorSpeedTestResultDto | null;
+}
+
+export type PartnerAccessMode = "read_only" | "drop_box" | "read_write";
+
+export interface PartnerGrantDto {
+  id: string;
+  partner_name: string;
+  partner_org: string;
+  partner_email: string;
+  partner_node_id?: string | null;
+  partner_pq_key_id?: string | null;
+  shared_folder: string;
+  access_mode: PartnerAccessMode;
+  token_hash: string;
+  talk_channel_id: string;
+  expires_at_ms: number;
+  revoked: boolean;
+  created_at_ms: number;
+  last_access_ms?: number | null;
+}
+
+export interface PartnerIncomingTunnelDto {
+  id: string;
+  grant_id: string;
+  host_node_id: string;
+  host_label: string;
+  addrs: string[];
+  shared_folder: string;
+  access_mode: PartnerAccessMode;
+  token: string;
+  expires_at_ms: number;
+  joined_at_ms: number;
+}
+
+export interface PartnersListResponseDto {
+  local_node_id: string;
+  grants: PartnerGrantDto[];
+  incoming: PartnerIncomingTunnelDto[];
+}
+
+export interface AgentScopePolicyDto {
+  agent_id: string;
+  agent_name: string;
+  allowed_roots: string[];
+  allow_write: boolean;
+  require_human_approval: boolean;
+  pii_redaction_enforced: boolean;
+  updated_at_ms: number;
+}
+
+export interface AgentApprovalRequestDto {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  tool: string;
+  target_uri: string;
+  summary: string;
+  status: "pending" | "approved" | "rejected" | string;
+  created_at_ms: number;
+  decided_at_ms?: number | null;
+  decided_by: string;
+}
+
+export interface AgentGovernanceResponseDto {
+  policies: AgentScopePolicyDto[];
+  approvals: AgentApprovalRequestDto[];
+  effective_sandbox_roots: string[];
+  blocked_patterns: string[];
 }

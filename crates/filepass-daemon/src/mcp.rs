@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use filepass_vault::{
@@ -8,13 +8,14 @@ use filepass_vault::{
     UpdateProjectTaskReq,
 };
 use filepass_vfs::VfsRouter;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 
 use crate::agents::{
     DispatchAgentReq, IngestAgentTasksReq, dispatch_agent_session_core, ingest_agent_tasks_core,
 };
-use crate::{AppState, CURRENT_VERSION, load_enriched_profile};
+use crate::{AppState, CURRENT_VERSION, api_err, load_enriched_profile, now_unix_ms, updater_base_dir};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct McpConfigSnippetsDto {
@@ -273,7 +274,9 @@ fn is_sensitive_blocked_path(path: &std::path::Path) -> bool {
         "/.gnupg/",
         "/.aws/",
         "/library/keychains/",
+        "/vault-containers/",
         "/device.key",
+        "/master.key",
         "/ui_token",
         "/catalog.db",
         "/catalog.db-wal",
@@ -285,10 +288,12 @@ fn is_sensitive_blocked_path(path: &std::path::Path) -> bool {
     }
     if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
         let lower_name = name.to_ascii_lowercase();
-        if matches!(
-            lower_name.as_str(),
-            "device.key" | "ui_token" | "catalog.db" | "catalog.db-wal" | "catalog.db-shm"
-        ) {
+        if lower_name.ends_with(".spvault")
+            || matches!(
+                lower_name.as_str(),
+                "device.key" | "master.key" | "ui_token" | "catalog.db" | "catalog.db-wal" | "catalog.db-shm"
+            )
+        {
             return true;
         }
     }
@@ -318,34 +323,81 @@ fn canonicalize_target_for_access(path: &std::path::Path, write: bool) -> Result
     anyhow::bail!("Target path '{}' does not exist", path.display())
 }
 
-async fn validate_mcp_file_access(
-    state: &AppState,
-    tool: &str,
-    uri: &str,
-    write: bool,
-) -> Result<()> {
-    let target_raw = resolve_local_target_path(uri)?;
-    let target_canon = canonicalize_target_for_access(&target_raw, write)?;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentScopePolicyDto {
+    pub agent_id: String,
+    pub agent_name: String,
+    #[serde(default)]
+    pub allowed_roots: Vec<String>,
+    #[serde(default)]
+    pub allow_write: bool,
+    #[serde(default = "default_true_gov")]
+    pub require_human_approval: bool,
+    #[serde(default = "default_true_gov")]
+    pub pii_redaction_enforced: bool,
+    #[serde(default)]
+    pub updated_at_ms: u64,
+}
 
-    if is_sensitive_blocked_path(&target_canon) {
-        tracing::warn!(
-            target: "mcp_audit",
-            tool = tool,
-            uri = uri,
-            allowed = false,
-            reason = "sensitive_path_blocked"
-        );
-        anyhow::bail!(
-            "MCP access denied for sensitive credential/vault path: {}",
-            target_canon.display()
-        );
+fn default_true_gov() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentApprovalRequestDto {
+    pub id: String,
+    pub agent_id: String,
+    pub agent_name: String,
+    pub tool: String,
+    pub target_uri: String,
+    #[serde(default)]
+    pub summary: String,
+    pub status: String, // "pending" | "approved" | "rejected"
+    pub created_at_ms: u64,
+    #[serde(default)]
+    pub decided_at_ms: Option<u64>,
+    #[serde(default)]
+    pub decided_by: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AgentGovernanceFile {
+    #[serde(default)]
+    pub policies: Vec<AgentScopePolicyDto>,
+    #[serde(default)]
+    pub approvals: Vec<AgentApprovalRequestDto>,
+}
+
+fn governance_path(base_dir: &Path) -> PathBuf {
+    base_dir.join("agent-governance.json")
+}
+
+pub fn load_agent_governance(base_dir: &Path) -> AgentGovernanceFile {
+    let path = governance_path(base_dir);
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return AgentGovernanceFile::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+pub fn save_agent_governance(base_dir: &Path, data: &AgentGovernanceFile) -> Result<()> {
+    let path = governance_path(base_dir);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
     }
+    let tmp = path.with_extension("json.tmp");
+    let json = serde_json::to_string_pretty(data)?;
+    std::fs::write(&tmp, json.as_bytes())?;
+    std::fs::rename(&tmp, &path)?;
+    Ok(())
+}
 
-    let mut allowed_roots: Vec<std::path::PathBuf> = Vec::new();
+async fn collect_base_sandbox_roots(state: &AppState) -> Vec<PathBuf> {
+    let mut allowed_roots: Vec<PathBuf> = Vec::new();
     if let Ok(dash) = state.sync.dashboard().await
         && !dash.sync_dir.trim().is_empty()
     {
-        allowed_roots.push(std::path::PathBuf::from(dash.sync_dir));
+        allowed_roots.push(PathBuf::from(dash.sync_dir));
     } else if let Ok(default_dir) = filepass_sync::config::default_sync_dir()
         && default_dir.is_dir()
     {
@@ -353,9 +405,7 @@ async fn validate_mcp_file_access(
     }
 
     let vault = state.vault.clone();
-    if let Ok(projects) = tokio::task::spawn_blocking(move || vault.list_projects()).await
-        && let Ok(list) = projects
-    {
+    if let Ok(Ok(list)) = tokio::task::spawn_blocking(move || vault.list_projects()).await {
         for proj in list {
             for folder in proj.folders {
                 if let Ok(p) = resolve_local_target_path(&folder.uri) {
@@ -372,6 +422,81 @@ async fn validate_mcp_file_access(
             }
         }
     }
+    allowed_roots
+}
+
+pub async fn validate_mcp_file_access(
+    state: &AppState,
+    tool: &str,
+    uri: &str,
+    write: bool,
+    agent_id: Option<&str>,
+) -> Result<()> {
+    let target_raw = resolve_local_target_path(uri)?;
+    let target_canon = canonicalize_target_for_access(&target_raw, write)?;
+
+    if is_sensitive_blocked_path(&target_canon) {
+        tracing::warn!(
+            target: "mcp_audit",
+            tool = tool,
+            uri = uri,
+            allowed = false,
+            reason = "sensitive_path_blocked"
+        );
+        crate::record_audit_event(
+            state,
+            "mcp_access_denied",
+            uri,
+            json!({ "tool": tool, "reason": "sensitive_path_blocked", "agent_id": agent_id }),
+        )
+        .await;
+        anyhow::bail!(
+            "MCP access denied for sensitive credential/vault path: {}",
+            target_canon.display()
+        );
+    }
+
+    let base_dir = updater_base_dir(state);
+    let mut gov = load_agent_governance(&base_dir);
+    let policy_opt = agent_id.and_then(|aid| {
+        let clean = aid.trim();
+        if clean.is_empty() {
+            None
+        } else {
+            gov.policies
+                .iter()
+                .find(|p| p.agent_id == clean || p.agent_name.eq_ignore_ascii_case(clean))
+                .cloned()
+        }
+    });
+
+    if let Some(ref pol) = policy_opt
+        && write
+        && !pol.allow_write
+    {
+        crate::record_audit_event(
+            state,
+            "mcp_access_denied",
+            uri,
+            json!({ "tool": tool, "reason": "policy_read_only", "agent_id": pol.agent_id }),
+        )
+        .await;
+        anyhow::bail!(
+            "Agent '{}' csak olvasási jogosultsággal rendelkezik (allow_write = false).",
+            pol.agent_name
+        );
+    }
+
+    let allowed_roots: Vec<PathBuf> = if let Some(ref pol) = policy_opt
+        && !pol.allowed_roots.is_empty()
+    {
+        pol.allowed_roots
+            .iter()
+            .filter_map(|r| resolve_local_target_path(r).ok().or_else(|| Some(PathBuf::from(r))))
+            .collect()
+    } else {
+        collect_base_sandbox_roots(state).await
+    };
 
     let mut matched = false;
     for root in allowed_roots {
@@ -391,10 +516,64 @@ async fn validate_mcp_file_access(
             allowed = false,
             reason = "outside_allowed_roots"
         );
+        crate::record_audit_event(
+            state,
+            "mcp_access_denied",
+            uri,
+            json!({ "tool": tool, "reason": "outside_allowed_roots", "agent_id": agent_id }),
+        )
+        .await;
         anyhow::bail!(
-            "MCP access denied: '{}' is outside registered ProjectPass folders, sync_dir, and SKILLPASS_MCP_ALLOWED_ROOTS.",
+            "MCP access denied: '{}' is outside permitted project/agent folders and sync_dir.",
             target_canon.display()
         );
+    }
+
+    if let Some(ref pol) = policy_opt
+        && write
+        && pol.require_human_approval
+    {
+        let canon_uri = format!("local://{}", target_canon.display());
+        let approved = gov.approvals.iter().any(|a| {
+            a.status == "approved"
+                && (a.agent_id == pol.agent_id || a.agent_name == pol.agent_name)
+                && (a.target_uri == uri || a.target_uri == canon_uri)
+        });
+        if !approved {
+            let already_pending = gov.approvals.iter().any(|a| {
+                a.status == "pending"
+                    && a.agent_id == pol.agent_id
+                    && (a.target_uri == uri || a.target_uri == canon_uri)
+            });
+            if !already_pending {
+                let req_item = AgentApprovalRequestDto {
+                    id: format!("apv_{}", crate::generate_session_token()),
+                    agent_id: pol.agent_id.clone(),
+                    agent_name: pol.agent_name.clone(),
+                    tool: tool.to_string(),
+                    target_uri: canon_uri.clone(),
+                    summary: format!("MCP írási kérelem: {tool} -> {}", target_canon.display()),
+                    status: "pending".to_string(),
+                    created_at_ms: now_unix_ms(),
+                    decided_at_ms: None,
+                    decided_by: String::new(),
+                };
+                gov.approvals.insert(0, req_item);
+                let _ = save_agent_governance(&base_dir, &gov);
+            }
+            crate::record_audit_event(
+                state,
+                "agent_approval_requested",
+                uri,
+                json!({ "tool": tool, "agent_id": pol.agent_id }),
+            )
+            .await;
+            anyhow::bail!(
+                "Human approval required in AgentPass -> Governance before '{}' can write to '{}'.",
+                pol.agent_name,
+                uri
+            );
+        }
     }
 
     tracing::info!(
@@ -408,10 +587,11 @@ async fn validate_mcp_file_access(
 
 async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Value> {
     let vault = state.vault.clone();
+    let agent_id_opt = args.get("agent_id").and_then(|v| v.as_str());
     match name {
         "skillpass_list_files" => {
             let uri = arg_str(args, "uri")?;
-            validate_mcp_file_access(state, name, uri, false).await?;
+            validate_mcp_file_access(state, name, uri, false, agent_id_opt).await?;
             let show_hidden = args
                 .get("show_hidden")
                 .and_then(|v| v.as_bool())
@@ -421,7 +601,7 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
         }
         "skillpass_read_file" => {
             let uri = arg_str(args, "uri")?;
-            validate_mcp_file_access(state, name, uri, false).await?;
+            validate_mcp_file_access(state, name, uri, false, agent_id_opt).await?;
             let (raw, _mime) = VfsRouter::read_raw_bytes(uri, Some(2 * 1024 * 1024)).await?;
             let text = String::from_utf8_lossy(&raw).to_string();
             Ok(json!({ "uri": uri, "content": text }))
@@ -429,7 +609,7 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
         "skillpass_write_file" => {
             let uri = arg_str(args, "uri")?;
             let content = arg_str(args, "content")?;
-            validate_mcp_file_access(state, name, uri, true).await?;
+            validate_mcp_file_access(state, name, uri, true, agent_id_opt).await?;
             VfsRouter::write_text(uri, content.to_string()).await?;
             Ok(json!({ "ok": true, "uri": uri, "bytes": content.len() }))
         }
@@ -947,6 +1127,226 @@ pub async fn run_mcp_stdio_loop(
         }
     }
     Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct UpsertAgentPolicyReq {
+    pub agent_id: String,
+    #[serde(default)]
+    pub agent_name: String,
+    #[serde(default)]
+    pub allowed_roots: Vec<String>,
+    #[serde(default)]
+    pub allow_write: bool,
+    #[serde(default = "default_true_gov")]
+    pub require_human_approval: bool,
+    #[serde(default = "default_true_gov")]
+    pub pii_redaction_enforced: bool,
+}
+
+#[derive(Deserialize)]
+pub struct CreateAgentApprovalReq {
+    pub agent_id: String,
+    #[serde(default)]
+    pub agent_name: String,
+    #[serde(default = "default_write_tool")]
+    pub tool: String,
+    pub target_uri: String,
+    #[serde(default)]
+    pub summary: String,
+}
+
+fn default_write_tool() -> String {
+    "skillpass_write_file".to_string()
+}
+
+#[derive(Deserialize)]
+pub struct DecideAgentApprovalReq {
+    pub decision: String,
+    #[serde(default)]
+    pub decided_by: String,
+}
+
+pub async fn agent_governance_get_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let gov = load_agent_governance(&base_dir);
+    let mut effective_roots: Vec<String> = collect_base_sandbox_roots(&state)
+        .await
+        .into_iter()
+        .map(|p| p.display().to_string())
+        .collect();
+    for pol in &gov.policies {
+        for r in &pol.allowed_roots {
+            if !r.trim().is_empty() && !effective_roots.contains(r) {
+                effective_roots.push(r.clone());
+            }
+        }
+    }
+    Json(json!({
+        "policies": gov.policies,
+        "approvals": gov.approvals,
+        "effective_sandbox_roots": effective_roots,
+        "blocked_patterns": [".ssh", ".gnupg", ".aws", "master.key", "device.key", "catalog.db", "*.spvault"],
+    }))
+    .into_response()
+}
+
+pub async fn agent_policy_upsert_handler(
+    State(state): State<AppState>,
+    Json(req): Json<UpsertAgentPolicyReq>,
+) -> Response {
+    let aid = req.agent_id.trim().to_string();
+    if aid.is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "agent_id is required");
+    }
+    let aname = if req.agent_name.trim().is_empty() {
+        aid.clone()
+    } else {
+        req.agent_name.trim().to_string()
+    };
+    let roots: Vec<String> = req
+        .allowed_roots
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let policy = AgentScopePolicyDto {
+        agent_id: aid.clone(),
+        agent_name: aname,
+        allowed_roots: roots,
+        allow_write: req.allow_write,
+        require_human_approval: req.require_human_approval,
+        pii_redaction_enforced: req.pii_redaction_enforced,
+        updated_at_ms: now_unix_ms(),
+    };
+    let base_dir = updater_base_dir(&state);
+    let mut gov = load_agent_governance(&base_dir);
+    gov.policies.retain(|p| p.agent_id != aid);
+    gov.policies.insert(0, policy.clone());
+    if let Err(e) = save_agent_governance(&base_dir, &gov) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    crate::record_audit_event(
+        &state,
+        "agent_policy_updated",
+        &aid,
+        json!({
+            "allow_write": policy.allow_write,
+            "require_human_approval": policy.require_human_approval,
+            "roots_count": policy.allowed_roots.len(),
+        }),
+    )
+    .await;
+    Json(json!({ "ok": true, "policy": policy, "policies": gov.policies })).into_response()
+}
+
+pub async fn agent_policy_delete_handler(
+    State(state): State<AppState>,
+    AxumPath(agent_id): AxumPath<String>,
+) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let mut gov = load_agent_governance(&base_dir);
+    let before = gov.policies.len();
+    gov.policies.retain(|p| p.agent_id != agent_id);
+    let removed = gov.policies.len() < before;
+    if let Err(e) = save_agent_governance(&base_dir, &gov) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    if removed {
+        crate::record_audit_event(&state, "agent_policy_deleted", &agent_id, json!({})).await;
+    }
+    Json(json!({ "ok": true, "removed": removed, "policies": gov.policies })).into_response()
+}
+
+pub async fn agent_approval_create_handler(
+    State(state): State<AppState>,
+    Json(req): Json<CreateAgentApprovalReq>,
+) -> Response {
+    let aid = req.agent_id.trim().to_string();
+    let uri = req.target_uri.trim().to_string();
+    if aid.is_empty() || uri.is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "agent_id and target_uri are required");
+    }
+    let aname = if req.agent_name.trim().is_empty() {
+        aid.clone()
+    } else {
+        req.agent_name.trim().to_string()
+    };
+    let approval = AgentApprovalRequestDto {
+        id: format!("apv_{}", crate::generate_session_token()),
+        agent_id: aid.clone(),
+        agent_name: aname,
+        tool: req.tool.trim().to_string(),
+        target_uri: uri.clone(),
+        summary: req.summary.trim().to_string(),
+        status: "pending".to_string(),
+        created_at_ms: now_unix_ms(),
+        decided_at_ms: None,
+        decided_by: String::new(),
+    };
+    let base_dir = updater_base_dir(&state);
+    let mut gov = load_agent_governance(&base_dir);
+    gov.approvals.insert(0, approval.clone());
+    gov.approvals.truncate(200);
+    if let Err(e) = save_agent_governance(&base_dir, &gov) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    crate::record_audit_event(
+        &state,
+        "agent_approval_requested",
+        &uri,
+        json!({ "approval_id": approval.id, "agent_id": aid, "tool": approval.tool }),
+    )
+    .await;
+    Json(json!({ "ok": true, "approval": approval, "approvals": gov.approvals })).into_response()
+}
+
+pub async fn agent_approval_decide_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(req): Json<DecideAgentApprovalReq>,
+) -> Response {
+    let decision = match req.decision.trim().to_ascii_lowercase().as_str() {
+        "approved" | "approve" => "approved",
+        "rejected" | "reject" | "denied" => "rejected",
+        other => {
+            return api_err(
+                StatusCode::BAD_REQUEST,
+                format!("Invalid decision '{other}'; expected 'approved' or 'rejected'"),
+            );
+        }
+    };
+    let base_dir = updater_base_dir(&state);
+    let mut gov = load_agent_governance(&base_dir);
+    let mut updated: Option<AgentApprovalRequestDto> = None;
+    let decider = if req.decided_by.trim().is_empty() {
+        crate::local_machine_label()
+    } else {
+        req.decided_by.trim().to_string()
+    };
+    for ap in &mut gov.approvals {
+        if ap.id == id {
+            ap.status = decision.to_string();
+            ap.decided_at_ms = Some(now_unix_ms());
+            ap.decided_by = decider.clone();
+            updated = Some(ap.clone());
+            break;
+        }
+    }
+    let Some(approval) = updated else {
+        return api_err(StatusCode::NOT_FOUND, "Approval request not found");
+    };
+    if let Err(e) = save_agent_governance(&base_dir, &gov) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    crate::record_audit_event(
+        &state,
+        "agent_approval_decided",
+        &approval.id,
+        json!({ "decision": decision, "agent_id": approval.agent_id, "target_uri": approval.target_uri }),
+    )
+    .await;
+    Json(json!({ "ok": true, "approval": approval, "approvals": gov.approvals })).into_response()
 }
 
 #[cfg(test)]

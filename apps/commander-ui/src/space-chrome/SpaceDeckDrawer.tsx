@@ -94,6 +94,7 @@ interface SpaceDeckDrawerProps {
   onSelectWorkspace: (ws: WorkspaceDto) => void;
   onCreateWorkspace?: (name: string) => Promise<void> | void;
   onToggleFavoriteApp: (app: SpaceAppId) => void;
+  onApplyFavoritePreset?: (apps: SpaceAppId[], label: string) => void;
   onOpenWebApp: (app: EcosystemWebApp, mode?: "webpass" | "external") => void;
   onOpenStore: () => void;
   onOpenWizard: () => void;
@@ -150,6 +151,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   onSelectWorkspace,
   onCreateWorkspace,
   onToggleFavoriteApp,
+  onApplyFavoritePreset,
   onOpenWebApp,
   onOpenStore,
   onOpenWizard,
@@ -674,13 +676,55 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
           {activeTab === "apps" && (
             <div className="sp-deck-apps-grid">
               <div className="sp-deck-col-main">
-                <div className="sp-deck-sec-head">
+                <div className="sp-deck-sec-head" style={{ flexWrap: "wrap", gap: 6 }}>
                   <strong>
                     {tr("SkillPass Space Modulok (*Pass)", "SkillPass Space Modules")}
                   </strong>
-                  <span className="muted-sm">
-                    {tr("★ Kitűzés az oldalsávra", "★ Pin to workspace sidebar")}
-                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                    {onApplyFavoritePreset && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() =>
+                            onApplyFavoritePreset(
+                              ["filepass", "drives", "sync", "vault", "projectpass"],
+                              "Core 5"
+                            )
+                          }
+                        >
+                          {"Core 5"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() =>
+                            onApplyFavoritePreset(
+                              ["filepass", "projectpass", "talkpass", "notespass", "contactspass"],
+                              tr("Csapat", "Team")
+                            )
+                          }
+                        >
+                          {tr("Csapat", "Team")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() =>
+                            onApplyFavoritePreset(
+                              ["filepass", "agentpass", "queuepass", "modelpass", "monitorpass"],
+                              tr("AI & Mesh", "AI & Mesh")
+                            )
+                          }
+                        >
+                          {tr("AI & Mesh", "AI & Mesh")}
+                        </button>
+                      </>
+                    )}
+                    <span className="muted-sm">
+                      {tr("★ Kitűzés az oldalsávra", "★ Pin to workspace sidebar")}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="sp-deck-mod-grid">

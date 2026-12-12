@@ -2982,8 +2982,15 @@ kbd {
   }
 
   .settings-tabs {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     gap: 5px;
+  }
+  .settings-tabs > button {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .info-grid {

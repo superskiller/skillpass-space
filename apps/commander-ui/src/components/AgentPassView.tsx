@@ -15,6 +15,7 @@ import {
   AppWindow,
   Bot,
   Check,
+  CheckCircle2,
   CheckSquare,
   Copy,
   Cpu,
@@ -35,15 +36,19 @@ import {
   Search,
   Send,
   Server,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Terminal,
   Trash2,
   X,
+  XCircle,
 } from "lucide-react";
 import { api } from "../api/client";
 import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type {
   AgentDto,
+  AgentGovernanceResponseDto,
   AgentSessionDto,
   MachineAgentScanDto,
   McpConfigSnippetsDto,
@@ -70,6 +75,7 @@ type AgentPassTab =
   | "models"
   | "files"
   | "sessions"
+  | "governance"
   | "mcp";
 
 const CUSTOM_ROOTS_STORAGE_KEY = "skillpass.agentpass.scanRoots";
@@ -182,6 +188,17 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
     }
   });
   const [showFolderPicker, setShowFolderPicker] = useState(false);
+  const [folderPickerTarget, setFolderPickerTarget] = useState<"scan" | "policy">("scan");
+
+  // Vault Brain Governance state
+  const [governance, setGovernance] = useState<AgentGovernanceResponseDto | null>(null);
+  const [polAgentId, setPolAgentId] = useState("");
+  const [polAgentName, setPolAgentName] = useState("");
+  const [polRootsDraft, setPolRootsDraft] = useState("");
+  const [polAllowWrite, setPolAllowWrite] = useState(false);
+  const [polRequireApproval, setPolRequireApproval] = useState(true);
+  const [polPiiEnforced, setPolPiiEnforced] = useState(true);
+  const [govBusy, setGovBusy] = useState(false);
 
   // Overview filters
   const [search, setSearch] = useState("");
@@ -272,7 +289,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
   const loadInitial = useCallback(async () => {
     setLoading(true);
     try {
-      const [scanRes, sess, prjs, mcp] = await Promise.all([
+      const [scanRes, sess, prjs, mcp, gov] = await Promise.all([
         api
           .scanMachineAgents({
             ollama_url: ollamaUrl.trim() || undefined,
@@ -284,7 +301,9 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         api.listAgentSessions().catch(() => []),
         api.listProjects().catch(() => []),
         api.mcpConfig().catch(() => null),
+        api.getAgentGovernance().catch(() => null),
       ]);
+      if (gov) setGovernance(gov);
       if (scanRes) {
         setMachineScan(scanRes);
         setAgents(scanRes.agents);
@@ -593,6 +612,17 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               onClick={() => setTab("sessions")}
             >
               <MessageSquare size={14} /> {t("agentpass.tab_sessions")} ({sessions.length})
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${tab === "governance" ? "active" : ""}`}
+              onClick={() => setTab("governance")}
+            >
+              <ShieldCheck size={14} />{" "}
+              {tr("Jogosultság & Jóváhagyás", "Governance & Approvals")}
+              {(governance?.approvals.filter((a) => a.status === "pending").length ?? 0) > 0
+                ? ` (${governance!.approvals.filter((a) => a.status === "pending").length})`
+                : ""}
             </button>
             <button
               type="button"
@@ -1897,24 +1927,337 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         {tab === "workflows" && (
           <AgentWorkflowsProtocolsPanel onShowToast={onShowToast} />
         )}
+
+        {tab === "governance" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div className="prj-overview-card" style={{ marginBottom: 0, borderLeft: "4px solid #059669" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <ShieldCheck size={16} color="#059669" />
+                  <strong>
+                    {tr("Vault Agy — Vállalati Sandbox & Tiltott Zónák", "Vault Brain — Enterprise Sandbox & Blocked Zones")}
+                  </strong>
+                </div>
+                <button
+                  type="button"
+                  className="btn-xs"
+                  onClick={async () => {
+                    const g = await api.getAgentGovernance().catch(() => null);
+                    if (g) setGovernance(g);
+                  }}
+                >
+                  <RefreshCw size={12} /> {tr("Frissítés", "Refresh")}
+                </button>
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+                <span className="muted-sm">{tr("Engedélyezett gyökerek:", "Permitted roots:")}</span>
+                {(governance?.effective_sandbox_roots ?? []).length === 0 ? (
+                  <span className="muted-sm">{tr("Még nincs regisztrált projektmappa.", "No registered project roots yet.")}</span>
+                ) : (
+                  governance!.effective_sandbox_roots.map((r) => (
+                    <code key={r} className="dict-ref">{r}</code>
+                  ))
+                )}
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <span className="muted-sm">{tr("Mindig tiltott titkos kulcsok:", "Always blocked secret paths:")}</span>
+                {(governance?.blocked_patterns ?? [".ssh", ".gnupg", "master.key", "catalog.db", "*.spvault"]).map((bp) => (
+                  <span key={bp} className="pill-badge danger">{bp}</span>
+                ))}
+              </div>
+            </div>
+
+            <div className="prj-overview-card" style={{ marginBottom: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                <strong>
+                  <ShieldAlert size={15} style={{ verticalAlign: "middle", marginRight: 6, color: "#D97706" }} />
+                  {tr("Emberi Jóváhagyási Sor (Human-in-the-Loop)", "Human Approval Gate Queue")}
+                </strong>
+              </div>
+              {(governance?.approvals ?? []).length === 0 ? (
+                <div className="muted-sm">
+                  {tr(
+                    "Nincs függőben lévő agent írási kérelem. Ha egy agent „Emberi jóváhagyás szükséges” szabállyal MCP írást kér, itt jelenik meg jóváhagyásra.",
+                    "No agent write approval requests yet. When a scoped agent requests MCP file write access, it will appear here for approval."
+                  )}
+                </div>
+              ) : (
+                <div style={{ display: "grid", gap: 8 }}>
+                  {governance!.approvals.map((ap) => (
+                    <div
+                      key={ap.id}
+                      className="ws-card"
+                      style={{
+                        borderLeft: `4px solid ${
+                          ap.status === "approved"
+                            ? "#059669"
+                            : ap.status === "rejected"
+                              ? "#DC2626"
+                              : "#D97706"
+                        }`,
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <strong>{ap.agent_name}</strong>
+                          <code className="dict-ref">{ap.tool}</code>
+                          <span className={`pill-badge ${ap.status === "approved" ? "ok" : ap.status === "rejected" ? "danger" : ""}`}>
+                            {ap.status}
+                          </span>
+                        </div>
+                        <div className="muted-sm" style={{ marginTop: 4, wordBreak: "break-all" }}>
+                          {ap.target_uri}
+                        </div>
+                        {ap.summary && <div className="muted-sm">{ap.summary}</div>}
+                      </div>
+                      {ap.status === "pending" && (
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="btn-xs primary"
+                            disabled={govBusy}
+                            onClick={async () => {
+                              setGovBusy(true);
+                              try {
+                                const res = await api.decideAgentApproval(ap.id, "approved");
+                                setGovernance((prev) =>
+                                  prev ? { ...prev, approvals: res.approvals } : prev
+                                );
+                                onShowToast(tr("Agent művelet jóváhagyva!", "Agent action approved!"));
+                              } finally {
+                                setGovBusy(false);
+                              }
+                            }}
+                          >
+                            <CheckCircle2 size={12} /> {tr("Jóváhagyás", "Approve")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-xs danger"
+                            disabled={govBusy}
+                            onClick={async () => {
+                              setGovBusy(true);
+                              try {
+                                const res = await api.decideAgentApproval(ap.id, "rejected");
+                                setGovernance((prev) =>
+                                  prev ? { ...prev, approvals: res.approvals } : prev
+                                );
+                                onShowToast(tr("Agent művelet elutasítva!", "Agent action rejected!"));
+                              } finally {
+                                setGovBusy(false);
+                              }
+                            }}
+                          >
+                            <XCircle size={12} /> {tr("Elutasítás", "Reject")}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <form
+              className="prj-overview-card"
+              style={{ marginBottom: 0, display: "grid", gap: 10 }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!polAgentId.trim()) return;
+                setGovBusy(true);
+                try {
+                  const chosenAgent = agents.find((a) => a.id === polAgentId.trim());
+                  const roots = polRootsDraft
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  const res = await api.upsertAgentPolicy({
+                    agent_id: polAgentId.trim(),
+                    agent_name: polAgentName.trim() || chosenAgent?.name || polAgentId.trim(),
+                    allowed_roots: roots,
+                    allow_write: polAllowWrite,
+                    require_human_approval: polRequireApproval,
+                    pii_redaction_enforced: polPiiEnforced,
+                  });
+                  setGovernance((prev) =>
+                    prev ? { ...prev, policies: res.policies } : prev
+                  );
+                  onShowToast(tr("Agent hozzáférési szabály elmentve!", "Agent scope policy saved!"));
+                } catch (err) {
+                  onShowToast(String(err));
+                } finally {
+                  setGovBusy(false);
+                }
+              }}
+            >
+              <strong>{tr("Agent Mappa-jogosultsági Szabály Hozzáadása", "Set Per-Agent Folder Scope Policy")}</strong>
+              <div className="prj-datasheet-grid">
+                <div className="task-modal-field">
+                  <label>{tr("Agent ID vagy választás*", "Agent ID or Pick*")}</label>
+                  <input
+                    required
+                    value={polAgentId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPolAgentId(val);
+                      const matched = agents.find((a) => a.id === val);
+                      if (matched) setPolAgentName(matched.name);
+                    }}
+                    placeholder={tr("pl. agent-cfo vagy válassz lent", "e.g. agent-cfo")}
+                    list="agent-governance-id-list"
+                  />
+                  <datalist id="agent-governance-id-list">
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </datalist>
+                </div>
+                <div className="task-modal-field">
+                  <label>{tr("Engedélyezett mappák (vesszővel elválasztva)", "Allowed folder URIs (comma-separated)")}</label>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <input
+                      style={{ flex: 1, minWidth: 0 }}
+                      value={polRootsDraft}
+                      onChange={(e) => setPolRootsDraft(e.target.value)}
+                      placeholder="local:///Users/.../Project"
+                    />
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => {
+                        setFolderPickerTarget("policy");
+                        setShowFolderPicker(true);
+                      }}
+                    >
+                      <FolderOpen size={13} /> {tr("Tallózás", "Browse")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+                <label className="modal-check">
+                  <input
+                    type="checkbox"
+                    checked={polAllowWrite}
+                    onChange={(e) => setPolAllowWrite(e.target.checked)}
+                  />
+                  <span>{tr("Írás engedélyezése (fájlmódosítás)", "Allow file writes")}</span>
+                </label>
+                <label className="modal-check">
+                  <input
+                    type="checkbox"
+                    checked={polRequireApproval}
+                    onChange={(e) => setPolRequireApproval(e.target.checked)}
+                  />
+                  <span>{tr("Emberi jóváhagyás kötelező íráskor", "Require human approval for writes")}</span>
+                </label>
+                <label className="modal-check">
+                  <input
+                    type="checkbox"
+                    checked={polPiiEnforced}
+                    onChange={(e) => setPolPiiEnforced(e.target.checked)}
+                  />
+                  <span>{tr("Automatikus PII titokkitakarás", "Enforce PII redaction")}</span>
+                </label>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="submit" className="btn-sm primary" disabled={govBusy || !polAgentId.trim()}>
+                  <Plus size={13} /> {tr("Szabály mentése", "Save Scope Policy")}
+                </button>
+              </div>
+
+              {(governance?.policies ?? []).length > 0 && (
+                <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+                  {governance!.policies.map((pol) => (
+                    <div
+                      key={pol.agent_id}
+                      className="ws-card"
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                          <strong>{pol.agent_name}</strong>
+                          <code className="dict-ref">{pol.agent_id}</code>
+                          <span className={`pill-badge ${pol.allow_write ? "ok" : "muted"}`}>
+                            {pol.allow_write ? tr("Írás + Olvasás", "Read + Write") : tr("Csak olvasás", "Read Only")}
+                          </span>
+                          {pol.require_human_approval && (
+                            <span className="pill-badge">{tr("Jóváhagyásos kapu", "Approval Gate")}</span>
+                          )}
+                          {pol.pii_redaction_enforced && (
+                            <span className="pill-badge ok">{tr("PII Védelem", "PII Redacted")}</span>
+                          )}
+                        </div>
+                        <div className="muted-sm" style={{ marginTop: 4 }}>
+                          {pol.allowed_roots.length > 0
+                            ? pol.allowed_roots.join(", ")
+                            : tr("Minden projekt gyökér", "All project roots")}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        aria-label={trf("Szabály törlése: {0}", "Delete policy: {0}", [pol.agent_name])}
+                        onClick={async () => {
+                          const res = await api.deleteAgentPolicy(pol.agent_id);
+                          setGovernance((prev) =>
+                            prev ? { ...prev, policies: res.policies } : prev
+                          );
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </form>
+          </div>
+        )}
       </div>
 
       {showFolderPicker && (
         <FolderPickerModal
-          title={tr("Agent / Projekt mappa hozzáadása a szkenneléshez", "Add Agent / Project Folder to Scan")}
+          title={
+            folderPickerTarget === "policy"
+              ? tr("Agent engedélyezett mappa kiválasztása", "Select Agent Permitted Folder")
+              : tr("Agent / Projekt mappa hozzáadása a szkenneléshez", "Add Agent / Project Folder to Scan")
+          }
           initialUri={machineScan?.home_dir || "/"}
           returnFormat="path"
           onSelect={(chosenPath) => {
             setShowFolderPicker(false);
             const clean = chosenPath.trim();
             if (!clean) return;
+            if (folderPickerTarget === "policy") {
+              const uri = normalizeToLocalUri(clean);
+              setPolRootsDraft((prev) =>
+                prev.trim() ? `${prev.trim()}, ${uri}` : uri
+              );
+              setFolderPickerTarget("scan");
+              return;
+            }
             const next = customScanRoots.includes(clean)
               ? customScanRoots
               : [...customScanRoots, clean];
             persistCustomRoots(next);
             void runMachineScan(next);
           }}
-          onClose={() => setShowFolderPicker(false)}
+          onClose={() => {
+            setFolderPickerTarget("scan");
+            setShowFolderPicker(false);
+          }}
         />
       )}
     </div>

@@ -223,6 +223,18 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
     webSupported: false,
     mobileSupported: false,
   },
+  monitorpass: {
+    id: "monitorpass",
+    passName: "MonitorPass",
+    mobileTitle: "MonitorPass",
+    descriptionHu: "Valós idejű gépi erőforrások, sebességteszt, riasztások és biztonsági szenzorok",
+    descriptionEn: "Live machine telemetry, speed test, threshold alerts and security sensors",
+    permissions: ["monitor:read", "monitor:rules"],
+    supportsPopout: true,
+    supportsOsIntent: false,
+    webSupported: false,
+    mobileSupported: true,
+  },
   webpass: {
     id: "webpass",
     passName: "WebPass",

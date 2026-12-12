@@ -86,6 +86,7 @@ interface AppTopbarProps {
   syncBusy?: boolean;
   deckRequest?: { tab: SpaceDeckTab; nonce: number } | null;
   onToggleFavoriteApp: (app: SpaceAppId) => void;
+  onApplyFavoritePreset?: (apps: SpaceAppId[], label: string) => void;
   onToggleInstalledApp?: (id: string) => void;
   onTogglePinnedWidget?: (id: string) => void;
   onInstallRegistryWorkspace?: (item: MarketplaceRegistryItem) => Promise<void>;
@@ -170,6 +171,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   syncBusy = false,
   deckRequest,
   onToggleFavoriteApp,
+  onApplyFavoritePreset,
   onToggleInstalledApp,
   onTogglePinnedWidget,
   onInstallRegistryWorkspace,
@@ -405,6 +407,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     onSelectWorkspace,
     onCreateWorkspace,
     onToggleFavoriteApp,
+    onApplyFavoritePreset,
     onOpenWebApp: handleOpenWebApp,
     onOpenStore,
     onOpenWizard,

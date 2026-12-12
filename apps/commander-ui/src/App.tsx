@@ -7,6 +7,7 @@ import {
   Box as SuiteBoxIcon,
 } from "lucide-react";
 import {
+  Activity,
   Archive,
   Bot,
   Camera,
@@ -133,6 +134,9 @@ const QueuePassView = lazy(() =>
 );
 const ModelPassView = lazy(() =>
   import("./components/ModelPassView").then((m) => ({ default: m.ModelPassView }))
+);
+const MonitorPassView = lazy(() =>
+  import("./components/MonitorPassView").then((m) => ({ default: m.MonitorPassView }))
 );
 const ContactsPassView = lazy(() =>
   import("./components/ContactsPassView").then((m) => ({ default: m.ContactsPassView }))
@@ -2368,6 +2372,28 @@ export const App: React.FC = () => {
     [activeWorkspaceKey]
   );
 
+  const applyFavoriteAppsPreset = useCallback(
+    (apps: SpaceAppId[], label: string) => {
+      setFavoritesByWorkspace((prev) => {
+        const nextMap = { ...prev, [activeWorkspaceKey]: apps };
+        try {
+          window.localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify(nextMap));
+        } catch {
+          // ignore storage quota errors
+        }
+        return nextMap;
+      });
+      const wsLabel = activeWorkspace?.name || "Default";
+      showToast(
+        trf("„{0}” nézet aktiválva ({1}).", 'Activated "{0}" focus preset ({1}).', [
+          label,
+          wsLabel,
+        ])
+      );
+    },
+    [activeWorkspace?.name, activeWorkspaceKey, showToast, trf]
+  );
+
   const primaryFreeVolume = useMemo(
     () => volumes.find((v) => v.total_bytes > 0) ?? null,
     [volumes]
@@ -2599,6 +2625,15 @@ export const App: React.FC = () => {
         run: () => setActiveApp("modelpass"),
       },
       {
+        id: "cmd-app-monitorpass",
+        title: tr(
+          "MonitorPass — Gépállapot, hálózati sebességteszt, riasztások & AV szenzorok",
+          "MonitorPass — Machine telemetry, speed test, alerts & AV security sensors"
+        ),
+        category: "App",
+        run: () => setActiveApp("monitorpass"),
+      },
+      {
         id: "cmd-app-hub",
         title: "Space Hub (SharePass, Contacts, Tickets, News)",
         category: "App",
@@ -2670,6 +2705,7 @@ export const App: React.FC = () => {
         onTogglePinnedWidget={handleTogglePinnedWidget}
         onInstallRegistryWorkspace={handleInstallRegistryWorkspace}
         onReorderFavoriteApps={reorderFavoriteApps}
+        onApplyFavoritePreset={applyFavoriteAppsPreset}
         onCreateWorkspace={handleQuickCreateWorkspace}
         onUpdateWorkspace={handleUpdateWorkspace}
         authStatus={authStatus}
@@ -3630,6 +3666,13 @@ export const App: React.FC = () => {
                 <ModelPassView onShowToast={showToast} />
               )}
 
+              {activeApp === "monitorpass" && (
+                <MonitorPassView
+                  onShowToast={showToast}
+                  onOpenSync={() => setActiveApp("sync")}
+                />
+              )}
+
               {activeApp === "hub" && (
                 <SpaceHubView
                   activeTab={hubTab}
@@ -3781,6 +3824,7 @@ export const App: React.FC = () => {
           cloudpass: { label: "CloudPass", icon: <SuiteCloudIcon size={18} /> },
           queuepass: { label: "QueuePass", icon: <SuiteNetworkIcon size={18} /> },
           modelpass: { label: "ModelPass", icon: <SuiteBoxIcon size={18} /> },
+          monitorpass: { label: "MonitorPass", icon: <Activity size={18} /> },
           webpass: { label: "WebPass", icon: <Globe size={18} /> },
           drives: { label: "DrivePass", icon: <Disc3 size={18} /> },
           sync: { label: t("shell.sync"), icon: <RefreshCw size={18} /> },
@@ -4121,6 +4165,17 @@ export const App: React.FC = () => {
               >
                 <SuiteBoxIcon size={16} />
                 <span>{tr("ModellPass", "ModelPass")}</span>
+              </button>
+              <button
+                data-mobile-app="monitorpass"
+                className={activeApp === "monitorpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("monitorpass");
+                }}
+              >
+                <Activity size={16} />
+                <span>{"MonitorPass"}</span>
               </button>
               <button
                 data-mobile-app="hub"

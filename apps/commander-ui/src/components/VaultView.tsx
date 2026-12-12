@@ -3,10 +3,15 @@ import {
   Activity,
   AlertTriangle,
   Check,
+  Clock,
   Cloud,
   Copy,
   Database,
+  Download,
   ExternalLink,
+  Eye,
+  EyeOff,
+  FileText,
   FolderOpen,
   FolderSearch,
   HardDrive,
@@ -34,12 +39,14 @@ import type {
   SecretMetaDto,
   SkillPassAuthConfig,
   SkillPassSessionStatusDto,
+  VaultAuditChainResponseDto,
+  VaultContainerMetaDto,
   VaultStatusDto,
 } from "../types/api";
 
 interface VaultViewProps {
   activeLocalUri: string;
-  initialTab?: "catalog" | "search" | "secrets" | "skillpass";
+  initialTab?: "catalog" | "search" | "secrets" | "containers" | "audit" | "skillpass";
   onOpenCatalogUri: (uri: string) => void;
   onVolumesChanged: () => void;
   onAuthChanged?: (status: SkillPassSessionStatusDto) => void;
@@ -63,10 +70,22 @@ export const VaultView: React.FC<VaultViewProps> = ({
 }) => {
   const { t, tr, bcp47, trf } = useI18n();
 
-  const [tab, setTab] = useState<"catalog" | "search" | "secrets" | "skillpass">(initialTab);
+  const [tab, setTab] = useState<"catalog" | "search" | "secrets" | "containers" | "audit" | "skillpass">(initialTab);
   const [status, setStatus] = useState<VaultStatusDto | null>(null);
   const [volumes, setVolumes] = useState<CatalogVolumeDto[]>([]);
   const [secrets, setSecrets] = useState<SecretMetaDto[]>([]);
+  const [revealedSecrets, setRevealedSecrets] = useState<Record<string, string>>({});
+  const [containers, setContainers] = useState<VaultContainerMetaDto[]>([]);
+  const [containerSrcPath, setContainerSrcPath] = useState("");
+  const [containerLabel, setContainerLabel] = useState("");
+  const [containerRemoveSrc, setContainerRemoveSrc] = useState(false);
+  const [containerBusy, setContainerBusy] = useState(false);
+  const [containerNotice, setContainerNotice] = useState<string | null>(null);
+  const [openDestDir, setOpenDestDir] = useState(activeLocalUri);
+  const [auditChain, setAuditChain] = useState<VaultAuditChainResponseDto | null>(null);
+  const [auditQuery, setAuditQuery] = useState("");
+  const [auditActionFilter, setAuditActionFilter] = useState("");
+  const [auditLoading, setAuditLoading] = useState(false);
   const [authCfg, setAuthCfg] = useState<SkillPassAuthConfig>({
     issuer_url: "https://skillpass.id",
     client_id: "skillpass-space",
@@ -119,21 +138,41 @@ export const VaultView: React.FC<VaultViewProps> = ({
   useEffect(() => {
     if (activeLocalUri.startsWith("local://")) {
       setScanUri(activeLocalUri);
+      setOpenDestDir(activeLocalUri);
     }
   }, [activeLocalUri]);
 
+  const refreshAudit = useCallback(async () => {
+    setAuditLoading(true);
+    try {
+      const chain = await api.getVaultAuditChainFiltered({
+        limit: 120,
+        action: auditActionFilter || undefined,
+        q: auditQuery.trim() || undefined,
+      });
+      setAuditChain(chain);
+    } catch {
+      // ignore audit refresh error while offline/loading
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [auditActionFilter, auditQuery]);
+
   const refreshAll = useCallback(async () => {
     try {
-      const [st, vols, secs, auth, sess] = await Promise.all([
+      const [st, vols, secs, ctrs, auth, sess] = await Promise.all([
         api.vaultStatus(),
         api.catalogVolumes(),
         api.vaultListSecrets(),
+        api.vaultListContainers().catch(() => [] as VaultContainerMetaDto[]),
         api.vaultGetSkillPass(),
         api.authStatus(),
       ]);
       setStatus(st);
       setVolumes(vols);
       setSecrets(secs);
+      setContainers(ctrs);
+      setRevealedSecrets({});
       setAuthCfg({
         ...auth,
         scopes: auth.scopes || "openid profile email offline_access",
@@ -152,6 +191,47 @@ export const VaultView: React.FC<VaultViewProps> = ({
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (tab === "audit") {
+      void refreshAudit();
+    }
+  }, [tab, refreshAudit]);
+
+  const handleDownloadAudit = async (fmt: "csv" | "json") => {
+    setVaultError(null);
+    try {
+      const content =
+        fmt === "csv"
+          ? await api.exportVaultAuditChainCsv({
+              limit: 500,
+              action: auditActionFilter || undefined,
+              q: auditQuery.trim() || undefined,
+            })
+          : JSON.stringify(
+              await api.getVaultAuditChainFiltered({
+                limit: 500,
+                action: auditActionFilter || undefined,
+                q: auditQuery.trim() || undefined,
+              }),
+              null,
+              2
+            );
+      const blob = new Blob([content], {
+        type: fmt === "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `skillpass-audit-chain.${fmt}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setVaultError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   // Poll auth status while browser login is in progress
   useEffect(() => {
@@ -247,19 +327,26 @@ export const VaultView: React.FC<VaultViewProps> = ({
           <Database size={20} />
           <div>
             <strong>
-              {tr("SkillPass Vault & 3-2-1 Adatvagyon-katalógus", "SkillPass Vault & 3-2-1 Asset Catalog")}
+              {tr("SkillPass Kvantum Vault & 3-2-1 Katalógus", "SkillPass Quantum Vault & 3-2-1 Catalog")}
             </strong>
             <div className="dict-ref">
               {status?.initialized
                 ? status.unlocked
-                  ? tr("Vault feloldva (DEK aktív a memóriában)", "Vault unlocked (DEK active in memory)")
-                  : tr("Vault zárolva", "Vault locked")
+                  ? trf(
+                      "Vault feloldva · {0} · Auto-zár: {1} p",
+                      "Vault unlocked · {0} · Auto-lock: {1}m",
+                      [
+                        status.pq_key_id || "ML-KEM-768+X25519",
+                        status.auto_lock_minutes ?? 15,
+                      ]
+                    )
+                  : tr("Vault zárolva (ML-KEM-768 + X25519)", "Vault locked (ML-KEM-768 + X25519)")
                 : tr("Még nincs inicializálva", "Not initialized yet")}
             </div>
           </div>
         </div>
 
-        <div className="settings-tabs" style={{ marginBottom: 0, borderBottom: "none", paddingBottom: 0 }}>
+        <div className="settings-tabs" style={{ marginBottom: 0, borderBottom: "none", paddingBottom: 0, flexWrap: "wrap" }}>
           <button
             className={`btn-sm ${tab === "catalog" ? "primary" : ""}`}
             onClick={() => setTab("catalog")}
@@ -270,13 +357,25 @@ export const VaultView: React.FC<VaultViewProps> = ({
             className={`btn-sm ${tab === "search" ? "primary" : ""}`}
             onClick={() => setTab("search")}
           >
-            <Search size={13} /> {tr("Globális keresés (Ctrl+K)", "Global Search (Ctrl+K)")}
+            <Search size={13} /> {tr("Globális keresés", "Global Search")}
           </button>
           <button
             className={`btn-sm ${tab === "secrets" ? "primary" : ""}`}
             onClick={() => setTab("secrets")}
           >
-            <KeyRound size={13} /> {tr("Titkos Kulcstár", "Encrypted Secrets")} ({secrets.length})
+            <KeyRound size={13} /> {tr("Kulcstár", "Secrets")} ({secrets.length})
+          </button>
+          <button
+            className={`btn-sm ${tab === "containers" ? "primary" : ""}`}
+            onClick={() => setTab("containers")}
+          >
+            <Lock size={13} /> {tr("Titkosított fájlok", "Encrypted Files")} ({containers.length})
+          </button>
+          <button
+            className={`btn-sm ${tab === "audit" ? "primary" : ""}`}
+            onClick={() => setTab("audit")}
+          >
+            <Activity size={13} /> {tr("Auditlánc", "Audit Trail")}
           </button>
           <button
             className={`btn-sm ${tab === "skillpass" ? "primary" : ""}`}
@@ -624,7 +723,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   style={{ flex: 1 }}
                   value={recoveryInput}
                   onChange={(e) => setRecoveryInput(e.target.value)}
-                  placeholder={tr("Vagy 12 szavas BIP39 helyreállító kifejezés…", "Or 12-word BIP39 recovery phrase…")}
+                  placeholder={tr("Vagy 12/24 szavas BIP39 helyreállító kifejezés…", "Or 12/24-word BIP39 recovery phrase…")}
                 />
                 <button
                   className="btn-sm"
@@ -648,9 +747,9 @@ export const VaultView: React.FC<VaultViewProps> = ({
               {generatedPhrase && (
                 <div className="faq-first-box" style={{ flexDirection: "column", alignItems: "stretch" }}>
                   <strong>
-                    {tr("12 szavas BIP39 helyreállító szavaid (mentsd el biztonságos helyre!):", "Your 12-word BIP39 Recovery Phrase (store offline safely!):")}
+                    {tr("24 szavas BIP39 kvantumbiztos helyreállító szavaid (mentsd el biztonságos helyre!):", "Your 24-word BIP39 Quantum Recovery Phrase (store offline safely!):")}
                   </strong>
-                  <code style={{ padding: 8, background: "var(--panel)", borderRadius: 6 }}>
+                  <code style={{ padding: 8, background: "var(--panel)", borderRadius: 6, wordBreak: "break-word" }}>
                     {generatedPhrase}
                   </code>
                   <div style={{ display: "flex", gap: 8 }}>
@@ -728,33 +827,355 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   <Lock size={13} /> {tr("Zárolás", "Lock")}
                 </button>
               </div>
+
+              <div className="ws-card" style={{ flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <ShieldCheck size={15} color="#10b981" />
+                  <strong style={{ fontSize: 12.5 }}>
+                    {"NIST FIPS 203 ML-KEM-768 + X25519"}
+                  </strong>
+                  {status?.pq_key_id && (
+                    <code className="pill-badge">{status.pq_key_id}</code>
+                  )}
+                </div>
+                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                  <Clock size={13} />
+                  <span>{tr("Auto-zárolás:", "Auto-lock:")}</span>
+                  <select
+                    className="lang-select"
+                    value={String(status?.auto_lock_minutes ?? 15)}
+                    onChange={async (e) => {
+                      const mins = Number(e.target.value);
+                      await api.vaultSetAutoLock(mins);
+                      await refreshAll();
+                    }}
+                  >
+                    <option value="5">{tr("5 perc", "5 min")}</option>
+                    <option value="15">{tr("15 perc", "15 min")}</option>
+                    <option value="30">{tr("30 perc", "30 min")}</option>
+                    <option value="60">{tr("60 perc", "60 min")}</option>
+                    <option value="0">{tr("Kikapcsolva", "Disabled")}</option>
+                  </select>
+                </label>
+              </div>
             </>
           )}
 
           <div className="vault-list">
-            {secrets.map((s) => (
-              <div key={s.id} className="ws-card">
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <KeyRound size={14} />
-                    <strong>{s.name}</strong>
-                    <span className="pill-badge muted">{s.kind}</span>
+            {secrets.map((s) => {
+              const revealed = revealedSecrets[s.id];
+              return (
+                <div key={s.id} className="ws-card" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <KeyRound size={14} />
+                      <strong>{s.name}</strong>
+                      <span className="pill-badge muted">{s.kind}</span>
+                    </div>
+                    <div className="dict-ref" style={{ marginTop: 3, wordBreak: "break-all" }}>
+                      {revealed ?? s.preview}
+                    </div>
                   </div>
-                  <div className="dict-ref" style={{ marginTop: 3 }}>
-                    {s.preview}
+                  <div style={{ display: "flex", gap: 6 }}>
+                    {revealed ? (
+                      <>
+                        <button
+                          className="btn-sm"
+                          onClick={() => navigator.clipboard?.writeText(revealed)}
+                        >
+                          <Copy size={13} />
+                        </button>
+                        <button
+                          className="btn-sm"
+                          onClick={() =>
+                            setRevealedSecrets((prev) => {
+                              const next = { ...prev };
+                              delete next[s.id];
+                              return next;
+                            })
+                          }
+                        >
+                          <EyeOff size={13} />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn-sm"
+                        disabled={!status?.unlocked}
+                        onClick={async () => {
+                          setVaultError(null);
+                          try {
+                            const res = await api.vaultRevealSecret(s.id);
+                            setRevealedSecrets((prev) => ({ ...prev, [s.id]: res.plaintext }));
+                          } catch (err) {
+                            setVaultError(err instanceof Error ? err.message : String(err));
+                          }
+                        }}
+                      >
+                        <Eye size={13} />
+                      </button>
+                    )}
+                    <button
+                      className="btn-sm danger"
+                      onClick={async () => {
+                        await api.vaultDeleteSecret(s.id);
+                        await refreshAll();
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
                   </div>
                 </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {tab === "containers" && (
+        <div className="vault-body">
+          {!status?.unlocked ? (
+            <div className="ws-card" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+              <div>
+                <strong>{tr("A Vault jelenleg zárolva van", "Vault is currently locked")}</strong>
+                <div className="muted-sm">
+                  {tr(
+                    "Titkosított (.spvault) konténerek lezárásához vagy megnyitásához előbb oldd fel a Vaultot.",
+                    "Unlock the Vault first to seal or decrypt encrypted (.spvault) file containers."
+                  )}
+                </div>
+              </div>
+              <button className="btn-sm primary" onClick={() => setTab("secrets")}>
+                <Unlock size={13} /> {tr("Feloldás a Kulcstárnál", "Unlock in Secrets")}
+              </button>
+            </div>
+          ) : (
+            <div className="ws-card" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <strong>
+                  {tr("Helyi fájl titkosítása Kvantum Vault konténerbe (.spvault)", "Seal local file into Quantum Vault container (.spvault)")}
+                </strong>
+                <span className="pill-badge">{"ML-KEM-768 + X25519 + ChaCha20"}</span>
+              </div>
+              <div className="dict-add-row" style={{ flexWrap: "wrap" }}>
+                <input
+                  className="filter-input"
+                  style={{ flex: "2 1 220px", minWidth: 0 }}
+                  value={containerSrcPath}
+                  onChange={(e) => setContainerSrcPath(e.target.value)}
+                  placeholder={tr("Teljes fájl útvonal (pl. /Users/.../szerzodes.pdf)", "Full file path (e.g. /Users/.../contract.pdf)")}
+                />
+                <input
+                  className="filter-input"
+                  style={{ flex: "1 1 140px", minWidth: 0 }}
+                  value={containerLabel}
+                  onChange={(e) => setContainerLabel(e.target.value)}
+                  placeholder={tr("Címke (opcionális)", "Label (optional)")}
+                />
                 <button
-                  className="btn-sm danger"
+                  className="btn-sm primary"
+                  disabled={containerBusy || !containerSrcPath.trim()}
                   onClick={async () => {
-                    await api.vaultDeleteSecret(s.id);
-                    await refreshAll();
+                    setVaultError(null);
+                    setContainerNotice(null);
+                    setContainerBusy(true);
+                    try {
+                      const created = await api.vaultSealContainer({
+                        source_path: containerSrcPath.trim(),
+                        label: containerLabel.trim() || undefined,
+                        remove_source: containerRemoveSrc,
+                      });
+                      setContainerSrcPath("");
+                      setContainerLabel("");
+                      setContainerNotice(
+                        trf("Konténer lezárva: {0}", "Sealed container: {0}", [created.label])
+                      );
+                      await refreshAll();
+                    } catch (e) {
+                      setVaultError(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setContainerBusy(false);
+                    }
                   }}
                 >
-                  <Trash2 size={13} />
+                  <Lock size={13} /> {tr("Titkosítás konténerbe", "Seal Container")}
                 </button>
               </div>
-            ))}
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                <input
+                  type="checkbox"
+                  checked={containerRemoveSrc}
+                  onChange={(e) => setContainerRemoveSrc(e.target.checked)}
+                />
+                <span>
+                  {tr(
+                    "Eredeti titkosítatlan fájl biztonságos törlése sikeres lezárás után",
+                    "Remove original plaintext file after verified sealing"
+                  )}
+                </span>
+              </label>
+              <div className="dict-add-row" style={{ flexWrap: "wrap" }}>
+                <span className="muted-sm">{tr("Visszaállítási mappa:", "Decrypt target folder:")}</span>
+                <input
+                  className="filter-input"
+                  style={{ flex: 1, minWidth: 180 }}
+                  value={openDestDir}
+                  onChange={(e) => setOpenDestDir(e.target.value)}
+                />
+              </div>
+              {containerNotice && <div className="sov-feedback ok">{containerNotice}</div>}
+            </div>
+          )}
+
+          <div className="vault-list">
+            {containers.length === 0 ? (
+              <div className="muted-sm">
+                {tr("Még nincs lezárt .spvault fájlkonténer.", "No sealed .spvault file containers yet.")}
+              </div>
+            ) : (
+              containers.map((c) => (
+                <div key={c.id} className="ws-card" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <div style={{ minWidth: 0, flex: "1 1 220px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <FileText size={14} />
+                      <strong>{c.label}</strong>
+                      <span className="pill-badge">{fmtBytes(c.original_size)}</span>
+                      <span className="pill-badge muted">{c.pq_key_id}</span>
+                    </div>
+                    <div className="dict-ref" style={{ marginTop: 3, wordBreak: "break-all" }}>
+                      {`${c.original_name} · BLAKE3: ${c.original_blake3.slice(0, 14)}…`}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button
+                      className="btn-sm primary"
+                      disabled={!status?.unlocked || containerBusy}
+                      onClick={async () => {
+                        setVaultError(null);
+                        setContainerNotice(null);
+                        const base = openDestDir.replace(/\/+$/, "");
+                        const target = `${base}/${c.original_name}`;
+                        try {
+                          const res = await api.vaultOpenContainer(c.id, target);
+                          setContainerNotice(
+                            trf("Dekódolva és BLAKE3 igazolva: {0}", "Decrypted & verified: {0}", [
+                              res.dest_path,
+                            ])
+                          );
+                        } catch (e) {
+                          setVaultError(e instanceof Error ? e.message : String(e));
+                        }
+                      }}
+                    >
+                      <Unlock size={13} /> {tr("Kibontás", "Decrypt")}
+                    </button>
+                    <button
+                      className="btn-sm danger"
+                      disabled={containerBusy}
+                      onClick={async () => {
+                        await api.vaultDeleteContainer(c.id);
+                        await refreshAll();
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === "audit" && (
+        <div className="vault-body">
+          <div className="ws-card" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <ShieldCheck
+                size={16}
+                color={auditChain?.verify?.valid !== false ? "#10b981" : "#ef4444"}
+              />
+              <div>
+                <strong>
+                  {auditChain?.verify
+                    ? trf(
+                        "BLAKE3 Auditlánc: {0} ({1} bejegyzés)",
+                        "BLAKE3 Audit Chain: {0} ({1} entries)",
+                        [
+                          auditChain.verify.valid ? tr("Ép", "Intact") : tr("Sérült", "Tampered"),
+                          auditChain.verify.total_entries,
+                        ]
+                      )
+                    : tr("Auditlánc betöltése…", "Loading audit chain…")}
+                </strong>
+                {auditChain?.verify?.head_hash && (
+                  <div className="dict-ref">
+                    {tr("Fej lenyomat:", "Head hash:")}{" "}
+                    <code>{`${auditChain.verify.head_hash.slice(0, 20)}…`}</code>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button className="btn-sm" onClick={() => void handleDownloadAudit("csv")}>
+                <Download size={13} /> {tr("CSV Export", "CSV Export")}
+              </button>
+              <button className="btn-sm" onClick={() => void handleDownloadAudit("json")}>
+                <Download size={13} /> {tr("JSON Export", "JSON Export")}
+              </button>
+            </div>
+          </div>
+
+          <div className="dict-add-row" style={{ flexWrap: "wrap" }}>
+            <input
+              className="filter-input"
+              style={{ flex: "1 1 200px", minWidth: 0 }}
+              value={auditQuery}
+              onChange={(e) => setAuditQuery(e.target.value)}
+              placeholder={tr("Keresés ki / mit / célpont alapján…", "Search who / what / target…")}
+            />
+            <select
+              className="lang-select"
+              value={auditActionFilter}
+              onChange={(e) => setAuditActionFilter(e.target.value)}
+            >
+              <option value="">{tr("Minden művelet", "All actions")}</option>
+              <option value="vault">{tr("Vault & Kulcsok", "Vault & Secrets")}</option>
+              <option value="transfer">{tr("Másolás / Átvitel", "Transfers & CopyPass")}</option>
+              <option value="file">{tr("Fájlműveletek", "File Ops")}</option>
+              <option value="drive">{tr("Meghajtók (DrivePass)", "Drives (DrivePass)")}</option>
+              <option value="sync">{tr("P2P & Szinkron", "P2P & Sync")}</option>
+              <option value="queue">{tr("AI Queue", "AI Queue")}</option>
+              <option value="egress">{tr("Tűzfal blokkolások", "Firewall Blocks")}</option>
+            </select>
+            <button className="btn-sm primary" disabled={auditLoading} onClick={() => void refreshAudit()}>
+              <RefreshCw size={13} /> {tr("Frissítés", "Refresh")}
+            </button>
+          </div>
+
+          <div className="vault-list">
+            {(auditChain?.entries ?? []).length === 0 ? (
+              <div className="muted-sm">
+                {tr("Nincs a szűrőnek megfelelő audit bejegyzés.", "No audit entries matching the filter.")}
+              </div>
+            ) : (
+              (auditChain?.entries ?? []).map((e) => (
+                <div key={e.id} className="ws-card" style={{ flexWrap: "wrap", gap: 6 }}>
+                  <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span className="pill-badge">{`#${e.seq}`}</span>
+                      <strong>{e.action}</strong>
+                      <span className="pill-badge muted">{e.actor}</span>
+                      <span className="muted-sm">{new Date(e.ts_ms).toLocaleString(bcp47)}</span>
+                    </div>
+                    <div className="dict-ref" style={{ marginTop: 3, wordBreak: "break-all" }}>
+                      <strong>{e.target}</strong>{" "}
+                      <code>{e.entry_hash.slice(0, 12)}</code>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}

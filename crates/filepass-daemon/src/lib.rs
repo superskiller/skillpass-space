@@ -42,6 +42,8 @@ pub(crate) mod agents;
 pub mod diagnostics;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
+pub(crate) mod monitor;
+pub(crate) mod partners;
 pub(crate) mod routes_workspace;
 pub(crate) use routes_workspace::{
     delete_locale_handler, delete_workspace_handler, export_workspace_marketplace_handler,
@@ -469,6 +471,8 @@ pub struct ReleaseAssetDto {
     pub name: String,
     pub download_url: String,
     pub size: u64,
+    #[serde(default)]
+    pub sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -822,16 +826,24 @@ fn build_router_and_state(
         .route("/api/folders/rename", post(sync_rename_folder_handler))
         .route("/api/trash/restore", post(sync_restore_trash_handler))
         .route("/api/vault/status", get(vault_status_handler))
+        .route("/api/vault/pq-identity", get(vault_pq_identity_handler))
+        .route("/api/vault/auto-lock", axum::routing::put(vault_auto_lock_put_handler))
         .route("/api/vault/init", post(vault_init_handler))
         .route("/api/vault/unlock", post(vault_unlock_handler))
         .route("/api/vault/lock", post(vault_lock_handler))
         .route("/api/vault/secrets", get(vault_list_secrets_handler).post(vault_put_secret_handler))
         .route("/api/vault/secrets/{id}", axum::routing::delete(vault_delete_secret_handler))
+        .route("/api/vault/secrets/{id}/reveal", post(vault_reveal_secret_handler))
+        .route("/api/vault/containers", get(vault_containers_list_handler))
+        .route("/api/vault/containers/seal", post(vault_containers_seal_handler))
+        .route("/api/vault/containers/{id}/open", post(vault_containers_open_handler))
+        .route("/api/vault/containers/{id}", axum::routing::delete(vault_containers_delete_handler))
         .route("/api/vault/skillpass", get(vault_get_skillpass_handler).put(vault_set_skillpass_handler))
         .route("/api/catalog/volumes", get(catalog_volumes_handler))
         .route("/api/catalog/scan", post(catalog_scan_handler))
         .route("/api/catalog/search", get(catalog_search_handler))
         .route("/api/drives", get(drives_list_handler))
+        .route("/api/drives/safety-321", get(drives_safety_321_handler))
         .route("/api/drives/scan", post(drives_scan_handler))
         .route("/api/drives/scans", get(drives_scans_list_handler))
         .route("/api/drives/{id}", get(drive_detail_handler))
@@ -1034,6 +1046,26 @@ fn build_router_and_state(
         )
         .route("/api/network/mesh/gossip", post(network_mesh_gossip_handler))
         .route("/api/network/compliance-report", get(network_compliance_report_handler))
+        .route("/api/monitor/snapshot", get(monitor::monitor_snapshot_handler))
+        .route(
+            "/api/monitor/rules",
+            get(monitor::monitor_rules_get_handler).put(monitor::monitor_rules_put_handler),
+        )
+        .route("/api/monitor/speed-test", post(monitor::monitor_speed_test_handler))
+        .route("/api/monitor/security", get(monitor::monitor_security_handler))
+        .route(
+            "/api/partners/grants",
+            get(partners::partners_list_handler).post(partners::partners_create_handler),
+        )
+        .route(
+            "/api/partners/grants/{id}/revoke",
+            post(partners::partners_revoke_handler),
+        )
+        .route(
+            "/api/partners/grants/{id}",
+            axum::routing::delete(partners::partners_delete_handler),
+        )
+        .route("/api/partners/join", post(partners::partners_join_handler))
         .route("/api/vault/pii/redact", post(vault_pii_redact_handler))
         .route("/api/vault/pii/rehydrate", post(vault_pii_rehydrate_handler))
         .route("/api/vault/audit-chain", get(vault_audit_chain_handler))
@@ -1130,6 +1162,24 @@ fn build_router_and_state(
             "/api/agents/protocols/{id}",
             axum::routing::delete(suite::agent_protocols_delete_handler),
         )
+        // Vault Brain Agent Governance & Human Approval Gate
+        .route("/api/agents/governance", get(mcp::agent_governance_get_handler))
+        .route(
+            "/api/agents/governance/policies",
+            axum::routing::put(mcp::agent_policy_upsert_handler),
+        )
+        .route(
+            "/api/agents/governance/policies/{agent_id}",
+            axum::routing::delete(mcp::agent_policy_delete_handler),
+        )
+        .route(
+            "/api/agents/governance/approvals",
+            post(mcp::agent_approval_create_handler),
+        )
+        .route(
+            "/api/agents/governance/approvals/{id}/decide",
+            post(mcp::agent_approval_decide_handler),
+        )
         // CloudPass
         .route(
             "/api/cloud/connections",
@@ -1164,6 +1214,7 @@ fn build_router_and_state(
             axum::routing::delete(suite::queue_jobs_delete_handler),
         )
         .route("/api/queue/jobs/{id}/dispatch", post(suite::queue_jobs_dispatch_handler))
+        .route("/api/queue/jobs/{id}/execute", post(suite::queue_jobs_execute_handler))
         .route(
             "/api/queue/jobs/{id}/shards/{shard_id}/complete",
             post(suite::queue_shard_complete_handler),
@@ -1344,6 +1395,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
     let (sched_stop_tx, sched_stop_rx) = tokio::sync::watch::channel(false);
     talk_mesh::register_talk_p2p_handler(bg_state.clone()).await;
+    suite::register_queue_p2p_handler(bg_state.clone()).await;
     suite::spawn_autopass_scheduler(bg_state.clone(), sched_stop_rx.clone());
     suite::spawn_remote_p2p_refresher(bg_state.clone(), sched_stop_rx.clone());
     talk_mesh::spawn_talk_mesh_sync_loop(bg_state.clone(), sched_stop_rx.clone());
@@ -1587,7 +1639,7 @@ pub async fn proxy_local_api(
     Ok((status, text))
 }
 
-fn now_unix_ms() -> u64 {
+pub(crate) fn now_unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -4218,6 +4270,8 @@ struct GhReleaseAssetDto {
     browser_download_url: String,
     #[serde(default)]
     size: u64,
+    #[serde(default)]
+    digest: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -4357,10 +4411,17 @@ async fn fetch_releases_from_json_url(
                 } else {
                     a.browser_download_url
                 };
+                let sha256 = a
+                    .digest
+                    .as_deref()
+                    .map(str::trim)
+                    .map(|d| d.strip_prefix("sha256:").unwrap_or(d).to_ascii_lowercase())
+                    .filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()));
                 ReleaseAssetDto {
                     name: a.name,
                     download_url: dl,
                     size: a.size,
+                    sha256,
                 }
             })
             .collect();
@@ -4508,7 +4569,7 @@ struct InstallUpdateRes {
     detail: String,
 }
 
-fn updater_base_dir(state: &AppState) -> PathBuf {
+pub(crate) fn updater_base_dir(state: &AppState) -> PathBuf {
     state
         .workspaces_dir
         .parent()
@@ -4787,6 +4848,31 @@ fn verify_sha256_against_checksums(
     Ok(true)
 }
 
+fn verify_update_artifact_sha256(
+    expected_digest: Option<&str>,
+    checksums_txt: Option<&str>,
+    asset_name: &str,
+    bytes: &[u8],
+) -> std::result::Result<bool, String> {
+    if let Some(raw_exp) = expected_digest {
+        let trimmed = raw_exp.trim();
+        let norm = trimmed.strip_prefix("sha256:").unwrap_or(trimmed).to_ascii_lowercase();
+        if norm.len() == 64 && norm.chars().all(|c| c.is_ascii_hexdigit()) {
+            let actual = hex::encode(Sha256::digest(bytes));
+            if actual != norm {
+                return Err(format!(
+                    "SHA-256 checksum mismatch for {asset_name} (expected {norm}, got {actual})"
+                ));
+            }
+            return Ok(true);
+        }
+    }
+    if let Some(txt) = checksums_txt {
+        return verify_sha256_against_checksums(txt, asset_name, bytes);
+    }
+    Ok(false)
+}
+
 #[cfg(target_os = "macos")]
 fn spawn_macos_app_swap_and_relaunch(app_source: &Path) -> std::result::Result<(), String> {
     let apps_target = PathBuf::from("/Applications/SkillPass Space.app");
@@ -5013,6 +5099,7 @@ async fn perform_update_download_and_install(
     url: &str,
     asset_name_opt: Option<&str>,
     tag_opt: Option<&str>,
+    expected_sha256: Option<&str>,
     silent: bool,
 ) -> std::result::Result<InstallUpdateRes, (StatusCode, String)> {
     let url = url.trim().to_string();
@@ -5091,19 +5178,34 @@ async fn perform_update_download_and_install(
         .await
         .map_err(|e| (StatusCode::BAD_GATEWAY, format!("Read failed: {e}")))?;
 
-    if let Some((base_url, _)) = url.rsplit_once('/') {
+    let mut fetched_checksums: Option<String> = None;
+    let has_authoritative_digest = expected_sha256
+        .map(str::trim)
+        .map(|d| d.strip_prefix("sha256:").unwrap_or(d))
+        .is_some_and(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()));
+    if !has_authoritative_digest
+        && let Some((base_url, _)) = url.rsplit_once('/')
+    {
         let checksum_url = format!("{base_url}/checksums.txt");
         if let Ok(cs_resp) = client
             .get(&checksum_url)
+            .header("Cache-Control", "no-cache")
             .timeout(std::time::Duration::from_secs(10))
             .send()
             .await
             && cs_resp.status().is_success()
             && let Ok(cs_txt) = cs_resp.text().await
-            && let Err(e) = verify_sha256_against_checksums(&cs_txt, &final_name, &bytes)
         {
-            return Err((StatusCode::BAD_GATEWAY, e));
+            fetched_checksums = Some(cs_txt);
         }
+    }
+    if let Err(e) = verify_update_artifact_sha256(
+        expected_sha256,
+        fetched_checksums.as_deref(),
+        &final_name,
+        &bytes,
+    ) {
+        return Err((StatusCode::BAD_GATEWAY, e));
     }
 
     if let Err(e) = tokio::fs::write(&dest_path, &bytes).await {
@@ -5159,11 +5261,35 @@ async fn updates_install_handler(
     }
     let base_dir = updater_base_dir(&state);
     let silent = req.silent.unwrap_or(true);
+    let expected_sha256: Option<String> = {
+        let guard = state.updates.read().await;
+        guard.releases.iter().find_map(|rel| {
+            let tag_match = req
+                .tag
+                .as_deref()
+                .map(str::trim)
+                .is_none_or(|t| t.is_empty() || rel.tag == t);
+            if !tag_match {
+                return None;
+            }
+            rel.assets
+                .iter()
+                .find(|a| {
+                    a.download_url == req.download_url
+                        || req
+                            .asset_name
+                            .as_deref()
+                            .is_some_and(|n| !n.trim().is_empty() && a.name == n.trim())
+                })
+                .and_then(|a| a.sha256.clone())
+        })
+    };
     match perform_update_download_and_install(
         &base_dir,
         &req.download_url,
         req.asset_name.as_deref(),
         req.tag.as_deref(),
+        expected_sha256.as_deref(),
         silent,
     )
     .await
@@ -5308,11 +5434,23 @@ fn spawn_auto_update_loop(state: AppState, mut stop_rx: tokio::sync::watch::Rece
                     && let Some(url) = rel.recommended_download_url.as_deref()
                 {
                     last_auto_tag = rel.tag.clone();
+                    let expected_sha256 = rel
+                        .assets
+                        .iter()
+                        .find(|a| {
+                            a.download_url == url
+                                || rel
+                                    .recommended_asset_name
+                                    .as_deref()
+                                    .is_some_and(|n| a.name == n)
+                        })
+                        .and_then(|a| a.sha256.as_deref());
                     let _ = perform_update_download_and_install(
                         &base_dir,
                         url,
                         rel.recommended_asset_name.as_deref(),
                         Some(&rel.tag),
+                        expected_sha256,
                         true,
                     )
                     .await;
@@ -5516,11 +5654,20 @@ async fn vault_init_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.init(&req.password)).await {
-        Ok(Ok(phrase)) => Json(serde_json::json!({
-            "ok": true,
-            "recovery_phrase": phrase
-        }))
-        .into_response(),
+        Ok(Ok(phrase)) => {
+            record_audit_event(
+                &state,
+                "vault_initialized",
+                "vault-meta.json",
+                serde_json::json!({ "recovery_words": 24, "pq_alg": filepass_vault::pq::PQ_HYBRID_ALG }),
+            )
+            .await;
+            Json(serde_json::json!({
+                "ok": true,
+                "recovery_phrase": phrase
+            }))
+            .into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -5531,6 +5678,11 @@ async fn vault_unlock_handler(
     Json(req): Json<VaultUnlockReq>,
 ) -> Response {
     let vault = state.vault.clone();
+    let by_recovery = req
+        .recovery_phrase
+        .as_deref()
+        .map(|p| !p.trim().is_empty())
+        .unwrap_or(false);
     let res = tokio::task::spawn_blocking(move || {
         if let Some(phrase) = req.recovery_phrase.as_deref()
             && !phrase.trim().is_empty()
@@ -5542,14 +5694,33 @@ async fn vault_unlock_handler(
     })
     .await;
     match res {
-        Ok(Ok(())) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::UNAUTHORIZED, format!("{e:#}")),
+        Ok(Ok(())) => {
+            record_audit_event(
+                &state,
+                "vault_unlocked",
+                "vault",
+                serde_json::json!({ "method": if by_recovery { "bip39_recovery" } else { "master_password" } }),
+            )
+            .await;
+            Json(serde_json::json!({ "ok": true })).into_response()
+        }
+        Ok(Err(e)) => {
+            record_audit_event(
+                &state,
+                "vault_unlock_failed",
+                "vault",
+                serde_json::json!({ "method": if by_recovery { "bip39_recovery" } else { "master_password" } }),
+            )
+            .await;
+            api_err(StatusCode::UNAUTHORIZED, format!("{e:#}"))
+        }
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
 async fn vault_lock_handler(State(state): State<AppState>) -> impl IntoResponse {
     state.vault.lock();
+    record_audit_event(&state, "vault_locked", "vault", serde_json::json!({})).await;
     Json(serde_json::json!({ "ok": true }))
 }
 
@@ -5569,7 +5740,16 @@ async fn vault_put_secret_handler(
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.put_secret(&req.name, &req.kind, &req.value)).await
     {
-        Ok(Ok(meta)) => Json(meta).into_response(),
+        Ok(Ok(meta)) => {
+            record_audit_event(
+                &state,
+                "vault_secret_stored",
+                &meta.id,
+                serde_json::json!({ "name": meta.name, "kind": meta.kind }),
+            )
+            .await;
+            Json(meta).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -5580,8 +5760,213 @@ async fn vault_delete_secret_handler(
     AxumPath(id): AxumPath<String>,
 ) -> Response {
     let vault = state.vault.clone();
+    let id_log = id.clone();
     match tokio::task::spawn_blocking(move || vault.delete_secret(&id)).await {
-        Ok(Ok(deleted)) => Json(serde_json::json!({ "ok": deleted })).into_response(),
+        Ok(Ok(deleted)) => {
+            if deleted {
+                record_audit_event(&state, "vault_secret_deleted", &id_log, serde_json::json!({}))
+                    .await;
+            }
+            Json(serde_json::json!({ "ok": deleted })).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn vault_pq_identity_handler(State(state): State<AppState>) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.device_hybrid_pq_public_key()).await {
+        Ok(Ok(dto)) => Json(dto).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::LOCKED, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct VaultAutoLockReq {
+    minutes: u32,
+}
+
+async fn vault_auto_lock_put_handler(
+    State(state): State<AppState>,
+    Json(req): Json<VaultAutoLockReq>,
+) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.set_auto_lock_minutes(req.minutes)).await {
+        Ok(Ok(saved)) => {
+            record_audit_event(
+                &state,
+                "vault_auto_lock_updated",
+                "vault-prefs.json",
+                serde_json::json!({ "auto_lock_minutes": saved }),
+            )
+            .await;
+            Json(serde_json::json!({ "ok": true, "auto_lock_minutes": saved })).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct VaultRevealSecretReq {
+    #[serde(default)]
+    password: Option<String>,
+}
+
+async fn vault_reveal_secret_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    req_opt: Option<Json<VaultRevealSecretReq>>,
+) -> Response {
+    let req = req_opt.map(|Json(r)| r).unwrap_or_default();
+    let vault = state.vault.clone();
+    let id_log = id.clone();
+    match tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
+        if let Some(pw) = req.password.as_deref()
+            && !pw.is_empty()
+        {
+            vault.verify_master_password(pw)?;
+        }
+        vault.get_secret_plaintext(&id)
+    })
+    .await
+    {
+        Ok(Ok(plaintext)) => {
+            record_audit_event(&state, "vault_secret_revealed", &id_log, serde_json::json!({}))
+                .await;
+            Json(serde_json::json!({ "id": id_log, "plaintext": plaintext })).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::UNAUTHORIZED, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+fn resolve_local_or_vfs_path(raw: &str) -> Result<PathBuf, Response> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(api_err(StatusCode::BAD_REQUEST, "Fájl útvonal megadása kötelező."));
+    }
+    if trimmed.starts_with("local://") {
+        let parsed = VfsUri::parse(trimmed)
+            .map_err(|e| api_err(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+        return parsed.as_local_path().ok_or_else(|| {
+            api_err(StatusCode::BAD_REQUEST, "Csak lokális (local://) fájl támogatott.")
+        });
+    }
+    Ok(PathBuf::from(trimmed))
+}
+
+async fn vault_containers_list_handler(State(state): State<AppState>) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.list_vault_containers()).await {
+        Ok(Ok(items)) => Json(items).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct SealContainerReq {
+    source_path: String,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    remove_source: bool,
+}
+
+async fn vault_containers_seal_handler(
+    State(state): State<AppState>,
+    Json(req): Json<SealContainerReq>,
+) -> Response {
+    let src = match resolve_local_or_vfs_path(&req.source_path) {
+        Ok(p) => p,
+        Err(resp) => return resp,
+    };
+    let vault = state.vault.clone();
+    let label_opt = req.label.clone();
+    let rm_src = req.remove_source;
+    match tokio::task::spawn_blocking(move || {
+        vault.seal_file_to_vault_container(&src, label_opt.as_deref(), rm_src)
+    })
+    .await
+    {
+        Ok(Ok(meta)) => {
+            record_audit_event(
+                &state,
+                "vault_container_sealed",
+                &meta.id,
+                serde_json::json!({
+                    "label": meta.label,
+                    "original_name": meta.original_name,
+                    "original_size": meta.original_size,
+                    "remove_source": rm_src,
+                    "pq_alg": meta.pq_alg,
+                }),
+            )
+            .await;
+            Json(meta).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct OpenContainerReq {
+    dest_path: String,
+}
+
+async fn vault_containers_open_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(req): Json<OpenContainerReq>,
+) -> Response {
+    let dst = match resolve_local_or_vfs_path(&req.dest_path) {
+        Ok(p) => p,
+        Err(resp) => return resp,
+    };
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.open_vault_container_to_path(&id, &dst)).await {
+        Ok(Ok(res)) => {
+            record_audit_event(
+                &state,
+                "vault_container_opened",
+                &res.id,
+                serde_json::json!({
+                    "dest_path": res.dest_path,
+                    "bytes_written": res.bytes_written,
+                    "blake3_verified": res.blake3_verified,
+                }),
+            )
+            .await;
+            Json(res).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn vault_containers_delete_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let vault = state.vault.clone();
+    let id_log = id.clone();
+    match tokio::task::spawn_blocking(move || vault.delete_vault_container(&id)).await {
+        Ok(Ok(deleted)) => {
+            if deleted {
+                record_audit_event(
+                    &state,
+                    "vault_container_deleted",
+                    &id_log,
+                    serde_json::json!({}),
+                )
+                .await;
+            }
+            Json(serde_json::json!({ "ok": deleted })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -6016,6 +6401,28 @@ async fn resolve_drive_identity(
     (dev, sub, label, sync_dir, online_peers)
 }
 
+#[derive(Deserialize, Default)]
+struct Safety321Query {
+    filter: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn drives_safety_321_handler(
+    State(state): State<AppState>,
+    Query(q): Query<Safety321Query>,
+) -> Response {
+    let vault = state.vault.clone();
+    let filter = q.filter;
+    let limit = q.limit.unwrap_or(80);
+    match tokio::task::spawn_blocking(move || vault.asset_safety_report(filter.as_deref(), limit))
+        .await
+    {
+        Ok(Ok(report)) => Json(report).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 async fn drives_list_handler(State(state): State<AppState>) -> Response {
     let vault = state.vault.clone();
     let (dev, sub, label, sync_dir, online_peers) = resolve_drive_identity(&state).await;
@@ -6142,8 +6549,22 @@ async fn drives_scan_handler(
     State(state): State<AppState>,
     Json(req): Json<filepass_vault::DriveScanRequest>,
 ) -> Response {
+    let root_label = req.mount_path.clone();
     match execute_drive_scan(&state, req).await {
-        Ok(res) => Json(res).into_response(),
+        Ok(res) => {
+            record_audit_event(
+                &state,
+                "drive_scanned",
+                &res.summary.id,
+                serde_json::json!({
+                    "mount_path": root_label,
+                    "file_count": res.summary.file_count,
+                    "bitrot_detected": res.snapshot.bitrot_count,
+                }),
+            )
+            .await;
+            Json(res).into_response()
+        }
         Err(resp) => resp,
     }
 }
@@ -6862,7 +7283,7 @@ async fn network_sovereignty_put_handler(
     .into_response()
 }
 
-fn local_machine_label() -> String {
+pub(crate) fn local_machine_label() -> String {
     std::env::var("HOSTNAME")
         .or_else(|_| std::env::var("COMPUTERNAME"))
         .ok()
@@ -7130,29 +7551,122 @@ async fn vault_pii_rehydrate_handler(
     }
 }
 
+pub(crate) async fn record_audit_event(
+    state: &AppState,
+    action: &str,
+    target: &str,
+    detail: serde_json::Value,
+) {
+    let vault = state.vault.clone();
+    let machine = local_machine_label();
+    let user = {
+        let auth = vault.get_skillpass_auth();
+        if !auth.account_email.trim().is_empty() {
+            auth.account_email
+        } else if !auth.subject_id.trim().is_empty() {
+            auth.subject_id
+        } else {
+            "local-operator".to_string()
+        }
+    };
+    let actor = format!("{user}@{machine}");
+    let action_s = action.to_string();
+    let target_s = target.to_string();
+    let mut enriched = match detail {
+        serde_json::Value::Object(m) => m,
+        other => {
+            let mut m = serde_json::Map::new();
+            m.insert("value".to_string(), other);
+            m
+        }
+    };
+    enriched
+        .entry("machine".to_string())
+        .or_insert_with(|| serde_json::Value::String(machine));
+    enriched
+        .entry("user".to_string())
+        .or_insert_with(|| serde_json::Value::String(user));
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = vault.append_audit_chain_entry(
+            &actor,
+            &action_s,
+            &target_s,
+            serde_json::Value::Object(enriched),
+        );
+    })
+    .await;
+}
+
 #[derive(Deserialize)]
 struct AuditChainQuery {
     limit: Option<usize>,
+    action: Option<String>,
+    q: Option<String>,
+    format: Option<String>,
+}
+
+fn csv_escape(raw: &str) -> String {
+    if raw.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", raw.replace('"', "\"\""))
+    } else {
+        raw.to_string()
+    }
 }
 
 async fn vault_audit_chain_handler(
     State(state): State<AppState>,
     Query(q): Query<AuditChainQuery>,
 ) -> Response {
-    let limit = q.limit.unwrap_or(50).clamp(1, 500);
+    let limit = q.limit.unwrap_or(100).clamp(1, 2000);
+    let action_filter = q.action.clone();
+    let query_filter = q.q.clone();
+    let fmt = q
+        .format
+        .as_deref()
+        .unwrap_or("json")
+        .trim()
+        .to_ascii_lowercase();
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let verify = vault.verify_audit_chain()?;
-        let entries = vault.list_audit_chain(limit)?;
+        let entries = vault.list_audit_chain_filtered(
+            limit,
+            action_filter.as_deref(),
+            query_filter.as_deref(),
+        )?;
         Ok((verify, entries))
     })
     .await
     {
-        Ok(Ok((verify, entries))) => Json(serde_json::json!({
-            "verify": verify,
-            "entries": entries,
-        }))
-        .into_response(),
+        Ok(Ok((verify, entries))) => {
+            if fmt == "csv" {
+                let mut csv = String::from("seq,ts_ms,actor,action,target,detail_json,prev_hash,entry_hash\n");
+                for e in &entries {
+                    csv.push_str(&format!(
+                        "{},{},{},{},{},{},{},{}\n",
+                        e.seq,
+                        e.ts_ms,
+                        csv_escape(&e.actor),
+                        csv_escape(&e.action),
+                        csv_escape(&e.target),
+                        csv_escape(&e.detail_json),
+                        csv_escape(&e.prev_hash),
+                        csv_escape(&e.entry_hash),
+                    ));
+                }
+                return (
+                    StatusCode::OK,
+                    [(header::CONTENT_TYPE, "text/csv; charset=utf-8")],
+                    csv,
+                )
+                    .into_response();
+            }
+            Json(serde_json::json!({
+                "verify": verify,
+                "entries": entries,
+            }))
+            .into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -7176,13 +7690,14 @@ async fn network_compliance_report_handler(
         .map(|l| l.blocked_count)
         .unwrap_or(0);
     let vault = state.vault.clone();
-    let (vault_unlocked, audit_verify) = tokio::task::spawn_blocking(move || {
+    let (vault_unlocked, audit_verify, pq_key_id) = tokio::task::spawn_blocking(move || {
         let unlocked = vault.is_unlocked();
         let verify = vault.verify_audit_chain().ok();
-        (unlocked, verify)
+        let kp_id = vault.device_hybrid_pq_public_key().ok().map(|p| p.key_id);
+        (unlocked, verify, kp_id)
     })
     .await
-    .unwrap_or((false, None));
+    .unwrap_or((false, None, None));
 
     let offline_locked = profile.mode == filepass_sync::NetworkSovereigntyMode::LocalOnly;
     let generated_at_ms = now_unix_ms();
@@ -7208,7 +7723,8 @@ async fn network_compliance_report_handler(
 | Control | Status / Algorithm |\n\
 |---|---|\n\
 | Cloud Sync & Profile Envelope | `SPZK1 (ChaCha20-Poly1305 + BLAKE3 + Argon2id)` |\n\
-| QueuePass Blind Compute Shards | `x25519_blake3_chacha20` |\n\
+| Post-Quantum Vault & Queue Shards | `NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 ({})` |\n\
+| PQ Key ID | `{}` |\n\
 | Local Vault Unlocked | `{vault_unlocked}` |\n\
 | Local PII & Secret Redaction | `Irreversible Secrets + Salted BLAKE3 TokenVault` |\n\
 | Tamper-Evident Audit Chain | `valid={chain_valid}` (`{chain_entries}` entries) |\n\
@@ -7216,6 +7732,8 @@ async fn network_compliance_report_handler(
             profile.mode.as_str(),
             profile.mesh_hub_enabled,
             static_peers.len(),
+            filepass_vault::pq::PQ_HYBRID_ALG,
+            pq_key_id.as_deref().unwrap_or("vault-locked"),
         );
         return (
             StatusCode::OK,
@@ -7234,7 +7752,8 @@ async fn network_compliance_report_handler(
         "static_vpn_peers_count": static_peers.len(),
         "blocked_egress_count": blocked_count,
         "zk_cloud_aead": "SPZK1 (ChaCha20-Poly1305 + BLAKE3)",
-        "queue_shard_crypto": filepass_vault::QUEUE_SHARD_ENVELOPE_ALG,
+        "queue_shard_crypto": filepass_vault::pq::PQ_HYBRID_ALG,
+        "pq_key_id": pq_key_id,
         "vault_unlocked": vault_unlocked,
         "audit_chain_valid": chain_valid,
         "audit_chain_entries": chain_entries,
@@ -8125,14 +8644,26 @@ async fn sync_set_key_handler(
     State(state): State<AppState>,
     Json(req): Json<SyncKeySetReq>,
 ) -> Response {
+    let generated = req.generate;
     match state.sync.set_key(req.key.as_deref(), req.generate).await {
-        Ok((key, changed)) => Json(serde_json::json!({
-            "ok": true,
-            "key": key,
-            "changed": changed,
-            "restarting": false
-        }))
-        .into_response(),
+        Ok((key, changed)) => {
+            if changed {
+                record_audit_event(
+                    &state,
+                    "sync_key_rotated",
+                    "sync-key",
+                    serde_json::json!({ "generated": generated }),
+                )
+                .await;
+            }
+            Json(serde_json::json!({
+                "ok": true,
+                "key": key,
+                "changed": changed,
+                "restarting": false
+            }))
+            .into_response()
+        }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
 }
@@ -8155,12 +8686,24 @@ async fn sync_set_permission_handler(
     State(state): State<AppState>,
     Json(req): Json<SyncPermissionReq>,
 ) -> Response {
+    let folder = req.folder.clone();
+    let mode = req.mode.clone();
+    let peer_count = req.allowed_peers.len();
     match state
         .sync
         .set_folder_permission(&req.folder, &req.mode, req.allowed_peers, req.read_only_peers)
         .await
     {
-        Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Ok(()) => {
+            record_audit_event(
+                &state,
+                "sync_permission_updated",
+                &folder,
+                serde_json::json!({ "mode": mode, "allowed_peers": peer_count }),
+            )
+            .await;
+            Json(serde_json::json!({ "ok": true })).into_response()
+        }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
 }
@@ -8947,16 +9490,43 @@ async fn vfs_mkdir_handler(Json(req): Json<MkdirReq>) -> Response {
     }
 }
 
-async fn vfs_rename_handler(Json(req): Json<RenameReq>) -> Response {
+async fn vfs_rename_handler(
+    State(state): State<AppState>,
+    Json(req): Json<RenameReq>,
+) -> Response {
+    let old_uri = req.uri.clone();
+    let new_name = req.new_name.clone();
     match VfsRouter::rename(&req.uri, &req.new_name).await {
-        Ok(uri) => Json(serde_json::json!({ "ok": true, "uri": uri })).into_response(),
+        Ok(uri) => {
+            record_audit_event(
+                &state,
+                "file_renamed",
+                &old_uri,
+                serde_json::json!({ "new_name": new_name, "new_uri": uri }),
+            )
+            .await;
+            Json(serde_json::json!({ "ok": true, "uri": uri })).into_response()
+        }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
 }
 
-async fn vfs_delete_handler(Json(req): Json<DeleteReq>) -> Response {
+async fn vfs_delete_handler(
+    State(state): State<AppState>,
+    Json(req): Json<DeleteReq>,
+) -> Response {
+    let uris_copy = req.uris.clone();
     match VfsRouter::delete(req.uris).await {
-        Ok(deleted) => Json(serde_json::json!({ "ok": true, "deleted": deleted })).into_response(),
+        Ok(deleted) => {
+            record_audit_event(
+                &state,
+                "file_deleted",
+                uris_copy.first().map(String::as_str).unwrap_or("-"),
+                serde_json::json!({ "deleted_count": deleted, "uris": uris_copy }),
+            )
+            .await;
+            Json(serde_json::json!({ "ok": true, "deleted": deleted })).into_response()
+        }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
 }
@@ -9069,12 +9639,25 @@ async fn create_transfer_handler(
     let sub = state.vault.get_skillpass_auth().subject_id;
     let actor_sub = if sub.is_empty() { None } else { Some(sub) };
     let device_name = Some(filepass_sync::config::default_device_name());
+    let mode_str = format!("{:?}", req.mode);
+    let src_first = req.sources.first().cloned().unwrap_or_default();
+    let dst_dir = req.dest_dir.clone();
+    let src_len = req.sources.len();
     match state
         .transfers
         .start_job_with_context(req, None, actor_sub, device_name)
         .await
     {
-        Ok(job) => Json(filepass_transfer::compact_job_for_wire(&job, 200)).into_response(),
+        Ok(job) => {
+            record_audit_event(
+                &state,
+                "transfer_started",
+                &dst_dir,
+                serde_json::json!({ "job_id": job.id, "mode": mode_str, "sources": src_len, "first_source": src_first }),
+            )
+            .await;
+            Json(filepass_transfer::compact_job_for_wire(&job, 200)).into_response()
+        }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
 }
@@ -9524,12 +10107,22 @@ async fn delete_transfer_handler(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
 ) -> Response {
+    let id_log = id.clone();
     match state.transfers.delete_job(&id).await {
-        Ok(audit_entry) => Json(serde_json::json!({
-            "ok": true,
-            "audit_entry": audit_entry,
-        }))
-        .into_response(),
+        Ok(audit_entry) => {
+            record_audit_event(
+                &state,
+                "transfer_deleted",
+                &id_log,
+                serde_json::json!({}),
+            )
+            .await;
+            Json(serde_json::json!({
+                "ok": true,
+                "audit_entry": audit_entry,
+            }))
+            .into_response()
+        }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
 }
@@ -10626,6 +11219,26 @@ mod tests {
                 .is_err()
         );
 
+        let stale_manifest = format!("{}  SkillPass-Space-macOS-AppleSilicon.dmg\n", "0".repeat(64));
+        assert_eq!(
+            verify_update_artifact_sha256(
+                Some(&good_hex),
+                Some(&stale_manifest),
+                "SkillPass-Space-macOS-AppleSilicon.dmg",
+                payload
+            ),
+            Ok(true)
+        );
+        assert!(
+            verify_update_artifact_sha256(
+                Some(&format!("sha256:{}", "f".repeat(64))),
+                Some(&manifest),
+                "SkillPass-Space-macOS-AppleSilicon.dmg",
+                payload
+            )
+            .is_err()
+        );
+
         for (i, ver) in ["v2.6.0", "v2.7.0", "v2.8.0"].into_iter().enumerate() {
             let vdir = versions_archive_dir(&base_tmp).join(ver);
             fs::create_dir_all(&vdir).unwrap();
@@ -11173,9 +11786,491 @@ mod tests {
         .await;
         assert!(
             report_resp.contains("Zero-Cloud & GDPR Compliance Report")
-                && report_resp.contains("x25519_blake3_chacha20"),
+                && report_resp.contains("mlkem768_x25519_blake3_chacha20"),
             "report={report_resp}"
         );
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn sprint1_pq_vault_containers_autolock_and_universal_audit_work() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_s1_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "secret-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let sync = filepass_sync::SyncService::disabled();
+        let app = build_router_with_sync(&cfg, sync);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let post_json = |path: &str, body_str: String| {
+            let path = path.to_string();
+            async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+                let raw = format!(
+                    "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body_str.len(),
+                    body_str
+                );
+                stream.write_all(raw.as_bytes()).await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8_lossy(&buf).into_owned()
+            }
+        };
+        let get_raw = |path: &str| {
+            let path = path.to_string();
+            async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+                let raw = format!(
+                    "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                );
+                stream.write_all(raw.as_bytes()).await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8_lossy(&buf).into_owned()
+            }
+        };
+
+        // 1. Initialize vault (returns 24-word phrase)
+        let init_resp = post_json(
+            "/api/vault/init",
+            serde_json::json!({ "password": "sprint1-pq-password" }).to_string(),
+        )
+        .await;
+        assert!(init_resp.contains("\"ok\":true"), "init={init_resp}");
+
+        // 2. Check PQ identity (ML-KEM-768 + X25519)
+        let pq_resp = get_raw("/api/vault/pq-identity").await;
+        assert!(pq_resp.contains("mlkem768_x25519_blake3_chacha20"), "pq={pq_resp}");
+        assert!(pq_resp.contains("\"sppq_"), "pq={pq_resp}");
+
+        // 3. Store secret + reveal secret
+        let sec_resp = post_json(
+            "/api/vault/secrets",
+            serde_json::json!({ "name": "Prod API", "kind": "api_key", "value": "secret-val-999" }).to_string(),
+        )
+        .await;
+        let (_, sec_json) = sec_resp.split_once("\r\n\r\n").unwrap();
+        let sec_val: serde_json::Value = serde_json::from_str(sec_json).unwrap();
+        let sec_id = sec_val["id"].as_str().unwrap();
+
+        let rev_resp = post_json(
+            &format!("/api/vault/secrets/{sec_id}/reveal"),
+            serde_json::json!({ "password": "sprint1-pq-password" }).to_string(),
+        )
+        .await;
+        assert!(rev_resp.contains("secret-val-999"), "rev={rev_resp}");
+
+        // 4. Seal & open PQ encrypted file container
+        let plain_file = tmp.join("salary.csv");
+        fs::write(&plain_file, b"name,salary\nAnna,1500000\n").unwrap();
+        let seal_resp = post_json(
+            "/api/vault/containers/seal",
+            serde_json::json!({
+                "source_path": plain_file.to_string_lossy(),
+                "label": "Bérlista 2026",
+                "remove_source": true
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(!plain_file.exists(), "Original file should be removed");
+        let (_, c_json) = seal_resp.split_once("\r\n\r\n").unwrap();
+        let c_val: serde_json::Value = serde_json::from_str(c_json).unwrap();
+        let cid = c_val["id"].as_str().unwrap();
+
+        let opened_file = tmp.join("salary_restored.csv");
+        let open_resp = post_json(
+            &format!("/api/vault/containers/{cid}/open"),
+            serde_json::json!({ "dest_path": opened_file.to_string_lossy() }).to_string(),
+        )
+        .await;
+        assert!(open_resp.contains("\"blake3_verified\":true"), "open={open_resp}");
+        assert_eq!(fs::read(&opened_file).unwrap(), b"name,salary\nAnna,1500000\n");
+
+        // 5. Filtered & CSV audit chain export verifies every recorded action
+        let csv_resp = get_raw("/api/vault/audit-chain?format=csv").await;
+        assert!(csv_resp.contains("vault_initialized"), "csv={csv_resp}");
+        assert!(csv_resp.contains("vault_secret_revealed"), "csv={csv_resp}");
+        assert!(csv_resp.contains("vault_container_sealed"), "csv={csv_resp}");
+        assert!(csv_resp.contains("vault_container_opened"), "csv={csv_resp}");
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn sprint2_monitor_telemetry_speedtest_and_partner_tunnels_work() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_s2_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "secret-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let sync = filepass_sync::SyncService::disabled();
+        let app = build_router_with_sync(&cfg, sync);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let send_http = |method: &str, path: &str, body_opt: Option<String>| {
+            let method = method.to_string();
+            let path = path.to_string();
+            async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+                let raw = if let Some(b) = body_opt {
+                    format!(
+                        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        b.len(),
+                        b
+                    )
+                } else {
+                    format!(
+                        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                    )
+                };
+                stream.write_all(raw.as_bytes()).await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8_lossy(&buf).into_owned()
+            }
+        };
+
+        // 1. MonitorPass snapshot + rules save
+        let snap_resp = send_http("GET", "/api/monitor/snapshot", None).await;
+        assert!(snap_resp.contains("\"ram_total_bytes\""), "snap={snap_resp}");
+        assert!(snap_resp.contains("\"security_sensors\""), "snap={snap_resp}");
+
+        let rules_body = serde_json::json!({
+            "alerts_enabled": true,
+            "audit_on_trigger": true,
+            "disk_free_pct_min": 12.0,
+            "ram_used_pct_max": 85.0,
+            "cpu_used_pct_max": 90.0,
+            "lan_rtt_ms_max": 45,
+            "internet_mbps_min": 15.0
+        })
+        .to_string();
+        let rules_resp = send_http("PUT", "/api/monitor/rules", Some(rules_body)).await;
+        assert!(rules_resp.contains("\"disk_free_pct_min\":12.0"), "rules={rules_resp}");
+
+        // 2. Speed test under local_only mode must not hit internet
+        let _ = send_http(
+            "PUT",
+            "/api/network/sovereignty",
+            Some(serde_json::json!({ "mode": "local_only" }).to_string()),
+        )
+        .await;
+        let speed_resp = send_http("POST", "/api/monitor/speed-test", Some("{}".into())).await;
+        assert!(speed_resp.contains("\"internet_tested\":false"), "speed={speed_resp}");
+        assert!(speed_resp.contains("\"local_disk_mbps\""), "speed={speed_resp}");
+
+        // 3. Zero-Trust Partner Grant create -> parse/join -> revoke
+        let grant_body = serde_json::json!({
+            "partner_name": "Kovács Könyvelés",
+            "partner_org": "Kovács Kft.",
+            "partner_email": "iroda@kovacs.hu",
+            "shared_folder": "Adóbevallások/2026",
+            "access_mode": "drop_box",
+            "ttl_days": 14
+        })
+        .to_string();
+        let grant_resp = send_http("POST", "/api/partners/grants", Some(grant_body)).await;
+        assert!(grant_resp.contains("sp-partner://"), "grant={grant_resp}");
+        let (_, gj_str) = grant_resp.split_once("\r\n\r\n").unwrap();
+        let g_val: serde_json::Value = serde_json::from_str(gj_str).unwrap();
+        let grant_id = g_val["grant"]["id"].as_str().unwrap();
+
+        let ext_host = filepass_sync::remote::generate_ephemeral_node_id();
+        let ext_sock: SocketAddr = "100.64.0.44:48201".parse().unwrap();
+        let (ext_grant, ext_tok) = filepass_sync::create_partner_grant(
+            "Külső Partner",
+            "Beszállító Kft.",
+            "beszallito@example.hu",
+            None,
+            None,
+            "Szallitolevelek",
+            filepass_sync::PartnerAccessMode::ReadOnly,
+            7,
+            "ch_ext".into(),
+        )
+        .unwrap();
+        let ext_uri = filepass_sync::format_sp_partner_uri(
+            &ext_host,
+            &[ext_sock],
+            &ext_grant,
+            &ext_tok,
+            "Partner Szerver",
+        );
+        let join_resp = send_http(
+            "POST",
+            "/api/partners/join",
+            Some(serde_json::json!({ "uri": ext_uri }).to_string()),
+        )
+        .await;
+        assert!(join_resp.contains("Partner Szerver"), "join={join_resp}");
+
+        let rev_resp = send_http(
+            "POST",
+            &format!("/api/partners/grants/{grant_id}/revoke"),
+            Some("{}".into()),
+        )
+        .await;
+        assert!(rev_resp.contains("\"revoked\":true"), "rev={rev_resp}");
+
+        // 4. Audit chain contains monitor rules & partner lifecycle
+        let chain_resp = send_http("GET", "/api/vault/audit-chain?limit=50", None).await;
+        assert!(chain_resp.contains("monitor_rules_updated"), "chain={chain_resp}");
+        assert!(chain_resp.contains("partner_grant_created"), "chain={chain_resp}");
+        assert!(chain_resp.contains("partner_tunnel_joined"), "chain={chain_resp}");
+        assert!(chain_resp.contains("partner_grant_revoked"), "chain={chain_resp}");
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn sprint3_queue_execute_and_asset_safety_321_work() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_s3_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let v_a = tmp.join("vol_a");
+        let v_b = tmp.join("vol_b");
+        let v_c = tmp.join("vol_c_cloud");
+        fs::create_dir_all(&v_a).unwrap();
+        fs::create_dir_all(&v_b).unwrap();
+        fs::create_dir_all(&v_c).unwrap();
+        fs::write(v_a.join("solo.md"), b"Contract email alice@corp.hu NDA secret").unwrap();
+        fs::write(v_a.join("safe.txt"), b"Triple replicated corporate record").unwrap();
+        fs::write(v_b.join("safe.txt"), b"Triple replicated corporate record").unwrap();
+        fs::write(v_c.join("safe.txt"), b"Triple replicated corporate record").unwrap();
+
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "secret-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let sync = filepass_sync::SyncService::disabled();
+        let app = build_router_with_sync(&cfg, sync);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let send_http = |method: &str, path: &str, body_opt: Option<String>| {
+            let method = method.to_string();
+            let path = path.to_string();
+            async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+                let raw = if let Some(b) = body_opt {
+                    format!(
+                        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        b.len(),
+                        b
+                    )
+                } else {
+                    format!(
+                        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                    )
+                };
+                stream.write_all(raw.as_bytes()).await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8_lossy(&buf).into_owned()
+            }
+        };
+
+        for (dir, label, is_cloud) in [
+            (&v_a, "MacA", false),
+            (&v_b, "SSD", false),
+            (&v_c, "CloudMirror", true),
+        ] {
+            let body = serde_json::json!({
+                "uri": format!("local://{}", dir.display()),
+                "label": label,
+                "is_cloud": is_cloud,
+            })
+            .to_string();
+            let resp = send_http("POST", "/api/catalog/scan", Some(body)).await;
+            assert!(resp.contains("200 OK"), "scan={resp}");
+        }
+
+        // 1. Check 3-2-1 Asset Safety endpoint
+        let safety_resp = send_http("GET", "/api/drives/safety-321?filter=all&limit=50", None).await;
+        assert!(safety_resp.contains("200 OK"), "safety={safety_resp}");
+        let (_, sj_str) = safety_resp.split_once("\r\n\r\n").unwrap();
+        let safety_json: serde_json::Value = serde_json::from_str(sj_str).unwrap();
+        assert_eq!(safety_json["red_files"], 1);
+        assert_eq!(safety_json["green_files"], 1);
+        assert_eq!(safety_json["rule_2_media_ok"], true);
+        assert_eq!(safety_json["rule_1_offsite_ok"], true);
+
+        // 2. Check MonitorPass-enriched QueuePass workers
+        let workers_resp = send_http("GET", "/api/queue/workers", None).await;
+        assert!(workers_resp.contains("200 OK"), "workers={workers_resp}");
+        let (_, wj_str) = workers_resp.split_once("\r\n\r\n").unwrap();
+        let workers_json: serde_json::Value = serde_json::from_str(wj_str).unwrap();
+        let self_worker = workers_json.as_array().unwrap().first().unwrap();
+        assert!(self_worker["cpu_cores"].as_u64().unwrap_or(0) >= 1);
+
+        // 3. Create PQ queue job & execute shards via /api/queue/jobs/{id}/execute
+        let solo_uri = format!("local://{}", v_a.join("solo.md").display());
+        let create_body = serde_json::json!({
+            "title": "Markdown PII Job",
+            "job_type": "markdown_pii_anonymize",
+            "distribution_mode": "own_machines",
+            "encryption_scheme": "mlkem768_x25519_blake3_chacha20",
+            "zero_knowledge_blind": true,
+            "source_folder_uri": solo_uri,
+            "model_id": "qwen2.5-7b",
+            "shard_count": 2,
+            "reward_per_shard": 2.0
+        })
+        .to_string();
+        let create_resp = send_http("POST", "/api/queue/jobs", Some(create_body)).await;
+        assert!(create_resp.contains("200 OK"), "create={create_resp}");
+        let (_, cj_str) = create_resp.split_once("\r\n\r\n").unwrap();
+        let created: serde_json::Value = serde_json::from_str(cj_str).unwrap();
+        let job_id = created["id"].as_str().unwrap();
+
+        let exec_resp = send_http(
+            "POST",
+            &format!("/api/queue/jobs/{job_id}/execute"),
+            Some("{}".into()),
+        )
+        .await;
+        assert!(exec_resp.contains("200 OK"), "exec={exec_resp}");
+        let (_, ej_str) = exec_resp.split_once("\r\n\r\n").unwrap();
+        let exec_json: serde_json::Value = serde_json::from_str(ej_str).unwrap();
+        assert_eq!(exec_json["ok"], true);
+        assert_eq!(exec_json["job"]["completed_shards"], 2);
+        assert_eq!(exec_json["executions"].as_array().unwrap().len(), 2);
+        assert_eq!(exec_json["executions"][0]["pii_redacted_count"], 1);
+
+        // 4. Verify audit_chain recorded queue_job_executed
+        let chain_resp = send_http("GET", "/api/vault/audit-chain?limit=20", None).await;
+        assert!(chain_resp.contains("queue_job_executed"), "chain={chain_resp}");
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn sprint4_agent_governance_scope_and_human_approval_work() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_s4_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let agent_folder = tmp.join("agent_sandbox");
+        fs::create_dir_all(&agent_folder).unwrap();
+
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "secret-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let sync = filepass_sync::SyncService::disabled();
+        let app = build_router_with_sync(&cfg, sync);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let send_http = |method: &str, path: &str, body_opt: Option<String>| {
+            let method = method.to_string();
+            let path = path.to_string();
+            async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+                let raw = if let Some(b) = body_opt {
+                    format!(
+                        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        b.len(),
+                        b
+                    )
+                } else {
+                    format!(
+                        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                    )
+                };
+                stream.write_all(raw.as_bytes()).await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8_lossy(&buf).into_owned()
+            }
+        };
+
+        let root_uri = format!("local://{}", agent_folder.display());
+        let pol_body = serde_json::json!({
+            "agent_id": "agent-cfo",
+            "agent_name": "Pénzügyi Elemző",
+            "allowed_roots": [root_uri],
+            "allow_write": true,
+            "require_human_approval": true,
+            "pii_redaction_enforced": true
+        })
+        .to_string();
+        let put_pol = send_http("PUT", "/api/agents/governance/policies", Some(pol_body)).await;
+        assert!(put_pol.contains("200 OK"), "put_pol={put_pol}");
+        assert!(put_pol.contains("agent-cfo"), "put_pol={put_pol}");
+
+        // Create approval request & approve it
+        let target_file_uri = format!("local://{}/report.md", agent_folder.display());
+        let apv_body = serde_json::json!({
+            "agent_id": "agent-cfo",
+            "agent_name": "Pénzügyi Elemző",
+            "tool": "skillpass_write_file",
+            "target_uri": target_file_uri,
+            "summary": "Write Q4 ledger summary"
+        })
+        .to_string();
+        let create_apv = send_http("POST", "/api/agents/governance/approvals", Some(apv_body)).await;
+        assert!(create_apv.contains("200 OK"), "create_apv={create_apv}");
+        let (_, aj_str) = create_apv.split_once("\r\n\r\n").unwrap();
+        let aj: serde_json::Value = serde_json::from_str(aj_str).unwrap();
+        let apv_id = aj["approval"]["id"].as_str().unwrap();
+
+        let decide_apv = send_http(
+            "POST",
+            &format!("/api/agents/governance/approvals/{apv_id}/decide"),
+            Some(serde_json::json!({ "decision": "approved" }).to_string()),
+        )
+        .await;
+        assert!(decide_apv.contains("\"status\":\"approved\""), "decide_apv={decide_apv}");
+
+        let gov_get = send_http("GET", "/api/agents/governance", None).await;
+        assert!(gov_get.contains("effective_sandbox_roots"), "gov_get={gov_get}");
+        assert!(gov_get.contains("master.key"), "gov_get={gov_get}");
+
+        let chain = send_http("GET", "/api/vault/audit-chain?limit=30", None).await;
+        assert!(chain.contains("agent_policy_updated"), "chain={chain}");
+        assert!(chain.contains("agent_approval_requested"), "chain={chain}");
+        assert!(chain.contains("agent_approval_decided"), "chain={chain}");
 
         srv.abort();
         let _ = fs::remove_dir_all(&tmp);

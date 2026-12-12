@@ -4,6 +4,15 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.13.0] - 2026-12-12
+
+### NIST FIPS 203 PQ Vault, MonitorPass, Zero-Trust Partner Tunnels, P2P Mesh AI Queue, 3-2-1 Asset Safety & Agent Governance
+- **NIST FIPS 203 Hybrid Post-Quantum Vault (`filepass-vault::pq`, `VaultView.tsx`)**: Upgraded Vault encryption and `QueuePass` shard sealing to real `ML-KEM-768 + X25519 + BLAKE3 + ChaCha20-Poly1305` (`fips203 0.5.0`), 24-word BIP39 mnemonic recovery (backward compatible with 12 words), configurable In-App Auto-Lock, `.spvault` encrypted file containers, secret reveal, and universal BLAKE3 `audit_chain` coverage.
+- **MonitorPass & Canonical Host Telemetry (`filepass-daemon::monitor`, `MonitorPassView.tsx`)**: Consolidated host hardware profiling across `MonitorPass` and `ModellPass`, live CPU/RAM/Swap/Disk/Network telemetry, sovereign-aware Speed Test (disk MB/s + LAN RTT + internet bandwidth), configurable threshold alerts written to `audit_chain`, and pluggable Security & AV sensor hub (OS Firewall/Encryption + ESET/ClamAV slots).
+- **Live P2P Path Telemetry & Zero-Trust External Partner Tunnels (`filepass-sync::partners`, `SyncView.tsx`)**: Surfaced live Iroh `connection_kind`, `remote_addr`, and `rtt_ms` on peer cards with inline `sp-peer://` pairing, plus scoped `sp-partner://` partner grants (`read_only` / `drop_box` / `read_write`, expiration, instant revocation, dedicated TalkPass partner room, never sharing `sync_key`).
+- **Real Iroh P2P Mesh Queue Execution & 3-2-1 Asset Safety Center (`QueuePassView.tsx`, `DrivesView.tsx`)**: Added `RemoteRpcOp::QueueExecuteShard` over Iroh QUIC with RTT-ranked worker selection and local PII-safe Markdown indexing (`/api/queue/jobs/{id}/execute`), alongside `VaultManager::asset_safety_report` (`/api/drives/safety-321`) with Red/Yellow/Green 3-2-1 scoring and 1-click CopyPass backup handoff.
+- **Vault Brain Agent Governance, Core 5 Focus Presets & Updater Hardening (`mcp.rs`, `AgentPassView.tsx`)**: Per-agent MCP folder scope policies and Human-in-the-Loop approval gate (`/api/agents/governance/*`), 1-click `Core 5` / `Team` / `AI & Mesh` workspace presets, mobile narrow-screen CSS ergonomics, and release-digest-first SHA-256 verification in `filepass-daemon`.
+
 ## [2.12.0] - 2026-12-12
 
 ### Sovereign Air-Gapped / Own-VPN Mesh, Local PII Firewall, Real X25519 Envelopes & Tamper-Evident Audit Chain

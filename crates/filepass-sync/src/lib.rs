@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod config;
 pub mod engine;
+pub mod partners;
 pub mod permissions;
 pub mod protocol;
 pub mod remote;
@@ -20,12 +21,17 @@ pub use config::{
     save_network_sovereignty_profile, save_static_vpn_peers,
 };
 pub use engine::{DashboardHandle, EngineCommand, EngineStatus};
+pub use partners::{
+    PartnerAccessMode, PartnerGrant, PartnerIncomingTunnel, PartnerInviteParsed, PartnerStateFile,
+    create_partner_grant, format_sp_partner_uri, load_partner_state, parse_sp_partner_uri,
+    save_partner_state, verify_partner_access,
+};
 pub use permissions::{FolderPermissions, FolderVisibility, normalize_folder_key};
 pub use protocol::TransferProgress;
 pub use remote::{
-    DiscoveredRemotePeer, LAN_BEACON_PORT, MeshPeerRecord, REMOTE_ALPN, RemoteP2pNode,
-    RemoteRpcOp, RemoteRpcResp, RemoteThumbMeta, TalkP2pEnvelope, TalkRpcFuture, TalkRpcHandler,
-    peer_matches_identity,
+    DiscoveredRemotePeer, LAN_BEACON_PORT, MeshPeerRecord, QueueRpcFuture, QueueRpcHandler,
+    QueueShardExecReq, QueueShardExecResp, REMOTE_ALPN, RemoteP2pNode, RemoteRpcOp, RemoteRpcResp,
+    RemoteThumbMeta, TalkP2pEnvelope, TalkRpcFuture, TalkRpcHandler, peer_matches_identity,
 };
 pub use remote_host::{
     HostPermissionStatus, RemoteDisplayInfo, RemoteInputEvent, RemoteInputResult,

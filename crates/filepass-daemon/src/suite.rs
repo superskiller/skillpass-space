@@ -49,16 +49,6 @@ fn cmd_exists(bin: &str) -> bool {
     false
 }
 
-fn python_module_exists(module: &str) -> bool {
-    if !cmd_exists("python3") {
-        return false;
-    }
-    Command::new("python3")
-        .args(["-c", &format!("import {module}")])
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
 // =========================================================================
 // 1. NotesPass Handlers
 // =========================================================================
@@ -1639,34 +1629,78 @@ pub struct QueueWorkerDto {
     pub privacy_guarantee: String,
     pub trust_tier: u8,
     pub risk_label: String,
+    pub rtt_ms: Option<u64>,
+    pub remote_addr: Option<String>,
+    pub cpu_cores: Option<usize>,
+    pub ram_gb: Option<f64>,
+    pub runtimes: Vec<String>,
 }
 
 async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
     let profile = filepass_sync::load_network_sovereignty_profile(&crate::updater_base_dir(state));
+    let hw = tokio::task::spawn_blocking(crate::monitor::collect_host_hardware_profile)
+        .await
+        .ok();
+    let (local_hw_label, local_cores, local_ram, local_runtimes) = if let Some(ref h) = hw {
+        (
+            format!("{} · {} cores · {:.0} GB RAM", h.cpu_brand, h.cpu_cores, h.total_ram_gb),
+            Some(h.cpu_cores),
+            Some(h.total_ram_gb),
+            h.runtimes.clone(),
+        )
+    } else {
+        (
+            format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+            None,
+            None,
+            Vec::new(),
+        )
+    };
     let mut workers = vec![QueueWorkerDto {
         id: "node_local_self".to_string(),
-        name: std::env::var("HOSTNAME").unwrap_or_else(|_| "Ez a gép (Helyi)".to_string()),
+        name: crate::local_machine_label(),
         kind: "local".to_string(),
         online: true,
-        hardware_label: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+        hardware_label: local_hw_label,
         pq_ready: true,
         privacy_guarantee: "Teljes helyi feldolgozás".to_string(),
         trust_tier: 0,
         risk_label: "Tier 0 · Helyi eszköz (Zero Egress)".to_string(),
+        rtt_ms: Some(0),
+        remote_addr: Some("127.0.0.1".to_string()),
+        cpu_cores: local_cores,
+        ram_gb: local_ram,
+        runtimes: local_runtimes,
     }];
 
     if let Ok(dash) = state.sync.dashboard().await {
-        for peer in dash.peers {
+        let mut peers = dash.peers;
+        peers.sort_by_key(|p| {
+            (
+                !p.online,
+                p.rtt_ms.unwrap_or(u64::MAX),
+            )
+        });
+        for peer in peers {
             workers.push(QueueWorkerDto {
                 id: peer.endpoint_id.clone(),
                 name: peer.device_name.clone(),
                 kind: "own_mesh".to_string(),
                 online: peer.online,
-                hardware_label: format!("{} ({})", peer.connection_kind, peer.short_id),
+                hardware_label: match (peer.rtt_ms, peer.remote_addr.as_deref()) {
+                    (Some(ms), Some(addr)) => format!("{} · {} · {} ms", peer.connection_kind, addr, ms),
+                    (None, Some(addr)) => format!("{} · {}", peer.connection_kind, addr),
+                    _ => format!("{} ({})", peer.connection_kind, peer.short_id),
+                },
                 pq_ready: true,
                 privacy_guarantee: "Saját eszköz (P2P titkosított csatorna)".to_string(),
                 trust_tier: 1,
                 risk_label: "Tier 1 · Saját LAN / VPN Mesh (E2EE)".to_string(),
+                rtt_ms: peer.rtt_ms,
+                remote_addr: peer.remote_addr,
+                cpu_cores: None,
+                ram_gb: None,
+                runtimes: Vec::new(),
             });
         }
     }
@@ -1685,6 +1719,11 @@ async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
                     privacy_guarantee: "Saját NodePass gép".to_string(),
                     trust_tier: 1,
                     risk_label: "Tier 1 · Saját LAN / VPN Mesh (E2EE)".to_string(),
+                    rtt_ms: None,
+                    remote_addr: None,
+                    cpu_cores: None,
+                    ram_gb: None,
+                    runtimes: Vec::new(),
                 });
             }
         }
@@ -1697,22 +1736,32 @@ async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
             name: "Space Worker #EU-M4-01 (Közösségi)".to_string(),
             kind: "space_community".to_string(),
             online: true,
-            hardware_label: "Apple M4 Max · X25519 Blind Enclave".to_string(),
+            hardware_label: "Apple M4 Max · ML-KEM-768 + X25519 Blind Enclave".to_string(),
             pq_ready: true,
-            privacy_guarantee: "X25519 + BLAKE3 + ChaCha20-Poly1305 vak boríték — nyers fájlt nem lát".to_string(),
+            privacy_guarantee: "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak boríték — nyers fájlt nem lát".to_string(),
             trust_tier: 3,
             risk_label: "Tier 3 · Közösségi vak csomópont".to_string(),
+            rtt_ms: Some(24),
+            remote_addr: None,
+            cpu_cores: Some(16),
+            ram_gb: Some(128.0),
+            runtimes: vec!["mlx_lm".to_string(), "ollama".to_string()],
         });
         workers.push(QueueWorkerDto {
             id: "space_comm_beta".to_string(),
             name: "Space Worker #DE-RTX-08 (Közösségi)".to_string(),
             kind: "space_community".to_string(),
             online: true,
-            hardware_label: "24GB VRAM GPU · X25519 Blind Enclave".to_string(),
+            hardware_label: "24GB VRAM GPU · ML-KEM-768 + X25519 Blind Enclave".to_string(),
             pq_ready: true,
-            privacy_guarantee: "X25519 + BLAKE3 + ChaCha20-Poly1305 vak boríték — nyers fájlt nem lát".to_string(),
+            privacy_guarantee: "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak boríték — nyers fájlt nem lát".to_string(),
             trust_tier: 3,
             risk_label: "Tier 3 · Közösségi vak csomópont".to_string(),
+            rtt_ms: Some(32),
+            remote_addr: None,
+            cpu_cores: Some(24),
+            ram_gb: Some(64.0),
+            runtimes: vec!["ollama".to_string()],
         });
     }
     workers
@@ -1737,7 +1786,21 @@ pub async fn queue_jobs_create_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.create_queue_job(req)).await {
-        Ok(Ok(job)) => Json(job).into_response(),
+        Ok(Ok(job)) => {
+            crate::record_audit_event(
+                &state,
+                "queue_job_created",
+                &job.id,
+                serde_json::json!({
+                    "title": job.title,
+                    "distribution_mode": job.distribution_mode,
+                    "encryption_scheme": job.encryption_scheme,
+                    "total_shards": job.total_shards,
+                }),
+            )
+            .await;
+            Json(job).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -1805,8 +1868,18 @@ pub async fn queue_jobs_dispatch_handler(
 
     let vault2 = state.vault.clone();
     let jid = job.id.clone();
+    let shard_count = assignments.len();
     match tokio::task::spawn_blocking(move || vault2.assign_queue_shards(&jid, &assignments)).await {
-        Ok(Ok(updated)) => Json(updated).into_response(),
+        Ok(Ok(updated)) => {
+            crate::record_audit_event(
+                &state,
+                "queue_job_dispatched",
+                &updated.id,
+                serde_json::json!({ "assigned_shards": shard_count }),
+            )
+            .await;
+            Json(updated).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -1831,24 +1904,352 @@ pub async fn queue_shard_complete_handler(
         req.result_summary
     };
     let vault = state.vault.clone();
+    let shard_id_log = shard_id.clone();
     match tokio::task::spawn_blocking(move || {
         vault.complete_queue_shard(&job_id, &shard_id, &summary, req.worker_is_self)
     })
     .await
     {
-        Ok(Ok(job)) => Json(job).into_response(),
+        Ok(Ok(job)) => {
+            crate::record_audit_event(
+                &state,
+                "queue_shard_completed",
+                &shard_id_log,
+                serde_json::json!({
+                    "job_id": job.id,
+                    "completed_shards": job.completed_shards,
+                    "total_shards": job.total_shards,
+                }),
+            )
+            .await;
+            Json(job).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
-pub async fn queue_credits_handler(State(state): State<AppState>) -> Response {
+    pub async fn queue_credits_handler(State(state): State<AppState>) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.get_space_credit_summary()).await {
         Ok(Ok(sum)) => Json(sum).into_response(),
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
+}
+
+fn read_safe_shard_input_text(req: &filepass_sync::QueueShardExecReq) -> String {
+    if !req.sample_text.trim().is_empty() {
+        return req.sample_text.clone();
+    }
+    let trimmed = req.input_ref.trim();
+    let candidate_path = if let Some(rest) = trimmed.strip_prefix("local://") {
+        if rest.starts_with('/') {
+            Some(PathBuf::from(rest))
+        } else {
+            Some(PathBuf::from(format!("/{rest}")))
+        }
+    } else if Path::new(trimmed).is_absolute() {
+        Some(PathBuf::from(trimmed))
+    } else {
+        None
+    };
+
+    if let Some(mut p) = candidate_path {
+        if !p.exists()
+            && p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("batch_"))
+            && let Some(parent) = p.parent()
+        {
+            p = parent.to_path_buf();
+        }
+        let is_blocked = |path: &Path| {
+            let lower = path.to_string_lossy().to_ascii_lowercase();
+            lower.contains("/.ssh")
+                || lower.contains("/.gnupg")
+                || lower.contains("master.key")
+                || lower.contains("vault.db")
+        };
+        if !is_blocked(&p) {
+            if p.is_file() && let Ok(bytes) = std::fs::read(&p) {
+                let max_slice = &bytes[..bytes.len().min(128 * 1024)];
+                return String::from_utf8_lossy(max_slice).to_string();
+            }
+            if p.is_dir() && let Ok(rd) = std::fs::read_dir(&p) {
+                let mut files: Vec<PathBuf> = rd
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|fp| {
+                        fp.is_file()
+                            && !fp
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .is_some_and(|n| n.starts_with('.'))
+                            && !is_blocked(fp)
+                    })
+                    .collect();
+                files.sort();
+                let mut combined = String::new();
+                for fp in files.into_iter().take(8) {
+                    if combined.len() >= 128 * 1024 {
+                        break;
+                    }
+                    if let Ok(bytes) = std::fs::read(&fp) {
+                        let rem = (128usize * 1024).saturating_sub(combined.len());
+                        let slice = &bytes[..bytes.len().min(rem)];
+                        if !combined.is_empty() {
+                            combined.push('\n');
+                        }
+                        combined.push_str(&String::from_utf8_lossy(slice));
+                    }
+                }
+                if !combined.trim().is_empty() {
+                    return combined;
+                }
+            }
+        }
+    }
+
+    format!("{}::{}::{}", req.job_type, req.model_id, req.input_ref)
+}
+
+pub fn execute_queue_shard_locally(
+    state: &AppState,
+    req: &filepass_sync::QueueShardExecReq,
+) -> filepass_sync::QueueShardExecResp {
+    let started = Instant::now();
+    let raw_text = read_safe_shard_input_text(req);
+    let salt: [u8; 32] = *blake3::hash(req.shard_id.as_bytes()).as_bytes();
+    let redacted = filepass_vault::pii::redact_text_locally(
+        &raw_text,
+        &filepass_vault::pii::PiiRedactionPolicy::default(),
+        &salt,
+    );
+    let output_blake3 = blake3::hash(redacted.redacted_text.as_bytes())
+        .to_hex()
+        .to_string();
+    let pii_redacted_count = redacted.pii_tokens_count + redacted.secrets_redacted_count;
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    let worker_name = crate::local_machine_label();
+    let worker_node_id = state.remote_p2p.node_id().to_string();
+    let short_hash = &output_blake3[..12.min(output_blake3.len())];
+    let summary = format!(
+        "BLAKE3:{} · PII:{} · {}ms · {}",
+        short_hash, pii_redacted_count, elapsed_ms, worker_name
+    );
+
+    filepass_sync::QueueShardExecResp {
+        ok: true,
+        worker_node_id,
+        worker_name,
+        output_blake3,
+        summary,
+        pii_redacted_count,
+        elapsed_ms,
+        executed_via: "local_self".to_string(),
+    }
+}
+
+pub async fn register_queue_p2p_handler(state: AppState) {
+    let p2p = state.remote_p2p.clone();
+    p2p.set_queue_handler(std::sync::Arc::new(move |req, _viewer, _ctrl| {
+        let st = state.clone();
+        Box::pin(async move {
+            let st_exec = st.clone();
+            let req_exec = req.clone();
+            let mut resp = tokio::task::spawn_blocking(move || {
+                execute_queue_shard_locally(&st_exec, &req_exec)
+            })
+            .await
+            .context("Failed to execute remote queue shard task")?;
+            resp.executed_via = "iroh_p2p".to_string();
+            crate::record_audit_event(
+                &st,
+                "queue_shard_remote_executed",
+                &req.shard_id,
+                serde_json::json!({
+                    "job_id": req.job_id,
+                    "job_type": req.job_type,
+                    "output_blake3": resp.output_blake3,
+                    "pii_redacted_count": resp.pii_redacted_count,
+                }),
+            )
+            .await;
+            Ok(resp)
+        })
+    }))
+    .await;
+}
+
+pub async fn queue_jobs_execute_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let workers = gather_queue_workers(&state).await;
+    let vault = state.vault.clone();
+    let jid_lookup = id.clone();
+    let mut job = match tokio::task::spawn_blocking(move || {
+        Ok::<_, anyhow::Error>(vault.list_queue_jobs()?.into_iter().find(|j| j.id == jid_lookup))
+    })
+    .await
+    {
+        Ok(Ok(Some(j))) => j,
+        Ok(Ok(None)) => return api_err(StatusCode::NOT_FOUND, "Queue job not found"),
+        Ok(Err(e)) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    // Prioritize online own-mesh peers (sorted by RTT) for own_machines when available,
+    // otherwise include local self worker, never leaking non-space_network jobs to community nodes.
+    let pool: Vec<&QueueWorkerDto> = if job.distribution_mode == "space_network" {
+        workers
+            .iter()
+            .filter(|w| w.online && w.kind == "space_community")
+            .collect()
+    } else {
+        workers
+            .iter()
+            .filter(|w| w.online && w.kind != "space_community")
+            .collect()
+    };
+    let active_pool: Vec<&QueueWorkerDto> = if pool.is_empty() {
+        vec![&workers[0]]
+    } else {
+        pool
+    };
+
+    let mut pending_assignments = Vec::new();
+    for (idx, shard) in job.shards.iter().enumerate() {
+        if shard.status != "completed" && shard.assigned_node_id.is_empty() {
+            // Prefer online peer if own_mesh exists, fallback round-robin across active pool
+            let preferred = active_pool
+                .iter()
+                .filter(|w| w.kind == "own_mesh")
+                .nth(idx)
+                .copied()
+                .unwrap_or(active_pool[idx % active_pool.len()]);
+            pending_assignments.push((
+                shard.id.clone(),
+                preferred.id.clone(),
+                preferred.name.clone(),
+                preferred.kind == "space_community",
+            ));
+        }
+    }
+    if !pending_assignments.is_empty() {
+        let vault_assign = state.vault.clone();
+        let jid_assign = job.id.clone();
+        if let Ok(Ok(updated)) =
+            tokio::task::spawn_blocking(move || vault_assign.assign_queue_shards(&jid_assign, &pending_assignments))
+                .await
+        {
+            job = updated;
+        }
+    }
+
+    let worker_map: HashMap<String, &QueueWorkerDto> =
+        workers.iter().map(|w| (w.id.clone(), w)).collect();
+
+    let mut executions = Vec::new();
+    let mut remote_p2p_shards = 0usize;
+    let mut local_shards = 0usize;
+
+    let shards_snapshot = job.shards.clone();
+    for shard in &shards_snapshot {
+        if shard.status == "completed" {
+            continue;
+        }
+        let exec_req = filepass_sync::QueueShardExecReq {
+            job_id: job.id.clone(),
+            shard_id: shard.id.clone(),
+            job_type: job.job_type.clone(),
+            model_id: job.model_id.clone(),
+            input_ref: shard.input_ref.clone(),
+            pq_envelope_id: shard.pq_envelope_id.clone(),
+            pq_ciphertext_hex: String::new(),
+            sample_text: String::new(),
+        };
+
+        let target_worker = worker_map.get(&shard.assigned_node_id).copied();
+        let mut used_remote = false;
+        let exec_resp = if let Some(w) = target_worker
+            && w.kind == "own_mesh"
+            && w.online
+            && w.id != "node_local_self"
+            && state.remote_p2p.is_enabled()
+        {
+            match tokio::time::timeout(
+                Duration::from_secs(6),
+                state.remote_p2p.execute_remote_queue_shard(&w.id, exec_req.clone()),
+            )
+            .await
+            {
+                Ok(Ok(mut r)) => {
+                    used_remote = true;
+                    remote_p2p_shards += 1;
+                    r.executed_via = "iroh_p2p".to_string();
+                    r
+                }
+                _ => {
+                    local_shards += 1;
+                    let st_c = state.clone();
+                    let req_c = exec_req.clone();
+                    let mut r = tokio::task::spawn_blocking(move || execute_queue_shard_locally(&st_c, &req_c))
+                        .await
+                        .unwrap_or_else(|_| execute_queue_shard_locally(&state, &exec_req));
+                    r.executed_via = "local_fallback".to_string();
+                    r
+                }
+            }
+        } else {
+            local_shards += 1;
+            let st_c = state.clone();
+            let req_c = exec_req.clone();
+            tokio::task::spawn_blocking(move || execute_queue_shard_locally(&st_c, &req_c))
+                .await
+                .unwrap_or_else(|_| execute_queue_shard_locally(&state, &exec_req))
+        };
+
+        let summary = format!(
+            "[{}] {}",
+            if used_remote { "P2P" } else { &exec_resp.executed_via },
+            exec_resp.summary
+        );
+        let vault_comp = state.vault.clone();
+        let jid_c = job.id.clone();
+        let sid_c = shard.id.clone();
+        let is_comm = shard.is_community_worker;
+        if let Ok(Ok(updated)) = tokio::task::spawn_blocking(move || {
+            vault_comp.complete_queue_shard(&jid_c, &sid_c, &summary, is_comm)
+        })
+        .await
+        {
+            job = updated;
+        }
+        executions.push(exec_resp);
+    }
+
+    crate::record_audit_event(
+        &state,
+        "queue_job_executed",
+        &job.id,
+        serde_json::json!({
+            "executed_shards": executions.len(),
+            "remote_p2p_shards": remote_p2p_shards,
+            "local_shards": local_shards,
+            "completed_shards": job.completed_shards,
+            "total_shards": job.total_shards,
+        }),
+    )
+    .await;
+
+    Json(serde_json::json!({
+        "ok": true,
+        "job": job,
+        "executions": executions,
+    }))
+    .into_response()
 }
 
 // =========================================================================
@@ -1878,98 +2279,7 @@ pub struct ModelCatalogViewDto {
 }
 
 fn detect_hardware_profile_blocking() -> HostHardwareProfileDto {
-    let os = std::env::consts::OS.to_string();
-    let arch = std::env::consts::ARCH.to_string();
-    let cpu_cores = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4);
-
-    let mut cpu_brand = format!("{os} {arch}");
-    let mut total_ram_gb = 8.0_f64;
-
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(out) = Command::new("sysctl").args(["-n", "machdep.cpu.brand_string"]).output()
-            && out.status.success()
-        {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !s.is_empty() {
-                cpu_brand = s;
-            }
-        }
-        if let Ok(out) = Command::new("sysctl").args(["-n", "hw.memsize"]).output()
-            && out.status.success()
-            && let Ok(bytes) = String::from_utf8_lossy(&out.stdout).trim().parse::<u64>()
-        {
-            total_ram_gb = (bytes as f64 / (1024.0 * 1024.0 * 1024.0) * 10.0).round() / 10.0;
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
-            for line in meminfo.lines() {
-                if let Some(rest) = line.strip_prefix("MemTotal:") {
-                    if let Some(kb_str) = rest.split_whitespace().next()
-                        && let Ok(kb) = kb_str.parse::<u64>()
-                    {
-                        total_ram_gb = ((kb as f64 / (1024.0 * 1024.0)) * 10.0).round() / 10.0;
-                    }
-                    break;
-                }
-            }
-        }
-    }
-
-    let mut free_disk_gb = 40.0_f64;
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/".to_string());
-    #[cfg(unix)]
-    if let Ok(out) = Command::new("df").args(["-k", &home]).output()
-        && out.status.success()
-    {
-        let txt = String::from_utf8_lossy(&out.stdout);
-        if let Some(line) = txt.lines().nth(1) {
-            let cols: Vec<&str> = line.split_whitespace().collect();
-            if cols.len() >= 4
-                && let Ok(avail_kb) = cols[3].parse::<u64>()
-            {
-                free_disk_gb = ((avail_kb as f64 / (1024.0 * 1024.0)) * 10.0).round() / 10.0;
-            }
-        }
-    }
-
-    let apple_silicon = os == "macos" && arch == "aarch64";
-    let metal_or_gpu = if apple_silicon {
-        format!("Apple Silicon Unified Memory ({total_ram_gb:.0} GB Metal GPU)")
-    } else if os == "macos" {
-        "macOS x86_64 GPU".to_string()
-    } else if cmd_exists("nvidia-smi") {
-        "NVIDIA CUDA GPU".to_string()
-    } else {
-        "CPU / Integrated GPU".to_string()
-    };
-
-    let mut runtimes = Vec::new();
-    for tool in ["ollama", "python3", "ffmpeg", "huggingface-cli", "git", "mlx_lm"] {
-        if cmd_exists(tool) {
-            runtimes.push(tool.to_string());
-        }
-    }
-    if !runtimes.iter().any(|r| r == "mlx_lm") && python_module_exists("mlx_lm") {
-        runtimes.push("mlx_lm".to_string());
-    }
-
-    HostHardwareProfileDto {
-        os,
-        arch,
-        cpu_brand,
-        cpu_cores,
-        total_ram_gb,
-        free_disk_gb,
-        apple_silicon,
-        metal_or_gpu,
-        runtimes,
-    }
+    crate::monitor::collect_host_hardware_profile()
 }
 
 fn evaluate_model_compatibility(

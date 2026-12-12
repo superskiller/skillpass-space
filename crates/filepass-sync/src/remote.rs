@@ -217,6 +217,42 @@ pub type TalkRpcFuture = Pin<Box<dyn Future<Output = Result<String>> + Send>>;
 pub type TalkRpcHandler =
     Arc<dyn Fn(TalkP2pEnvelope, String, bool) -> TalkRpcFuture + Send + Sync>;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QueueShardExecReq {
+    pub job_id: String,
+    pub shard_id: String,
+    pub job_type: String,
+    #[serde(default)]
+    pub model_id: String,
+    #[serde(default)]
+    pub input_ref: String,
+    #[serde(default)]
+    pub pq_envelope_id: String,
+    #[serde(default)]
+    pub pq_ciphertext_hex: String,
+    #[serde(default)]
+    pub sample_text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QueueShardExecResp {
+    pub ok: bool,
+    pub worker_node_id: String,
+    pub worker_name: String,
+    pub output_blake3: String,
+    pub summary: String,
+    #[serde(default)]
+    pub pii_redacted_count: usize,
+    #[serde(default)]
+    pub elapsed_ms: u64,
+    #[serde(default)]
+    pub executed_via: String,
+}
+
+pub type QueueRpcFuture = Pin<Box<dyn Future<Output = Result<QueueShardExecResp>> + Send>>;
+pub type QueueRpcHandler =
+    Arc<dyn Fn(QueueShardExecReq, String, bool) -> QueueRpcFuture + Send + Sync>;
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RemoteRpcAuth {
     #[serde(default)]
@@ -276,6 +312,9 @@ pub enum RemoteRpcOp {
         sender_is_hub: bool,
         known_peers: Vec<MeshPeerRecord>,
     },
+    QueueExecuteShard {
+        req: QueueShardExecReq,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -315,6 +354,8 @@ pub struct RemoteRpcResp {
     pub text: String,
     #[serde(default)]
     pub mesh_peers: Vec<MeshPeerRecord>,
+    #[serde(default)]
+    pub queue_result: Option<QueueShardExecResp>,
 }
 
 impl RemoteRpcResp {
@@ -330,6 +371,7 @@ impl RemoteRpcResp {
             input_result: None,
             text: String::new(),
             mesh_peers: Vec::new(),
+            queue_result: None,
         }
     }
 }
@@ -445,6 +487,7 @@ pub struct RemoteP2pNode {
     static_addrs: Arc<RwLock<HashMap<String, EndpointAddr>>>,
     conn_pool: Arc<Mutex<HashMap<String, Connection>>>,
     talk_handler: Arc<RwLock<Option<TalkRpcHandler>>>,
+    queue_handler: Arc<RwLock<Option<QueueRpcHandler>>>,
     backend: Arc<dyn RemoteHostBackend>,
     stop_tx: Option<watch::Sender<bool>>,
 }
@@ -460,6 +503,7 @@ impl RemoteP2pNode {
             static_addrs: Arc::new(RwLock::new(HashMap::new())),
             conn_pool: Arc::new(Mutex::new(HashMap::new())),
             talk_handler: Arc::new(RwLock::new(None)),
+            queue_handler: Arc::new(RwLock::new(None)),
             backend: Arc::new(NativeRemoteHostBackend),
             stop_tx: None,
         })
@@ -576,6 +620,7 @@ impl RemoteP2pNode {
             static_addrs,
             conn_pool: Arc::new(Mutex::new(HashMap::new())),
             talk_handler: Arc::new(RwLock::new(None)),
+            queue_handler: Arc::new(RwLock::new(None)),
             backend,
             stop_tx: Some(stop_tx),
         });
@@ -822,6 +867,22 @@ impl RemoteP2pNode {
 
     pub async fn set_talk_handler(&self, handler: TalkRpcHandler) {
         *self.talk_handler.write().await = Some(handler);
+    }
+
+    pub async fn set_queue_handler(&self, handler: QueueRpcHandler) {
+        *self.queue_handler.write().await = Some(handler);
+    }
+
+    pub async fn execute_remote_queue_shard(
+        &self,
+        target_node_id: &str,
+        req: QueueShardExecReq,
+    ) -> Result<QueueShardExecResp> {
+        let (resp, _) = self
+            .call_peer(target_node_id, None, RemoteRpcOp::QueueExecuteShard { req })
+            .await?;
+        resp.queue_result
+            .context("Remote peer returned no QueueExecuteShard result payload")
     }
 
     pub async fn send_talk_exchange(
@@ -1117,6 +1178,7 @@ impl RemoteP2pNode {
                     input_result: None,
                     text: String::new(),
                     mesh_peers: Vec::new(),
+                    queue_result: None,
                 }
             }
             RemoteRpcOp::ListDisplays => {
@@ -1134,6 +1196,7 @@ impl RemoteP2pNode {
                     input_result: None,
                     text: String::new(),
                     mesh_peers: Vec::new(),
+                    queue_result: None,
                 }
             }
             RemoteRpcOp::CaptureDisplay {
@@ -1160,6 +1223,7 @@ impl RemoteP2pNode {
                             input_result: None,
                             text: String::new(),
                             mesh_peers: Vec::new(),
+                            queue_result: None,
                         }
                     }
                     Ok(Err(e)) => RemoteRpcResp::err(format!("{e:#}")),
@@ -1210,6 +1274,7 @@ impl RemoteP2pNode {
                             input_result: None,
                             text: String::new(),
                             mesh_peers: Vec::new(),
+                            queue_result: None,
                         }
                     }
                     Err(e) => RemoteRpcResp::err(format!("{e}")),
@@ -1237,6 +1302,7 @@ impl RemoteP2pNode {
                         input_result: Some(res),
                         text: String::new(),
                         mesh_peers: Vec::new(),
+                        queue_result: None,
                     }
                 }
             }
@@ -1253,6 +1319,7 @@ impl RemoteP2pNode {
                     input_result: None,
                     text,
                     mesh_peers: Vec::new(),
+                    queue_result: None,
                 }
             }
             RemoteRpcOp::ClipboardPull => RemoteRpcResp {
@@ -1266,6 +1333,7 @@ impl RemoteP2pNode {
                 input_result: None,
                 text: id_snap.clipboard_text,
                 mesh_peers: Vec::new(),
+                queue_result: None,
             },
             RemoteRpcOp::TalkExchange { envelope } => {
                 let handler_opt = self.talk_handler.read().await.clone();
@@ -1282,6 +1350,7 @@ impl RemoteP2pNode {
                             input_result: None,
                             text: resp_text,
                             mesh_peers: Vec::new(),
+                            queue_result: None,
                         },
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
@@ -1328,6 +1397,30 @@ impl RemoteP2pNode {
                     input_result: None,
                     text: String::new(),
                     mesh_peers: response_peers,
+                    queue_result: None,
+                }
+            }
+            RemoteRpcOp::QueueExecuteShard { req: shard_req } => {
+                let handler_opt = self.queue_handler.read().await.clone();
+                if let Some(handler) = handler_opt {
+                    match (handler)(shard_req, req.auth.viewer_name.clone(), allow_control).await {
+                        Ok(res) => RemoteRpcResp {
+                            ok: res.ok,
+                            error: String::new(),
+                            device_name: id_snap.device_name,
+                            os: id_snap.os,
+                            allow_control,
+                            displays: Vec::new(),
+                            thumbs: Vec::new(),
+                            input_result: None,
+                            text: String::new(),
+                            mesh_peers: Vec::new(),
+                            queue_result: Some(res),
+                        },
+                        Err(e) => RemoteRpcResp::err(format!("{e:#}")),
+                    }
+                } else {
+                    RemoteRpcResp::err("QueuePass P2P végrehajtó nincs inicializálva.")
                 }
             }
         };
@@ -1551,6 +1644,7 @@ impl RemoteP2pNode {
                     input_result: None,
                     text: String::new(),
                     mesh_peers: Vec::new(),
+                    queue_result: None,
                 },
             ));
         }
@@ -1972,5 +2066,78 @@ mod tests {
         client_a.shutdown().await;
         client_b.shutdown().await;
         hub.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn queue_execute_shard_over_iroh_two_nodes_works() {
+        let host = RemoteP2pNode::start_local_for_test(
+            "MacStudio-Worker".into(),
+            Arc::new(MockMultiDisplayBackend {
+                count: 1,
+                last_inputs: std::sync::Mutex::new(Vec::new()),
+            }),
+        )
+        .await
+        .unwrap();
+        let caller = RemoteP2pNode::start_local_for_test(
+            "MacBook-Caller".into(),
+            Arc::new(MockMultiDisplayBackend {
+                count: 1,
+                last_inputs: std::sync::Mutex::new(Vec::new()),
+            }),
+        )
+        .await
+        .unwrap();
+
+        host.update_identity(None, Some("team@corp.local"), Some("queue-key-secret"), Some(1))
+            .await;
+        caller
+            .update_identity(None, Some("team@corp.local"), Some("queue-key-secret"), Some(1))
+            .await;
+
+        host.set_queue_handler(Arc::new(|qreq, _viewer, _ctrl| {
+            Box::pin(async move {
+                let hash = sha256_hex(&qreq.sample_text);
+                Ok(QueueShardExecResp {
+                    ok: true,
+                    worker_node_id: "worker-studio".into(),
+                    worker_name: "MacStudio-Worker".into(),
+                    output_blake3: hash,
+                    summary: format!("Processed {} via {}", qreq.shard_id, qreq.model_id),
+                    pii_redacted_count: 1,
+                    elapsed_ms: 4,
+                    executed_via: "iroh_p2p".into(),
+                })
+            })
+        }))
+        .await;
+
+        caller.register_peer_addr(host.endpoint_addr().unwrap()).await;
+        let resp = caller
+            .execute_remote_queue_shard(
+                host.node_id(),
+                QueueShardExecReq {
+                    job_id: "job_1".into(),
+                    shard_id: "sh_0".into(),
+                    job_type: "markdown_pii_anonymize".into(),
+                    model_id: "qwen2.5-7b".into(),
+                    input_ref: "local:///tmp/doc.md".into(),
+                    pq_envelope_id: "sppq_test".into(),
+                    pq_ciphertext_hex: String::new(),
+                    sample_text: "Confidential contract #123".into(),
+                },
+            )
+            .await
+            .unwrap();
+
+        assert!(resp.ok);
+        assert_eq!(resp.executed_via, "iroh_p2p");
+        assert_eq!(resp.worker_name, "MacStudio-Worker");
+        assert_eq!(resp.pii_redacted_count, 1);
+        assert!(resp.summary.contains("sh_0"));
+        assert_eq!(resp.output_blake3.len(), 64);
+
+        caller.shutdown().await;
+        host.shutdown().await;
     }
 }

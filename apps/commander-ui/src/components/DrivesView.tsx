@@ -40,6 +40,7 @@ import {
 import { api, isMobileStoreBuild, openExternalBrowserUrl } from "../api/client";
 import { translatePair, useI18n } from "../i18n/I18nContext";
 import type {
+  AssetSafetyReportDto,
   CloudInventoryStatusDto,
   CompanyDto,
   ContactDto,
@@ -152,6 +153,10 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
 
   // Independent, multi-drive concurrent Scan Center state
   const [serverScans, setServerScans] = useState<DriveScanProgressDto[]>([]);
+  const [safetyReport, setSafetyReport] = useState<AssetSafetyReportDto | null>(null);
+  const [safetyOpen, setSafetyOpen] = useState(false);
+  const [safetyFilter, setSafetyFilter] = useState<"red" | "yellow" | "green" | "all">("red");
+  const [safetyLoading, setSafetyLoading] = useState(false);
   const [activeScanDriveIds, setActiveScanDriveIds] = useState<Set<string>>(new Set());
   const [scanCenterOpen, setScanCenterOpen] = useState(false);
   const [expandedScanIds, setExpandedScanIds] = useState<Record<string, boolean>>({});
@@ -205,9 +210,21 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
     initialPath: string;
   }>(null);
 
+  const loadSafety321 = useCallback(async (f: "red" | "yellow" | "green" | "all") => {
+    setSafetyLoading(true);
+    try {
+      const rep = await api.getAssetSafety321(f, 80);
+      setSafetyReport(rep);
+    } catch {
+      // keep previous safetyReport if endpoint unavailable in lightweight mocks
+    } finally {
+      setSafetyLoading(false);
+    }
+  }, []);
+
   const loadDrives = useCallback(async () => {
     try {
-      const [list, cloud, dash, devs, comps, cnts, scans] = await Promise.all([
+      const [list, cloud, dash, devs, comps, cnts, scans, safety] = await Promise.all([
         api.drivesList(),
         api.cloudInventoryStatus().catch(() => null),
         api.syncDashboard().catch(() => null),
@@ -215,12 +232,14 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
         api.listCompanies().catch(() => []),
         api.listContacts().catch(() => []),
         api.drivesScans().catch(() => [] as DriveScanProgressDto[]),
+        api.getAssetSafety321(safetyFilter, 80).catch(() => null),
       ]);
       setDrives(list);
       setDevices(devs);
       setCompanies(comps);
       setContacts(cnts);
       setServerScans(scans);
+      if (safety) setSafetyReport(safety);
       if (scans.some((s) => s.status === "running")) {
         setScanCenterOpen(true);
       }
@@ -232,7 +251,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [safetyFilter]);
 
   const loadDetails = useCallback(async (id: string) => {
     try {
@@ -821,6 +840,12 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                   <Cloud size={11} />{" "}
                   {cloudStatus ? fmtBytes(cloudStatus.estimated_bundle_bytes) : "0 B"} / 100 MB
                 </span>
+                {safetyReport && (
+                  <span className={`dp-stat-pill ${safetyReport.red_files > 0 ? "is-danger" : "is-ok"}`}>
+                    <ShieldCheck size={11} />{" "}
+                    {trf("3-2-1: {0}/100", "3-2-1: {0}/100", [safetyReport.overall_score])}
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -853,6 +878,16 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                 {runningScanCount > 0
                   ? trf("Szkennelések ({0} aktív)", "Scans ({0} active)", [runningScanCount])
                   : trf("Szkennelések ({0})", "Scans ({0})", [serverScans.length])}
+              </button>
+              <button
+                type="button"
+                className={`btn-sm ${safetyOpen ? "primary" : ""}`}
+                onClick={() => setSafetyOpen((v) => !v)}
+              >
+                <ShieldCheck size={13} />{" "}
+                {safetyReport
+                  ? trf("3-2-1 Védelem ({0}%)", "3-2-1 Safety ({0}%)", [safetyReport.overall_score])
+                  : tr("3-2-1 Vagyonbiztonság", "3-2-1 Safety")}
               </button>
             </>
           )}
@@ -1050,6 +1085,125 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Expandable 3-2-1 Enterprise Asset Safety Center */}
+      {safetyOpen && safetyReport && (
+        <div className="dp-scan-center" style={{ borderLeft: "4px solid #7C3AED" }}>
+          <div className="dp-scan-center-head">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <ShieldCheck size={15} color="#7C3AED" />
+              <strong>{tr("3-2-1 Vagyonbiztonsági Központ", "3-2-1 Enterprise Asset Safety Center")}</strong>
+              <span className={`pill-badge ${safetyReport.overall_score >= 80 ? "ok" : safetyReport.red_files > 0 ? "danger" : ""}`}>
+                {trf("{0}/100 pont", "{0}/100 score", [safetyReport.overall_score])}
+              </span>
+              <span className="pill-badge muted">
+                {trf("3 másolat: {0}%", "3 copies: {0}%", [safetyReport.rule_3_copies_pct.toFixed(1)])}
+              </span>
+              <span className={`pill-badge ${safetyReport.rule_2_media_ok ? "ok" : "danger"}`}>
+                {trf("2 adathordozó ({0})", "2 media ({0})", [safetyReport.distinct_media_count])}
+              </span>
+              <span className={`pill-badge ${safetyReport.rule_1_offsite_ok ? "ok" : "danger"}`}>
+                {trf("1 külső/felhő ({0})", "1 off-site/cloud ({0})", [safetyReport.offsite_or_cloud_volumes])}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={() => loadSafety321(safetyFilter)}
+              disabled={safetyLoading}
+            >
+              <RefreshCw size={12} className={safetyLoading ? "spin" : ""} />{" "}
+              {tr("Újraszámolás", "Recalculate")}
+            </button>
+          </div>
+
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+            {(
+              [
+                ["red", trf("Kockázatos 1 példány ({0} · {1})", "Risk 1 copy ({0} · {1})", [safetyReport.red_files, fmtBytes(safetyReport.red_bytes)])],
+                ["yellow", trf("Figyelem 2 példány ({0} · {1})", "Warn 2 copies ({0} · {1})", [safetyReport.yellow_files, fmtBytes(safetyReport.yellow_bytes)])],
+                ["green", trf("Biztonságos 3+ ({0} · {1})", "Safe 3+ ({0} · {1})", [safetyReport.green_files, fmtBytes(safetyReport.green_bytes)])],
+                ["all", trf("Mind ({0})", "All ({0})", [safetyReport.unique_content_hashes])],
+              ] as ["red" | "yellow" | "green" | "all", string][]
+            ).map(([fId, fLabel]) => (
+              <button
+                key={fId}
+                type="button"
+                className={`btn-xs ${safetyFilter === fId ? "primary" : ""}`}
+                onClick={() => {
+                  setSafetyFilter(fId);
+                  loadSafety321(fId);
+                }}
+              >
+                {fLabel}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: "grid", gap: 6, marginTop: 8, maxHeight: 280, overflowY: "auto" }}>
+            {safetyReport.items.length === 0 ? (
+              <div className="muted-sm" style={{ padding: "6px 2px" }}>
+                {tr("Nincs fájl ebben a kategóriában — futtass Gyors indexet vagy Bit-rot ellenőrzést a meghajtókon.", "No files match this filter yet — run Quick Index on your drives.")}
+              </div>
+            ) : (
+              safetyReport.items.map((item) => {
+                const firstOnlineMount = item.locations.find((l) => Boolean(l.mount_path))?.mount_path || "";
+                const color =
+                  item.copy_count >= 3
+                    ? "#059669"
+                    : item.copy_count === 2
+                      ? "#D97706"
+                      : "#DC2626";
+                return (
+                  <div
+                    key={`${item.blake3_short}-${item.rel_path}`}
+                    className="ws-card"
+                    style={{
+                      borderLeft: `4px solid ${color}`,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <strong>{item.name}</strong>
+                        <span className="muted-sm">{fmtBytes(item.size)}</span>
+                        <span className={`pill-badge ${item.copy_count >= 3 ? "ok" : item.copy_count <= 1 ? "danger" : ""}`}>
+                          {trf("{0} példány", "{0} copies", [item.copy_count])}
+                        </span>
+                        {item.has_offsite && (
+                          <span className="pill-badge ok">{tr("Van off-site", "Has off-site")}</span>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+                        <code className="dict-ref" style={{ fontSize: 10 }}>{item.rel_path}</code>
+                        {item.locations.map((loc) => (
+                          <span key={loc.volume_id} className="pill-badge muted">
+                            {`${loc.volume_label}${loc.host_name ? ` (${loc.host_name})` : ""}`}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {onOpenCopyPassWithPath && firstOnlineMount && (
+                      <button
+                        type="button"
+                        className="btn-xs primary"
+                        onClick={() => onOpenCopyPassWithPath(firstOnlineMount)}
+                      >
+                        <Copy size={11} />{" "}
+                        {tr("Mentés CopyPass-szal", "Back up with CopyPass")}
+                      </button>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 

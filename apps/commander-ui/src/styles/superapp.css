@@ -2348,8 +2348,27 @@
   .agp-grid,
   .agp-app-grid,
   .prj-datasheet-grid,
+  .task-meta-grid,
   .news-grid {
     grid-template-columns: 1fr;
+  }
+  .task-modal-card,
+  .task-modal-form,
+  .task-modal-field {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .seg-group {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .seg-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
   .agp-card {
     padding: 12px;

@@ -7,6 +7,7 @@ import {
   Box as SuiteBoxIcon,
 } from "lucide-react";
 import {
+  Activity,
   Bot,
   Camera,
   Clipboard,
@@ -161,6 +162,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     contactspass: tr("SkillPass · ContactsPass & Cégek", "SkillPass · ContactsPass & Companies"),
     queuepass: "SkillPass · QueuePass Mesh",
     modelpass: tr("SkillPass · ModellPass", "SkillPass · ModelPass"),
+    monitorpass: "SkillPass · MonitorPass",
     webpass: tr("SkillPass · WebPass Böngésző", "SkillPass · WebPass Browser"),
     hub: "SkillPass · Space Hub",
   };
@@ -311,6 +313,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("ModellPass", "ModelPass"),
       icon: <SuiteBoxIcon size={18} />,
       onClick: () => onSelectApp("modelpass"),
+    },
+    monitorpass: {
+      label: tr("Monitor", "Monitor"),
+      title: "MonitorPass",
+      icon: <Activity size={18} />,
+      onClick: () => onSelectApp("monitorpass"),
     },
     webpass: {
       label: "WebPass",

@@ -50,6 +50,10 @@ pub struct PeerSnapshot {
     pub device_name: String,
     pub online: bool,
     pub connection_kind: String,
+    #[serde(default)]
+    pub remote_addr: Option<String>,
+    #[serde(default)]
+    pub rtt_ms: Option<u64>,
     pub last_seen_ms: u64,
     pub manifest: BTreeMap<String, EntryState>,
 }
@@ -127,26 +131,27 @@ fn is_lan_ip(ip: IpAddr) -> bool {
     }
 }
 
-fn classify_connection_kind(conn: &iroh::endpoint::Connection) -> String {
+fn classify_connection_path(
+    conn: &iroh::endpoint::Connection,
+) -> (String, Option<String>, Option<u64>) {
     let paths = conn.paths();
-    if let Some(selected) = paths.iter().find(|p| p.is_selected()) {
-        return match selected.remote_addr() {
-            TransportAddr::Ip(sock) if is_lan_ip(sock.ip()) => "lan".to_string(),
-            TransportAddr::Ip(_) => "direct".to_string(),
-            TransportAddr::Relay(_) => "relay".to_string(),
-            _ => "relay".to_string(),
+    let best = paths
+        .iter()
+        .find(|p| p.is_selected())
+        .or_else(|| paths.iter().find(|p| matches!(p.remote_addr(), TransportAddr::Ip(_))))
+        .or_else(|| paths.iter().next());
+    if let Some(p) = best {
+        let rtt = p.rtt().as_millis().min(u64::MAX as u128) as u64;
+        return match p.remote_addr() {
+            TransportAddr::Ip(sock) if is_lan_ip(sock.ip()) => {
+                ("lan".to_string(), Some(sock.to_string()), Some(rtt))
+            }
+            TransportAddr::Ip(sock) => ("direct".to_string(), Some(sock.to_string()), Some(rtt)),
+            TransportAddr::Relay(url) => ("relay".to_string(), Some(url.to_string()), Some(rtt)),
+            _ => ("relay".to_string(), None, Some(rtt)),
         };
     }
-    for p in paths.iter() {
-        if let TransportAddr::Ip(sock) = p.remote_addr() {
-            return if is_lan_ip(sock.ip()) {
-                "lan".to_string()
-            } else {
-                "direct".to_string()
-            };
-        }
-    }
-    "relay".to_string()
+    ("relay".to_string(), None, None)
 }
 
 struct ActivePeerGuard {
@@ -327,6 +332,8 @@ impl NodeCtx {
         endpoint_id: &str,
         device_name: &str,
         connection_kind: &str,
+        remote_addr: Option<String>,
+        rtt_ms: Option<u64>,
     ) {
         let Some(dash) = &self.dashboard else {
             return;
@@ -343,6 +350,8 @@ impl NodeCtx {
                 device_name: device_name.to_string(),
                 online: true,
                 connection_kind: connection_kind.to_string(),
+                remote_addr,
+                rtt_ms,
                 last_seen_ms: now_unix_ms(),
                 manifest: existing_manifest,
             },
@@ -355,6 +364,8 @@ impl NodeCtx {
         endpoint_id: &str,
         device_name: &str,
         connection_kind: &str,
+        remote_addr: Option<String>,
+        rtt_ms: Option<u64>,
         manifest: BTreeMap<String, EntryState>,
     ) {
         let Some(dash) = &self.dashboard else {
@@ -365,6 +376,8 @@ impl NodeCtx {
             device_name: device_name.to_string(),
             online: true,
             connection_kind: connection_kind.to_string(),
+            remote_addr,
+            rtt_ms,
             last_seen_ms: now_unix_ms(),
             manifest,
         };
@@ -383,6 +396,7 @@ impl NodeCtx {
         let mut guard = dash.peer_snapshots.write().await;
         if let Some(snap) = guard.get_mut(endpoint_id) {
             snap.online = false;
+            snap.rtt_ms = None;
             let _ = save_peer_snapshots(&self.snapshots_path, &guard);
         } else {
             let short = &endpoint_id[..8.min(endpoint_id.len())];
@@ -393,6 +407,8 @@ impl NodeCtx {
                     device_name: format!("Gép ({short}…)"),
                     online: false,
                     connection_kind: "offline".to_string(),
+                    remote_addr: None,
+                    rtt_ms: None,
                     last_seen_ms: 0,
                     manifest: BTreeMap::new(),
                 },
@@ -1249,9 +1265,15 @@ async fn run_outgoing_session<A: Into<iroh::EndpointAddr>>(
 
     ctx.merge_peers(&remote_peers, &remote_id_str).await;
 
-    let conn_kind = classify_connection_kind(&conn);
-    ctx.mark_peer_online(&remote_id_str, &peer_device_name, &conn_kind)
-        .await;
+    let (conn_kind, remote_addr, rtt_ms) = classify_connection_path(&conn);
+    ctx.mark_peer_online(
+        &remote_id_str,
+        &peer_device_name,
+        &conn_kind,
+        remote_addr,
+        rtt_ms,
+    )
+    .await;
     status_tx.send_modify(|st| {
         st.connected_peers = st.connected_peers.max(1);
         if !st.paused {
@@ -1322,9 +1344,16 @@ async fn run_outgoing_session<A: Into<iroh::EndpointAddr>>(
     )
     .await?;
 
-    let conn_kind = classify_connection_kind(&conn);
-    ctx.record_peer_snapshot(&remote_id_str, &peer_device_name, &conn_kind, remote_entries)
-        .await;
+    let (conn_kind, remote_addr, rtt_ms) = classify_connection_path(&conn);
+    ctx.record_peer_snapshot(
+        &remote_id_str,
+        &peer_device_name,
+        &conn_kind,
+        remote_addr,
+        rtt_ms,
+        remote_entries,
+    )
+    .await;
 
     let _ = send.finish();
     conn.close(0u32.into(), b"done");
@@ -1429,9 +1458,15 @@ async fn handle_incoming_connection(
     )
     .await?;
 
-    let conn_kind = classify_connection_kind(&conn);
-    ctx.mark_peer_online(&remote_id_str, &peer_device_name, &conn_kind)
-        .await;
+    let (conn_kind, remote_addr, rtt_ms) = classify_connection_path(&conn);
+    ctx.mark_peer_online(
+        &remote_id_str,
+        &peer_device_name,
+        &conn_kind,
+        remote_addr,
+        rtt_ms,
+    )
+    .await;
     status_tx.send_modify(|st| {
         st.connected_peers = st.connected_peers.max(1);
         if !st.paused {
@@ -1501,9 +1536,16 @@ async fn handle_incoming_connection(
     )
     .await?;
 
-    let conn_kind = classify_connection_kind(&conn);
-    ctx.record_peer_snapshot(&remote_id_str, &peer_device_name, &conn_kind, remote_entries)
-        .await;
+    let (conn_kind, remote_addr, rtt_ms) = classify_connection_path(&conn);
+    ctx.record_peer_snapshot(
+        &remote_id_str,
+        &peer_device_name,
+        &conn_kind,
+        remote_addr,
+        rtt_ms,
+        remote_entries,
+    )
+    .await;
 
     let _ = send.finish();
     let _ = tokio::time::timeout(Duration::from_secs(2), recv.read_to_end(16)).await;

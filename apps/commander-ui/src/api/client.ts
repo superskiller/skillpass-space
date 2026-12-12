@@ -1,13 +1,17 @@
 import type {
+  AgentApprovalRequestDto,
   AgentBlueprintDto,
   AgentContactMetaDto,
   AgentDto,
+  AgentGovernanceResponseDto,
   AgentMarketplaceItemDto,
   AgentProtocolDto,
+  AgentScopePolicyDto,
   AgentSessionDto,
   AgentSquadDto,
   AgentWorkflowDto,
   AndroidDeviceDiagnostics,
+  AssetSafetyReportDto,
   ComplianceReportDto,
   MeshPeerRecordDto,
   NetworkMeshStatusDto,
@@ -63,17 +67,26 @@ import type {
   PassIntentPayload,
   GitStatusDto,
   HostHardwareProfileDto,
+  HybridPqPublicKeyDto,
   IngestAgentTasksResultDto,
   KanbanBoardDto,
   ListDirResponse,
   MachineAgentScanDto,
   McpConfigSnippetsDto,
   ModelCatalogViewDto,
+  MonitorAlertRuleConfig,
+  MonitorSecuritySensorDto,
+  MonitorSnapshotDto,
+  MonitorSpeedTestResultDto,
   MultiRenamePreview,
   MultiRenameRequest,
   NewsFeedResponseDto,
   NoteChecklistItemDto,
   NoteDto,
+  PartnerAccessMode,
+  PartnerGrantDto,
+  PartnerIncomingTunnelDto,
+  PartnersListResponseDto,
   PersonDirectoryDto,
   PreviewPayload,
   ProfileHistoryEntryDto,
@@ -85,6 +98,7 @@ import type {
   PromoteNoteResultDto,
   ProtocolActionDto,
   QueueJobDto,
+  QueueJobExecuteResponseDto,
   QueueWorkerDto,
   RemoteDevicesResponseDto,
   RemoteDisplaysResponseDto,
@@ -138,6 +152,8 @@ import type {
   LocalRollbackVersionDto,
   UpdatePrefsDto,
   UpdateStatusDto,
+  VaultContainerMetaDto,
+  VaultContainerOpenDto,
   VaultStatusDto,
   VolumeInfo,
   WorkspaceDto,
@@ -788,6 +804,12 @@ export const api = {
     }),
   appsManifest: () => apiFetch<SkillPassAppManifest[]>("/api/apps/manifest"),
   vaultStatus: () => apiFetch<VaultStatusDto>("/api/vault/status"),
+  vaultPqIdentity: () => apiFetch<HybridPqPublicKeyDto>("/api/vault/pq-identity"),
+  vaultSetAutoLock: (minutes: number) =>
+    apiFetch<{ ok: boolean; auto_lock_minutes: number }>("/api/vault/auto-lock", {
+      method: "PUT",
+      body: JSON.stringify({ minutes }),
+    }),
   vaultInit: (password: string) =>
     apiFetch<{ ok: boolean; recovery_phrase: string }>("/api/vault/init", {
       method: "POST",
@@ -806,10 +828,74 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  vaultRevealSecret: (id: string, password?: string) =>
+    apiFetch<{ id: string; plaintext: string }>(
+      `/api/vault/secrets/${encodeURIComponent(id)}/reveal`,
+      {
+        method: "POST",
+        body: JSON.stringify(password ? { password } : {}),
+      }
+    ),
   vaultDeleteSecret: (id: string) =>
     apiFetch<{ ok: boolean }>(`/api/vault/secrets/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  vaultListContainers: () => apiFetch<VaultContainerMetaDto[]>("/api/vault/containers"),
+  vaultSealContainer: (payload: {
+    source_path: string;
+    label?: string;
+    remove_source?: boolean;
+  }) =>
+    apiFetch<VaultContainerMetaDto>("/api/vault/containers/seal", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  vaultOpenContainer: (id: string, dest_path: string) =>
+    apiFetch<VaultContainerOpenDto>(
+      `/api/vault/containers/${encodeURIComponent(id)}/open`,
+      {
+        method: "POST",
+        body: JSON.stringify({ dest_path }),
+      }
+    ),
+  vaultDeleteContainer: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/vault/containers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  getVaultAuditChainFiltered: (params?: { limit?: number; action?: string; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.action) qs.set("action", params.action);
+    if (params?.q) qs.set("q", params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<VaultAuditChainResponseDto>(`/api/vault/audit-chain${suffix}`);
+  },
+  exportVaultAuditChainCsv: async (params?: {
+    limit?: number;
+    action?: string;
+    q?: string;
+  }): Promise<string> => {
+    const qs = new URLSearchParams();
+    qs.set("format", "csv");
+    qs.set("limit", String(params?.limit || 500));
+    if (params?.action) qs.set("action", params.action);
+    if (params?.q) qs.set("q", params.q);
+    const path = `/api/vault/audit-chain?${qs.toString()}`;
+    const hasTauri = typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
+    if (activeTransport === "tauri-ipc" && hasTauri) {
+      const proxied = await tauriProxyRequest(path, { method: "GET" });
+      if (proxied.status < 200 || proxied.status >= 300) {
+        throw new Error(parseProxyError(proxied));
+      }
+      return proxied.body;
+    }
+    const conn = await getDaemonConnection();
+    const res = await fetch(`${conn.url}${path}`, {
+      headers: { "X-FilePass-Token": conn.token },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  },
   vaultGetSkillPass: () => apiFetch<SkillPassAuthConfig>("/api/vault/skillpass"),
   vaultSetSkillPass: (cfg: SkillPassAuthConfig) =>
     apiFetch<SkillPassAuthConfig>("/api/vault/skillpass", {
@@ -2112,6 +2198,15 @@ export const api = {
     apiFetch<QueueJobDto>(`/api/queue/jobs/${encodeURIComponent(id)}/dispatch`, {
       method: "POST",
     }),
+  executeQueueJob: (id: string) =>
+    apiFetch<QueueJobExecuteResponseDto>(`/api/queue/jobs/${encodeURIComponent(id)}/execute`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  getAssetSafety321: (filter = "red", limit = 80) =>
+    apiFetch<AssetSafetyReportDto>(
+      `/api/drives/safety-321?filter=${encodeURIComponent(filter)}&limit=${limit}`
+    ),
   completeQueueShard: (
     jobId: string,
     shardId: string,
@@ -2170,6 +2265,107 @@ export const api = {
     apiFetch<WebPassProbeResult>("/api/webpass/probe", {
       method: "POST",
       body: JSON.stringify({ url }),
+    }),
+  // MonitorPass Telemetry, Speed Test & Security Sensors
+  getMonitorSnapshot: () => apiFetch<MonitorSnapshotDto>("/api/monitor/snapshot"),
+  getMonitorRules: () => apiFetch<MonitorAlertRuleConfig>("/api/monitor/rules"),
+  saveMonitorRules: (rules: MonitorAlertRuleConfig) =>
+    apiFetch<{ ok: boolean; rules: MonitorAlertRuleConfig }>("/api/monitor/rules", {
+      method: "PUT",
+      body: JSON.stringify(rules),
+    }),
+  runMonitorSpeedTest: () =>
+    apiFetch<MonitorSpeedTestResultDto>("/api/monitor/speed-test", {
+      method: "POST",
+    }),
+  getMonitorSecurity: () => apiFetch<MonitorSecuritySensorDto[]>("/api/monitor/security"),
+  // Zero-Trust External Partner Tunnels
+  listPartnerGrants: () => apiFetch<PartnersListResponseDto>("/api/partners/grants"),
+  createPartnerGrant: (req: {
+    partner_name: string;
+    partner_org?: string;
+    partner_email?: string;
+    partner_node_id?: string;
+    shared_folder: string;
+    access_mode: PartnerAccessMode;
+    ttl_days?: number;
+  }) =>
+    apiFetch<{
+      ok: boolean;
+      grant: PartnerGrantDto;
+      invite_uri: string;
+      grants: PartnerGrantDto[];
+    }>("/api/partners/grants", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  revokePartnerGrant: (id: string) =>
+    apiFetch<{ ok: boolean; grants: PartnerGrantDto[] }>(
+      `/api/partners/grants/${encodeURIComponent(id)}/revoke`,
+      { method: "POST" }
+    ),
+  deletePartnerGrant: (id: string) =>
+    apiFetch<{
+      ok: boolean;
+      removed: boolean;
+      grants: PartnerGrantDto[];
+      incoming: PartnerIncomingTunnelDto[];
+    }>(`/api/partners/grants/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  joinPartnerTunnel: (uri: string) =>
+    apiFetch<{
+      ok: boolean;
+      tunnel: PartnerIncomingTunnelDto;
+      incoming: PartnerIncomingTunnelDto[];
+    }>("/api/partners/join", {
+      method: "POST",
+      body: JSON.stringify({ uri }),
+    }),
+  // Vault Brain Agent Governance & Human Approval Gate
+  getAgentGovernance: () =>
+    apiFetch<AgentGovernanceResponseDto>("/api/agents/governance"),
+  upsertAgentPolicy: (req: {
+    agent_id: string;
+    agent_name?: string;
+    allowed_roots: string[];
+    allow_write: boolean;
+    require_human_approval: boolean;
+    pii_redaction_enforced: boolean;
+  }) =>
+    apiFetch<{ ok: boolean; policy: AgentScopePolicyDto; policies: AgentScopePolicyDto[] }>(
+      "/api/agents/governance/policies",
+      {
+        method: "PUT",
+        body: JSON.stringify(req),
+      }
+    ),
+  deleteAgentPolicy: (agentId: string) =>
+    apiFetch<{ ok: boolean; removed: boolean; policies: AgentScopePolicyDto[] }>(
+      `/api/agents/governance/policies/${encodeURIComponent(agentId)}`,
+      { method: "DELETE" }
+    ),
+  createAgentApproval: (req: {
+    agent_id: string;
+    agent_name?: string;
+    tool?: string;
+    target_uri: string;
+    summary?: string;
+  }) =>
+    apiFetch<{
+      ok: boolean;
+      approval: AgentApprovalRequestDto;
+      approvals: AgentApprovalRequestDto[];
+    }>("/api/agents/governance/approvals", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  decideAgentApproval: (id: string, decision: "approved" | "rejected") =>
+    apiFetch<{
+      ok: boolean;
+      approval: AgentApprovalRequestDto;
+      approvals: AgentApprovalRequestDto[];
+    }>(`/api/agents/governance/approvals/${encodeURIComponent(id)}/decide`, {
+      method: "POST",
+      body: JSON.stringify({ decision }),
     }),
 };
 
