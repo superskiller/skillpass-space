@@ -1258,12 +1258,13 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     <div className="superapp-split talk-v2-shell">
       <aside className="superapp-sidebar talk-v2-sidebar">
         <div className="superapp-side-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <MessageSquare size={18} color="#7c3aed" />
-            <strong>TalkPass</strong>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+            <MessageSquare size={18} color="#7c3aed" style={{ flexShrink: 0 }} />
+            <strong className="truncate">TalkPass</strong>
             {syncStatus && (
               <span
                 className={`talk-v2-mesh-dot ${syncStatus.authorized_peers > 0 ? "online" : "idle"}`}
+                style={{ flexShrink: 0 }}
                 title={
                   syncStatus.authorized_peers > 0
                     ? trf("{0} gép online P2P hálózaton", "{0} peers online on P2P mesh", [syncStatus.authorized_peers])
@@ -1272,7 +1273,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
               />
             )}
           </div>
-          <div style={{ display: "flex", gap: 4 }}>
+          <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
             <button
               type="button"
               className="btn-xs"
@@ -1287,10 +1288,11 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
             </button>
             <button
               type="button"
-              className="btn-sm primary"
+              className="btn-xs primary"
+              style={{ whiteSpace: "nowrap" }}
               onClick={() => setShowNewChannel((v) => !v)}
             >
-              <Plus size={14} /> {tr("Szoba", "Room")}
+              <Plus size={12} /> {tr("Szoba", "Room")}
             </button>
           </div>
         </div>
@@ -1632,7 +1634,18 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                   )}
                 </div>
                 <div className="muted-sm">
-                  {activeChannel.topic || tr("TalkPass P2P Csapatmunka", "TalkPass P2P Collaboration")}
+                  {(() => {
+                    const rawTopic = activeChannel.topic || "";
+                    if (
+                      activeChannel.target_type === "dm_agent" &&
+                      (rawTopic.startsWith("AI Agent csatorna · ") ||
+                        rawTopic.startsWith("AI Agent channel · "))
+                    ) {
+                      const rest = rawTopic.replace(/^AI Agent (?:csatorna|channel) · /, "");
+                      return `${tr("AI Agent csatorna", "AI Agent channel")} · ${rest}`;
+                    }
+                    return rawTopic || tr("TalkPass P2P Csapatmunka", "TalkPass P2P Collaboration");
+                  })()}
                 </div>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>

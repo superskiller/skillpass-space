@@ -732,7 +732,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                     <span className="sp-ws-badge" style={{ background: badgeColor }}>
                       {idx === 0 || ws.id === "default" ? <Layers size={11} /> : initial}
                     </span>
-                    <span>{ws.name}</span>
+                    <span className="sp-ws-name">{ws.name}</span>
                     <span className="sp-ws-app-tag">
                       {favCount} {tr("app", "apps")}
                     </span>
@@ -756,6 +756,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               );
             })}
 
+          </div>
+
+          <div className="sp-ws-pinned-actions">
             {creatingWs ? (
               <form
                 className="sp-ws-inline-form"

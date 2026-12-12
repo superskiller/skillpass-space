@@ -36,3 +36,7 @@ jobs:
       - run: npm run verify:ui
       - run: npm run verify:store
       - run: npm run build
+      - name: Install Playwright Python + Chromium for Layout & E2E checks
+        run: python3 -m pip install --quiet playwright && python3 -m playwright install chromium --with-deps || python3 -m playwright install chromium
+      - run: npm run verify:layout
+      - run: npm run verify:e2e
