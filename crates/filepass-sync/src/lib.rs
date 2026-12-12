@@ -9,8 +9,8 @@ pub mod service;
 pub mod state;
 
 pub use config::{
-    Config, apply_new_sync_key, apply_sync_settings, dashboard_url_file_path, ensure_or_auto_init,
-    load_or_create_ui_token,
+    Config, EU_COSMOS_RELAY_URL, NetworkSovereigntyMode, apply_new_sync_key, apply_sync_settings,
+    bind_sovereign_endpoint, dashboard_url_file_path, ensure_or_auto_init, load_or_create_ui_token,
 };
 pub use engine::{DashboardHandle, EngineCommand, EngineStatus};
 pub use permissions::{FolderPermissions, FolderVisibility, normalize_folder_key};
@@ -18,6 +18,7 @@ pub use protocol::TransferProgress;
 pub use remote::{
     DiscoveredRemotePeer, LAN_BEACON_PORT, REMOTE_ALPN, RemoteP2pNode, RemoteRpcOp,
     RemoteRpcResp, RemoteThumbMeta, TalkP2pEnvelope, TalkRpcFuture, TalkRpcHandler,
+    peer_matches_identity,
 };
 pub use remote_host::{
     HostPermissionStatus, RemoteDisplayInfo, RemoteInputEvent, RemoteInputResult,

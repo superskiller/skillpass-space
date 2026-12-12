@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-APT_URL="https://skillpass-id.github.io/skillpass/apt"
+APT_URL="https://superskiller.github.io/skillpass-space/apt"
 LIST_FILE="/etc/apt/sources.list.d/skillpass.list"
 ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m)"
 

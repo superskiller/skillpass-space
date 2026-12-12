@@ -8,9 +8,10 @@ use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
-use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey, endpoint::Connection, endpoint::presets};
+use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey, endpoint::Connection};
 use iroh_mdns_address_lookup::MdnsAddressLookup;
 use rand::RngCore;
+use ring::hmac;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, RwLock, watch};
@@ -36,6 +37,84 @@ pub fn sha256_hex(raw: &str) -> String {
     let mut h = Sha256::new();
     h.update(raw.as_bytes());
     hex::encode(h.finalize())
+}
+
+pub fn lan_discovery_account_tag(account_hash: &str) -> String {
+    if account_hash.trim().is_empty() {
+        String::new()
+    } else {
+        sha256_hex(&format!("skillpass:lan-disc-acct:v2:{account_hash}"))
+    }
+}
+
+pub fn lan_discovery_sync_tag(sync_key_hash: &str) -> String {
+    if sync_key_hash.trim().is_empty() {
+        String::new()
+    } else {
+        sha256_hex(&format!("skillpass:lan-disc-sync:v2:{sync_key_hash}"))
+    }
+}
+
+pub fn share_code_discovery_hint(node_id: &str, digits: &str) -> String {
+    sha256_hex(&format!("skillpass:share-hint:v2:{node_id}:{digits}"))
+}
+
+pub fn compute_rpc_auth_proof(
+    secret_hash: &str,
+    caller_node_id: &str,
+    target_node_id: &str,
+    bucket_min: u64,
+) -> String {
+    if secret_hash.is_empty() || caller_node_id.is_empty() || target_node_id.is_empty() {
+        return String::new();
+    }
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret_hash.as_bytes());
+    let msg = format!("skillpass:rpc-auth:v2:{caller_node_id}:{target_node_id}:{bucket_min}");
+    hex::encode(hmac::sign(&key, msg.as_bytes()).as_ref())
+}
+
+pub fn verify_rpc_auth_proof(
+    secret_hash: &str,
+    caller_node_id: &str,
+    target_node_id: &str,
+    proof_hex: &str,
+    now_ms: u64,
+) -> bool {
+    if secret_hash.is_empty()
+        || caller_node_id.is_empty()
+        || target_node_id.is_empty()
+        || proof_hex.trim().is_empty()
+    {
+        return false;
+    }
+    let Ok(tag) = hex::decode(proof_hex.trim()) else {
+        return false;
+    };
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret_hash.as_bytes());
+    let now_min = now_ms / 60_000;
+    let start = now_min.saturating_sub(2);
+    let end = now_min.saturating_add(2);
+    for bucket in start..=end {
+        let msg = format!("skillpass:rpc-auth:v2:{caller_node_id}:{target_node_id}:{bucket}");
+        if hmac::verify(&key, msg.as_bytes(), &tag).is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn peer_matches_identity(
+    peer: &DiscoveredRemotePeer,
+    my_account_hash: &str,
+    my_sync_key_hash: &str,
+) -> bool {
+    let acct_tag = lan_discovery_account_tag(my_account_hash);
+    let sync_tag = lan_discovery_sync_tag(my_sync_key_hash);
+    let same_acct_tag = !acct_tag.is_empty() && peer.account_tag == acct_tag;
+    let same_sync_tag = !sync_tag.is_empty() && peer.sync_key_tag == sync_tag;
+    let same_acct_legacy = !my_account_hash.is_empty() && peer.account_hash == my_account_hash;
+    let same_sync_legacy = !my_sync_key_hash.is_empty() && peer.sync_key_hash == my_sync_key_hash;
+    same_acct_tag || same_sync_tag || same_acct_legacy || same_sync_legacy
 }
 
 pub fn normalize_share_code_digits(raw: &str) -> Option<String> {
@@ -76,8 +155,14 @@ pub struct DiscoveredRemotePeer {
     pub device_name: String,
     pub os: String,
     pub display_count: u32,
+    #[serde(default)]
     pub account_hash: String,
+    #[serde(default)]
     pub sync_key_hash: String,
+    #[serde(default)]
+    pub account_tag: String,
+    #[serde(default)]
+    pub sync_key_tag: String,
     #[serde(default)]
     pub user_name: String,
     #[serde(default)]
@@ -95,8 +180,10 @@ struct LanBeaconPacket {
     device_name: String,
     os: String,
     display_count: u32,
-    account_hash: String,
-    sync_key_hash: String,
+    #[serde(default)]
+    account_tag: String,
+    #[serde(default)]
+    sync_key_tag: String,
     #[serde(default)]
     user_name: String,
     #[serde(default)]
@@ -132,6 +219,12 @@ pub struct RemoteRpcAuth {
     pub account_hash: String,
     #[serde(default)]
     pub sync_key_hash: String,
+    #[serde(default)]
+    pub auth_proof_sync: String,
+    #[serde(default)]
+    pub auth_proof_account: String,
+    #[serde(default)]
+    pub auth_bucket_min: u64,
     #[serde(default)]
     pub share_code: String,
     #[serde(default)]
@@ -368,12 +461,13 @@ impl RemoteP2pNode {
     ) -> Result<Arc<Self>> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let secret_key = load_or_create_remote_secret(key_path.as_deref());
-        let endpoint = Endpoint::builder(presets::N0)
-            .secret_key(secret_key)
-            .alpns(vec![REMOTE_ALPN.to_vec()])
-            .bind()
-            .await
-            .context("Failed to bind RemotePass Iroh P2P endpoint")?;
+        let endpoint = crate::config::bind_sovereign_endpoint(
+            secret_key,
+            vec![REMOTE_ALPN.to_vec()],
+            crate::config::NetworkSovereigntyMode::from_env(),
+            crate::config::custom_relay_from_env().as_deref(),
+        )
+        .await?;
 
         if let Ok(mdns) = MdnsAddressLookup::builder().build(endpoint.id())
             && let Ok(al) = endpoint.address_lookup()
@@ -397,7 +491,7 @@ impl RemoteP2pNode {
     ) -> Result<Arc<Self>> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let secret_key = load_or_create_remote_secret(None);
-        let endpoint = Endpoint::builder(presets::Minimal)
+        let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
             .secret_key(secret_key)
             .alpns(vec![REMOTE_ALPN.to_vec()])
             .bind()
@@ -627,6 +721,41 @@ impl RemoteP2pNode {
         RemoteRpcAuth {
             account_hash: guard.account_hash.clone(),
             sync_key_hash: guard.sync_key_hash.clone(),
+            auth_proof_sync: String::new(),
+            auth_proof_account: String::new(),
+            auth_bucket_min: 0,
+            share_code: share_code.unwrap_or_default().to_string(),
+            viewer_name: viewer_name
+                .map(|s| s.to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| guard.device_name.clone()),
+        }
+    }
+
+    pub async fn auth_context_for_target(
+        &self,
+        target_node_id: &str,
+        share_code: Option<&str>,
+        viewer_name: Option<&str>,
+    ) -> RemoteRpcAuth {
+        let guard = self.identity.read().await;
+        let bucket_min = now_unix_ms_remote() / 60_000;
+        RemoteRpcAuth {
+            account_hash: String::new(),
+            sync_key_hash: String::new(),
+            auth_proof_sync: compute_rpc_auth_proof(
+                &guard.sync_key_hash,
+                &self.node_id,
+                target_node_id,
+                bucket_min,
+            ),
+            auth_proof_account: compute_rpc_auth_proof(
+                &guard.account_hash,
+                &self.node_id,
+                target_node_id,
+                bucket_min,
+            ),
+            auth_bucket_min: bucket_min,
             share_code: share_code.unwrap_or_default().to_string(),
             viewer_name: viewer_name
                 .map(|s| s.to_string())
@@ -658,14 +787,16 @@ impl RemoteP2pNode {
             device_name: id_guard.device_name.clone(),
             os: id_guard.os.clone(),
             display_count: id_guard.display_count,
-            account_hash: id_guard.account_hash.clone(),
-            sync_key_hash: id_guard.sync_key_hash.clone(),
+            account_hash: String::new(),
+            sync_key_hash: String::new(),
+            account_tag: lan_discovery_account_tag(&id_guard.account_hash),
+            sync_key_tag: lan_discovery_sync_tag(&id_guard.sync_key_hash),
             user_name: id_guard.user_name.clone(),
             skillpass_verified: id_guard.skillpass_verified,
             share_code_hashes: id_guard
                 .share_grants
-                .values()
-                .map(|g| g.code_hash.clone())
+                .keys()
+                .map(|digits| share_code_discovery_hint(&self.node_id, digits))
                 .collect(),
             transport: "iroh_p2p".to_string(),
             last_seen_ms: now_unix_ms_remote(),
@@ -730,13 +861,15 @@ impl RemoteP2pNode {
                     let node = Arc::clone(&self);
                     tokio::spawn(async move {
                         let Ok(conn) = incoming.await else { return; };
+                        let caller_node_id = conn.remote_id().to_string();
                         loop {
                             let Ok((mut send, mut recv)) = conn.accept_bi().await else {
                                 break;
                             };
                             let node_inner = Arc::clone(&node);
+                            let caller_id = caller_node_id.clone();
                             tokio::spawn(async move {
-                                let _ = node_inner.handle_stream(&mut send, &mut recv).await;
+                                let _ = node_inner.handle_stream(&mut send, &mut recv, &caller_id).await;
                             });
                         }
                     });
@@ -745,13 +878,29 @@ impl RemoteP2pNode {
         }
     }
 
-    async fn authorize_rpc(&self, auth: &RemoteRpcAuth) -> Result<(bool, bool)> {
+    async fn authorize_rpc(&self, auth: &RemoteRpcAuth, caller_node_id: &str) -> Result<(bool, bool)> {
         let now = now_unix_ms_remote();
         let mut id = self.identity.write().await;
-        if !id.sync_key_hash.is_empty() && auth.sync_key_hash == id.sync_key_hash {
+        if !id.sync_key_hash.is_empty()
+            && verify_rpc_auth_proof(
+                &id.sync_key_hash,
+                caller_node_id,
+                &self.node_id,
+                &auth.auth_proof_sync,
+                now,
+            )
+        {
             return Ok((true, true));
         }
-        if !id.account_hash.is_empty() && auth.account_hash == id.account_hash {
+        if !id.account_hash.is_empty()
+            && verify_rpc_auth_proof(
+                &id.account_hash,
+                caller_node_id,
+                &self.node_id,
+                &auth.auth_proof_account,
+                now,
+            )
+        {
             return Ok((true, true));
         }
         let code_digits: String = auth.share_code.chars().filter(|c| c.is_ascii_digit()).collect();
@@ -775,10 +924,11 @@ impl RemoteP2pNode {
         &self,
         send: &mut iroh::endpoint::SendStream,
         recv: &mut iroh::endpoint::RecvStream,
+        caller_node_id: &str,
     ) -> Result<()> {
         let (hdr, _) = read_rpc_frame(recv).await?;
         let req: RemoteRpcReq = serde_json::from_slice(&hdr)?;
-        let (authorized, allow_control) = self.authorize_rpc(&req.auth).await?;
+        let (authorized, allow_control) = self.authorize_rpc(&req.auth, caller_node_id).await?;
         if !authorized {
             let resp = RemoteRpcResp::err("Hitelesítés sikertelen (eltérő SkillPass.id / Sync kulcs vagy lejárt 12 számjegyű kód).");
             let json = serde_json::to_vec(&resp)?;
@@ -1006,8 +1156,10 @@ impl RemoteP2pNode {
                         device_name: pkt.device_name,
                         os: pkt.os,
                         display_count: pkt.display_count.max(1),
-                        account_hash: pkt.account_hash,
-                        sync_key_hash: pkt.sync_key_hash,
+                        account_hash: String::new(),
+                        sync_key_hash: String::new(),
+                        account_tag: pkt.account_tag,
+                        sync_key_tag: pkt.sync_key_tag,
                         user_name: pkt.user_name,
                         skillpass_verified: pkt.skillpass_verified,
                         share_code_hashes: pkt.share_code_hashes,
@@ -1041,20 +1193,20 @@ impl RemoteP2pNode {
                         let id = self.identity.read().await;
                         let now = now_unix_ms_remote();
                         let pkt = LanBeaconPacket {
-                            v: 1,
+                            v: 2,
                             node_id: self.node_id.clone(),
                             device_name: id.device_name.clone(),
                             os: id.os.clone(),
                             display_count: id.display_count,
-                            account_hash: id.account_hash.clone(),
-                            sync_key_hash: id.sync_key_hash.clone(),
+                            account_tag: lan_discovery_account_tag(&id.account_hash),
+                            sync_key_tag: lan_discovery_sync_tag(&id.sync_key_hash),
                             user_name: id.user_name.clone(),
                             skillpass_verified: id.skillpass_verified,
                             share_code_hashes: id
                                 .share_grants
-                                .values()
-                                .filter(|g| g.expires_at_ms > now && g.status != "denied")
-                                .map(|g| g.code_hash.clone())
+                                .iter()
+                                .filter(|(_, g)| g.expires_at_ms > now && g.status != "denied")
+                                .map(|(digits, _)| share_code_discovery_hint(&self.node_id, digits))
                                 .collect(),
                         };
                         drop(id);
@@ -1120,7 +1272,7 @@ impl RemoteP2pNode {
         share_code: Option<&str>,
         op: RemoteRpcOp,
     ) -> Result<(RemoteRpcResp, Vec<u8>)> {
-        let auth = self.auth_context(share_code, None).await;
+        let auth = self.auth_context_for_target(target_node_id, share_code, None).await;
         let req = RemoteRpcReq { auth, op };
         let hdr = serde_json::to_vec(&req)?;
 
@@ -1169,7 +1321,6 @@ impl RemoteP2pNode {
             bail!("Adj meg 12 számjegyű kódot (XXXX-XXXX-XXXX) vagy Internetes sp-rem:... meghívót!");
         };
         let digits: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
-        let wanted_hash = sha256_hex(&digits);
 
         // 1. Check own share grants first (same machine test)
         if self.identity.read().await.share_grants.contains_key(&digits) {
@@ -1192,12 +1343,12 @@ impl RemoteP2pNode {
             ));
         }
 
-        // 2. Check discovered LAN/Synced peers matching share_code_hash
+        // 2. Check discovered LAN/Synced peers matching share_code hint
         let peers = self.discover_peers(sync_dir).await;
-        for p in peers
-            .iter()
-            .filter(|p| p.share_code_hashes.contains(&wanted_hash))
-        {
+        for p in peers.iter().filter(|p| {
+            let hint = share_code_discovery_hint(&p.node_id, &digits);
+            p.share_code_hashes.contains(&hint)
+        }) {
             if let Ok((resp, _)) = self
                 .call_peer(&p.node_id, Some(&code), RemoteRpcOp::Ping)
                 .await
@@ -1457,5 +1608,100 @@ mod tests {
 
         mac_node.shutdown().await;
         win_node.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn lan_beacon_strips_raw_hashes_and_rejects_raw_or_replayed_rpc_auth() {
+        let acct_hash = sha256_hex("owner@skillpass.id");
+        let sync_hash = sha256_hex("syncsecret123");
+        let pkt = LanBeaconPacket {
+            v: 2,
+            node_id: "node-a".to_string(),
+            device_name: "Studio".to_string(),
+            os: "macos".to_string(),
+            display_count: 1,
+            account_tag: lan_discovery_account_tag(&acct_hash),
+            sync_key_tag: lan_discovery_sync_tag(&sync_hash),
+            user_name: "Istvan".to_string(),
+            skillpass_verified: true,
+            share_code_hashes: vec![],
+        };
+        let serialized = serde_json::to_string(&pkt).unwrap();
+        assert!(!serialized.contains(&acct_hash));
+        assert!(!serialized.contains(&sync_hash));
+        assert!(!serialized.contains("account_hash"));
+        assert!(!serialized.contains("sync_key_hash"));
+
+        let host_backend = Arc::new(MockMultiDisplayBackend {
+            count: 2,
+            last_inputs: std::sync::Mutex::new(Vec::new()),
+        });
+        let host = RemoteP2pNode::start_local_for_test("Host".to_string(), host_backend)
+            .await
+            .unwrap();
+        host.update_identity(None, Some("owner@skillpass.id"), Some("sync-secret-123"), Some(2))
+            .await;
+
+        let caller_id = "attacker-node-id";
+        // Raw hash replay (old insecure wire attack) must be rejected
+        let raw_replay = RemoteRpcAuth {
+            account_hash: acct_hash.clone(),
+            sync_key_hash: sync_hash.clone(),
+            auth_proof_sync: String::new(),
+            auth_proof_account: String::new(),
+            auth_bucket_min: 0,
+            share_code: String::new(),
+            viewer_name: "Evil".to_string(),
+        };
+        let (ok_raw, _) = host.authorize_rpc(&raw_replay, caller_id).await.unwrap();
+        assert!(!ok_raw);
+
+        // Beacon tag replay as proof must be rejected
+        let tag_replay = RemoteRpcAuth {
+            auth_proof_sync: lan_discovery_sync_tag(&sync_hash),
+            auth_proof_account: lan_discovery_account_tag(&acct_hash),
+            ..Default::default()
+        };
+        let (ok_tag, _) = host.authorize_rpc(&tag_replay, caller_id).await.unwrap();
+        assert!(!ok_tag);
+
+        // Proof bound to a DIFFERENT caller/target must fail even with right secret
+        let now_min = now_unix_ms_remote() / 60_000;
+        let host_sync_hash = host.identity.read().await.sync_key_hash.clone();
+        let wrong_caller_proof = compute_rpc_auth_proof(
+            &host_sync_hash,
+            "some-other-caller",
+            host.node_id(),
+            now_min,
+        );
+        let (ok_wrong_caller, _) = host
+            .authorize_rpc(
+                &RemoteRpcAuth {
+                    auth_proof_sync: wrong_caller_proof,
+                    ..Default::default()
+                },
+                caller_id,
+            )
+            .await
+            .unwrap();
+        assert!(!ok_wrong_caller);
+
+        // Proof bound to exact (caller_id, host.node_id()) succeeds
+        let valid_proof =
+            compute_rpc_auth_proof(&host_sync_hash, caller_id, host.node_id(), now_min);
+        let (ok_valid, ctrl) = host
+            .authorize_rpc(
+                &RemoteRpcAuth {
+                    auth_proof_sync: valid_proof,
+                    ..Default::default()
+                },
+                caller_id,
+            )
+            .await
+            .unwrap();
+        assert!(ok_valid);
+        assert!(ctrl);
+
+        host.shutdown().await;
     }
 }

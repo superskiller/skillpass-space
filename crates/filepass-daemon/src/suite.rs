@@ -2419,11 +2419,11 @@ pub async fn remote_devices_handler(State(state): State<AppState>) -> Response {
     let mut seen_names: HashSet<String> = HashSet::new();
 
     for peer in discovered {
-        let same_acct = !my_auth.account_hash.is_empty()
-            && peer.account_hash == my_auth.account_hash;
-        let same_key = !my_auth.sync_key_hash.is_empty()
-            && peer.sync_key_hash == my_auth.sync_key_hash;
-        let authorized = same_acct || same_key;
+        let authorized = filepass_sync::peer_matches_identity(
+            &peer,
+            &my_auth.account_hash,
+            &my_auth.sync_key_hash,
+        );
         seen_names.insert(peer.device_name.to_lowercase());
         own_devices.push(RemoteDeviceDto {
             id: peer.node_id.clone(),

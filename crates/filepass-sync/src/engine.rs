@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use chrono::Local;
-use iroh::{Endpoint, EndpointId, TransportAddr, endpoint::presets};
+use iroh::{Endpoint, EndpointId, TransportAddr};
 use iroh_mdns_address_lookup::MdnsAddressLookup;
 use notify::{EventKind, RecursiveMode, Watcher as NotifyWatcher};
 use rand::RngCore;
@@ -419,12 +419,13 @@ pub async fn run_engine(
     let snapshots_path = peer_snapshots_file_path()?;
     let permissions_path = permissions_file_path()?;
 
-    let endpoint = Endpoint::builder(presets::N0)
-        .secret_key(secret_key)
-        .alpns(vec![ALPN.to_vec()])
-        .bind()
-        .await
-        .context("Failed to bind iroh P2P endpoint")?;
+    let endpoint = crate::config::bind_sovereign_endpoint(
+        secret_key,
+        vec![ALPN.to_vec()],
+        cfg.network_mode,
+        cfg.custom_relay_url.as_deref(),
+    )
+    .await?;
 
     // Enable mDNS LAN discovery (best-effort; falls back cleanly if blocked).
     let _mdns = match MdnsAddressLookup::builder().build(endpoint.id()) {
@@ -1512,6 +1513,7 @@ async fn handle_incoming_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iroh::endpoint::presets;
     use crate::auth::{AuthMode, derive_host_secret_key, generate_sync_key, normalize_key};
     use crate::config::Role;
     use crate::state::{TRASH_DIR_NAME, list_trash_items};
@@ -1529,6 +1531,8 @@ mod tests {
                 key: key.to_string(),
             },
             update_repo: "superskiller/skillpass-space".to_string(),
+            network_mode: crate::config::NetworkSovereigntyMode::LocalOnly,
+            custom_relay_url: None,
         };
         std::fs::create_dir_all(&cfg.sync_dir).unwrap();
         let state_path = dir.join("state.json");

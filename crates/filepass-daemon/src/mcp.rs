@@ -254,11 +254,164 @@ fn arg_opt_str(args: &Value, key: &str) -> String {
         .to_string()
 }
 
+fn resolve_local_target_path(uri: &str) -> Result<std::path::PathBuf> {
+    let parsed = filepass_core::VfsUri::parse(uri)
+        .with_context(|| format!("Invalid VFS URI for MCP access: '{uri}'"))?;
+    if let Some(p) = parsed.as_local_path() {
+        return Ok(p);
+    }
+    if let Ok((arch_path, _)) = parsed.parse_archive_parts() {
+        return Ok(arch_path);
+    }
+    anyhow::bail!("MCP file sandbox only permits local:// paths (got '{uri}')")
+}
+
+fn is_sensitive_blocked_path(path: &std::path::Path) -> bool {
+    let lower_full = path.to_string_lossy().to_ascii_lowercase().replace('\\', "/");
+    for seg in [
+        "/.ssh/",
+        "/.gnupg/",
+        "/.aws/",
+        "/library/keychains/",
+        "/device.key",
+        "/ui_token",
+        "/catalog.db",
+        "/catalog.db-wal",
+        "/catalog.db-shm",
+    ] {
+        if lower_full.contains(seg) || lower_full.ends_with(seg.trim_end_matches('/')) {
+            return true;
+        }
+    }
+    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        let lower_name = name.to_ascii_lowercase();
+        if matches!(
+            lower_name.as_str(),
+            "device.key" | "ui_token" | "catalog.db" | "catalog.db-wal" | "catalog.db-shm"
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
+fn canonicalize_target_for_access(path: &std::path::Path, write: bool) -> Result<std::path::PathBuf> {
+    if path.exists() {
+        return std::fs::canonicalize(path)
+            .with_context(|| format!("Failed to resolve path '{}'", path.display()));
+    }
+    if write
+        && let Some(parent) = path.parent()
+        && let Some(file_name) = path.file_name()
+    {
+        if parent
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            anyhow::bail!("Parent-dir ('..') traversal is not allowed in MCP write path");
+        }
+        let canon_parent = std::fs::canonicalize(parent).with_context(|| {
+            format!("Parent directory '{}' must exist for MCP write", parent.display())
+        })?;
+        return Ok(canon_parent.join(file_name));
+    }
+    anyhow::bail!("Target path '{}' does not exist", path.display())
+}
+
+async fn validate_mcp_file_access(
+    state: &AppState,
+    tool: &str,
+    uri: &str,
+    write: bool,
+) -> Result<()> {
+    let target_raw = resolve_local_target_path(uri)?;
+    let target_canon = canonicalize_target_for_access(&target_raw, write)?;
+
+    if is_sensitive_blocked_path(&target_canon) {
+        tracing::warn!(
+            target: "mcp_audit",
+            tool = tool,
+            uri = uri,
+            allowed = false,
+            reason = "sensitive_path_blocked"
+        );
+        anyhow::bail!(
+            "MCP access denied for sensitive credential/vault path: {}",
+            target_canon.display()
+        );
+    }
+
+    let mut allowed_roots: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(dash) = state.sync.dashboard().await
+        && !dash.sync_dir.trim().is_empty()
+    {
+        allowed_roots.push(std::path::PathBuf::from(dash.sync_dir));
+    } else if let Ok(default_dir) = filepass_sync::config::default_sync_dir()
+        && default_dir.is_dir()
+    {
+        allowed_roots.push(default_dir);
+    }
+
+    let vault = state.vault.clone();
+    if let Ok(projects) = tokio::task::spawn_blocking(move || vault.list_projects()).await
+        && let Ok(list) = projects
+    {
+        for proj in list {
+            for folder in proj.folders {
+                if let Ok(p) = resolve_local_target_path(&folder.uri) {
+                    allowed_roots.push(p);
+                }
+            }
+        }
+    }
+
+    if let Ok(extra) = std::env::var("SKILLPASS_MCP_ALLOWED_ROOTS") {
+        for p in std::env::split_paths(&extra) {
+            if !p.as_os_str().is_empty() {
+                allowed_roots.push(p);
+            }
+        }
+    }
+
+    let mut matched = false;
+    for root in allowed_roots {
+        if let Ok(canon_root) = std::fs::canonicalize(&root)
+            && target_canon.starts_with(&canon_root)
+        {
+            matched = true;
+            break;
+        }
+    }
+
+    if !matched {
+        tracing::warn!(
+            target: "mcp_audit",
+            tool = tool,
+            uri = uri,
+            allowed = false,
+            reason = "outside_allowed_roots"
+        );
+        anyhow::bail!(
+            "MCP access denied: '{}' is outside registered ProjectPass folders, sync_dir, and SKILLPASS_MCP_ALLOWED_ROOTS.",
+            target_canon.display()
+        );
+    }
+
+    tracing::info!(
+        target: "mcp_audit",
+        tool = tool,
+        uri = uri,
+        allowed = true
+    );
+    Ok(())
+}
+
 async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Value> {
     let vault = state.vault.clone();
     match name {
         "skillpass_list_files" => {
             let uri = arg_str(args, "uri")?;
+            validate_mcp_file_access(state, name, uri, false).await?;
             let show_hidden = args
                 .get("show_hidden")
                 .and_then(|v| v.as_bool())
@@ -268,6 +421,7 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
         }
         "skillpass_read_file" => {
             let uri = arg_str(args, "uri")?;
+            validate_mcp_file_access(state, name, uri, false).await?;
             let (raw, _mime) = VfsRouter::read_raw_bytes(uri, Some(2 * 1024 * 1024)).await?;
             let text = String::from_utf8_lossy(&raw).to_string();
             Ok(json!({ "uri": uri, "content": text }))
@@ -275,6 +429,7 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
         "skillpass_write_file" => {
             let uri = arg_str(args, "uri")?;
             let content = arg_str(args, "content")?;
+            validate_mcp_file_access(state, name, uri, true).await?;
             VfsRouter::write_text(uri, content.to_string()).await?;
             Ok(json!({ "ok": true, "uri": uri, "bytes": content.len() }))
         }
@@ -792,4 +947,114 @@ pub async fn run_mcp_stdio_loop(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DaemonConfig, StandaloneMcpServer};
+
+    #[tokio::test]
+    async fn mcp_file_sandbox_allows_project_folder_and_blocks_outside_or_sensitive_paths() {
+        let base = std::env::temp_dir().join(format!(
+            "skillpass_mcp_sandbox_{}",
+            crate::generate_session_token()
+        ));
+        let allowed_dir = base.join("allowed_project");
+        let outside_dir = base.join("outside_secret");
+        let ssh_inside = allowed_dir.join(".ssh");
+        std::fs::create_dir_all(&ssh_inside).unwrap();
+        std::fs::create_dir_all(&outside_dir).unwrap();
+        let allowed_file = allowed_dir.join("notes.txt");
+        let outside_file = outside_dir.join("leak.txt");
+        let ssh_key_file = ssh_inside.join("id_rsa");
+        std::fs::write(&allowed_file, "ok-content").unwrap();
+        std::fs::write(&outside_file, "secret-content").unwrap();
+        std::fs::write(&ssh_key_file, "PRIVATE").unwrap();
+
+        let cfg = DaemonConfig {
+            token: "mcp-test-tok".to_string(),
+            locales_dir: base.join("locales"),
+            workspaces_dir: base.join("workspaces"),
+            vault_dir: base.join("vault"),
+            snapshots_dir: base.join("snapshots"),
+            use_memory_token_store: true,
+            ..DaemonConfig::default()
+        };
+        let srv = StandaloneMcpServer::open(&cfg);
+        let proj = srv
+            .state
+            .vault
+            .create_project(CreateProjectReq {
+                name: "MCP Sandbox Test".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let allowed_uri = filepass_core::VfsUri::parse(&allowed_dir.to_string_lossy())
+            .unwrap()
+            .raw;
+        srv.state
+            .vault
+            .add_project_folder(
+                &proj.id,
+                AddProjectFolderReq {
+                    label: "Allowed".into(),
+                    uri: allowed_uri,
+                    kind: "local".into(),
+                    drive_id: String::new(),
+                    machine_name: String::new(),
+                },
+            )
+            .unwrap();
+
+        // 1. Inside project folder -> succeeds
+        let ok_res = execute_tool(
+            &srv.state,
+            "skillpass_read_file",
+            &json!({ "uri": allowed_file.to_string_lossy() }),
+        )
+        .await;
+        assert!(ok_res.is_ok(), "expected allowed read to succeed: {ok_res:?}");
+
+        // 2. Write new file inside project folder -> succeeds
+        let write_ok = execute_tool(
+            &srv.state,
+            "skillpass_write_file",
+            &json!({
+                "uri": allowed_dir.join("created.txt").to_string_lossy(),
+                "content": "hello sandbox"
+            }),
+        )
+        .await;
+        assert!(write_ok.is_ok(), "expected allowed write to succeed: {write_ok:?}");
+
+        // 3. Outside allowed roots -> denied
+        let outside_res = execute_tool(
+            &srv.state,
+            "skillpass_read_file",
+            &json!({ "uri": outside_file.to_string_lossy() }),
+        )
+        .await;
+        assert!(outside_res.is_err());
+
+        // 4. Sensitive .ssh path even inside allowed root -> denied
+        let ssh_res = execute_tool(
+            &srv.state,
+            "skillpass_read_file",
+            &json!({ "uri": ssh_key_file.to_string_lossy() }),
+        )
+        .await;
+        assert!(ssh_res.is_err());
+
+        // 5. Vault catalog.db -> denied
+        let catalog_res = execute_tool(
+            &srv.state,
+            "skillpass_read_file",
+            &json!({ "uri": base.join("vault").join("catalog.db").to_string_lossy() }),
+        )
+        .await;
+        assert!(catalog_res.is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

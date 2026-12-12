@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::sync::{RwLock, oneshot};
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
 pub(crate) mod agents;
@@ -1214,7 +1214,9 @@ fn build_router_and_state(
         .with_state(state);
 
     let cors = CorsLayer::new()
-        .allow_origin(Any)
+        .allow_origin(AllowOrigin::predicate(|origin, _| {
+            is_allowed_cors_origin(origin.to_str().unwrap_or(""))
+        }))
         .allow_methods([
             Method::GET,
             Method::POST,
@@ -1439,11 +1441,45 @@ async fn diagnostics_handler(State(state): State<AppState>) -> impl IntoResponse
             "peers_online": peers_online,
             "sync_dir": dash.as_ref().map(|d| d.sync_dir.clone()).unwrap_or_default(),
             "last_error": dash.as_ref().and_then(|d| d.last_error.clone()),
+            "network_sovereignty_mode": filepass_sync::NetworkSovereigntyMode::from_env().as_str(),
         },
         "recent_errors": recent_errors,
     });
     diagnostics::redact_sensitive_json(&mut payload);
     Json(payload)
+}
+
+fn is_allowed_cors_origin(origin: &str) -> bool {
+    let trimmed = origin.trim().trim_end_matches('/');
+    if matches!(
+        trimmed,
+        "tauri://localhost"
+            | "https://tauri.localhost"
+            | "http://tauri.localhost"
+            | "https://app.skillpass.space"
+            | "https://skillpass.space"
+            | "http://localhost"
+            | "https://localhost"
+            | "http://127.0.0.1"
+            | "https://127.0.0.1"
+            | "http://[::1]"
+            | "https://[::1]"
+    ) {
+        return true;
+    }
+    for prefix in [
+        "http://localhost:",
+        "https://localhost:",
+        "http://127.0.0.1:",
+        "https://127.0.0.1:",
+        "http://[::1]:",
+        "https://[::1]:",
+    ] {
+        if let Some(port) = trimmed.strip_prefix(prefix) {
+            return !port.is_empty() && port.chars().all(|c| c.is_ascii_digit());
+        }
+    }
+    false
 }
 
 /// In-process local daemon HTTP proxy over `no_proxy` loopback for WebViews where HTTP loopback fetch is blocked.
@@ -9728,8 +9764,27 @@ mod tests {
         assert_eq!(status, 200);
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(parsed["vault_schema_version"], 2);
+        assert!(parsed["sync"]["network_sovereignty_mode"].is_string());
 
         handle.shutdown();
         let _ = fs::remove_dir_all(&base_tmp);
+    }
+
+    #[test]
+    fn cors_allowlist_permits_local_and_first_party_and_rejects_evil_origins() {
+        assert!(is_allowed_cors_origin("tauri://localhost"));
+        assert!(is_allowed_cors_origin("https://tauri.localhost"));
+        assert!(is_allowed_cors_origin("https://app.skillpass.space"));
+        assert!(is_allowed_cors_origin("https://skillpass.space"));
+        assert!(is_allowed_cors_origin("http://127.0.0.1:47832"));
+        assert!(is_allowed_cors_origin("http://localhost:5173"));
+        assert!(is_allowed_cors_origin("http://[::1]:1420"));
+
+        assert!(!is_allowed_cors_origin(""));
+        assert!(!is_allowed_cors_origin("*"));
+        assert!(!is_allowed_cors_origin("https://evil.example"));
+        assert!(!is_allowed_cors_origin("http://localhost.evil.com"));
+        assert!(!is_allowed_cors_origin("http://127.0.0.1.evil.com:47832"));
+        assert!(!is_allowed_cors_origin("https://app.skillpass.space.evil.com"));
     }
 }

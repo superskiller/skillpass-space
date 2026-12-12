@@ -334,9 +334,7 @@ fn is_peer_authorized(
     account_hash: &str,
     sync_key_hash: &str,
 ) -> bool {
-    let same_acct = !account_hash.is_empty() && peer.account_hash == account_hash;
-    let same_key = !sync_key_hash.is_empty() && peer.sync_key_hash == sync_key_hash;
-    same_acct || same_key
+    filepass_sync::peer_matches_identity(peer, account_hash, sync_key_hash)
 }
 
 async fn discover_authorized_peers(

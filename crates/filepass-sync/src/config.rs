@@ -3,8 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use iroh::SecretKey;
+use iroh::{Endpoint, RelayMode, SecretKey, endpoint::presets};
 use rand::RngCore;
+use serde::{Deserialize, Serialize};
 
 use crate::auth::{
     AuthMode, derive_host_endpoint_id, derive_host_secret_key, format_key, generate_sync_key,
@@ -35,6 +36,107 @@ impl Role {
 }
 
 pub const DEFAULT_UPDATE_REPO: &str = "superskiller/skillpass-space";
+pub const EU_COSMOS_RELAY_URL: &str = "https://relay.skillpass.space";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkSovereigntyMode {
+    #[default]
+    Standard,
+    LocalOnly,
+    EuCosmos,
+    CustomSelfHosted,
+}
+
+impl NetworkSovereigntyMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            NetworkSovereigntyMode::Standard => "standard",
+            NetworkSovereigntyMode::LocalOnly => "local_only",
+            NetworkSovereigntyMode::EuCosmos => "eu_cosmos",
+            NetworkSovereigntyMode::CustomSelfHosted => "custom_self_hosted",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self> {
+        match raw.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+            "" | "standard" | "default" => Ok(Self::Standard),
+            "local_only" | "local" | "lan_only" | "offline" => Ok(Self::LocalOnly),
+            "eu_cosmos" | "cosmos" | "eu" => Ok(Self::EuCosmos),
+            "custom_self_hosted" | "custom" | "self_hosted" => Ok(Self::CustomSelfHosted),
+            other => bail!(
+                "Invalid network sovereignty mode '{other}' (expected 'standard', 'local_only', 'eu_cosmos', or 'custom_self_hosted')"
+            ),
+        }
+    }
+
+    pub fn from_env() -> Self {
+        std::env::var("FILEPASS_NETWORK_MODE")
+            .or_else(|_| std::env::var("SKILLPASS_NETWORK_MODE"))
+            .ok()
+            .and_then(|v| Self::parse(&v).ok())
+            .unwrap_or_default()
+    }
+}
+
+pub fn custom_relay_from_env() -> Option<String> {
+    std::env::var("FILEPASS_CUSTOM_RELAY_URL")
+        .or_else(|_| std::env::var("SKILLPASS_CUSTOM_RELAY_URL"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+pub async fn bind_sovereign_endpoint(
+    secret_key: SecretKey,
+    alpns: Vec<Vec<u8>>,
+    mode: NetworkSovereigntyMode,
+    custom_relay_url: Option<&str>,
+) -> Result<Endpoint> {
+    match mode {
+        NetworkSovereigntyMode::Standard => Endpoint::builder(presets::N0)
+            .secret_key(secret_key)
+            .alpns(alpns)
+            .bind()
+            .await
+            .context("Failed to bind iroh P2P endpoint (standard mode)"),
+        NetworkSovereigntyMode::LocalOnly => Endpoint::builder(presets::Minimal)
+            .relay_mode(RelayMode::Disabled)
+            .secret_key(secret_key)
+            .alpns(alpns)
+            .bind()
+            .await
+            .context("Failed to bind iroh P2P endpoint (local_only mode)"),
+        NetworkSovereigntyMode::EuCosmos => {
+            let relay_url: iroh::RelayUrl = EU_COSMOS_RELAY_URL
+                .parse()
+                .context("Invalid EU_COSMOS_RELAY_URL")?;
+            Endpoint::builder(presets::Minimal)
+                .relay_mode(RelayMode::custom([relay_url]))
+                .secret_key(secret_key)
+                .alpns(alpns)
+                .bind()
+                .await
+                .context("Failed to bind iroh P2P endpoint (eu_cosmos mode)")
+        }
+        NetworkSovereigntyMode::CustomSelfHosted => {
+            let raw = custom_relay_url
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(EU_COSMOS_RELAY_URL);
+            let relay_url: iroh::RelayUrl = raw
+                .parse()
+                .with_context(|| format!("Invalid custom relay URL '{raw}'"))?;
+            Endpoint::builder(presets::Minimal)
+                .relay_mode(RelayMode::custom([relay_url]))
+                .secret_key(secret_key)
+                .alpns(alpns)
+                .bind()
+                .await
+                .context("Failed to bind iroh P2P endpoint (custom_self_hosted mode)")
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -46,6 +148,8 @@ pub struct Config {
     pub sync_interval_secs: u64,
     pub auth_mode: AuthMode,
     pub update_repo: String,
+    pub network_mode: NetworkSovereigntyMode,
+    pub custom_relay_url: Option<String>,
 }
 
 pub fn config_dir() -> Result<PathBuf> {
@@ -261,6 +365,12 @@ impl Config {
 
         let update_repo = get("FILEPASS_UPDATE_REPO")
             .unwrap_or_else(|| DEFAULT_UPDATE_REPO.to_string());
+        let network_mode = get("FILEPASS_NETWORK_MODE")
+            .or_else(|| get("SKILLPASS_NETWORK_MODE"))
+            .and_then(|v| NetworkSovereigntyMode::parse(&v).ok())
+            .unwrap_or_default();
+        let custom_relay_url = get("FILEPASS_CUSTOM_RELAY_URL")
+            .or_else(|| get("SKILLPASS_CUSTOM_RELAY_URL"));
 
         Ok(Self {
             key,
@@ -271,6 +381,8 @@ impl Config {
             sync_interval_secs,
             auth_mode,
             update_repo,
+            network_mode,
+            custom_relay_url,
         })
     }
 
@@ -488,16 +600,18 @@ pub fn ensure_or_auto_init() -> Result<(Config, bool)> {
 
     let key = generate_sync_key();
     let normalized_key = normalize_key(&key)?;
-    let cfg = Config {
-        key,
-        normalized_key,
-        role: Role::Host,
-        sync_dir: default_sync_dir()?,
-        device_name: default_device_name(),
-        sync_interval_secs: 15,
-        auth_mode: AuthMode::PreSharedKey { key: String::new() },
-        update_repo: DEFAULT_UPDATE_REPO.to_string(),
-    };
+        let cfg = Config {
+            key,
+            normalized_key,
+            role: Role::Host,
+            sync_dir: default_sync_dir()?,
+            device_name: default_device_name(),
+            sync_interval_secs: 15,
+            auth_mode: AuthMode::PreSharedKey { key: String::new() },
+            update_repo: DEFAULT_UPDATE_REPO.to_string(),
+            network_mode: NetworkSovereigntyMode::from_env(),
+            custom_relay_url: custom_relay_from_env(),
+        };
     cfg.save_env()?;
     fs::create_dir_all(&cfg.sync_dir)?;
     let loaded = Config::load()?;
@@ -576,6 +690,8 @@ mod tests {
             sync_interval_secs: 15,
             auth_mode: AuthMode::PreSharedKey { key: formatted },
             update_repo: DEFAULT_UPDATE_REPO.to_string(),
+            network_mode: NetworkSovereigntyMode::Standard,
+            custom_relay_url: None,
         }
     }
 
@@ -641,5 +757,38 @@ mod tests {
             _ => default_device_name(),
         };
         assert_eq!(chosen, fallback);
+    }
+
+    #[tokio::test]
+    async fn network_sovereignty_mode_parse_and_local_only_bind_work() {
+        assert_eq!(
+            NetworkSovereigntyMode::parse("standard").unwrap(),
+            NetworkSovereigntyMode::Standard
+        );
+        assert_eq!(
+            NetworkSovereigntyMode::parse("local_only").unwrap(),
+            NetworkSovereigntyMode::LocalOnly
+        );
+        assert_eq!(
+            NetworkSovereigntyMode::parse("eu_cosmos").unwrap(),
+            NetworkSovereigntyMode::EuCosmos
+        );
+        assert_eq!(
+            NetworkSovereigntyMode::parse("custom_self_hosted").unwrap(),
+            NetworkSovereigntyMode::CustomSelfHosted
+        );
+        assert!(NetworkSovereigntyMode::parse("invalid_mode").is_err());
+
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let sk = SecretKey::from_bytes(&[7u8; 32]);
+        let ep = bind_sovereign_endpoint(
+            sk,
+            vec![b"skillpass/test/1".to_vec()],
+            NetworkSovereigntyMode::LocalOnly,
+            None,
+        )
+        .await
+        .unwrap();
+        ep.close().await;
     }
 }

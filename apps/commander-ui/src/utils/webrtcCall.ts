@@ -32,12 +32,26 @@ export interface MediaDeviceLists {
   videoInputs: MediaDeviceInfo[];
 }
 
-const ICE_CONFIG: RTCConfiguration = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-  ],
-};
+function getIceConfig(): RTCConfiguration {
+  try {
+    const mode = (window.localStorage.getItem("skillpass-network-mode") || "").trim().toLowerCase();
+    if (mode === "local_only") {
+      return { iceServers: [] };
+    }
+    const customTurn = (window.localStorage.getItem("skillpass-turn-url") || "").trim();
+    if (customTurn) {
+      return { iceServers: [{ urls: customTurn }] };
+    }
+  } catch {
+    // Ignore storage access errors in sandboxed contexts
+  }
+  return {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+    ],
+  };
+}
 
 function sanitizePeerLabel(name: string): string {
   const clean = name
@@ -454,7 +468,7 @@ export class TalkCallEngine {
     const existing = this.pcs.get(remotePeer);
     if (existing) return existing;
 
-    const pc = new RTCPeerConnection(ICE_CONFIG);
+    const pc = new RTCPeerConnection(getIceConfig());
     this.pcs.set(remotePeer, pc);
 
     if (!this.peerStates.has(remotePeer)) {
@@ -749,7 +763,7 @@ export class TalkCallEngine {
         // ignore
       }
     }
-    const pc = new RTCPeerConnection(ICE_CONFIG);
+    const pc = new RTCPeerConnection(getIceConfig());
     this.manualPc = pc;
     this.setupManualPeerCallbacks(pc, translatePair(getActiveUiLang(), "Kézi P2P Partner", "Manual P2P Peer"));
     if (this.state.localStream) {
@@ -773,7 +787,7 @@ export class TalkCallEngine {
         // ignore
       }
     }
-    const pc = new RTCPeerConnection(ICE_CONFIG);
+    const pc = new RTCPeerConnection(getIceConfig());
     this.manualPc = pc;
     this.setupManualPeerCallbacks(pc, translatePair(getActiveUiLang(), "Kézi P2P Partner", "Manual P2P Peer"));
     if (this.state.localStream) {

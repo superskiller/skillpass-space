@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-REPO="skillpass-id/skillpass"
+REPO="superskiller/skillpass-space"
 BIN_DIR="${HOME}/.local/bin"
 OS="$(uname -s)"
 ARCH="$(uname -m)"

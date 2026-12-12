@@ -38,9 +38,9 @@ Válaszd ki a rendszeredhez illő telepítőt, töltsd le, és indítsd el egy k
 
 **macOS (Homebrew Cask):**
 ```sh
-brew install --cask skillpass-id/tap/skillpass-space
+brew install --cask superskiller/tap/skillpass-space
 # Eltávolítás:
-brew uninstall --cask skillpass-id/tap/skillpass-space
+brew uninstall --cask superskiller/tap/skillpass-space
 ```
 
 **macOS & Linux (`sh`):**
@@ -79,7 +79,7 @@ Open-source (`MIT OR Apache-2.0`) Rust + Tauri 2 + React/TypeScript suite combin
 ## Raspberry Pi & Headless Linux (`apt`)
 
 ```sh
-curl -fsSL https://skillpass-id.github.io/skillpass/apt/install-apt.sh | sh
+curl -fsSL https://superskiller.github.io/skillpass-space/apt/install-apt.sh | sh
 systemctl --user enable --now skillpass
 ```
 

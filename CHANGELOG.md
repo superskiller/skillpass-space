@@ -4,6 +4,14 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.10.1] - 2026-12-12
+
+### Security & Legal Compliance (`SkillPass` + `skillpass.space`)
+- **RemotePass / TalkPass P0 LAN Beacon & HMAC RPC Hardening (`filepass-sync`)**: Removed raw `account_hash` / `sync_key_hash` fields from unauthenticated UDP LAN beacons (`v: 2`) in favor of one-way domain-separated discovery tags, and bound P2P RPC authorization (`authorize_rpc`) to verified `conn.remote_id()` + target node ID via constant-time HMAC-SHA256 proof (`ring::hmac`).
+- **Daemon CORS Allowlist & MCP Filesystem Sandbox (`filepass-daemon`)**: Replaced wildcard `AllowOrigin::any()` with a strict allowlist (`tauri://localhost`, loopback origins, `https://app.skillpass.space`, `https://skillpass.space`) and restricted MCP file tools (`skillpass_list_files`, `skillpass_read_file`, `skillpass_write_file`) to registered ProjectPass folders, `sync_dir`, and `SKILLPASS_MCP_ALLOWED_ROOTS` with credential/Vault path blocking and audit logging.
+- **Network Sovereignty Profiles (`NetworkSovereigntyMode`)**: Added `standard`, `local_only` (`RelayMode::Disabled`, WebRTC `iceServers: []`), `eu_cosmos` (`relay.skillpass.space`), and `custom_self_hosted` modes exposed in `/api/diagnostics`.
+- **Legal Documentation, Installers & Tap Migration**: Synchronized `privacy.md`/`terms.md`/`support.md` with GDPR Art. 6 legal bases and real encryption posture, updated `installers/*` & `README.md` to `superskiller/skillpass-space` and `superskiller/tap/skillpass-space`, and fixed broken `/aszf` links via `https://skillpass.space/aszf`.
+
 ## [2.10.0] - 2026-12-12
 
 ### Added & Improved

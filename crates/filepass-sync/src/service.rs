@@ -913,6 +913,8 @@ mod tests {
             sync_interval_secs: 15,
             auth_mode: AuthMode::PreSharedKey { key: formatted },
             update_repo: DEFAULT_UPDATE_REPO.to_string(),
+            network_mode: Default::default(),
+            custom_relay_url: None,
         };
 
         let (next, changed) = apply_sync_settings_in_dir(

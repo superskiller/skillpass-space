@@ -1,6 +1,6 @@
 # Általános Szerződési Feltételek (ÁSZF / Terms of Service) — SuperSkiller.com ZRt. / SkillPass Space
 
-**Hatályos:** 2026. december 6-tól · **Publikációs URL:** `https://superskiller.com/terms`
+**Hatályos:** 2026. december 12-től · **Publikációs URL:** `https://superskiller.com/terms` · **Alkalmazás ÁSZF:** `https://skillpass.space/aszf`
 
 ---
 
@@ -11,11 +11,11 @@
 - **Adószám:** 25561942-2-41
 - **Képviselő:** Kerek István
 - **Ügyfélszolgálat / Kapcsolat:** `support@skillpass.id` · https://superskiller.com/support
-- **Kapcsolódó ökoszisztéma ÁSZF és impresszum:** [skillpass.id/hu/aszf](https://skillpass.id/hu/aszf) · [skillpass.id/hu/impresszum](https://skillpass.id/hu/impresszum)
+- **Kapcsolódó ökoszisztéma ÁSZF és impresszum:** [skillpass.space/aszf](https://skillpass.space/aszf) · [skillpass.id/hu/aszf](https://skillpass.id/hu/aszf) · [skillpass.id/hu/impresszum](https://skillpass.id/hu/impresszum)
 
 ## 2. A szolgáltatás tárgya és felhasználói licenc
 Jelen feltételek a **SuperSkiller.com ZRt.** által kiadott **SkillPass Space** alkalmazás (Android, iOS, macOS, Windows, Linux) és a kapcsolódó webes szolgáltatások használatára vonatkoznak.
-- A **SkillPass Space** nyílt forráskódú komponensei (`MIT OR Apache-2.0` licenc alatt) díjmentesen letölthetők és használhatók helyi fájlkezelésre, lokális szerkesztésre és eszközök közötti titkosított P2P szinkronizálásra.
+- A **SkillPass Space** (`Early Alpha 2026.05-alpha` aktív fejlesztési fázisban lévő funkciókkal) nyílt forráskódú komponensei (`MIT OR Apache-2.0` licenc alatt, `github.com/superskiller/skillpass-space`) díjmentesen letölthetők és használhatók helyi fájlkezelésre, lokális szerkesztésre és eszközök közötti titkosított P2P szinkronizálásra.
 - A Szolgáltató a szoftver hivatalos áruházi kiadásaira (Google Play, Apple App Store, Microsoft Store) nem kizárólagos, nem átruházható felhasználási jogot biztosít.
 
 ## 3. Opcionális fizetős csomagok és áruházi vásárlások (Kereskedői nyilatkozat)
@@ -26,10 +26,10 @@ Jelen feltételek a **SuperSkiller.com ZRt.** által kiadott **SkillPass Space**
 ## 4. Elfogadható használat és felhasználói felelősség
 - A Felhasználó kizárólag jogszerűen birtokolt tartalmakat kezelhet, szinkronizálhat és oszthat meg a rendszerrel.
 - Tilos a szolgáltatás infrastruktúráját túlterhelni, automatizált támadásokat indítani, rosszindulatú programokat terjeszteni vagy más felhasználók hozzáférését korlátozni.
-- A helyi eszközön tárolt adatok biztonsági mentéséről (pl. jelszavak, privát Vault kulcsok megőrzéséről) a Felhasználó gondoskodik.
+- A helyi eszközön tárolt adatok biztonsági mentéséről (pl. jelszavak, privát Vault kulcsok és `.spvault.json` mentés megőrzéséről) a Felhasználó gondoskodik. Early Alpha szoftverként a használat a Felhasználó saját felelősségére történik.
 
 ## 5. Felelősség korlátozása és rendelkezésre állás
-- A Szolgáltató a közvetlen, harmadik fél általi eszközhibából, helyi áramkimaradásból vagy a Felhasználó által elvesztett titkosítási kulcsból eredő adatvesztésért nem vállal felelősséget (a zero-knowledge titkosítás miatt az elveszett Vault-jelszó szerverről nem állítható vissza).
+- A Szolgáltató a közvetlen, harmadik fél általi eszközhibából, helyi áramkimaradásból vagy a Felhasználó által elvesztett titkosítási kulcsból eredő adatvesztésért nem vállal felelősséget (az elveszett lokális `Argon2id` / `ChaCha20-Poly1305` Vault-jelszó vagy kliensoldali `.spvault.json` kulcs szerverről nem állítható vissza).
 
 ## 6. Irányadó jog és vitarendezés
 Jelen feltételekre a magyar jog az irányadó. Fogyasztói panasz esetén az ügyfélszolgálat (`support@skillpass.id`) mellett a Budapesti Békéltető Testület (1016 Budapest, Krisztina krt. 99.) is igénybe vehető.

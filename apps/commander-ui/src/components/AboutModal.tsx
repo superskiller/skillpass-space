@@ -18,7 +18,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
             <SkillPassLogo size={26} />
             <div>
               <h3 style={{ margin: 0 }}>{t("about.title")}</h3>
-              <span className="pill-badge">v2.8.1 · MIT OR Apache-2.0</span>
+              <span className="pill-badge">v2.10.1 · MIT OR Apache-2.0</span>
             </div>
           </div>
           <button className="icon-btn" onClick={onClose}>
