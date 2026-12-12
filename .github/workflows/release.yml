@@ -70,31 +70,43 @@ jobs:
           }
           trap cleanup EXIT
 
-          if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
-            KEYCHAIN_PATH="${RUNNER_TEMP}/skillpass-signing.keychain-db"
-            CERT_PATH="${RUNNER_TEMP}/skillpass-cert.p12"
-            echo "$APPLE_CERTIFICATE" | base64 --decode > "$CERT_PATH"
-            security create-keychain -p "skillpass-ci" "$KEYCHAIN_PATH"
-            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-            security unlock-keychain -p "skillpass-ci" "$KEYCHAIN_PATH"
-            security import "$CERT_PATH" -P "${APPLE_CERTIFICATE_PASSWORD:-}" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-            curl -fsSL "https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer" -o "${RUNNER_TEMP}/DeveloperIDG2CA.cer" || true
-            if [ -f "${RUNNER_TEMP}/DeveloperIDG2CA.cer" ]; then
-              security import "${RUNNER_TEMP}/DeveloperIDG2CA.cer" -A -k "$KEYCHAIN_PATH" || true
-              rm -f "${RUNNER_TEMP}/DeveloperIDG2CA.cer"
+          MISSING=()
+          for var in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!var:-}" ]; then
+              MISSING+=("$var")
             fi
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "skillpass-ci" "$KEYCHAIN_PATH"
-            security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
-            rm -f "$CERT_PATH"
-
-            codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$APP_PATH"
-          else
-            # Seal Info.plist + Resources properly instead of leaving raw linker-signed Mach-O
-            codesign --force --deep --sign - --identifier "space.skillpass.desktop" "$APP_PATH"
+          done
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "ERROR: Missing required macOS Developer ID / Notarization secret(s): ${MISSING[*]}" >&2
+            echo "Unsigned (adhoc) macOS releases are disabled so Gatekeeper never blocks end users." >&2
+            echo "Run ./scripts/setup-macos-ci-signing.sh on your Mac to populate all 6 secrets cleanly." >&2
+            exit 1
           fi
 
+          KEYCHAIN_PATH="${RUNNER_TEMP}/skillpass-signing.keychain-db"
+          CERT_PATH="${RUNNER_TEMP}/skillpass-cert.p12"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "skillpass-ci" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "skillpass-ci" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "${APPLE_CERTIFICATE_PASSWORD:-}" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          curl -fsSL "https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer" -o "${RUNNER_TEMP}/DeveloperIDG2CA.cer" || true
+          if [ -f "${RUNNER_TEMP}/DeveloperIDG2CA.cer" ]; then
+            security import "${RUNNER_TEMP}/DeveloperIDG2CA.cer" -A -k "$KEYCHAIN_PATH" || true
+            rm -f "${RUNNER_TEMP}/DeveloperIDG2CA.cer"
+          fi
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "skillpass-ci" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          rm -f "$CERT_PATH"
+
+          codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$APP_PATH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          codesign -dv --verbose=4 "$APP_PATH" 2>&1 | grep -E "Identifier=|Signature=|Info.plist=|Sealed Resources=" || true
+          SIG_INFO="$(codesign -dv --verbose=4 "$APP_PATH" 2>&1)"
+          echo "$SIG_INFO" | grep -E "Identifier=|Authority=|Signature=|Info.plist=|Sealed Resources=" || true
+          if ! echo "$SIG_INFO" | grep -q "Authority=Developer ID Application:"; then
+            echo "ERROR: $APP_PATH is NOT signed with a Developer ID Application authority!" >&2
+            exit 1
+          fi
 
           rm -rf dmg-stage out
           mkdir -p dmg-stage out
@@ -104,11 +116,9 @@ jobs:
             cp "apps/commander-ui/src-tauri/icons/icon.icns" "dmg-stage/.VolumeIcon.icns"
           fi
           cat > "dmg-stage/Elso-inditas-macOS.txt" <<'TXT'
-          SkillPass Space — Első indítás macOS rendszeren
+          SkillPass Space — Telepítés macOS rendszeren
           1. Húzd a „SkillPass Space.app” ikont az „Applications” mappára.
-          2. Ha a macOS Sequoia először letiltja az azonosítatlan fejlesztői csomagot:
-             Rendszerbeállítások -> Adatvédelem és biztonság -> görgess lejjebb -> „Megnyitás mindenképp”.
-          Alternatíva Terminálban: xattr -cr "/Applications/SkillPass Space.app"
+          2. Nyisd meg az Alkalmazások (Applications) mappából — a csomag Developer ID aláírt és Apple által notarizált.
           TXT
 
           for attempt in 1 2 3; do
@@ -123,21 +133,20 @@ jobs:
             sleep 5
           done
 
-          if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
-            codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "out/${{ matrix.asset_name }}"
-            if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
-              xcrun notarytool submit "out/${{ matrix.asset_name }}" \
-                --apple-id "$APPLE_ID" \
-                --password "$APPLE_PASSWORD" \
-                --team-id "$APPLE_TEAM_ID" \
-                --wait
-              xcrun stapler staple "out/${{ matrix.asset_name }}"
-            fi
-          fi
+          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "out/${{ matrix.asset_name }}"
+          xcrun notarytool submit "out/${{ matrix.asset_name }}" \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait
+          xcrun stapler staple "out/${{ matrix.asset_name }}"
+          xcrun stapler validate "out/${{ matrix.asset_name }}"
 
           hdiutil verify "out/${{ matrix.asset_name }}"
+          spctl --assess --type open --context context:primary-signature -vv "out/${{ matrix.asset_name }}"
           hdiutil attach "out/${{ matrix.asset_name }}" -readonly -nobrowse -mountpoint /tmp/verify-dmg
           codesign --verify --deep --strict --verbose=2 "/tmp/verify-dmg/SkillPass Space.app"
+          spctl --assess --type execute -vv "/tmp/verify-dmg/SkillPass Space.app"
           hdiutil detach /tmp/verify-dmg
           rm -rf dmg-stage
           ls -lh out/
@@ -1424,8 +1433,8 @@ jobs:
               "| Rendszer / Platform | Telepítő / Installer | Első indítás / First Launch |",
               "|---|---|---|",
               f"| **Windows (10 / 11, x64 EXE & MSI)** | [SkillPass-Space-Windows-x64-Setup.exe]({base_url}/SkillPass-Space-Windows-x64-Setup.exe) · [SkillPass-Space-Windows-x64.msi]({base_url}/SkillPass-Space-Windows-x64.msi) | Rendszerszintű (`perMachine`) telepítő `/S` (EXE) és `/qn` (MSI) néma telepítéssel. SmartScreen esetén: *További információ → Futtatás mindenképpen*. |",
-              f"| **macOS (Apple Silicon M1–M4)** | [SkillPass-Space-macOS-AppleSilicon.dmg]({base_url}/SkillPass-Space-macOS-AppleSilicon.dmg) | Nyisd meg a `.dmg`-t és húzd a **SkillPass Space** ikont az *Applications* mappába. Első indításkor: *Rendszerbeállítások → Adatvédelem és biztonság → Megnyitás mindenképp* (vagy `xattr -cr \"/Applications/SkillPass Space.app\"`). |",
-              f"| **macOS (Intel)** | [SkillPass-Space-macOS-Intel.dmg]({base_url}/SkillPass-Space-macOS-Intel.dmg) | Nyisd meg a `.dmg`-t és húzd a **SkillPass Space** ikont az *Applications* mappába. Első indításkor: *Rendszerbeállítások → Adatvédelem és biztonság → Megnyitás mindenképp*. |",
+              f"| **macOS (Apple Silicon M1–M4)** | [SkillPass-Space-macOS-AppleSilicon.dmg]({base_url}/SkillPass-Space-macOS-AppleSilicon.dmg) | Developer ID aláírt és Apple notarizált csomag — húzd a **SkillPass Space** ikont az *Applications* mappába és indítsd el. |",
+              f"| **macOS (Intel)** | [SkillPass-Space-macOS-Intel.dmg]({base_url}/SkillPass-Space-macOS-Intel.dmg) | Developer ID aláírt és Apple notarizált csomag — húzd a **SkillPass Space** ikont az *Applications* mappába és indítsd el. |",
               f"| **Android (ARM64)** | [SkillPass-Space-Android-arm64.apk]({base_url}/SkillPass-Space-Android-arm64.apk) | Koppints a letöltött `.apk` fájlra és engedélyezd a telepítést (*Ismeretlen alkalmazások telepítése*). |",
               f"| **Linux Desktop (AppImage)** | [SkillPass-Space-Linux-x64.AppImage]({base_url}/SkillPass-Space-Linux-x64.AppImage) | `chmod +x SkillPass-Space-Linux-x64.AppImage && ./SkillPass-Space-Linux-x64.AppImage` |",
               f"| **Debian / Ubuntu Desktop (.deb)** | [SkillPass-Space-Linux-x64.deb]({base_url}/SkillPass-Space-Linux-x64.deb) | `sudo apt install ./SkillPass-Space-Linux-x64.deb` |",
