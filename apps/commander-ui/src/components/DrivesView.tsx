@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  ArrowLeft,
   Building2,
   Check,
   CheckCircle2,
@@ -27,6 +28,7 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Tag,
@@ -56,6 +58,7 @@ import { fmtBytes } from "./FilePane";
 import { FolderPickerModal } from "./FolderPickerModal";
 
 interface DrivesViewProps {
+  isMobile?: boolean;
   onOpenLocalPath?: (mountPath: string) => void;
   onOpenCopyPassWithPath?: (mountPath: string) => void;
   focusDeviceKey?: string | null;
@@ -116,6 +119,7 @@ function StageStatusIcon({ status }: { status: string }) {
 type DetailTab = "stats" | "files" | "changes" | "sightings" | "sharing" | "audit";
 
 export const DrivesView: React.FC<DrivesViewProps> = ({
+  isMobile = false,
   onOpenLocalPath,
   onOpenCopyPassWithPath,
   focusDeviceKey,
@@ -141,6 +145,10 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   // Compact UI panels
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [showMeshHint, setShowMeshHint] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
+  const [mobileTopToolsOpen, setMobileTopToolsOpen] = useState(false);
+  const [mobileDetailMoreOpen, setMobileDetailMoreOpen] = useState(false);
+  const [mobileUuidHintOpen, setMobileUuidHintOpen] = useState(false);
 
   // Independent, multi-drive concurrent Scan Center state
   const [serverScans, setServerScans] = useState<DriveScanProgressDto[]>([]);
@@ -775,71 +783,88 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   );
 
   return (
-    <div className="drives-workspace dp-v2">
+    <div
+      className={`drives-workspace dp-v2 ${isMobile ? `is-mobile dp-mobile-${mobilePane}` : ""}`}
+    >
       {/* Compact Header + Inline Metric Pills */}
       <div className="dp-topbar">
         <div className="dp-topbar-title">
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <HardDrive size={19} style={{ color: "var(--brand)" }} />
             <strong style={{ fontSize: 16 }}>DrivePass</strong>
-            <div className="dp-stat-pills">
-              <span className="dp-stat-pill">
-                <Server size={11} />{" "}
-                <strong>
-                  {onlineMachinesCount}/{allMachineGroups.length}
-                </strong>{" "}
-                {tr("gép", "hosts")}
-              </span>
-              <span className="dp-stat-pill">
-                <HardDrive size={11} />{" "}
-                <strong>
-                  {onlineCount}/{drives.length}
-                </strong>{" "}
-                {tr("meghajtó", "drives")}
-              </span>
-              <span className="dp-stat-pill">
-                <strong>{fmtBytes(totalUsedBytes)}</strong> · {totalFilesCount.toLocaleString(bcp47)}{" "}
-                {tr("fájl", "files")}
-              </span>
-              <span className={`dp-stat-pill ${bitrotAlerts > 0 ? "is-danger" : "is-ok"}`}>
-                {bitrotAlerts > 0
-                  ? `⚠ ${bitrotAlerts} bit-rot`
-                  : tr("✓ Bit-rot: 0", "✓ Healthy")}
-              </span>
-              <span className="dp-stat-pill">
-                <Cloud size={11} />{" "}
-                {cloudStatus ? fmtBytes(cloudStatus.estimated_bundle_bytes) : "0 B"} / 100 MB
-              </span>
-            </div>
+            {(!isMobile || mobileTopToolsOpen) && (
+              <div className="dp-stat-pills">
+                <span className="dp-stat-pill">
+                  <Server size={11} />{" "}
+                  <strong>
+                    {onlineMachinesCount}/{allMachineGroups.length}
+                  </strong>{" "}
+                  {tr("gép", "hosts")}
+                </span>
+                <span className="dp-stat-pill">
+                  <HardDrive size={11} />{" "}
+                  <strong>
+                    {onlineCount}/{drives.length}
+                  </strong>{" "}
+                  {tr("meghajtó", "drives")}
+                </span>
+                <span className="dp-stat-pill">
+                  <strong>{fmtBytes(totalUsedBytes)}</strong> · {totalFilesCount.toLocaleString(bcp47)}{" "}
+                  {tr("fájl", "files")}
+                </span>
+                <span className={`dp-stat-pill ${bitrotAlerts > 0 ? "is-danger" : "is-ok"}`}>
+                  {bitrotAlerts > 0
+                    ? `⚠ ${bitrotAlerts} bit-rot`
+                    : tr("✓ Bit-rot: 0", "✓ Healthy")}
+                </span>
+                <span className="dp-stat-pill">
+                  <Cloud size={11} />{" "}
+                  {cloudStatus ? fmtBytes(cloudStatus.estimated_bundle_bytes) : "0 B"} / 100 MB
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
         <div className="dp-topbar-actions">
-          <button
-            type="button"
-            className={`btn-sm ${showMeshHint ? "primary" : ""}`}
-            onClick={() => setShowMeshHint((v) => !v)}
-            title={tr("Többgépes szinkron súgó", "Multi-device help")}
-          >
-            <HelpCircle size={13} />
-          </button>
-          <button
-            type="button"
-            className={`btn-sm ${showCustomForm ? "primary" : ""}`}
-            onClick={() => setShowCustomForm((v) => !v)}
-          >
-            <FolderPlus size={13} /> {tr("Egyéni mappa", "Add Path")}
-          </button>
-          <button
-            type="button"
-            className={`btn-sm ${scanCenterOpen ? "primary" : ""}`}
-            onClick={() => setScanCenterOpen((v) => !v)}
-          >
-            <Activity size={13} className={runningScanCount > 0 ? "spin" : ""} />{" "}
-            {runningScanCount > 0
-              ? trf("Szkennelések ({0} aktív)", "Scans ({0} active)", [runningScanCount])
-              : trf("Szkennelések ({0})", "Scans ({0})", [serverScans.length])}
-          </button>
+          {(!isMobile || mobileTopToolsOpen) && (
+            <>
+              <button
+                type="button"
+                className={`btn-sm ${showMeshHint ? "primary" : ""}`}
+                onClick={() => setShowMeshHint((v) => !v)}
+                title={tr("Többgépes szinkron súgó", "Multi-device help")}
+              >
+                <HelpCircle size={13} />
+              </button>
+              <button
+                type="button"
+                className={`btn-sm ${showCustomForm ? "primary" : ""}`}
+                onClick={() => setShowCustomForm((v) => !v)}
+              >
+                <FolderPlus size={13} /> {tr("Egyéni mappa", "Add Path")}
+              </button>
+              <button
+                type="button"
+                className={`btn-sm ${scanCenterOpen ? "primary" : ""}`}
+                onClick={() => setScanCenterOpen((v) => !v)}
+              >
+                <Activity size={13} className={runningScanCount > 0 ? "spin" : ""} />{" "}
+                {runningScanCount > 0
+                  ? trf("Szkennelések ({0} aktív)", "Scans ({0} active)", [runningScanCount])
+                  : trf("Szkennelések ({0})", "Scans ({0})", [serverScans.length])}
+              </button>
+            </>
+          )}
+          {isMobile && (
+            <button
+              type="button"
+              className={`btn-sm ${mobileTopToolsOpen ? "primary" : ""}`}
+              onClick={() => setMobileTopToolsOpen((v) => !v)}
+            >
+              <SlidersHorizontal size={13} /> {tr("Eszközök", "Tools")}
+            </button>
+          )}
           <button type="button" className="btn-sm primary" disabled={busy} onClick={loadDrives}>
             <RefreshCw size={13} /> {tr("Frissítés", "Refresh")}
           </button>
@@ -1214,7 +1239,10 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             style={
                               driveAccent ? { borderLeft: `3px solid ${driveAccent}` } : undefined
                             }
-                            onClick={() => setSelectedId(d.id)}
+                            onClick={() => {
+                              setSelectedId(d.id);
+                              if (isMobile) setMobilePane("detail");
+                            }}
                           >
                             <div className="dp-drive-row-top">
                               <div className="dp-drive-name-wrap">
@@ -1299,6 +1327,30 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {isMobile && mobilePane === "detail" && (
+                <div className="dp-mobile-back-bar">
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    data-mobile-back
+                    onClick={() => setMobilePane("list")}
+                  >
+                    <ArrowLeft size={14} />
+                    <span>{tr("Meghajtók", "Drives")}</span>
+                  </button>
+                  <strong className="truncate" style={{ flex: 1, fontSize: 13 }}>
+                    {detail.summary.custom_name?.trim() || detail.summary.label}
+                  </strong>
+                  <button
+                    type="button"
+                    className={`btn-sm ${mobileDetailMoreOpen ? "primary" : ""}`}
+                    onClick={() => setMobileDetailMoreOpen((v) => !v)}
+                  >
+                    <SlidersHorizontal size={13} />
+                    <span>{tr("Bővebb", "More")}</span>
+                  </button>
+                </div>
+              )}
               <div className="dp-detail-header">
                 <div style={{ minWidth: 0, flex: "1 1 280px" }}>
                   <div className="drive-breadcrumb">
@@ -1363,56 +1415,38 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                     </div>
                   )}
                   {detail.summary.generic_bridge_warning && (
-                    <div
-                      className="viewer-warn"
-                      style={{ marginTop: 6, padding: "6px 10px", fontSize: 12 }}
-                    >
-                      {tr("Ez a vezérlő nem ad át egyedi sorozatszámot, kötet-UUID alapú azonosítást használunk. Pontosabb nyomkövetéshez kapcsold be a `.skillpass-drive.json` jelölőt a súgó menüben.", "Adapter uses Volume UUID fallback.")}
-                    </div>
+                    isMobile ? (
+                      <div style={{ marginTop: 6 }}>
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => setMobileUuidHintOpen((v) => !v)}
+                        >
+                          <ShieldAlert size={12} />{" "}
+                          {tr("UUID-alapú azonosítás (részletek)", "Volume UUID identification (details)")}{" "}
+                          <ChevronDown size={12} />
+                        </button>
+                        {mobileUuidHintOpen && (
+                          <div
+                            className="viewer-warn"
+                            style={{ marginTop: 6, padding: "6px 10px", fontSize: 12 }}
+                          >
+                            {tr("Ez a vezérlő nem ad át egyedi sorozatszámot, kötet-UUID alapú azonosítást használunk. Pontosabb nyomkövetéshez kapcsold be a `.skillpass-drive.json` jelölőt a súgó menüben.", "Adapter uses Volume UUID fallback.")}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div
+                        className="viewer-warn"
+                        style={{ marginTop: 6, padding: "6px 10px", fontSize: 12 }}
+                      >
+                        {tr("Ez a vezérlő nem ad át egyedi sorozatszámot, kötet-UUID alapú azonosítást használunk. Pontosabb nyomkövetéshez kapcsold be a `.skillpass-drive.json` jelölőt a súgó menüben.", "Adapter uses Volume UUID fallback.")}
+                      </div>
+                    )
                   )}
                 </div>
 
                 <div className="dp-detail-actions">
-                  {!detail.summary.id.startsWith("remote::") && (
-                    <button
-                      className="btn-sm"
-                      onClick={() =>
-                        setEditingDriveMeta({
-                          id: detail.summary.id,
-                          rawLabel: detail.summary.label,
-                          custom_name: detail.summary.custom_name || "",
-                          color: detail.summary.color || "#2563EB",
-                          group_name: detail.summary.group_name || "",
-                          physical_location: detail.summary.physical_location || "",
-                          owner_contact_id: detail.summary.owner_contact_id || "",
-                          owner_name: detail.summary.owner_name || "",
-                          description: detail.summary.description || "",
-                        })
-                      }
-                    >
-                      <Edit3 size={13} /> {tr("Tulajdonságok", "Customize")}
-                    </button>
-                  )}
-                  {onOpenLocalPath &&
-                    detail.summary.is_online &&
-                    !detail.summary.id.startsWith("remote::") && (
-                      <button
-                        className="btn-sm"
-                        onClick={() => onOpenLocalPath(detail.summary.last_mount_path)}
-                      >
-                        <FolderOpen size={13} /> FilePass
-                      </button>
-                    )}
-                  {onOpenCopyPassWithPath &&
-                    detail.summary.is_online &&
-                    !detail.summary.id.startsWith("remote::") && (
-                      <button
-                        className="btn-sm"
-                        onClick={() => onOpenCopyPassWithPath(detail.summary.last_mount_path)}
-                      >
-                        <Copy size={13} /> CopyPass
-                      </button>
-                    )}
                   <button
                     className="btn-sm primary"
                     disabled={
@@ -1428,17 +1462,61 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                     />{" "}
                     {tr("Gyors index", "Quick Scan")}
                   </button>
-                  <button
-                    className="btn-sm"
-                    disabled={
-                      activeScanDriveIds.has(detail.summary.id) ||
-                      !detail.summary.is_online ||
-                      detail.summary.id.startsWith("remote::")
-                    }
-                    onClick={() => void handleScanDrive(detail.summary.id, true)}
-                  >
-                    <ShieldCheck size={13} /> {tr("Bit-rot ellenőrzés", "Verify Bit-Rot")}
-                  </button>
+                  {onOpenLocalPath &&
+                    detail.summary.is_online &&
+                    !detail.summary.id.startsWith("remote::") && (
+                      <button
+                        className="btn-sm"
+                        onClick={() => onOpenLocalPath(detail.summary.last_mount_path)}
+                      >
+                        <FolderOpen size={13} /> FilePass
+                      </button>
+                    )}
+                  {(!isMobile || mobileDetailMoreOpen) && (
+                    <>
+                      {!detail.summary.id.startsWith("remote::") && (
+                        <button
+                          className="btn-sm"
+                          onClick={() =>
+                            setEditingDriveMeta({
+                              id: detail.summary.id,
+                              rawLabel: detail.summary.label,
+                              custom_name: detail.summary.custom_name || "",
+                              color: detail.summary.color || "#2563EB",
+                              group_name: detail.summary.group_name || "",
+                              physical_location: detail.summary.physical_location || "",
+                              owner_contact_id: detail.summary.owner_contact_id || "",
+                              owner_name: detail.summary.owner_name || "",
+                              description: detail.summary.description || "",
+                            })
+                          }
+                        >
+                          <Edit3 size={13} /> {tr("Tulajdonságok", "Customize")}
+                        </button>
+                      )}
+                      {onOpenCopyPassWithPath &&
+                        detail.summary.is_online &&
+                        !detail.summary.id.startsWith("remote::") && (
+                          <button
+                            className="btn-sm"
+                            onClick={() => onOpenCopyPassWithPath(detail.summary.last_mount_path)}
+                          >
+                            <Copy size={13} /> CopyPass
+                          </button>
+                        )}
+                      <button
+                        className="btn-sm"
+                        disabled={
+                          activeScanDriveIds.has(detail.summary.id) ||
+                          !detail.summary.is_online ||
+                          detail.summary.id.startsWith("remote::")
+                        }
+                        onClick={() => void handleScanDrive(detail.summary.id, true)}
+                      >
+                        <ShieldCheck size={13} /> {tr("Bit-rot ellenőrzés", "Verify Bit-Rot")}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 

@@ -298,13 +298,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               <label>
                 <User size={12} /> {tr("Felelős", "Assignee")}
               </label>
-              <div style={{ display: "flex", gap: 4 }}>
+              <div style={{ display: "flex", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
                 <select
                   value={assigneeChoices.includes(assignee) ? assignee : ""}
                   onChange={(e) => {
                     if (e.target.value) setAssignee(e.target.value);
                   }}
-                  style={{ width: 120 }}
+                  style={{ flex: "1 1 110px", minWidth: 0 }}
                 >
                   <option value="">{tr("Válassz…", "Pick…")}</option>
                   {assigneeChoices.map((n) => (
@@ -317,7 +317,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   value={assignee}
                   onChange={(e) => setAssignee(e.target.value)}
                   placeholder={tr("Név vagy @tag", "Name")}
-                  style={{ flex: 1 }}
+                  style={{ flex: "1 1 120px", minWidth: 0 }}
                 />
               </div>
             </div>
@@ -375,12 +375,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <label>
               <FolderPlus size={12} /> {tr("Feladathoz kapcsolt mappa / meghajtó", "Linked Folder / Drive")}
             </label>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
               <input
                 value={folderUri}
                 onChange={(e) => setFolderUri(e.target.value)}
                 placeholder="local:///..., /Volumes/..., https://..."
-                style={{ flex: 1, minWidth: 220 }}
+                style={{ flex: "1 1 180px", minWidth: 0 }}
               />
               <button
                 type="button"
@@ -531,18 +531,18 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <label>
               <Paperclip size={12} /> {tr("Csatolt fájlok", "Attachments")} ({attachments.length})
             </label>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
               <input
                 value={newAttName}
                 onChange={(e) => setNewAttName(e.target.value)}
                 placeholder={tr("Fájlnév", "File name")}
-                style={{ width: 150 }}
+                style={{ flex: "1 1 120px", minWidth: 0 }}
               />
               <input
                 value={newAttUri}
                 onChange={(e) => setNewAttUri(e.target.value)}
                 placeholder="local:///..."
-                style={{ flex: 1 }}
+                style={{ flex: "1 1 140px", minWidth: 0 }}
               />
               <button
                 type="button"
@@ -641,7 +641,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </div>
               )}
               {onCreateSubtask && (
-                <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap", minWidth: 0 }}>
                   <input
                     value={newSubtaskTitle}
                     onChange={(e) => setNewSubtaskTitle(e.target.value)}
@@ -659,7 +659,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       }
                     }}
                     placeholder={tr("+ Új alfeladat (saját adatlappal)...", "+ Add sub-task...")}
-                    style={{ flex: 1 }}
+                    style={{ flex: "1 1 160px", minWidth: 0 }}
                   />
                   <button
                     type="button"
@@ -706,13 +706,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </div>
               )}
               {onCreateTaskSubnote && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
-                  <div style={{ display: "flex", gap: 6 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4, minWidth: 0 }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
                     <input
                       value={newSubnoteTitle}
                       onChange={(e) => setNewSubnoteTitle(e.target.value)}
                       placeholder={tr("Aljegyzet címe...", "Sub-note title...")}
-                      style={{ flex: 1 }}
+                      style={{ flex: "1 1 150px", minWidth: 0 }}
                     />
                     <button
                       type="button"
@@ -819,7 +819,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </button>
               )}
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="btn-sm" onClick={onClose}>
                 {tr("Mégse", "Cancel")}
               </button>

@@ -1494,13 +1494,25 @@ pub async fn proxy_local_api(
         return Err("Only /api/* paths may be proxied".to_string());
     }
     static LOCAL_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    let client = LOCAL_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .no_proxy()
-            .timeout(std::time::Duration::from_secs(30))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    });
+    static LONG_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let is_long_scan = path.starts_with("/api/drives/scan") || path.starts_with("/api/catalog/scan");
+    let client = if is_long_scan {
+        LONG_CLIENT.get_or_init(|| {
+            reqwest::Client::builder()
+                .no_proxy()
+                .timeout(std::time::Duration::from_secs(600))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new())
+        })
+    } else {
+        LOCAL_CLIENT.get_or_init(|| {
+            reqwest::Client::builder()
+                .no_proxy()
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new())
+        })
+    };
 
     let upper = method.trim().to_ascii_uppercase();
     let req_method = reqwest::Method::from_bytes(upper.as_bytes())
@@ -5840,7 +5852,8 @@ async fn drive_detail_handler(
     }
 
     let vault = state.vault.clone();
-    match tokio::task::spawn_blocking(move || vault.get_drive_details(&id)).await {
+    let (dev, _, _, _, _) = resolve_drive_identity(&state).await;
+    match tokio::task::spawn_blocking(move || vault.get_drive_details_for_host(&id, &dev)).await {
         Ok(Ok(detail)) => Json(detail).into_response(),
         Ok(Err(e)) => api_err(StatusCode::NOT_FOUND, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),

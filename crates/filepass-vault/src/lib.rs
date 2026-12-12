@@ -1885,6 +1885,8 @@ impl VaultManager {
                                 | "/proc"
                                 | "/sys"
                                 | "/cores"
+                                | "/storage/emulated/0/Android/data"
+                                | "/storage/emulated/0/Android/obb"
                         )
                     ) || home_library.as_deref() == Some(p)
                     {
@@ -2316,7 +2318,32 @@ impl VaultManager {
     }
 
     pub fn get_drive_details(&self, drive_id: &str) -> Result<DriveDetailDto> {
-        let summaries = self.load_all_drive_summaries(&HashSet::new(), "")?;
+        self.get_drive_details_for_host(drive_id, "")
+    }
+
+    pub fn get_drive_details_for_host(
+        &self,
+        drive_id: &str,
+        current_device_name: &str,
+    ) -> Result<DriveDetailDto> {
+        let detected = detect_hardware_drives();
+        let mut online_ids = HashSet::new();
+        {
+            let conn = self.conn.lock().unwrap();
+            for d in &detected {
+                if let Ok(Some(id)) = conn
+                    .query_row(
+                        "SELECT id FROM drives WHERE hardware_fingerprint = ?1 OR last_mount_path = ?2 LIMIT 1",
+                        params![d.hardware_fingerprint, d.mount_path],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()
+                {
+                    online_ids.insert(id);
+                }
+            }
+        }
+        let summaries = self.load_all_drive_summaries(&online_ids, current_device_name)?;
         let summary = summaries
             .into_iter()
             .find(|d| d.id == drive_id)
@@ -3042,6 +3069,19 @@ mod tests {
         let win_drv = list_on_mac.iter().find(|d| d.id == res.summary.id).unwrap();
         assert_eq!(win_drv.last_device_name, "DESKTOP-6JCC79P");
         assert!(!win_drv.is_online);
+
+        // On the host that owns the drive (and mount_path still exists), detail lookup must report is_online=true
+        let win_detail = vm
+            .get_drive_details_for_host(&res.summary.id, "DESKTOP-6JCC79P")
+            .unwrap();
+        assert!(win_detail.summary.is_online);
+
+        // Even with empty current_device_name, a physically detected local drive stays online via mount/fingerprint
+        let detected_list = vm.list_drives("TestLocal", "u1", "User").unwrap();
+        if let Some(first_online) = detected_list.iter().find(|d| d.is_online) {
+            let det = vm.get_drive_details(&first_online.id).unwrap();
+            assert!(det.summary.is_online, "expected detected drive {} to stay online in details", first_online.id);
+        }
 
         let _ = fs::remove_dir_all(&tmp);
     }

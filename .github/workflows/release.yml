@@ -489,6 +489,7 @@ jobs:
                   "        <intent>",
                   '            <action android:name="android.support.customtabs.action.CustomTabsService" />',
                   "        </intent>",
+                  '        <package android:name="com.android.chrome" />',
                   "    </queries>",
                   "    <application",
               ])
@@ -579,7 +580,9 @@ jobs:
           import androidx.browser.customtabs.CustomTabsIntent
           import androidx.core.app.ActivityCompat
           import androidx.core.content.ContextCompat
+          import androidx.core.view.ViewCompat
           import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
           import androidx.core.view.WindowInsetsControllerCompat
           import java.io.File
           import org.json.JSONArray
@@ -696,6 +699,31 @@ jobs:
               }}
             }}
 
+            fun openInExternalChrome(rawUrl: String) {{
+              val uri = Uri.parse(rawUrl)
+              runOnUiThread {{
+                val targets = listOf("com.android.chrome", "com.chrome.beta", "com.chrome.dev", null)
+                for (pkg in targets) {{
+                  try {{
+                    val intent = Intent(Intent.ACTION_VIEW, uri).apply {{
+                      addCategory(Intent.CATEGORY_BROWSABLE)
+                      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                      if (pkg != null) setPackage(pkg)
+                    }}
+                    startActivity(intent)
+                    return@runOnUiThread
+                  }} catch (_: Exception) {{}}
+                }}
+                try {{
+                  val chooser = Intent.createChooser(
+                    Intent(Intent.ACTION_VIEW, uri).apply {{ addCategory(Intent.CATEGORY_BROWSABLE) }},
+                    "Open in Chrome"
+                  ).apply {{ addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }}
+                  startActivity(chooser)
+                }} catch (_: Exception) {{}}
+              }}
+            }}
+
             fun openCustomTabBrowser(rawUrl: String) {{
               val uri = Uri.parse(rawUrl)
               runOnUiThread {{
@@ -774,6 +802,11 @@ jobs:
                     )
                     setBackgroundColor(Color.WHITE)
                   }}
+                  ViewCompat.setOnApplyWindowInsetsListener(root) {{ v, insets ->
+                    val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+                    v.setPadding(sys.left, sys.top, sys.right, sys.bottom)
+                    insets
+                  }}
 
                   val topBar = LinearLayout(this).apply {{
                     orientation = LinearLayout.HORIZONTAL
@@ -807,7 +840,7 @@ jobs:
                     setPadding(20, 8, 12, 8)
                     setOnClickListener {{
                       dlg.dismiss()
-                      openCustomTabBrowser(authUrl)
+                      openInExternalChrome(authUrl)
                     }}
                   }}
 

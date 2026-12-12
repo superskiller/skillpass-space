@@ -562,3 +562,77 @@
   }
 }
 
+.talk-mobile-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .talk-v2-shell.is-mobile {
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .talk-v2-shell.is-mobile.talk-mobile-list .superapp-main {
+    display: none;
+  }
+
+  .talk-v2-shell.is-mobile.talk-mobile-list .talk-v2-sidebar {
+    max-height: none;
+    height: 100%;
+    flex: 1;
+    min-height: 0;
+    border-bottom: none;
+  }
+
+  .talk-v2-shell.is-mobile.talk-mobile-chat .talk-v2-sidebar {
+    display: none;
+  }
+
+  .talk-v2-shell.is-mobile .superapp-main {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    padding: 8px;
+    overflow: hidden;
+  }
+
+  .talk-v2-shell.is-mobile .talk-chat-layout {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    gap: 6px;
+  }
+
+  .talk-v2-shell.is-mobile .talk-messages-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .talk-v2-shell.is-mobile .talk-composer-wrap.talk-v2-composer-box {
+    flex-shrink: 0;
+    padding: 6px 8px;
+  }
+
+  .talk-v2-shell.is-mobile .talk-composer {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .talk-v2-shell.is-mobile .talk-composer input {
+    min-width: 0;
+    flex: 1;
+  }
+}
+

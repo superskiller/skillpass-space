@@ -18,6 +18,31 @@ const appTopbarTsx = fs.readFileSync(
   path.join(rootDir, "src/components/AppTopbar.tsx"),
   "utf8"
 );
+const appTsx = fs.readFileSync(path.join(rootDir, "src/App.tsx"), "utf8");
+const projectPassTsx = fs.readFileSync(
+  path.join(rootDir, "src/components/ProjectPassView.tsx"),
+  "utf8"
+);
+const talkPassTsx = fs.readFileSync(
+  path.join(rootDir, "src/components/TalkPassView.tsx"),
+  "utf8"
+);
+const drivesTsx = fs.readFileSync(
+  path.join(rootDir, "src/components/DrivesView.tsx"),
+  "utf8"
+);
+const screenPassTsx = fs.readFileSync(
+  path.join(rootDir, "src/components/ScreenPassView.tsx"),
+  "utf8"
+);
+const releaseYml = fs.readFileSync(
+  path.resolve(rootDir, "../../.github/workflows/release.yml"),
+  "utf8"
+);
+const vaultRs = fs.readFileSync(
+  path.resolve(rootDir, "../../crates/filepass-vault/src/lib.rs"),
+  "utf8"
+);
 
 const checks = [
   {
@@ -61,6 +86,55 @@ const checks = [
         !mobileBlock.includes("sp-storage-pill")
       );
     })(),
+  },
+  {
+    name: "Mobile .app-shell.is-mobile zeroes padding-bottom so nav sits flush without gap",
+    ok: /\.app-shell\.is-mobile\s*\{[\s\S]*?padding-bottom:\s*0;/m.test(stylesCss),
+  },
+  {
+    name: "Mobile .toast-pill anchors at top above bottom nav / action bar",
+    ok: /@media\s*\(max-width:\s*767px\)[\s\S]*?\.toast-pill\s*\{[\s\S]*?top:\s*calc\(56px/m.test(
+      stylesCss
+    ),
+  },
+  {
+    name: "App.tsx passes isMobile to DrivesView, ProjectPassView, TalkPassView, RemotePassView & ScreenPassView",
+    ok:
+      /<DrivesView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
+      /<ProjectPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
+      /<TalkPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
+      /<RemotePassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
+      /<ScreenPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx),
+  },
+  {
+    name: "Mobile Workspace switcher present in Topbar & Drawer",
+    ok:
+      appTopbarTsx.includes("data-mobile-workspace-switcher") &&
+      appTsx.includes("data-mobile-workspace-strip"),
+  },
+  {
+    name: "ProjectPass, TalkPass & DrivePass implement data-mobile-back Master->Detail",
+    ok:
+      projectPassTsx.includes("data-mobile-back") &&
+      talkPassTsx.includes("data-mobile-back") &&
+      drivesTsx.includes("data-mobile-back"),
+  },
+  {
+    name: "ScreenPass mobile uses gallery/camera/blank-canvas instead of desktop screen capture",
+    ok:
+      screenPassTsx.includes('capture="environment"') &&
+      screenPassTsx.includes("handleStartBlankCanvas"),
+  },
+  {
+    name: "Android OIDC workflow includes external Chrome intent, queries & WindowInsetsCompat",
+    ok:
+      releaseYml.includes("openInExternalChrome") &&
+      releaseYml.includes("com.android.chrome") &&
+      releaseYml.includes("WindowInsetsCompat"),
+  },
+  {
+    name: "DrivePass Rust vault implements host-aware online resolution for Android drives",
+    ok: vaultRs.includes("pub fn get_drive_details_for_host"),
   },
 ];
 

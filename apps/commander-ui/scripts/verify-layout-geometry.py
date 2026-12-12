@@ -2,12 +2,17 @@
 """
 Multi-viewport visual layout & overlap geometry detector for SkillPass Space.
 Verifies across 960x700 (narrow desktop), 1280x800 (laptop), 1440x900 (desktop),
-and 390x844 (mobile) in multiple languages & modules that:
+360x800 (small Android), and 390x844 (mobile) in multiple languages & modules that:
   1. Zero horizontal document overflow (scrollWidth <= clientWidth)
   2. Zero .superapp-split sidebar overflow or collision into .superapp-main
   3. Zero clipped/wrapping/overlapping buttons in .app-topbar or .sp-workspace-bar
   4. Pinned workspace actions (+ New workspace / Lego) stay visible on desktop
-  5. Zero uncaught pageerrors or ErrorBoundary alerts
+  5. Bottom nav flushness (no double safe-area gap below nav) on mobile
+  6. Toast clearance above mobile bottom nav and action bars
+  7. Modal/drawer right-edge clipping containment on mobile
+  8. Mobile top chrome height budget (<= 38% viewport height)
+  9. Master/detail split sanity (no simultaneous stacked sidebar + main crush)
+  10. Zero uncaught pageerrors or ErrorBoundary alerts
 """
 import functools
 import http.server
@@ -58,6 +63,7 @@ GEOMETRY_AUDIT_JS = """
 () => {
   const issues = [];
   const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight || document.documentElement.clientHeight;
   const sw = document.documentElement.scrollWidth;
   if (sw > vw + 2) {
     issues.push(`Document horizontal overflow: scrollWidth=${sw} > clientWidth=${vw}`);
@@ -179,11 +185,183 @@ GEOMETRY_AUDIT_JS = """
         }
       }
     }
+    if (vw < 768 && split.classList.contains("is-mobile") && sr && mr) {
+      issues.push(`Mobile Master/Detail split shows both sidebar and main simultaneously at vw=${vw}`);
+    }
+  }
+
+  if (vw < 768) {
+    // 5. Bottom nav flushness (no gap under mobile bottom nav)
+    const bottomNav = document.querySelector("nav.mobile-bottom-nav");
+    const bRect = visibleRect(bottomNav);
+    if (bRect) {
+      if (vh - bRect.bottom > 4) {
+        issues.push(`Bottom nav not flush to viewport bottom (gap=${Math.round(vh - bRect.bottom)}px)`);
+      }
+      if (bRect.right > vw + 2) {
+        issues.push(`Bottom nav overflows right viewport (${Math.round(bRect.right)} > ${vw})`);
+      }
+    }
+
+    // 6. Toast clearance above bottom nav & action bar
+    const toast = document.querySelector(".toast-pill");
+    const tRect = visibleRect(toast);
+    if (tRect) {
+      if (bRect && rectsOverlap(tRect, bRect, 0)) {
+        issues.push(`Mobile toast overlaps .mobile-bottom-nav`);
+      }
+      const actBar = visibleRect(document.querySelector(".mobile-action-bar"));
+      if (actBar && rectsOverlap(tRect, actBar, 0)) {
+        issues.push(`Mobile toast overlaps .mobile-action-bar`);
+      }
+    }
+
+    // 7. Modal right-edge clipping containment
+    for (const modal of document.querySelectorAll(".modal-box")) {
+      const mRect = visibleRect(modal);
+      if (!mRect) continue;
+      if (mRect.right > vw + 2) {
+        issues.push(`Modal overflows right viewport (${Math.round(mRect.right)} > ${vw})`);
+      }
+      for (const ctrl of modal.querySelectorAll("input, select, button, textarea")) {
+        const cr = visibleRect(ctrl);
+        if (!cr) continue;
+        if (cr.right > Math.min(vw, mRect.right) + 2) {
+          const lbl = (ctrl.innerText || ctrl.placeholder || ctrl.title || ctrl.tagName).trim().slice(0, 32);
+          issues.push(`Modal control clips right edge (${Math.round(cr.right)} > ${Math.round(Math.min(vw, mRect.right))}): "${lbl}"`);
+        }
+      }
+    }
+
+    // 8. Top chrome height budget on mobile FilePass list view
+    const paneList = visibleRect(document.querySelector(".pane-active .file-list"));
+    if (paneList && paneList.top > vh * 0.38) {
+      issues.push(`Mobile top chrome too tall: file list starts at y=${Math.round(paneList.top)} (> ${Math.round(vh * 0.38)}px)`);
+    }
   }
 
   return issues;
 }
 """
+
+
+def install_mock_daemon_routes(page) -> None:
+    """Provide lightweight mock JSON responses for /api/* when auditing static dist/."""
+    mock_workspaces = [
+        {"id": "default", "name": "SkillPass Space", "description": "Core", "color": "#2563EB", "left_uri": "local:///storage/emulated/0", "right_uri": "local:///storage/emulated/0/Download"},
+        {"id": "ws-work", "name": "Dev Studio", "description": "Work", "color": "#059669", "left_uri": "local:///storage/emulated/0", "right_uri": "local:///storage/emulated/0"},
+    ]
+    mock_volumes = [
+        {
+            "id": "vol-internal", "label": "Internal Storage", "mount_path": "/storage/emulated/0",
+            "uri": "local:///storage/emulated/0", "kind": "local_disk", "fs_type": "ext4",
+            "is_online": True, "is_removable": False, "total_bytes": 128000000000, "available_bytes": 48000000000,
+        },
+    ]
+    mock_badges = {
+        "redundancy": "unknown", "copy_count": 1, "has_cloud": False,
+        "has_ai_md": False, "has_par2": False, "is_offline": False, "share_mode": None,
+    }
+    mock_drives = [
+        {
+            "id": "DRV-3FE2A3E15602", "label": "Internal Storage", "custom_name": "", "color": "#2563EB",
+            "model": "UFS Storage", "manufacturer": "Android", "bus_type": "UFS", "last_mount_path": "/storage/emulated/0",
+            "hardware_fingerprint": "3fe2a3e1560287a40000", "serial_masked": "—", "is_online": True, "is_removable": False,
+            "total_bytes": 128000000000, "available_bytes": 48000000000, "file_count": 420, "last_bitrot_count": 0,
+            "last_device_name": "localhost", "last_device_id": "android-self", "generic_bridge_warning": True,
+        }
+    ]
+    mock_projects = [
+        {
+            "id": "prj-1", "name": "SkillPass Mobile 2.10", "description": "Mobile UX release",
+            "color": "#2563EB", "status": "active", "priority": "high", "tags": ["mobile"],
+            "members": ["Istvan"], "folders": [], "parent_id": "", "department": "engineering",
+            "client_name": "SuperSkiller", "owner_name": "Istvan", "due_date": "2026-12-20",
+            "boards": [{"id": "b1", "name": "Main", "color": "#2563EB", "columns": [
+                {"id": "todo", "name": "To Do", "color": "#64748b", "is_done": False},
+                {"id": "done", "name": "Done", "color": "#10b981", "is_done": True},
+            ]}],
+            "tasks": [
+                {"id": "tsk-1", "title": "Fix mobile modal overflow", "description": "Stack inputs cleanly", "status": "todo", "priority": "high", "assignee": "Istvan", "due_date": "2026-12-15", "board_id": "b1", "checklist": [], "attachments": []},
+            ],
+        }
+    ]
+    mock_channels = [
+        {
+            "id": "chn-general", "name": "General", "topic": "P2P team channel",
+            "kind": "channel", "project_id": "", "linked_folder_uri": "",
+            "participants": ["Istvan"], "meeting_notes": "", "whiteboard_strokes": [],
+            "target_type": "room", "created_at_ms": 1797080000000, "updated_at_ms": 1797080000000,
+        },
+    ]
+    mock_messages = [
+        {
+            "id": "msg-1", "channel_id": "chn-general", "sender": "Istvan",
+            "kind": "text", "body": "Mobile TalkPass check", "translated_body": "",
+            "lang": "hu", "attachment_uri": "", "attachment_name": "",
+            "sender_type": "user", "created_at_ms": 1797080000000, "delivery_status": "mesh_synced",
+        },
+    ]
+
+    def handle_route(route):
+        url = route.request.url
+        path = url.split("?")[0].split("://", 1)[-1]
+        if "/api/" not in path:
+            route.continue_()
+            return
+        ep = "/" + path.split("/", 1)[1]
+        data = {}
+        if ep == "/api/workspaces":
+            data = mock_workspaces
+        elif ep == "/api/volumes":
+            data = mock_volumes
+        elif ep == "/api/vfs/list":
+            data = {"uri": "local:///storage/emulated/0", "parent_uri": None, "entries": [
+                {"name": "DCIM", "uri": "local:///storage/emulated/0/DCIM", "path": "/storage/emulated/0/DCIM", "is_dir": True, "is_archive": False, "size": 0, "modified_ms": 1797000000000, "extension": "", "readonly": False, "badges": mock_badges},
+                {"name": "Download", "uri": "local:///storage/emulated/0/Download", "path": "/storage/emulated/0/Download", "is_dir": True, "is_archive": False, "size": 0, "modified_ms": 1797000000000, "extension": "", "readonly": False, "badges": mock_badges},
+                {"name": "report.md", "uri": "local:///storage/emulated/0/report.md", "path": "/storage/emulated/0/report.md", "is_dir": False, "is_archive": False, "size": 1024, "modified_ms": 1797000000000, "extension": "md", "readonly": False, "badges": mock_badges},
+            ]}
+        elif ep == "/api/drives":
+            data = mock_drives
+        elif ep.startswith("/api/drives/") and not ep.endswith("/scan"):
+            data = {
+                "summary": mock_drives[0], "largest_files": [], "largest_folders": [],
+                "type_breakdown": [], "sightings": [], "snapshots": [], "change_events": [],
+            }
+        elif ep == "/api/projects":
+            data = mock_projects
+        elif ep == "/api/talk/channels":
+            data = mock_channels
+        elif "/messages" in ep and ep.startswith("/api/talk/"):
+            data = mock_messages
+        elif ep == "/api/talk/directory":
+            data = {
+                "self_identity": {"display_name": "Istvan", "verified": False, "device_name": "localhost", "device_os": "android"},
+                "machines": [{"id": "m1", "name": "MacBook Pro", "os": "macOS", "online": True, "is_self": False, "transport": "iroh_p2p"}],
+                "users": [], "agents": [],
+                "sync_status": {"p2p_active": True, "authorized_peers": 1, "sync_dir_active": True},
+            }
+        elif ep == "/api/remote/devices":
+            data = {
+                "self_device": {"id": "android-self", "name": "localhost", "os": "android aarch64", "online": True, "kind": "self", "transport": "local", "can_one_click": True},
+                "own_devices": [
+                    {"id": "android-self", "name": "localhost", "os": "android aarch64", "online": True, "kind": "self", "transport": "local", "can_one_click": True, "account_label": "Demo"},
+                    {"id": "mac-studio", "name": "Studio Mac", "os": "macOS arm64", "online": True, "kind": "peer", "node_id": "node-mac-1", "transport": "iroh_p2p", "can_one_click": True, "display_count": 3, "account_label": "Demo"},
+                ],
+                "saved_hosts": [],
+                "has_screen_permission": True, "has_accessibility_permission": True,
+            }
+        elif ep in ("/api/remote/shares", "/api/notes", "/api/contacts", "/api/companies", "/api/agents", "/api/agent-sessions", "/api/devices", "/api/drives/scans", "/api/transfers", "/api/transfers/audit/cloud", "/api/updates/rollbacks", "/api/profile/history", "/api/i18n/locales"):
+            data = []
+        elif ep == "/api/sync/dashboard":
+            data = {"p2p_active": True, "authorized_peers": 1, "peers": [{"id": "mac-studio", "name": "Studio Mac", "online": True}]}
+        elif ep == "/api/auth/skillpass/status":
+            data = {"authenticated": False}
+        elif ep == "/api/profile/config":
+            data = {"sync_mask": {"cloud_sync_enabled": False}}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
+
+    page.route("**/api/**", handle_route)
 
 
 def audit_page(page, errors, label: str) -> None:
@@ -258,34 +436,98 @@ def main() -> int:
                         ctx.close()
                         print(f"PASS: [{lang}] {vp_label} — 6 apps + SpaceDeck (0 overlaps, 0 clipping, 0 overflow)")
 
-                # Mobile 390x844 geometry audit (Turkish longest strings + Hungarian)
-                for lang in ("tr", "hu"):
-                    mctx = browser.new_context(viewport={"width": 390, "height": 844})
-                    mpage = mctx.new_page()
-                    merrors = []
-                    mpage.on("pageerror", lambda err: merrors.append(str(err)))
-                    mpage.add_init_script(
-                        f"""
-                        localStorage.setItem("filepass2-lang", {json.dumps(lang)});
-                        localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({{
-                            accepted: true,
-                            terms_version: "2026.05-alpha"
-                        }}));
-                        """
-                    )
-                    mpage.goto(base_url, wait_until="domcontentloaded")
-                    mpage.wait_for_selector(".app-topbar-mobile", timeout=10000)
-                    mpage.wait_for_timeout(180)
-                    audit_page(mpage, merrors, f"{lang} | Mobile 390x844 | filepass")
+                # Mobile 360x800 + 390x844 geometry audit (Turkish longest strings + Hungarian)
+                for vw, vh in [(360, 800), (390, 844)]:
+                    vp_tag = f"Mobile {vw}x{vh}"
+                    for lang in ("tr", "hu"):
+                        mctx = browser.new_context(viewport={"width": vw, "height": vh})
+                        mpage = mctx.new_page()
+                        merrors = []
+                        mpage.on("pageerror", lambda err: merrors.append(str(err)))
+                        install_mock_daemon_routes(mpage)
+                        mpage.add_init_script(
+                            f"""
+                            localStorage.setItem("filepass2-lang", {json.dumps(lang)});
+                            localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({{
+                                accepted: true,
+                                terms_version: "2026.05-alpha"
+                            }}));
+                            """
+                        )
+                        mpage.goto(base_url, wait_until="domcontentloaded")
+                        mpage.wait_for_selector(".app-topbar-mobile", timeout=10000)
+                        mpage.wait_for_timeout(220)
+                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | filepass")
 
-                    # Click ProjectPass (index 1), AgentPass (index 2), DrivePass (index 3) in mobile bottom nav
-                    nav_btns = mpage.locator("nav.mobile-bottom-nav button")
-                    for idx, name in [(1, "projectpass"), (2, "agentpass"), (3, "drives")]:
-                        nav_btns.nth(idx).click()
-                        mpage.wait_for_timeout(160)
-                        audit_page(mpage, merrors, f"{lang} | Mobile 390x844 | {name}")
-                    mctx.close()
-                    print(f"PASS: [{lang}] Mobile 390x844 — 4 mobile views (0 overlaps, 0 clipping, 0 overflow)")
+                        # Workspace switcher -> SpaceDeck
+                        ws_btn = mpage.locator("[data-mobile-workspace-switcher]").first
+                        if ws_btn.count() > 0 and ws_btn.is_visible():
+                            ws_btn.click()
+                            mpage.wait_for_timeout(160)
+                            audit_page(mpage, merrors, f"{lang} | {vp_tag} | SpaceDeck-ws")
+                            mpage.keyboard.press("Escape")
+                            mpage.wait_for_timeout(120)
+
+                        # ProjectPass Master -> Detail -> TaskDetailModal
+                        mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='projectpass']").first.click()
+                        mpage.wait_for_timeout(200)
+                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | projectpass-list")
+                        prj_item = mpage.locator(".superapp-list-item").first
+                        if prj_item.count() > 0 and prj_item.is_visible():
+                            prj_item.click()
+                            mpage.wait_for_timeout(180)
+                            audit_page(mpage, merrors, f"{lang} | {vp_tag} | projectpass-detail")
+                            new_task_btn = mpage.locator("[data-testid='prj-new-task-btn']").first
+                            if new_task_btn.count() > 0 and new_task_btn.is_visible():
+                                new_task_btn.click()
+                                mpage.wait_for_timeout(180)
+                                audit_page(mpage, merrors, f"{lang} | {vp_tag} | TaskDetailModal")
+                                mpage.keyboard.press("Escape")
+                                mpage.wait_for_timeout(120)
+
+                        # TalkPass Master -> Detail (Chat)
+                        mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='talkpass']").first.click()
+                        mpage.wait_for_timeout(200)
+                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | talkpass-list")
+                        talk_item = mpage.locator(".talk-v2-item").first
+                        if talk_item.count() > 0 and talk_item.is_visible():
+                            talk_item.click()
+                            mpage.wait_for_timeout(180)
+                            audit_page(mpage, merrors, f"{lang} | {vp_tag} | talkpass-chat")
+
+                        # More drawer -> DrivePass Master -> Detail
+                        mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
+                        mpage.wait_for_timeout(150)
+                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | more-drawer")
+                        mpage.locator(".mobile-drawer-list button[data-mobile-app='drives']").first.click()
+                        mpage.wait_for_timeout(200)
+                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | drives-list")
+                        drv_row = mpage.locator(".dp-drive-row").first
+                        if drv_row.count() > 0 and drv_row.is_visible():
+                            drv_row.click()
+                            mpage.wait_for_timeout(180)
+                            audit_page(mpage, merrors, f"{lang} | {vp_tag} | drives-detail")
+
+                        # RemotePass & ScreenPass (including Blank Canvas editor toolbar)
+                        mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
+                        mpage.wait_for_timeout(120)
+                        mpage.locator(".mobile-drawer-list button[data-mobile-app='remotepass']").first.click()
+                        mpage.wait_for_timeout(180)
+                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | remotepass")
+
+                        mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
+                        mpage.wait_for_timeout(120)
+                        mpage.locator(".mobile-drawer-list button[data-mobile-app='screenpass']").first.click()
+                        mpage.wait_for_timeout(180)
+                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-empty")
+                        blank_btn = mpage.locator(".screenpass-mobile-capture-bar button").nth(2)
+                        if blank_btn.count() > 0 and blank_btn.is_visible():
+                            blank_btn.click()
+                            mpage.wait_for_timeout(180)
+                            audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-canvas")
+
+                        mctx.close()
+                        print(f"PASS: [{lang}] {vp_tag} — all 11 mobile views & modals (0 overlaps, 0 clipping, 0 overflow)")
 
             finally:
                 browser.close()

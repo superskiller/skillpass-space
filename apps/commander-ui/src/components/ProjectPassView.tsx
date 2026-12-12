@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   Bot,
   Calendar,
   CheckCircle2,
@@ -26,6 +27,7 @@ import {
   Save,
   Search,
   Send,
+  SlidersHorizontal,
   Table,
   Trash2,
   User,
@@ -65,6 +67,7 @@ export interface PendingProjectAttachment {
 }
 
 interface ProjectPassViewProps {
+  isMobile?: boolean;
   pendingAttachment?: PendingProjectAttachment | null;
   onClearPendingAttachment?: () => void;
   initialProjectId?: string | null;
@@ -86,6 +89,7 @@ function getDoneColSet(prj: ProjectDto, lang: string): Set<string> {
 }
 
 export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
+  isMobile = false,
   pendingAttachment,
   onClearPendingAttachment,
   initialProjectId,
@@ -148,6 +152,11 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const [taskPriority, setTaskPriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
   const [taskAssignee, setTaskAssignee] = useState("");
   const [taskDue, setTaskDue] = useState("");
+  const [mobilePane, setMobilePane] = useState<"list" | "detail">(
+    initialProjectId ? "detail" : "list"
+  );
+  const [mobileShowExtras, setMobileShowExtras] = useState(false);
+  const [mobileDueOpen, setMobileDueOpen] = useState(false);
 
   // New project / subproject sidebar form
   const [showNewProject, setShowNewProject] = useState(false);
@@ -754,13 +763,17 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         <div
           className={`superapp-list-item prj-tree-row ${p.id === selectedId ? "active" : ""}`}
           style={{ paddingLeft: 10 + depth * 14 }}
-          onClick={() => setSelectedId(p.id)}
+          onClick={() => {
+            setSelectedId(p.id);
+            if (isMobile) setMobilePane("detail");
+          }}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
               setSelectedId(p.id);
+              if (isMobile) setMobilePane("detail");
             }
           }}
         >
@@ -840,7 +853,9 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   };
 
   return (
-    <div className="superapp-split">
+    <div
+      className={`superapp-split ${isMobile ? `is-mobile prj-mobile-${mobilePane}` : ""}`}
+    >
       <aside className="superapp-sidebar">
         <div className="superapp-side-head">
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -1007,7 +1022,10 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   key={p.id}
                   type="button"
                   className={`superapp-list-item ${p.id === selectedId ? "active" : ""}`}
-                  onClick={() => setSelectedId(p.id)}
+                  onClick={() => {
+                    setSelectedId(p.id);
+                    if (isMobile) setMobilePane("detail");
+                  }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
                     <span
@@ -1051,6 +1069,30 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       </aside>
 
       <section className="superapp-main">
+        {isMobile && mobilePane === "detail" && activeProject && (
+          <div className="prj-mobile-back-bar">
+            <button
+              type="button"
+              className="btn-sm"
+              data-mobile-back
+              onClick={() => setMobilePane("list")}
+            >
+              <ArrowLeft size={14} />
+              <span>{tr("Projektek", "Projects")}</span>
+            </button>
+            <span className="truncate" style={{ flex: 1, fontWeight: 700, fontSize: 13 }}>
+              {activeProject.name}
+            </span>
+            <button
+              type="button"
+              className={`btn-sm ${mobileShowExtras ? "primary" : ""}`}
+              onClick={() => setMobileShowExtras((v) => !v)}
+            >
+              <SlidersHorizontal size={13} />
+              <span>{tr("Bővebb", "More")}</span>
+            </button>
+          </div>
+        )}
         {pendingAttachment && (
           <div className="pending-attach-banner">
             <div>
@@ -1247,92 +1289,96 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
             </div>
 
             {/* Project Datasheet KPI Summary Strip */}
-            <div className="prj-kpi-strip">
-              <div className="prj-kpi-chip">
-                <span className="muted-sm">{tr("Ügyfél", "Client")}</span>
-                <strong>{activeProject.client_name || "—"}</strong>
+            {(!isMobile || mobileShowExtras) && (
+              <div className="prj-kpi-strip">
+                <div className="prj-kpi-chip">
+                  <span className="muted-sm">{tr("Ügyfél", "Client")}</span>
+                  <strong>{activeProject.client_name || "—"}</strong>
+                </div>
+                <div className="prj-kpi-chip">
+                  <span className="muted-sm">{tr("Projektvezető", "Owner")}</span>
+                  <strong>{activeProject.owner_name || activeProject.owner_email || "—"}</strong>
+                </div>
+                <div className="prj-kpi-chip">
+                  <span className="muted-sm">{tr("Határidő", "Due Date")}</span>
+                  <strong>{activeProject.due_date || tr("Nincs megadva", "Not set")}</strong>
+                </div>
+                <div className="prj-kpi-chip">
+                  <span className="muted-sm">{tr("Prioritás", "Priority")}</span>
+                  <strong>{activeProject.priority}</strong>
+                </div>
+                <div className="prj-kpi-chip">
+                  <span className="muted-sm">{tr("Csapat", "Team")}</span>
+                  <strong>{activeProject.members.length} {tr("fő", "members")}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="btn-xs"
+                  onClick={() => setTab("overview")}
+                >
+                  {tr("Adatlap szerkesztése →", "Edit Datasheet →")}
+                </button>
               </div>
-              <div className="prj-kpi-chip">
-                <span className="muted-sm">{tr("Projektvezető", "Owner")}</span>
-                <strong>{activeProject.owner_name || activeProject.owner_email || "—"}</strong>
-              </div>
-              <div className="prj-kpi-chip">
-                <span className="muted-sm">{tr("Határidő", "Due Date")}</span>
-                <strong>{activeProject.due_date || tr("Nincs megadva", "Not set")}</strong>
-              </div>
-              <div className="prj-kpi-chip">
-                <span className="muted-sm">{tr("Prioritás", "Priority")}</span>
-                <strong>{activeProject.priority}</strong>
-              </div>
-              <div className="prj-kpi-chip">
-                <span className="muted-sm">{tr("Csapat", "Team")}</span>
-                <strong>{activeProject.members.length} {tr("fő", "members")}</strong>
-              </div>
-              <button
-                type="button"
-                className="btn-xs"
-                onClick={() => setTab("overview")}
-              >
-                {tr("Adatlap szerkesztése →", "Edit Datasheet →")}
-              </button>
-            </div>
+            )}
 
             {tab === "tasks" && activeBoard && (
               <div className="prj-tasks-panel">
                 {/* Multi-Board Switcher & Customize Bar */}
-                <div className="prj-board-bar">
-                  <div className="prj-board-tabs" role="tablist" aria-label={tr("Kanban boardok", "Kanban Boards")}>
-                    {boardsForActive.map((brd, idx) => {
-                      const isFirst = idx === 0;
-                      const boardIdSet = new Set(boardsForActive.map((b) => b.id));
-                      const count = activeProject.tasks.filter(
-                        (t) =>
-                          t.board_id === brd.id ||
-                          (isFirst && (!t.board_id || !boardIdSet.has(t.board_id)))
-                      ).length;
-                      const active = brd.id === activeBoard.id;
-                      return (
-                        <button
-                          key={brd.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          className={`prj-board-tab ${active ? "active" : ""}`}
-                          onClick={() =>
-                            setActiveBoardByProject((prev) => ({
-                              ...prev,
-                              [activeProject.id]: brd.id,
-                            }))
-                          }
-                          title={brd.description || brd.name}
-                        >
-                          <span className="prj-dot" style={{ background: brd.color }} />
-                          <span>{brd.name}</span>
-                          <span className="pill-badge">{count}</span>
-                        </button>
-                      );
-                    })}
+                {(!isMobile || mobileShowExtras) && (
+                  <div className="prj-board-bar">
+                    <div className="prj-board-tabs" role="tablist" aria-label={tr("Kanban boardok", "Kanban Boards")}>
+                      {boardsForActive.map((brd, idx) => {
+                        const isFirst = idx === 0;
+                        const boardIdSet = new Set(boardsForActive.map((b) => b.id));
+                        const count = activeProject.tasks.filter(
+                          (t) =>
+                            t.board_id === brd.id ||
+                            (isFirst && (!t.board_id || !boardIdSet.has(t.board_id)))
+                        ).length;
+                        const active = brd.id === activeBoard.id;
+                        return (
+                          <button
+                            key={brd.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            className={`prj-board-tab ${active ? "active" : ""}`}
+                            onClick={() =>
+                              setActiveBoardByProject((prev) => ({
+                                ...prev,
+                                [activeProject.id]: brd.id,
+                              }))
+                            }
+                            title={brd.description || brd.name}
+                          >
+                            <span className="prj-dot" style={{ background: brd.color }} />
+                            <span>{brd.name}</span>
+                            <span className="pill-badge">{count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="prj-board-actions">
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        onClick={() => setBoardEditorState({ open: true, board: activeBoard })}
+                        title={tr("Oszlopok, nevek és színek szerkesztése", "Edit board columns & settings")}
+                      >
+                        <Pencil size={12} />
+                        <span>{tr("Board szerkesztése", "Edit Board")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-sm primary"
+                        onClick={() => setBoardEditorState({ open: true, board: null })}
+                      >
+                        <Plus size={13} />
+                        <span>{tr("Új board", "New Board")}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="prj-board-actions">
-                    <button
-                      type="button"
-                      className="btn-sm"
-                      onClick={() => setBoardEditorState({ open: true, board: activeBoard })}
-                      title={tr("Oszlopok, nevek és színek szerkesztése", "Edit board columns & settings")}
-                    >
-                      <Pencil size={12} />
-                      <span>{tr("Board szerkesztése", "Edit Board")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-sm primary"
-                      onClick={() => setBoardEditorState({ open: true, board: null })}
-                    >
-                      <Plus size={13} />
-                      <span>{tr("Új board", "New Board")}</span>
-                    </button>
-                  </div>
-                </div>
+                )}
 
                 <div className="prj-view-toolbar">
                   <div className="seg-group">
@@ -1366,39 +1412,44 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     </button>
                   </div>
 
-                  <input
-                    value={taskSearch}
-                    onChange={(e) => setTaskSearch(e.target.value)}
-                    placeholder={tr("Feladat szűrése...", "Filter tasks...")}
-                    style={{ width: 170 }}
-                  />
-                  <select
-                    value={filterAssignee}
-                    onChange={(e) => setFilterAssignee(e.target.value)}
-                  >
-                    <option value="all">{tr("Minden felelős", "All assignees")}</option>
-                    {Array.from(new Set(boardTasks.map((t) => t.assignee).filter(Boolean))).map(
-                      (a) => (
-                        <option key={a} value={a}>
-                          @{a}
-                        </option>
-                      )
-                    )}
-                  </select>
-                  <select
-                    value={filterPrio}
-                    onChange={(e) => setFilterPrio(e.target.value)}
-                  >
-                    <option value="all">{tr("Minden prioritás", "All priorities")}</option>
-                    <option value="urgent">{tr("Sürgős", "Urgent")}</option>
-                    <option value="high">{tr("Magas", "High")}</option>
-                    <option value="medium">{tr("Közepes", "Medium")}</option>
-                    <option value="low">{tr("Alacsony", "Low")}</option>
-                  </select>
+                  {(!isMobile || mobileShowExtras) && (
+                    <>
+                      <input
+                        value={taskSearch}
+                        onChange={(e) => setTaskSearch(e.target.value)}
+                        placeholder={tr("Feladat szűrése...", "Filter tasks...")}
+                        style={{ width: isMobile ? "100%" : 170 }}
+                      />
+                      <select
+                        value={filterAssignee}
+                        onChange={(e) => setFilterAssignee(e.target.value)}
+                      >
+                        <option value="all">{tr("Minden felelős", "All assignees")}</option>
+                        {Array.from(new Set(boardTasks.map((t) => t.assignee).filter(Boolean))).map(
+                          (a) => (
+                            <option key={a} value={a}>
+                              @{a}
+                            </option>
+                          )
+                        )}
+                      </select>
+                      <select
+                        value={filterPrio}
+                        onChange={(e) => setFilterPrio(e.target.value)}
+                      >
+                        <option value="all">{tr("Minden prioritás", "All priorities")}</option>
+                        <option value="urgent">{tr("Sürgős", "Urgent")}</option>
+                        <option value="high">{tr("Magas", "High")}</option>
+                        <option value="medium">{tr("Közepes", "Medium")}</option>
+                        <option value="low">{tr("Alacsony", "Low")}</option>
+                      </select>
+                    </>
+                  )}
                   <div style={{ flex: 1 }} />
                   <button
                     type="button"
                     className="btn-primary"
+                    data-testid="prj-new-task-btn"
                     onClick={() => setTaskModalState({ open: true, task: null })}
                   >
                     <Plus size={14} /> {tr("Részletes feladat", "Detailed Task")}
@@ -1413,35 +1464,61 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     placeholder={
                       trf("+ Gyors feladat a(z) \"{0}\" táblára...", "+ Quick task on {0}...", [activeBoard.name])
                     }
-                    style={{ flex: 2, minWidth: 180 }}
+                    style={{ flex: 2, minWidth: isMobile ? 0 : 180 }}
                   />
-                  <select
-                    value={taskPriority}
-                    onChange={(e) =>
-                      setTaskPriority(e.target.value as "low" | "medium" | "high" | "urgent")
-                    }
-                  >
-                    <option value="low">{tr("Alacsony", "Low")}</option>
-                    <option value="medium">{tr("Közepes", "Medium")}</option>
-                    <option value="high">{tr("Magas", "High")}</option>
-                    <option value="urgent">{tr("Sürgős", "Urgent")}</option>
-                  </select>
-                  <select
-                    value={taskAssignee}
-                    onChange={(e) => setTaskAssignee(e.target.value)}
-                  >
-                    <option value="">{tr("Felelős…", "Assignee…")}</option>
-                    {contacts.map((c) => (
-                      <option key={c.id} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="date"
-                    value={taskDue}
-                    onChange={(e) => setTaskDue(e.target.value)}
-                  />
+                  {(!isMobile || mobileShowExtras) && (
+                    <>
+                      <select
+                        value={taskPriority}
+                        onChange={(e) =>
+                          setTaskPriority(e.target.value as "low" | "medium" | "high" | "urgent")
+                        }
+                      >
+                        <option value="low">{tr("Alacsony", "Low")}</option>
+                        <option value="medium">{tr("Közepes", "Medium")}</option>
+                        <option value="high">{tr("Magas", "High")}</option>
+                        <option value="urgent">{tr("Sürgős", "Urgent")}</option>
+                      </select>
+                      <select
+                        value={taskAssignee}
+                        onChange={(e) => setTaskAssignee(e.target.value)}
+                      >
+                        <option value="">{tr("Felelős…", "Assignee…")}</option>
+                        {contacts.map((c) => (
+                          <option key={c.id} value={c.name}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                  {isMobile ? (
+                    mobileDueOpen || taskDue ? (
+                      <input
+                        type="date"
+                        value={taskDue}
+                        onChange={(e) => setTaskDue(e.target.value)}
+                        aria-label={tr("Határidő", "Due Date")}
+                        style={{ minWidth: 0 }}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-sm prj-mobile-due-chip"
+                        onClick={() => setMobileDueOpen(true)}
+                        title={tr("Határidő megadása", "Set due date")}
+                      >
+                        <Calendar size={13} />
+                        <span>{tr("Határidő", "Due")}</span>
+                      </button>
+                    )
+                  ) : (
+                    <input
+                      type="date"
+                      value={taskDue}
+                      onChange={(e) => setTaskDue(e.target.value)}
+                    />
+                  )}
                   <button type="submit" className="btn-sm primary">
                     <Plus size={14} /> {tr("Gyors hozzáadás", "Quick Add")}
                   </button>

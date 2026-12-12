@@ -17,6 +17,8 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
+  SlidersHorizontal,
+  Smartphone,
   Wifi,
   X,
 } from "lucide-react";
@@ -31,6 +33,7 @@ import type {
 } from "../types/api";
 
 interface RemotePassViewProps {
+  isMobile?: boolean;
   onShowToast: (msg: string) => void;
   currentUserLabel?: string;
 }
@@ -58,10 +61,15 @@ function format12Digits(raw: string): string {
 }
 
 export const RemotePassView: React.FC<RemotePassViewProps> = ({
+  isMobile = false,
   onShowToast,
   currentUserLabel,
 }) => {
   const { tr, trf } = useI18n();
+  const isMobileController =
+    isMobile ||
+    (typeof navigator !== "undefined" && /android|iphone|ipad|ipod/i.test(navigator.userAgent));
+  const [mobileStageToolsOpen, setMobileStageToolsOpen] = useState(false);
   const resolvedUserLabel = currentUserLabel || tr("Operátor", "Operator");
   const [tab, setTab] = useState<"devices" | "share">("devices");
   const [devicesResp, setDevicesResp] = useState<RemoteDevicesResponseDto | null>(null);
@@ -708,9 +716,23 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
         </div>
       </div>
 
-      {/* Host Status & macOS Permissions Strip */}
-      {devicesResp && (
-        <div className="rem-status-bar">
+      {/* Mobile / Android Controller Banner vs Desktop Host Permissions Strip */}
+      {isMobileController ? (
+        <div className="rem-controller-banner">
+          <Smartphone size={18} style={{ color: "var(--brand)", flexShrink: 0 }} />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <strong>{tr("Mobil vezérlő mód", "Mobile Controller Mode")}</strong>
+            <div className="muted-sm">
+              {tr(
+                "Telefonról közvetlenül vezérelheted a saját Mac / Windows gépeidet. Mobil kijelzőre bejövő asztali vezérlés nem szükséges.",
+                "Control your desktop Mac / Windows machines from mobile. Incoming desktop screen-hosting is disabled on mobile."
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        devicesResp && (
+          <div className="rem-status-bar">
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13 }}>
               <strong>{tr("Ez a gép:", "This machine:")}</strong> {devicesResp.self_device.name} (
@@ -824,13 +846,15 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                   ? tr("Útmutató elrejtése", "Hide Guide")
                   : tr("Beállítási útmutató", "Setup Guide")}
               </button>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+        )
       )}
 
       {/* Guided macOS Permission Setup Box */}
-      {devicesResp &&
+      {!isMobileController &&
+        devicesResp &&
         (!devicesResp.has_screen_permission ||
           !devicesResp.has_accessibility_permission) &&
         showPermGuide && (
@@ -981,65 +1005,78 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             </div>
 
             <div className="rem-stage-controls">
-              {selectedDisplay === "all" ? (
-                <div className="seg-group">
-                  <button
-                    type="button"
-                    className={`seg-btn ${wallLayout === "grid" ? "active" : ""}`}
-                    onClick={() => setWallLayout("grid")}
-                  >
-                    <LayoutGrid size={12} /> {tr("Rács", "Grid")} ({displays.length || wallFrames.length})
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${wallLayout === "spatial" ? "active" : ""}`}
-                    onClick={() => setWallLayout("spatial")}
-                  >
-                    {tr("🗺️ Valós elrendezés", "🗺️ Spatial Layout")}
-                  </button>
-                </div>
-              ) : (
-                <select
-                  className="lang-select"
-                  value={maxWidth}
-                  onChange={(e) => setMaxWidth(Number(e.target.value) as 1280 | 1920)}
-                  title={tr("Képfelbontás", "Resolution")}
+              {isMobileController && (
+                <button
+                  type="button"
+                  className={`btn-xs ${mobileStageToolsOpen ? "primary" : ""}`}
+                  onClick={() => setMobileStageToolsOpen((v) => !v)}
                 >
-                  <option value={1280}>HD (1280px)</option>
-                  <option value={1920}>Full HD (1920px)</option>
-                </select>
+                  <SlidersHorizontal size={12} /> {tr("Vezérlőpult", "Controls")}
+                </button>
               )}
+              {(!isMobileController || mobileStageToolsOpen) && (
+                <>
+                  {selectedDisplay === "all" ? (
+                    <div className="seg-group">
+                      <button
+                        type="button"
+                        className={`seg-btn ${wallLayout === "grid" ? "active" : ""}`}
+                        onClick={() => setWallLayout("grid")}
+                      >
+                        <LayoutGrid size={12} /> {tr("Rács", "Grid")} ({displays.length || wallFrames.length})
+                      </button>
+                      <button
+                        type="button"
+                        className={`seg-btn ${wallLayout === "spatial" ? "active" : ""}`}
+                        onClick={() => setWallLayout("spatial")}
+                      >
+                        {tr("🗺️ Valós elrendezés", "🗺️ Spatial Layout")}
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      className="lang-select"
+                      value={maxWidth}
+                      onChange={(e) => setMaxWidth(Number(e.target.value) as 1280 | 1920)}
+                      title={tr("Képfelbontás", "Resolution")}
+                    >
+                      <option value={1280}>HD (1280px)</option>
+                      <option value={1920}>Full HD (1920px)</option>
+                    </select>
+                  )}
 
-              <select
-                className="lang-select"
-                value={fps}
-                onChange={(e) => setFps(Number(e.target.value) as 1 | 2 | 4)}
-                title={tr("Frissítési sebesség", "Frame rate")}
-              >
-                <option value={1}>1 FPS</option>
-                <option value={2}>2 FPS</option>
-                <option value={4}>4 FPS</option>
-              </select>
+                  <select
+                    className="lang-select"
+                    value={fps}
+                    onChange={(e) => setFps(Number(e.target.value) as 1 | 2 | 4)}
+                    title={tr("Frissítési sebesség", "Frame rate")}
+                  >
+                    <option value={1}>1 FPS</option>
+                    <option value={2}>2 FPS</option>
+                    <option value={4}>4 FPS</option>
+                  </select>
 
-              <button
-                type="button"
-                className={`btn-xs ${captureKeyboard ? "primary" : ""}`}
-                onClick={() => setCaptureKeyboard((v) => !v)}
-              >
-                <Keyboard size={12} />{" "}
-                {captureKeyboard
-                  ? tr("Billentyűzet AKTÍV", "Keyboard ACTIVE")
-                  : tr("Billentyűzet", "Keyboard")}
-              </button>
+                  <button
+                    type="button"
+                    className={`btn-xs ${captureKeyboard ? "primary" : ""}`}
+                    onClick={() => setCaptureKeyboard((v) => !v)}
+                  >
+                    <Keyboard size={12} />{" "}
+                    {captureKeyboard
+                      ? tr("Billentyűzet AKTÍV", "Keyboard ACTIVE")
+                      : tr("Billentyűzet", "Keyboard")}
+                  </button>
 
-              <button type="button" className="btn-xs" onClick={() => setPaused((p) => !p)}>
-                {paused ? <Play size={12} /> : <Pause size={12} />}{" "}
-                {paused ? tr("Folytatás", "Resume") : tr("Szünet", "Pause")}
-              </button>
+                  <button type="button" className="btn-xs" onClick={() => setPaused((p) => !p)}>
+                    {paused ? <Play size={12} /> : <Pause size={12} />}{" "}
+                    {paused ? tr("Folytatás", "Resume") : tr("Szünet", "Pause")}
+                  </button>
 
-              <button type="button" className="btn-xs" onClick={toggleFullscreen}>
-                <Maximize2 size={12} /> {tr("Teljes", "Fullscreen")}
-              </button>
+                  <button type="button" className="btn-xs" onClick={toggleFullscreen}>
+                    <Maximize2 size={12} /> {tr("Teljes", "Fullscreen")}
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
@@ -1376,74 +1413,95 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
           )}
 
           <div className="rem-device-grid">
-            {(devicesResp?.own_devices || []).map((dev) => {
-              const targetId = dev.kind === "self" ? "self_host" : dev.node_id || dev.id;
-              const isActive = target?.peerId === targetId;
-              return (
-                <article
-                  key={dev.id}
-                  className={`rem-device-card ${isActive ? "active" : ""}`}
-                >
-                  <div className="rem-device-head">
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                      <div className="rem-device-ico">
-                        {dev.kind === "self" ? (
-                          <Monitor size={17} color="#2563eb" />
-                        ) : (
-                          <Wifi size={17} color="#10b981" />
-                        )}
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="rem-device-name truncate">{dev.name}</div>
-                        <div className="muted-sm truncate">
-                          {dev.os} · {dev.account_label}
+            {[...(devicesResp?.own_devices || [])]
+              .sort((a, b) => {
+                if (!isMobileController) return 0;
+                const aSelf = a.kind === "self" ? 1 : 0;
+                const bSelf = b.kind === "self" ? 1 : 0;
+                return aSelf - bSelf;
+              })
+              .map((dev) => {
+                const isSelfMobile =
+                  isMobileController &&
+                  (dev.kind === "self" || /android|iphone|ipad/i.test(dev.os || ""));
+                const targetId = dev.kind === "self" ? "self_host" : dev.node_id || dev.id;
+                const isActive = target?.peerId === targetId;
+                return (
+                  <article
+                    key={dev.id}
+                    className={`rem-device-card ${isActive ? "active" : ""} ${
+                      isSelfMobile ? "is-self-android" : ""
+                    }`}
+                  >
+                    <div className="rem-device-head">
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                        <div className="rem-device-ico">
+                          {isSelfMobile ? (
+                            <Smartphone size={17} color="#64748b" />
+                          ) : dev.kind === "self" ? (
+                            <Monitor size={17} color="#2563eb" />
+                          ) : (
+                            <Wifi size={17} color="#10b981" />
+                          )}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="rem-device-name truncate">{dev.name}</div>
+                          <div className="muted-sm truncate">
+                            {dev.os} · {dev.account_label}
+                          </div>
                         </div>
                       </div>
+                      <span className={`pill-badge ${dev.online ? "online" : "muted"}`}>
+                        {isSelfMobile
+                          ? tr("Vezérlő", "Controller")
+                          : dev.online
+                            ? "Online"
+                            : "Offline"}
+                      </span>
                     </div>
-                    <span className={`pill-badge ${dev.online ? "online" : "muted"}`}>
-                      {dev.online ? "Online" : "Offline"}
-                    </span>
-                  </div>
 
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <span className="pill-badge">
-                      🖥️ {dev.display_count ?? 1}{" "}
-                      {(dev.display_count ?? 1) === 1 ? tr("monitor", "display") : tr("monitor", "displays")}
-                    </span>
-                    <span className="pill-badge">
-                      {dev.transport === "lan"
-                        ? "📡 LAN P2P"
-                        : dev.transport === "iroh_p2p"
-                          ? "🌐 Iroh P2P"
-                          : dev.transport === "local"
-                            ? tr("🏠 Ez a gép", "🏠 This machine")
-                            : dev.kind}
-                    </span>
-                  </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      <span className="pill-badge">
+                        🖥️ {dev.display_count ?? 1}{" "}
+                        {(dev.display_count ?? 1) === 1 ? tr("monitor", "display") : tr("monitor", "displays")}
+                      </span>
+                      <span className="pill-badge">
+                        {dev.transport === "lan"
+                          ? "📡 LAN P2P"
+                          : dev.transport === "iroh_p2p"
+                            ? "🌐 Iroh P2P"
+                            : dev.transport === "local"
+                              ? tr("🏠 Ez a gép", "🏠 This machine")
+                              : dev.kind}
+                      </span>
+                    </div>
 
-                  <div className="rem-device-foot">
-                    <span className="muted-sm truncate">{dev.endpoint || dev.room_id}</span>
-                    <button
-                      type="button"
-                      className={`btn-sm ${isActive || dev.can_one_click ? "primary" : ""}`}
-                      disabled={!dev.can_one_click && dev.kind !== "self"}
-                      onClick={() => void handleOneClickDevice(dev)}
-                    >
-                      {dev.can_one_click
-                        ? isActive
-                          ? tr("● Aktív", "● Active")
-                          : tr("⚡ Csatlakozás", "⚡ Connect")
-                        : tr("Kód szükséges", "Code required")}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                    <div className="rem-device-foot">
+                      <span className="muted-sm truncate">{dev.endpoint || dev.room_id}</span>
+                      <button
+                        type="button"
+                        className={`btn-sm ${!isSelfMobile && (isActive || dev.can_one_click) ? "primary" : ""}`}
+                        disabled={isSelfMobile || (!dev.can_one_click && dev.kind !== "self")}
+                        onClick={() => void handleOneClickDevice(dev)}
+                      >
+                        {isSelfMobile
+                          ? tr("Ez a telefon (vezérlő)", "This phone (controller)")
+                          : dev.can_one_click
+                            ? isActive
+                              ? tr("● Aktív", "● Active")
+                              : tr("⚡ Csatlakozás", "⚡ Connect")
+                            : tr("Kód szükséges", "Code required")}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
           </div>
         </section>
       ) : (
         <div className="rem-share-grid">
-          <section className="drive-detail-card" style={{ gap: 12 }}>
+          {!isMobileController && (
+            <section className="drive-detail-card" style={{ gap: 12 }}>
             <div>
               <h3 style={{ margin: "0 0 4px" }}>
                 {tr("Képernyő megosztása — 12 számjegyű kód", "Share Screen — 12-Digit Code")}
@@ -1549,7 +1607,8 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                 ))}
               </div>
             )}
-          </section>
+            </section>
+          )}
 
           <section className="drive-detail-card" style={{ gap: 12 }}>
             <div>

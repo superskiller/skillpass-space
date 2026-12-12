@@ -92,6 +92,7 @@ interface SpaceDeckDrawerProps {
   onInstallRegistryWorkspace?: (item: MarketplaceRegistryItem) => Promise<void>;
   onSelectApp: (app: SpaceAppId) => void;
   onSelectWorkspace: (ws: WorkspaceDto) => void;
+  onCreateWorkspace?: (name: string) => Promise<void> | void;
   onToggleFavoriteApp: (app: SpaceAppId) => void;
   onOpenWebApp: (app: EcosystemWebApp, mode?: "webpass" | "external") => void;
   onOpenStore: () => void;
@@ -147,6 +148,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   onInstallRegistryWorkspace,
   onSelectApp,
   onSelectWorkspace,
+  onCreateWorkspace,
   onToggleFavoriteApp,
   onOpenWebApp,
   onOpenStore,
@@ -183,6 +185,8 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   );
   const [wsBusyId, setWsBusyId] = useState<string | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [creatingMobileWs, setCreatingMobileWs] = useState(false);
+  const [newMobileWsName, setNewMobileWsName] = useState("");
   const touchStartYRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -592,6 +596,80 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
 
         {/* Scrollable Deck Body */}
         <div className="sp-deck-body">
+          {/* Mobile Workspace Switcher Strip (1-tap switch & create on Tab 1) */}
+          {isMobile && activeTab === "apps" && (
+            <div className="mobile-drawer-workspaces" data-mobile-workspace-strip style={{ marginBottom: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <span className="muted-sm" style={{ fontWeight: 700 }}>
+                  {tr("Munkatér (Workspace)", "Workspace")}
+                </span>
+                {onCreateWorkspace && !creatingMobileWs && (
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={() => setCreatingMobileWs(true)}
+                  >
+                    <Plus size={12} /> {tr("Új munkatér", "New workspace")}
+                  </button>
+                )}
+              </div>
+              {creatingMobileWs && onCreateWorkspace && (
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <input
+                    className="input-sm"
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={newMobileWsName}
+                    onChange={(e) => setNewMobileWsName(e.target.value)}
+                    placeholder={tr("Új munkatér neve...", "Workspace name...")}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                      if (e.key === "Enter" && newMobileWsName.trim()) {
+                        void onCreateWorkspace(newMobileWsName.trim());
+                        setNewMobileWsName("");
+                        setCreatingMobileWs(false);
+                      } else if (e.key === "Escape") {
+                        setCreatingMobileWs(false);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-xs primary"
+                    onClick={() => {
+                      if (newMobileWsName.trim()) {
+                        void onCreateWorkspace(newMobileWsName.trim());
+                        setNewMobileWsName("");
+                      }
+                      setCreatingMobileWs(false);
+                    }}
+                  >
+                    {tr("Létrehoz", "Create")}
+                  </button>
+                </div>
+              )}
+              <div className="mobile-drawer-ws-row">
+                {workspaces.map((ws, idx) => {
+                  const isActiveWs = ws.id === activeWorkspaceId;
+                  const dotColor = ws.color || ["#2563EB", "#059669", "#EA580C", "#7C3AED", "#0891B2"][idx % 5];
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      className={`mobile-drawer-ws-pill ${isActiveWs ? "active" : ""}`}
+                      onClick={() => {
+                        onSelectWorkspace(ws);
+                        onClose();
+                      }}
+                    >
+                      <span className="sp-mobile-ws-dot" style={{ background: dotColor }} />
+                      <span>{ws.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* TAB 1: APPS, WORKSPACES & WEB/WEBPASS */}
           {activeTab === "apps" && (
             <div className="sp-deck-apps-grid">
@@ -1391,7 +1469,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       )
                 }
               >
-                v{updateStatus?.current_version || "2.10.1"}
+                v{updateStatus?.current_version || "2.10.2"}
                 {!capabilities.storeMobileRestricted && updateStatus?.update_available
                   ? tr(" · Frissítés elérhető", " · Update available")
                   : capabilities.storeMobileRestricted

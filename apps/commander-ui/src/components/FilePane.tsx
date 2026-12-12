@@ -19,8 +19,10 @@ import {
   Plus,
   RefreshCw,
   Rows3,
+  Search,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Usb,
@@ -102,6 +104,8 @@ interface FilePaneProps {
   onToggleStar?: () => void;
   onContextMenuEntry?: (e: React.MouseEvent, entry: FileEntry | null) => void;
   isMobile?: boolean;
+  oppositeTitle?: string;
+  onToggleSide?: () => void;
 }
 
 export function fmtBytes(bytes: number): string {
@@ -188,6 +192,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
   onToggleStar,
   onContextMenuEntry,
   isMobile = false,
+  oppositeTitle,
+  onToggleSide,
 }) => {
   const { bcp47, t, tr, trf } = useI18n();
   const [filterText, setFilterText] = useState("");
@@ -195,6 +201,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const [pathDraft, setPathDraft] = useState(currentUri);
   const [dragOver, setDragOver] = useState(false);
   const [hotlistOpen, setHotlistOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const parentRef = useRef<HTMLDivElement>(null);
   const crumbsRef = useRef<HTMLDivElement>(null);
 
@@ -306,8 +314,270 @@ export const FilePane: React.FC<FilePaneProps> = ({
         }
       }}
     >
-      {/* Drive / Volume Switcher Bar */}
-      <div className="drive-bar">
+      {isMobile ? (
+        <>
+          <div className="mobile-file-nav">
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={!parentUri}
+              onClick={() => parentUri && onNavigate(parentUri)}
+              title={t("pane.parent")}
+              aria-label={t("pane.parent")}
+            >
+              <ArrowUp size={15} />
+            </button>
+            <div className="mobile-file-crumb" title={currentUri}>
+              <button
+                type="button"
+                className="crumb-btn"
+                onClick={() => {
+                  setPathDraft(currentUri);
+                  setEditingPath(true);
+                  setMobileToolsOpen(true);
+                }}
+              >
+                {breadcrumbs && breadcrumbs.length > 0
+                  ? breadcrumbs[breadcrumbs.length - 1].label
+                  : currentUri}
+              </button>
+            </div>
+            {onToggleSide && (
+              <button
+                type="button"
+                className="mobile-file-pane-btn"
+                onClick={onToggleSide}
+                title={trf("Panelváltás → {0}", "Switch panel → {0}", [oppositeTitle || ""])}
+              >
+                <span>{side === "left" ? "1" : "2"}</span>
+                <ArrowRightLeft size={12} />
+                <span>{side === "left" ? "2" : "1"}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className={`icon-btn ${mobileSearchOpen || filterText ? "starred" : ""}`}
+              onClick={() => setMobileSearchOpen((o) => !o)}
+              title={t("pane.filter")}
+              aria-label={t("pane.filter")}
+            >
+              <Search size={15} />
+            </button>
+            <button
+              type="button"
+              className={`icon-btn ${mobileToolsOpen ? "starred" : ""}`}
+              onClick={() => setMobileToolsOpen((o) => !o)}
+              title={tr("Bővebb eszközök (meghajtók, fülek, nézet)", "More tools (drives, tabs, view)")}
+              aria-label={tr("Bővebb", "More")}
+            >
+              <SlidersHorizontal size={15} />
+            </button>
+          </div>
+
+          {(mobileSearchOpen || Boolean(filterText)) && (
+            <div className="mobile-file-search-row">
+              <input
+                type="search"
+                className="filter-input"
+                placeholder={t("pane.filter")}
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                autoFocus={mobileSearchOpen && !filterText}
+              />
+              {filterText && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => {
+                    setFilterText("");
+                    setMobileSearchOpen(false);
+                  }}
+                  aria-label="Clear"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
+
+          {mobileToolsOpen && (
+            <div className="mobile-file-tools-drawer">
+              <div className="drive-bar">
+                {onRefreshVolumes && (
+                  <button
+                    type="button"
+                    className="drive-pill drive-refresh-btn"
+                    onClick={onRefreshVolumes}
+                    disabled={refreshingVolumes}
+                    title={tr("Külső meghajtók keresése / frissítése", "Refresh external drives")}
+                  >
+                    <RefreshCw size={13} className={refreshingVolumes ? "spin" : ""} />
+                  </button>
+                )}
+                {volumes.map((v) => {
+                  const isCurrent = currentUri.startsWith(v.uri);
+                  return (
+                    <button
+                      key={v.id}
+                      className={`drive-pill ${isCurrent ? "active" : ""}`}
+                      onClick={() => onNavigate(v.uri)}
+                    >
+                      {v.kind === "peer_drive" ? (
+                        <RefreshCw size={12} className="badge-share-ico" />
+                      ) : v.is_removable ? (
+                        <Usb size={13} />
+                      ) : (
+                        <HardDrive size={13} />
+                      )}
+                      <span>{v.label}</span>
+                      {v.total_bytes > 0 && (
+                        <span className="drive-free">{fmtBytes(v.available_bytes)}</span>
+                      )}
+                    </button>
+                  );
+                })}
+                {catalogVolumes.map((cv) => {
+                  const catUri = `catalog://${cv.id}/`;
+                  const isCurrent = currentUri.startsWith(catUri);
+                  return (
+                    <button
+                      key={`cat-${cv.id}`}
+                      className={`drive-pill ${isCurrent ? "active" : ""}`}
+                      onClick={() => onNavigate(catUri)}
+                    >
+                      <Database size={12} />
+                      <span>{cv.label}</span>
+                      {!cv.is_online && <span className="drive-free">{tr("offline", "offline")}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pane-tabs">
+                {tabs.map((tItem) => (
+                  <div
+                    key={tItem.id}
+                    className={`pane-tab ${tItem.id === activeTabId ? "active" : ""}`}
+                    onClick={() => onSelectTab(tItem.id)}
+                    title={tItem.uri}
+                  >
+                    <span className="pane-tab-title">{tItem.title}</span>
+                    {tabs.length > 1 && (
+                      <button
+                        className="pane-tab-close"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCloseTab(tItem.id);
+                        }}
+                        aria-label={t("pane.tab.close")}
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button className="pane-tab-add" onClick={onNewTab} title={t("pane.tab.new")}>
+                  <Plus size={13} />
+                </button>
+                {onCopyTabToOther && (() => {
+                  const activeTab = tabs.find((tb) => tb.id === activeTabId) || tabs[0];
+                  return activeTab ? (
+                    <button
+                      className="pane-tab-add"
+                      onClick={() => onCopyTabToOther(activeTab)}
+                      title={tr("Aktuális fül másolása a másik panelre", "Copy tab to other pane")}
+                    >
+                      <ArrowRightLeft size={12} />
+                    </button>
+                  ) : null;
+                })()}
+              </div>
+
+              <div className="path-bar">
+                {onBack && (
+                  <button className="icon-btn" disabled={!canBack} onClick={onBack} title="Back">
+                    <ArrowLeft size={13} />
+                  </button>
+                )}
+                {onForward && (
+                  <button className="icon-btn" disabled={!canForward} onClick={onForward} title="Forward">
+                    <ArrowRight size={13} />
+                  </button>
+                )}
+                {editingPath ? (
+                  <input
+                    className="path-input"
+                    value={pathDraft}
+                    autoFocus
+                    onChange={(e) => setPathDraft(e.target.value)}
+                    onBlur={() => setEditingPath(false)}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                      if (e.key === "Enter") {
+                        setEditingPath(false);
+                        if (pathDraft.trim()) onNavigate(pathDraft.trim());
+                      } else if (e.key === "Escape") {
+                        setEditingPath(false);
+                      }
+                    }}
+                  />
+                ) : (
+                  <div
+                    className="path-display"
+                    onClick={() => {
+                      setPathDraft(currentUri);
+                      setEditingPath(true);
+                    }}
+                  >
+                    <ChevronRight size={13} className="muted-ico" />
+                    <span>{currentUri}</span>
+                  </div>
+                )}
+                {onToggleStar && (
+                  <button
+                    className={`icon-btn ${isStarred ? "starred" : ""}`}
+                    onClick={onToggleStar}
+                    title="Hotlist"
+                  >
+                    <Star size={13} fill={isStarred ? "currentColor" : "none"} />
+                  </button>
+                )}
+                {onChangeViewMode && (
+                  <div className="view-mode-group">
+                    <button
+                      type="button"
+                      className={`icon-btn ${viewMode === "list" ? "starred" : ""}`}
+                      onClick={() => onChangeViewMode("list")}
+                    >
+                      <List size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`icon-btn ${viewMode === "compact" ? "starred" : ""}`}
+                      onClick={() => onChangeViewMode("compact")}
+                    >
+                      <Rows3 size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`icon-btn ${viewMode === "grid" ? "starred" : ""}`}
+                      onClick={() => onChangeViewMode("grid")}
+                    >
+                      <LayoutGrid size={13} />
+                    </button>
+                  </div>
+                )}
+                <button className="icon-btn path-bar-refresh" onClick={onRefresh} title={t("pane.refresh")}>
+                  <RefreshCw size={14} className={loading ? "spin" : ""} />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Drive / Volume Switcher Bar */}
+          <div className="drive-bar">
         {onRefreshVolumes && (
           <button
             type="button"
@@ -582,6 +852,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
           <RefreshCw size={14} className={loading ? "spin" : ""} />
         </button>
       </div>
+        </>
+      )}
 
       {/* Table Header (desktop) */}
       {!isMobile && viewMode !== "grid" && (
@@ -884,15 +1156,17 @@ export const FilePane: React.FC<FilePaneProps> = ({
       </div>
 
       {/* Pane Footer Status */}
-      <div className="pane-footer">
-        <span>
-          {filtered.length} {t("pane.footer.items")} · {selectedUris.size}{" "}
-          {t("pane.footer.selected")}
-        </span>
-        <span className="pane-side-tag">
-          {side === "left" ? t("pane.left") : t("pane.right")}
-        </span>
-      </div>
+      {!isMobile && (
+        <div className="pane-footer">
+          <span>
+            {filtered.length} {t("pane.footer.items")} · {selectedUris.size}{" "}
+            {t("pane.footer.selected")}
+          </span>
+          <span className="pane-side-tag">
+            {side === "left" ? t("pane.left") : t("pane.right")}
+          </span>
+        </div>
+      )}
     </section>
   );
 };

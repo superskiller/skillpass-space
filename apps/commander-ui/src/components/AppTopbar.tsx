@@ -339,6 +339,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     await onProfileLoaded(cfg);
   };
 
+  const activeWorkspaceObj =
+    workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0] || null;
+
   const deckProps = {
     isOpen: deckOpen,
     isMobile,
@@ -379,6 +382,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     onInstallRegistryWorkspace,
     onSelectApp: (app: SpaceAppId) => onSelectApp(app),
     onSelectWorkspace,
+    onCreateWorkspace,
     onToggleFavoriteApp,
     onOpenWebApp: handleOpenWebApp,
     onOpenStore,
@@ -410,22 +414,49 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     return (
       <div className="sp-chrome-header" data-sync-state={spectrumState}>
         <header className="app-topbar app-topbar-mobile">
-          <button
-            type="button"
-            className="eco-brand-trigger mobile"
-            onClick={() => toggleDeckAt("apps")}
-            title={t("app.title")}
-          >
-            <SkillPassLogo size={20} />
-            <strong>{MOBILE_APP_TITLES[activeApp] || "Space Hub"}</strong>
-            {authStatus?.authenticated && (
-              <span
-                className="auth-pill-dot online"
-                title={authStatus.user?.email || "SkillPass.ID"}
-              />
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flex: 1 }}>
+            <button
+              type="button"
+              className="eco-brand-trigger mobile"
+              onClick={() => toggleDeckAt("apps")}
+              title={t("app.title")}
+              style={{ flexShrink: 0 }}
+            >
+              <SkillPassLogo size={20} />
+              <strong>{MOBILE_APP_TITLES[activeApp] || "Space Hub"}</strong>
+              {authStatus?.authenticated && (
+                <span
+                  className="auth-pill-dot online"
+                  title={authStatus.user?.email || "SkillPass.ID"}
+                />
+              )}
+              <ChevronDown size={14} className={`eco-brand-chev ${deckOpen ? "open" : ""}`} />
+            </button>
+            {activeWorkspaceObj && (
+              <button
+                type="button"
+                className="sp-mobile-ws-pill"
+                data-mobile-workspace-switcher
+                onClick={() => toggleDeckAt("apps")}
+                title={trf("Munkatér: {0}", "Workspace: {0}", [activeWorkspaceObj.name])}
+                style={{ minWidth: 0 }}
+              >
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 999,
+                    background: activeWorkspaceObj.color || "#2563EB",
+                    flexShrink: 0,
+                  }}
+                />
+                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {activeWorkspaceObj.name}
+                </span>
+                <ChevronDown size={11} style={{ flexShrink: 0, opacity: 0.75 }} />
+              </button>
             )}
-            <ChevronDown size={14} className={`eco-brand-chev ${deckOpen ? "open" : ""}`} />
-          </button>
+          </div>
 
           <div className="mobile-topbar-btns">
             <button

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   AtSign,
   Bot,
   Brain,
@@ -26,6 +27,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Square,
   User,
@@ -65,6 +67,7 @@ import { TalkDictationPanel } from "./TalkDictationPanel";
 import { TalkWhiteboard } from "./TalkWhiteboard";
 
 interface TalkPassViewProps {
+  isMobile?: boolean;
   onOpenProjectPass?: (projectId?: string) => void;
   onOpenUriInFilePass: (uri: string) => void;
   onShowToast: (msg: string) => void;
@@ -206,6 +209,7 @@ function classifyMessageIdentity(m: TalkMessageDto): ClassifiedIdentity {
 }
 
 export const TalkPassView: React.FC<TalkPassViewProps> = ({
+  isMobile = false,
   onOpenProjectPass,
   onOpenUriInFilePass,
   onShowToast,
@@ -236,6 +240,10 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const [dirSearch, setDirSearch] = useState("");
   const [msgFilter, setMsgFilter] = useState<"all" | "humans" | "agents" | "files">("all");
   const [syncingNow, setSyncingNow] = useState(false);
+  const [mobileView, setMobileView] = useState<"list" | "chat">(
+    initialChannelId ? "chat" : "list"
+  );
+  const [mobileShowChatExtras, setMobileShowChatExtras] = useState(false);
 
   // Composer & AI Agent invocation
   const [showNewChannel, setShowNewChannel] = useState(false);
@@ -562,6 +570,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       setChannels((prev) => (prev.some((x) => x.id === ch.id) ? prev : [ch, ...prev]));
       setSelectedId(ch.id);
       setTab("chat");
+      if (isMobile) setMobileView("chat");
     } catch (e) {
       onShowToast(String(e));
     }
@@ -585,6 +594,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       setChannels((prev) => (prev.some((x) => x.id === ch.id) ? prev : [ch, ...prev]));
       setSelectedId(ch.id);
       setTab("chat");
+      if (isMobile) setMobileView("chat");
     } catch (e) {
       onShowToast(String(e));
     }
@@ -607,6 +617,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       setSelectedId(ch.id);
       setSelectedAgentId(a.id);
       setTab("chat");
+      if (isMobile) setMobileView("chat");
       inputRef.current?.focus();
     } catch (e) {
       onShowToast(String(e));
@@ -1255,7 +1266,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   }, [activeChannel, tr]);
 
   return (
-    <div className="superapp-split talk-v2-shell">
+    <div
+      className={`superapp-split talk-v2-shell ${isMobile ? `is-mobile talk-mobile-${mobileView}` : ""}`}
+    >
       <aside className="superapp-sidebar talk-v2-sidebar">
         <div className="superapp-side-head">
           <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
@@ -1427,7 +1440,10 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                     key={ch.id}
                     type="button"
                     className={`talk-v2-item ${ch.id === selectedId ? "active" : ""}`}
-                    onClick={() => setSelectedId(ch.id)}
+                    onClick={() => {
+                      setSelectedId(ch.id);
+                      if (isMobile) setMobileView("chat");
+                    }}
                   >
                     <div className="talk-v2-item-icon room">
                       <Hash size={13} />
@@ -1607,107 +1623,145 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           </div>
         ) : (
           <>
-            <div className="superapp-header">
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <h2>{activeChannel.name}</h2>
-                  {activeChannelBadge && (
-                    <span className={`talk-v2-header-badge ${activeChannelBadge.cls}`}>
-                      {activeChannelBadge.label}
-                    </span>
-                  )}
-                  <span
-                    className="pill-badge"
-                    title={tr("Helyi TensorFlow.js szándékfelismerő motor", "Local TensorFlow.js intent engine")}
-                  >
-                    <Brain size={11} />{" "}
-                    {tfReady ? tr("TF.js AI Aktív", "TF.js AI Active") : tr("TF.js Indul…", "TF.js Starting…")}
-                  </span>
-                  {linkedProject && (
-                    <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={() => onOpenProjectPass?.(linkedProject.id)}
-                    >
-                      <FolderKanban size={11} /> +{linkedProject.name}
-                    </button>
-                  )}
-                </div>
-                <div className="muted-sm">
-                  {(() => {
-                    const rawTopic = activeChannel.topic || "";
-                    if (
-                      activeChannel.target_type === "dm_agent" &&
-                      (rawTopic.startsWith("AI Agent csatorna · ") ||
-                        rawTopic.startsWith("AI Agent channel · "))
-                    ) {
-                      const rest = rawTopic.replace(/^AI Agent (?:csatorna|channel) · /, "");
-                      return `${tr("AI Agent csatorna", "AI Agent channel")} · ${rest}`;
-                    }
-                    return rawTopic || tr("TalkPass P2P Csapatmunka", "TalkPass P2P Collaboration");
-                  })()}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            {isMobile && (
+              <div className="talk-mobile-chat-head">
                 <button
                   type="button"
                   className="btn-sm"
-                  onClick={() => handleConvert("project")}
+                  data-mobile-back
+                  onClick={() => setMobileView("list")}
                 >
-                  <FolderKanban size={13} /> → {tr("Projekt", "Project")}
+                  <ArrowLeft size={14} />
+                  <span>{tr("Szobák", "Rooms")}</span>
                 </button>
-                <button type="button" className="btn-sm" onClick={() => handleConvert("task")}>
-                  <CheckSquare size={13} /> → {tr("Feladat", "Task")}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                    <strong className="truncate" style={{ fontSize: 13.5 }}>
+                      {activeChannel.name}
+                    </strong>
+                    {activeChannelBadge && (
+                      <span className={`talk-v2-header-badge ${activeChannelBadge.cls}`}>
+                        {activeChannelBadge.label}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`btn-sm ${mobileShowChatExtras ? "primary" : ""}`}
+                  onClick={() => setMobileShowChatExtras((v) => !v)}
+                >
+                  <SlidersHorizontal size={13} />
+                  <span>{tr("Bővebb", "More")}</span>
                 </button>
-                <div className="seg-group">
+              </div>
+            )}
+
+            {(!isMobile || mobileShowChatExtras) && (
+              <div className="superapp-header">
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    {!isMobile && <h2>{activeChannel.name}</h2>}
+                    {!isMobile && activeChannelBadge && (
+                      <span className={`talk-v2-header-badge ${activeChannelBadge.cls}`}>
+                        {activeChannelBadge.label}
+                      </span>
+                    )}
+                    <span
+                      className="pill-badge"
+                      title={tr("Helyi TensorFlow.js szándékfelismerő motor", "Local TensorFlow.js intent engine")}
+                    >
+                      <Brain size={11} />{" "}
+                      {tfReady ? tr("TF.js AI Aktív", "TF.js AI Active") : tr("TF.js Indul…", "TF.js Starting…")}
+                    </span>
+                    {linkedProject && (
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => onOpenProjectPass?.(linkedProject.id)}
+                      >
+                        <FolderKanban size={11} /> +{linkedProject.name}
+                      </button>
+                    )}
+                  </div>
+                  <div className="muted-sm">
+                    {(() => {
+                      const rawTopic = activeChannel.topic || "";
+                      if (
+                        activeChannel.target_type === "dm_agent" &&
+                        (rawTopic.startsWith("AI Agent csatorna · ") ||
+                          rawTopic.startsWith("AI Agent channel · "))
+                      ) {
+                        const rest = rawTopic.replace(/^AI Agent (?:csatorna|channel) · /, "");
+                        return `${tr("AI Agent csatorna", "AI Agent channel")} · ${rest}`;
+                      }
+                      return rawTopic || tr("TalkPass P2P Csapatmunka", "TalkPass P2P Collaboration");
+                    })()}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                   <button
                     type="button"
-                    className={`seg-btn ${tab === "chat" ? "active" : ""}`}
-                    onClick={() => setTab("chat")}
+                    className="btn-sm"
+                    onClick={() => handleConvert("project")}
                   >
-                    {tr("Hívás & Chat", "Call & Chat")}
+                    <FolderKanban size={13} /> → {tr("Projekt", "Project")}
                   </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${tab === "notes" ? "active" : ""}`}
-                    onClick={() => setTab("notes")}
-                  >
-                    {tr("Jegyzet & Átirat", "Notes & Transcript")}
+                  <button type="button" className="btn-sm" onClick={() => handleConvert("task")}>
+                    <CheckSquare size={13} /> → {tr("Feladat", "Task")}
                   </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${tab === "whiteboard" ? "active" : ""}`}
-                    onClick={() => setTab("whiteboard")}
-                  >
-                    {tr("Rajztábla", "Whiteboard")}
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${tab === "files" ? "active" : ""}`}
-                    onClick={() => setTab("files")}
-                  >
-                    {tr("Projekt & Fájlok", "Project & Files")} ({sharedFiles.length})
-                  </button>
+                  <div className="seg-group">
+                    <button
+                      type="button"
+                      className={`seg-btn ${tab === "chat" ? "active" : ""}`}
+                      onClick={() => setTab("chat")}
+                    >
+                      {tr("Hívás & Chat", "Call & Chat")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${tab === "notes" ? "active" : ""}`}
+                      onClick={() => setTab("notes")}
+                    >
+                      {tr("Jegyzet & Átirat", "Notes & Transcript")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${tab === "whiteboard" ? "active" : ""}`}
+                      onClick={() => setTab("whiteboard")}
+                    >
+                      {tr("Rajztábla", "Whiteboard")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${tab === "files" ? "active" : ""}`}
+                      onClick={() => setTab("files")}
+                    >
+                      {tr("Projekt & Fájlok", "Project & Files")} ({sharedFiles.length})
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {tab === "chat" && (
               <div className="talk-chat-layout">
-                <TalkCallStage
-                  channelId={activeChannel.id}
-                  channelName={activeChannel.name}
-                  currentUserLabel={effectiveSenderLabel}
-                  syncStatus={syncStatus}
-                  transcribing={transcribing}
-                  recording={recording}
-                  subtitleLang={subtitleLang}
-                  onChangeSubtitleLang={setSubtitleLang}
-                  onToggleTranscript={handleToggleTranscript}
-                  onToggleRecord={handleToggleRecord}
-                  engine={callEngineRef.current}
-                  onShowToast={onShowToast}
-                />
+                {(!isMobile || mobileShowChatExtras) && (
+                  <TalkCallStage
+                    channelId={activeChannel.id}
+                    channelName={activeChannel.name}
+                    currentUserLabel={effectiveSenderLabel}
+                    syncStatus={syncStatus}
+                    transcribing={transcribing}
+                    recording={recording}
+                    subtitleLang={subtitleLang}
+                    onChangeSubtitleLang={setSubtitleLang}
+                    onToggleTranscript={handleToggleTranscript}
+                    onToggleRecord={handleToggleRecord}
+                    engine={callEngineRef.current}
+                    onShowToast={onShowToast}
+                  />
+                )}
 
                 {liveSubtitle && (
                   <div className="talk-subtitle-bar">
@@ -1716,30 +1770,32 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                   </div>
                 )}
 
-                <div className="talk-v2-feed-toolbar">
-                  <div className="talk-v2-feed-filters">
-                    {(
-                      [
-                        ["all", tr("Összes üzenet", "All messages")],
-                        ["humans", tr("Emberek & Gépek", "People & Devices")],
-                        ["agents", tr("AI Agentek", "AI Agents")],
-                        ["files", tr("Fájlok", "Files")],
-                      ] as const
-                    ).map(([k, lbl]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        className={`talk-v2-cat-btn ${msgFilter === k ? "active" : ""}`}
-                        onClick={() => setMsgFilter(k)}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
+                {(!isMobile || mobileShowChatExtras) && (
+                  <div className="talk-v2-feed-toolbar">
+                    <div className="talk-v2-feed-filters">
+                      {(
+                        [
+                          ["all", tr("Összes üzenet", "All messages")],
+                          ["humans", tr("Emberek & Gépek", "People & Devices")],
+                          ["agents", tr("AI Agentek", "AI Agents")],
+                          ["files", tr("Fájlok", "Files")],
+                        ] as const
+                      ).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          className={`talk-v2-cat-btn ${msgFilter === k ? "active" : ""}`}
+                          onClick={() => setMsgFilter(k)}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="muted-sm">
+                      {visibleMessages.length} {tr("üzenet", "messages")}
+                    </span>
                   </div>
-                  <span className="muted-sm">
-                    {visibleMessages.length} {tr("üzenet", "messages")}
-                  </span>
-                </div>
+                )}
 
                 <div className="talk-messages-scroll" ref={messagesScrollRef}>
                   {visibleMessages.length === 0 ? (
@@ -1981,61 +2037,63 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                     onClosePanel={() => setShowDictationPanel(false)}
                   />
 
-                  <div className="talk-v2-composer-identity">
-                    <div className="talk-v2-identity-strip">
-                      <span className="muted-sm">{tr("Küldő:", "Sender:")}</span>
-                      <strong>{effectiveSenderLabel}</strong>
-                      {selfId?.verified ? (
-                        <span className="talk-v2-id-pill verified">
-                          <ShieldCheck size={10} /> SkillPass.ID
-                        </span>
-                      ) : (
-                        <span className="talk-v2-id-pill local">{tr("Helyi", "Local")}</span>
-                      )}
-                      {selfId?.device_name && (
-                        <span className="talk-v2-machine-chip">
-                          <Laptop size={10} /> {selfId.device_name}
-                        </span>
-                      )}
-                    </div>
+                  {(!isMobile || mobileShowChatExtras) && (
+                    <div className="talk-v2-composer-identity">
+                      <div className="talk-v2-identity-strip">
+                        <span className="muted-sm">{tr("Küldő:", "Sender:")}</span>
+                        <strong>{effectiveSenderLabel}</strong>
+                        {selfId?.verified ? (
+                          <span className="talk-v2-id-pill verified">
+                            <ShieldCheck size={10} /> SkillPass.ID
+                          </span>
+                        ) : (
+                          <span className="talk-v2-id-pill local">{tr("Helyi", "Local")}</span>
+                        )}
+                        {selfId?.device_name && (
+                          <span className="talk-v2-machine-chip">
+                            <Laptop size={10} /> {selfId.device_name}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="talk-helper-bar">
-                      {(directory?.agents.length || 0) > 0 && (
-                        <label className="talk-v2-agent-picker">
-                          <Bot size={12} />
-                          <select
-                            value={selectedAgentId}
-                            onChange={(e) => setSelectedAgentId(e.target.value)}
-                            title={tr("AI Agent válasz kérése az üzenetre", "Ask AI Agent to reply")}
-                          >
-                            <option value="">{tr("Normál üzenet (Emberek / Gépek)", "Normal message (People / Devices)")}</option>
-                            {directory?.agents.map((ag) => (
-                              <option key={ag.id} value={ag.id}>
-                                {tr("AI Ügynök", "AI Agent")}: {ag.name} ({ag.provider})
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                      <button type="button" className="btn-xs" onClick={() => insertSigil("@")}>
-                        <AtSign size={11} /> {tr("Említés", "Mention")}
-                      </button>
-                      <button type="button" className="btn-xs" onClick={() => insertSigil("+")}>
-                        <FolderKanban size={11} /> + {tr("Projekt", "Project")}
-                      </button>
-                      <button type="button" className="btn-xs" onClick={() => insertSigil("#")}>
-                        <Hash size={11} /> # {tr("Feladat", "Task")}
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn-xs ${showDictationPanel ? "primary" : ""}`}
-                        onClick={() => setShowDictationPanel((v) => !v)}
-                        title={tr("Lokális CPU Whisper diktálási beállítások", "Local CPU Whisper dictation settings")}
-                      >
-                        <Cpu size={11} /> {tr("Diktálás", "Dictation")}
-                      </button>
+                      <div className="talk-helper-bar">
+                        {(directory?.agents.length || 0) > 0 && (
+                          <label className="talk-v2-agent-picker">
+                            <Bot size={12} />
+                            <select
+                              value={selectedAgentId}
+                              onChange={(e) => setSelectedAgentId(e.target.value)}
+                              title={tr("AI Agent válasz kérése az üzenetre", "Ask AI Agent to reply")}
+                            >
+                              <option value="">{tr("Normál üzenet (Emberek / Gépek)", "Normal message (People / Devices)")}</option>
+                              {directory?.agents.map((ag) => (
+                                <option key={ag.id} value={ag.id}>
+                                  {tr("AI Ügynök", "AI Agent")}: {ag.name} ({ag.provider})
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        <button type="button" className="btn-xs" onClick={() => insertSigil("@")}>
+                          <AtSign size={11} /> {tr("Említés", "Mention")}
+                        </button>
+                        <button type="button" className="btn-xs" onClick={() => insertSigil("+")}>
+                          <FolderKanban size={11} /> + {tr("Projekt", "Project")}
+                        </button>
+                        <button type="button" className="btn-xs" onClick={() => insertSigil("#")}>
+                          <Hash size={11} /> # {tr("Feladat", "Task")}
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn-xs ${showDictationPanel ? "primary" : ""}`}
+                          onClick={() => setShowDictationPanel((v) => !v)}
+                          title={tr("Lokális CPU Whisper diktálási beállítások", "Local CPU Whisper dictation settings")}
+                        >
+                          <Cpu size={11} /> {tr("Diktálás", "Dictation")}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <form
                     className="talk-composer"
@@ -2122,21 +2180,25 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       ) : (
                         <Mic size={14} />
                       )}
-                      <span>
-                        {dictationState.phase === "recording" && dictationTarget === "chat"
-                          ? "Stop"
-                          : tr("Diktál", "Dictate")}
-                      </span>
+                      {!isMobile && (
+                        <span>
+                          {dictationState.phase === "recording" && dictationTarget === "chat"
+                            ? "Stop"
+                            : tr("Diktál", "Dictate")}
+                        </span>
+                      )}
                     </button>
-                    <button
-                      type="button"
-                      className="btn-sm"
-                      disabled={sendingMsg}
-                      onClick={() => void sendTalkMessage(msgInput, "transcript")}
-                      title={tr("Küldés hangátiratként", "Send as voice transcript")}
-                    >
-                      <Sparkles size={14} />
-                    </button>
+                    {(!isMobile || mobileShowChatExtras) && (
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        disabled={sendingMsg}
+                        onClick={() => void sendTalkMessage(msgInput, "transcript")}
+                        title={tr("Küldés hangátiratként", "Send as voice transcript")}
+                      >
+                        <Sparkles size={14} />
+                      </button>
+                    )}
                     <button type="submit" className="btn-sm primary" disabled={sendingMsg}>
                       {sendingMsg ? <Loader2 size={14} className="spin" /> : <Send size={14} />}
                     </button>

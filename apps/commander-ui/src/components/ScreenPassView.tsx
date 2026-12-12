@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Camera,
   Check,
+  ChevronDown,
   Circle,
   ClipboardCopy,
   Download,
@@ -10,9 +11,11 @@ import {
   Eye,
   EyeOff,
   FileDown,
+  FilePlus2,
   FolderKanban,
   Hash,
   Highlighter,
+  Image as ImageIcon,
   Layers,
   Monitor,
   PenTool,
@@ -37,6 +40,7 @@ import { decodeLayeredPsd, encodeLayeredPsd, type PsdLayerInput } from "../utils
 import { exportCanvasToMultiPagePdf } from "../utils/pdfExporter";
 
 interface ScreenPassViewProps {
+  isMobile?: boolean;
   onOpenProjectPass?: (projectId?: string) => void;
   onOpenNotesPass?: () => void;
   onOpenClipPass?: () => void;
@@ -118,6 +122,7 @@ function downloadBlob(bytes: BlobPart, filename: string, mime: string) {
 }
 
 export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
+  isMobile = false,
   onOpenProjectPass,
   onOpenNotesPass,
   onOpenClipPass,
@@ -168,6 +173,21 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rasterCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const [layersOpen, setLayersOpen] = useState(!isMobile);
+
+  const handleStartBlankCanvas = async () => {
+    const off = document.createElement("canvas");
+    off.width = 1080;
+    off.height = 1440;
+    const ctx = off.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, off.width, off.height);
+    }
+    await loadImageIntoStudio(off.toDataURL("image/png"), `canvas_${Date.now()}`);
+    onShowToast(tr("Üres rajztábla létrehozva!", "Blank canvas created!"));
+  };
 
   useEffect(() => {
     api.screenPassDisplays().then(setDisplays).catch(() => {});
@@ -862,108 +882,148 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         </div>
 
         <div className="screenpass-capture-bar">
-          {displays.length > 0 && (
-            <select
-              className="lang-select"
-              value={selectedDisplay}
-              onChange={(e) => setSelectedDisplay(Number(e.target.value))}
-              title={tr("Kijelző választása", "Select display")}
-            >
-              {displays.map((d, i) => (
-                <option key={d.index} value={i + 1}>
-                  {d.name} ({d.width}×{d.height})
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            className="btn-sm primary"
-            disabled={capturing}
-            onClick={() => void handleCapture("display")}
-          >
-            <Monitor size={13} /> {tr("Képernyő", "Display")}
-          </button>
-          <button
-            type="button"
-            className="btn-sm"
-            disabled={capturing}
-            onClick={() => void handleCapture("all_displays")}
-          >
-            <Layers size={13} /> {tr("Minden monitor", "All Displays")}
-          </button>
-          <button
-            type="button"
-            className="btn-sm"
-            disabled={capturing}
-            onClick={() => void handleCapture("window")}
-          >
-            <Square size={13} /> {tr("Ablak", "Window")}
-          </button>
-          <button
-            type="button"
-            className="btn-sm"
-            disabled={capturing}
-            onClick={() => void handleCapture("region")}
-          >
-            <Scissors size={13} /> {tr("Kijelölt terület", "Region")}
-          </button>
-          <button
-            type="button"
-            className={`btn-sm ${scrollSessionActive ? "primary" : ""}`}
-            disabled={capturing}
-            onClick={() => {
-              if (!scrollSessionActive) {
-                setScrollSessionActive(true);
-                void handleCapture("region", false);
-              } else {
-                void handleCapture("region", true);
-              }
-            }}
-            title={tr("Görgetett hosszú oldal összefűzése részletekből", "Scrolling capture")}
-          >
-            <ScrollText size={13} />{" "}
-            {scrollSessionActive
-              ? tr("+ Következő görgetett rész", "+ Next Scroll Slice")
-              : tr("Görgetett oldal", "Scrolling")}
-          </button>
-          {scrollSessionActive && (
-            <button
-              type="button"
-              className="btn-xs"
-              onClick={() => setScrollSessionActive(false)}
-            >
-              <Check size={12} /> {tr("Görgetés kész", "Done")}
-            </button>
-          )}
-          {!recording ? (
-            <button
-              type="button"
-              className="btn-sm"
-              onClick={() => void handleStartVideo()}
-            >
-              <Video size={13} color="#ef4444" /> {tr("Videó felvétel", "Record Video")}
-            </button>
+          {isMobile ? (
+            <div className="screenpass-mobile-capture-bar">
+              <button
+                type="button"
+                className="btn-sm primary"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImageIcon size={13} /> {tr("Kép / Képernyőkép", "Open Image")}
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => cameraInputRef.current?.click()}
+              >
+                <Camera size={13} /> {tr("Fotó készítése", "Take Photo")}
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => void handleStartBlankCanvas()}
+              >
+                <FilePlus2 size={13} /> {tr("Üres rajztábla", "Blank Canvas")}
+              </button>
+            </div>
           ) : (
-            <button
-              type="button"
-              className="btn-sm danger"
-              onClick={handleStopVideo}
-            >
-              <Video size={13} /> {trf("REC {0}s · Állj", "REC {0}s · Stop", [recordSecs])}
-            </button>
+            <>
+              {displays.length > 0 && (
+                <select
+                  className="lang-select"
+                  value={selectedDisplay}
+                  onChange={(e) => setSelectedDisplay(Number(e.target.value))}
+                  title={tr("Kijelző választása", "Select display")}
+                >
+                  {displays.map((d, i) => (
+                    <option key={d.index} value={i + 1}>
+                      {d.name} ({d.width}×{d.height})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                className="btn-sm primary"
+                disabled={capturing}
+                onClick={() => void handleCapture("display")}
+              >
+                <Monitor size={13} /> {tr("Képernyő", "Display")}
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={capturing}
+                onClick={() => void handleCapture("all_displays")}
+              >
+                <Layers size={13} /> {tr("Minden monitor", "All Displays")}
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={capturing}
+                onClick={() => void handleCapture("window")}
+              >
+                <Square size={13} /> {tr("Ablak", "Window")}
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={capturing}
+                onClick={() => void handleCapture("region")}
+              >
+                <Scissors size={13} /> {tr("Kijelölt terület", "Region")}
+              </button>
+              <button
+                type="button"
+                className={`btn-sm ${scrollSessionActive ? "primary" : ""}`}
+                disabled={capturing}
+                onClick={() => {
+                  if (!scrollSessionActive) {
+                    setScrollSessionActive(true);
+                    void handleCapture("region", false);
+                  } else {
+                    void handleCapture("region", true);
+                  }
+                }}
+                title={tr("Görgetett hosszú oldal összefűzése részletekből", "Scrolling capture")}
+              >
+                <ScrollText size={13} />{" "}
+                {scrollSessionActive
+                  ? tr("+ Következő görgetett rész", "+ Next Scroll Slice")
+                  : tr("Görgetett oldal", "Scrolling")}
+              </button>
+              {scrollSessionActive && (
+                <button
+                  type="button"
+                  className="btn-xs"
+                  onClick={() => setScrollSessionActive(false)}
+                >
+                  <Check size={12} /> {tr("Görgetés kész", "Done")}
+                </button>
+              )}
+              {!recording ? (
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => void handleStartVideo()}
+                >
+                  <Video size={13} color="#ef4444" /> {tr("Videó felvétel", "Record Video")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-sm danger"
+                  onClick={handleStopVideo}
+                >
+                  <Video size={13} /> {trf("REC {0}s · Állj", "REC {0}s · Stop", [recordSecs])}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={13} /> {tr(".PSD / Kép", "Open .PSD / Image")}
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            className="btn-sm"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={13} /> {tr(".PSD / Kép", "Open .PSD / Image")}
-          </button>
           <input
             ref={fileInputRef}
             type="file"
             accept=".psd,image/*"
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleLoadFileOrPsd(f);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
             style={{ display: "none" }}
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -999,17 +1059,57 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           <div className="vault-hero-icon" style={{ background: "linear-gradient(135deg, #f43f5e, #ea580c)" }}>
             <Camera size={32} color="#fff" />
           </div>
-          <h3>{tr("Készíts képernyő- vagy videófelvételt másodpercek alatt", "Capture Screen, Region, Scroll or Video")}</h3>
+          <h3>
+            {isMobile
+              ? tr("Rajzolás & jelölés képen vagy fotón", "Annotate Screenshots, Photos & Canvas")
+              : tr("Készíts képernyő- vagy videófelvételt másodpercek alatt", "Capture Screen, Region, Scroll or Video")}
+          </h3>
           <p className="muted" style={{ maxWidth: 540 }}>
-            {tr("Használd a fenti gombokat kijelző, ablak, kijelölt terület vagy több részből összefűzött görgetett oldal felvételéhez. Rajzolhatsz rá, kitakarhatsz érzékeny adatokat, és elmentheted réteges .PSD vagy többoldalas .PDF formátumban is.", "Capture displays, windows, regions or scrolling pages. Annotate, redact sensitive text, and export to PNG, multi-page PDF or layered editable PSD.")}
+            {isMobile
+              ? tr(
+                  "Mobilon nyiss meg egy képernyőképet a galériából, készíts új fotót a kamerával, vagy indíts üres rajztáblát. Jelölheted, kitakarhatod és PDF/PSD-be exportálhatod.",
+                  "On mobile, open an image/screenshot from gallery, take a photo, or start a blank canvas. Annotate, redact, and export to PDF/PSD."
+                )
+              : tr(
+                  "Használd a fenti gombokat kijelző, ablak, kijelölt terület vagy több részből összefűzött görgetett oldal felvételéhez. Rajzolhatsz rá, kitakarhatsz érzékeny adatokat, és elmentheted réteges .PSD vagy többoldalas .PDF formátumban is.",
+                  "Capture displays, windows, regions or scrolling pages. Annotate, redact sensitive text, and export to PNG, multi-page PDF or layered editable PSD."
+                )}
           </p>
           <div className="vault-hero-actions">
-            <button type="button" className="btn-primary" onClick={() => void handleCapture("region")}>
-              <Scissors size={14} /> {tr("Kijelölt terület rögzítése", "Capture Region")}
-            </button>
-            <button type="button" className="btn-sm" onClick={() => void handleCapture("display")}>
-              <Monitor size={14} /> {tr("Teljes képernyő", "Full Display")}
-            </button>
+            {isMobile ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <ImageIcon size={14} /> {tr("Kép / Képernyőkép megnyitása", "Open Image / Screenshot")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => cameraInputRef.current?.click()}
+                >
+                  <Camera size={14} /> {tr("Fotó készítése", "Take Photo")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => void handleStartBlankCanvas()}
+                >
+                  <FilePlus2 size={14} /> {tr("Üres rajztábla", "Blank Canvas")}
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn-primary" onClick={() => void handleCapture("region")}>
+                  <Scissors size={14} /> {tr("Kijelölt terület rögzítése", "Capture Region")}
+                </button>
+                <button type="button" className="btn-sm" onClick={() => void handleCapture("display")}>
+                  <Monitor size={14} /> {tr("Teljes képernyő", "Full Display")}
+                </button>
+              </>
+            )}
           </div>
         </div>
       ) : (
@@ -1148,9 +1248,17 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
           {/* Layers Sidebar */}
           <div className="screenpass-layers-panel">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: 13 }}>
-                <Layers size={14} style={{ verticalAlign: "middle" }} /> {tr("Rétegek (.PSD)", "Layers (.PSD)")}
-              </strong>
+              <button
+                type="button"
+                className="btn-xs"
+                onClick={() => setLayersOpen((o) => !o)}
+                style={{ border: "none", background: "transparent", padding: 0 }}
+              >
+                <strong style={{ fontSize: 13 }}>
+                  <Layers size={14} style={{ verticalAlign: "middle" }} /> {tr("Rétegek (.PSD)", "Layers (.PSD)")} ({layers.length})
+                </strong>
+                <ChevronDown size={13} />
+              </button>
               <button
                 type="button"
                 className="btn-xs"
@@ -1167,12 +1275,14 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                     },
                   ]);
                   setActiveLayerId(id);
+                  setLayersOpen(true);
                 }}
               >
                 <Plus size={12} /> {tr("Új réteg", "New")}
               </button>
             </div>
-            <div className="screenpass-layers-list">
+            {layersOpen && (
+              <div className="screenpass-layers-list">
               {layers.toReversed().map((l) => (
                 <div
                   key={l.id}
@@ -1209,7 +1319,8 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                   )}
                 </div>
               ))}
-            </div>
+              </div>
+            )}
             <div className="muted-sm" style={{ marginTop: "auto" }}>
               {canvasW} × {canvasH} px
             </div>

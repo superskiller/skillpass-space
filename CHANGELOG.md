@@ -4,6 +4,17 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.10.2] - 2026-12-12
+
+### Mobile UX Overhaul, Android OIDC & DrivePass Fixes
+- **Android Auth `Chrome ↗` & WindowInsets Fix (`release.yml`)**: Added `<package android:name="com.android.chrome" />` `<queries>`, `openInExternalChrome(rawUrl)` (`Intent.ACTION_VIEW` + `FLAG_ACTIVITY_NEW_TASK`) for opening SkillPass.ID login externally in Chrome, and `WindowInsetsCompat` bottom padding on `AuthWebViewDialog` so Android navigation bars no longer overlap cookie buttons.
+- **DrivePass Android Online & Scan Fix (`filepass-vault` + `filepass-daemon`)**: Added host-aware `get_drive_details_for_host` so local Android drives remain `Online` in DrivePass details instead of false `Offline`, excluded scoped `/storage/emulated/0/Android/{data,obb}` directories during scanning, and raised daemon local scan proxy timeout to 600s.
+- **Cross-Platform Mobile (`<= 767px`) Redesign**:
+  - Eliminated double safe-area bottom padding gap (`100dvh` + `padding-bottom: 0` on `.app-shell.is-mobile`), anchored `.toast-pill` at top below topbar, and made `.mobile-action-bar` contextual/selection-aware (`is-idle` 2-button bar vs 6-button bar).
+  - Surfaced Workspaces prominently via `.sp-mobile-ws-pill` (`data-mobile-workspace-switcher`), `SpaceDeckDrawer` mobile workspace strip with inline quick create, workspace-color-accented dynamic 4+1 `.mobile-bottom-nav`, and `.mobile-drawer-workspaces` switcher.
+  - Added compact 44px `FilePane` mobile header + collapsible `.mobile-file-tools-drawer`, Master→Detail (`data-mobile-back`) mobile views for `ProjectPass`, `TalkPass` (pinned single-row composer + scrollable messages), and `DrivePass` (collapsible UUID banner & secondary tools), stacked/non-clipping `TaskDetailModal` at `360px`/`390px`, `RemotePass` Mobile Controller Mode (demoting Android `self` host), and mobile-native `ScreenPass` gallery/camera/blank-canvas actions.
+- **8-Language i18n & Mobile Geometry QA**: Synchronized 100% phrase coverage across all 8 languages (`hu`, `en`, `de`, `es`, `tr`, `ro`, `sk`, `sr`) and upgraded `verify-mobile-safety.mjs`, `verify-layout-geometry.py`, and `.agents/skills/ui-layout-geometry-qa` with mock-backed multi-viewport (`360×800`, `390×844`, `960×700`, `1280×800`, `1440×900`) mobile audits.
+
 ## [2.10.1] - 2026-12-12
 
 ### Security & Legal Compliance (`SkillPass` + `skillpass.space`)

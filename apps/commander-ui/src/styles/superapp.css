@@ -7926,3 +7926,147 @@
   line-height: 1.45;
 }
 
+.rem-controller-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--brand) 32%, var(--border));
+  background: color-mix(in srgb, var(--brand) 7%, var(--panel));
+  font-size: 12.5px;
+  margin-bottom: 10px;
+}
+
+.rem-device-card.is-self-android {
+  opacity: 0.72;
+}
+
+.screenpass-mobile-capture-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.prj-mobile-back-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--bg);
+}
+
+.prj-mobile-due-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (max-width: 767px) {
+  .superapp-split.is-mobile {
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+  }
+
+  .superapp-split.is-mobile.prj-mobile-list .superapp-main {
+    display: none;
+  }
+
+  .superapp-split.is-mobile.prj-mobile-list .superapp-sidebar {
+    max-height: none;
+    height: 100%;
+    border-bottom: none;
+  }
+
+  .superapp-split.is-mobile.prj-mobile-detail .superapp-sidebar {
+    display: none;
+  }
+
+  .superapp-split.is-mobile .superapp-main {
+    padding: 10px;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+
+  .superapp-split.is-mobile .superapp-header .seg-group,
+  .superapp-split.is-mobile .prj-board-tabs,
+  .superapp-split.is-mobile .prj-view-toolbar .seg-group {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+
+  .superapp-split.is-mobile .prj-board-tabs::-webkit-scrollbar,
+  .superapp-split.is-mobile .superapp-header .seg-group::-webkit-scrollbar,
+  .superapp-split.is-mobile .prj-view-toolbar .seg-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .superapp-split.is-mobile .prj-task-composer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .superapp-split.is-mobile .prj-task-composer > input:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .modal-box.task-detail-modal {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    padding: 14px;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+
+  .task-detail-modal .task-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-detail-modal .task-modal-form,
+  .task-detail-modal .task-modal-field {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .task-detail-modal .task-modal-field > div {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .task-detail-modal .wizard-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .screenpass-view {
+    padding: 10px;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+
+  .screenpass-toolbar,
+  .screenpass-export-bar {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+
+  .screenpass-toolbar::-webkit-scrollbar,
+  .screenpass-export-bar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
