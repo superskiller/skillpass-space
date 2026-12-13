@@ -4,6 +4,8 @@ import {
   ArrowDown,
   ArrowUp,
   Bell,
+  Bot,
+  Check,
   Clock,
   Copy,
   Edit3,
@@ -12,6 +14,8 @@ import {
   GitBranch,
   Hand,
   Loader2,
+  MessageCircle,
+  Minus,
   OctagonX,
   Play,
   Plus,
@@ -816,6 +820,10 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
 
   // Guided Builder Modal state
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [activeNode, setActiveNode] = useState<
+    { kind: "trigger" } | { kind: "conditions" } | { kind: "action"; index: number } | null
+  >(null);
+  const [canvasZoom, setCanvasZoom] = useState(1);
   const [showFolderPicker, setShowFolderPicker] = useState<number | "main" | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -901,6 +909,8 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         },
       },
     ]);
+    setActiveNode(null);
+    setCanvasZoom(1);
     setBuilderOpen(true);
   };
 
@@ -929,6 +939,8 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         },
       }))
     );
+    setActiveNode(null);
+    setCanvasZoom(1);
     setBuilderOpen(true);
   };
 
@@ -962,6 +974,8 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         ? a.actions.map((x) => ({ kind: x.kind, config: { ...x.config } }))
         : [{ kind: a.action_kind || "notify_in_app", config: { ...(a.action_config || {}) } }]
     );
+    setActiveNode(null);
+    setCanvasZoom(1);
     setBuilderOpen(true);
   };
 
@@ -996,6 +1010,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
             : Math.max(1, Number(cooldownMin) || 15),
       });
       setItems((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
+      setActiveNode(null);
       setBuilderOpen(false);
       onShowToast(
         editingId
@@ -1146,8 +1161,54 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         tr,
         trf
       ),
-    [triggerKind, watchPath, intervalMin, cooldownMin, conditionLogic, conditions, actions, tr, trf]
+    [triggerKind, eventType, watchPath, intervalMin, cooldownMin, conditionLogic, conditions, actions, tr, trf]
   );
+
+  const closeStudio = () => {
+    setActiveNode(null);
+    setBuilderOpen(false);
+  };
+
+  const addActionAndInspect = () => {
+    const nextIdx = actions.length;
+    setActions((prev) => [
+      ...prev,
+      {
+        kind: "connectpass_alert",
+        config: {
+          branch_label: trf("Ág #{0}", "Branch #{0}", [prev.length + 1]),
+          message: tr(
+            "MonitorPass riasztás: {{automation_name}}",
+            "MonitorPass alert: {{automation_name}}"
+          ),
+        },
+      },
+    ]);
+    setActiveNode({ kind: "action", index: nextIdx });
+  };
+
+  const removeActionAt = (idx: number) => {
+    if (actions.length <= 1) return;
+    setActions((prev) => prev.filter((_, i) => i !== idx));
+    setActiveNode((prev) => {
+      if (!prev || prev.kind !== "action") return prev;
+      if (prev.index === idx) return { kind: "action", index: Math.max(0, idx - 1) };
+      if (prev.index > idx) return { kind: "action", index: prev.index - 1 };
+      return prev;
+    });
+  };
+
+  const moveActionAndTrack = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= actions.length) return;
+    moveStep(idx, dir);
+    setActiveNode((prev) => {
+      if (!prev || prev.kind !== "action") return prev;
+      if (prev.index === idx) return { kind: "action", index: target };
+      if (prev.index === target) return { kind: "action", index: idx };
+      return prev;
+    });
+  };
 
   return (
     <div className="suite-page">
@@ -1497,786 +1558,1135 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         </div>
       )}
 
-      {/* Guided 3-Step Rule Builder Modal */}
+      {/* Fullscreen Visual Scenario Studio Modal */}
       {builderOpen && (
-        <div className="modal-backdrop" onClick={() => setBuilderOpen(false)}>
+        <div className="modal-backdrop auto-studio-backdrop" onClick={closeStudio}>
           <div
-            className="modal-box auto-builder-modal"
+            className="modal-box auto-builder-modal auto-studio-modal"
+            data-testid="autopass-studio-modal"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
-              if (e.key === "Escape") setBuilderOpen(false);
+              if (e.key === "Escape" && showFolderPicker === null) {
+                if (activeNode) {
+                  setActiveNode(null);
+                } else {
+                  closeStudio();
+                }
+              }
             }}
           >
-            <div className="modal-head">
-              <h3>
-                {editingId
-                  ? tr("⚡ Automatizmus szerkesztése", "⚡ Edit Automation")
-                  : tr("✨ Új automatizmus összeállítása", "✨ Build New Automation")}
-              </h3>
-              <button type="button" className="icon-btn" onClick={() => setBuilderOpen(false)}>
-                <X size={16} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSave} className="task-modal-form" style={{ overflowY: "auto" }}>
-              {/* Make.com-Style Interactive Circular Scenario Canvas */}
-              <div className="auto-make-canvas" data-testid="autopass-make-canvas">
-                <div className="auto-make-flow">
-                  <div className="auto-make-node">
-                    <div className="auto-make-circle is-trigger">
-                      <span className="auto-make-node-badge">{"1"}</span>
-                      {triggerKind === "watch" ? (
-                        <Eye size={22} />
-                      ) : triggerKind === "event" ? (
-                        <Zap size={22} />
-                      ) : triggerKind === "schedule" ? (
-                        <Clock size={22} />
-                      ) : (
-                        <Hand size={22} />
-                      )}
-                    </div>
-                    <span className="auto-make-node-title">
+            <form onSubmit={handleSave} className="auto-studio-form">
+              {/* Studio Header Bar */}
+              <div className="auto-studio-topbar">
+                <div className="auto-studio-meta">
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span className="pill-badge">
+                      {editingId
+                        ? tr("⚡ Szerkesztés", "⚡ Edit")
+                        : tr("✨ Új Stúdió folyamat", "✨ New Scenario")}
+                    </span>
+                    <span className="muted-sm">
                       {tr(
-                        TRIGGER_OPTIONS.find((t) => t.id === triggerKind)?.titleHu || "Trigger",
-                        TRIGGER_OPTIONS.find((t) => t.id === triggerKind)?.titleEn || "Trigger"
+                        "Kattints bármelyik csomópontra a felugró beállításhoz",
+                        "Click any node circle to configure in a popup"
                       )}
                     </span>
-                    <span className="auto-make-node-sub">
-                      {triggerKind === "schedule"
-                        ? formatMinutes(Math.max(1, intervalMin), tr, trf)
-                        : watchPath || tr("Eseményindító", "Event starter")}
-                    </span>
                   </div>
-
-                  <div className="auto-make-pipe">
-                    <div className="auto-make-pipe-line" />
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <input
+                      required
+                      className="auto-studio-name-input"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder={tr(
+                        "Szabály neve * (pl. Telegram AI Asszisztens)",
+                        "Rule Name * (e.g. Telegram AI Assistant)"
+                      )}
+                    />
+                    <input
+                      className="auto-studio-desc-input"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder={tr("Rövid megjegyzés (opcionális)", "Short note (optional)")}
+                    />
                   </div>
+                </div>
 
-                  <div className="auto-make-node">
+                <div className="auto-studio-controls">
+                  <div className="auto-studio-zoom" title={tr("Vászon nagyítás", "Canvas zoom")}>
                     <button
                       type="button"
-                      className={`auto-make-circle is-router ${conditionLogic === "any" ? "is-or" : ""}`}
-                      onClick={() => setConditionLogic((prev) => (prev === "all" ? "any" : "all"))}
+                      onClick={() =>
+                        setCanvasZoom((z) => Math.max(0.7, Number((z - 0.1).toFixed(2))))
+                      }
+                      aria-label={tr("Kicsinyítés", "Zoom out")}
+                    >
+                      <Minus size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCanvasZoom(1)}
+                      title={tr("Alapméret (100%)", "Reset zoom (100%)")}
+                    >
+                      {`${Math.round(canvasZoom * 100)}%`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCanvasZoom((z) => Math.min(1.25, Number((z + 0.1).toFixed(2))))
+                      }
+                      aria-label={tr("Nagyítás", "Zoom in")}
+                    >
+                      <Plus size={12} />
+                    </button>
+                  </div>
+
+                  <button type="button" className="btn-sm" onClick={addActionAndInspect}>
+                    <Plus size={13} /> {tr("Új lépés", "Add Step")}
+                  </button>
+                  <button type="button" className="btn-sm" onClick={closeStudio}>
+                    {tr("Mégse", "Cancel")}
+                  </button>
+                  <button type="submit" className="btn-primary">
+                    <Zap size={14} />{" "}
+                    {editingId
+                      ? tr("Módosítások mentése", "Save Changes")
+                      : tr("Automatizmus aktiválása", "Activate Automation")}
+                  </button>
+                  <button type="button" className="icon-btn" onClick={closeStudio}>
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Plain-Language Live Preview Ribbon */}
+              <div className="auto-studio-ribbon">
+                <Bell size={15} style={{ flexShrink: 0, color: "#f59e0b" }} />
+                <span style={{ flex: 1, minWidth: 0 }}>{liveSentence}</span>
+              </div>
+
+              {/* Spacious Interactive Node-Graph Canvas */}
+              <div className="auto-studio-canvas" data-testid="autopass-make-canvas">
+                <div
+                  className="auto-studio-flow"
+                  style={{
+                    transform: canvasZoom === 1 ? undefined : `scale(${canvasZoom})`,
+                    transformOrigin: "center center",
+                  }}
+                >
+                  {/* Node 1: Trigger */}
+                  <div className="auto-studio-node-col">
+                    <button
+                      type="button"
+                      data-testid="autopass-node-trigger"
+                      className={`auto-studio-node-btn ${
+                        activeNode?.kind === "trigger" ? "is-active" : ""
+                      }`}
+                      onClick={() => setActiveNode({ kind: "trigger" })}
+                    >
+                      <div className="auto-studio-circle is-trigger">
+                        <span className="auto-make-node-badge">{"1"}</span>
+                        {triggerKind === "watch" ? (
+                          <Eye size={28} />
+                        ) : triggerKind === "event" && eventType === "telegram_message" ? (
+                          <MessageCircle size={28} />
+                        ) : triggerKind === "event" ? (
+                          <Zap size={28} />
+                        ) : triggerKind === "schedule" ? (
+                          <Clock size={28} />
+                        ) : (
+                          <Hand size={28} />
+                        )}
+                      </div>
+                      <span className="auto-make-node-title">
+                        {triggerKind === "event" && eventType === "telegram_message"
+                          ? tr("Telegram Bot Üzenet", "Telegram Bot Trigger")
+                          : tr(
+                              TRIGGER_OPTIONS.find((t) => t.id === triggerKind)?.titleHu || "Trigger",
+                              TRIGGER_OPTIONS.find((t) => t.id === triggerKind)?.titleEn || "Trigger"
+                            )}
+                      </span>
+                      <span className="auto-make-node-sub">
+                        {triggerKind === "schedule"
+                          ? formatMinutes(Math.max(1, intervalMin), tr, trf)
+                          : triggerKind === "event" && eventType === "telegram_message"
+                            ? tr("Bejövő üzenet", "Incoming message")
+                            : watchPath || tr("Kattints a beállításhoz", "Click to configure")}
+                      </span>
+                      <span className="auto-studio-edit-pill">
+                        <Edit3 size={10} /> {tr("Indító", "Trigger")}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="auto-studio-pipe">
+                    <div className="auto-studio-pipe-line" />
+                  </div>
+
+                  {/* Node 2: Conditions / Router */}
+                  <div className="auto-studio-node-col">
+                    <button
+                      type="button"
+                      data-testid="autopass-node-conditions"
+                      className={`auto-studio-node-btn ${
+                        activeNode?.kind === "conditions" ? "is-active" : ""
+                      }`}
+                      onClick={() => setActiveNode({ kind: "conditions" })}
+                    >
+                      <div
+                        className={`auto-studio-circle is-router ${
+                          conditionLogic === "any" ? "is-or" : ""
+                        }`}
+                      >
+                        <span className="auto-make-node-badge">{conditions.length}</span>
+                        <GitBranch size={28} />
+                      </div>
+                      <span className="auto-make-node-title">
+                        {conditionLogic === "any"
+                          ? tr("VAGY Elágazó", "OR Router")
+                          : tr("ÉS Feltételkapu", "AND Gate")}
+                      </span>
+                      <span className="auto-make-node-sub">
+                        {conditions.length > 0
+                          ? shortConditionLabel(conditions[0], tr, trf)
+                          : tr("Mindig áthalad", "Always pass")}
+                      </span>
+                      <span className="auto-studio-edit-pill">
+                        <Edit3 size={10} /> {tr("Feltételek", "Conditions")}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() =>
+                        setConditionLogic((prev) => (prev === "all" ? "any" : "all"))
+                      }
                       title={tr(
-                        "Kattints az ÉS / VAGY logika váltásához",
-                        "Click to switch AND / OR routing logic"
+                        "Gyors ÉS / VAGY logika váltása",
+                        "Quick toggle AND / OR logic"
                       )}
                     >
-                      <span className="auto-make-node-badge">{conditions.length}</span>
-                      <GitBranch size={22} />
-                    </button>
-                    <span className="auto-make-node-title">
                       {conditionLogic === "any"
-                        ? tr("VAGY Elágazó", "OR Router")
-                        : tr("ÉS Feltételkapu", "AND Gate")}
-                    </span>
-                    <span className="auto-make-node-sub">
-                      {conditions.length > 0
-                        ? shortConditionLabel(conditions[0], tr, trf)
-                        : tr("Mindig áthalad", "Always pass")}
-                    </span>
+                        ? tr("Logika: VAGY", "Logic: OR")
+                        : tr("Logika: ÉS", "Logic: AND")}
+                    </button>
                   </div>
 
-                  <div className="auto-make-pipe">
-                    <div className="auto-make-pipe-line" />
+                  <div className="auto-studio-pipe">
+                    <div className="auto-studio-pipe-line" />
                   </div>
 
-                  <div className="auto-make-branches">
+                  {/* Node 3+: Action Branches */}
+                  <div className="auto-studio-branches">
                     {actions.map((act, ai) => {
                       const brLbl =
-                        typeof act.config.branch_label === "string" && act.config.branch_label.trim()
+                        typeof act.config.branch_label === "string" &&
+                        act.config.branch_label.trim()
                           ? act.config.branch_label.trim()
                           : trf("Ág #{0}", "Branch #{0}", [ai + 1]);
+                      const circleMod =
+                        act.kind === "terminate_app"
+                          ? "is-danger"
+                          : act.kind === "telegram_reply"
+                            ? "is-telegram"
+                            : act.kind === "agent_prompt"
+                              ? "is-agent"
+                              : "is-action";
                       return (
-                        <div key={ai} className="auto-make-branch-row">
-                          <div className="auto-make-node" style={{ minWidth: 104 }}>
-                            <div
-                              className={`auto-make-circle ${
-                                act.kind === "terminate_app" ? "is-danger" : "is-action"
+                        <div key={ai} className="auto-studio-branch-row">
+                          <div className="auto-studio-node-col">
+                            <button
+                              type="button"
+                              data-testid={`autopass-node-action-${ai}`}
+                              className={`auto-studio-node-btn ${
+                                activeNode?.kind === "action" && activeNode.index === ai
+                                  ? "is-active"
+                                  : ""
                               }`}
+                              onClick={() => setActiveNode({ kind: "action", index: ai })}
                             >
-                              <span className="auto-make-node-badge">{ai + 1}</span>
-                              {act.kind === "terminate_app" ? (
-                                <OctagonX size={20} />
-                              ) : act.kind === "audit_log" ? (
-                                <ShieldCheck size={20} />
-                              ) : (
-                                <Workflow size={20} />
-                              )}
-                            </div>
-                            <span className="auto-make-node-title">{shortActionLabel(act, tr)}</span>
-                            <span className="auto-make-node-sub">{brLbl}</span>
+                              <div className={`auto-studio-circle is-action-circle ${circleMod}`}>
+                                <span className="auto-make-node-badge">{ai + 1}</span>
+                                {act.kind === "terminate_app" ? (
+                                  <OctagonX size={24} />
+                                ) : act.kind === "telegram_reply" ? (
+                                  <MessageCircle size={24} />
+                                ) : act.kind === "agent_prompt" ? (
+                                  <Bot size={24} />
+                                ) : act.kind === "audit_log" ? (
+                                  <ShieldCheck size={24} />
+                                ) : (
+                                  <Workflow size={24} />
+                                )}
+                              </div>
+                              <span className="auto-make-node-title">
+                                {shortActionLabel(act, tr)}
+                              </span>
+                              <span className="auto-make-node-sub">{brLbl}</span>
+                              <span className="auto-studio-edit-pill">
+                                <Edit3 size={10} /> {tr("Beállítás", "Configure")}
+                              </span>
+                            </button>
+                          </div>
+
+                          <div className="auto-studio-step-tools">
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              disabled={ai === 0}
+                              onClick={() => moveActionAndTrack(ai, -1)}
+                              title={tr("Feljebb", "Move up")}
+                            >
+                              <ArrowUp size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              disabled={ai === actions.length - 1}
+                              onClick={() => moveActionAndTrack(ai, 1)}
+                              title={tr("Lejjebb", "Move down")}
+                            >
+                              <ArrowDown size={12} />
+                            </button>
+                            {actions.length > 1 && (
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                onClick={() => removeActionAt(ai)}
+                                title={tr("Lépés törlése", "Delete step")}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
                     })}
-                    <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={() =>
-                        setActions((prev) => [
-                          ...prev,
-                          {
-                            kind: "connectpass_alert",
-                            config: {
-                              branch_label: trf("Ág #{0}", "Branch #{0}", [prev.length + 1]),
-                              message: tr(
-                                "MonitorPass riasztás: {{automation_name}}",
-                                "MonitorPass alert: {{automation_name}}"
-                              ),
-                            },
-                          },
-                        ])
-                      }
-                    >
-                      <Plus size={12} />
-                      <span>{tr("+ Elágazás / Lépés", "+ Add Branch")}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
 
-              {/* Live Plain-Language Summary */}
-              <div className="auto-sentence-preview">
-                <Bell size={15} style={{ flexShrink: 0, color: "#f59e0b" }} />
-                <span>{liveSentence}</span>
-              </div>
-
-              <div className="task-meta-grid">
-                <label className="task-modal-field">
-                  <span>{tr("Szabály neve *", "Rule Name *")}</span>
-                  <input
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={tr(
-                      "pl. Letöltések mappa figyelése",
-                      "e.g. Watch Downloads Folder"
-                    )}
-                  />
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Rövid megjegyzés (opcionális)", "Short note (optional)")}</span>
-                  <input
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder={tr("Mire szolgál ez a szabály?", "What is this rule for?")}
-                  />
-                </label>
-              </div>
-
-              {/* STEP 1: WHEN (Trigger Picker Cards) */}
-              <div className="auto-step-box">
-                <div className="auto-step-title">
-                  <span className="auto-step-num">1</span>
-                  <strong>{tr("MIKOR induljon el?", "WHEN should it trigger?")}</strong>
-                </div>
-
-                <div className="auto-trigger-grid">
-                  {TRIGGER_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`auto-trigger-card ${triggerKind === opt.id ? "active" : ""}`}
-                      onClick={() => {
-                        setTriggerKind(opt.id);
-                        if (opt.id === "event") setEventType("transfer_completed");
-                        if (opt.id === "watch") setEventType("folder_size_exceeds");
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
-                        {opt.id === "watch" && <Eye size={14} />}
-                        {opt.id === "event" && <Zap size={14} />}
-                        {opt.id === "schedule" && <Clock size={14} />}
-                        {opt.id === "manual" && <Hand size={14} />}
-                        <span>{tr(opt.titleHu, opt.titleEn)}</span>
-                      </div>
-                      <span className="muted-sm">{tr(opt.descHu, opt.descEn)}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {triggerKind === "watch" && (
-                  <div className="task-meta-grid" style={{ marginTop: 6 }}>
-                    <label className="task-modal-field">
-                      <span>{tr("Figyelt mappa vagy lemez", "Watched folder or drive")}</span>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <input
-                          value={watchPath}
-                          onChange={(e) => setWatchPath(e.target.value)}
-                          placeholder={tr(
-                            "/Users/... vagy válassz tallózóval",
-                            "/Users/... or browse"
-                          )}
-                          style={{ flex: 1 }}
-                        />
+                    {/* Add New Parallel/Sequential Action Branch */}
+                    <div className="auto-studio-branch-row">
+                      <div className="auto-studio-node-col">
                         <button
                           type="button"
-                          className="btn-sm"
-                          onClick={() => setShowFolderPicker("main")}
+                          data-testid="autopass-node-add-action"
+                          className="auto-studio-node-btn"
+                          onClick={addActionAndInspect}
                         >
-                          <FolderOpen size={13} /> {tr("Tallózás", "Browse")}
+                          <div className="auto-studio-circle is-action-circle is-add">
+                            <Plus size={26} />
+                          </div>
+                          <span className="auto-make-node-title">
+                            {tr("Új lépés / ág", "Add Branch")}
+                          </span>
+                          <span className="auto-make-node-sub">
+                            {tr("Kattints a hozzáadáshoz", "Click to add action")}
+                          </span>
                         </button>
-                      </div>
-                    </label>
-                    <div className="task-modal-field">
-                      <span>
-                        {tr("Türelmi idő két riasztás közt", "Cooldown between alerts")}
-                      </span>
-                      <div className="auto-preset-pills">
-                        {COOLDOWN_PRESETS.map((cp) => (
-                          <button
-                            key={cp.mins}
-                            type="button"
-                            className={`auto-preset-pill ${cooldownMin === cp.mins ? "active" : ""}`}
-                            onClick={() => setCooldownMin(cp.mins)}
-                          >
-                            {tr(cp.labelHu, cp.labelEn)}
-                          </button>
-                        ))}
-                        <input
-                          type="number"
-                          min={1}
-                          value={cooldownMin}
-                          onChange={(e) => setCooldownMin(Number(e.target.value) || 15)}
-                          style={{ width: 68 }}
-                          title={tr("Egyéni perc", "Custom minutes")}
-                        />
                       </div>
                     </div>
                   </div>
-                )}
-
-                {triggerKind === "schedule" && (
-                  <div className="task-modal-field" style={{ marginTop: 6 }}>
-                    <span>{tr("Milyen gyakran fusson?", "How often should it run?")}</span>
-                    <div className="auto-preset-pills">
-                      {INTERVAL_PRESETS.map((ip) => (
-                        <button
-                          key={ip.mins}
-                          type="button"
-                          className={`auto-preset-pill ${intervalMin === ip.mins ? "active" : ""}`}
-                          onClick={() => setIntervalMin(ip.mins)}
-                        >
-                          {tr(ip.labelHu, ip.labelEn)}
-                        </button>
-                      ))}
-                      <input
-                        type="number"
-                        min={1}
-                        value={intervalMin}
-                        onChange={(e) => setIntervalMin(Number(e.target.value) || 60)}
-                        style={{ width: 72 }}
-                        title={tr("Egyéni perc", "Custom minutes")}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {triggerKind === "event" && (
-                  <div className="task-meta-grid" style={{ marginTop: 6 }}>
-                    <label className="task-modal-field">
-                      <span>{tr("Esemény forrása", "Event source")}</span>
-                      <select
-                        value={eventType}
-                        onChange={(e) => {
-                          const nextEv = e.target.value;
-                          setEventType(nextEv);
-                          if (nextEv === "telegram_message") {
-                            setCooldownMin(0);
-                          }
-                        }}
-                      >
-                        <option value="transfer_completed">
-                          {tr(
-                            "FilePass SafeCopy másolás / áthelyezés elkészült",
-                            "FilePass SafeCopy copy / move completed"
-                          )}
-                        </option>
-                        <option value="telegram_message">
-                          {tr(
-                            "Telegram / ConnectPass bot bejövő üzenet",
-                            "Telegram / ConnectPass bot incoming message"
-                          )}
-                        </option>
-                      </select>
-                    </label>
-                    {eventType === "telegram_message" && (
-                      <label className="task-modal-field">
-                        <span>{tr("Várakozási idő válaszok közt (perc, 0 = minden üzenet)", "Cooldown between replies (min, 0 = instant)")}</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={cooldownMin}
-                          onChange={(e) => setCooldownMin(Math.max(0, Number(e.target.value) || 0))}
-                        />
-                      </label>
-                    )}
-                  </div>
-                )}
+                </div>
               </div>
+            </form>
 
-              {/* STEP 2: IF (Conditions) */}
-              <div className="auto-step-box">
+            {/* Focused Node Inspector Sub-Popup */}
+            {activeNode && (
+              <div
+                className="auto-node-popup-backdrop"
+                onClick={() => setActiveNode(null)}
+              >
                 <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 8,
-                    flexWrap: "wrap",
-                  }}
+                  className="auto-node-popup"
+                  data-testid="autopass-node-popup"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="auto-step-title">
-                    <span className="auto-step-num">2</span>
-                    <strong>
-                      {tr("HA milyen feltétel teljesül? (opcionális)", "IF what condition matches? (optional)")}
-                    </strong>
-                  </div>
-                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <div className="seg-group">
-                      <button
-                        type="button"
-                        className={`seg-btn ${conditionLogic === "all" ? "active" : ""}`}
-                        onClick={() => setConditionLogic("all")}
-                      >
-                        {tr("Mind (ÉS)", "All (AND)")}
-                      </button>
-                      <button
-                        type="button"
-                        className={`seg-btn ${conditionLogic === "any" ? "active" : ""}`}
-                        onClick={() => setConditionLogic("any")}
-                      >
-                        {tr("Bármely (VAGY)", "Any (OR)")}
-                      </button>
+                  <div className="auto-node-popup-head">
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span className="auto-step-num">
+                        {activeNode.kind === "trigger"
+                          ? "1"
+                          : activeNode.kind === "conditions"
+                            ? "2"
+                            : `#${activeNode.index + 1}`}
+                      </span>
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: 15 }}>
+                          {activeNode.kind === "trigger"
+                            ? tr("MIKOR induljon el? (Indító)", "WHEN should it trigger? (Trigger)")
+                            : activeNode.kind === "conditions"
+                              ? tr(
+                                  "HA milyen feltétel teljesül? (Elágazás)",
+                                  "IF what condition matches? (Router)"
+                                )
+                              : trf(
+                                  "AKKOR #{0}: {1}",
+                                  "THEN #{0}: {1}",
+                                  [
+                                    activeNode.index + 1,
+                                    actions[activeNode.index]
+                                      ? shortActionLabel(actions[activeNode.index], tr)
+                                      : "",
+                                  ]
+                                )}
+                        </h3>
+                        <span className="muted-sm">
+                          {tr(
+                            "Állítsd be a csomópont részleteit — a változások azonnal frissítik a vásznat.",
+                            "Configure this node cleanly — changes update the scenario graph live."
+                          )}
+                        </span>
+                      </div>
                     </div>
                     <button
                       type="button"
-                      className="btn-xs"
-                      onClick={() =>
-                        setConditions((prev) => [
-                          ...prev,
-                          { kind: "folder_size_exceeds", path: watchPath, operator: "gt", value: "500" },
-                        ])
-                      }
+                      className="icon-btn"
+                      onClick={() => setActiveNode(null)}
                     >
-                      <Plus size={12} /> {tr("Feltétel", "Condition")}
+                      <X size={16} />
                     </button>
                   </div>
-                </div>
 
-                {conditions.length === 0 ? (
-                  <div className="muted-sm">
-                    {tr(
-                      "Nincs feltétel megadva — az indítás után rögtön fut.",
-                      "No conditions set — executes immediately when triggered."
-                    )}
-                  </div>
-                ) : (
-                  conditions.map((cond, idx) => {
-                    const ct = CONDITION_TYPES.find((x) => x.id === cond.kind);
-                    return (
-                      <div key={idx} className="auto-rule-row">
-                        <select
-                          value={cond.kind}
-                          onChange={(e) => {
-                            const nextKind = e.target.value;
-                            const found = CONDITION_TYPES.find((t) => t.id === nextKind);
-                            setConditions((prev) =>
-                              prev.map((c, i) =>
-                                i === idx
-                                  ? {
-                                      ...c,
-                                      kind: nextKind,
-                                      operator: found?.defaultOp || "gt",
-                                      value: found?.defaultVal ?? "",
-                                    }
-                                  : c
-                              )
-                            );
-                          }}
-                        >
-                          {CONDITION_TYPES.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {tr(t.labelHu, t.labelEn)}
-                            </option>
-                          ))}
-                        </select>
-
-                        {!cond.kind.startsWith("monitor_") &&
-                          !cond.kind.startsWith("telegram_") &&
-                          cond.kind !== "transfer_completed" && (
-                          <div style={{ display: "flex", gap: 4, flex: 1, minWidth: 160 }}>
-                            <input
-                              value={cond.path}
-                              onChange={(e) =>
-                                setConditions((prev) =>
-                                  prev.map((c, i) => (i === idx ? { ...c, path: e.target.value } : c))
-                                )
-                              }
-                              placeholder={tr(
-                                "Útvonal (üres = fenti mappa)",
-                                "Path (empty = watched folder above)"
-                              )}
-                              style={{ flex: 1 }}
-                            />
+                  <div className="auto-node-popup-body">
+                    {/* INSPECTOR 1: TRIGGER */}
+                    {activeNode.kind === "trigger" && (
+                      <div className="auto-step-box">
+                        <div className="auto-trigger-grid">
+                          {TRIGGER_OPTIONS.map((opt) => (
                             <button
+                              key={opt.id}
                               type="button"
-                              className="btn-xs"
-                              onClick={() => setShowFolderPicker(idx)}
+                              className={`auto-trigger-card ${
+                                triggerKind === opt.id ? "active" : ""
+                              }`}
+                              onClick={() => {
+                                setTriggerKind(opt.id);
+                                if (opt.id === "event") setEventType("transfer_completed");
+                                if (opt.id === "watch") setEventType("folder_size_exceeds");
+                              }}
                             >
-                              <FolderOpen size={12} />
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                {opt.id === "watch" && <Eye size={14} />}
+                                {opt.id === "event" && <Zap size={14} />}
+                                {opt.id === "schedule" && <Clock size={14} />}
+                                {opt.id === "manual" && <Hand size={14} />}
+                                <span>{tr(opt.titleHu, opt.titleEn)}</span>
+                              </div>
+                              <span className="muted-sm">{tr(opt.descHu, opt.descEn)}</span>
                             </button>
+                          ))}
+                        </div>
+
+                        {triggerKind === "watch" && (
+                          <div className="task-meta-grid" style={{ marginTop: 6 }}>
+                            <label className="task-modal-field">
+                              <span>
+                                {tr("Figyelt mappa vagy lemez", "Watched folder or drive")}
+                              </span>
+                              <div style={{ display: "flex", gap: 6 }}>
+                                <input
+                                  value={watchPath}
+                                  onChange={(e) => setWatchPath(e.target.value)}
+                                  placeholder={tr(
+                                    "/Users/... vagy válassz tallózóval",
+                                    "/Users/... or browse"
+                                  )}
+                                  style={{ flex: 1 }}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn-sm"
+                                  onClick={() => setShowFolderPicker("main")}
+                                >
+                                  <FolderOpen size={13} /> {tr("Tallózás", "Browse")}
+                                </button>
+                              </div>
+                            </label>
+                            <div className="task-modal-field">
+                              <span>
+                                {tr(
+                                  "Türelmi idő két riasztás közt",
+                                  "Cooldown between alerts"
+                                )}
+                              </span>
+                              <div className="auto-preset-pills">
+                                {COOLDOWN_PRESETS.map((cp) => (
+                                  <button
+                                    key={cp.mins}
+                                    type="button"
+                                    className={`auto-preset-pill ${
+                                      cooldownMin === cp.mins ? "active" : ""
+                                    }`}
+                                    onClick={() => setCooldownMin(cp.mins)}
+                                  >
+                                    {tr(cp.labelHu, cp.labelEn)}
+                                  </button>
+                                ))}
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={cooldownMin}
+                                  onChange={(e) =>
+                                    setCooldownMin(Number(e.target.value) || 15)
+                                  }
+                                  style={{ width: 68 }}
+                                  title={tr("Egyéni perc", "Custom minutes")}
+                                />
+                              </div>
+                            </div>
                           </div>
                         )}
 
-                        <select
-                          value={cond.operator}
-                          onChange={(e) =>
-                            setConditions((prev) =>
-                              prev.map((c, i) => (i === idx ? { ...c, operator: e.target.value } : c))
-                            )
-                          }
-                          style={{ width: 96 }}
-                        >
-                          <option value="gt">&gt; {tr("nagyobb", "greater")}</option>
-                          <option value="lt">&lt; {tr("kisebb", "less")}</option>
-                          <option value="eq">= {tr("egyenlő", "equals")}</option>
-                          <option value="contains">{tr("tartalmazza", "contains")}</option>
-                        </select>
-
-                        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                          <input
-                            value={cond.value}
-                            onChange={(e) =>
-                              setConditions((prev) =>
-                                prev.map((c, i) => (i === idx ? { ...c, value: e.target.value } : c))
-                              )
-                            }
-                            placeholder={tr("Érték", "Value")}
-                            style={{ width: 95 }}
-                          />
-                          {ct?.unitHu && (
-                            <span className="muted-sm">{tr(ct.unitHu, ct.unitEn)}</span>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          onClick={() => setConditions((prev) => prev.filter((_, i) => i !== idx))}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* STEP 3: THEN (Ordered Action Chain + Variable Chips) */}
-              <div className="auto-step-box">
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 8,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div className="auto-step-title">
-                    <span className="auto-step-num">3</span>
-                    <strong>
-                      {tr("AKKOR mit csináljon? (lépésről lépésre)", "THEN what should happen? (step by step)")}
-                    </strong>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={() =>
-                      setActions((prev) => [
-                        ...prev,
-                        {
-                          kind: "talk_message",
-                          config: {
-                            message: tr(
-                              "AutoPass értesítés: {{folder}}",
-                              "AutoPass notification: {{folder}}"
-                            ),
-                          },
-                        },
-                      ])
-                    }
-                  >
-                    <Plus size={12} /> {tr("Lépés hozzáadása", "Add Step")}
-                  </button>
-                </div>
-
-                {actions.map((act, idx) => (
-                  <div key={idx} className="auto-step-card">
-                    <div className="auto-rule-row">
-                      <span className="pill-badge">#{idx + 1}</span>
-                      <select
-                        value={act.kind}
-                        onChange={(e) =>
-                          setActions((prev) =>
-                            prev.map((a, i) => (i === idx ? { ...a, kind: e.target.value } : a))
-                          )
-                        }
-                      >
-                        {ACTION_TYPES.map((at) => (
-                          <option key={at.id} value={at.id}>
-                            {tr(at.labelHu, at.labelEn)}
-                          </option>
-                        ))}
-                      </select>
-
-                      {(act.kind === "create_task" || act.kind === "agent_prompt") &&
-                        projects.length > 0 && (
-                          <select
-                            value={String(act.config.project_id || targetProjectId)}
-                            onChange={(e) =>
-                              setActions((prev) =>
-                                prev.map((a, i) =>
-                                  i === idx
-                                    ? { ...a, config: { ...a.config, project_id: e.target.value } }
-                                    : a
-                                )
-                              )
-                            }
-                          >
-                            {projects.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-
-                      {(act.kind === "telegram_reply" || act.kind === "connectpass_alert") &&
-                        connectChannels.length > 0 && (
-                          <select
-                            value={String(act.config.channel_id ?? "")}
-                            onChange={(e) =>
-                              setActions((prev) =>
-                                prev.map((a, i) =>
-                                  i === idx
-                                    ? { ...a, config: { ...a.config, channel_id: e.target.value } }
-                                    : a
-                                )
-                              )
-                            }
-                          >
-                            <option value="">
-                              {act.kind === "telegram_reply"
-                                ? tr("Bejövő Telegram csatorna (auto)", "Triggering Telegram channel (auto)")
-                                : tr("Összes aktív ConnectPass csatorna", "All active ConnectPass channels")}
-                            </option>
-                            {connectChannels
-                              .filter((c) => act.kind !== "telegram_reply" || c.provider === "telegram")
-                              .map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {`${c.name} (${c.provider})`}
-                                </option>
+                        {triggerKind === "schedule" && (
+                          <div className="task-modal-field" style={{ marginTop: 6 }}>
+                            <span>
+                              {tr("Milyen gyakran fusson?", "How often should it run?")}
+                            </span>
+                            <div className="auto-preset-pills">
+                              {INTERVAL_PRESETS.map((ip) => (
+                                <button
+                                  key={ip.mins}
+                                  type="button"
+                                  className={`auto-preset-pill ${
+                                    intervalMin === ip.mins ? "active" : ""
+                                  }`}
+                                  onClick={() => setIntervalMin(ip.mins)}
+                                >
+                                  {tr(ip.labelHu, ip.labelEn)}
+                                </button>
                               ))}
-                          </select>
+                              <input
+                                type="number"
+                                min={1}
+                                value={intervalMin}
+                                onChange={(e) => setIntervalMin(Number(e.target.value) || 60)}
+                                style={{ width: 72 }}
+                                title={tr("Egyéni perc", "Custom minutes")}
+                              />
+                            </div>
+                          </div>
                         )}
 
-                      {act.kind === "agent_prompt" && agents.length > 0 && (
-                        <select
-                          value={String(act.config.agent_id || targetAgentId)}
-                          onChange={(e) =>
-                            setActions((prev) =>
-                              prev.map((a, i) =>
-                                i === idx
-                                  ? { ...a, config: { ...a.config, agent_id: e.target.value } }
-                                  : a
-                              )
-                            )
-                          }
-                        >
-                          {agents.map((ag) => (
-                            <option key={ag.id} value={ag.id}>
-                              {ag.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
+                        {triggerKind === "event" && (
+                          <div className="task-meta-grid" style={{ marginTop: 6 }}>
+                            <label className="task-modal-field">
+                              <span>{tr("Esemény forrása", "Event source")}</span>
+                              <select
+                                value={eventType}
+                                onChange={(e) => {
+                                  const nextEv = e.target.value;
+                                  setEventType(nextEv);
+                                  if (nextEv === "telegram_message") {
+                                    setCooldownMin(0);
+                                  }
+                                }}
+                              >
+                                <option value="transfer_completed">
+                                  {tr(
+                                    "FilePass SafeCopy másolás / áthelyezés elkészült",
+                                    "FilePass SafeCopy copy / move completed"
+                                  )}
+                                </option>
+                                <option value="telegram_message">
+                                  {tr(
+                                    "Telegram / ConnectPass bot bejövő üzenet",
+                                    "Telegram / ConnectPass bot incoming message"
+                                  )}
+                                </option>
+                              </select>
+                            </label>
+                            {eventType === "telegram_message" && (
+                              <label className="task-modal-field">
+                                <span>
+                                  {tr(
+                                    "Várakozási idő válaszok közt (perc, 0 = minden üzenet)",
+                                    "Cooldown between replies (min, 0 = instant)"
+                                  )}
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={cooldownMin}
+                                  onChange={(e) =>
+                                    setCooldownMin(Math.max(0, Number(e.target.value) || 0))
+                                  }
+                                />
+                              </label>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-                      <div style={{ marginLeft: "auto", display: "flex", gap: 2 }}>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          disabled={idx === 0}
-                          onClick={() => moveStep(idx, -1)}
-                          title={tr("Feljebb", "Move up")}
+                    {/* INSPECTOR 2: CONDITIONS */}
+                    {activeNode.kind === "conditions" && (
+                      <div className="auto-step-box">
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 8,
+                            flexWrap: "wrap",
+                          }}
                         >
-                          <ArrowUp size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          disabled={idx === actions.length - 1}
-                          onClick={() => moveStep(idx, 1)}
-                          title={tr("Lejjebb", "Move down")}
-                        >
-                          <ArrowDown size={12} />
-                        </button>
-                        {actions.length > 1 && (
+                          <div className="seg-group">
+                            <button
+                              type="button"
+                              className={`seg-btn ${conditionLogic === "all" ? "active" : ""}`}
+                              onClick={() => setConditionLogic("all")}
+                            >
+                              {tr("Mind (ÉS)", "All (AND)")}
+                            </button>
+                            <button
+                              type="button"
+                              className={`seg-btn ${conditionLogic === "any" ? "active" : ""}`}
+                              onClick={() => setConditionLogic("any")}
+                            >
+                              {tr("Bármely (VAGY)", "Any (OR)")}
+                            </button>
+                          </div>
                           <button
                             type="button"
-                            className="icon-btn"
+                            className="btn-xs"
                             onClick={() =>
-                              setActions((prev) => prev.filter((_, i) => i !== idx))
+                              setConditions((prev) => [
+                                ...prev,
+                                {
+                                  kind: "folder_size_exceeds",
+                                  path: watchPath,
+                                  operator: "gt",
+                                  value: "500",
+                                },
+                              ])
                             }
                           >
-                            <Trash2 size={13} />
+                            <Plus size={12} /> {tr("Feltétel hozzáadása", "Add Condition")}
                           </button>
+                        </div>
+
+                        {conditions.length === 0 ? (
+                          <div className="muted-sm">
+                            {tr(
+                              "Nincs feltétel megadva — az indítás után rögtön fut.",
+                              "No conditions set — executes immediately when triggered."
+                            )}
+                          </div>
+                        ) : (
+                          conditions.map((cond, idx) => {
+                            const ct = CONDITION_TYPES.find((x) => x.id === cond.kind);
+                            return (
+                              <div key={idx} className="auto-rule-row">
+                                <select
+                                  value={cond.kind}
+                                  onChange={(e) => {
+                                    const nextKind = e.target.value;
+                                    const found = CONDITION_TYPES.find(
+                                      (t) => t.id === nextKind
+                                    );
+                                    setConditions((prev) =>
+                                      prev.map((c, i) =>
+                                        i === idx
+                                          ? {
+                                              ...c,
+                                              kind: nextKind,
+                                              operator: found?.defaultOp || "gt",
+                                              value: found?.defaultVal ?? "",
+                                            }
+                                          : c
+                                      )
+                                    );
+                                  }}
+                                >
+                                  {CONDITION_TYPES.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                      {tr(t.labelHu, t.labelEn)}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                {!cond.kind.startsWith("monitor_") &&
+                                  !cond.kind.startsWith("telegram_") &&
+                                  cond.kind !== "transfer_completed" && (
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        gap: 4,
+                                        flex: 1,
+                                        minWidth: 160,
+                                      }}
+                                    >
+                                      <input
+                                        value={cond.path}
+                                        onChange={(e) =>
+                                          setConditions((prev) =>
+                                            prev.map((c, i) =>
+                                              i === idx ? { ...c, path: e.target.value } : c
+                                            )
+                                          )
+                                        }
+                                        placeholder={tr(
+                                          "Útvonal (üres = fenti mappa)",
+                                          "Path (empty = watched folder above)"
+                                        )}
+                                        style={{ flex: 1 }}
+                                      />
+                                      <button
+                                        type="button"
+                                        className="btn-xs"
+                                        onClick={() => setShowFolderPicker(idx)}
+                                      >
+                                        <FolderOpen size={12} />
+                                      </button>
+                                    </div>
+                                  )}
+
+                                <select
+                                  value={cond.operator}
+                                  onChange={(e) =>
+                                    setConditions((prev) =>
+                                      prev.map((c, i) =>
+                                        i === idx ? { ...c, operator: e.target.value } : c
+                                      )
+                                    )
+                                  }
+                                  style={{ width: 96 }}
+                                >
+                                  <option value="gt">&gt; {tr("nagyobb", "greater")}</option>
+                                  <option value="lt">&lt; {tr("kisebb", "less")}</option>
+                                  <option value="eq">= {tr("egyenlő", "equals")}</option>
+                                  <option value="contains">{tr("tartalmazza", "contains")}</option>
+                                </select>
+
+                                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                                  <input
+                                    value={cond.value}
+                                    onChange={(e) =>
+                                      setConditions((prev) =>
+                                        prev.map((c, i) =>
+                                          i === idx ? { ...c, value: e.target.value } : c
+                                        )
+                                      )
+                                    }
+                                    placeholder={tr("Érték", "Value")}
+                                    style={{ width: 95 }}
+                                  />
+                                  {ct?.unitHu && (
+                                    <span className="muted-sm">{tr(ct.unitHu, ct.unitEn)}</span>
+                                  )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  onClick={() =>
+                                    setConditions((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            );
+                          })
                         )}
                       </div>
-                    </div>
-
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                      <input
-                        value={String(act.config.branch_label ?? "")}
-                        onChange={(e) =>
-                          setActions((prev) =>
-                            prev.map((a, i) =>
-                              i === idx
-                                ? { ...a, config: { ...a.config, branch_label: e.target.value } }
-                                : a
-                            )
-                          )
-                        }
-                        placeholder={tr("Elágazás neve (pl. Kritikus ág)", "Branch label (e.g. Critical branch)")}
-                        style={{ flex: "1 1 180px", fontSize: 12 }}
-                      />
-                      {act.kind === "terminate_app" && (
-                        <input
-                          value={String(act.config.app_name ?? "")}
-                          onChange={(e) =>
-                            setActions((prev) =>
-                              prev.map((a, i) =>
-                                i === idx
-                                  ? { ...a, config: { ...a.config, app_name: e.target.value } }
-                                  : a
-                              )
-                            )
-                          }
-                          placeholder={tr("Leállítandó app neve (pl. Docker)", "App to stop (e.g. Docker)")}
-                          style={{ flex: "1 1 180px", fontSize: 12 }}
-                        />
-                      )}
-                      {act.kind === "telegram_reply" && (
-                        <input
-                          value={String(act.config.chat_id ?? "")}
-                          onChange={(e) =>
-                            setActions((prev) =>
-                              prev.map((a, i) =>
-                                i === idx
-                                  ? { ...a, config: { ...a.config, chat_id: e.target.value } }
-                                  : a
-                              )
-                            )
-                          }
-                          placeholder={tr("Chat ID (üres = válasz ugyanoda {{chat_id}})", "Chat ID (empty = reply in same chat)")}
-                          style={{ flex: "1 1 180px", fontSize: 12 }}
-                        />
-                      )}
-                    </div>
-
-                    {act.kind !== "sync_now" && act.kind !== "cloud_probe" && act.kind !== "terminate_app" && (
-                      <>
-                        <input
-                          value={String(
-                            act.config.message ?? act.config.title ?? act.config.prompt ?? ""
-                          )}
-                          onChange={(e) => {
-                            const key =
-                              act.kind === "create_task" ||
-                              act.kind === "create_note" ||
-                              act.kind === "queue_job"
-                                ? "title"
-                                : act.kind === "agent_prompt"
-                                  ? "prompt"
-                                  : "message";
-                            setActions((prev) =>
-                              prev.map((a, i) =>
-                                i === idx
-                                  ? { ...a, config: { ...a.config, [key]: e.target.value } }
-                                  : a
-                              )
-                            );
-                          }}
-                          placeholder={tr(
-                            "Üzenet, feladat címe vagy AI prompt...",
-                            "Message, task title, or AI prompt..."
-                          )}
-                        />
-                        <div className="auto-var-chips">
-                          <span className="muted-sm">{tr("Beszúrás:", "Insert:")}</span>
-                          {TEMPLATE_VARS.map((v) => (
-                            <button
-                              key={v.token}
-                              type="button"
-                              className="auto-var-chip"
-                              onClick={() => appendVarToStep(idx, v.token)}
-                            >
-                              {tr(v.labelHu, v.labelEn)}
-                            </button>
-                          ))}
-                        </div>
-                      </>
                     )}
-                  </div>
-                ))}
-              </div>
 
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="btn-sm"
-                  onClick={() => setBuilderOpen(false)}
-                >
-                  {tr("Mégse", "Cancel")}
-                </button>
-                <button type="submit" className="btn-primary">
-                  <Zap size={14} />{" "}
-                  {editingId
-                    ? tr("Módosítások mentése", "Save Changes")
-                    : tr("Automatizmus aktiválása", "Activate Automation")}
-                </button>
+                    {/* INSPECTOR 3: ACTION STEP */}
+                    {activeNode.kind === "action" &&
+                      actions[activeNode.index] &&
+                      (() => {
+                        const idx = activeNode.index;
+                        const act = actions[idx];
+                        return (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                            {/* Branch Switcher Strip */}
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6,
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              {actions.map((stepItem, stepIdx) => (
+                                <button
+                                  key={stepIdx}
+                                  type="button"
+                                  className={`auto-preset-pill ${stepIdx === idx ? "active" : ""}`}
+                                  onClick={() =>
+                                    setActiveNode({ kind: "action", index: stepIdx })
+                                  }
+                                >
+                                  {`#${stepIdx + 1} ${shortActionLabel(stepItem, tr)}`}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                onClick={addActionAndInspect}
+                              >
+                                <Plus size={12} /> {tr("Új ág", "New Branch")}
+                              </button>
+                            </div>
+
+                            <div className="auto-step-card">
+                              <div className="auto-rule-row">
+                                <span className="pill-badge">{`#${idx + 1}`}</span>
+                                <select
+                                  value={act.kind}
+                                  onChange={(e) =>
+                                    setActions((prev) =>
+                                      prev.map((a, i) =>
+                                        i === idx ? { ...a, kind: e.target.value } : a
+                                      )
+                                    )
+                                  }
+                                >
+                                  {ACTION_TYPES.map((at) => (
+                                    <option key={at.id} value={at.id}>
+                                      {tr(at.labelHu, at.labelEn)}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                {(act.kind === "create_task" || act.kind === "agent_prompt") &&
+                                  projects.length > 0 && (
+                                    <select
+                                      value={String(act.config.project_id || targetProjectId)}
+                                      onChange={(e) =>
+                                        setActions((prev) =>
+                                          prev.map((a, i) =>
+                                            i === idx
+                                              ? {
+                                                  ...a,
+                                                  config: {
+                                                    ...a.config,
+                                                    project_id: e.target.value,
+                                                  },
+                                                }
+                                              : a
+                                          )
+                                        )
+                                      }
+                                    >
+                                      {projects.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                          {p.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+
+                                {(act.kind === "telegram_reply" ||
+                                  act.kind === "connectpass_alert") &&
+                                  connectChannels.length > 0 && (
+                                    <select
+                                      value={String(act.config.channel_id ?? "")}
+                                      onChange={(e) =>
+                                        setActions((prev) =>
+                                          prev.map((a, i) =>
+                                            i === idx
+                                              ? {
+                                                  ...a,
+                                                  config: {
+                                                    ...a.config,
+                                                    channel_id: e.target.value,
+                                                  },
+                                                }
+                                              : a
+                                          )
+                                        )
+                                      }
+                                    >
+                                      <option value="">
+                                        {act.kind === "telegram_reply"
+                                          ? tr(
+                                              "Bejövő Telegram csatorna (auto)",
+                                              "Triggering Telegram channel (auto)"
+                                            )
+                                          : tr(
+                                              "Összes aktív ConnectPass csatorna",
+                                              "All active ConnectPass channels"
+                                            )}
+                                      </option>
+                                      {connectChannels
+                                        .filter(
+                                          (c) =>
+                                            act.kind !== "telegram_reply" ||
+                                            c.provider === "telegram"
+                                        )
+                                        .map((c) => (
+                                          <option key={c.id} value={c.id}>
+                                            {`${c.name} (${c.provider})`}
+                                          </option>
+                                        ))}
+                                    </select>
+                                  )}
+
+                                {act.kind === "agent_prompt" && agents.length > 0 && (
+                                  <select
+                                    value={String(act.config.agent_id || targetAgentId)}
+                                    onChange={(e) =>
+                                      setActions((prev) =>
+                                        prev.map((a, i) =>
+                                          i === idx
+                                            ? {
+                                                ...a,
+                                                config: {
+                                                  ...a.config,
+                                                  agent_id: e.target.value,
+                                                },
+                                              }
+                                            : a
+                                        )
+                                      )
+                                    }
+                                  >
+                                    {agents.map((ag) => (
+                                      <option key={ag.id} value={ag.id}>
+                                        {ag.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+
+                                <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    disabled={idx === 0}
+                                    onClick={() => moveActionAndTrack(idx, -1)}
+                                    title={tr("Feljebb", "Move up")}
+                                  >
+                                    <ArrowUp size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    disabled={idx === actions.length - 1}
+                                    onClick={() => moveActionAndTrack(idx, 1)}
+                                    title={tr("Lejjebb", "Move down")}
+                                  >
+                                    <ArrowDown size={12} />
+                                  </button>
+                                  {actions.length > 1 && (
+                                    <button
+                                      type="button"
+                                      className="icon-btn"
+                                      onClick={() => removeActionAt(idx)}
+                                      title={tr("Lépés törlése", "Delete step")}
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div
+                                style={{
+                                  display: "flex",
+                                  gap: 8,
+                                  flexWrap: "wrap",
+                                  alignItems: "center",
+                                }}
+                              >
+                                <input
+                                  value={String(act.config.branch_label ?? "")}
+                                  onChange={(e) =>
+                                    setActions((prev) =>
+                                      prev.map((a, i) =>
+                                        i === idx
+                                          ? {
+                                              ...a,
+                                              config: { ...a.config, branch_label: e.target.value },
+                                            }
+                                          : a
+                                      )
+                                    )
+                                  }
+                                  placeholder={tr(
+                                    "Elágazás neve (pl. Kritikus ág)",
+                                    "Branch label (e.g. Critical branch)"
+                                  )}
+                                  style={{ flex: "1 1 180px", fontSize: 12 }}
+                                />
+                                {act.kind === "terminate_app" && (
+                                  <input
+                                    value={String(act.config.app_name ?? "")}
+                                    onChange={(e) =>
+                                      setActions((prev) =>
+                                        prev.map((a, i) =>
+                                          i === idx
+                                            ? {
+                                                ...a,
+                                                config: { ...a.config, app_name: e.target.value },
+                                              }
+                                            : a
+                                        )
+                                      )
+                                    }
+                                    placeholder={tr(
+                                      "Leállítandó app neve (pl. Docker)",
+                                      "App to stop (e.g. Docker)"
+                                    )}
+                                    style={{ flex: "1 1 180px", fontSize: 12 }}
+                                  />
+                                )}
+                                {act.kind === "telegram_reply" && (
+                                  <input
+                                    value={String(act.config.chat_id ?? "")}
+                                    onChange={(e) =>
+                                      setActions((prev) =>
+                                        prev.map((a, i) =>
+                                          i === idx
+                                            ? {
+                                                ...a,
+                                                config: { ...a.config, chat_id: e.target.value },
+                                              }
+                                            : a
+                                        )
+                                      )
+                                    }
+                                    placeholder={tr(
+                                      "Chat ID (üres = válasz ugyanoda {{chat_id}})",
+                                      "Chat ID (empty = reply in same chat)"
+                                    )}
+                                    style={{ flex: "1 1 180px", fontSize: 12 }}
+                                  />
+                                )}
+                              </div>
+
+                              {act.kind !== "sync_now" &&
+                                act.kind !== "cloud_probe" &&
+                                act.kind !== "terminate_app" && (
+                                  <>
+                                    <textarea
+                                      rows={4}
+                                      className="path-input"
+                                      style={{ resize: "vertical", minHeight: 86, lineHeight: 1.45 }}
+                                      value={String(
+                                        act.config.message ??
+                                          act.config.title ??
+                                          act.config.prompt ??
+                                          ""
+                                      )}
+                                      onChange={(e) => {
+                                        const key =
+                                          act.kind === "create_task" ||
+                                          act.kind === "create_note" ||
+                                          act.kind === "queue_job"
+                                            ? "title"
+                                            : act.kind === "agent_prompt"
+                                              ? "prompt"
+                                              : "message";
+                                        setActions((prev) =>
+                                          prev.map((a, i) =>
+                                            i === idx
+                                              ? {
+                                                  ...a,
+                                                  config: { ...a.config, [key]: e.target.value },
+                                                }
+                                              : a
+                                          )
+                                        );
+                                      }}
+                                      placeholder={tr(
+                                        "Üzenet, feladat címe vagy AI prompt...",
+                                        "Message, task title, or AI prompt..."
+                                      )}
+                                    />
+                                    <div className="auto-var-chips">
+                                      <span className="muted-sm">{tr("Beszúrás:", "Insert:")}</span>
+                                      {TEMPLATE_VARS.map((v) => (
+                                        <button
+                                          key={v.token}
+                                          type="button"
+                                          className="auto-var-chip"
+                                          onClick={() => appendVarToStep(idx, v.token)}
+                                        >
+                                          {tr(v.labelHu, v.labelEn)}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </>
+                                )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                  </div>
+
+                  <div className="auto-node-popup-foot">
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => setActiveNode({ kind: "trigger" })}
+                    >
+                      {tr("1. Indító", "1. Trigger")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => setActiveNode({ kind: "conditions" })}
+                    >
+                      {tr("2. Feltételek", "2. Conditions")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => setActiveNode({ kind: "action", index: 0 })}
+                    >
+                      {tr("3. Műveletek", "3. Actions")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ marginLeft: "auto" }}
+                      onClick={() => setActiveNode(null)}
+                    >
+                      <Check size={14} /> {tr("Kész", "Done")}
+                    </button>
+                  </div>
+                </div>
               </div>
-            </form>
+            )}
           </div>
         </div>
       )}
 
       {showFolderPicker !== null && (
-        <FolderPickerModal
-          title={tr(
-            "Mappa kiválasztása AutoPass figyeléshez",
-            "Select folder for AutoPass watcher"
-          )}
-          initialUri={watchPath || undefined}
-          returnFormat="path"
-          onSelect={(chosen) => {
-            if (showFolderPicker === "main") {
-              setWatchPath(chosen);
-              setConditions((prev) =>
-                prev.map((c, i) => (i === 0 && !c.path ? { ...c, path: chosen } : c))
-              );
-            } else if (typeof showFolderPicker === "number") {
-              const targetIdx = showFolderPicker;
-              setConditions((prev) =>
-                prev.map((c, i) => (i === targetIdx ? { ...c, path: chosen } : c))
-              );
-            }
-            setShowFolderPicker(null);
-          }}
-          onClose={() => setShowFolderPicker(null)}
-        />
+        <div className="auto-folder-layer">
+          <FolderPickerModal
+            title={tr(
+              "Mappa kiválasztása AutoPass figyeléshez",
+              "Select folder for AutoPass watcher"
+            )}
+            initialUri={watchPath || undefined}
+            returnFormat="path"
+            onSelect={(chosen) => {
+              if (showFolderPicker === "main") {
+                setWatchPath(chosen);
+                setConditions((prev) =>
+                  prev.map((c, i) => (i === 0 && !c.path ? { ...c, path: chosen } : c))
+                );
+              } else if (typeof showFolderPicker === "number") {
+                const targetIdx = showFolderPicker;
+                setConditions((prev) =>
+                  prev.map((c, i) => (i === targetIdx ? { ...c, path: chosen } : c))
+                );
+              }
+              setShowFolderPicker(null);
+            }}
+            onClose={() => setShowFolderPicker(null)}
+          />
+        </div>
       )}
     </div>
   );

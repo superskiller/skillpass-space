@@ -519,10 +519,6 @@
     "+ Új ember felvétele és meghívása: \"{0}\"",
     "TalkPass & AI"
   ],
-  "+ Add Branch": [
-    "+ Elágazás / Lépés",
-    "AutoPass"
-  ],
   "+ Add checklist item...": [
     "+ Új alfeladat hozzáadása...",
     "Core UI"
@@ -763,8 +759,8 @@
     "⚡ Csatlakozás",
     "RemotePass"
   ],
-  "⚡ Edit Automation": [
-    "⚡ Automatizmus szerkesztése",
+  "⚡ Edit": [
+    "⚡ Szerkesztés",
     "AutoPass"
   ],
   "⚡ Event": [
@@ -855,8 +851,8 @@
     "✓ Képernyőfelvétel engedély aktív!",
     "RemotePass"
   ],
-  "✨ Build New Automation": [
-    "✨ Új automatizmus összeállítása",
+  "✨ New Scenario": [
+    "✨ Új Stúdió folyamat",
     "AutoPass"
   ],
   "✨ Pick a ready-made recipe — customize it in one click": [
@@ -1079,6 +1075,10 @@
     "1. S3 / Szuverén Felhő mentés",
     "DrivePass"
   ],
+  "1. Trigger": [
+    "1. Indító",
+    "AutoPass"
+  ],
   "1) Copy the prompt with missing keys. 2) Run it in any AI (Claude, Gemini, Ollama, etc.). 3) Paste the returned JSON object below:": [
     "1) Másold ki a következő hiányzó kulcsokat tartalmazó promptot. 2) Futtasd le bármelyik AI-val (Claude, Gemini, Ollama, stb.). 3) Illeszd be ide a visszakapott JSON objektumot:",
     "Settings & Auth"
@@ -1138,6 +1138,10 @@
   "2. Billing & Contact": [
     "2. Számlázás & Elérhetőség",
     "ContactsPass"
+  ],
+  "2. Conditions": [
+    "2. Feltételek",
+    "AutoPass"
   ],
   "2. Early Alpha — Use strictly at your own risk": [
     "2. Early Alpha — Saját felelősségre használható",
@@ -1210,6 +1214,10 @@
   "3-Way Speed Test": [
     "3-szintű Sebességmérés",
     "Core UI"
+  ],
+  "3. Actions": [
+    "3. Műveletek",
+    "AutoPass"
   ],
   "3. Another Local / USB Drive": [
     "3. Másik helyi / külső meghajtó",
@@ -1455,9 +1463,17 @@
     "Agent / Projekt mappa hozzáadása a szkenneléshez",
     "AgentPass"
   ],
+  "Add Branch": [
+    "Új lépés / ág",
+    "AutoPass"
+  ],
   "Add column": [
     "Oszlop",
     "Core UI"
+  ],
+  "Add Condition": [
+    "Feltétel hozzáadása",
+    "AutoPass"
   ],
   "Add Connector": [
     "Új csatorna / MCP",
@@ -1536,7 +1552,7 @@
     "Core UI"
   ],
   "Add Step": [
-    "Lépés hozzáadása",
+    "Új lépés",
     "AutoPass"
   ],
   "Add subproject": [
@@ -2547,10 +2563,6 @@
     "AutoPass Botok",
     "Core UI"
   ],
-  "AutoPass notification: {{folder}}": [
-    "AutoPass értesítés: {{folder}}",
-    "AutoPass"
-  ],
   "Autosave draft": [
     "Automatikus piszkozat mentés (Autosave)",
     "EditPass"
@@ -2995,6 +3007,10 @@
     "Archívumon belül nem hozható létre fájl.",
     "Core UI"
   ],
+  "Canvas zoom": [
+    "Vászon nagyítás",
+    "AutoPass"
+  ],
   "Capabilities": [
     "Képességek",
     "AgentPass"
@@ -3231,6 +3247,10 @@
     "Kattints a 'Manage R2 API Tokens' -> 'Create API token' gombra (Read & Write jogosultsággal).",
     "CloudPass"
   ],
+  "Click any node circle to configure in a popup": [
+    "Kattints bármelyik csomópontra a felugró beállításhoz",
+    "AutoPass"
+  ],
   "Click for active apps": [
     "Kattints az appokhoz",
     "Core UI"
@@ -3255,9 +3275,17 @@
     "Kattints a zöldítéshez (még belefér!)",
     "Core UI"
   ],
+  "Click to add action": [
+    "Kattints a hozzáadáshoz",
+    "AutoPass"
+  ],
   "Click to append placeholder": [
     "Kattints a beszúráshoz",
     "Settings & Auth"
+  ],
+  "Click to configure": [
+    "Kattints a beállításhoz",
+    "AutoPass"
   ],
   "Click to copy this machine's RemotePass P2P Node ID": [
     "Kattints a gép RemotePass P2P Node ID másolásához",
@@ -3282,10 +3310,6 @@
   "Click to open Updates & Install": [
     "Kattints a Frissítések & telepítés megnyitásához",
     "Settings & Auth"
-  ],
-  "Click to switch AND / OR routing logic": [
-    "Kattints az ÉS / VAGY logika váltásához",
-    "AutoPass"
   ],
   "Click to unselect": [
     "Kattints a kivételhez",
@@ -3755,8 +3779,8 @@
     "Párhuzamos szálak:",
     "CopyPass"
   ],
-  "Condition": [
-    "Feltétel",
+  "Conditions": [
+    "Feltételek",
     "AutoPass"
   ],
   "Confidential": [
@@ -3771,9 +3795,17 @@
     "Konfigok:",
     "AgentPass"
   ],
+  "Configure": [
+    "Beállítás",
+    "AutoPass"
+  ],
   "Configure per drive and per file/folder whether to skip upload, sync folder & file structure only, or run a full backup to your SkillPass.space storage.": [
     "Állítsd be meghajtónként és akár egyedi fájlonként/mappánként is, hogy ne kerüljön fel, csak a könyvtár- és fájlstruktúra menjen fel, vagy teljes biztonsági mentés készüljön a SkillPass.space tárhelyedre.",
     "Settings & Auth"
+  ],
+  "Configure this node cleanly — changes update the scenario graph live.": [
+    "Állítsd be a csomópont részleteit — a változások azonnal frissítik a vásznat.",
+    "AutoPass"
   ],
   "Configure which apps and widgets each member can access (e.g. ": [
     "Állítsd be, ki mely alkalmazásokat és widgeteket láthatja (pl. ",
@@ -4843,6 +4875,10 @@
     "Pillanatkép törlése (az audit napló megmarad)",
     "CopyPass"
   ],
+  "Delete step": [
+    "Lépés törlése",
+    "AutoPass"
+  ],
   "Delete subproject": [
     "Alprojekt törlése",
     "ProjectPass"
@@ -5285,7 +5321,7 @@
   ],
   "Done": [
     "Kész",
-    "NotesPass"
+    "AutoPass"
   ],
   "Double click to edit": [
     "Dupla kattintás a szerkesztéshez",
@@ -5570,10 +5606,6 @@
   "e.g. vendor@company.com / agent-coder": [
     "pl. beszerzes@ceg.hu / agent-coder",
     "Core UI"
-  ],
-  "e.g. Watch Downloads Folder": [
-    "pl. Letöltések mappa figyelése",
-    "AutoPass"
   ],
   "e.g. Work Google Drive / Synology SFTP": [
     "pl. Céges Google Drive / Synology SFTP",
@@ -6049,10 +6081,6 @@
   ],
   "Event source": [
     "Esemény forrása",
-    "AutoPass"
-  ],
-  "Event starter": [
-    "Eseményindító",
     "AutoPass"
   ],
   "Event-Driven (Files / Telegram)": [
@@ -7379,8 +7407,8 @@
     "Ha mindkét gépen be vagy jelentkezve SkillPass.id-vel vagy ugyanazzal a Sync kulccsal, a „Saját gépeim” fülön azonnal megjelenik a másik gép és 1 kattintással látható mind a 6 monitora!",
     "RemotePass"
   ],
-  "IF what condition matches? (optional)": [
-    "HA milyen feltétel teljesül? (opcionális)",
+  "IF what condition matches? (Router)": [
+    "HA milyen feltétel teljesül? (Elágazás)",
     "AutoPass"
   ],
   "Ignore date": [
@@ -7514,6 +7542,10 @@
   "Incoming attachment:": [
     "Beérkező fájl/mappa küldés:",
     "ProjectPass"
+  ],
+  "Incoming message": [
+    "Bejövő üzenet",
+    "AutoPass"
   ],
   "Incoming Partner Tunnels ({0})": [
     "Bejövő partner alagutak ({0})",
@@ -8615,6 +8647,14 @@
     "Agent feladatok naplózása a TalkPass-ban",
     "Settings & Auth"
   ],
+  "Logic: AND": [
+    "Logika: ÉS",
+    "AutoPass"
+  ],
+  "Logic: OR": [
+    "Logika: VAGY",
+    "AutoPass"
+  ],
   "Logistics": [
     "Logisztika",
     "Core UI"
@@ -9442,6 +9482,10 @@
   "New Board": [
     "Új board",
     "ProjectPass"
+  ],
+  "New Branch": [
+    "Új ág",
+    "AutoPass"
   ],
   "New ClipPass item created.": [
     "Új ClipPass elem létrehozva.",
@@ -11667,6 +11711,10 @@
     "Alap küszöbértékek és csatornák gyorsbeállítása",
     "Core UI"
   ],
+  "Quick toggle AND / OR logic": [
+    "Gyors ÉS / VAGY logika váltása",
+    "AutoPass"
+  ],
   "Quick-access clipboard, prompt snippet and app launcher capsule.": [
     "Bárhonnan előhívható vágólap, prompt és app-vezérlő kapszula.",
     "SpaceDeck & Store"
@@ -12175,6 +12223,10 @@
     "Visszaállítás EU Cosmos alapra",
     "Settings & Auth"
   ],
+  "Reset zoom (100%)": [
+    "Alapméret (100%)",
+    "AutoPass"
+  ],
   "Resolution": [
     "Képfelbontás",
     "RemotePass"
@@ -12439,8 +12491,8 @@
     "sor",
     "EditPass"
   ],
-  "Rule Name *": [
-    "Szabály neve *",
+  "Rule Name * (e.g. Telegram AI Assistant)": [
+    "Szabály neve * (pl. Telegram AI Asszisztens)",
     "AutoPass"
   ],
   "Rule Name*": [
@@ -14891,6 +14943,10 @@
     "Telegram bot parancs (pl. /status)",
     "AutoPass"
   ],
+  "Telegram Bot Trigger": [
+    "Telegram Bot Üzenet",
+    "AutoPass"
+  ],
   "Telegram Chat / Group ID": [
     "Telegram Chat / Csoport ID",
     "AutoPass"
@@ -14979,8 +15035,8 @@
     "Téma, nyelv & elrendezés",
     "SpaceDeck & Store"
   ],
-  "THEN what should happen? (step by step)": [
-    "AKKOR mit csináljon? (lépésről lépésre)",
+  "THEN #{0}: {1}": [
+    "AKKOR #{0}: {1}",
     "AutoPass"
   ],
   "THEN:": [
@@ -15302,6 +15358,10 @@
   "Triaging": [
     "Triázs / Elemzés",
     "Core UI"
+  ],
+  "Trigger": [
+    "Indító",
+    "AutoPass"
   ],
   "Triggering Telegram channel (auto)": [
     "Bejövő Telegram csatorna (auto)",
@@ -15983,10 +16043,6 @@
     "Mire szolgál ez a board?",
     "Core UI"
   ],
-  "What is this rule for?": [
-    "Mire szolgál ez a szabály?",
-    "AutoPass"
-  ],
   "WhatsApp Gateway Mode": [
     "WhatsApp átjáró mód",
     "Core UI"
@@ -15999,8 +16055,8 @@
     "Amikor egy SafeCopy másolás / átvitel befejeződik",
     "AutoPass"
   ],
-  "WHEN should it trigger?": [
-    "MIKOR induljon el?",
+  "WHEN should it trigger? (Trigger)": [
+    "MIKOR induljon el? (Indító)",
     "AutoPass"
   ],
   "When the Telegram bot receives /status, replies immediately with live CPU/RAM/disk status.": [
@@ -16342,5 +16398,13 @@
   "Zero-Trust External Partner Tunnels (Accountant / Vendor)": [
     "Zero-Trust Külső Partner Alagutak (Könyvelő / Beszállító)",
     "Core UI"
+  ],
+  "Zoom in": [
+    "Nagyítás",
+    "AutoPass"
+  ],
+  "Zoom out": [
+    "Kicsinyítés",
+    "AutoPass"
   ]
 }
