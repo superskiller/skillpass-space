@@ -1,0 +1,908 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Bot,
+  Brain,
+  Database,
+  Eye,
+  EyeOff,
+  FileSearch,
+  FolderOpen,
+  HardDrive,
+  KeyRound,
+  Lock,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Unlock,
+  X,
+} from "lucide-react";
+import { api } from "../api/client";
+import { useI18n } from "../i18n/I18nContext";
+import type {
+  AgentDto,
+  BrainDocDto,
+  BrainStatsDto,
+  RoleDefinitionDto,
+} from "../types/api";
+import { fmtBytes } from "./FilePane";
+
+interface BrainPassViewProps {
+  isMobile?: boolean;
+  defaultFolderPath?: string;
+  onShowToast?: (msg: string) => void;
+  onOpenSourceUri?: (uri: string) => void;
+  onSendToQueuePass?: () => void;
+}
+
+type BrainTab = "search" | "ingest" | "scope";
+type SourceFilter = "all" | "local_file" | "notespass" | "talkpass" | "connectpass" | "drivepass" | "contract" | "manual";
+type SensitivityLevel = "public" | "internal" | "confidential" | "restricted";
+
+const CACHE_KEY = "sp_brainpass_cache_v1";
+
+export const BrainPassView: React.FC<BrainPassViewProps> = ({
+  isMobile = false,
+  defaultFolderPath = "",
+  onShowToast,
+  onOpenSourceUri,
+  onSendToQueuePass,
+}) => {
+  const { tr, trf, bcp47 } = useI18n();
+  const [tab, setTab] = useState<BrainTab>("search");
+  const [stats, setStats] = useState<BrainStatsDto | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      return raw ? (JSON.parse(raw) as { stats?: BrainStatsDto }).stats ?? null : null;
+    } catch {
+      return null;
+    }
+  });
+  const [docs, setDocs] = useState<BrainDocDto[]>(() => {
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      return raw ? (JSON.parse(raw) as { docs?: BrainDocDto[] }).docs ?? [] : [];
+    } catch {
+      return [];
+    }
+  });
+  const [roles, setRoles] = useState<RoleDefinitionDto[]>([]);
+  const [agents, setAgents] = useState<AgentDto[]>([]);
+  const [loading, setLoading] = useState(docs.length === 0 && !stats);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  // Search & Preview
+  const [query, setQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [selectedDoc, setSelectedDoc] = useState<BrainDocDto | null>(null);
+  const [rehydratedText, setRehydratedText] = useState<string | null>(null);
+  const [rehydrating, setRehydrating] = useState(false);
+
+  // Access edit modal
+  const [accessDoc, setAccessDoc] = useState<BrainDocDto | null>(null);
+  const [accessSens, setAccessSens] = useState<SensitivityLevel>("internal");
+  const [accessRoles, setAccessRoles] = useState<string[]>([]);
+  const [accessAgents, setAccessAgents] = useState<string[]>([]);
+  const [savingAccess, setSavingAccess] = useState(false);
+
+  // Ingestion tab state
+  const [folderPath, setFolderPath] = useState(defaultFolderPath);
+  const [folderSens, setFolderSens] = useState<SensitivityLevel>("internal");
+  const [ingestingFolder, setIngestingFolder] = useState(false);
+  const [incNotes, setIncNotes] = useState(true);
+  const [incTalk, setIncTalk] = useState(true);
+  const [incConnect, setIncConnect] = useState(true);
+  const [incDrives, setIncDrives] = useState(true);
+  const [ingestingSources, setIngestingSources] = useState(false);
+  const [manualTitle, setManualTitle] = useState("");
+  const [manualKind, setManualKind] = useState<"contract" | "manual">("contract");
+  const [manualSens, setManualSens] = useState<SensitivityLevel>("confidential");
+  const [manualBody, setManualBody] = useState("");
+  const [savingManual, setSavingManual] = useState(false);
+
+  // Scope simulator tab
+  const [simAgentId, setSimAgentId] = useState("");
+  const [simRoleId, setSimRoleId] = useState("");
+  const [simDocs, setSimDocs] = useState<BrainDocDto[]>([]);
+  const [simLoading, setSimLoading] = useState(false);
+
+  const loadData = useCallback(async () => {
+    try {
+      const [st, d, r, ag] = await Promise.all([
+        api.getBrainStats(),
+        api.listBrainDocs({ q: query, source_kind: sourceFilter, limit: 120 }),
+        api.listRoles().catch(() => [] as RoleDefinitionDto[]),
+        api.listAgents().catch(() => [] as AgentDto[]),
+      ]);
+      setStats(st);
+      setDocs(d);
+      setRoles(r);
+      setAgents(ag);
+      try {
+        sessionStorage.setItem(CACHE_KEY, JSON.stringify({ stats: st, docs: d }));
+      } catch {
+        // ignore quota
+      }
+      setErrMsg(null);
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [query, sourceFilter]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    if (defaultFolderPath && !folderPath) {
+      setFolderPath(defaultFolderPath);
+    }
+  }, [defaultFolderPath, folderPath]);
+
+  const handleOpenDoc = (d: BrainDocDto) => {
+    setSelectedDoc(d);
+    setRehydratedText(null);
+  };
+
+  const handleToggleRehydrate = async () => {
+    if (!selectedDoc) return;
+    if (rehydratedText !== null) {
+      setRehydratedText(null);
+      return;
+    }
+    setRehydrating(true);
+    try {
+      const res = await api.rehydrateBrainDoc(selectedDoc.id);
+      setRehydratedText(res.rehydrated_markdown);
+      if (!res.vault_unlocked && selectedDoc.pii_tokens_count > 0) {
+        onShowToast?.(
+          tr(
+            "A Vault zárolva van — a kulcspár visszafejtéséhez előbb oldd fel a Kvantum Vaultot.",
+            "Vault is locked — unlock PQ Vault to rehydrate PII tokens."
+          )
+        );
+      }
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRehydrating(false);
+    }
+  };
+
+  const openAccessModal = (d: BrainDocDto) => {
+    setAccessDoc(d);
+    setAccessSens((d.sensitivity as SensitivityLevel) || "internal");
+    setAccessRoles(d.allowed_role_ids || []);
+    setAccessAgents(d.allowed_agent_ids || []);
+  };
+
+  const handleSaveAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessDoc) return;
+    setSavingAccess(true);
+    try {
+      const res = await api.updateBrainDocAccess(accessDoc.id, {
+        sensitivity: accessSens,
+        allowed_role_ids: accessRoles,
+        allowed_agent_ids: accessAgents,
+      });
+      setAccessDoc(null);
+      if (selectedDoc?.id === res.doc.id) {
+        setSelectedDoc(res.doc);
+      }
+      onShowToast?.(tr("Hozzáférés és titkosság mentve", "Document scope saved"));
+      await loadData();
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingAccess(false);
+    }
+  };
+
+  const handleIngestFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!folderPath.trim()) return;
+    setIngestingFolder(true);
+    try {
+      const res = await api.ingestBrainFolder({
+        path: folderPath.trim(),
+        sensitivity: folderSens,
+      });
+      onShowToast?.(
+        trf(
+          "{0} fájl indexelve (PII token: {1}, kitakart titok: {2})",
+          "Indexed {0} files ({1} PII tokens, {2} secrets redacted)",
+          [res.ingested, res.pii_tokens, res.secrets_redacted]
+        )
+      );
+      setTab("search");
+      await loadData();
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIngestingFolder(false);
+    }
+  };
+
+  const handleIngestSources = async () => {
+    setIngestingSources(true);
+    try {
+      const res = await api.ingestBrainSources({
+        include_connect: incConnect,
+        include_talk: incTalk,
+        include_notes: incNotes,
+        include_drives: incDrives,
+        sensitivity: "internal",
+      });
+      onShowToast?.(
+        trf(
+          "{0} forrás elem beépítve a Vault agyba ({1} PII token)",
+          "Ingested {0} source records into Vault Brain ({1} PII tokens)",
+          [res.ingested, res.pii_tokens]
+        )
+      );
+      setTab("search");
+      await loadData();
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIngestingSources(false);
+    }
+  };
+
+  const handleIngestManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualTitle.trim() || !manualBody.trim()) return;
+    setSavingManual(true);
+    try {
+      const res = await api.ingestBrainManual({
+        source_kind: manualKind,
+        title: manualTitle.trim(),
+        raw_markdown: manualBody.trim(),
+        sensitivity: manualSens,
+      });
+      setManualTitle("");
+      setManualBody("");
+      onShowToast?.(
+        trf(
+          "Markdown anonimizálva: {0} PII token, {1} titok eltávolítva",
+          "Markdown anonymized: {0} PII tokens, {1} secrets stripped",
+          [res.doc.pii_tokens_count, res.doc.secrets_redacted_count]
+        )
+      );
+      setTab("search");
+      await loadData();
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingManual(false);
+    }
+  };
+
+  const runScopeSim = useCallback(async () => {
+    setSimLoading(true);
+    try {
+      const list = await api.listBrainDocs({
+        agent_id: simAgentId || undefined,
+        role_id: simRoleId || undefined,
+        limit: 100,
+      });
+      setSimDocs(list);
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSimLoading(false);
+    }
+  }, [simAgentId, simRoleId, onShowToast]);
+
+  useEffect(() => {
+    if (tab === "scope") {
+      void runScopeSim();
+    }
+  }, [tab, runScopeSim]);
+
+  return (
+    <div className={`vault-view mp-view ${isMobile ? "is-mobile" : ""}`}>
+      {/* NotesPass-grade Header */}
+      <div className="vault-header mp-header-notes-style">
+        <div className="vault-title">
+          <span className="mp-title-badge" style={{ background: "rgba(37, 99, 235, 0.14)", color: "#2563EB" }}>
+            <Brain size={20} />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <h2>{"BrainPass"}</h2>
+            <p className="muted-sm">
+              {tr(
+                "Vállalati Vault Agy · Anonimizált Markdown index, PII kulcspár-visszafejtés & Agent jogosultság",
+                "Corporate Vault Brain · Anonymized Markdown index, PII key-pair rehydration & Agent scopes"
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="vault-actions">
+          {stats && (
+            <span className={`pill-badge ${stats.vault_unlocked ? "ok" : "muted"}`}>
+              {stats.vault_unlocked ? <Unlock size={11} /> : <Lock size={11} />}{" "}
+              {stats.vault_unlocked
+                ? tr("Vault kulcspár aktív", "Vault Key-Pairs Unlocked")
+                : tr("Vault zárolva", "Vault Locked")}
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn-sm primary"
+            onClick={() => setTab("ingest")}
+          >
+            <Plus size={13} />
+            <span>{tr("Új adatforrás / Begyűjtés", "Ingest Data")}</span>
+          </button>
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={() => void loadData()}
+            aria-label={tr("Frissítés", "Refresh")}
+          >
+            <RefreshCw size={13} />
+          </button>
+        </div>
+      </div>
+
+      {errMsg && <div className="viewer-warn">{errMsg}</div>}
+
+      {/* Summary KPI Bar */}
+      {stats && (
+        <div className="mp-spec-grid">
+          <div className="mp-spec-tile">
+            <span className="mp-spec-label">{tr("Indexelt dokumentumok", "Indexed Documents")}</span>
+            <strong className="mp-spec-val">{`${stats.total_docs}`}</strong>
+            <span className="muted-sm">{fmtBytes(stats.total_bytes)}</span>
+          </div>
+          <div className="mp-spec-tile">
+            <span className="mp-spec-label">{tr("Anonimizált PII kulcspárok", "Anonymized PII Tokens")}</span>
+            <strong className="mp-spec-val">{`${stats.total_pii_tokens}`}</strong>
+            <span className="muted-sm">{tr("Visszafejthető zárt Vaultból", "Rehydratable in PQ Vault")}</span>
+          </div>
+          <div className="mp-spec-tile">
+            <span className="mp-spec-label">{tr("Végleg eltávolított titkok", "Stripped Raw Secrets")}</span>
+            <strong className="mp-spec-val">{`${stats.total_secrets_redacted}`}</strong>
+            <span className="muted-sm">{tr("API kulcsok / privát kulcsok védve", "Zero plaintext leakage")}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Prominent Pill Tabs */}
+      <div className="sp-pill-tabs" role="tablist">
+        {(
+          [
+            ["search", trf("Kereső & Tudásbázis ({0})", "Knowledge Search ({0})", [docs.length])],
+            ["ingest", tr("Adatbegyűjtés (Ingest)", "Multi-Source Ingest")],
+            ["scope", tr("Agent & RolePass Szimulátor", "Agent & Role Scopes")],
+          ] as [BrainTab, string][]
+        ).map(([id, lbl]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`sp-pill-tab ${tab === id ? "active" : ""}`}
+            onClick={() => setTab(id)}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>
+
+      <div className="vault-body">
+        {loading && !stats ? (
+          <div className="vault-list">
+            <div className="sp-skeleton" style={{ height: 96 }} />
+            <div className="sp-skeleton" style={{ height: 140 }} />
+          </div>
+        ) : tab === "search" ? (
+          <div className="vault-list">
+            <div className="sp-surface-card" style={{ gap: 10 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <div className="mp-search-box" style={{ flex: 1, minWidth: 220 }}>
+                  <Search size={13} />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={tr(
+                      "Keresés tartalom, szerződés, e-mail, projekt vagy OCR jegyzetben…",
+                      "Full-text search inside anonymized Markdown docs…"
+                    )}
+                  />
+                </div>
+                <button type="button" className="btn-sm" onClick={() => void loadData()}>
+                  <FileSearch size={13} />
+                  <span>{tr("Keresés", "Search")}</span>
+                </button>
+              </div>
+              <div className="mp-filter-pills">
+                {(
+                  [
+                    ["all", tr("Minden forrás", "All Sources")],
+                    ["local_file", tr("Helyi fájlok", "Local Files")],
+                    ["contract", tr("Szerződések", "Contracts")],
+                    ["notespass", "NotesPass"],
+                    ["talkpass", "TalkPass"],
+                    ["connectpass", "ConnectPass"],
+                    ["drivepass", "DrivePass"],
+                  ] as [SourceFilter, string][]
+                ).map(([sid, slbl]) => (
+                  <button
+                    key={sid}
+                    type="button"
+                    className={`mp-chip ${sourceFilter === sid ? "active" : ""}`}
+                    onClick={() => setSourceFilter(sid)}
+                  >
+                    {slbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {docs.length === 0 ? (
+              <div className="sp-surface-card">
+                <span className="muted-sm">
+                  {tr(
+                    "Még nincs dokumentum a találatok között. Nyisd meg az „Adatbegyűjtés (Ingest)” fület mappák, szerződések, jegyzetek vagy csatornák indexeléséhez.",
+                    "No indexed documents matched. Open the Multi-Source Ingest tab to index folders, contracts, notes, or channels."
+                  )}
+                </span>
+              </div>
+            ) : (
+              docs.map((d) => (
+                <div
+                  key={d.id}
+                  className="sp-surface-card"
+                  style={{
+                    borderLeft: `4px solid ${
+                      d.sensitivity === "restricted"
+                        ? "#DC2626"
+                        : d.sensitivity === "confidential"
+                        ? "#D97706"
+                        : "#2563EB"
+                    }`,
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <strong>{d.title}</strong>
+                        <span className="pill-badge primary">{d.source_kind}</span>
+                        <span className={`pill-badge ${d.sensitivity === "restricted" ? "danger" : "muted"}`}>
+                          {d.sensitivity}
+                        </span>
+                        {d.pii_tokens_count > 0 && (
+                          <span className="pill-badge ok">
+                            <KeyRound size={11} />{" "}
+                            {trf("{0} PII kulcspár", "{0} PII tokens", [d.pii_tokens_count])}
+                          </span>
+                        )}
+                      </div>
+                      <div className="muted-sm" style={{ marginTop: 4 }}>
+                        <code>{d.source_uri}</code>
+                        {d.source_machine ? ` · ${d.source_machine}` : ""} ·{" "}
+                        {new Date(d.updated_at_ms).toLocaleDateString(bcp47)}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn-xs primary"
+                        onClick={() => handleOpenDoc(d)}
+                      >
+                        <Eye size={12} /> <span>{tr("Megtekintés", "Preview")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => openAccessModal(d)}
+                      >
+                        <ShieldCheck size={12} /> <span>{tr("Jogosultság", "Access")}</span>
+                      </button>
+                      {d.source_uri.startsWith("local://") && onOpenSourceUri && (
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => onOpenSourceUri(d.source_uri)}
+                        >
+                          <FolderOpen size={12} /> <span>{"FilePass"}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={async () => {
+                          await api.deleteBrainDoc(d.id);
+                          await loadData();
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="muted-sm" style={{ maxHeight: 54, overflow: "hidden" }}>
+                    {d.markdown_anonymized.slice(0, 220)}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : tab === "ingest" ? (
+          <div className="vault-list">
+            {/* 1. Recursive Folder / Drive Extractor */}
+            <form className="sp-surface-card" onSubmit={handleIngestFolder}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <strong>{tr("Helyi mappa / meghajtó feldolgozása Markdownba (DOCX, XLSX, PDF, CSV, Képek)", "Local Folder / Drive -> Anonymized Markdown Indexer")}</strong>
+                {onSendToQueuePass && (
+                  <button type="button" className="btn-xs" onClick={onSendToQueuePass}>
+                    <Sparkles size={12} /> <span>{tr("Elosztás QueuePass-szal", "Distribute via QueuePass")}</span>
+                  </button>
+                )}
+              </div>
+              <div className="mp-modal-2col">
+                <label className="modal-field">
+                  <span>{tr("Mappa útvonala vagy local:// URI", "Folder path or local:// URI")}</span>
+                  <input
+                    className="path-input"
+                    value={folderPath}
+                    onChange={(e) => setFolderPath(e.target.value)}
+                    placeholder={"/Users/me/Documents/Contracts"}
+                    required
+                  />
+                </label>
+                <label className="modal-field">
+                  <span>{tr("Titkossági szint", "Sensitivity Level")}</span>
+                  <select
+                    className="path-input"
+                    value={folderSens}
+                    onChange={(e) => setFolderSens(e.target.value as SensitivityLevel)}
+                  >
+                    <option value="public">{tr("Nyilvános", "Public")}</option>
+                    <option value="internal">{tr("Belső céges", "Internal")}</option>
+                    <option value="confidential">{tr("Bizalmas", "Confidential")}</option>
+                    <option value="restricted">{tr("Szigorúan korlátozott", "Restricted")}</option>
+                  </select>
+                </label>
+              </div>
+              <div>
+                <button type="submit" className="btn-sm primary" disabled={ingestingFolder}>
+                  <FolderOpen size={13} />
+                  <span>
+                    {ingestingFolder
+                      ? tr("Feldolgozás és anonimizálás…", "Indexing & anonymizing…")
+                      : tr("Mappa beolvasása a Vault agyba", "Index Folder into Brain")}
+                  </span>
+                </button>
+              </div>
+            </form>
+
+            {/* 2. Unified App Sources Ingester */}
+            <div className="sp-surface-card">
+              <strong>{tr("Csatlakoztatott modulok egygombos adatgyűjtése", "Unified Internal & Channel Sync")}</strong>
+              <div className="mp-rule-toggles">
+                <label className="mp-check-item">
+                  <input type="checkbox" checked={incNotes} onChange={(e) => setIncNotes(e.target.checked)} />
+                  <span>{"NotesPass"}</span>
+                </label>
+                <label className="mp-check-item">
+                  <input type="checkbox" checked={incTalk} onChange={(e) => setIncTalk(e.target.checked)} />
+                  <span>{"TalkPass"}</span>
+                </label>
+                <label className="mp-check-item">
+                  <input type="checkbox" checked={incConnect} onChange={(e) => setIncConnect(e.target.checked)} />
+                  <span>{tr("ConnectPass (Slack, E-mail, Telegram, Webhook…)", "ConnectPass (All Channels)")}</span>
+                </label>
+                <label className="mp-check-item">
+                  <input type="checkbox" checked={incDrives} onChange={(e) => setIncDrives(e.target.checked)} />
+                  <span>{tr("DrivePass meghajtó leltár", "DrivePass Volume Inventory")}</span>
+                </label>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  className="btn-sm primary"
+                  disabled={ingestingSources}
+                  onClick={() => void handleIngestSources()}
+                >
+                  <Database size={13} />
+                  <span>
+                    {ingestingSources
+                      ? tr("Begyűjtés folyamatban…", "Syncing sources…")
+                      : tr("Kiválasztott források begyűjtése", "Ingest Selected Sources")}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* 3. Quick Contract / Document PII Anonymizer */}
+            <form className="sp-surface-card" onSubmit={handleIngestManual}>
+              <strong>{tr("Gyors szerződés / dokumentum PII anonimizálás és rögzítés", "Quick Contract / Document PII Anonymizer")}</strong>
+              <div className="mp-modal-2col">
+                <label className="modal-field">
+                  <span>{tr("Cím", "Document Title")}</span>
+                  <input
+                    className="path-input"
+                    value={manualTitle}
+                    onChange={(e) => setManualTitle(e.target.value)}
+                    placeholder={tr("pl. 2026 Ügyvédi Megbízási Szerződés", "e.g. 2026 Vendor NDA")}
+                    required
+                  />
+                </label>
+                <div className="mp-modal-2col">
+                  <label className="modal-field">
+                    <span>{tr("Típus", "Type")}</span>
+                    <select
+                      className="path-input"
+                      value={manualKind}
+                      onChange={(e) => setManualKind(e.target.value as "contract" | "manual")}
+                    >
+                      <option value="contract">{tr("Szerződés", "Contract")}</option>
+                      <option value="manual">{tr("Jegyzet / Szabályzat", "Policy / Manual")}</option>
+                    </select>
+                  </label>
+                  <label className="modal-field">
+                    <span>{tr("Titkosság", "Sensitivity")}</span>
+                    <select
+                      className="path-input"
+                      value={manualSens}
+                      onChange={(e) => setManualSens(e.target.value as SensitivityLevel)}
+                    >
+                      <option value="internal">{tr("Belső", "Internal")}</option>
+                      <option value="confidential">{tr("Bizalmas", "Confidential")}</option>
+                      <option value="restricted">{tr("Korlátozott", "Restricted")}</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <textarea
+                className="path-input"
+                rows={4}
+                value={manualBody}
+                onChange={(e) => setManualBody(e.target.value)}
+                placeholder={tr(
+                  "Illeszd be a nyers szöveget (e-mail, IBAN, adószám, API kulcs automatikusan tokenizálva / kitakarva lesz)…",
+                  "Paste raw text — emails, IBANs, tax IDs become reversible Vault tokens while API keys/secrets are redacted…"
+                )}
+                required
+              />
+              <div>
+                <button type="submit" className="btn-sm primary" disabled={savingManual}>
+                  <Save size={13} />
+                  <span>
+                    {savingManual
+                      ? tr("Anonimizálás…", "Anonymizing…")
+                      : tr("Anonimizálás & Mentés a Vaultba", "Anonymize & Save")}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : (
+          <div className="vault-list">
+            <div className="sp-surface-card">
+              <strong>{tr("AgentPass & RolePass MCP Láthatósági Szimulátor", "AgentPass & RolePass MCP Visibility Simulator")}</strong>
+              <p className="muted-sm" style={{ margin: 0 }}>
+                {tr(
+                  "Ellenőrizd pontosan, mely anonimizált dokumentumokat érheti el egy kiválasztott AI Agent vagy Szerepkör kifelé (MCP eszközökön keresztül).",
+                  "Inspect exactly which anonymized Markdown docs an AI Agent or RolePass role is allowed to see via MCP."
+                )}
+              </p>
+              <div className="mp-modal-2col">
+                <label className="modal-field">
+                  <span>{tr("Szimulált AI Agent", "Simulated AI Agent")}</span>
+                  <select
+                    className="path-input"
+                    value={simAgentId}
+                    onChange={(e) => setSimAgentId(e.target.value)}
+                  >
+                    <option value="">{tr("— Minden Agent / Nincs szűrés —", "— No Agent Filter —")}</option>
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {`${a.name} (${a.provider})`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="modal-field">
+                  <span>{tr("Szimulált RolePass Szerepkör", "Simulated RolePass Role")}</span>
+                  <select
+                    className="path-input"
+                    value={simRoleId}
+                    onChange={(e) => setSimRoleId(e.target.value)}
+                  >
+                    <option value="">{tr("— Nincs szerepkör szűrés —", "— No Role Filter —")}</option>
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {simLoading ? (
+              <div className="sp-skeleton" style={{ height: 110 }} />
+            ) : simDocs.length === 0 ? (
+              <div className="sp-surface-card muted-sm">
+                {tr("Ez a szerepkör/agent jelenleg egyetlen fájlt sem lát.", "This agent/role sees zero matching documents.")}
+              </div>
+            ) : (
+              simDocs.map((d) => (
+                <div key={d.id} className="sp-surface-card" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", padding: "10px 14px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <Bot size={14} color="#2563EB" />
+                    <strong>{d.title}</strong>
+                    <span className="pill-badge muted">{d.source_kind}</span>
+                    <span className="pill-badge primary">{d.sensitivity}</span>
+                  </div>
+                  <button type="button" className="btn-xs" onClick={() => handleOpenDoc(d)}>
+                    <Eye size={12} /> <span>{tr("Előnézet", "Preview")}</span>
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Document Anonymized / Rehydrated Preview Modal */}
+      {selectedDoc && (
+        <div className="modal-backdrop" onClick={() => setSelectedDoc(null)}>
+          <div className="modal-box" style={{ maxWidth: 680, maxHeight: "90vh", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>
+                <Brain size={16} style={{ verticalAlign: "middle" }} /> {selectedDoc.title}
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setSelectedDoc(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", paddingBottom: 10 }}>
+              <span className="pill-badge primary">{selectedDoc.source_kind}</span>
+              <span className="pill-badge muted">{selectedDoc.sensitivity}</span>
+              <button
+                type="button"
+                className={`btn-xs ${rehydratedText !== null ? "primary" : ""}`}
+                onClick={() => void handleToggleRehydrate()}
+                disabled={rehydrating}
+              >
+                {rehydratedText !== null ? <EyeOff size={12} /> : <KeyRound size={12} />}
+                <span>
+                  {rehydratedText !== null
+                    ? tr("Vissza az anonimizálthoz", "Show Anonymized")
+                    : tr("Helyi PII visszafejtés (Vault)", "Rehydrate PII Locally")}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="btn-xs"
+                onClick={() => openAccessModal(selectedDoc)}
+              >
+                <ShieldCheck size={12} /> <span>{tr("Jogosultság", "Access")}</span>
+              </button>
+            </div>
+            <pre
+              className="sov-endpoint-rows"
+              style={{ flex: 1, overflow: "auto", padding: 12, whiteSpace: "pre-wrap", fontSize: 12.5, maxHeight: 420 }}
+            >
+              {rehydratedText ?? selectedDoc.markdown_anonymized}
+            </pre>
+            <div className="wizard-foot" style={{ marginTop: 10 }}>
+              {selectedDoc.source_uri.startsWith("local://") && onOpenSourceUri && (
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => {
+                    onOpenSourceUri(selectedDoc.source_uri);
+                    setSelectedDoc(null);
+                  }}
+                >
+                  <HardDrive size={13} /> <span>{tr("Eredeti fájl (FilePass)", "Open Original (FilePass)")}</span>
+                </button>
+              )}
+              <button type="button" className="btn-sm primary" onClick={() => setSelectedDoc(null)}>
+                {tr("Bezárás", "Close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scoped Access Control Modal */}
+      {accessDoc && (
+        <div className="modal-backdrop" onClick={() => setAccessDoc(null)}>
+          <div className="modal-box" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>
+                <ShieldCheck size={16} style={{ verticalAlign: "middle" }} />{" "}
+                {tr("Dokumentum Agent & RolePass Hozzáférés", "Document Agent & Role Scope")}
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setAccessDoc(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <form className="task-modal-form" onSubmit={handleSaveAccess}>
+              <label className="modal-field">
+                <span>{tr("Titkossági besorolás", "Sensitivity")}</span>
+                <select
+                  className="path-input"
+                  value={accessSens}
+                  onChange={(e) => setAccessSens(e.target.value as SensitivityLevel)}
+                >
+                  <option value="public">{tr("Nyilvános (minden agent láthatja)", "Public")}</option>
+                  <option value="internal">{tr("Belső (ha nincs listázva agent, belső használatú)", "Internal")}</option>
+                  <option value="confidential">{tr("Bizalmas (csak kijelölt szerepkör / agent)", "Confidential")}</option>
+                  <option value="restricted">{tr("Szigorúan korlátozott", "Restricted")}</option>
+                </select>
+              </label>
+
+              {roles.length > 0 && (
+                <div className="modal-field">
+                  <span>{tr("Engedélyezett RolePass szerepkörök", "Allowed Roles")}</span>
+                  <div className="mp-allowed-users-list">
+                    {roles.map((r) => (
+                      <label key={r.id} className="mp-check-item">
+                        <input
+                          type="checkbox"
+                          checked={accessRoles.includes(r.id)}
+                          onChange={(e) =>
+                            setAccessRoles((prev) =>
+                              e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id)
+                            )
+                          }
+                        />
+                        <span>{r.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {agents.length > 0 && (
+                <div className="modal-field">
+                  <span>{tr("Engedélyezett AI Agentek", "Allowed AI Agents")}</span>
+                  <div className="mp-allowed-users-list">
+                    {agents.map((a) => (
+                      <label key={a.id} className="mp-check-item">
+                        <input
+                          type="checkbox"
+                          checked={accessAgents.includes(a.id)}
+                          onChange={(e) =>
+                            setAccessAgents((prev) =>
+                              e.target.checked ? [...prev, a.id] : prev.filter((id) => id !== a.id)
+                            )
+                          }
+                        />
+                        <span>{a.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="wizard-foot">
+                <button type="button" className="btn-sm" onClick={() => setAccessDoc(null)}>
+                  {tr("Mégse", "Cancel")}
+                </button>
+                <button type="submit" className="btn-sm primary" disabled={savingAccess}>
+                  <Save size={13} /> <span>{savingAccess ? tr("Mentés…", "Saving…") : tr("Mentés", "Save")}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

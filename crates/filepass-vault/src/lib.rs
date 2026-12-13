@@ -11,6 +11,8 @@ pub mod migrations;
 pub mod superapp;
 pub use superapp::*;
 pub mod pii;
+pub mod brain;
+pub use brain::*;
 pub mod pq;
 pub mod suite;
 pub use suite::*;
@@ -605,6 +607,7 @@ impl VaultManager {
         migrations::run_migrations(&conn, &db_path)?;
         init_superapp_schema(&conn)?;
         init_suite_schema(&conn)?;
+        init_brain_schema(&conn)?;
 
         let prefs_path = vault_dir.join("vault-prefs.json");
         let prefs: VaultPrefsFile = fs::read_to_string(&prefs_path)

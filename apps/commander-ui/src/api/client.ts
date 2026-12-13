@@ -21,6 +21,10 @@ import type {
   AutomationConditionDto,
   AutomationDto,
   AutomationRunDto,
+  BrainDocDto,
+  BrainIngestResultDto,
+  BrainRehydrateResp,
+  BrainStatsDto,
   CatalogSearchHit,
   CatalogVolumeDto,
   ClientDiagnosticsSnapshot,
@@ -2524,6 +2528,92 @@ export const api = {
       }`,
       { method: "DELETE" }
     ),
+  // BrainPass Corporate Vault Brain
+  getBrainStats: () => apiFetch<BrainStatsDto>("/api/brain/stats"),
+  listBrainDocs: (params?: {
+    q?: string;
+    source_kind?: string;
+    sensitivity?: string;
+    agent_id?: string;
+    role_id?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.source_kind && params.source_kind !== "all") {
+      qs.set("source_kind", params.source_kind);
+    }
+    if (params?.sensitivity && params.sensitivity !== "all") {
+      qs.set("sensitivity", params.sensitivity);
+    }
+    if (params?.agent_id) qs.set("agent_id", params.agent_id);
+    if (params?.role_id) qs.set("role_id", params.role_id);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const tail = qs.toString();
+    return apiFetch<BrainDocDto[]>(`/api/brain/docs${tail ? `?${tail}` : ""}`);
+  },
+  getBrainDoc: (id: string) =>
+    apiFetch<BrainDocDto>(`/api/brain/docs/${encodeURIComponent(id)}`),
+  updateBrainDocAccess: (
+    id: string,
+    req: {
+      sensitivity: string;
+      allowed_role_ids: string[];
+      allowed_agent_ids: string[];
+      tags?: string[];
+    }
+  ) =>
+    apiFetch<{ ok: boolean; doc: BrainDocDto }>(
+      `/api/brain/docs/${encodeURIComponent(id)}/access`,
+      { method: "PUT", body: JSON.stringify(req) }
+    ),
+  deleteBrainDoc: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/brain/docs/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  rehydrateBrainDoc: (id: string, actorRoleId?: string) =>
+    apiFetch<BrainRehydrateResp>(`/api/brain/docs/${encodeURIComponent(id)}/rehydrate`, {
+      method: "POST",
+      body: JSON.stringify(actorRoleId ? { actor_role_id: actorRoleId } : {}),
+    }),
+  ingestBrainManual: (req: {
+    source_kind?: string;
+    source_uri?: string;
+    title: string;
+    raw_markdown: string;
+    sensitivity: string;
+    allowed_role_ids?: string[];
+    allowed_agent_ids?: string[];
+    tags?: string[];
+  }) =>
+    apiFetch<{ ok: boolean; doc: BrainDocDto }>("/api/brain/ingest/manual", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  ingestBrainFolder: (req: {
+    path: string;
+    sensitivity: string;
+    allowed_role_ids?: string[];
+    allowed_agent_ids?: string[];
+    tags?: string[];
+    max_files?: number;
+    force_reindex?: boolean;
+  }) =>
+    apiFetch<BrainIngestResultDto>("/api/brain/ingest/folder", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  ingestBrainSources: (req: {
+    include_connect: boolean;
+    include_talk: boolean;
+    include_notes: boolean;
+    include_drives: boolean;
+    sensitivity: string;
+  }) =>
+    apiFetch<BrainIngestResultDto>("/api/brain/ingest/sources", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
 };
 
 export async function getLocalShareUrl(slug: string, inline = false): Promise<string> {

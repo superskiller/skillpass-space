@@ -39,6 +39,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
 pub(crate) mod agents;
+pub(crate) mod brain;
 pub(crate) mod connect;
 pub mod diagnostics;
 pub(crate) mod mcp;
@@ -1110,6 +1111,23 @@ fn build_router_and_state(
             axum::routing::put(connect::connect_messages_update_handler)
                 .delete(connect::connect_messages_delete_handler),
         )
+        .route("/api/brain/stats", get(brain::brain_stats_handler))
+        .route("/api/brain/docs", get(brain::brain_docs_list_handler))
+        .route(
+            "/api/brain/docs/{id}",
+            get(brain::brain_doc_get_handler).delete(brain::brain_doc_delete_handler),
+        )
+        .route(
+            "/api/brain/docs/{id}/access",
+            axum::routing::put(brain::brain_doc_access_put_handler),
+        )
+        .route(
+            "/api/brain/docs/{id}/rehydrate",
+            post(brain::brain_doc_rehydrate_handler),
+        )
+        .route("/api/brain/ingest/manual", post(brain::brain_ingest_manual_handler))
+        .route("/api/brain/ingest/folder", post(brain::brain_ingest_folder_handler))
+        .route("/api/brain/ingest/sources", post(brain::brain_ingest_sources_handler))
         .route(
             "/api/partners/grants",
             get(partners::partners_list_handler).post(partners::partners_create_handler),

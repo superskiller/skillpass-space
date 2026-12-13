@@ -9,6 +9,7 @@ import {
 import {
   Activity,
   Bot,
+  Brain,
   Camera,
   Clipboard,
   Copy,
@@ -167,6 +168,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     monitorpass: "SkillPass · MonitorPass",
     rolepass: "SkillPass · RolePass",
     connectpass: "SkillPass · ConnectPass",
+    brainpass: "SkillPass · BrainPass",
     webpass: tr("SkillPass · WebPass Böngésző", "SkillPass · WebPass Browser"),
     hub: "SkillPass · Space Hub",
   };
@@ -335,6 +337,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("ConnectPass (Csatornák, MCP, API & Webhook)", "ConnectPass (Channels, MCP, API & Webhooks)"),
       icon: <Plug size={18} />,
       onClick: () => onSelectApp("connectpass"),
+    },
+    brainpass: {
+      label: "BrainPass",
+      title: tr("BrainPass (Vállalati Vault Agy & PII Tudásbázis)", "BrainPass (Vault Knowledge Brain)"),
+      icon: <Brain size={18} />,
+      onClick: () => onSelectApp("brainpass"),
     },
     webpass: {
       label: "WebPass",

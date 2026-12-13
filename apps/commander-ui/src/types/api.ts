@@ -1390,6 +1390,7 @@ export type SpaceAppId =
   | "monitorpass"
   | "rolepass"
   | "connectpass"
+  | "brainpass"
   | "webpass"
   | "drives"
   | "sync"
@@ -3139,4 +3140,52 @@ export interface ConnectMessageDto {
   metadata_json: string;
   created_at_ms: number;
   updated_at_ms: number;
+}
+
+export interface BrainDocDto {
+  id: string;
+  source_kind: string;
+  source_uri: string;
+  source_machine: string;
+  title: string;
+  mime_or_ext: string;
+  content_blake3: string;
+  markdown_anonymized: string;
+  pii_session_id: string;
+  pii_tokens_count: number;
+  secrets_redacted_count: number;
+  sensitivity: "public" | "internal" | "confidential" | "restricted" | string;
+  allowed_role_ids: string[];
+  allowed_agent_ids: string[];
+  tags: string[];
+  byte_size: number;
+  indexed_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface BrainStatsDto {
+  total_docs: number;
+  total_bytes: number;
+  total_pii_tokens: number;
+  total_secrets_redacted: number;
+  vault_unlocked: boolean;
+  by_source: Record<string, number>;
+  by_sensitivity: Record<string, number>;
+}
+
+export interface BrainRehydrateResp {
+  doc_id: string;
+  rehydrated_markdown: string;
+  vault_unlocked: boolean;
+  pii_tokens_count: number;
+  secrets_redacted_count: number;
+}
+
+export interface BrainIngestResultDto {
+  ok: boolean;
+  ingested: number;
+  skipped: number;
+  pii_tokens: number;
+  secrets_redacted: number;
+  errors?: string[];
 }

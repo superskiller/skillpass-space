@@ -9,6 +9,7 @@ import {
 import {
   Activity,
   Bot,
+  Brain,
   Camera,
   ChevronDown,
   Clipboard,
@@ -357,6 +358,12 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         label: "ConnectPass",
         keywords: tr("csatorna slack telegram email whatsapp sms mcp api webhook", "channel slack telegram email whatsapp sms mcp api webhook"),
         icon: <Plug size={16} />,
+      },
+      {
+        app: "brainpass",
+        label: "BrainPass",
+        keywords: tr("agy tudásbázis markdown pii anonimizált szerződés fts kereső vault", "brain knowledge markdown pii anonymize contract fts vault"),
+        icon: <Brain size={16} />,
       },
       {
         app: "drives",

@@ -10,6 +10,7 @@ import {
   Activity,
   Archive,
   Bot,
+  Brain,
   Camera,
   CheckSquare,
   Clipboard,
@@ -150,6 +151,9 @@ const RolePassView = lazy(() =>
 );
 const ConnectPassView = lazy(() =>
   import("./components/ConnectPassView").then((m) => ({ default: m.ConnectPassView }))
+);
+const BrainPassView = lazy(() =>
+  import("./components/BrainPassView").then((m) => ({ default: m.BrainPassView }))
 );
 const ContactsPassView = lazy(() =>
   import("./components/ContactsPassView").then((m) => ({ default: m.ContactsPassView }))
@@ -2749,6 +2753,15 @@ export const App: React.FC = () => {
         run: () => setActiveApp("connectpass"),
       },
       {
+        id: "cmd-app-brainpass",
+        title: tr(
+          "BrainPass — Vállalati Vault Agy, Markdown/PII index & Agent kereső",
+          "BrainPass — Corporate Vault Brain, Anonymized Markdown & Agent Search"
+        ),
+        category: "App",
+        run: () => setActiveApp("brainpass"),
+      },
+      {
         id: "cmd-app-hub",
         title: "Space Hub (SharePass, Contacts, Tickets, News)",
         category: "App",
@@ -3838,6 +3851,19 @@ export const App: React.FC = () => {
                 />
               )}
 
+              {activeApp === "brainpass" && (
+                <BrainPassView
+                  isMobile={isMobile}
+                  defaultFolderPath={leftUri}
+                  onShowToast={showToast}
+                  onOpenSourceUri={(uri) => {
+                    loadDir("left", uri);
+                    setActiveApp("filepass");
+                  }}
+                  onSendToQueuePass={() => setActiveApp("queuepass")}
+                />
+              )}
+
               {activeApp === "hub" && (
                 <SpaceHubView
                   activeTab={hubTab}
@@ -3992,6 +4018,7 @@ export const App: React.FC = () => {
           monitorpass: { label: "MonitorPass", icon: <Activity size={18} /> },
           rolepass: { label: "RolePass", icon: <ShieldCheck size={18} /> },
           connectpass: { label: "ConnectPass", icon: <Plug size={18} /> },
+          brainpass: { label: "BrainPass", icon: <Brain size={18} /> },
           webpass: { label: "WebPass", icon: <Globe size={18} /> },
           drives: { label: "DrivePass", icon: <Disc3 size={18} /> },
           sync: { label: t("shell.sync"), icon: <RefreshCw size={18} /> },
@@ -4365,6 +4392,17 @@ export const App: React.FC = () => {
               >
                 <Plug size={16} />
                 <span>{"ConnectPass"}</span>
+              </button>
+              <button
+                data-mobile-app="brainpass"
+                className={activeApp === "brainpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("brainpass");
+                }}
+              >
+                <Brain size={16} />
+                <span>{"BrainPass"}</span>
               </button>
               <button
                 data-mobile-app="hub"

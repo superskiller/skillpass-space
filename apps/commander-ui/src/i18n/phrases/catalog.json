@@ -95,9 +95,17 @@
     "- [ ] Készíts unit tesztet... vagy kérj elemzést a projekthez",
     "ProjectPass"
   ],
+  "— No Agent Filter —": [
+    "— Minden Agent / Nincs szűrés —",
+    "Core UI"
+  ],
   "— No company —": [
     "— Nincs cég —",
     "ContactsPass"
+  ],
+  "— No Role Filter —": [
+    "— Nincs szerepkör szűrés —",
+    "Core UI"
   ],
   "— Select channel —": [
     "— Válassz csatornát —",
@@ -301,6 +309,10 @@
   ],
   "{0} physical / {1} logical · {2}": [
     "{0} fizikai / {1} logikai mag · {2}",
+    "Core UI"
+  ],
+  "{0} PII tokens": [
+    "{0} PII kulcspár",
     "Core UI"
   ],
   "{0} roles · {1} assignments": [
@@ -1135,6 +1147,10 @@
     "Answer elfogadása",
     "Core UI"
   ],
+  "Access": [
+    "Jogosultság",
+    "Core UI"
+  ],
   "Access Key / Account Email": [
     "Access Key / Fiók e-mail",
     "CloudPass"
@@ -1399,6 +1415,10 @@
     "Agent / Lokális modell",
     "ProjectPass"
   ],
+  "Agent & Role Scopes": [
+    "Agent & RolePass Szimulátor",
+    "Core UI"
+  ],
   "Agent action approved!": [
     "Agent művelet jóváhagyva!",
     "AgentPass"
@@ -1462,6 +1482,10 @@
   "AgentPass & MCP (agents & session logs)": [
     "AgentPass & MCP (agentek és session naplók)",
     "Settings & Auth"
+  ],
+  "AgentPass & RolePass MCP Visibility Simulator": [
+    "AgentPass & RolePass MCP Láthatósági Szimulátor",
+    "Core UI"
   ],
   "AgentPass + ClipPass + EditPass workspace paired with an encrypted anti-exfiltration learning DB.": [
     "AgentPass + ClipPass + EditPass környezet lokális tanuló adatbázissal (export-zár és audit naplózás alapértelmezett).",
@@ -1691,6 +1715,10 @@
     "Minden runtime",
     "AgentPass"
   ],
+  "All Sources": [
+    "Minden forrás",
+    "Core UI"
+  ],
   "All types ({0})": [
     "Minden típus ({0})",
     "Settings & Auth"
@@ -1715,6 +1743,10 @@
     "Felügyelet nélküli (PIN) hozzáférés engedélyezése",
     "Settings & Auth"
   ],
+  "Allowed AI Agents": [
+    "Engedélyezett AI Agentek",
+    "Core UI"
+  ],
   "Allowed apps only": [
     "Csak engedélyezett appok",
     "Settings & Auth"
@@ -1725,6 +1757,10 @@
   ],
   "Allowed Modules:": [
     "Engedélyezett modulok:",
+    "Core UI"
+  ],
+  "Allowed Roles": [
+    "Engedélyezett RolePass szerepkörök",
     "Core UI"
   ],
   "Allowed Widgets:": [
@@ -1786,6 +1822,18 @@
   "Annotations": [
     "Jelölések",
     "ScreenPass"
+  ],
+  "Anonymize & Save": [
+    "Anonimizálás & Mentés a Vaultba",
+    "Core UI"
+  ],
+  "Anonymized PII Tokens": [
+    "Anonimizált PII kulcspárok",
+    "Core UI"
+  ],
+  "Anonymizing…": [
+    "Anonimizálás…",
+    "Core UI"
   ],
   "Anonymous crash & error counts": [
     "Hibaszámlálók (összeomlás / hiba statisztika)",
@@ -2414,6 +2462,18 @@
   "Brain & Persona": [
     "Agy & Személyiség",
     "AgentPass"
+  ],
+  "brain knowledge markdown pii anonymize contract fts vault": [
+    "agy tudásbázis markdown pii anonimizált szerződés fts kereső vault",
+    "Core UI"
+  ],
+  "BrainPass — Corporate Vault Brain, Anonymized Markdown & Agent Search": [
+    "BrainPass — Vállalati Vault Agy, Markdown/PII index & Agent kereső",
+    "Core UI"
+  ],
+  "BrainPass (Vault Knowledge Brain)": [
+    "BrainPass (Vállalati Vault Agy & PII Tudásbázis)",
+    "Core UI"
   ],
   "Branch:": [
     "Ág:",
@@ -3279,6 +3339,10 @@
     "Feltétel",
     "AutoPass"
   ],
+  "Confidential": [
+    "Bizalmas",
+    "Core UI"
+  ],
   "Configs:": [
     "Konfigok:",
     "AgentPass"
@@ -3395,6 +3459,10 @@
     "ConnectPass — Slack, Telegram, E-mail, MCP, API & Webhook csatornák",
     "Core UI"
   ],
+  "ConnectPass (All Channels)": [
+    "ConnectPass (Slack, E-mail, Telegram, Webhook…)",
+    "Core UI"
+  ],
   "ConnectPass (Channels, MCP, API & Webhooks)": [
     "ConnectPass (Csatornák, MCP, API & Webhook)",
     "Core UI"
@@ -3498,6 +3566,14 @@
   "Continuously monitors the selected folder or free disk space (every 30s).": [
     "Folyamatosan ellenőrzi a kijelölt mappát vagy szabad lemezhelyet (30 mp-ként).",
     "AutoPass"
+  ],
+  "Contract": [
+    "Szerződés",
+    "Core UI"
+  ],
+  "Contracts": [
+    "Szerződések",
+    "Core UI"
   ],
   "Control active": [
     "Vezérlés aktív",
@@ -3710,6 +3786,14 @@
   "cores": [
     "mag",
     "ModelPass"
+  ],
+  "Corporate Vault Brain · Anonymized Markdown index, PII key-pair rehydration & Agent scopes": [
+    "Vállalati Vault Agy · Anonimizált Markdown index, PII kulcspár-visszafejtés & Agent jogosultság",
+    "Core UI"
+  ],
+  "Corporate Vault knowledge brain, anonymized Markdown index & scoped agent search": [
+    "Központi vállalati Vault tudásbázis, Markdown/PII-anonimizált kereső & agent hozzáférés",
+    "Core UI"
   ],
   "Counter": [
     "Számláló",
@@ -4591,6 +4675,10 @@
     "monitor",
     "RemotePass"
   ],
+  "Distribute via QueuePass": [
+    "Elosztás QueuePass-szal",
+    "Core UI"
+  ],
   "Distributed AI compute queues and Space credits": [
     "Gépközi elosztott AI feladat-sorok és Space Kredit",
     "Core UI"
@@ -4623,9 +4711,21 @@
     "Letétel alulra az átviteli sávba",
     "CopyPass"
   ],
+  "Document Agent & Role Scope": [
+    "Dokumentum Agent & RolePass Hozzáférés",
+    "Core UI"
+  ],
   "Document analysis ({0}): {1} words, {2} lines.": [
     "Dokumentum elemzés ({0}): {1} szó, {2} sor.",
     "EditPass"
+  ],
+  "Document scope saved": [
+    "Hozzáférés és titkosság mentve",
+    "Core UI"
+  ],
+  "Document Title": [
+    "Cím",
+    "Core UI"
   ],
   "Documented in ": [
     "Dokumentálva a ",
@@ -4739,6 +4839,10 @@
     "DrivePass gépek",
     "Core UI"
   ],
+  "DrivePass Volume Inventory": [
+    "DrivePass meghajtó leltár",
+    "Core UI"
+  ],
   "drives": [
     "meghajtó",
     "DrivePass"
@@ -4806,6 +4910,10 @@
   "e.g. {0} backlog triage": [
     "pl. {0} backlog feldolgozás",
     "ProjectPass"
+  ],
+  "e.g. 2026 Vendor NDA": [
+    "pl. 2026 Ügyvédi Megbízási Szerződés",
+    "Core UI"
   ],
   "e.g. 400 Photos AI upscale": [
     "Pl. 400 fotó AI felskálázás & címkézés",
@@ -5891,6 +5999,10 @@
     "Mappa neve...",
     "NotesPass"
   ],
+  "Folder path or local:// URI": [
+    "Mappa útvonala vagy local:// URI",
+    "Core UI"
+  ],
   "Folder size alert (> 500 MB)": [
     "Mappa méret riasztás (> 500 MB)",
     "AutoPass"
@@ -6053,6 +6165,10 @@
   ],
   "Full View & Edit on Local LAN Only": [
     "Egész gépet lát & módosít csak helyi LAN-on",
+    "Core UI"
+  ],
+  "Full-text search inside anonymized Markdown docs…": [
+    "Keresés tartalom, szerződés, e-mail, projekt vagy OCR jegyzetben…",
     "Core UI"
   ],
   "Fullscreen": [
@@ -6695,9 +6811,21 @@
     "Mappa BLAKE3 indexelése",
     "Core UI"
   ],
+  "Index Folder into Brain": [
+    "Mappa beolvasása a Vault agyba",
+    "Core UI"
+  ],
   "Index Path": [
     "Indexelés & Felvétel",
     "DrivePass"
+  ],
+  "Indexed {0} files ({1} PII tokens, {2} secrets redacted)": [
+    "{0} fájl indexelve (PII token: {1}, kitakart titok: {2})",
+    "Core UI"
+  ],
+  "Indexed Documents": [
+    "Indexelt dokumentumok",
+    "Core UI"
   ],
   "Indexed storage: {0} ({1} files)": [
     "Tároló indexelve: {0} ({1} fájl)",
@@ -6709,6 +6837,10 @@
   ],
   "Indexed: {0} ({1} files, {2} newly hashed)": [
     "Indexelve: {0} ({1} fájl, {2} új BLAKE3 hash)",
+    "Core UI"
+  ],
+  "Indexing & anonymizing…": [
+    "Feldolgozás és anonimizálás…",
     "Core UI"
   ],
   "Indexing…": [
@@ -6723,9 +6855,21 @@
     "Csak AI inference módban olvasható munkatér adatforrás nyers fájl-export tilalommal és SHA/BLAKE3 audit naplózással.",
     "SpaceDeck & Store"
   ],
+  "Ingest Data": [
+    "Új adatforrás / Begyűjtés",
+    "Core UI"
+  ],
+  "Ingest Selected Sources": [
+    "Kiválasztott források begyűjtése",
+    "Core UI"
+  ],
   "Ingest tasks into project (+ TalkPass)": [
     "Feladatok bevétele ebbe a projektbe (+ TalkPass)",
     "ProjectPass"
+  ],
+  "Ingested {0} source records into Vault Brain ({1} PII tokens)": [
+    "{0} forrás elem beépítve a Vault agyba ({1} PII token)",
+    "Core UI"
   ],
   "Ingested {0} tasks!": [
     "{0} feladat bevéve és TalkPass-ban rögzítve!",
@@ -6766,6 +6910,10 @@
   "Insert:": [
     "Beszúrás:",
     "AutoPass"
+  ],
+  "Inspect exactly which anonymized Markdown docs an AI Agent or RolePass role is allowed to see via MCP.": [
+    "Ellenőrizd pontosan, mely anonimizált dokumentumokat érheti el egy kiválasztott AI Agent vagy Szerepkör kifelé (MCP eszközökön keresztül).",
+    "Core UI"
   ],
   "Inspect or permanently delete your SkillPass.ID account and synced cloud data at any time.": [
     "A SkillPass.ID fiókod és felhős adataid bármikor áttekinthetők vagy véglegesen törölhetők.",
@@ -6842,6 +6990,10 @@
   "Integrity: {0} · Entries: {1} · BLAKE3 head: {2}": [
     "Állapot: {0} · Bejegyzések: {1} · BLAKE3 fej: {2}",
     "Settings & Auth"
+  ],
+  "Internal": [
+    "Belső céges",
+    "Core UI"
   ],
   "Internal Storage": [
     "Belső tárhely",
@@ -7050,6 +7202,10 @@
   "Knowledge": [
     "Tudásbázis",
     "SpaceDeck & Store"
+  ],
+  "Knowledge Search ({0})": [
+    "Kereső & Tudásbázis ({0})",
+    "Core UI"
   ],
   "Label": [
     "Címke (pl. Piros Samsung T7)",
@@ -7511,9 +7667,17 @@
     "Csak helyi gép",
     "ClipPass"
   ],
+  "Local Files": [
+    "Helyi fájlok",
+    "Core UI"
+  ],
   "Local Folder": [
     "Helyi mappa",
     "ProjectPass"
+  ],
+  "Local Folder / Drive -> Anonymized Markdown Indexer": [
+    "Helyi mappa / meghajtó feldolgozása Markdownba (DOCX, XLSX, PDF, CSV, Képek)",
+    "Core UI"
   ],
   "Local folder for backup": [
     "Biztonsági mentésre szánt helyi mappa",
@@ -7878,6 +8042,10 @@
   "Markdown & IDE Guide": [
     "Markdown & IDE Tudásbázis",
     "EditPass"
+  ],
+  "Markdown anonymized: {0} PII tokens, {1} secrets stripped": [
+    "Markdown anonimizálva: {0} PII token, {1} titok eltávolítva",
+    "Core UI"
   ],
   "Markdown Guide": [
     "Markdown Tudásbázis",
@@ -8315,6 +8483,10 @@
     "Csoportos átnevezés",
     "Core UI"
   ],
+  "Multi-Source Ingest": [
+    "Adatbegyűjtés (Ingest)",
+    "Core UI"
+  ],
   "Multi-tab Markdown/Code/CSV IDE with Git history restore, HTML/DOC/PDF export and security scan.": [
     "Több lapos Markdown/Kód/CSV szerkesztő, Git verziótörténet visszaállítással, HTML/DOC/PDF exporttal és biztonsági ellenőrzővel.",
     "SpaceDeck & Store"
@@ -8721,6 +8893,10 @@
   ],
   "No folders yet in sync directory.": [
     "Még nincsenek mappák a szinkron mappában.",
+    "Core UI"
+  ],
+  "No indexed documents matched. Open the Multi-Source Ingest tab to index folders, contracts, notes, or channels.": [
+    "Még nincs dokumentum a találatok között. Nyisd meg az „Adatbegyűjtés (Ingest)” fület mappák, szerződések, jegyzetek vagy csatornák indexeléséhez.",
     "Core UI"
   ],
   "No indexed drives in DrivePass yet.": [
@@ -9359,6 +9535,10 @@
     "Megnyitás natív WebPass ablakban",
     "SpaceDeck & Store"
   ],
+  "Open Original (FilePass)": [
+    "Eredeti fájl (FilePass)",
+    "Core UI"
+  ],
   "Open project": [
     "Ugrás a projektre",
     "NotesPass"
@@ -9751,6 +9931,10 @@
     "Illeszd be a másik gép sp-peer://... címét (pl. LAN IP vagy Tailscale/WireGuard)",
     "Core UI"
   ],
+  "Paste raw text — emails, IBANs, tax IDs become reversible Vault tokens while API keys/secrets are redacted…": [
+    "Illeszd be a nyers szöveget (e-mail, IBAN, adószám, API kulcs automatikusan tokenizálva / kitakarva lesz)…",
+    "Core UI"
+  ],
   "Paste received sp-partner://... invite URI": [
     "Kapott sp-partner://... meghívó beillesztése",
     "Core UI"
@@ -10047,6 +10231,10 @@
     "Plugin bővíthető",
     "Core UI"
   ],
+  "Policy / Manual": [
+    "Jegyzet / Szabályzat",
+    "Core UI"
+  ],
   "Polling LAN / VPN peers…": [
     "LAN / VPN szinkron próbálkozás…",
     "Core UI"
@@ -10108,7 +10296,7 @@
     "Settings & Auth"
   ],
   "Preview": [
-    "Néző",
+    "Megtekintés",
     "EditPass"
   ],
   "Preview Anonymized Payload": [
@@ -10367,6 +10555,10 @@
     "Szolgáltató",
     "AgentPass"
   ],
+  "Public": [
+    "Nyilvános",
+    "Core UI"
+  ],
   "Public Interop (Opt-in)": [
     "Publikus átjárhatóság",
     "Settings & Auth"
@@ -10430,6 +10622,10 @@
   "Quick attach:": [
     "Gyors csatolás:",
     "ProjectPass"
+  ],
+  "Quick Contract / Document PII Anonymizer": [
+    "Gyors szerződés / dokumentum PII anonimizálás és rögzítés",
+    "Core UI"
   ],
   "Quick Index": [
     "Gyors index",
@@ -10694,6 +10890,14 @@
   "Registry: Offline": [
     "Registry: Offline",
     "SpaceDeck & Store"
+  ],
+  "Rehydratable in PQ Vault": [
+    "Visszafejthető zárt Vaultból",
+    "Core UI"
+  ],
+  "Rehydrate PII Locally": [
+    "Helyi PII visszafejtés (Vault)",
+    "Core UI"
   ],
   "Reject": [
     "Elutasítás",
@@ -11021,6 +11225,10 @@
   ],
   "Restoring…": [
     "Visszaállítás…",
+    "Core UI"
+  ],
+  "Restricted": [
+    "Szigorúan korlátozott",
     "Core UI"
   ],
   "results": [
@@ -11975,6 +12183,14 @@
     "Küldés…",
     "AgentPass"
   ],
+  "Sensitivity": [
+    "Titkosság",
+    "Core UI"
+  ],
+  "Sensitivity Level": [
+    "Titkossági szint",
+    "Core UI"
+  ],
   "Sent screenshot to ClipPass!": [
     "Képernyőkép átadva a ClipPass-ba!",
     "ScreenPass"
@@ -12167,6 +12383,10 @@
     "Összes ({0}) verzió mutatása",
     "SpaceDeck & Store"
   ],
+  "Show Anonymized": [
+    "Vissza az anonimizálthoz",
+    "Core UI"
+  ],
   "Show details": [
     "Részletek megtekintése",
     "Settings & Auth"
@@ -12273,6 +12493,14 @@
   ],
   "simply open this same room in TalkPass and click Video/Audio Call — the Iroh P2P bridge connects automatically! The link below is for a browser guest on this same machine:": [
     "egyszerűen nyisd meg ugyanezt a szobát a TalkPass-ban és kattints a Videó/Hanghívásra — az Iroh P2P híd automatikusan összeköti a hívást! Az alábbi link ugyanazon a gépen futó böngészős vendéghez szól:",
+    "Core UI"
+  ],
+  "Simulated AI Agent": [
+    "Szimulált AI Agent",
+    "Core UI"
+  ],
+  "Simulated RolePass Role": [
+    "Szimulált RolePass Szerepkör",
     "Core UI"
   ],
   "Single File": [
@@ -12807,6 +13035,10 @@
     "Ékezetek eltávolítása (á→a)",
     "Core UI"
   ],
+  "Stripped Raw Secrets": [
+    "Végleg eltávolított titkok",
+    "Core UI"
+  ],
   "Stroke size: {0}px": [
     "Vastagság: {0}px",
     "ScreenPass"
@@ -13137,6 +13369,10 @@
   ],
   "Synchronize Now ({0})": [
     "Szinkronizálás indítása ({0})",
+    "Core UI"
+  ],
+  "Syncing sources…": [
+    "Begyűjtés folyamatban…",
     "Core UI"
   ],
   "Syncing...": [
@@ -13478,6 +13714,10 @@
   "THEN:": [
     "AKKOR:",
     "AutoPass"
+  ],
+  "This agent/role sees zero matching documents.": [
+    "Ez a szerepkör/agent jelenleg egyetlen fájlt sem lát.",
+    "Core UI"
   ],
   "This automation has not run yet.": [
     "Még nem futott ez az automatizmus.",
@@ -13851,6 +14091,10 @@
     "Egységes cég-, személy- és AI agent címtár · 360°-os profil, cégfa, gyors címkézés és SkillPass.id szervezet kapcsolat",
     "ContactsPass"
   ],
+  "Unified Internal & Channel Sync": [
+    "Csatlakoztatott modulok egygombos adatgyűjtése",
+    "Core UI"
+  ],
   "Unknown": [
     "Ismeretlen",
     "TalkPass & AI"
@@ -14053,6 +14297,18 @@
   ],
   "Vault is currently locked": [
     "A Vault jelenleg zárolva van",
+    "Core UI"
+  ],
+  "Vault is locked — unlock PQ Vault to rehydrate PII tokens.": [
+    "A Vault zárolva van — a kulcspár visszafejtéséhez előbb oldd fel a Kvantum Vaultot.",
+    "Core UI"
+  ],
+  "Vault Key-Pairs Unlocked": [
+    "Vault kulcspár aktív",
+    "Core UI"
+  ],
+  "Vault Locked": [
+    "Vault zárolva",
     "Core UI"
   ],
   "Vault locked (ML-KEM-768 + X25519)": [
@@ -14646,6 +14902,10 @@
   "Zero external traffic; mDNS and local Wi-Fi only": [
     "Semmilyen külső kimenő forgalom, kizárólag mDNS és helyi Wi-Fi",
     "Settings & Auth"
+  ],
+  "Zero plaintext leakage": [
+    "API kulcsok / privát kulcsok védve",
+    "Core UI"
   ],
   "Zero-Cloud & GDPR compliance report downloaded.": [
     "Zero-Cloud & GDPR megfelelőségi riport letöltve.",

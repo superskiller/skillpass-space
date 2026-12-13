@@ -82,6 +82,7 @@ const AVAILABLE_MODULES: Array<{ id: string; label: string }> = [
   { id: "monitorpass", label: "MonitorPass" },
   { id: "connectpass", label: "ConnectPass" },
   { id: "rolepass", label: "RolePass" },
+  { id: "brainpass", label: "BrainPass" },
   { id: "agentpass", label: "AgentPass" },
   { id: "modelpass", label: "ModellPass" },
 ];

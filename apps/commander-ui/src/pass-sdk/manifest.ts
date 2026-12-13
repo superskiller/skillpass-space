@@ -259,6 +259,18 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
     webSupported: true,
     mobileSupported: true,
   },
+  brainpass: {
+    id: "brainpass",
+    passName: "BrainPass",
+    mobileTitle: "BrainPass",
+    descriptionHu: "Központi vállalati Vault tudásbázis, Markdown/PII-anonimizált kereső & agent hozzáférés",
+    descriptionEn: "Corporate Vault knowledge brain, anonymized Markdown index & scoped agent search",
+    permissions: ["brain:read", "brain:ingest", "brain:rehydrate"],
+    supportsPopout: true,
+    supportsOsIntent: false,
+    webSupported: true,
+    mobileSupported: true,
+  },
   webpass: {
     id: "webpass",
     passName: "WebPass",

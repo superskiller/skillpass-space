@@ -1054,6 +1054,8 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "walkdir",
+ "zip",
 ]
 
 [[package]]

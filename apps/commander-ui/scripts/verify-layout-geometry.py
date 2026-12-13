@@ -626,6 +626,18 @@ def install_mock_daemon_routes(page) -> None:
             }
         elif ep == "/api/monitor/security":
             data = []
+        elif ep == "/api/monitor/processes":
+            data = {"collected_at_ms": 1765560000000, "top_cpu": [], "top_ram": [], "network_consumers": []}
+        elif ep == "/api/telemetry/prefs":
+            data = {"telemetry_opt_in": False, "include_hardware_profile": True, "include_network_speed_metrics": True, "include_crash_error_counts": True, "updated_at_ms": 0}
+        elif ep == "/api/roles":
+            data = [{"id": "role_owner_admin", "name": "Owner", "description": "Admin", "color": "#2563EB", "subject_type": "owner_company", "machine_access_level": "full_remote", "storage_scope_kind": "all_drives", "storage_targets": [], "storage_actions": ["read"], "ai_model_allowed": True, "ai_allowed_models": [], "ai_daily_token_limit": 0, "ai_monthly_token_limit": 0, "channel_perms": {"read": True, "draft": True, "reply": True, "edit": True, "delete": True}, "allowed_modules": ["filepass", "brainpass"], "allowed_widgets": ["storage-meter"], "created_at_ms": 1765560000000, "updated_at_ms": 1765560000000}]
+        elif ep == "/api/roles/assignments" or ep == "/api/roles/history" or ep == "/api/connect/channels":
+            data = []
+        elif ep == "/api/brain/stats":
+            data = {"total_docs": 1, "total_bytes": 2048, "total_pii_tokens": 2, "total_secrets_redacted": 1, "vault_unlocked": True, "by_source": {"contract": 1}, "by_sensitivity": {"internal": 1}}
+        elif ep == "/api/brain/docs":
+            data = [{"id": "bdoc_1", "source_kind": "contract", "source_uri": "local:///contracts/nda.md", "source_machine": "MacBook-Pro", "title": "Partner NDA 2026", "mime_or_ext": "md", "content_blake3": "abc", "markdown_anonymized": "Email: [[SP:EMAIL:1234ABCD]]", "pii_session_id": "bp_1", "pii_tokens_count": 1, "secrets_redacted_count": 0, "sensitivity": "internal", "allowed_role_ids": [], "allowed_agent_ids": [], "tags": ["nda"], "byte_size": 256, "indexed_at_ms": 1765560000000, "updated_at_ms": 1765560000000}]
         elif ep == "/api/partners/grants":
             data = {"local_node_id": "sp-node-mock-01", "grants": [], "incoming": []}
         elif ep == "/api/agents/governance":
@@ -688,7 +700,18 @@ def main() -> int:
                     (1280, 800, "Laptop 1280x800"),
                     (1440, 900, "Wide Desktop 1440x900"),
                 ]
-                desktop_views = ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass"]
+                desktop_views = [
+                    "filepass",
+                    "talkpass",
+                    "notespass",
+                    "projectpass",
+                    "drives",
+                    "copypass",
+                    "monitorpass",
+                    "rolepass",
+                    "connectpass",
+                    "brainpass",
+                ]
 
                 for lang in ("tr", "hu"):
                     for vw, vh, vp_label in desktop_viewports:
@@ -704,7 +727,7 @@ def main() -> int:
                                 terms_version: "2026.05-alpha"
                             }}));
                             localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({{
-                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass"]
+                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass"]
                             }}));
                             """
                         )
@@ -726,7 +749,7 @@ def main() -> int:
                         audit_page(page, errors, f"{lang} | {vp_label} | SpaceDeck")
                         page.keyboard.press("Escape")
                         ctx.close()
-                        print(f"PASS: [{lang}] {vp_label} — 6 apps + SpaceDeck (0 overlaps, 0 clipping, 0 overflow)")
+                        print(f"PASS: [{lang}] {vp_label} — {len(desktop_views)} apps + SpaceDeck (0 overlaps, 0 clipping, 0 overflow)")
 
                 # Mobile 360x800 + 390x844 geometry audit (Turkish longest strings + Hungarian)
                 for vw, vh in [(360, 800), (390, 844)]:
@@ -818,8 +841,15 @@ def main() -> int:
                             mpage.wait_for_timeout(180)
                             audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-canvas")
 
+                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass"):
+                            mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
+                            mpage.wait_for_timeout(120)
+                            mpage.locator(f".mobile-drawer-list button[data-mobile-app='{extra_mod}']").first.click()
+                            mpage.wait_for_timeout(180)
+                            audit_page(mpage, merrors, f"{lang} | {vp_tag} | {extra_mod}")
+
                         mctx.close()
-                        print(f"PASS: [{lang}] {vp_tag} — all 11 mobile views & modals (0 overlaps, 0 clipping, 0 overflow)")
+                        print(f"PASS: [{lang}] {vp_tag} — all 15 mobile views & modals (0 overlaps, 0 clipping, 0 overflow)")
 
             finally:
                 browser.close()

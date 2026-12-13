@@ -220,6 +220,33 @@ fn tool_defs() -> Vec<Value> {
             "description": "Show current single-source SkillPass.space cloud sync status and endpoint.",
             "inputSchema": { "type": "object", "properties": {} }
         }),
+        json!({
+            "name": "skillpass_brain_search",
+            "description": "Search the Corporate Vault Brain (anonymized Markdown index) with strict RolePass/AgentPass scope filtering.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string" },
+                    "agent_id": { "type": "string" },
+                    "role_id": { "type": "string" },
+                    "source_kind": { "type": "string" },
+                    "limit": { "type": "integer" }
+                }
+            }
+        }),
+        json!({
+            "name": "skillpass_brain_read",
+            "description": "Read a single anonymized Markdown document from BrainPass Vault Brain (never leaks raw secrets).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "doc_id": { "type": "string" },
+                    "agent_id": { "type": "string" },
+                    "role_id": { "type": "string" }
+                },
+                "required": ["doc_id"]
+            }
+        }),
     ]
 }
 
@@ -845,6 +872,63 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
                 "updated_at_ms": cfg.updated_at_ms,
                 "account_sub": cfg.account_sub,
             }))
+        }
+        "skillpass_brain_search" => {
+            let q = arg_opt_str(&args, "query");
+            let agent_id = arg_opt_str(&args, "agent_id");
+            let role_id = arg_opt_str(&args, "role_id");
+            let source_kind = arg_opt_str(&args, "source_kind");
+            let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(25) as usize;
+            let vault_c = vault.clone();
+            let docs = tokio::task::spawn_blocking(move || {
+                vault_c.search_brain_docs(
+                    Some(&q),
+                    Some(&source_kind),
+                    None,
+                    Some(&agent_id),
+                    Some(&role_id),
+                    limit,
+                )
+            })
+            .await??;
+            crate::record_audit_event(
+                state,
+                "mcp_brain_access",
+                "brain_search",
+                json!({ "hits": docs.len(), "how": "MCP" }),
+            )
+            .await;
+            Ok(serde_json::to_value(docs)?)
+        }
+        "skillpass_brain_read" => {
+            let doc_id = arg_str(&args, "doc_id")?.to_string();
+            let agent_id = arg_opt_str(&args, "agent_id");
+            let role_id = arg_opt_str(&args, "role_id");
+            let vault_c = vault.clone();
+            let did = doc_id.clone();
+            let docs = tokio::task::spawn_blocking(move || {
+                vault_c.search_brain_docs(
+                    None,
+                    None,
+                    None,
+                    Some(&agent_id),
+                    Some(&role_id),
+                    400,
+                )
+            })
+            .await??;
+            let found = docs.into_iter().find(|d| d.id == did);
+            let Some(doc) = found else {
+                anyhow::bail!("A kért BrainPass dokumentum nem létezik vagy nincs jogosultsága ehhez az agenthez/szerepkörhöz.");
+            };
+            crate::record_audit_event(
+                state,
+                "mcp_brain_access",
+                &doc_id,
+                json!({ "title": doc.title, "how": "MCP Read" }),
+            )
+            .await;
+            Ok(serde_json::to_value(doc)?)
         }
         _ => anyhow::bail!("Unknown MCP tool: {name}"),
     }
