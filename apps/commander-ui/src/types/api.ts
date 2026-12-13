@@ -3189,3 +3189,100 @@ export interface BrainIngestResultDto {
   secrets_redacted: number;
   errors?: string[];
 }
+
+export interface BrainWatchRuleDto {
+  id: string;
+  name: string;
+  source_kind: "folder" | "unified_sources" | "cloud_mount" | string;
+  target_path: string;
+  interval_minutes: number;
+  sensitivity: string;
+  allowed_role_ids: string[];
+  allowed_agent_ids: string[];
+  auto_enrich: boolean;
+  enabled: boolean;
+  last_run_ms: number;
+  last_ingested_count: number;
+  last_status: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface UpsertBrainWatchRuleReq {
+  id?: string;
+  name: string;
+  source_kind: "folder" | "unified_sources" | "cloud_mount";
+  target_path: string;
+  interval_minutes: number;
+  sensitivity: string;
+  allowed_role_ids?: string[];
+  allowed_agent_ids?: string[];
+  auto_enrich?: boolean;
+  enabled: boolean;
+}
+
+export interface ConfidentialEnclaveDto {
+  id: string;
+  name: string;
+  provider: string;
+  region: string;
+  endpoint_url: string;
+  attestation_hash: string;
+  pq_key_id: string;
+  mlkem768_ek_hex: string;
+  x25519_pk_hex: string;
+  ram_only_zero_retention: boolean;
+  max_sensitivity: string;
+  hourly_spc_rate: number;
+  enabled: boolean;
+  verified_at_ms: number;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface UpsertConfidentialEnclaveReq {
+  id?: string;
+  name: string;
+  provider: string;
+  region: string;
+  endpoint_url?: string;
+  max_sensitivity?: string;
+  hourly_spc_rate?: number;
+  ram_only_zero_retention?: boolean;
+  enabled: boolean;
+}
+
+export interface EnclaveAttestationVerifyDto {
+  ok: boolean;
+  enclave_id: string;
+  pq_alg: string;
+  pq_key_id: string;
+  attestation_hash: string;
+  payload_commitment_hex: string;
+  ciphertext_bytes: number;
+  verified_at_ms: number;
+}
+
+export interface BrainComplianceReportDto {
+  generated_at_ms: number;
+  machine: string;
+  network_mode: string;
+  vault_unlocked: boolean;
+  audit_chain_valid: boolean;
+  audit_total_entries: number;
+  audit_head_hash: string;
+  total_docs: number;
+  total_bytes: number;
+  total_pii_tokens: number;
+  total_secrets_redacted: number;
+  watchers_count: number;
+  enclaves_count: number;
+  roles_count: number;
+  channels_count: number;
+  safety_total_files: number;
+  safety_red_files: number;
+  safety_yellow_files: number;
+  safety_green_files: number;
+  report_blake3: string;
+  markdown_report: string;
+}

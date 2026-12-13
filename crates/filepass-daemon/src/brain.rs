@@ -13,7 +13,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
-use filepass_vault::{BrainDocAccessReq, IngestBrainDocReq, RoleAccessEvalReq};
+use filepass_vault::{
+    BrainDocAccessReq, BrainWatchRuleDto, IngestBrainDocReq, RoleAccessEvalReq,
+    UpsertBrainWatchRuleReq, VaultManager,
+};
 
 use crate::{AppState, api_err, local_machine_label, record_audit_event};
 
@@ -580,6 +583,87 @@ pub async fn brain_ingest_manual_handler(
     }
 }
 
+fn run_folder_ingest_blocking(
+    vault: &VaultManager,
+    machine: &str,
+    root: &Path,
+    sens: &str,
+    roles: &[String],
+    agents: &[String],
+    base_tags: &[String],
+    max_files: usize,
+    force_reindex: bool,
+) -> (usize, usize, usize, usize, Vec<String>) {
+    let mut ingested = 0usize;
+    let mut skipped = 0usize;
+    let mut pii_total = 0usize;
+    let mut secrets_total = 0usize;
+    let mut errors = Vec::new();
+
+    for entry in walkdir::WalkDir::new(root)
+        .follow_links(false)
+        .max_depth(8)
+        .into_iter()
+        .filter_entry(|e| {
+            let name = e.file_name().to_string_lossy();
+            name != ".git" && name != "node_modules" && name != "target" && !name.starts_with(".DS_Store")
+        })
+        .flatten()
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        if ingested >= max_files {
+            break;
+        }
+        let p = entry.path();
+        match extract_file_to_markdown(p) {
+            Ok((md, mut file_tags)) => {
+                for t in base_tags {
+                    if !file_tags.contains(t) {
+                        file_tags.push(t.clone());
+                    }
+                }
+                let title = p
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Document")
+                    .to_string();
+                let ext = p
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let size = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+                let uri = format!("local://{}", p.display());
+                match vault.ingest_brain_document(&IngestBrainDocReq {
+                    source_kind: "local_file".into(),
+                    source_uri: uri,
+                    source_machine: machine.to_string(),
+                    title,
+                    mime_or_ext: ext,
+                    raw_markdown: md,
+                    sensitivity: sens.to_string(),
+                    allowed_role_ids: roles.to_vec(),
+                    allowed_agent_ids: agents.to_vec(),
+                    tags: file_tags,
+                    byte_size: size,
+                    force_reindex,
+                }) {
+                    Ok(doc) => {
+                        ingested += 1;
+                        pii_total += doc.pii_tokens_count;
+                        secrets_total += doc.secrets_redacted_count;
+                    }
+                    Err(e) => errors.push(format!("{}: {e:#}", p.display())),
+                }
+            }
+            Err(_) => skipped += 1,
+        }
+    }
+    (ingested, skipped, pii_total, secrets_total, errors)
+}
+
 pub async fn brain_ingest_folder_handler(
     State(state): State<AppState>,
     Json(req): Json<BrainIngestFolderReq>,
@@ -598,74 +682,17 @@ pub async fn brain_ingest_folder_handler(
     let force_reindex = req.force_reindex;
 
     let res = tokio::task::spawn_blocking(move || {
-        let mut ingested = 0usize;
-        let mut skipped = 0usize;
-        let mut pii_total = 0usize;
-        let mut secrets_total = 0usize;
-        let mut errors = Vec::new();
-
-        for entry in walkdir::WalkDir::new(&root)
-            .follow_links(false)
-            .max_depth(8)
-            .into_iter()
-            .filter_entry(|e| {
-                let name = e.file_name().to_string_lossy();
-                name != ".git" && name != "node_modules" && name != "target" && !name.starts_with(".DS_Store")
-            })
-            .flatten()
-        {
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            if ingested >= max_files {
-                break;
-            }
-            let p = entry.path();
-            match extract_file_to_markdown(p) {
-                Ok((md, mut file_tags)) => {
-                    for t in &base_tags {
-                        if !file_tags.contains(t) {
-                            file_tags.push(t.clone());
-                        }
-                    }
-                    let title = p
-                        .file_name()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("Document")
-                        .to_string();
-                    let ext = p
-                        .extension()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("")
-                        .to_ascii_lowercase();
-                    let size = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-                    let uri = format!("local://{}", p.display());
-                    match vault.ingest_brain_document(&IngestBrainDocReq {
-                        source_kind: "local_file".into(),
-                        source_uri: uri,
-                        source_machine: machine.clone(),
-                        title,
-                        mime_or_ext: ext,
-                        raw_markdown: md,
-                        sensitivity: sens.clone(),
-                        allowed_role_ids: roles.clone(),
-                        allowed_agent_ids: agents.clone(),
-                        tags: file_tags,
-                        byte_size: size,
-                        force_reindex,
-                    }) {
-                        Ok(doc) => {
-                            ingested += 1;
-                            pii_total += doc.pii_tokens_count;
-                            secrets_total += doc.secrets_redacted_count;
-                        }
-                        Err(e) => errors.push(format!("{}: {e:#}", p.display())),
-                    }
-                }
-                Err(_) => skipped += 1,
-            }
-        }
-        (ingested, skipped, pii_total, secrets_total, errors)
+        run_folder_ingest_blocking(
+            &vault,
+            &machine,
+            &root,
+            &sens,
+            &roles,
+            &agents,
+            &base_tags,
+            max_files,
+            force_reindex,
+        )
     })
     .await;
 
@@ -698,249 +725,255 @@ pub async fn brain_ingest_folder_handler(
     }
 }
 
+fn run_sources_ingest_blocking(
+    vault: &VaultManager,
+    machine: &str,
+    req: &BrainIngestSourcesReq,
+) -> (usize, usize, usize) {
+    let mut ingested = 0usize;
+    let mut pii_total = 0usize;
+    let mut secrets_total = 0usize;
+
+    if req.include_notes
+        && let Ok(notes) = vault.list_notes()
+    {
+        for n in notes {
+            if n.archived {
+                continue;
+            }
+            let md = format!("# {}\n\n{}", n.title, n.body);
+            if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
+                source_kind: "notespass".into(),
+                source_uri: format!("notespass://{}", n.id),
+                source_machine: machine.to_string(),
+                title: if n.title.trim().is_empty() { "Jegyzet".into() } else { n.title },
+                mime_or_ext: "md".into(),
+                raw_markdown: md,
+                sensitivity: req.sensitivity.clone(),
+                tags: n.labels,
+                force_reindex: false,
+                ..Default::default()
+            }) {
+                ingested += 1;
+                pii_total += doc.pii_tokens_count;
+                secrets_total += doc.secrets_redacted_count;
+            }
+        }
+    }
+
+    if req.include_talk
+        && let Ok(channels) = vault.list_talk_channels()
+    {
+        for ch in channels {
+            if let Ok(msgs) = vault.list_talk_messages(&ch.id)
+                && !msgs.is_empty()
+            {
+                let mut lines = vec![format!("# TalkPass · {}", ch.name)];
+                for m in msgs.iter().rev().take(80).rev() {
+                    lines.push(format!("- **{}**: {}", m.sender, m.body));
+                }
+                if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
+                    source_kind: "talkpass".into(),
+                    source_uri: format!("talkpass://{}", ch.id),
+                    source_machine: machine.to_string(),
+                    title: format!("TalkPass · {}", ch.name),
+                    mime_or_ext: "md".into(),
+                    raw_markdown: lines.join("\n"),
+                    sensitivity: req.sensitivity.clone(),
+                    tags: vec!["talkpass".into(), ch.target_type],
+                    force_reindex: false,
+                    ..Default::default()
+                }) {
+                    ingested += 1;
+                    pii_total += doc.pii_tokens_count;
+                    secrets_total += doc.secrets_redacted_count;
+                }
+            }
+        }
+    }
+
+    if req.include_connect
+        && let Ok(channels) = vault.list_connect_channels()
+    {
+        for ch in channels {
+            if let Ok(msgs) = vault.list_connect_messages(&ch.id, 100)
+                && !msgs.is_empty()
+            {
+                let mut lines = vec![format!("# ConnectPass · {} ({})", ch.name, ch.provider)];
+                for m in msgs.iter().rev() {
+                    let subj = if m.subject.is_empty() { "" } else { &m.subject };
+                    lines.push(format!("- **{}** [{}] {}: {}", m.sender_label, m.status, subj, m.body));
+                }
+                if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
+                    source_kind: "connectpass".into(),
+                    source_uri: format!("connectpass://{}", ch.id),
+                    source_machine: machine.to_string(),
+                    title: format!("ConnectPass · {} ({})", ch.name, ch.provider),
+                    mime_or_ext: "md".into(),
+                    raw_markdown: lines.join("\n"),
+                    sensitivity: req.sensitivity.clone(),
+                    tags: vec!["connectpass".into(), ch.provider],
+                    force_reindex: false,
+                    ..Default::default()
+                }) {
+                    ingested += 1;
+                    pii_total += doc.pii_tokens_count;
+                    secrets_total += doc.secrets_redacted_count;
+                }
+            }
+        }
+    }
+
+    if req.include_drives
+        && let Ok(vols) = vault.list_drives("brainpass", "", "")
+    {
+        for v in vols {
+            let md = format!(
+                "# DrivePass Kötet · {}\n\n- **Gép:** {}\n- **Mount:** `{}`\n- **Fájlrendszer / Busz:** {} / {}\n- **Fájlok száma:** {}\n- **Szabad hely:** {} / {} bájt\n- **Felhő szinkron:** {}",
+                v.label,
+                v.last_device_name,
+                v.last_mount_path,
+                v.fs_type,
+                v.bus_type,
+                v.file_count,
+                v.available_bytes,
+                v.total_bytes,
+                v.cloud_sync_opt_in
+            );
+            if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
+                source_kind: "drivepass".into(),
+                source_uri: format!("drivepass://{}", v.id),
+                source_machine: if v.last_device_name.is_empty() {
+                    machine.to_string()
+                } else {
+                    v.last_device_name
+                },
+                title: format!("Kötet leltár: {}", v.label),
+                mime_or_ext: "md".into(),
+                raw_markdown: md,
+                sensitivity: req.sensitivity.clone(),
+                tags: vec!["drive_inventory".into()],
+                force_reindex: false,
+                ..Default::default()
+            }) {
+                ingested += 1;
+                pii_total += doc.pii_tokens_count;
+                secrets_total += doc.secrets_redacted_count;
+            }
+        }
+    }
+
+    if req.include_cloud
+        && let Ok(conns) = vault.list_cloud_connections()
+    {
+        for conn in conns {
+            let mut md = format!(
+                "# CloudPass · {} ({})\n\n- **Host / Bucket:** {} / {}\n- **Sync Mód:** {} · **Mount:** `{}`\n- **Állapot:** {}",
+                conn.name,
+                conn.provider,
+                conn.host,
+                conn.bucket,
+                conn.sync_mode,
+                conn.mount_local_dir,
+                conn.status
+            );
+            let mut cloud_files = Vec::new();
+            if !conn.mount_local_dir.trim().is_empty() {
+                let mdir = PathBuf::from(conn.mount_local_dir.trim());
+                if mdir.is_dir() {
+                    for entry in walkdir::WalkDir::new(&mdir)
+                        .max_depth(3)
+                        .into_iter()
+                        .filter_map(|e| e.ok())
+                    {
+                        let fp = entry.path();
+                        if fp.is_file() {
+                            if let Some(name) = fp.file_name().and_then(|n| n.to_str()) {
+                                cloud_files.push(format!("- `{name}`"));
+                            }
+                            if cloud_files.len() <= 25
+                                && let Ok((f_md, mut f_tags)) = extract_file_to_markdown(fp)
+                            {
+                                let f_name = fp
+                                    .file_name()
+                                    .and_then(|n| n.to_str())
+                                    .unwrap_or("cloud-file")
+                                    .to_string();
+                                let f_ext = fp
+                                    .extension()
+                                    .and_then(|e| e.to_str())
+                                    .unwrap_or("bin")
+                                    .to_ascii_lowercase();
+                                f_tags.push("cloudpass".into());
+                                f_tags.push(conn.provider.clone());
+                                let rel = fp
+                                    .strip_prefix(&mdir)
+                                    .unwrap_or(fp)
+                                    .to_string_lossy()
+                                    .replace('\\', "/");
+                                let byte_size = fs::metadata(fp).map(|m| m.len()).unwrap_or(0);
+                                if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
+                                    source_kind: "cloudpass".into(),
+                                    source_uri: format!("cloudpass://{}/{}", conn.id, rel),
+                                    source_machine: machine.to_string(),
+                                    title: format!("{} · {}", conn.name, f_name),
+                                    mime_or_ext: f_ext,
+                                    raw_markdown: f_md,
+                                    sensitivity: req.sensitivity.clone(),
+                                    tags: f_tags,
+                                    byte_size,
+                                    force_reindex: false,
+                                    ..Default::default()
+                                }) {
+                                    ingested += 1;
+                                    pii_total += doc.pii_tokens_count;
+                                    secrets_total += doc.secrets_redacted_count;
+                                }
+                            }
+                        }
+                        if cloud_files.len() >= 40 {
+                            break;
+                        }
+                    }
+                }
+            }
+            if !cloud_files.is_empty() {
+                md.push_str("\n\n## Lokális szinkronizált fájlok\n");
+                md.push_str(&cloud_files.join("\n"));
+            }
+            if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
+                source_kind: "cloudpass".into(),
+                source_uri: format!("cloudpass://{}", conn.id),
+                source_machine: machine.to_string(),
+                title: format!("CloudPass: {} ({})", conn.name, conn.provider),
+                mime_or_ext: "md".into(),
+                raw_markdown: md,
+                sensitivity: req.sensitivity.clone(),
+                tags: vec!["cloudpass".into(), conn.provider.clone()],
+                force_reindex: false,
+                ..Default::default()
+            }) {
+                ingested += 1;
+                pii_total += doc.pii_tokens_count;
+                secrets_total += doc.secrets_redacted_count;
+            }
+        }
+    }
+
+    (ingested, pii_total, secrets_total)
+}
+
 pub async fn brain_ingest_sources_handler(
     State(state): State<AppState>,
     Json(req): Json<BrainIngestSourcesReq>,
 ) -> Response {
     let vault = state.vault.clone();
     let machine = local_machine_label();
-    let res = tokio::task::spawn_blocking(move || -> anyhow::Result<(usize, usize, usize)> {
-        let mut ingested = 0usize;
-        let mut pii_total = 0usize;
-        let mut secrets_total = 0usize;
-
-        if req.include_notes
-            && let Ok(notes) = vault.list_notes()
-        {
-            for n in notes {
-                if n.archived {
-                    continue;
-                }
-                let md = format!("# {}\n\n{}", n.title, n.body);
-                if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
-                    source_kind: "notespass".into(),
-                    source_uri: format!("notespass://{}", n.id),
-                    source_machine: machine.clone(),
-                    title: if n.title.trim().is_empty() { "Jegyzet".into() } else { n.title },
-                    mime_or_ext: "md".into(),
-                    raw_markdown: md,
-                    sensitivity: req.sensitivity.clone(),
-                    tags: n.labels,
-                    force_reindex: false,
-                    ..Default::default()
-                }) {
-                    ingested += 1;
-                    pii_total += doc.pii_tokens_count;
-                    secrets_total += doc.secrets_redacted_count;
-                }
-            }
-        }
-
-        if req.include_talk
-            && let Ok(channels) = vault.list_talk_channels()
-        {
-            for ch in channels {
-                if let Ok(msgs) = vault.list_talk_messages(&ch.id)
-                    && !msgs.is_empty()
-                {
-                    let mut lines = vec![format!("# TalkPass · {}", ch.name)];
-                    for m in msgs.iter().rev().take(80).rev() {
-                        lines.push(format!("- **{}**: {}", m.sender, m.body));
-                    }
-                    if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
-                        source_kind: "talkpass".into(),
-                        source_uri: format!("talkpass://{}", ch.id),
-                        source_machine: machine.clone(),
-                        title: format!("TalkPass · {}", ch.name),
-                        mime_or_ext: "md".into(),
-                        raw_markdown: lines.join("\n"),
-                        sensitivity: req.sensitivity.clone(),
-                        tags: vec!["talkpass".into(), ch.target_type],
-                        force_reindex: false,
-                        ..Default::default()
-                    }) {
-                        ingested += 1;
-                        pii_total += doc.pii_tokens_count;
-                        secrets_total += doc.secrets_redacted_count;
-                    }
-                }
-            }
-        }
-
-        if req.include_connect
-            && let Ok(channels) = vault.list_connect_channels()
-        {
-            for ch in channels {
-                if let Ok(msgs) = vault.list_connect_messages(&ch.id, 100)
-                    && !msgs.is_empty()
-                {
-                    let mut lines = vec![format!("# ConnectPass · {} ({})", ch.name, ch.provider)];
-                    for m in msgs.iter().rev() {
-                        let subj = if m.subject.is_empty() { "" } else { &m.subject };
-                        lines.push(format!("- **{}** [{}] {}: {}", m.sender_label, m.status, subj, m.body));
-                    }
-                    if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
-                        source_kind: "connectpass".into(),
-                        source_uri: format!("connectpass://{}", ch.id),
-                        source_machine: machine.clone(),
-                        title: format!("ConnectPass · {} ({})", ch.name, ch.provider),
-                        mime_or_ext: "md".into(),
-                        raw_markdown: lines.join("\n"),
-                        sensitivity: req.sensitivity.clone(),
-                        tags: vec!["connectpass".into(), ch.provider],
-                        force_reindex: false,
-                        ..Default::default()
-                    }) {
-                        ingested += 1;
-                        pii_total += doc.pii_tokens_count;
-                        secrets_total += doc.secrets_redacted_count;
-                    }
-                }
-            }
-        }
-
-        if req.include_drives
-            && let Ok(vols) = vault.list_drives("brainpass", "", "")
-        {
-            for v in vols {
-                let md = format!(
-                    "# DrivePass Kötet · {}\n\n- **Gép:** {}\n- **Mount:** `{}`\n- **Fájlrendszer / Busz:** {} / {}\n- **Fájlok száma:** {}\n- **Szabad hely:** {} / {} bájt\n- **Felhő szinkron:** {}",
-                    v.label,
-                    v.last_device_name,
-                    v.last_mount_path,
-                    v.fs_type,
-                    v.bus_type,
-                    v.file_count,
-                    v.available_bytes,
-                    v.total_bytes,
-                    v.cloud_sync_opt_in
-                );
-                if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
-                    source_kind: "drivepass".into(),
-                    source_uri: format!("drivepass://{}", v.id),
-                    source_machine: if v.last_device_name.is_empty() {
-                        machine.clone()
-                    } else {
-                        v.last_device_name
-                    },
-                    title: format!("Kötet leltár: {}", v.label),
-                    mime_or_ext: "md".into(),
-                    raw_markdown: md,
-                    sensitivity: req.sensitivity.clone(),
-                    tags: vec!["drive_inventory".into()],
-                    force_reindex: false,
-                    ..Default::default()
-                }) {
-                    ingested += 1;
-                    pii_total += doc.pii_tokens_count;
-                    secrets_total += doc.secrets_redacted_count;
-                }
-            }
-        }
-
-        if req.include_cloud
-            && let Ok(conns) = vault.list_cloud_connections()
-        {
-            for conn in conns {
-                let mut md = format!(
-                    "# CloudPass · {} ({})\n\n- **Host / Bucket:** {} / {}\n- **Sync Mód:** {} · **Mount:** `{}`\n- **Állapot:** {}",
-                    conn.name,
-                    conn.provider,
-                    conn.host,
-                    conn.bucket,
-                    conn.sync_mode,
-                    conn.mount_local_dir,
-                    conn.status
-                );
-                let mut cloud_files = Vec::new();
-                if !conn.mount_local_dir.trim().is_empty() {
-                    let mdir = PathBuf::from(conn.mount_local_dir.trim());
-                    if mdir.is_dir() {
-                        for entry in walkdir::WalkDir::new(&mdir)
-                            .max_depth(3)
-                            .into_iter()
-                            .filter_map(|e| e.ok())
-                        {
-                            let fp = entry.path();
-                            if fp.is_file() {
-                                if let Some(name) = fp.file_name().and_then(|n| n.to_str()) {
-                                    cloud_files.push(format!("- `{name}`"));
-                                }
-                                if cloud_files.len() <= 25
-                                    && let Ok((f_md, mut f_tags)) = extract_file_to_markdown(fp)
-                                {
-                                    let f_name = fp
-                                        .file_name()
-                                        .and_then(|n| n.to_str())
-                                        .unwrap_or("cloud-file")
-                                        .to_string();
-                                    let f_ext = fp
-                                        .extension()
-                                        .and_then(|e| e.to_str())
-                                        .unwrap_or("bin")
-                                        .to_ascii_lowercase();
-                                    f_tags.push("cloudpass".into());
-                                    f_tags.push(conn.provider.clone());
-                                    let rel = fp
-                                        .strip_prefix(&mdir)
-                                        .unwrap_or(fp)
-                                        .to_string_lossy()
-                                        .replace('\\', "/");
-                                    let byte_size = fs::metadata(fp).map(|m| m.len()).unwrap_or(0);
-                                    if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
-                                        source_kind: "cloudpass".into(),
-                                        source_uri: format!("cloudpass://{}/{}", conn.id, rel),
-                                        source_machine: machine.clone(),
-                                        title: format!("{} · {}", conn.name, f_name),
-                                        mime_or_ext: f_ext,
-                                        raw_markdown: f_md,
-                                        sensitivity: req.sensitivity.clone(),
-                                        tags: f_tags,
-                                        byte_size,
-                                        force_reindex: false,
-                                        ..Default::default()
-                                    }) {
-                                        ingested += 1;
-                                        pii_total += doc.pii_tokens_count;
-                                        secrets_total += doc.secrets_redacted_count;
-                                    }
-                                }
-                            }
-                            if cloud_files.len() >= 40 {
-                                break;
-                            }
-                        }
-                    }
-                }
-                if !cloud_files.is_empty() {
-                    md.push_str("\n\n## Lokális szinkronizált fájlok\n");
-                    md.push_str(&cloud_files.join("\n"));
-                }
-                if let Ok(doc) = vault.ingest_brain_document(&IngestBrainDocReq {
-                    source_kind: "cloudpass".into(),
-                    source_uri: format!("cloudpass://{}", conn.id),
-                    source_machine: machine.clone(),
-                    title: format!("CloudPass: {} ({})", conn.name, conn.provider),
-                    mime_or_ext: "md".into(),
-                    raw_markdown: md,
-                    sensitivity: req.sensitivity.clone(),
-                    tags: vec!["cloudpass".into(), conn.provider.clone()],
-                    force_reindex: false,
-                    ..Default::default()
-                }) {
-                    ingested += 1;
-                    pii_total += doc.pii_tokens_count;
-                    secrets_total += doc.secrets_redacted_count;
-                }
-            }
-        }
-
-        Ok((ingested, pii_total, secrets_total))
-    })
-    .await;
+    let res = tokio::task::spawn_blocking(move || run_sources_ingest_blocking(&vault, &machine, &req))
+        .await;
 
     match res {
-        Ok(Ok((ingested, pii_total, secrets_total))) => {
+        Ok((ingested, pii_total, secrets_total)) => {
             record_audit_event(
                 &state,
                 "brain_ingest_sources",
@@ -962,7 +995,6 @@ pub async fn brain_ingest_sources_handler(
             }))
             .into_response()
         }
-        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
     }
 }
@@ -1252,6 +1284,343 @@ pub async fn brain_doc_enrich_handler(
     .into_response()
 }
 
+pub async fn execute_brain_watch_rule(
+    state: &AppState,
+    rule: &BrainWatchRuleDto,
+) -> anyhow::Result<(usize, String)> {
+    let vault = state.vault.clone();
+    let machine = local_machine_label();
+    let rule_c = rule.clone();
+
+    let (ingested, status) = tokio::task::spawn_blocking(move || -> (usize, String) {
+        let mut count = 0usize;
+        let status_str = match rule_c.source_kind.as_str() {
+            "unified_sources" => {
+                let req = BrainIngestSourcesReq {
+                    include_connect: true,
+                    include_talk: true,
+                    include_notes: true,
+                    include_drives: true,
+                    include_cloud: true,
+                    sensitivity: rule_c.sensitivity.clone(),
+                };
+                let (ing, _, _) = run_sources_ingest_blocking(&vault, &machine, &req);
+                count = ing;
+                "ok".to_string()
+            }
+            "cloud_mount" => {
+                let req = BrainIngestSourcesReq {
+                    include_connect: false,
+                    include_talk: false,
+                    include_notes: false,
+                    include_drives: false,
+                    include_cloud: true,
+                    sensitivity: rule_c.sensitivity.clone(),
+                };
+                let (ing, _, _) = run_sources_ingest_blocking(&vault, &machine, &req);
+                count = ing;
+                "ok".to_string()
+            }
+            _ => match resolve_folder_path(&rule_c.target_path) {
+                Ok(root) => {
+                    let (ing, _, _, _, errs) = run_folder_ingest_blocking(
+                        &vault,
+                        &machine,
+                        &root,
+                        &rule_c.sensitivity,
+                        &rule_c.allowed_role_ids,
+                        &rule_c.allowed_agent_ids,
+                        &["scheduled_crawler".to_string()],
+                        100,
+                        false,
+                    );
+                    count = ing;
+                    if errs.is_empty() {
+                        "ok".to_string()
+                    } else {
+                        "partial_error".to_string()
+                    }
+                }
+                Err(e) => format!("error: {e}"),
+            },
+        };
+
+        if rule_c.auto_enrich
+            && let Ok(latest) = vault.search_brain_docs(None, None, None, None, None, 5)
+        {
+            for d in latest {
+                if !d.tags.iter().any(|t| t == "ai_summary") {
+                    let summary = build_deterministic_offline_summary(&d);
+                    let updated_md = format!(
+                        "{}\n\n---\n## AI Összefoglaló (Zero-Cloud)\n_Motor: offline_extractive_\n\n{}",
+                        d.markdown_anonymized, summary
+                    );
+                    let mut tags = d.tags.clone();
+                    tags.push("ai_summary".into());
+                    let _ = vault.ingest_brain_document(&IngestBrainDocReq {
+                        source_kind: d.source_kind,
+                        source_uri: d.source_uri,
+                        source_machine: d.source_machine,
+                        title: d.title,
+                        mime_or_ext: d.mime_or_ext,
+                        raw_markdown: updated_md,
+                        sensitivity: d.sensitivity,
+                        allowed_role_ids: d.allowed_role_ids,
+                        allowed_agent_ids: d.allowed_agent_ids,
+                        tags,
+                        byte_size: d.byte_size,
+                        force_reindex: true,
+                    });
+                }
+            }
+        }
+
+        let _ = vault.mark_brain_watch_run(&rule_c.id, count, &status_str);
+        (count, status_str)
+    })
+    .await?;
+
+    record_audit_event(
+        state,
+        "brain_watcher_executed",
+        &rule.id,
+        serde_json::json!({
+            "name": rule.name,
+            "source_kind": rule.source_kind,
+            "ingested": ingested,
+            "status": status,
+            "how": "BrainPass Scheduled Crawler",
+        }),
+    )
+    .await;
+
+    Ok((ingested, status))
+}
+
+pub fn spawn_brain_crawler_loop(
+    state: AppState,
+    mut stop_rx: tokio::sync::watch::Receiver<bool>,
+) {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(60));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // Consume initial immediate tick so daemon startup remains instantaneous.
+        ticker.tick().await;
+        loop {
+            tokio::select! {
+                _ = stop_rx.changed() => {
+                    if *stop_rx.borrow() {
+                        break;
+                    }
+                }
+                _ = ticker.tick() => {
+                    let vault = state.vault.clone();
+                    let now_ms = crate::now_unix_ms();
+                    if let Ok(Ok(due)) = tokio::task::spawn_blocking(move || vault.due_brain_watch_rules(now_ms)).await {
+                        for rule in due {
+                            let _ = execute_brain_watch_rule(&state, &rule).await;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+pub async fn brain_watchers_list_handler(State(state): State<AppState>) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.list_brain_watch_rules()).await {
+        Ok(Ok(rules)) => Json(rules).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+pub async fn brain_watchers_upsert_handler(
+    State(state): State<AppState>,
+    Json(req): Json<UpsertBrainWatchRuleReq>,
+) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.upsert_brain_watch_rule(&req)).await {
+        Ok(Ok(rule)) => {
+            record_audit_event(
+                &state,
+                "brain_watcher_saved",
+                &rule.id,
+                serde_json::json!({ "name": rule.name, "interval_minutes": rule.interval_minutes }),
+            )
+            .await;
+            Json(serde_json::json!({ "ok": true, "rule": rule })).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+pub async fn brain_watchers_update_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(mut req): Json<UpsertBrainWatchRuleReq>,
+) -> Response {
+    req.id = Some(id);
+    brain_watchers_upsert_handler(State(state), Json(req)).await
+}
+
+pub async fn brain_watchers_delete_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let vault = state.vault.clone();
+    let id_c = id.clone();
+    match tokio::task::spawn_blocking(move || vault.delete_brain_watch_rule(&id_c)).await {
+        Ok(Ok(deleted)) => {
+            record_audit_event(&state, "brain_watcher_deleted", &id, serde_json::json!({ "deleted": deleted })).await;
+            Json(serde_json::json!({ "ok": deleted })).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+pub async fn brain_watchers_run_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let vault = state.vault.clone();
+    let id_c = id.clone();
+    let rule = match tokio::task::spawn_blocking(move || {
+        Ok::<_, anyhow::Error>(vault.list_brain_watch_rules()?.into_iter().find(|r| r.id == id_c))
+    })
+    .await
+    {
+        Ok(Ok(Some(r))) => r,
+        Ok(Ok(None)) => return api_err(StatusCode::NOT_FOUND, "Ütemezési szabály nem található."),
+        Ok(Err(e)) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    };
+    match execute_brain_watch_rule(&state, &rule).await {
+        Ok((ingested, status)) => Json(serde_json::json!({
+            "ok": status != "error",
+            "ingested": ingested,
+            "status": status,
+        }))
+        .into_response(),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+    }
+}
+
+pub(crate) fn build_compliance_report_payload(
+    machine: &str,
+    network_mode: &str,
+    stats: &filepass_vault::BrainStatsDto,
+    watchers_count: usize,
+    enclaves_count: usize,
+    roles_count: usize,
+    channels_count: usize,
+    safety: &filepass_vault::AssetSafetyReportDto,
+    audit: &filepass_vault::AuditChainVerifyDto,
+) -> serde_json::Value {
+    let generated_at_ms = crate::now_unix_ms();
+    let markdown_report = format!(
+        "# SkillPass Space · EU GDPR & Vállalati Adatvagyon Audit Riport\n\
+        \n\
+        - **Gép:** {machine}\n\
+        - **Hálózati Szuverenitási Mód:** `{network_mode}`\n\
+        - **Generálva (UNIX ms):** `{generated_at_ms}`\n\
+        \n\
+        ## 1. Kriptográfiai Integritás & Tamper-Evident Audit Lánc\n\
+        - **Audit lánc állapota:** {}\n\
+        - **Audit bejegyzések száma:** {} (`{}`)\n\
+        - **Post-Quantum védelem:** `NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20-Poly1305` · Blind RAM enklávék: {}\n\
+        \n\
+        ## 2. BrainPass Vállalati Adatvagyon & PII Védelem\n\
+        - **Indexelt dokumentumok:** {} db ({} bájt)\n\
+        - **Tokenizált PII kulcspárok (visszafejthető zárt Vaultból):** {} db\n\
+        - **Végleg eltávolított titkok (API kulcsok / jelszavak):** {} db\n\
+        - **Ütemezett háttér-crawler szabályok:** {} db\n\
+        - **RolePass szerepkörök / ConnectPass csatornák:** {} szerepkör · {} csatorna\n\
+        \n\
+        ## 3. 3-2-1 Vállalati Adatbiztonsági Mérés\n\
+        - **Összes leltározott fájl:** {} db (Red: {} · Yellow: {} · Green 3-2-1 védett: {})\n\
+        - **Csatlakoztatott kötetek / Független médiák:** {} kötet · {} adathordozó\n",
+        if audit.valid { "HITELESÍTETT (Ép BLAKE3 lánc)" } else { "FIGYELMEZTETÉS (Lánctörés észlelve)" },
+        audit.total_entries,
+        audit.head_hash,
+        enclaves_count,
+        stats.total_docs,
+        stats.total_bytes,
+        stats.total_pii_tokens,
+        stats.total_secrets_redacted,
+        watchers_count,
+        roles_count,
+        channels_count,
+        safety.total_files,
+        safety.red_files,
+        safety.yellow_files,
+        safety.green_files,
+        safety.total_volumes,
+        safety.distinct_media_count,
+    );
+    let report_blake3 = blake3::hash(markdown_report.as_bytes()).to_hex().to_string();
+    serde_json::json!({
+        "generated_at_ms": generated_at_ms,
+        "machine": machine,
+        "network_mode": network_mode,
+        "vault_unlocked": stats.vault_unlocked,
+        "audit_chain_valid": audit.valid,
+        "audit_total_entries": audit.total_entries,
+        "audit_head_hash": audit.head_hash,
+        "total_docs": stats.total_docs,
+        "total_bytes": stats.total_bytes,
+        "total_pii_tokens": stats.total_pii_tokens,
+        "total_secrets_redacted": stats.total_secrets_redacted,
+        "watchers_count": watchers_count,
+        "enclaves_count": enclaves_count,
+        "roles_count": roles_count,
+        "channels_count": channels_count,
+        "safety_total_files": safety.total_files,
+        "safety_red_files": safety.red_files,
+        "safety_yellow_files": safety.yellow_files,
+        "safety_green_files": safety.green_files,
+        "report_blake3": report_blake3,
+        "markdown_report": markdown_report,
+    })
+}
+
+pub async fn brain_compliance_report_handler(State(state): State<AppState>) -> Response {
+    let vault = state.vault.clone();
+    let machine = local_machine_label();
+    let profile = filepass_sync::load_network_sovereignty_profile(&crate::updater_base_dir(&state));
+    let mode_str = format!("{:?}", profile.mode);
+
+    match tokio::task::spawn_blocking(move || -> anyhow::Result<serde_json::Value> {
+        let stats = vault.brain_stats()?;
+        let watchers = vault.list_brain_watch_rules().unwrap_or_default();
+        let enclaves = vault.list_confidential_enclaves().unwrap_or_default();
+        let roles = vault.list_roles().unwrap_or_default();
+        let channels = vault.list_connect_channels().unwrap_or_default();
+        let safety = vault.asset_safety_report(Some("all"), 200)?;
+        let audit = vault.verify_audit_chain()?;
+        Ok(build_compliance_report_payload(
+            &machine,
+            &mode_str,
+            &stats,
+            watchers.len(),
+            enclaves.len(),
+            roles.len(),
+            channels.len(),
+            &safety,
+            &audit,
+        ))
+    })
+    .await
+    {
+        Ok(Ok(val)) => Json(val).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1310,5 +1679,62 @@ mod tests {
         assert!(summary.contains("[[SP:EMAIL:ABCDEF12]]"));
         assert!(summary.contains("Fő fejezetek"));
         assert!(summary.contains("1 db"));
+    }
+
+    #[test]
+    fn compliance_report_contains_gdpr_and_321_metrics() {
+        let stats = filepass_vault::BrainStatsDto {
+            total_docs: 12,
+            total_bytes: 4096,
+            total_pii_tokens: 9,
+            total_secrets_redacted: 3,
+            vault_unlocked: true,
+            ..Default::default()
+        };
+        let safety = filepass_vault::AssetSafetyReportDto {
+            total_files: 20,
+            total_hashed_files: 20,
+            unhashed_files: 0,
+            unique_content_hashes: 15,
+            red_files: 2,
+            yellow_files: 3,
+            green_files: 15,
+            red_bytes: 200,
+            yellow_bytes: 300,
+            green_bytes: 3596,
+            total_volumes: 3,
+            distinct_media_count: 2,
+            offsite_or_cloud_volumes: 1,
+            distinct_hosts: 2,
+            rule_3_copies_pct: 75.0,
+            rule_2_media_ok: true,
+            rule_1_offsite_ok: true,
+            overall_score: 85,
+            filter: "all".into(),
+            items: Vec::new(),
+        };
+        let audit = filepass_vault::AuditChainVerifyDto {
+            valid: true,
+            total_entries: 42,
+            broken_at_seq: None,
+            head_hash: "blake3head001".into(),
+            detail: "OK".into(),
+        };
+        let payload = build_compliance_report_payload(
+            "MacBook-Pro",
+            "LocalOnly",
+            &stats,
+            2,
+            1,
+            4,
+            3,
+            &safety,
+            &audit,
+        );
+        let md = payload["markdown_report"].as_str().unwrap();
+        assert!(md.contains("EU GDPR"));
+        assert!(md.contains("Green 3-2-1 védett: 15"));
+        assert_eq!(payload["audit_chain_valid"], true);
+        assert_eq!(payload["report_blake3"].as_str().unwrap().len(), 64);
     }
 }

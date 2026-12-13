@@ -21,10 +21,14 @@ import type {
   AutomationConditionDto,
   AutomationDto,
   AutomationRunDto,
+  BrainComplianceReportDto,
   BrainDocDto,
   BrainIngestResultDto,
   BrainRehydrateResp,
   BrainStatsDto,
+  BrainWatchRuleDto,
+  ConfidentialEnclaveDto,
+  EnclaveAttestationVerifyDto,
   CatalogSearchHit,
   CatalogVolumeDto,
   ClientDiagnosticsSnapshot,
@@ -164,6 +168,8 @@ import type {
   LocalRollbackVersionDto,
   UpdatePrefsDto,
   UpdateStatusDto,
+  UpsertBrainWatchRuleReq,
+  UpsertConfidentialEnclaveReq,
   UpsertConnectChannelReq,
   UpsertRoleAssignmentReq,
   UpsertRoleReq,
@@ -2639,6 +2645,52 @@ export const api = {
       {
         method: "POST",
         body: JSON.stringify(req ?? {}),
+      }
+    ),
+  listBrainWatchers: () => apiFetch<BrainWatchRuleDto[]>("/api/brain/watchers"),
+  upsertBrainWatcher: (req: UpsertBrainWatchRuleReq) =>
+    apiFetch<{ ok: boolean; rule: BrainWatchRuleDto }>("/api/brain/watchers", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  updateBrainWatcher: (id: string, req: UpsertBrainWatchRuleReq) =>
+    apiFetch<{ ok: boolean; rule: BrainWatchRuleDto }>(
+      `/api/brain/watchers/${encodeURIComponent(id)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(req),
+      }
+    ),
+  deleteBrainWatcher: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/brain/watchers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  runBrainWatcher: (id: string) =>
+    apiFetch<{ ok: boolean; ingested: number; status: string }>(
+      `/api/brain/watchers/${encodeURIComponent(id)}/run`,
+      {
+        method: "POST",
+        body: JSON.stringify({}),
+      }
+    ),
+  getBrainComplianceReport: () =>
+    apiFetch<BrainComplianceReportDto>("/api/brain/compliance-report"),
+  listQueueEnclaves: () => apiFetch<ConfidentialEnclaveDto[]>("/api/queue/enclaves"),
+  upsertQueueEnclave: (req: UpsertConfidentialEnclaveReq) =>
+    apiFetch<{ ok: boolean; enclave: ConfidentialEnclaveDto }>("/api/queue/enclaves", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  deleteQueueEnclave: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/queue/enclaves/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  verifyQueueEnclave: (id: string) =>
+    apiFetch<EnclaveAttestationVerifyDto>(
+      `/api/queue/enclaves/${encodeURIComponent(id)}/verify`,
+      {
+        method: "POST",
+        body: JSON.stringify({}),
       }
     ),
 };

@@ -385,6 +385,27 @@ def install_mock_daemon_routes(page) -> None:
                     "runtimes": ["ollama", "python3"],
                 }
             ]
+        elif ep == "/api/queue/enclaves":
+            data = [
+                {
+                    "id": "enc_mock_eu",
+                    "name": "EU Frankfurt TDX Enclave",
+                    "provider": "skillpass_eu_enclave",
+                    "region": "EU-DE",
+                    "endpoint_url": "https://enclave-01.skillpass.space",
+                    "attestation_hash": "a1b2c3d4e5f6a1b2c3d4e5f6",
+                    "pq_key_id": "sppq_demo_enclave_1",
+                    "mlkem768_ek_hex": "00",
+                    "x25519_pk_hex": "00",
+                    "ram_only_zero_retention": True,
+                    "max_sensitivity": "restricted",
+                    "hourly_spc_rate": 4.0,
+                    "enabled": True,
+                    "verified_at_ms": 1765560000000,
+                    "created_at_ms": 1765560000000,
+                    "updated_at_ms": 1765560000000,
+                }
+            ]
         elif ep.startswith("/api/drives/") and not ep.endswith("/scan"):
             data = {
                 "summary": mock_drives[0], "largest_files": [], "largest_folders": [],
@@ -638,6 +659,10 @@ def install_mock_daemon_routes(page) -> None:
             data = {"total_docs": 1, "total_bytes": 2048, "total_pii_tokens": 2, "total_secrets_redacted": 1, "vault_unlocked": True, "by_source": {"contract": 1}, "by_sensitivity": {"internal": 1}}
         elif ep == "/api/brain/docs":
             data = [{"id": "bdoc_1", "source_kind": "contract", "source_uri": "local:///contracts/nda.md", "source_machine": "MacBook-Pro", "title": "Partner NDA 2026", "mime_or_ext": "md", "content_blake3": "abc", "markdown_anonymized": "Email: [[SP:EMAIL:1234ABCD]]", "pii_session_id": "bp_1", "pii_tokens_count": 1, "secrets_redacted_count": 0, "sensitivity": "internal", "allowed_role_ids": [], "allowed_agent_ids": [], "tags": ["nda"], "byte_size": 256, "indexed_at_ms": 1765560000000, "updated_at_ms": 1765560000000}]
+        elif ep == "/api/brain/watchers":
+            data = []
+        elif ep == "/api/brain/compliance-report":
+            data = {"generated_at_ms": 1765560000000, "machine": "MacBook-Pro", "network_mode": "EuCosmos", "vault_unlocked": True, "audit_chain_valid": True, "audit_total_entries": 12, "audit_head_hash": "abc12345", "total_docs": 1, "total_bytes": 2048, "total_pii_tokens": 2, "total_secrets_redacted": 1, "watchers_count": 0, "enclaves_count": 1, "roles_count": 1, "channels_count": 0, "safety_total_files": 10, "safety_red_files": 0, "safety_yellow_files": 2, "safety_green_files": 8, "report_blake3": "deadbeef1234567890", "markdown_report": "# GDPR"}
         elif ep == "/api/partners/grants":
             data = {"local_node_id": "sp-node-mock-01", "grants": [], "incoming": []}
         elif ep == "/api/agents/governance":

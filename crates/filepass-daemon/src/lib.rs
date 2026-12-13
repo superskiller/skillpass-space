@@ -1134,6 +1134,17 @@ fn build_router_and_state(
         .route("/api/brain/ingest/sources", post(brain::brain_ingest_sources_handler))
         .route("/api/brain/ingest/queue", post(brain::brain_ingest_queue_handler))
         .route(
+            "/api/brain/watchers",
+            get(brain::brain_watchers_list_handler).post(brain::brain_watchers_upsert_handler),
+        )
+        .route(
+            "/api/brain/watchers/{id}",
+            axum::routing::put(brain::brain_watchers_update_handler)
+                .delete(brain::brain_watchers_delete_handler),
+        )
+        .route("/api/brain/watchers/{id}/run", post(brain::brain_watchers_run_handler))
+        .route("/api/brain/compliance-report", get(brain::brain_compliance_report_handler))
+        .route(
             "/api/partners/grants",
             get(partners::partners_list_handler).post(partners::partners_create_handler),
         )
@@ -1285,6 +1296,18 @@ fn build_router_and_state(
         // QueuePass
         .route("/api/queue/workers", get(suite::queue_workers_handler))
         .route("/api/queue/credits", get(suite::queue_credits_handler))
+        .route(
+            "/api/queue/enclaves",
+            get(suite::queue_enclaves_list_handler).post(suite::queue_enclaves_upsert_handler),
+        )
+        .route(
+            "/api/queue/enclaves/{id}",
+            axum::routing::delete(suite::queue_enclaves_delete_handler),
+        )
+        .route(
+            "/api/queue/enclaves/{id}/verify",
+            post(suite::queue_enclaves_verify_handler),
+        )
         .route(
             "/api/queue/jobs",
             get(suite::queue_jobs_list_handler).post(suite::queue_jobs_create_handler),
@@ -1478,6 +1501,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     suite::register_queue_p2p_handler(bg_state.clone()).await;
     roles::install_monitor_admin_rpc_handler(&bg_state).await;
     suite::spawn_autopass_scheduler(bg_state.clone(), sched_stop_rx.clone());
+    brain::spawn_brain_crawler_loop(bg_state.clone(), sched_stop_rx.clone());
     suite::spawn_remote_p2p_refresher(bg_state.clone(), sched_stop_rx.clone());
     talk_mesh::spawn_talk_mesh_sync_loop(bg_state.clone(), sched_stop_rx.clone());
     spawn_space_remote_command_poller(bg_state.clone(), sched_stop_rx.clone());

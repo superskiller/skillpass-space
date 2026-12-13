@@ -11,12 +11,18 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Server,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
-import type { QueueJobDto, QueueWorkerDto, SpaceCreditSummaryDto } from "../types/api";
+import type {
+  ConfidentialEnclaveDto,
+  QueueJobDto,
+  QueueWorkerDto,
+  SpaceCreditSummaryDto,
+} from "../types/api";
 import { FolderPickerModal } from "./FolderPickerModal";
 
 interface QueuePassViewProps {
@@ -30,20 +36,29 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
   onShowToast,
   onOpenBrainPass,
 }) => {
-  const { tr, trf } = useI18n();
+  const { tr, trf, bcp47 } = useI18n();
 
   const [jobs, setJobs] = useState<QueueJobDto[]>([]);
   const [workers, setWorkers] = useState<QueueWorkerDto[]>([]);
+  const [enclaves, setEnclaves] = useState<ConfidentialEnclaveDto[]>([]);
   const [credits, setCredits] = useState<SpaceCreditSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [executingJobId, setExecutingJobId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
+  const [showEnclaveForm, setShowEnclaveForm] = useState(false);
+  const [encName, setEncName] = useState("");
+  const [encRegion, setEncRegion] = useState("EU-DE");
+  const [encProvider, setEncProvider] = useState("skillpass_eu_enclave");
+  const [encEndpoint, setEncEndpoint] = useState("");
+  const [encRate, setEncRate] = useState(4.0);
+  const [verifyingEncId, setVerifyingEncId] = useState<string | null>(null);
+
   const [title, setTitle] = useState("");
   const [jobType, setJobType] = useState("photo_ai_batch");
-  const [distributionMode, setDistributionMode] = useState<"own_machines" | "space_network">(
-    "own_machines"
-  );
+  const [distributionMode, setDistributionMode] = useState<
+    "own_machines" | "rented_enclave" | "space_network"
+  >("own_machines");
   const [pqEncrypted, setPqEncrypted] = useState(true);
   const [sourceFolder, setSourceFolder] = useState(activeLocalUri || "");
   const [modelId, setModelId] = useState("sdxl-turbo-fp16");
@@ -53,14 +68,16 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [jList, wList, cSum] = await Promise.all([
+      const [jList, wList, cSum, encList] = await Promise.all([
         api.listQueueJobs(),
         api.listQueueWorkers(),
         api.getSpaceCredits(),
+        api.listQueueEnclaves().catch(() => [] as ConfidentialEnclaveDto[]),
       ]);
       setJobs(jList);
       setWorkers(wList);
       setCredits(cSum);
+      setEnclaves(encList);
     } catch (e) {
       onShowToast(String(e));
     } finally {
@@ -199,6 +216,9 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
               <option value="own_machines">
                 {tr("Csak saját gépeim (P2P Mesh)", "Own Machines Only (Mesh)")}
               </option>
+              <option value="rented_enclave">
+                {tr("Bérelt Kvantum Enklávé (Tier 2 · Blind RAM)", "Rented Confidential Enclave (Tier 2 · Blind RAM)")}
+              </option>
               <option value="space_network">
                 {tr("SkillPass Közösségi Hálózat (PQ-Vak + Space Kredit)", "SkillPass Space Network (PQ-Blind + Credits)")}
               </option>
@@ -301,6 +321,165 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             </span>
           </div>
         ))}
+      </div>
+
+      {/* Confidential Compute Enclaves (Tier 2 · Blind RAM) */}
+      <div className="drive-detail-card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Server size={16} color="#2563EB" />
+            <div>
+              <strong>{tr("Bérelt Kvantum Enklávék (Tier 2 · Blind RAM)", "Confidential Compute Enclaves (Tier 2 · Blind RAM)")}</strong>
+              <div className="muted-sm">
+                {tr(
+                  "ML-KEM-768 + X25519 hardveresen izolált számítási csomópontok nulla nyers-adat hozzáféréssel",
+                  "NIST ML-KEM-768 + X25519 isolated compute nodes with zero raw plaintext retention"
+                )}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-sm primary"
+            onClick={() => setShowEnclaveForm((v) => !v)}
+          >
+            <Plus size={13} /> <span>{tr("Új Enklávé felvétele", "Add Enclave")}</span>
+          </button>
+        </div>
+
+        {showEnclaveForm && (
+          <div className="prj-datasheet-grid" style={{ marginTop: 10 }}>
+            <div className="task-modal-field">
+              <label>{tr("Enklávé neve*", "Enclave Name*")}</label>
+              <input
+                value={encName}
+                onChange={(e) => setEncName(e.target.value)}
+                placeholder={tr("pl. EU-Frankfurt TDX Enklávé", "e.g. EU-Frankfurt TDX Node")}
+              />
+            </div>
+            <div className="task-modal-field">
+              <label>{tr("Régió / Zóna", "Region")}</label>
+              <select value={encRegion} onChange={(e) => setEncRegion(e.target.value)}>
+                <option value="EU-DE">{"EU-DE (Frankfurt)"}</option>
+                <option value="EU-HU">{"EU-HU (Budapest)"}</option>
+                <option value="EU-FI">{"EU-FI (Helsinki)"}</option>
+                <option value="LOCAL">{"LOCAL (LAN / On-Prem)"}</option>
+              </select>
+            </div>
+            <div className="task-modal-field">
+              <label>{tr("Szolgáltató típus", "Provider")}</label>
+              <select value={encProvider} onChange={(e) => setEncProvider(e.target.value)}>
+                <option value="skillpass_eu_enclave">{tr("SkillPass Szuverén EU Enklávé", "SkillPass Sovereign EU")}</option>
+                <option value="intel_tdx_self">{tr("Saját Intel TDX / SEV-SNP", "Self-hosted TDX / SEV-SNP")}</option>
+              </select>
+            </div>
+            <div className="task-modal-field">
+              <label>{tr("Végpont URL (opcionális)", "Endpoint URL (optional)")}</label>
+              <input
+                value={encEndpoint}
+                onChange={(e) => setEncEndpoint(e.target.value)}
+                placeholder={"https://enclave-01.skillpass.space"}
+              />
+            </div>
+            <div className="task-modal-field">
+              <label>{tr("Óradíj (SPC)", "Rate (SPC/h)")}</label>
+              <input
+                type="number"
+                step="0.5"
+                min={0}
+                value={encRate}
+                onChange={(e) => setEncRate(Number(e.target.value))}
+              />
+            </div>
+            <div className="task-modal-field" style={{ justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="btn-sm primary"
+                onClick={async () => {
+                  if (!encName.trim()) return;
+                  try {
+                    await api.upsertQueueEnclave({
+                      name: encName.trim(),
+                      provider: encProvider,
+                      region: encRegion,
+                      endpoint_url: encEndpoint.trim(),
+                      hourly_spc_rate: Number(encRate) || 4.0,
+                      enabled: true,
+                    });
+                    setEncName("");
+                    setEncEndpoint("");
+                    setShowEnclaveForm(false);
+                    onShowToast(tr("Enklávé PQ kulcspárral regisztrálva.", "Enclave registered with ML-KEM-768 keys."));
+                    await loadAll();
+                  } catch (err) {
+                    onShowToast(String(err));
+                  }
+                }}
+              >
+                <ShieldCheck size={13} /> <span>{tr("Regisztrálás & PQ Kulcsgenerálás", "Register & Generate PQ Keys")}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {enclaves.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
+            {enclaves.map((enc) => (
+              <div key={enc.id} className="sp-surface-card" style={{ padding: "8px 12px", gap: 4 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <strong>{enc.name}</strong>
+                    <span className="pill-badge primary">{enc.region}</span>
+                    <span className="pill-badge">{enc.pq_key_id}</span>
+                    <span className="muted-sm">{`${enc.hourly_spc_rate} SPC/h`}</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <button
+                      type="button"
+                      className="btn-xs primary"
+                      disabled={verifyingEncId === enc.id}
+                      onClick={async () => {
+                        setVerifyingEncId(enc.id);
+                        try {
+                          const v = await api.verifyQueueEnclave(enc.id);
+                          onShowToast(
+                            trf("PQ Attestation sikeres ({0} · {1} B boríték).", "PQ Attestation verified ({0} · {1} B envelope).", [
+                              v.pq_key_id,
+                              v.ciphertext_bytes,
+                            ])
+                          );
+                          await loadAll();
+                        } catch (err) {
+                          onShowToast(String(err));
+                        } finally {
+                          setVerifyingEncId(null);
+                        }
+                      }}
+                    >
+                      <ShieldCheck size={12} /> <span>{tr("PQ Attestation Teszt", "Verify PQ Seal")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-xs danger"
+                      onClick={async () => {
+                        await api.deleteQueueEnclave(enc.id);
+                        await loadAll();
+                      }}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+                <div className="muted-sm">
+                  {tr("Attestáció:", "Attestation:")} <code>{enc.attestation_hash.slice(0, 18)}</code> ·{" "}
+                  {enc.verified_at_ms > 0
+                    ? trf("Igazolva: {0}", "Verified: {0}", [new Date(enc.verified_at_ms).toLocaleString(bcp47)])
+                    : tr("Még nem hitelesítve", "Not verified yet")}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Jobs */}

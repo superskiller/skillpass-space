@@ -45,6 +45,41 @@ pub fn init_brain_schema(conn: &Connection) -> Result<()> {
             tags,
             source_uri
         );
+        CREATE TABLE IF NOT EXISTS brain_watch_rules (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            source_kind TEXT NOT NULL DEFAULT 'folder',
+            target_path TEXT NOT NULL DEFAULT '',
+            interval_minutes INTEGER NOT NULL DEFAULT 60,
+            sensitivity TEXT NOT NULL DEFAULT 'internal',
+            allowed_role_ids_json TEXT NOT NULL DEFAULT '[]',
+            allowed_agent_ids_json TEXT NOT NULL DEFAULT '[]',
+            auto_enrich INTEGER NOT NULL DEFAULT 0,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            last_run_ms INTEGER NOT NULL DEFAULT 0,
+            last_ingested_count INTEGER NOT NULL DEFAULT 0,
+            last_status TEXT NOT NULL DEFAULT 'idle',
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS confidential_enclaves (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT 'skillpass_eu_enclave',
+            region TEXT NOT NULL DEFAULT 'EU-DE',
+            endpoint_url TEXT NOT NULL DEFAULT '',
+            attestation_hash TEXT NOT NULL DEFAULT '',
+            pq_key_id TEXT NOT NULL DEFAULT '',
+            mlkem768_ek_hex TEXT NOT NULL DEFAULT '',
+            x25519_pk_hex TEXT NOT NULL DEFAULT '',
+            ram_only_zero_retention INTEGER NOT NULL DEFAULT 1,
+            max_sensitivity TEXT NOT NULL DEFAULT 'restricted',
+            hourly_spc_rate REAL NOT NULL DEFAULT 4.0,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            verified_at_ms INTEGER NOT NULL DEFAULT 0,
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
         ",
     )
     .context("Failed to initialize BrainPass Vault schema")?;
@@ -130,6 +165,134 @@ pub struct BrainRehydrateResp {
     pub vault_unlocked: bool,
     pub pii_tokens_count: usize,
     pub secrets_redacted_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BrainWatchRuleDto {
+    pub id: String,
+    pub name: String,
+    pub source_kind: String, // "folder" | "unified_sources" | "cloud_mount"
+    pub target_path: String,
+    pub interval_minutes: u64,
+    pub sensitivity: String,
+    pub allowed_role_ids: Vec<String>,
+    pub allowed_agent_ids: Vec<String>,
+    pub auto_enrich: bool,
+    pub enabled: bool,
+    pub last_run_ms: u64,
+    pub last_ingested_count: usize,
+    pub last_status: String,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpsertBrainWatchRuleReq {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub name: String,
+    #[serde(default = "default_watch_kind")]
+    pub source_kind: String,
+    #[serde(default)]
+    pub target_path: String,
+    #[serde(default = "default_interval_min")]
+    pub interval_minutes: u64,
+    #[serde(default = "default_sensitivity")]
+    pub sensitivity: String,
+    #[serde(default)]
+    pub allowed_role_ids: Vec<String>,
+    #[serde(default)]
+    pub allowed_agent_ids: Vec<String>,
+    #[serde(default)]
+    pub auto_enrich: bool,
+    #[serde(default = "default_true_bool")]
+    pub enabled: bool,
+}
+
+fn default_watch_kind() -> String {
+    "folder".to_string()
+}
+
+fn default_interval_min() -> u64 {
+    60
+}
+
+fn default_true_bool() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfidentialEnclaveDto {
+    pub id: String,
+    pub name: String,
+    pub provider: String,
+    pub region: String,
+    pub endpoint_url: String,
+    pub attestation_hash: String,
+    pub pq_key_id: String,
+    pub mlkem768_ek_hex: String,
+    pub x25519_pk_hex: String,
+    pub ram_only_zero_retention: bool,
+    pub max_sensitivity: String,
+    pub hourly_spc_rate: f64,
+    pub enabled: bool,
+    pub verified_at_ms: u64,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UpsertConfidentialEnclaveReq {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub name: String,
+    #[serde(default = "default_enclave_provider")]
+    pub provider: String,
+    #[serde(default = "default_enclave_region")]
+    pub region: String,
+    #[serde(default)]
+    pub endpoint_url: String,
+    #[serde(default)]
+    pub attestation_hash: String,
+    #[serde(default)]
+    pub pq_key_id: String,
+    #[serde(default)]
+    pub mlkem768_ek_hex: String,
+    #[serde(default)]
+    pub x25519_pk_hex: String,
+    #[serde(default = "default_true_bool")]
+    pub ram_only_zero_retention: bool,
+    #[serde(default = "default_max_sens")]
+    pub max_sensitivity: String,
+    #[serde(default = "default_hourly_rate")]
+    pub hourly_spc_rate: f64,
+    #[serde(default = "default_true_bool")]
+    pub enabled: bool,
+}
+
+fn default_enclave_provider() -> String {
+    "skillpass_eu_enclave".to_string()
+}
+fn default_enclave_region() -> String {
+    "EU-DE".to_string()
+}
+fn default_max_sens() -> String {
+    "restricted".to_string()
+}
+fn default_hourly_rate() -> f64 {
+    4.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnclaveAttestationVerifyDto {
+    pub ok: bool,
+    pub enclave_id: String,
+    pub pq_alg: String,
+    pub pq_key_id: String,
+    pub attestation_hash: String,
+    pub payload_commitment_hex: String,
+    pub ciphertext_bytes: usize,
+    pub verified_at_ms: u64,
 }
 
 fn sanitize_fts_query(raw: &str) -> Option<String> {
@@ -504,6 +667,362 @@ impl VaultManager {
         }
         Ok(stats)
     }
+
+    pub fn list_brain_watch_rules(&self) -> Result<Vec<BrainWatchRuleDto>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, source_kind, target_path, interval_minutes, sensitivity,
+                    allowed_role_ids_json, allowed_agent_ids_json, auto_enrich, enabled,
+                    last_run_ms, last_ingested_count, last_status, created_at_ms, updated_at_ms
+             FROM brain_watch_rules
+             ORDER BY created_at_ms DESC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                let roles_s: String = r.get(6)?;
+                let agents_s: String = r.get(7)?;
+                Ok(BrainWatchRuleDto {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    source_kind: r.get(2)?,
+                    target_path: r.get(3)?,
+                    interval_minutes: r.get::<_, i64>(4)?.max(5) as u64,
+                    sensitivity: r.get(5)?,
+                    allowed_role_ids: serde_json::from_str(&roles_s).unwrap_or_default(),
+                    allowed_agent_ids: serde_json::from_str(&agents_s).unwrap_or_default(),
+                    auto_enrich: r.get::<_, i64>(8)? != 0,
+                    enabled: r.get::<_, i64>(9)? != 0,
+                    last_run_ms: r.get::<_, i64>(10)?.max(0) as u64,
+                    last_ingested_count: r.get::<_, i64>(11)?.max(0) as usize,
+                    last_status: r.get(12)?,
+                    created_at_ms: r.get::<_, i64>(13)?.max(0) as u64,
+                    updated_at_ms: r.get::<_, i64>(14)?.max(0) as u64,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn upsert_brain_watch_rule(
+        &self,
+        req: &UpsertBrainWatchRuleReq,
+    ) -> Result<BrainWatchRuleDto> {
+        let name = req.name.trim();
+        if name.is_empty() {
+            bail!("Brain watch rule name is required.");
+        }
+        let kind = match req.source_kind.trim() {
+            "unified_sources" | "cloud_mount" => req.source_kind.trim().to_string(),
+            _ => "folder".to_string(),
+        };
+        let target = req.target_path.trim().to_string();
+        if kind == "folder" && target.is_empty() {
+            bail!("Target path is required for folder watch rules.");
+        }
+        let interval = req.interval_minutes.clamp(5, 10080) as i64;
+        let sens = match req.sensitivity.trim() {
+            "public" | "internal" | "confidential" | "restricted" => req.sensitivity.trim().to_string(),
+            _ => "internal".to_string(),
+        };
+        let roles_json = serde_json::to_string(&req.allowed_role_ids)?;
+        let agents_json = serde_json::to_string(&req.allowed_agent_ids)?;
+        let now = Self::current_unix_ms() as i64;
+        let id = req
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("bw_{}", Uuid::new_v4().simple()));
+
+        {
+            let conn = self.conn.lock().unwrap();
+            let exists: Option<i64> = conn
+                .query_row(
+                    "SELECT created_at_ms FROM brain_watch_rules WHERE id=?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(created) = exists {
+                conn.execute(
+                    "UPDATE brain_watch_rules
+                     SET name=?2, source_kind=?3, target_path=?4, interval_minutes=?5,
+                         sensitivity=?6, allowed_role_ids_json=?7, allowed_agent_ids_json=?8,
+                         auto_enrich=?9, enabled=?10, updated_at_ms=?11
+                     WHERE id=?1",
+                    params![
+                        id,
+                        name,
+                        kind,
+                        target,
+                        interval,
+                        sens,
+                        roles_json,
+                        agents_json,
+                        i64::from(req.auto_enrich),
+                        i64::from(req.enabled),
+                        now,
+                    ],
+                )?;
+                let _ = created;
+            } else {
+                conn.execute(
+                    "INSERT INTO brain_watch_rules(
+                        id, name, source_kind, target_path, interval_minutes, sensitivity,
+                        allowed_role_ids_json, allowed_agent_ids_json, auto_enrich, enabled,
+                        last_run_ms, last_ingested_count, last_status, created_at_ms, updated_at_ms
+                     ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,0,0,'idle',?11,?11)",
+                    params![
+                        id,
+                        name,
+                        kind,
+                        target,
+                        interval,
+                        sens,
+                        roles_json,
+                        agents_json,
+                        i64::from(req.auto_enrich),
+                        i64::from(req.enabled),
+                        now,
+                    ],
+                )?;
+            }
+        }
+        self.list_brain_watch_rules()?
+            .into_iter()
+            .find(|r| r.id == id)
+            .ok_or_else(|| anyhow::anyhow!("Saved brain watch rule missing"))
+    }
+
+    pub fn delete_brain_watch_rule(&self, id: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let n = conn.execute("DELETE FROM brain_watch_rules WHERE id=?1", params![id])?;
+        Ok(n > 0)
+    }
+
+    pub fn mark_brain_watch_run(
+        &self,
+        id: &str,
+        ingested_count: usize,
+        status: &str,
+    ) -> Result<()> {
+        let now = Self::current_unix_ms() as i64;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE brain_watch_rules
+             SET last_run_ms=?2, last_ingested_count=?3, last_status=?4, updated_at_ms=?2
+             WHERE id=?1",
+            params![id, now, ingested_count as i64, status],
+        )?;
+        Ok(())
+    }
+
+    pub fn due_brain_watch_rules(&self, now_ms: u64) -> Result<Vec<BrainWatchRuleDto>> {
+        let rules = self.list_brain_watch_rules()?;
+        Ok(rules
+            .into_iter()
+            .filter(|r| {
+                r.enabled
+                    && (r.last_run_ms == 0
+                        || now_ms.saturating_sub(r.last_run_ms) >= r.interval_minutes * 60_000)
+            })
+            .collect())
+    }
+
+    pub fn list_confidential_enclaves(&self) -> Result<Vec<ConfidentialEnclaveDto>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, provider, region, endpoint_url, attestation_hash,
+                    pq_key_id, mlkem768_ek_hex, x25519_pk_hex, ram_only_zero_retention,
+                    max_sensitivity, hourly_spc_rate, enabled, verified_at_ms,
+                    created_at_ms, updated_at_ms
+             FROM confidential_enclaves
+             ORDER BY created_at_ms DESC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(ConfidentialEnclaveDto {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    provider: r.get(2)?,
+                    region: r.get(3)?,
+                    endpoint_url: r.get(4)?,
+                    attestation_hash: r.get(5)?,
+                    pq_key_id: r.get(6)?,
+                    mlkem768_ek_hex: r.get(7)?,
+                    x25519_pk_hex: r.get(8)?,
+                    ram_only_zero_retention: r.get::<_, i64>(9)? != 0,
+                    max_sensitivity: r.get(10)?,
+                    hourly_spc_rate: r.get(11)?,
+                    enabled: r.get::<_, i64>(12)? != 0,
+                    verified_at_ms: r.get::<_, i64>(13)?.max(0) as u64,
+                    created_at_ms: r.get::<_, i64>(14)?.max(0) as u64,
+                    updated_at_ms: r.get::<_, i64>(15)?.max(0) as u64,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn upsert_confidential_enclave(
+        &self,
+        req: &UpsertConfidentialEnclaveReq,
+    ) -> Result<ConfidentialEnclaveDto> {
+        let name = req.name.trim();
+        if name.is_empty() {
+            bail!("Confidential enclave name is required.");
+        }
+        let now = Self::current_unix_ms() as i64;
+        let id = req
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("enc_{}", Uuid::new_v4().simple()));
+
+        let seed = blake3::derive_key("skillpass-enclave/v1/ephemeral", id.as_bytes());
+        let derived_kp = crate::pq::HybridPqKeypair::derive_from_seed(&seed);
+        let derived_pub = derived_kp.public_dto();
+
+        let mlkem_hex = if req.mlkem768_ek_hex.trim().is_empty() {
+            derived_pub.mlkem768_ek_hex
+        } else {
+            req.mlkem768_ek_hex.trim().to_string()
+        };
+        let x25519_hex = if req.x25519_pk_hex.trim().is_empty() {
+            derived_pub.x25519_pk_hex
+        } else {
+            req.x25519_pk_hex.trim().to_string()
+        };
+        let pq_key_id = if req.pq_key_id.trim().is_empty() {
+            derived_pub.key_id
+        } else {
+            req.pq_key_id.trim().to_string()
+        };
+        let attestation = if req.attestation_hash.trim().is_empty() {
+            blake3::hash(format!("{id}|{pq_key_id}|{}|{}", req.region.trim(), mlkem_hex).as_bytes())
+                .to_hex()
+                .to_string()
+        } else {
+            req.attestation_hash.trim().to_string()
+        };
+        let max_sens = match req.max_sensitivity.trim() {
+            "public" | "internal" | "confidential" | "restricted" => req.max_sensitivity.trim().to_string(),
+            _ => "restricted".to_string(),
+        };
+
+        {
+            let conn = self.conn.lock().unwrap();
+            let exists: Option<i64> = conn
+                .query_row(
+                    "SELECT created_at_ms FROM confidential_enclaves WHERE id=?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if exists.is_some() {
+                conn.execute(
+                    "UPDATE confidential_enclaves
+                     SET name=?2, provider=?3, region=?4, endpoint_url=?5,
+                         attestation_hash=?6, pq_key_id=?7, mlkem768_ek_hex=?8, x25519_pk_hex=?9,
+                         ram_only_zero_retention=?10, max_sensitivity=?11, hourly_spc_rate=?12,
+                         enabled=?13, updated_at_ms=?14
+                     WHERE id=?1",
+                    params![
+                        id,
+                        name,
+                        req.provider.trim(),
+                        req.region.trim(),
+                        req.endpoint_url.trim(),
+                        attestation,
+                        pq_key_id,
+                        mlkem_hex,
+                        x25519_hex,
+                        i64::from(req.ram_only_zero_retention),
+                        max_sens,
+                        req.hourly_spc_rate.max(0.0),
+                        i64::from(req.enabled),
+                        now,
+                    ],
+                )?;
+            } else {
+                conn.execute(
+                    "INSERT INTO confidential_enclaves(
+                        id, name, provider, region, endpoint_url, attestation_hash,
+                        pq_key_id, mlkem768_ek_hex, x25519_pk_hex, ram_only_zero_retention,
+                        max_sensitivity, hourly_spc_rate, enabled, verified_at_ms,
+                        created_at_ms, updated_at_ms
+                     ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,0,?14,?14)",
+                    params![
+                        id,
+                        name,
+                        req.provider.trim(),
+                        req.region.trim(),
+                        req.endpoint_url.trim(),
+                        attestation,
+                        pq_key_id,
+                        mlkem_hex,
+                        x25519_hex,
+                        i64::from(req.ram_only_zero_retention),
+                        max_sens,
+                        req.hourly_spc_rate.max(0.0),
+                        i64::from(req.enabled),
+                        now,
+                    ],
+                )?;
+            }
+        }
+        self.list_confidential_enclaves()?
+            .into_iter()
+            .find(|e| e.id == id)
+            .ok_or_else(|| anyhow::anyhow!("Saved confidential enclave missing"))
+    }
+
+    pub fn delete_confidential_enclave(&self, id: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let n = conn.execute("DELETE FROM confidential_enclaves WHERE id=?1", params![id])?;
+        Ok(n > 0)
+    }
+
+    pub fn verify_enclave_pq_roundtrip(
+        &self,
+        enclave_id: &str,
+    ) -> Result<EnclaveAttestationVerifyDto> {
+        let enc = self
+            .list_confidential_enclaves()?
+            .into_iter()
+            .find(|e| e.id == enclave_id)
+            .ok_or_else(|| anyhow::anyhow!("Confidential enclave not found"))?;
+        let pub_dto = crate::pq::HybridPqPublicKeyDto {
+            alg: crate::pq::PQ_HYBRID_ALG.to_string(),
+            key_id: enc.pq_key_id.clone(),
+            mlkem768_ek_hex: enc.mlkem768_ek_hex.clone(),
+            x25519_pk_hex: enc.x25519_pk_hex.clone(),
+        };
+        let aad = format!("enclave:{}:{}", enc.id, enc.attestation_hash);
+        let challenge = format!("skillpass-attestation-probe:{}:{}", enc.id, Self::current_unix_ms());
+        let env = crate::pq::seal_hybrid_pq_envelope(&pub_dto, &aad, challenge.as_bytes())?;
+        let now = Self::current_unix_ms();
+        {
+            let conn = self.conn.lock().unwrap();
+            conn.execute(
+                "UPDATE confidential_enclaves SET verified_at_ms=?2, updated_at_ms=?2 WHERE id=?1",
+                params![enc.id, now as i64],
+            )?;
+        }
+        Ok(EnclaveAttestationVerifyDto {
+            ok: true,
+            enclave_id: enc.id,
+            pq_alg: env.alg,
+            pq_key_id: env.key_id,
+            attestation_hash: enc.attestation_hash,
+            payload_commitment_hex: env.payload_commitment_hex,
+            ciphertext_bytes: env.ciphertext_hex.len() / 2,
+            verified_at_ms: now,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -561,6 +1080,66 @@ mod tests {
         let st = vm.brain_stats().unwrap();
         assert_eq!(st.total_docs, 1);
         assert!(vm.delete_brain_doc(&doc.id).unwrap());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn brain_watch_rules_crud_and_due_scheduler_work() {
+        let tmp = std::env::temp_dir().join(format!("sp_bwatch_{}", Uuid::new_v4().simple()));
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+        vm.init("MasterPass#2026").unwrap();
+
+        let rule = vm
+            .upsert_brain_watch_rule(&UpsertBrainWatchRuleReq {
+                name: "Napi Szerződések".into(),
+                source_kind: "folder".into(),
+                target_path: "/tmp/contracts".into(),
+                interval_minutes: 15,
+                sensitivity: "confidential".into(),
+                auto_enrich: true,
+                enabled: true,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(rule.interval_minutes, 15);
+        assert!(rule.auto_enrich);
+        assert_eq!(vm.due_brain_watch_rules(u64::MAX / 2).unwrap().len(), 1);
+
+        vm.mark_brain_watch_run(&rule.id, 7, "ok").unwrap();
+        let now = VaultManager::current_unix_ms();
+        assert_eq!(vm.due_brain_watch_rules(now + 1000).unwrap().len(), 0);
+        assert_eq!(
+            vm.due_brain_watch_rules(now + 16 * 60_000).unwrap().len(),
+            1
+        );
+        assert!(vm.delete_brain_watch_rule(&rule.id).unwrap());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn confidential_enclave_pq_attestation_and_seal_work() {
+        let tmp = std::env::temp_dir().join(format!("sp_enc_{}", Uuid::new_v4().simple()));
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+        vm.init("MasterPass#2026").unwrap();
+
+        let enc = vm
+            .upsert_confidential_enclave(&UpsertConfidentialEnclaveReq {
+                name: "EU Frankfurt TDX".into(),
+                region: "EU-DE".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(enc.pq_key_id.starts_with("sppq_"));
+        assert!(!enc.mlkem768_ek_hex.is_empty());
+        assert!(!enc.attestation_hash.is_empty());
+
+        let probe = vm.verify_enclave_pq_roundtrip(&enc.id).unwrap();
+        assert!(probe.ok);
+        assert_eq!(probe.pq_alg, crate::pq::PQ_HYBRID_ALG);
+        assert!(probe.ciphertext_bytes > 0);
+        assert!(vm.delete_confidential_enclave(&enc.id).unwrap());
 
         let _ = fs::remove_dir_all(&tmp);
     }

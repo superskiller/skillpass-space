@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Bot,
   Brain,
+  Clock,
+  Copy,
   Database,
+  Download,
   Eye,
   EyeOff,
   FileSearch,
@@ -11,6 +14,7 @@ import {
   HardDrive,
   KeyRound,
   Lock,
+  Play,
   Plus,
   RefreshCw,
   Save,
@@ -25,8 +29,10 @@ import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   AgentDto,
+  BrainComplianceReportDto,
   BrainDocDto,
   BrainStatsDto,
+  BrainWatchRuleDto,
   RoleDefinitionDto,
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
@@ -44,7 +50,7 @@ interface BrainPassViewProps {
   }) => void;
 }
 
-type BrainTab = "search" | "ingest" | "scope";
+type BrainTab = "search" | "ingest" | "scope" | "automation";
 type SourceFilter =
   | "all"
   | "local_file"
@@ -129,18 +135,34 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
   const [simDocs, setSimDocs] = useState<BrainDocDto[]>([]);
   const [simLoading, setSimLoading] = useState(false);
 
+  // Automation / Watchers & Compliance Report tab
+  const [watchers, setWatchers] = useState<BrainWatchRuleDto[]>([]);
+  const [compliance, setCompliance] = useState<BrainComplianceReportDto | null>(null);
+  const [watchName, setWatchName] = useState("");
+  const [watchKind, setWatchKind] = useState<"folder" | "unified_sources" | "cloud_mount">("folder");
+  const [watchPath, setWatchPath] = useState(defaultFolderPath);
+  const [watchInterval, setWatchInterval] = useState(60);
+  const [watchSens, setWatchSens] = useState<SensitivityLevel>("internal");
+  const [watchAutoEnrich, setWatchAutoEnrich] = useState(true);
+  const [savingWatch, setSavingWatch] = useState(false);
+  const [runningWatchId, setRunningWatchId] = useState<string | null>(null);
+
   const loadData = useCallback(async () => {
     try {
-      const [st, d, r, ag] = await Promise.all([
+      const [st, d, r, ag, w, comp] = await Promise.all([
         api.getBrainStats(),
         api.listBrainDocs({ q: query, source_kind: sourceFilter, limit: 120 }),
         api.listRoles().catch(() => [] as RoleDefinitionDto[]),
         api.listAgents().catch(() => [] as AgentDto[]),
+        api.listBrainWatchers().catch(() => [] as BrainWatchRuleDto[]),
+        api.getBrainComplianceReport().catch(() => null),
       ]);
       setStats(st);
       setDocs(d);
       setRoles(r);
       setAgents(ag);
+      setWatchers(w);
+      if (comp) setCompliance(comp);
       try {
         sessionStorage.setItem(CACHE_KEY, JSON.stringify({ stats: st, docs: d }));
       } catch {
@@ -454,6 +476,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
             ["search", trf("Kereső & Tudásbázis ({0})", "Knowledge Search ({0})", [docs.length])],
             ["ingest", tr("Adatbegyűjtés (Ingest)", "Multi-Source Ingest")],
             ["scope", tr("Agent & RolePass Szimulátor", "Agent & Role Scopes")],
+            ["automation", tr("Ütemező & GDPR Audit", "Scheduler & GDPR Audit")],
           ] as [BrainTab, string][]
         ).map(([id, lbl]) => (
           <button
@@ -778,7 +801,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
               </div>
             </form>
           </div>
-        ) : (
+        ) : tab === "scope" ? (
           <div className="vault-list">
             <div className="sp-surface-card">
               <strong>{tr("AgentPass & RolePass MCP Láthatósági Szimulátor", "AgentPass & RolePass MCP Visibility Simulator")}</strong>
@@ -842,6 +865,254 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
                   </button>
                 </div>
               ))
+            )}
+          </div>
+        ) : (
+          <div className="vault-list">
+            {/* Scheduled Autonomous Crawler */}
+            <form
+              className="sp-surface-card"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!watchName.trim()) return;
+                setSavingWatch(true);
+                try {
+                  await api.upsertBrainWatcher({
+                    name: watchName.trim(),
+                    source_kind: watchKind,
+                    target_path: watchKind === "folder" ? (watchPath.trim() || folderPath.trim()) : "",
+                    interval_minutes: watchInterval,
+                    sensitivity: watchSens,
+                    auto_enrich: watchAutoEnrich,
+                    enabled: true,
+                  });
+                  setWatchName("");
+                  onShowToast?.(tr("Ütemezett BrainPass szabály elmentve.", "Scheduled crawler rule saved."));
+                  await loadData();
+                } catch (err) {
+                  onShowToast?.(err instanceof Error ? err.message : String(err));
+                } finally {
+                  setSavingWatch(false);
+                }
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Clock size={15} color="#2563EB" />
+                <strong>{tr("Ütemezett autonóm adatbegyűjtő (Crawler)", "Scheduled Autonomous Crawler")}</strong>
+              </div>
+              <div className="mp-modal-2col">
+                <label className="modal-field">
+                  <span>{tr("Szabály neve*", "Rule Name*")}</span>
+                  <input
+                    className="path-input"
+                    required
+                    value={watchName}
+                    onChange={(e) => setWatchName(e.target.value)}
+                    placeholder={tr("pl. Óránkénti Szerződések Szinkron", "e.g. Hourly Contracts Index")}
+                  />
+                </label>
+                <label className="modal-field">
+                  <span>{tr("Forrás típus", "Source Type")}</span>
+                  <select
+                    className="path-input"
+                    value={watchKind}
+                    onChange={(e) => setWatchKind(e.target.value as typeof watchKind)}
+                  >
+                    <option value="folder">{tr("Helyi mappa / meghajtó", "Local Folder / Drive")}</option>
+                    <option value="unified_sources">{tr("Összes belső modul (Notes + Talk + Connect + Drive + Cloud)", "All Internal Modules")}</option>
+                    <option value="cloud_mount">{tr("CloudPass csatolt tárhelyek", "CloudPass Mounts")}</option>
+                  </select>
+                </label>
+                {watchKind === "folder" && (
+                  <label className="modal-field">
+                    <span>{tr("Figyelt mappa útvonala", "Watched Folder Path")}</span>
+                    <input
+                      className="path-input"
+                      value={watchPath}
+                      onChange={(e) => setWatchPath(e.target.value)}
+                      placeholder={"/Users/me/Documents/Contracts"}
+                    />
+                  </label>
+                )}
+                <label className="modal-field">
+                  <span>{tr("Gyakoriság", "Interval")}</span>
+                  <select
+                    className="path-input"
+                    value={watchInterval}
+                    onChange={(e) => setWatchInterval(Number(e.target.value))}
+                  >
+                    <option value={15}>{tr("15 percenként", "Every 15 minutes")}</option>
+                    <option value={60}>{tr("Óránként (60 perc)", "Hourly (60 min)")}</option>
+                    <option value={360}>{tr("6 óránként", "Every 6 hours")}</option>
+                    <option value={1440}>{tr("Naponta (24 óra)", "Daily (24h)")}</option>
+                  </select>
+                </label>
+                <label className="modal-field">
+                  <span>{tr("Titkosság", "Sensitivity")}</span>
+                  <select
+                    className="path-input"
+                    value={watchSens}
+                    onChange={(e) => setWatchSens(e.target.value as SensitivityLevel)}
+                  >
+                    <option value="internal">{tr("Belső", "Internal")}</option>
+                    <option value="confidential">{tr("Bizalmas", "Confidential")}</option>
+                    <option value="restricted">{tr("Korlátozott", "Restricted")}</option>
+                  </select>
+                </label>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <label className="mp-check-item">
+                  <input
+                    type="checkbox"
+                    checked={watchAutoEnrich}
+                    onChange={(e) => setWatchAutoEnrich(e.target.checked)}
+                  />
+                  <span>{tr("Automatikus Zero-Cloud lokális AI összefoglaló futtatás után", "Auto Zero-Cloud local AI summary after crawl")}</span>
+                </label>
+                <button type="submit" className="btn-sm primary" disabled={savingWatch}>
+                  <Plus size={13} />
+                  <span>{savingWatch ? tr("Mentés…", "Saving…") : tr("Ütemezés hozzáadása", "Add Schedule")}</span>
+                </button>
+              </div>
+            </form>
+
+            {watchers.length === 0 ? (
+              <div className="sp-surface-card muted-sm">
+                {tr("Még nincs ütemezett háttér-crawler szabály.", "No scheduled crawler rules configured yet.")}
+              </div>
+            ) : (
+              watchers.map((w) => (
+                <div key={w.id} className="sp-surface-card" style={{ gap: 6 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <strong>{w.name}</strong>
+                      <span className="pill-badge primary">{w.source_kind}</span>
+                      <span className="pill-badge muted">{trf("{0} perc", "{0} min", [w.interval_minutes])}</span>
+                      <span className={`pill-badge ${w.enabled ? "ok" : "muted"}`}>
+                        {w.enabled ? tr("Aktív", "Enabled") : tr("Szünetel", "Paused")}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn-xs primary"
+                        disabled={runningWatchId === w.id}
+                        onClick={async () => {
+                          setRunningWatchId(w.id);
+                          try {
+                            const r = await api.runBrainWatcher(w.id);
+                            onShowToast?.(
+                              trf("Ütemezett indexelés kész: {0} elem ({1}).", "Crawler finished: {0} ingested ({1}).", [r.ingested, r.status])
+                            );
+                            await loadData();
+                          } catch (err) {
+                            onShowToast?.(err instanceof Error ? err.message : String(err));
+                          } finally {
+                            setRunningWatchId(null);
+                          }
+                        }}
+                      >
+                        <Play size={12} /> <span>{tr("Futtatás most", "Run Now")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={async () => {
+                          await api.updateBrainWatcher(w.id, {
+                            name: w.name,
+                            source_kind: w.source_kind as "folder" | "unified_sources" | "cloud_mount",
+                            target_path: w.target_path,
+                            interval_minutes: w.interval_minutes,
+                            sensitivity: w.sensitivity,
+                            auto_enrich: w.auto_enrich,
+                            enabled: !w.enabled,
+                          });
+                          await loadData();
+                        }}
+                      >
+                        <span>{w.enabled ? tr("Szüneteltetés", "Pause") : tr("Aktiválás", "Enable")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={async () => {
+                          await api.deleteBrainWatcher(w.id);
+                          await loadData();
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="muted-sm">
+                    {w.target_path ? <code>{w.target_path}</code> : tr("Belső / Felhő források", "Internal / Cloud sources")} ·{" "}
+                    {w.last_run_ms > 0
+                      ? trf("Utolsó futás: {0} ({1} elem)", "Last run: {0} ({1} items)", [
+                          new Date(w.last_run_ms).toLocaleString(bcp47),
+                          w.last_ingested_count,
+                        ])
+                      : tr("Még nem futott", "Never run yet")}
+                  </div>
+                </div>
+              ))
+            )}
+
+            {/* EU GDPR & 3-2-1 Compliance Report Card */}
+            {compliance && (
+              <div className="sp-surface-card" style={{ borderLeft: "4px solid #10B981", gap: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <ShieldCheck size={16} color="#10B981" />
+                    <strong>{tr("EU GDPR & 3-2-1 Kriptográfiai Audit Riport", "EU GDPR & 3-2-1 Compliance Report")}</strong>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(compliance.markdown_report);
+                        onShowToast?.(tr("Audit riport a vágólapra másolva.", "Compliance report copied to clipboard."));
+                      }}
+                    >
+                      <Copy size={12} /> <span>{tr("Riport másolása", "Copy Report")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-xs primary"
+                      onClick={() => {
+                        const blob = new Blob([compliance.markdown_report], { type: "text/markdown;charset=utf-8" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `skillpass-gdpr-audit-${new Date(compliance.generated_at_ms).toISOString().slice(0, 10)}.md`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      <Download size={12} /> <span>{tr("Exportálás (.md)", "Export (.md)")}</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="mp-spec-grid">
+                  <div className="mp-spec-tile">
+                    <span className="mp-spec-label">{tr("Audit lánc integritás", "Audit Chain Integrity")}</span>
+                    <strong className="mp-spec-val">
+                      {compliance.audit_chain_valid ? tr("Ép & Hiteles", "Valid") : tr("Hiba!", "Broken")}
+                    </strong>
+                    <span className="muted-sm">{trf("{0} bejegyzés", "{0} entries", [compliance.audit_total_entries])}</span>
+                  </div>
+                  <div className="mp-spec-tile">
+                    <span className="mp-spec-label">{tr("3-2-1 Vállalati védelem", "3-2-1 Asset Safety")}</span>
+                    <strong className="mp-spec-val">{`${compliance.safety_green_files}/${compliance.safety_total_files}`}</strong>
+                    <span className="muted-sm">{trf("Red: {0} · Enklávék: {1}", "Red: {0} · Enclaves: {1}", [compliance.safety_red_files, compliance.enclaves_count])}</span>
+                  </div>
+                  <div className="mp-spec-tile">
+                    <span className="mp-spec-label">{tr("Szuverenitási mód", "Sovereignty Mode")}</span>
+                    <strong className="mp-spec-val">{compliance.network_mode}</strong>
+                    <span className="muted-sm">{compliance.report_blake3.slice(0, 16)}</span>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         )}
