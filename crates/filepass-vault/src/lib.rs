@@ -602,6 +602,14 @@ impl VaultManager {
                 created_at_ms INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_vault_containers_created ON vault_containers(created_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS connect_device_secrets (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                nonce_hex TEXT NOT NULL,
+                ciphertext_hex TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
             ",
         )?;
         migrations::run_migrations(&conn, &db_path)?;
@@ -921,6 +929,107 @@ impl VaultManager {
     pub fn delete_secret(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
         let affected = conn.execute("DELETE FROM vault_secrets WHERE id = ?1", params![id])?;
+        Ok(affected > 0)
+    }
+
+    fn device_seal_key(&self) -> Result<Zeroizing<[u8; 32]>> {
+        let key_path = self.vault_dir.join("connect_seal.key");
+        if key_path.exists() {
+            let bytes = fs::read(&key_path)
+                .with_context(|| format!("Failed to read device seal key {}", key_path.display()))?;
+            if bytes.len() == 32 {
+                let mut key = Zeroizing::new([0u8; 32]);
+                key.copy_from_slice(&bytes);
+                return Ok(key);
+            }
+        }
+        let mut key = Zeroizing::new([0u8; 32]);
+        rand::rng().fill_bytes(&mut *key);
+        fs::write(&key_path, &*key)
+            .with_context(|| format!("Failed to write device seal key {}", key_path.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
+        }
+        Ok(key)
+    }
+
+    /// Stores a ConnectPass credential in PQ Vault when unlocked; falls back to a local
+    /// ChaCha20-Poly1305 device-sealed key (`devseal:...`) when the Vault DEK is locked so
+    /// messaging bots continue operating seamlessly across restarts without plaintext storage.
+    pub fn put_connect_secret(&self, name: &str, plaintext: &str) -> Result<(String, String)> {
+        if let Ok(meta) = self.put_secret(name, "connect_credential", plaintext) {
+            return Ok((meta.id, "pq_vault".to_string()));
+        }
+        let clean_name = name.trim();
+        if clean_name.is_empty() {
+            bail!("Secret name cannot be empty");
+        }
+        let seal_key = self.device_seal_key()?;
+        let mut nonce = [0u8; 12];
+        rand::rng().fill_bytes(&mut nonce);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&*seal_key));
+        let ciphertext = cipher
+            .encrypt(Nonce::from_slice(&nonce), plaintext.as_bytes())
+            .map_err(|e| anyhow::anyhow!("Device seal encryption failed: {e}"))?;
+
+        let id = format!("devseal:{}", Uuid::new_v4());
+        let created_at_ms = now_unix_ms() as i64;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO connect_device_secrets (id, name, nonce_hex, ciphertext_hex, created_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                id,
+                clean_name,
+                hex::encode(nonce),
+                hex::encode(ciphertext),
+                created_at_ms
+            ],
+        )?;
+        Ok((id, "device_sealed".to_string()))
+    }
+
+    pub fn get_connect_secret_plaintext(&self, secret_ref: &str) -> Result<String> {
+        let trimmed = secret_ref.trim();
+        if trimmed.is_empty() {
+            bail!("Hiányzik a tárolt titkosított kulcs hivatkozás.");
+        }
+        if !trimmed.starts_with("devseal:") {
+            return self.get_secret_plaintext(trimmed);
+        }
+        let seal_key = self.device_seal_key()?;
+        let conn = self.conn.lock().unwrap();
+        let row: Option<(String, String)> = conn
+            .query_row(
+                "SELECT nonce_hex, ciphertext_hex FROM connect_device_secrets WHERE id = ?1",
+                params![trimmed],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((nonce_hex, ct_hex)) = row else {
+            bail!("ConnectPass secret not found");
+        };
+        let nonce_bytes = hex::decode(&nonce_hex)?;
+        let ct_bytes = hex::decode(&ct_hex)?;
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&*seal_key));
+        let plain = cipher
+            .decrypt(Nonce::from_slice(&nonce_bytes), ct_bytes.as_slice())
+            .map_err(|_| anyhow::anyhow!("Device-sealed ConnectPass secret decryption failed"))?;
+        String::from_utf8(plain).context("ConnectPass secret is not valid UTF-8")
+    }
+
+    pub fn delete_connect_secret(&self, secret_ref: &str) -> Result<bool> {
+        let trimmed = secret_ref.trim();
+        if trimmed.is_empty() {
+            return Ok(false);
+        }
+        if !trimmed.starts_with("devseal:") {
+            return self.delete_secret(trimmed);
+        }
+        let conn = self.conn.lock().unwrap();
+        let affected = conn.execute("DELETE FROM connect_device_secrets WHERE id = ?1", params![trimmed])?;
         Ok(affected > 0)
     }
 
@@ -4627,6 +4736,30 @@ mod tests {
         assert_eq!(green_report.items[0].name, "safe_three.bin");
         assert!(green_report.items[0].has_offsite);
         assert_eq!(green_report.items[0].locations.len(), 3);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn connect_secret_works_locked_and_unlocked() {
+        let tmp = std::env::temp_dir().join(format!("filepass2_conn_sec_{}", Uuid::new_v4().simple()));
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+
+        // Vault locked/uninitialized -> uses device_sealed fallback seamlessly
+        assert!(!vm.is_unlocked());
+        let (dev_id, dev_mode) = vm.put_connect_secret("connect:telegram:t1", "123456:ABC-DEF").unwrap();
+        assert_eq!(dev_mode, "device_sealed");
+        assert!(dev_id.starts_with("devseal:"));
+        assert_eq!(vm.get_connect_secret_plaintext(&dev_id).unwrap(), "123456:ABC-DEF");
+        assert!(vm.delete_connect_secret(&dev_id).unwrap());
+
+        // Vault unlocked -> uses pq_vault
+        vm.init("StrongMasterPassphrase!2026").unwrap();
+        let (pq_id, pq_mode) = vm.put_connect_secret("connect:telegram:t2", "999999:XYZ-PQ").unwrap();
+        assert_eq!(pq_mode, "pq_vault");
+        assert!(!pq_id.starts_with("devseal:"));
+        assert_eq!(vm.get_connect_secret_plaintext(&pq_id).unwrap(), "999999:XYZ-PQ");
+        assert!(vm.delete_connect_secret(&pq_id).unwrap());
 
         let _ = fs::remove_dir_all(&tmp);
     }

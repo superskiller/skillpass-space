@@ -107,6 +107,14 @@
     "— Nincs szerepkör szűrés —",
     "Core UI"
   ],
+  "— Pick discovered chat —": [
+    "— Válassz a felderítettekből —",
+    "Core UI"
+  ],
+  "— Pick or enter Chat ID —": [
+    "— Válassz vagy írj be Chat ID-t —",
+    "Core UI"
+  ],
   "— Select channel —": [
     "— Válassz csatornát —",
     "Core UI"
@@ -243,6 +251,10 @@
     "{0} engedélyezett felhasználó",
     "Core UI"
   ],
+  "{0} chat(s)": [
+    "{0} chat",
+    "Core UI"
+  ],
   "{0} copied to clipboard!": [
     "{0} vágólapra másolva!",
     "RemotePass"
@@ -270,6 +282,10 @@
   "{0} deleted.": [
     "{0} eltávolítva.",
     "ModelPass"
+  ],
+  "{0} discovered chat(s)": [
+    "{0} felderített chat/csoport",
+    "Core UI"
   ],
   "{0} enabled.": [
     "{0} bekapcsolva.",
@@ -535,9 +551,25 @@
     "+ Magát ezt a mappát hozzáadom",
     "EditPass"
   ],
+  "+ AI reply": [
+    "+ AI válasz",
+    "AutoPass"
+  ],
   "+ Attach Active FilePass Folder": [
     "+ Aktív FilePass mappa csatolása",
     "TalkPass & AI"
+  ],
+  "+ Bot command": [
+    "+ Bot parancs",
+    "AutoPass"
+  ],
+  "+ Chat ID": [
+    "+ Chat ID",
+    "AutoPass"
+  ],
+  "+ Command args": [
+    "+ Parancs paraméter",
+    "AutoPass"
   ],
   "+ CPU %": [
     "+ CPU %",
@@ -579,6 +611,10 @@
     "+ csoport (Enter)",
     "ContactsPass"
   ],
+  "+ Machine status": [
+    "+ Gép állapot",
+    "AutoPass"
+  ],
   "+ New Automation": [
     "+ Új automatizmus",
     "AutoPass"
@@ -615,6 +651,10 @@
     "+ RAM %",
     "AutoPass"
   ],
+  "+ Sender": [
+    "+ Küldő",
+    "AutoPass"
+  ],
   "+ Size (MB)": [
     "+ Méret (MB)",
     "AutoPass"
@@ -630,6 +670,10 @@
   "+ Task": [
     "+ Feladat",
     "NotesPass"
+  ],
+  "+ Telegram text": [
+    "+ Telegram szöveg",
+    "AutoPass"
   ],
   "+ Transfer name": [
     "+ Átvitel neve",
@@ -743,8 +787,20 @@
     "✅ Azonos BLAKE3",
     "Core UI"
   ],
+  "✅ Task created in ProjectPass:\n\"{{command_args}}\"": [
+    "✅ Feladat rögzítve a ProjectPass-ban:\n„{{command_args}}”",
+    "AutoPass"
+  ],
   "✅ Transfer completed: {{transfer_name}} ({{size_mb}} MB)": [
     "✅ Átvitel befejezve: {{transfer_name}} ({{size_mb}} MB)",
+    "AutoPass"
+  ],
+  "✈️ Telegram": [
+    "✈️ Telegram",
+    "AutoPass"
+  ],
+  "✈️ Telegram Bot Reply": [
+    "✈️ Telegram bot válasz",
     "AutoPass"
   ],
   "✓ Accessibility control permission active!": [
@@ -927,6 +983,10 @@
     "🤖 AI Agentek",
     "ContactsPass"
   ],
+  "🤖 Hi {{sender_name}}!\n{{monitor_summary}}": [
+    "🤖 Szia {{sender_name}}!\n{{monitor_summary}}",
+    "AutoPass"
+  ],
   "🤝 Clients": [
     "🤝 Ügyfelek",
     "ContactsPass"
@@ -974,6 +1034,10 @@
   "1-Click Full Offline / Local Network Switch": [
     "1-Kattintásos Teljes Offline / Saját Hálózat Kapcsoló",
     "Settings & Auth"
+  ],
+  "1. @BotFather /newbot → 2. Send /start to your bot → 3. Click Verify": [
+    "1. @BotFather /newbot → 2. Küldj /start-ot a botodnak → 3. Kattints az ellenőrzésre",
+    "Core UI"
   ],
   "1. Basic Info": [
     "1. Alapadatok",
@@ -1523,6 +1587,10 @@
     "Bővebb beállítások, Sablonok & Jobbklikk integráció",
     "CopyPass"
   ],
+  "Advanced: Custom Telegram Bot API URL": [
+    "Haladó: Saját Telegram Bot API szerver URL",
+    "Core UI"
+  ],
   "Agent": [
     "Ügynök",
     "AgentPass"
@@ -1667,6 +1735,10 @@
     "AI agentek, csapatok (Squads) és MCP integrációk",
     "Core UI"
   ],
+  "AI Analysis": [
+    "AI Elemzés",
+    "AutoPass"
+  ],
   "AI Analyst (Read-only)": [
     "AI Elemző (Csak olvasás)",
     "SpaceDeck & Store"
@@ -1787,6 +1859,10 @@
     "Minden művelet",
     "Core UI"
   ],
+  "All active ConnectPass channels": [
+    "Összes aktív ConnectPass csatorna",
+    "AutoPass"
+  ],
   "All assignees": [
     "Minden felelős",
     "ProjectPass"
@@ -1862,6 +1938,10 @@
   "All steps completed! The updated app will relaunch or complete via the opened installer.": [
     "Minden lépés sikerült! Ha macOS-en vagy Windows-on még nem indult újra magától, a megnyitott telepítőablak véglegesíti a cserét.",
     "Settings & Auth"
+  ],
+  "All Telegram chats": [
+    "Minden Telegram chat",
+    "Core UI"
   ],
   "All types ({0})": [
     "Minden típus ({0})",
@@ -2007,6 +2087,10 @@
     "Más SkillPass.ID is belépett erre a gépre:",
     "ContactsPass"
   ],
+  "Answer concisely to {{sender_name}}'s Telegram request: {{command_args}}": [
+    "Válaszolj röviden és pontosan {{sender_name}} Telegram kérésére: {{command_args}}",
+    "AutoPass"
+  ],
   "Any (OR)": [
     "Bármely (VAGY)",
     "AutoPass"
@@ -2027,10 +2111,6 @@
     "API Kulcs (Vaultba mentve, SkillPass.space fiókkal szinkronizálható)",
     "AgentPass"
   ],
-  "API Key / Token (Encrypted in PQ Vault)": [
-    "API Kulcs / Token / Jelszó (Kvantum Vaultba titkosítva)",
-    "Core UI"
-  ],
   "APIs": [
     "API-k",
     "AgentPass"
@@ -2046,6 +2126,10 @@
   "app bundle.)": [
     "fájlt.)",
     "RemotePass"
+  ],
+  "App Password / SMTP Secret": [
+    "Alkalmazás jelszó / SMTP Secret",
+    "Core UI"
   ],
   "App settings": [
     "Alkalmazás-szabályok",
@@ -2145,6 +2229,10 @@
   ],
   "Are you sure you want to force kill (SIGKILL) “{0}” ({1} processes)? Unsaved work may be lost. This action is logged to the BLAKE3 audit chain.": [
     "Biztosan azonnal (HARD / SIGKILL) leállítod a(z) „{0}” alkalmazást ({1} folyamat)? A nem mentett munkák elveszhetnek. A művelet a BLAKE3 audit láncba is rögzítésre kerül.",
+    "Core UI"
+  ],
+  "Arguments / Args": [
+    "Argumentumok / Környezet",
     "Core UI"
   ],
   "Arrow": [
@@ -2319,6 +2407,10 @@
     "Megfelelőségi napló",
     "AutoPass"
   ],
+  "Auth Token / SIP Password": [
+    "Auth Token / SIP Jelszó",
+    "Core UI"
+  ],
   "Authorized Users (Contacts)": [
     "Használatra jogosult felhasználók",
     "Core UI"
@@ -2414,6 +2506,10 @@
   "AutoPass alert: {{folder}} ({{size_mb}} MB)": [
     "AutoPass riasztás: {{folder}} ({{size_mb}} MB)",
     "AutoPass"
+  ],
+  "AutoPass Bots": [
+    "AutoPass Botok",
+    "Core UI"
   ],
   "AutoPass notification: {{folder}}": [
     "AutoPass értesítés: {{folder}}",
@@ -2535,6 +2631,14 @@
     "Bearer / API kulcsos integráció",
     "Core UI"
   ],
+  "Bearer / Signing Secret": [
+    "Bearer / Webhook Aláíró Titok",
+    "Core UI"
+  ],
+  "Bearer Token / Key (optional)": [
+    "Bearer Token / Kulcs (opcionális)",
+    "Core UI"
+  ],
   "Beta": [
     "Béta",
     "Settings & Auth"
@@ -2643,8 +2747,28 @@
     "Képzés & Cikkek",
     "SpaceDeck & Store"
   ],
-  "Bot Token & instant alerts": [
-    "Bot Token & riasztás küldés",
+  "Bot Name": [
+    "Bot neve (Bot Name)",
+    "Core UI"
+  ],
+  "Bot Token / Secret (@BotFather)": [
+    "Bot Token / Secret (@BotFather)",
+    "Core UI"
+  ],
+  "Bot Token missing — click Edit to add your @BotFather token.": [
+    "Hiányzik a Bot Token — kattints a ceruza ikonra a beállításhoz.",
+    "Core UI"
+  ],
+  "Bot Token, 2-way messaging & AutoPass": [
+    "Bot Token, kétirányú üzenet & AutoPass",
+    "Core UI"
+  ],
+  "Bot Username (@username)": [
+    "Bot felhasználónév (@username)",
+    "Core UI"
+  ],
+  "Bot verified: {0} ({1}) · {2} chat(s) discovered.": [
+    "Bot hitelesítve: {0} ({1}) · {2} felderített chat.",
     "Core UI"
   ],
   "Both (Drive + Backup)": [
@@ -2911,6 +3035,10 @@
     "A(z) {0} fájl módosításai még nincsenek mentve lemezre.",
     "EditPass"
   ],
+  "Channel (#name or ID)": [
+    "Csatorna (#név vagy ID)",
+    "Core UI"
+  ],
   "Channel / meeting name...": [
     "Szoba / meeting neve...",
     "TalkPass & AI"
@@ -2919,8 +3047,8 @@
     "ConnectPass csatornák",
     "Core UI"
   ],
-  "Channel Name": [
-    "Csatorna neve",
+  "Channel Display Name": [
+    "Csatorna megjelenő neve",
     "Core UI"
   ],
   "Channel saved cleanly": [
@@ -2935,8 +3063,8 @@
     "Csatornák & MCP ({0})",
     "Core UI"
   ],
-  "Channels, MCP servers, APIs & Webhooks · PQ Vault secrets · Local-only or Space Cloud": [
-    "Kommunikációs csatornák, MCP szerverek, API-k & Webhookok · Vault titkosítás · Helyi vagy felhő szinkron",
+  "Channels, Telegram Bot, MCP servers, APIs & Webhooks · Vault encrypted": [
+    "Kommunikációs csatornák, Telegram Bot, MCP szerverek, API-k & Webhookok · Vault titkosítás",
     "Core UI"
   ],
   "chars": [
@@ -2946,6 +3074,10 @@
   "Chat": [
     "Beszélgetés",
     "Core UI"
+  ],
+  "Chat ID (empty = reply in same chat)": [
+    "Chat ID (üres = válasz ugyanoda {{chat_id}})",
+    "AutoPass"
   ],
   "Chat in TalkPass": [
     "Chat TalkPass-ban",
@@ -3275,6 +3407,10 @@
     "Felhő 2× biztonság (1× Space Token)",
     "DrivePass"
   ],
+  "Cloud API / Webhook URL": [
+    "Cloud API / Webhook Végpont",
+    "Core UI"
+  ],
   "Cloud Backup": [
     "Felhőbe mentés",
     "CopyPass"
@@ -3346,6 +3482,10 @@
   "CloudPass Mounts": [
     "CloudPass csatolt felhők",
     "Core UI"
+  ],
+  "cmd": [
+    "parancs",
+    "AutoPass"
   ],
   "Code": [
     "Kód",
@@ -3445,6 +3585,10 @@
   ],
   "Command & workspace search (⌘K)": [
     "Gyors parancs & munkatér keresés (⌘K)",
+    "Core UI"
+  ],
+  "Command or MCP URL": [
+    "Parancs vagy MCP URL",
     "Core UI"
   ],
   "Commit": [
@@ -3603,6 +3747,10 @@
     "Megerősítés mentetlen bezáráskor",
     "EditPass"
   ],
+  "Confirm Reply": [
+    "Visszaigazolás",
+    "AutoPass"
+  ],
   "Confirm unsaved close": [
     "Kilépési jóváhagyás",
     "EditPass"
@@ -3722,6 +3870,10 @@
   "ConnectPass Channels": [
     "ConnectPass csatornák",
     "Core UI"
+  ],
+  "ConnectPass Telegram channel ID": [
+    "ConnectPass Telegram csatorna ID",
+    "AutoPass"
   ],
   "Contact": [
     "Névjegy",
@@ -3849,6 +4001,10 @@
   ],
   "Cooldown between alerts": [
     "Türelmi idő két riasztás közt",
+    "AutoPass"
+  ],
+  "Cooldown between replies (min, 0 = instant)": [
+    "Várakozási idő válaszok közt (perc, 0 = minden üzenet)",
     "AutoPass"
   ],
   "coordinates": [
@@ -4091,6 +4247,10 @@
     "Hozz létre egy OAuth 2.0 Client ID-t (Desktop app) vagy Service Account JSON kulcsot.",
     "CloudPass"
   ],
+  "Create AutoPass Bot Rule": [
+    "AutoPass bot szabály hozzáadása",
+    "Core UI"
+  ],
   "Create Blank Note": [
     "Új Markdown jegyzet indítása",
     "EditPass"
@@ -4180,11 +4340,15 @@
     "ProjectPass"
   ],
   "Create Task": [
-    "Feladat létrehozása",
-    "NotesPass"
+    "Új feladat",
+    "AutoPass"
   ],
   "Create Task in ProjectPass": [
     "Feladat létrehozása (ProjectPass)",
+    "Core UI"
+  ],
+  "Create Telegram Bot automation": [
+    "Telegram Bot automatizmus készítése",
     "Core UI"
   ],
   "Create Ticket": [
@@ -4221,6 +4385,10 @@
   ],
   "Creates a clean daily focus note in NotesPass every day.": [
     "Minden nap létrehoz egy tiszta napi fókusz jegyzetet NotesPass-ban.",
+    "AutoPass"
+  ],
+  "Creates a ProjectPass task from '/task <text>' Telegram messages and confirms back.": [
+    "A /task <szöveg> Telegram üzenetből automatikusan feladatot hoz létre és visszaigazol.",
     "AutoPass"
   ],
   "Creating a local backup of your current version for 1-click offline rollback.": [
@@ -4499,6 +4667,10 @@
     "Alapértelmezett műveleti jogok (emberek & agentek)",
     "Core UI"
   ],
+  "Default Chat / Group ID": [
+    "Alapértelmezett Chat / Csoport ID",
+    "Core UI"
+  ],
   "Default conversation language": [
     "Alapértelmezett beszélgetési nyelv",
     "Settings & Auth"
@@ -4762,6 +4934,10 @@
   "Device name and color saved.": [
     "Gép név és szín elmentve.",
     "ContactsPass"
+  ],
+  "Device-Sealed": [
+    "Eszközkulcs (titkosítva)",
+    "Core UI"
   ],
   "devices": [
     "gép",
@@ -5227,6 +5403,14 @@
     "pl. 550e8400-e29b-41d4-...",
     "Core UI"
   ],
+  "e.g. 8994506984 or -100...": [
+    "pl. 8994506984 vagy -100...",
+    "Core UI"
+  ],
+  "e.g. 8994506984 or -100123456789": [
+    "pl. 8994506984 vagy -100123456789",
+    "Core UI"
+  ],
   "e.g. Acme Accounting": [
     "pl. Kovács Könyvelőiroda",
     "Core UI"
@@ -5619,13 +5803,13 @@
     "Végponttól végpontig titkosított Iroh QUIC mappaszinkronizálás DrivePass gépnevekkel (LAN + internet).",
     "SpaceDeck & Store"
   ],
+  "Endpoint URL": [
+    "Végpont URL",
+    "Core UI"
+  ],
   "Endpoint URL (optional)": [
     "Végpont URL (opcionális)",
     "QueuePass"
-  ],
-  "Endpoint URL / MCP / Address": [
-    "Végpont URL / MCP Parancs / Cím",
-    "Core UI"
   ],
   "Enforce PII redaction": [
     "Automatikus PII titokkitakarás",
@@ -5775,8 +5959,8 @@
     "Eseményindító",
     "AutoPass"
   ],
-  "Event-Driven": [
-    "Esemény alapú",
+  "Event-Driven (Files / Telegram)": [
+    "Esemény alapú (Fájl / Telegram)",
     "AutoPass"
   ],
   "events": [
@@ -5973,6 +6157,10 @@
   ],
   "f": [
     "fájl",
+    "Core UI"
+  ],
+  "Facebook Page ID": [
+    "Oldal (Page) ID",
     "Core UI"
   ],
   "failed": [
@@ -6839,6 +7027,10 @@
     "Elrejtés",
     "AgentPass"
   ],
+  "Hide advanced API server URL": [
+    "Haladó API szerver elrejtése",
+    "Core UI"
+  ],
   "Hide details": [
     "Részletek elrejtése",
     "Settings & Auth"
@@ -6979,6 +7171,10 @@
     "HTTP MCP végpont (`/mcp`) aktív",
     "Settings & Auth"
   ],
+  "HTTP Method": [
+    "HTTP Metódus",
+    "Core UI"
+  ],
   "HU leak": [
     "Magyar szöveg",
     "Settings & Auth"
@@ -7035,6 +7231,10 @@
     "Ikon / kártya nézet",
     "Core UI"
   ],
+  "ID": [
+    "ID",
+    "AutoPass"
+  ],
   "IDE Mode": [
     "IDE mód (sorszámok, állapotsor, keresés)",
     "EditPass"
@@ -7081,6 +7281,10 @@
   ],
   "IMAP / SMTP inbox": [
     "Ügyfél & cég levelezés",
+    "Core UI"
+  ],
+  "IMAP Host (Inbound)": [
+    "IMAP szerver (bejövő)",
     "Core UI"
   ],
   "Import JSON / CSV": [
@@ -7163,6 +7367,10 @@
     "Inaktív / Plugin",
     "Core UI"
   ],
+  "Inbound": [
+    "Bejövő",
+    "Core UI"
+  ],
   "Inbox & Drafts": [
     "Üzenetek & Piszkozatok",
     "Core UI"
@@ -7185,6 +7393,10 @@
   ],
   "Incoming Partner Tunnels ({0})": [
     "Bejövő partner alagutak ({0})",
+    "Core UI"
+  ],
+  "Incoming Webhook URL": [
+    "Incoming Webhook URL",
     "Core UI"
   ],
   "Incompatible": [
@@ -7715,12 +7927,16 @@
     "Hagyd üresen az EU Cosmos alapértelmezéshez, vagy írd be az \"off\" szót az adott szolgáltatás tiltásához.",
     "Settings & Auth"
   ],
+  "Leave blank to keep existing": [
+    "Hagyd üresen a meglévő megtartásához",
+    "Core UI"
+  ],
   "Leave blank to keep existing key": [
     "Üresen hagyva marad a meglévő kulcs",
     "CloudPass"
   ],
-  "Leave blank to keep existing secret": [
-    "Hagyd üresen a meglévő megtartásához",
+  "Leave blank to keep stored Bot Token": [
+    "Hagyd üresen a meglévő token megtartásához",
     "Core UI"
   ],
   "left": [
@@ -7859,6 +8075,10 @@
     "Élő összesített lemezkapacitás és csatolt meghajtó kijelző a munkaterület tetején.",
     "SpaceDeck & Store"
   ],
+  "Live incoming polling & AutoPass bot triggers (5s)": [
+    "Élő bejövő üzenetek & AutoPass bot figyelés (5 mp)",
+    "Core UI"
+  ],
   "Live machine telemetry, speed test, threshold alerts and security sensors": [
     "Valós idejű gépi erőforrások, sebességteszt, riasztások és biztonsági szenzorok",
     "Core UI"
@@ -7875,6 +8095,10 @@
     "Élő hálózatfigyelés aktív",
     "Core UI"
   ],
+  "Live Polling": [
+    "Élő figyelés",
+    "Core UI"
+  ],
   "Live Registry": [
     "Élő Registry",
     "SpaceDeck & Store"
@@ -7882,6 +8106,10 @@
   "Live Registry (superskiller/marketplace-registry)": [
     "Élő Registry (superskiller/marketplace-registry)",
     "SpaceDeck & Store"
+  ],
+  "Live Report": [
+    "Élő riport",
+    "AutoPass"
   ],
   "Live translation of messages & transcripts": [
     "Üzenetek és átiratok élő fordítása",
@@ -8547,6 +8775,10 @@
     "MCP Kész",
     "AgentPass"
   ],
+  "MCP Transport": [
+    "MCP Transzport",
+    "Core UI"
+  ],
   "MCPs": [
     "MCP-k",
     "AgentPass"
@@ -8621,6 +8853,14 @@
   ],
   "Message dispatched": [
     "Üzenet rögzítve / elküldve",
+    "Core UI"
+  ],
+  "Message Parse Mode": [
+    "Üzenet formázás (Parse Mode)",
+    "Core UI"
+  ],
+  "Message sent to Telegram!": [
+    "Üzenet elküldve Telegramra!",
     "Core UI"
   ],
   "Message, task title, or AI prompt...": [
@@ -9267,6 +9507,10 @@
     "Alapértelmezés szerint nem: a FilePass a saját gépeden futó helyi daemonnal kommunikál 127.0.0.1-en (egyszeri munkamenet-tokennel). A P2P Sync végponttól végpontig titkosított, és felhős leltármentést csak külön engedélyeddel végez.",
     "Core UI"
   ],
+  "No chats discovered yet": [
+    "Nincs még felderített chat",
+    "Core UI"
+  ],
   "No checkpoints recorded yet — versions will appear here after your first save or sync.": [
     "Még nincs rögzített előzmény — az első mentés vagy szinkron után itt fognak megjelenni a visszaállítható verziók.",
     "Settings & Auth"
@@ -9529,6 +9773,10 @@
   ],
   "No sync actions queued": [
     "Nincs kijelölt szinkronművelet",
+    "Core UI"
+  ],
+  "No synced messages yet. Send /start to your bot on Telegram, then click 'Sync Telegram'!": [
+    "Még nincs szinkronizált üzenet. Küldj egy /start üzenetet a botnak Telegramon, majd kattints a „Telegram szinkronizálás” gombra!",
     "Core UI"
   ],
   "No transfer jobs in queue yet.": [
@@ -10163,6 +10411,10 @@
     "vagy az",
     "RemotePass"
   ],
+  "Or manual Chat ID / @channel": [
+    "Vagy kézi Chat ID / @csatorna",
+    "Core UI"
+  ],
   "OR Router": [
     "VAGY Elágazó",
     "AutoPass"
@@ -10321,6 +10573,10 @@
   ],
   "Pad:": [
     "Hossz:",
+    "Core UI"
+  ],
+  "Page Access Token": [
+    "Page Access Token",
     "Core UI"
   ],
   "Pair Machine": [
@@ -10527,6 +10783,10 @@
     "Bejövő hálózati kapcsolatok alkalmazásonkénti szűrése a nem kívánt portok és távoli hozzáférések blokkolására.",
     "Core UI"
   ],
+  "Permanent Access Token": [
+    "Permanent Access Token",
+    "Core UI"
+  ],
   "Permission request error: {0}": [
     "Engedélykérés hiba: {0}",
     "RemotePass"
@@ -10558,6 +10818,10 @@
   "Phone": [
     "Telefon",
     "ContactsPass"
+  ],
+  "Phone Number ID": [
+    "Phone Number ID",
+    "Core UI"
   ],
   "Photo AI Batch": [
     "Fotók feldolgozása Local AI-val",
@@ -10686,6 +10950,10 @@
   "Placeholders:": [
     "Helyőrzők:",
     "Settings & Auth"
+  ],
+  "Plain text": [
+    "Egyszerű szöveg",
+    "Core UI"
   ],
   "Plan what fits in green, restart/resume transfers, and trace every movement in cloud.": [
     "Zöld kijelöléssel előre megtervezheted mi fér rá a cél meghajtóra, újraindíthatod és felhőben követheted a mozgásokat.",
@@ -11075,9 +11343,17 @@
     "Feltöltés",
     "Settings & Auth"
   ],
+  "Push Gateway URL (e.g. ntfy / self-hosted)": [
+    "Push Gateway URL (pl. ntfy / saját)",
+    "Core UI"
+  ],
   "Push Now": [
     "Mentés felhőbe",
     "SpaceDeck & Store"
+  ],
+  "Push Topic / Device ID": [
+    "Push Topic / Eszköz ID",
+    "Core UI"
   ],
   "QA & Security Standard": [
     "QA & Biztonsági Standard",
@@ -11987,6 +12263,10 @@
     "Futók elöl",
     "Core UI"
   ],
+  "Runs an AgentPass agent for '/ai <prompt>' messages and sends the AI answer back to Telegram.": [
+    "A /ai <kérdés> üzenetre az AgentPass elemzi a kérést, majd a választ elküldi Telegramra.",
+    "AutoPass"
+  ],
   "Runs automatically every N minutes, hours, or days.": [
     "Megadott percenként, óránként vagy naponta automatikusan lefut.",
     "AutoPass"
@@ -11995,8 +12275,8 @@
     "Kizárólag a saját gépeden, LAN-on vagy saját VPN-eden fut; a Rust tűzfal blokkol minden kimenő internetes kérést (HTTP 451).",
     "Settings & Auth"
   ],
-  "Runs immediately when a SafeCopy copy or move completes.": [
-    "Azonnal elindul, ha egy SafeCopy másolás vagy áthelyezés elkészül.",
+  "Runs immediately when a SafeCopy transfer completes or a Telegram bot message arrives.": [
+    "Azonnal elindul, ha SafeCopy másolás kész vagy Telegram bot üzenet érkezik.",
     "AutoPass"
   ],
   "Runs on EU-datacenter Cosmos infrastructure independent of Big-Tech providers with client-side Zero-Knowledge AEAD encryption by default, with zero lock-in to switch anytime to 100% offline mode, self-hosted servers, or public interop.": [
@@ -12723,6 +13003,18 @@
     "Küldés ProjectPass projektbe…",
     "Core UI"
   ],
+  "Send to Telegram": [
+    "Küldés Telegramra",
+    "Core UI"
+  ],
+  "Sender Email Address": [
+    "Feladó e-mail cím",
+    "Core UI"
+  ],
+  "Sender Number / Account SID": [
+    "Feladó szám / Account SID",
+    "Core UI"
+  ],
   "Sender:": [
     "Küldő:",
     "TalkPass & AI"
@@ -12762,6 +13054,10 @@
   "Sequential": [
     "Sorozatos",
     "AgentPass"
+  ],
+  "Server / Push Token (optional)": [
+    "Szerver / Push Token (opcionális)",
+    "Core UI"
   ],
   "Server password / token": [
     "Szerver jelszó / token",
@@ -13067,6 +13363,10 @@
     "Csak egy adott mappa",
     "Core UI"
   ],
+  "SIP / Voice Server": [
+    "SIP / Hanghívás Szerver",
+    "Core UI"
+  ],
   "Site blocks embedded frame rendering.": [
     "A webhely nem engedélyezi a beágyazott megjelenítést.",
     "SpaceDeck & Store"
@@ -13255,6 +13555,14 @@
     "Égkék",
     "NotesPass"
   ],
+  "Slack Bot OAuth Token (xoxb-...)": [
+    "Slack Bot OAuth Token (xoxb-...)",
+    "Core UI"
+  ],
+  "Slack Workspace": [
+    "Slack Workspace",
+    "Core UI"
+  ],
   "Slack, Telegram, Email, WhatsApp, SMS, Call, MCP, API & Webhooks with PQ Vault encryption": [
     "Slack, Telegram, E-mail, WhatsApp, SMS, Hívás, MCP, API & Webhook összekötő Vault titkosítással",
     "Core UI"
@@ -13293,6 +13601,14 @@
   ],
   "Smart watch active for {0}": [
     "{0} okos figyelése aktív",
+    "Core UI"
+  ],
+  "SMS Gateway URL": [
+    "SMS Gateway URL",
+    "Core UI"
+  ],
+  "SMTP Host & Port": [
+    "SMTP szerver & port",
     "Core UI"
   ],
   "Snapshot imported & applied!": [
@@ -13514,6 +13830,10 @@
   "Stay open in CopyPass (multi-job ready)": [
     "Maradjon nyitva külön CopyPass ablakként (több feladat is futhat)",
     "CopyPass"
+  ],
+  "Stdio (local command)": [
+    "Stdio (lokális parancs)",
+    "Core UI"
   ],
   "Stdio CLI command": [
     "Stdio CLI parancs",
@@ -13839,6 +14159,10 @@
     "Átváltás…",
     "Core UI"
   ],
+  "Sync": [
+    "Szinkron",
+    "Core UI"
+  ],
   "Sync & Versions": [
     "Szinkron & Verziók",
     "SpaceDeck & Store"
@@ -13914,6 +14238,10 @@
   "Sync settings": [
     "Szinkron beállítások",
     "NotesPass"
+  ],
+  "Sync Telegram": [
+    "Telegram szinkronizálás",
+    "Core UI"
   ],
   "Sync trash is empty.": [
     "A szinkron kuka üres.",
@@ -14043,6 +14371,10 @@
     "TalkPass (csatornák, jegyzetek, üzenetek)",
     "Settings & Auth"
   ],
+  "TalkPass (P2P) internal Iroh channels are end-to-end encrypted by default and need no external API key.": [
+    "A TalkPass (P2P) belső Iroh csatorna alapból kvantumtitkosított és hálózatfüggetlen, nem igényel külső API kulcsot.",
+    "Core UI"
+  ],
   "TalkPass Communication": [
     "TalkPass Kommunikáció",
     "Settings & Auth"
@@ -14054,6 +14386,10 @@
   "TalkPass P2P Collaboration": [
     "TalkPass P2P Csapatmunka",
     "TalkPass & AI"
+  ],
+  "TalkPass Room / Channel Name": [
+    "TalkPass szoba / csatorna név",
+    "Core UI"
   ],
   "TalkPass Signal WS": [
     "TalkPass Signal WS",
@@ -14102,6 +14438,10 @@
   "Target storage: ": [
     "Cél tárhely: ",
     "Settings & Auth"
+  ],
+  "Target Telegram Chat / Group": [
+    "Cél Telegram Chat / Csoport",
+    "Core UI"
   ],
   "Target:": [
     "Célmappa:",
@@ -14222,6 +14562,66 @@
   "Team room": [
     "Csapat szoba",
     "TalkPass & AI"
+  ],
+  "Telegram ({{sender_name}}): {{command_args}}": [
+    "Telegram ({{sender_name}}): {{command_args}}",
+    "AutoPass"
+  ],
+  "Telegram / ConnectPass bot incoming message": [
+    "Telegram / ConnectPass bot bejövő üzenet",
+    "AutoPass"
+  ],
+  "Telegram /ai → AgentPass Reply Bot": [
+    "Telegram /ai → AgentPass AI Válaszbot",
+    "AutoPass"
+  ],
+  "Telegram /status → MonitorPass Reply Bot": [
+    "Telegram /status → MonitorPass Válaszbot",
+    "AutoPass"
+  ],
+  "Telegram /status Bot → Machine Status": [
+    "Telegram /status Bot → Gép állapot",
+    "AutoPass"
+  ],
+  "Telegram /task → ProjectPass + Confirmation": [
+    "Telegram /task → ProjectPass + Visszaigazolás",
+    "AutoPass"
+  ],
+  "Telegram /task Bot → ProjectPass Task": [
+    "Telegram /task Bot → ProjectPass feladat",
+    "AutoPass"
+  ],
+  "Telegram AI Agent Assistant Bot": [
+    "Telegram AI Agent Asszisztens Bot",
+    "AutoPass"
+  ],
+  "Telegram Bot API note: bots receive messages sent after linking (/start, DMs, or group messages). SkillPass archives all synced messages permanently in local history.": [
+    "Telegram Bot API tudnivaló: a bot csak azokat az üzeneteket látja, amiket a bekötés után kapott (/start, privát üzenet vagy csoportos üzenet). Ezeket a SkillPass véglegesen megőrzi a helyi előzményekben.",
+    "Core UI"
+  ],
+  "Telegram bot command (e.g. /status)": [
+    "Telegram bot parancs (pl. /status)",
+    "AutoPass"
+  ],
+  "Telegram Chat / Group ID": [
+    "Telegram Chat / Csoport ID",
+    "AutoPass"
+  ],
+  "Telegram message contains": [
+    "Telegram üzenet tartalmazza",
+    "AutoPass"
+  ],
+  "Telegram Reply": [
+    "Telegram Válasz",
+    "AutoPass"
+  ],
+  "Telegram sender (@username / name)": [
+    "Telegram küldő (@username / név)",
+    "AutoPass"
+  ],
+  "Telegram sync complete: {0} new message(s), {1} chat(s).": [
+    "Telegram szinkron kész: {0} új üzenet, {1} chat.",
+    "Core UI"
   ],
   "Template error: {0}": [
     "Sablon hiba: {0}",
@@ -14479,6 +14879,18 @@
     "Téma váltás",
     "Core UI"
   ],
+  "Toggle visibility": [
+    "Mutat/Rejt",
+    "Core UI"
+  ],
+  "Token Missing": [
+    "Hiányzik a token",
+    "Core UI"
+  ],
+  "Token Stored": [
+    "Token tárolva",
+    "Core UI"
+  ],
   "Too Big": [
     "Túl nagy",
     "Core UI"
@@ -14598,6 +15010,10 @@
   "Triaging": [
     "Triázs / Elemzés",
     "Core UI"
+  ],
+  "Triggering Telegram channel (auto)": [
+    "Bejövő Telegram csatorna (auto)",
+    "AutoPass"
   ],
   "Triggers ConnectPass + BLAKE3 Audit log when BOTH CPU and temperature exceed thresholds.": [
     "ÉS feltétellel jelez ConnectPass-on és Audit láncba ír magas CPU és hőfok esetén.",
@@ -14975,6 +15391,10 @@
     "BLAKE3 ellenőrzés másolás után",
     "Core UI"
   ],
+  "Verify Bot & Discover Chats": [
+    "Bot ellenőrzése & Chatek felderítése",
+    "Core UI"
+  ],
   "Verify PQ Seal": [
     "PQ Attestation Teszt",
     "QueuePass"
@@ -15187,6 +15607,10 @@
     "WebCrypto (crypto.subtle) nem érhető el ebben a környezetben.",
     "Core UI"
   ],
+  "Webhook Endpoint": [
+    "Webhook Végpont",
+    "Core UI"
+  ],
   "WebPass (Embedded ecosystem & web browser)": [
     "WebPass (Beágyazott ökoszisztéma & web böngésző)",
     "Core UI"
@@ -15239,12 +15663,24 @@
     "Mire szolgál ez a szabály?",
     "AutoPass"
   ],
+  "WhatsApp Business ID (WABA)": [
+    "WhatsApp Business ID (WABA)",
+    "Core UI"
+  ],
+  "When a new Telegram / ConnectPass bot message arrives": [
+    "Amikor új Telegram / ConnectPass bot üzenet érkezik",
+    "AutoPass"
+  ],
   "When a SafeCopy copy / transfer completes": [
     "Amikor egy SafeCopy másolás / átvitel befejeződik",
     "AutoPass"
   ],
   "WHEN should it trigger?": [
     "MIKOR induljon el?",
+    "AutoPass"
+  ],
+  "When the Telegram bot receives /status, replies immediately with live CPU/RAM/disk status.": [
+    "Ha a Telegram bot megkapja a /status parancsot, azonnal visszaküldi a gép CPU/RAM/lemez állapotát.",
     "AutoPass"
   ],
   "When triggered manually": [

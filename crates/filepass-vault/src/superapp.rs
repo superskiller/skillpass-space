@@ -4803,6 +4803,56 @@ impl VaultManager {
         Ok(n > 0)
     }
 
+    pub fn update_connect_channel_runtime(
+        &self,
+        id: &str,
+        config_json: Option<&str>,
+        status: Option<&str>,
+    ) -> Result<Option<ConnectChannelDto>> {
+        let now = now_unix_ms() as i64;
+        {
+            let conn = self.conn.lock().unwrap();
+            let n = conn.execute(
+                "UPDATE connect_channels
+                 SET config_json = COALESCE(?1, config_json),
+                     status = COALESCE(?2, status),
+                     last_activity_ms = ?3,
+                     updated_at_ms = ?3
+                 WHERE id = ?4",
+                params![config_json.map(str::trim), status.map(str::trim), now, id],
+            )?;
+            if n == 0 {
+                return Ok(None);
+            }
+        }
+        self.get_connect_channel(id)
+    }
+
+    pub fn has_connect_message_metadata_token(&self, channel_id: &str, needle: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let hit: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM connect_messages WHERE channel_id=?1 AND instr(metadata_json, ?2) > 0 LIMIT 1",
+                params![channel_id, needle],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(hit.is_some())
+    }
+
+    pub fn get_connect_message(&self, message_id: &str) -> Result<Option<ConnectMessageDto>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT id, channel_id, direction, sender_kind, sender_label, subject, body,
+                    status, reply_to_id, metadata_json, created_at_ms, updated_at_ms
+             FROM connect_messages WHERE id=?1",
+            params![message_id],
+            map_connect_message_row,
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
     pub fn delete_connect_channel(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
         let n = conn.execute("DELETE FROM connect_channels WHERE id=?1", params![id])?;
@@ -4835,7 +4885,7 @@ impl VaultManager {
         let now = now_unix_ms() as i64;
         let mid = format!("cmsg_{}", Uuid::new_v4().simple());
         let status = match req.status.trim() {
-            "draft" | "sent" | "received" => req.status.trim(),
+            "draft" | "sent" | "received" | "failed" | "edited" => req.status.trim(),
             _ => {
                 if req.direction.trim() == "draft" {
                     "draft"
@@ -4898,8 +4948,8 @@ impl VaultManager {
             .unwrap_or("edited");
         let n = conn.execute(
             "UPDATE connect_messages SET subject=COALESCE(?1, subject), body=COALESCE(?2, body),
-             status=?3, updated_at_ms=?4 WHERE id=?5",
-            params![req.subject, req.body, next_status, now, message_id],
+             status=?3, metadata_json=COALESCE(?4, metadata_json), updated_at_ms=?5 WHERE id=?6",
+            params![req.subject, req.body, next_status, req.metadata_json.as_deref(), now, message_id],
         )?;
         if n == 0 {
             return Ok(None);
@@ -5150,6 +5200,8 @@ pub struct UpdateConnectMessageReq {
     pub body: Option<String>,
     #[serde(default)]
     pub status: Option<String>,
+    #[serde(default)]
+    pub metadata_json: Option<String>,
     #[serde(default)]
     pub actor_role_id: Option<String>,
 }
@@ -5986,7 +6038,32 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(edited.status, "sent");
+        assert!(
+            vm.has_connect_message_metadata_token(&ch.id, "\"telegram_update_id\":42")
+                .unwrap()
+                == false
+        );
+        let in_msg = vm
+            .create_connect_message(
+                &ch.id,
+                &CreateConnectMessageReq {
+                    direction: "inbound".into(),
+                    sender_kind: "external".into(),
+                    sender_label: "@kerek".into(),
+                    body: "/start".into(),
+                    status: "received".into(),
+                    metadata_json: r#"{"telegram_update_id":42,"chat_id":"1001"}"#.into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(
+            vm.has_connect_message_metadata_token(&ch.id, "\"telegram_update_id\":42")
+                .unwrap()
+        );
+        assert!(vm.get_connect_message(&in_msg.id).unwrap().is_some());
         assert!(vm.soft_delete_connect_message(&msg.id).unwrap());
+        assert!(vm.soft_delete_connect_message(&in_msg.id).unwrap());
         assert_eq!(vm.list_connect_messages(&ch.id, 10).unwrap().len(), 0);
 
         let _ = fs::remove_dir_all(&tmp);

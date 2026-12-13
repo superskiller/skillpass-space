@@ -35,6 +35,7 @@ import type {
   AutomationConditionDto,
   AutomationDto,
   AutomationRunDto,
+  ConnectChannelDto,
   ProjectDto,
 } from "../types/api";
 
@@ -65,10 +66,10 @@ const TRIGGER_OPTIONS: Array<{
   },
   {
     id: "event",
-    titleHu: "Esemény alapú",
-    titleEn: "Event-Driven",
-    descHu: "Azonnal elindul, ha egy SafeCopy másolás vagy áthelyezés elkészül.",
-    descEn: "Runs immediately when a SafeCopy copy or move completes.",
+    titleHu: "Esemény alapú (Fájl / Telegram)",
+    titleEn: "Event-Driven (Files / Telegram)",
+    descHu: "Azonnal elindul, ha SafeCopy másolás kész vagy Telegram bot üzenet érkezik.",
+    descEn: "Runs immediately when a SafeCopy transfer completes or a Telegram bot message arrives.",
     badgeHu: "⚡ Esemény",
     badgeEn: "⚡ Event",
   },
@@ -202,10 +203,56 @@ const CONDITION_TYPES = [
     unitHu: "app",
     unitEn: "app",
   },
+  {
+    id: "telegram_command",
+    labelHu: "Telegram bot parancs (pl. /status)",
+    labelEn: "Telegram bot command (e.g. /status)",
+    defaultOp: "eq",
+    defaultVal: "/status",
+    unitHu: "parancs",
+    unitEn: "cmd",
+  },
+  {
+    id: "telegram_text_contains",
+    labelHu: "Telegram üzenet tartalmazza",
+    labelEn: "Telegram message contains",
+    defaultOp: "contains",
+    defaultVal: "",
+    unitHu: "szöveg",
+    unitEn: "text",
+  },
+  {
+    id: "telegram_chat_id",
+    labelHu: "Telegram Chat / Csoport ID",
+    labelEn: "Telegram Chat / Group ID",
+    defaultOp: "eq",
+    defaultVal: "",
+    unitHu: "ID",
+    unitEn: "ID",
+  },
+  {
+    id: "telegram_sender",
+    labelHu: "Telegram küldő (@username / név)",
+    labelEn: "Telegram sender (@username / name)",
+    defaultOp: "contains",
+    defaultVal: "",
+    unitHu: "",
+    unitEn: "",
+  },
+  {
+    id: "telegram_channel_id",
+    labelHu: "ConnectPass Telegram csatorna ID",
+    labelEn: "ConnectPass Telegram channel ID",
+    defaultOp: "eq",
+    defaultVal: "",
+    unitHu: "",
+    unitEn: "",
+  },
 ];
 
 const ACTION_TYPES = [
   { id: "notify_in_app", labelHu: "🔔 Értesítés küldése", labelEn: "🔔 Send Notification", shortHu: "🔔 Értesítés", shortEn: "🔔 Notify" },
+  { id: "telegram_reply", labelHu: "✈️ Telegram bot válasz", labelEn: "✈️ Telegram Bot Reply", shortHu: "✈️ Telegram", shortEn: "✈️ Telegram" },
   { id: "connectpass_alert", labelHu: "📡 ConnectPass riasztás", labelEn: "📡 ConnectPass Alert", shortHu: "📡 ConnectPass", shortEn: "📡 ConnectPass" },
   { id: "talk_message", labelHu: "💬 TalkPass üzenet", labelEn: "💬 TalkPass Message", shortHu: "💬 TalkPass", shortEn: "💬 TalkPass" },
   { id: "audit_log", labelHu: "🛡️ BLAKE3 Audit napló", labelEn: "🛡️ BLAKE3 Audit Log", shortHu: "🛡️ Audit", shortEn: "🛡️ Audit" },
@@ -227,6 +274,13 @@ const TEMPLATE_VARS = [
   { token: "{{cpu_pct}}", labelHu: "+ CPU %", labelEn: "+ CPU %" },
   { token: "{{ram_pct}}", labelHu: "+ RAM %", labelEn: "+ RAM %" },
   { token: "{{temp_c}}", labelHu: "+ °C", labelEn: "+ °C" },
+  { token: "{{message_text}}", labelHu: "+ Telegram szöveg", labelEn: "+ Telegram text" },
+  { token: "{{command}}", labelHu: "+ Bot parancs", labelEn: "+ Bot command" },
+  { token: "{{command_args}}", labelHu: "+ Parancs paraméter", labelEn: "+ Command args" },
+  { token: "{{sender_name}}", labelHu: "+ Küldő", labelEn: "+ Sender" },
+  { token: "{{chat_id}}", labelHu: "+ Chat ID", labelEn: "+ Chat ID" },
+  { token: "{{monitor_summary}}", labelHu: "+ Gép állapot", labelEn: "+ Machine status" },
+  { token: "{{last_agent_reply}}", labelHu: "+ AI válasz", labelEn: "+ AI reply" },
 ];
 
 type TrfFn = (huTpl: string, enTpl: string, params: TemplateParams) => string;
@@ -280,6 +334,7 @@ function shortActionLabel(
 function describeSentence(
   params: {
     triggerKind: TriggerKind;
+    eventType?: string;
     watchPath: string;
     intervalMin: number;
     cooldownMin: number;
@@ -299,10 +354,15 @@ function describeSentence(
           [watchLabel, params.cooldownMin]
         )
       : params.triggerKind === "event"
-        ? tr(
-            "Amikor egy SafeCopy másolás / átvitel befejeződik",
-            "When a SafeCopy copy / transfer completes"
-          )
+        ? params.eventType === "telegram_message" || params.eventType === "connect_message"
+          ? tr(
+              "Amikor új Telegram / ConnectPass bot üzenet érkezik",
+              "When a new Telegram / ConnectPass bot message arrives"
+            )
+          : tr(
+              "Amikor egy SafeCopy másolás / átvitel befejeződik",
+              "When a SafeCopy copy / transfer completes"
+            )
         : params.triggerKind === "schedule"
           ? trf("Időzítve: {0}", "Scheduled: {0}", [
               formatMinutes(Math.max(1, params.intervalMin), tr, trf),
@@ -620,6 +680,106 @@ function getRecipes(tr: (hu: string, en: string) => string): RecipePreset[] {
         },
       ],
     },
+    {
+      id: "tg_status_bot",
+      emoji: "✈️",
+      title: tr("Telegram /status Bot → Gép állapot", "Telegram /status Bot → Machine Status"),
+      desc: tr(
+        "Ha a Telegram bot megkapja a /status parancsot, azonnal visszaküldi a gép CPU/RAM/lemez állapotát.",
+        "When the Telegram bot receives /status, replies immediately with live CPU/RAM/disk status."
+      ),
+      name: tr("Telegram /status → MonitorPass Válaszbot", "Telegram /status → MonitorPass Reply Bot"),
+      triggerKind: "event",
+      eventType: "telegram_message",
+      intervalMin: 5,
+      cooldownMin: 0,
+      conditionLogic: "all",
+      conditions: [{ kind: "telegram_command", path: "", operator: "eq", value: "/status" }],
+      actions: [
+        {
+          kind: "telegram_reply",
+          config: {
+            branch_label: tr("Élő riport", "Live Report"),
+            message: tr(
+              "🤖 Szia {{sender_name}}!\n{{monitor_summary}}",
+              "🤖 Hi {{sender_name}}!\n{{monitor_summary}}"
+            ),
+          },
+        },
+      ],
+    },
+    {
+      id: "tg_task_bot",
+      emoji: "📌",
+      title: tr("Telegram /task Bot → ProjectPass feladat", "Telegram /task Bot → ProjectPass Task"),
+      desc: tr(
+        "A /task <szöveg> Telegram üzenetből automatikusan feladatot hoz létre és visszaigazol.",
+        "Creates a ProjectPass task from '/task <text>' Telegram messages and confirms back."
+      ),
+      name: tr("Telegram /task → ProjectPass + Visszaigazolás", "Telegram /task → ProjectPass + Confirmation"),
+      triggerKind: "event",
+      eventType: "telegram_message",
+      intervalMin: 5,
+      cooldownMin: 0,
+      conditionLogic: "all",
+      conditions: [{ kind: "telegram_command", path: "", operator: "eq", value: "/task" }],
+      actions: [
+        {
+          kind: "create_task",
+          config: {
+            branch_label: tr("Új feladat", "Create Task"),
+            title: tr("Telegram ({{sender_name}}): {{command_args}}", "Telegram ({{sender_name}}): {{command_args}}"),
+          },
+        },
+        {
+          kind: "telegram_reply",
+          config: {
+            branch_label: tr("Visszaigazolás", "Confirm Reply"),
+            message: tr(
+              "✅ Feladat rögzítve a ProjectPass-ban:\n„{{command_args}}”",
+              "✅ Task created in ProjectPass:\n\"{{command_args}}\""
+            ),
+          },
+        },
+      ],
+    },
+    {
+      id: "tg_ai_bot",
+      emoji: "🧠",
+      title: tr("Telegram AI Agent Asszisztens Bot", "Telegram AI Agent Assistant Bot"),
+      desc: tr(
+        "A /ai <kérdés> üzenetre az AgentPass elemzi a kérést, majd a választ elküldi Telegramra.",
+        "Runs an AgentPass agent for '/ai <prompt>' messages and sends the AI answer back to Telegram."
+      ),
+      name: tr("Telegram /ai → AgentPass AI Válaszbot", "Telegram /ai → AgentPass Reply Bot"),
+      triggerKind: "event",
+      eventType: "telegram_message",
+      intervalMin: 5,
+      cooldownMin: 0,
+      conditionLogic: "all",
+      conditions: [{ kind: "telegram_command", path: "", operator: "eq", value: "/ai" }],
+      actions: [
+        {
+          kind: "agent_prompt",
+          config: {
+            branch_label: tr("AI Elemzés", "AI Analysis"),
+            agent_id: "",
+            project_id: "",
+            prompt: tr(
+              "Válaszolj röviden és pontosan {{sender_name}} Telegram kérésére: {{command_args}}",
+              "Answer concisely to {{sender_name}}'s Telegram request: {{command_args}}"
+            ),
+          },
+        },
+        {
+          kind: "telegram_reply",
+          config: {
+            branch_label: tr("Telegram Válasz", "Telegram Reply"),
+            message: "{{last_agent_reply}}",
+          },
+        },
+      ],
+    },
   ];
 }
 
@@ -633,12 +793,16 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         items: AutomationDto[];
         projects: ProjectDto[];
         agents: AgentDto[];
+        connectChannels?: ConnectChannelDto[];
       }>("autopass_v1"),
     []
   );
   const [items, setItems] = useState<AutomationDto[]>(() => initialCache?.items ?? []);
   const [projects, setProjects] = useState<ProjectDto[]>(() => initialCache?.projects ?? []);
   const [agents, setAgents] = useState<AgentDto[]>(() => initialCache?.agents ?? []);
+  const [connectChannels, setConnectChannels] = useState<ConnectChannelDto[]>(
+    () => initialCache?.connectChannels ?? []
+  );
   const [runsByAuto, setRunsByAuto] = useState<Record<string, AutomationRunDto[]>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(!initialCache);
@@ -689,16 +853,18 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
   const loadAll = useCallback(async () => {
     if (!hasCacheRef.current) setLoading(true);
     try {
-      const [autos, prjs, ags] = await Promise.all([
+      const [autos, prjs, ags, chs] = await Promise.all([
         api.listAutomations(),
         api.listProjects().catch(() => [] as ProjectDto[]),
         api.listAgents().catch(() => [] as AgentDto[]),
+        api.listConnectChannels().catch(() => [] as ConnectChannelDto[]),
       ]);
       setItems(autos);
       setProjects(prjs);
       setAgents(ags);
+      setConnectChannels(chs);
       hasCacheRef.current = true;
-      writeViewCache("autopass_v1", { items: autos, projects: prjs, agents: ags });
+      writeViewCache("autopass_v1", { items: autos, projects: prjs, agents: ags, connectChannels: chs });
       if (prjs.length > 0 && !targetProjectRef.current) setTargetProjectId(prjs[0].id);
       if (ags.length > 0 && !targetAgentRef.current) setTargetAgentId(ags[0].id);
     } catch (e) {
@@ -773,7 +939,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
     setTriggerKind((a.trigger_kind as TriggerKind) || "schedule");
     setEventType(a.event_type || "folder_size_exceeds");
     setIntervalMin(a.interval_minutes || 60);
-    setCooldownMin(a.cooldown_minutes || 15);
+    setCooldownMin(a.cooldown_minutes ?? 15);
     setWatchPath(a.watch_path || "");
     setThresholdMb(a.threshold_mb || 500);
     setConditionLogic(a.condition_logic === "any" ? "any" : "all");
@@ -824,7 +990,10 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
         condition_logic: conditionLogic,
         conditions: normalizedConds,
         actions,
-        cooldown_minutes: Math.max(1, Number(cooldownMin) || 15),
+        cooldown_minutes:
+          eventType === "telegram_message" || eventType === "connect_message"
+            ? Math.max(0, Number(cooldownMin) || 0)
+            : Math.max(1, Number(cooldownMin) || 15),
       });
       setItems((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
       setBuilderOpen(false);
@@ -966,6 +1135,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
       describeSentence(
         {
           triggerKind,
+          eventType,
           watchPath,
           intervalMin,
           cooldownMin,
@@ -1604,17 +1774,45 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 )}
 
                 {triggerKind === "event" && (
-                  <label className="task-modal-field" style={{ marginTop: 6 }}>
-                    <span>{tr("Esemény forrása", "Event source")}</span>
-                    <select value={eventType} onChange={(e) => setEventType(e.target.value)}>
-                      <option value="transfer_completed">
-                        {tr(
-                          "FilePass SafeCopy másolás / áthelyezés elkészült",
-                          "FilePass SafeCopy copy / move completed"
-                        )}
-                      </option>
-                    </select>
-                  </label>
+                  <div className="task-meta-grid" style={{ marginTop: 6 }}>
+                    <label className="task-modal-field">
+                      <span>{tr("Esemény forrása", "Event source")}</span>
+                      <select
+                        value={eventType}
+                        onChange={(e) => {
+                          const nextEv = e.target.value;
+                          setEventType(nextEv);
+                          if (nextEv === "telegram_message") {
+                            setCooldownMin(0);
+                          }
+                        }}
+                      >
+                        <option value="transfer_completed">
+                          {tr(
+                            "FilePass SafeCopy másolás / áthelyezés elkészült",
+                            "FilePass SafeCopy copy / move completed"
+                          )}
+                        </option>
+                        <option value="telegram_message">
+                          {tr(
+                            "Telegram / ConnectPass bot bejövő üzenet",
+                            "Telegram / ConnectPass bot incoming message"
+                          )}
+                        </option>
+                      </select>
+                    </label>
+                    {eventType === "telegram_message" && (
+                      <label className="task-modal-field">
+                        <span>{tr("Várakozási idő válaszok közt (perc, 0 = minden üzenet)", "Cooldown between replies (min, 0 = instant)")}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={cooldownMin}
+                          onChange={(e) => setCooldownMin(Math.max(0, Number(e.target.value) || 0))}
+                        />
+                      </label>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -1705,7 +1903,9 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           ))}
                         </select>
 
-                        {!cond.kind.startsWith("monitor_") && cond.kind !== "transfer_completed" && (
+                        {!cond.kind.startsWith("monitor_") &&
+                          !cond.kind.startsWith("telegram_") &&
+                          cond.kind !== "transfer_completed" && (
                           <div style={{ display: "flex", gap: 4, flex: 1, minWidth: 160 }}>
                             <input
                               value={cond.path}
@@ -1854,6 +2054,35 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           </select>
                         )}
 
+                      {(act.kind === "telegram_reply" || act.kind === "connectpass_alert") &&
+                        connectChannels.length > 0 && (
+                          <select
+                            value={String(act.config.channel_id ?? "")}
+                            onChange={(e) =>
+                              setActions((prev) =>
+                                prev.map((a, i) =>
+                                  i === idx
+                                    ? { ...a, config: { ...a.config, channel_id: e.target.value } }
+                                    : a
+                                )
+                              )
+                            }
+                          >
+                            <option value="">
+                              {act.kind === "telegram_reply"
+                                ? tr("Bejövő Telegram csatorna (auto)", "Triggering Telegram channel (auto)")
+                                : tr("Összes aktív ConnectPass csatorna", "All active ConnectPass channels")}
+                            </option>
+                            {connectChannels
+                              .filter((c) => act.kind !== "telegram_reply" || c.provider === "telegram")
+                              .map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {`${c.name} (${c.provider})`}
+                                </option>
+                              ))}
+                          </select>
+                        )}
+
                       {act.kind === "agent_prompt" && agents.length > 0 && (
                         <select
                           value={String(act.config.agent_id || targetAgentId)}
@@ -1936,6 +2165,22 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                             )
                           }
                           placeholder={tr("Leállítandó app neve (pl. Docker)", "App to stop (e.g. Docker)")}
+                          style={{ flex: "1 1 180px", fontSize: 12 }}
+                        />
+                      )}
+                      {act.kind === "telegram_reply" && (
+                        <input
+                          value={String(act.config.chat_id ?? "")}
+                          onChange={(e) =>
+                            setActions((prev) =>
+                              prev.map((a, i) =>
+                                i === idx
+                                  ? { ...a, config: { ...a.config, chat_id: e.target.value } }
+                                  : a
+                              )
+                            )
+                          }
+                          placeholder={tr("Chat ID (üres = válasz ugyanoda {{chat_id}})", "Chat ID (empty = reply in same chat)")}
                           style={{ flex: "1 1 180px", fontSize: 12 }}
                         />
                       )}

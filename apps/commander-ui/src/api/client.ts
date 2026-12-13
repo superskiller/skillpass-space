@@ -42,6 +42,7 @@ import type {
   ConnectChannelDto,
   ConnectMessageDto,
   ConnectProviderResultDto,
+  ConnectSyncResponseDto,
   ContinueTransferRequest,
   CopyPassInboxPayload,
   CopyPassOsIntegrationStatus,
@@ -143,6 +144,9 @@ import type {
   SpaceProfileConfig,
   SwitchProfileResponse,
   SyncActionItem,
+  TelegramBotInfoDto,
+  TelegramDiscoveredChatDto,
+  TelegramProbeResponseDto,
   SyncDashboardDto,
   SyncExecuteResponse,
   TalkChannelDto,
@@ -2489,6 +2493,7 @@ export const api = {
       ok: boolean;
       channel: ConnectChannelDto;
       secret_saved_to_vault?: boolean;
+      secret_storage?: string;
       warning?: string;
     }>(
       existingId
@@ -2501,8 +2506,30 @@ export const api = {
       method: "DELETE",
     }),
   testConnectChannel: (id: string) =>
-    apiFetch<{ ok: boolean; status: string; detail: string }>(
+    apiFetch<{
+      ok: boolean;
+      status: string;
+      detail: string;
+      bot?: TelegramBotInfoDto;
+      discovered_chats?: TelegramDiscoveredChatDto[];
+      imported_messages?: number;
+      channel?: ConnectChannelDto;
+    }>(
       `/api/connect/channels/${encodeURIComponent(id)}/test`,
+      { method: "POST" }
+    ),
+  probeTelegramBot: (req: {
+    channel_id?: string;
+    secret_value?: string;
+    endpoint_url?: string;
+  }) =>
+    apiFetch<TelegramProbeResponseDto>("/api/connect/telegram/probe", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  syncConnectChannel: (channelId: string) =>
+    apiFetch<ConnectSyncResponseDto>(
+      `/api/connect/channels/${encodeURIComponent(channelId)}/sync`,
       { method: "POST" }
     ),
   listConnectMessages: (channelId: string, actorRoleId?: string) =>
@@ -2521,6 +2548,7 @@ export const api = {
       body: string;
       status?: string;
       reply_to_id?: string;
+      metadata_json?: string;
       actor_role_id?: string;
     }
   ) =>
@@ -2530,7 +2558,13 @@ export const api = {
     ),
   updateConnectMessage: (
     messageId: string,
-    req: { subject?: string; body?: string; status?: string; actor_role_id?: string }
+    req: {
+      subject?: string;
+      body?: string;
+      status?: string;
+      metadata_json?: string;
+      actor_role_id?: string;
+    }
   ) =>
     apiFetch<{ ok: boolean; message: ConnectMessageDto }>(
       `/api/connect/messages/${encodeURIComponent(messageId)}`,

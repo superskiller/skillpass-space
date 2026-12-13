@@ -1169,6 +1169,10 @@ fn build_router_and_state(
         .route("/api/roles/evaluate", post(roles::roles_evaluate_handler))
         .route("/api/roles/history", get(roles::roles_history_handler))
         .route(
+            "/api/connect/telegram/probe",
+            post(connect::connect_telegram_probe_handler),
+        )
+        .route(
             "/api/connect/channels",
             get(connect::connect_channels_list_handler)
                 .post(connect::connect_channels_create_handler),
@@ -1181,6 +1185,10 @@ fn build_router_and_state(
         .route(
             "/api/connect/channels/{id}/test",
             post(connect::connect_channel_test_handler),
+        )
+        .route(
+            "/api/connect/channels/{id}/sync",
+            post(connect::connect_channel_sync_handler),
         )
         .route(
             "/api/connect/channels/{id}/messages",
@@ -1587,6 +1595,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     talk_mesh::spawn_talk_mesh_sync_loop(bg_state.clone(), sched_stop_rx.clone());
     spawn_space_remote_command_poller(bg_state.clone(), sched_stop_rx.clone());
     if !cfg.use_memory_token_store {
+        connect::spawn_telegram_poller_loop(bg_state.clone(), sched_stop_rx.clone());
         spawn_transfer_cloud_backup_watcher(bg_state.clone(), sched_stop_rx.clone());
         spawn_auto_update_loop(bg_state, sched_stop_rx);
     }

@@ -3167,6 +3167,36 @@ export interface UpsertConnectChannelReq {
   config_json?: string;
 }
 
+export interface TelegramDiscoveredChatDto {
+  chat_id: string;
+  title: string;
+  chat_type: string;
+  username?: string;
+  last_seen_ms?: number;
+}
+
+export interface TelegramBotInfoDto {
+  id: number;
+  first_name: string;
+  username?: string;
+}
+
+export interface TelegramProbeResponseDto {
+  ok: boolean;
+  bot: TelegramBotInfoDto;
+  discovered_chats: TelegramDiscoveredChatDto[];
+}
+
+export interface ConnectSyncResponseDto {
+  ok: boolean;
+  bot?: TelegramBotInfoDto;
+  imported_count: number;
+  total_updates_seen: number;
+  discovered_chats: TelegramDiscoveredChatDto[];
+  channel?: ConnectChannelDto;
+  new_messages?: ConnectMessageDto[];
+}
+
 export interface ConnectMessageDto {
   id: string;
   channel_id: string;
@@ -3175,7 +3205,7 @@ export interface ConnectMessageDto {
   sender_label: string;
   subject: string;
   body: string;
-  status: "received" | "draft" | "sent" | "edited" | "deleted" | string;
+  status: "received" | "draft" | "sent" | "edited" | "deleted" | "failed" | string;
   reply_to_id: string;
   metadata_json: string;
   created_at_ms: number;

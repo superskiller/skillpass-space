@@ -3881,6 +3881,7 @@ export const App: React.FC = () => {
                   isMobile={isMobile}
                   onShowToast={showToast}
                   onOpenRolePass={() => setActiveApp("rolepass")}
+                  onOpenAutoPass={() => setActiveApp("autopass")}
                 />
               )}
 

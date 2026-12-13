@@ -332,6 +332,71 @@ fn evaluate_single_condition_blocking(
             vars.insert("app_name".to_string(), cond.value.clone());
             found
         }
+        "telegram_command" => {
+            let mut want = cond.value.trim().to_ascii_lowercase();
+            if !want.is_empty() && !want.starts_with('/') {
+                want.insert(0, '/');
+            }
+            let actual = ctx
+                .get("command")
+                .map(|s| s.trim().to_ascii_lowercase())
+                .unwrap_or_default();
+            if want.is_empty() {
+                !actual.is_empty()
+            } else {
+                match cond.operator.as_str() {
+                    "neq" | "!=" => actual != want,
+                    "starts_with" => actual.starts_with(&want),
+                    "contains" => actual.contains(&want),
+                    _ => actual == want,
+                }
+            }
+        }
+        "telegram_text_contains" => {
+            let want = cond.value.trim().to_ascii_lowercase();
+            let actual = ctx
+                .get("message_text")
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if want.is_empty() {
+                !actual.trim().is_empty()
+            } else {
+                match cond.operator.as_str() {
+                    "eq" | "=" => actual.trim() == want,
+                    "starts_with" => actual.trim_start().starts_with(&want),
+                    "neq" | "!=" => !actual.contains(&want),
+                    _ => actual.contains(&want),
+                }
+            }
+        }
+        "telegram_chat_id" => {
+            let want = cond.value.trim();
+            let actual = ctx.get("chat_id").map(String::as_str).unwrap_or("");
+            if want.is_empty() {
+                !actual.is_empty()
+            } else if cond.operator == "neq" || cond.operator == "!=" {
+                actual != want
+            } else {
+                actual == want
+            }
+        }
+        "telegram_sender" => {
+            let want = cond.value.trim().to_ascii_lowercase();
+            let actual = ctx
+                .get("sender_name")
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if want.is_empty() {
+                !actual.is_empty()
+            } else {
+                actual.contains(&want)
+            }
+        }
+        "telegram_channel_id" => {
+            let want = cond.value.trim();
+            let actual = ctx.get("channel_id").map(String::as_str).unwrap_or("");
+            want.is_empty() || actual == want
+        }
         _ => true,
     }
 }
@@ -413,7 +478,7 @@ async fn execute_single_action_step(
     state: &AppState,
     auto: &AutomationDto,
     step: &AutomationActionStepDto,
-    vars: &HashMap<String, String>,
+    vars: &mut HashMap<String, String>,
 ) -> anyhow::Result<String> {
     let cfg = &step.config;
     match step.kind.as_str() {
@@ -630,7 +695,13 @@ async fn execute_single_action_step(
                 )
                 .await
                 {
-                    Ok(res) => Ok(format!("Agent futtatás kész ({})", res.session.status)),
+                    Ok(res) => {
+                        let reply_txt = res.session.response_text.trim().to_string();
+                        if !reply_txt.is_empty() {
+                            vars.insert("last_agent_reply".to_string(), reply_txt);
+                        }
+                        Ok(format!("Agent futtatás kész ({})", res.session.status))
+                    }
                     Err(e) => Err(e),
                 }
             }
@@ -727,32 +798,191 @@ async fn execute_single_action_step(
                 .get("channel_id")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
+                .trim()
                 .to_string();
-            let ch_count = tokio::task::spawn_blocking(move || {
+            let channels = tokio::task::spawn_blocking(move || {
                 vault
                     .list_connect_channels()
                     .map(|list| {
-                        if channel_id.trim().is_empty() {
-                            list.len()
-                        } else {
-                            list.into_iter().filter(|c| c.id == channel_id).count()
-                        }
+                        list.into_iter()
+                            .filter(|c| c.enabled && (channel_id.is_empty() || c.id == channel_id))
+                            .collect::<Vec<_>>()
                     })
-                    .unwrap_or(0)
+                    .unwrap_or_default()
             })
             .await
-            .unwrap_or(0);
+            .unwrap_or_default();
+
+            let mut delivered_cnt = 0usize;
+            for ch in &channels {
+                if ch.provider == "telegram" && ch.has_secret {
+                    if let Ok(sent) =
+                        crate::connect::send_telegram_text(state, ch, None, None, &msg).await
+                    {
+                        delivered_cnt += 1;
+                        let vault_w = state.vault.clone();
+                        let cid = ch.id.clone();
+                        let auto_n = auto.name.clone();
+                        let msg_c = msg.clone();
+                        let _ = tokio::task::spawn_blocking(move || {
+                            let _ = vault_w.create_connect_message(
+                                &cid,
+                                &filepass_vault::CreateConnectMessageReq {
+                                    direction: "outbound".into(),
+                                    sender_kind: "agent".into(),
+                                    sender_label: format!("AutoPass · {auto_n}"),
+                                    subject: sent.chat_title,
+                                    body: msg_c,
+                                    status: "sent".into(),
+                                    metadata_json: serde_json::json!({
+                                        "telegram_message_id": sent.telegram_message_id,
+                                        "chat_id": sent.chat_id,
+                                        "delivered": true,
+                                    })
+                                    .to_string(),
+                                    ..Default::default()
+                                },
+                            );
+                        })
+                        .await;
+                    }
+                } else {
+                    delivered_cnt += 1;
+                }
+            }
             crate::record_audit_event(
                 state,
                 "autopass_connectpass_alert",
                 &auto.name,
                 serde_json::json!({
-                    "channels": ch_count,
+                    "channels": channels.len(),
+                    "delivered": delivered_cnt,
                     "message": msg,
                 }),
             )
             .await;
-            Ok(format!("ConnectPass riasztás továbbítva ({ch_count} csatorna): {msg}"))
+            Ok(format!(
+                "ConnectPass riasztás továbbítva ({delivered_cnt}/{} csatorna): {msg}",
+                channels.len()
+            ))
+        }
+        "telegram_reply" => {
+            let vault = state.vault.clone();
+            let cfg_ch_id = cfg
+                .get("channel_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let ctx_ch_id = vars
+                .get("channel_id")
+                .map(String::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let target_ch_id = cfg_ch_id.or(ctx_ch_id).unwrap_or_default();
+
+            let target_ch_opt = tokio::task::spawn_blocking(move || {
+                if !target_ch_id.is_empty() {
+                    vault.get_connect_channel(&target_ch_id).ok().flatten()
+                } else {
+                    vault
+                        .list_connect_channels()
+                        .ok()
+                        .and_then(|list| list.into_iter().find(|c| c.provider == "telegram" && c.enabled && c.has_secret))
+                }
+            })
+            .await
+            .unwrap_or(None);
+
+            let Some(ch) = target_ch_opt else {
+                return Err(anyhow::anyhow!("Nincs elérhető Telegram csatorna az AutoPass válaszhoz."));
+            };
+
+            let chat_override = cfg
+                .get("chat_id")
+                .and_then(|v| v.as_str())
+                .map(|s| expand_template(s, vars))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty() && !s.contains("{{chat_id}}"))
+                .or_else(|| vars.get("chat_id").cloned().filter(|s| !s.trim().is_empty()));
+
+            let reply_tg_id = vars
+                .get("telegram_message_id")
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .filter(|&n| n > 0);
+
+            let msg = expand_template(
+                cfg.get("message")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("🤖 AutoPass Bot ({{automation_name}}): {{monitor_summary}}"),
+                vars,
+            );
+
+            let sent = crate::connect::send_telegram_text(
+                state,
+                &ch,
+                chat_override.as_deref(),
+                reply_tg_id,
+                &msg,
+            )
+            .await?;
+
+            let vault_w = state.vault.clone();
+            let cid = ch.id.clone();
+            let auto_n = auto.name.clone();
+            let msg_c = msg.clone();
+            let sent_c = sent.clone();
+            if let Ok(Ok(saved_msg)) = tokio::task::spawn_blocking(move || {
+                vault_w.create_connect_message(
+                    &cid,
+                    &filepass_vault::CreateConnectMessageReq {
+                        direction: "outbound".into(),
+                        sender_kind: "agent".into(),
+                        sender_label: format!("AutoPass Bot · {auto_n}"),
+                        subject: sent_c.chat_title,
+                        body: msg_c,
+                        status: "sent".into(),
+                        metadata_json: serde_json::json!({
+                            "telegram_message_id": sent_c.telegram_message_id,
+                            "chat_id": sent_c.chat_id,
+                            "delivered": true,
+                            "autopass_bot_reply": true,
+                        })
+                        .to_string(),
+                        ..Default::default()
+                    },
+                )
+            })
+            .await
+            {
+                let _ = state.signal_tx.send(
+                    serde_json::json!({
+                        "type": "connect_message_received",
+                        "channel_id": ch.id,
+                        "message": saved_msg,
+                    })
+                    .to_string(),
+                );
+            }
+
+            crate::record_audit_event(
+                state,
+                "autopass_telegram_reply",
+                &auto.name,
+                serde_json::json!({
+                    "channel_id": ch.id,
+                    "chat_id": sent.chat_id,
+                    "telegram_message_id": sent.telegram_message_id,
+                }),
+            )
+            .await;
+
+            Ok(format!(
+                "Telegram bot válasz elküldve ({} · #{})",
+                sent.chat_id, sent.telegram_message_id
+            ))
         }
         "terminate_app" => {
             let target = expand_template(
@@ -828,7 +1058,7 @@ pub async fn execute_automation_with_ctx(
     ctx.entry("automation_name".to_string())
         .or_insert_with(|| auto.name.clone());
 
-    let (cond_ok, vars) = if trigger_source == "manual" {
+    let (cond_ok, mut vars) = if trigger_source == "manual" {
         let (_, v) = evaluate_automation_conditions(&auto, &ctx).await;
         (true, v)
     } else {
@@ -849,7 +1079,7 @@ pub async fn execute_automation_with_ctx(
         let mut logs = Vec::new();
         let mut first_err: Option<anyhow::Error> = None;
         for (i, step) in steps.iter().enumerate() {
-            match execute_single_action_step(state, &auto, step, &vars).await {
+            match execute_single_action_step(state, &auto, step, &mut vars).await {
                 Ok(msg) => logs.push(format!("[{}] {msg}", i + 1)),
                 Err(e) => {
                     logs.push(format!("[{}] Hiba: {e:#}", i + 1));
@@ -908,6 +1138,108 @@ async fn try_spawn_independent_automation(
         let _ = execute_automation_with_ctx(&state, auto, trigger_source, ctx).await;
         state.running_automations.lock().await.remove(&aid);
     });
+}
+
+fn collect_live_monitor_vars_blocking() -> (String, String, String, String) {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_cpu_usage();
+    sys.refresh_memory();
+    std::thread::sleep(Duration::from_millis(60));
+    sys.refresh_cpu_usage();
+    let cpu = sys.global_cpu_usage();
+    let tot = sys.total_memory().max(1) as f64;
+    let ram = (sys.used_memory() as f64 / tot) * 100.0;
+    let host = sysinfo::System::host_name().unwrap_or_else(|| "localhost".to_string());
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let free_gb = disks
+        .list()
+        .first()
+        .map(|d| d.available_space() as f64 / (1024.0 * 1024.0 * 1024.0))
+        .unwrap_or(0.0);
+    let summary = format!(
+        "🖥️ {host} | CPU: {cpu:.1}% | RAM: {ram:.1}% | Szabad lemez: {free_gb:.1} GB"
+    );
+    (
+        summary,
+        format!("{cpu:.1}"),
+        format!("{ram:.1}"),
+        format!("{free_gb:.1}"),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn trigger_connect_message_automations(
+    state: &AppState,
+    ch: &filepass_vault::ConnectChannelDto,
+    msg: &filepass_vault::ConnectMessageDto,
+    chat_id: &str,
+    sender_label: &str,
+    command: &str,
+    command_args: &str,
+    telegram_message_id: &str,
+) {
+    let vault = state.vault.clone();
+    let ev_autos = match tokio::task::spawn_blocking(move || {
+        vault.list_enabled_automations_by_trigger("event")
+    })
+    .await
+    {
+        Ok(Ok(list)) => list,
+        _ => return,
+    };
+
+    let matching: Vec<_> = ev_autos
+        .into_iter()
+        .filter(|a| a.event_type == "telegram_message" || a.event_type == "connect_message")
+        .collect();
+    if matching.is_empty() {
+        return;
+    }
+
+    let (mon_sum, cpu_pct, ram_pct, free_gb) =
+        tokio::task::spawn_blocking(collect_live_monitor_vars_blocking)
+            .await
+            .unwrap_or_else(|_| ("🖥️ MonitorPass aktív".into(), "0".into(), "0".into(), "0".into()));
+
+    let now = now_ms();
+    for auto in matching {
+        if auto.cooldown_minutes > 0 && auto.last_run_ms > 0 {
+            let cooldown_ms = auto.cooldown_minutes * 60_000;
+            if now.saturating_sub(auto.last_run_ms) < cooldown_ms {
+                continue;
+            }
+        }
+        let mut ctx = HashMap::new();
+        ctx.insert("channel_id".to_string(), ch.id.clone());
+        ctx.insert("channel_name".to_string(), ch.name.clone());
+        ctx.insert("chat_id".to_string(), chat_id.to_string());
+        ctx.insert("sender_name".to_string(), sender_label.to_string());
+        ctx.insert("message_text".to_string(), msg.body.clone());
+        ctx.insert("command".to_string(), command.to_string());
+        ctx.insert(
+            "command_args".to_string(),
+            if command_args.is_empty() {
+                msg.body.clone()
+            } else {
+                command_args.to_string()
+            },
+        );
+        ctx.insert(
+            "telegram_message_id".to_string(),
+            telegram_message_id.to_string(),
+        );
+        ctx.insert("monitor_summary".to_string(), mon_sum.clone());
+        ctx.insert("cpu_pct".to_string(), cpu_pct.clone());
+        ctx.insert("ram_pct".to_string(), ram_pct.clone());
+        ctx.insert("free_gb".to_string(), free_gb.clone());
+        ctx.insert("last_agent_reply".to_string(), "".to_string());
+
+        let (matched, vars) = evaluate_automation_conditions(&auto, &ctx).await;
+        if matched {
+            try_spawn_independent_automation(state.clone(), auto, "event:telegram_message", vars)
+                .await;
+        }
+    }
 }
 
 pub fn spawn_autopass_scheduler(
@@ -4467,5 +4799,43 @@ mod tests {
             Some(PathBuf::from("C:\\temp\\doc.md"))
         );
         assert_eq!(parse_local_uri_path("s3://bucket/key"), None);
+    }
+
+    #[test]
+    fn telegram_bot_conditions_and_template_expansion_work() {
+        let mut ctx = HashMap::new();
+        ctx.insert("command".to_string(), "/status".to_string());
+        ctx.insert("message_text".to_string(), "/status check mac".to_string());
+        ctx.insert("chat_id".to_string(), "8994506984".to_string());
+        ctx.insert("sender_name".to_string(), "István (@kerek)".to_string());
+        ctx.insert("monitor_summary".to_string(), "CPU: 12%".to_string());
+        let mut vars = ctx.clone();
+
+        let c_cmd = AutomationConditionDto {
+            kind: "telegram_command".into(),
+            path: "".into(),
+            operator: "eq".into(),
+            value: "status".into(),
+        };
+        assert!(evaluate_single_condition_blocking(&c_cmd, "", 0.0, 0, &ctx, &mut vars));
+
+        let c_text = AutomationConditionDto {
+            kind: "telegram_text_contains".into(),
+            path: "".into(),
+            operator: "contains".into(),
+            value: "CHECK MAC".into(),
+        };
+        assert!(evaluate_single_condition_blocking(&c_text, "", 0.0, 0, &ctx, &mut vars));
+
+        let c_miss = AutomationConditionDto {
+            kind: "telegram_command".into(),
+            path: "".into(),
+            operator: "eq".into(),
+            value: "/restart".into(),
+        };
+        assert!(!evaluate_single_condition_blocking(&c_miss, "", 0.0, 0, &ctx, &mut vars));
+
+        let rendered = expand_template("Válasz {{sender_name}}: {{monitor_summary}}", &vars);
+        assert_eq!(rendered, "Válasz István (@kerek): CPU: 12%");
     }
 }
