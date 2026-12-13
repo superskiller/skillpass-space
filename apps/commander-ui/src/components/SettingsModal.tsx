@@ -1086,7 +1086,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       title: t("settings.tab.updates"),
       sub: updateStatus?.update_available
         ? trf("Új: {0}", "New: {0}", [updateStatus.latest_version || ""])
-        : `v${updateStatus?.current_version || "2.14.0"}`,
+        : `v${updateStatus?.current_version || "2.15.0"}`,
     },
     {
       id: "support",

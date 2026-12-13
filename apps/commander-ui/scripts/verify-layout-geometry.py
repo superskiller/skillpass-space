@@ -434,8 +434,61 @@ def install_mock_daemon_routes(page) -> None:
                 "saved_hosts": [],
                 "has_screen_permission": True, "has_accessibility_permission": True,
             }
-        elif ep in ("/api/remote/shares", "/api/notes", "/api/contacts", "/api/companies", "/api/agents", "/api/agent-sessions", "/api/devices", "/api/drives/scans", "/api/transfers", "/api/transfers/audit/cloud", "/api/updates/rollbacks", "/api/profile/history", "/api/i18n/locales", "/api/vault/containers", "/api/vault/secrets"):
+        elif ep in (
+            "/api/remote/shares",
+            "/api/remote/hosts",
+            "/api/remote/share-code/active",
+            "/api/notes",
+            "/api/contacts",
+            "/api/companies",
+            "/api/companies/skillpass-orgs",
+            "/api/agents",
+            "/api/agents/discover",
+            "/api/agent-sessions",
+            "/api/agents/marketplace",
+            "/api/agents/squads",
+            "/api/agents/workflows",
+            "/api/agents/protocols",
+            "/api/devices",
+            "/api/drives/scans",
+            "/api/transfers",
+            "/api/transfers/cloud-backups",
+            "/api/transfers/audit/cloud",
+            "/api/copypass/presets",
+            "/api/updates/rollbacks",
+            "/api/profile/history",
+            "/api/i18n/locales",
+            "/api/vault/containers",
+            "/api/vault/secrets",
+            "/api/apps/manifest",
+            "/api/catalog/volumes",
+            "/api/catalog/search",
+            "/api/ops/rename/snapshots",
+            "/api/shares",
+            "/api/tickets",
+            "/api/clippass/items",
+            "/api/screenpass/displays",
+            "/api/automations",
+            "/api/cloud/connections",
+            "/api/queue/jobs",
+            "/api/models/catalog",
+            "/api/monitor/security",
+        ):
             data = []
+        elif ep == "/api/models/hardware":
+            data = {
+                "os": "macOS",
+                "arch": "aarch64",
+                "cpu_brand": "Apple M3 Max",
+                "cpu_cores": 14,
+                "total_ram_gb": 36.0,
+                "free_disk_gb": 500.0,
+                "apple_silicon": True,
+                "metal_or_gpu": "Apple Metal",
+                "runtimes": ["ollama", "python3"],
+            }
+        elif ep == "/api/queue/credits":
+            data = {"balance": 250.0, "escrow_held": 0.0, "earned_total": 25.0, "spent_total": 0.0, "ledger": []}
         elif ep == "/api/vault/status":
             data = {
                 "initialized": True,
@@ -674,7 +727,7 @@ def install_mock_daemon_routes(page) -> None:
             }
         elif ep == "/api/network/compliance-report":
             data = {
-                "version": "2.14.0",
+                "version": "2.15.0",
                 "generated_at_ms": 1765560000000,
                 "sovereignty_mode": "eu_cosmos",
                 "zero_internet_enforced": False,
@@ -736,6 +789,11 @@ def main() -> int:
                     "rolepass",
                     "connectpass",
                     "brainpass",
+                    "queuepass",
+                    "cloudpass",
+                    "agentpass",
+                    "modelpass",
+                    "vault",
                 ]
 
                 for lang in ("tr", "hu"):
@@ -744,6 +802,7 @@ def main() -> int:
                         page = ctx.new_page()
                         errors = []
                         page.on("pageerror", lambda err: errors.append(str(err)))
+                        install_mock_daemon_routes(page)
                         page.add_init_script(
                             f"""
                             localStorage.setItem("filepass2-lang", {json.dumps(lang)});
@@ -752,7 +811,7 @@ def main() -> int:
                                 terms_version: "2026.05-alpha"
                             }}));
                             localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({{
-                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass"]
+                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
                             }}));
                             """
                         )
@@ -763,9 +822,16 @@ def main() -> int:
                         for app_id in desktop_views:
                             if app_id != "filepass":
                                 rail_btn = page.locator(f"aside.app-rail button[data-rail-app='{app_id}']").first
+                                rail_btn.scroll_into_view_if_needed()
                                 rail_btn.click()
                                 page.wait_for_timeout(180)
                             audit_page(page, errors, f"{lang} | {vp_label} | {app_id}")
+                            if app_id == "brainpass":
+                                auto_tab = page.locator("div.sp-pill-tabs button[role='tab']").nth(3)
+                                if auto_tab.count() > 0 and auto_tab.is_visible():
+                                    auto_tab.click()
+                                    page.wait_for_timeout(140)
+                                    audit_page(page, errors, f"{lang} | {vp_label} | brainpass-automation")
 
                         # Also open Space Deck Drawer at this viewport & audit
                         page.locator(".sp-deck-trigger-btn").first.click()
@@ -866,15 +932,21 @@ def main() -> int:
                             mpage.wait_for_timeout(180)
                             audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-canvas")
 
-                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass"):
+                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "queuepass"):
                             mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
                             mpage.wait_for_timeout(120)
                             mpage.locator(f".mobile-drawer-list button[data-mobile-app='{extra_mod}']").first.click()
                             mpage.wait_for_timeout(180)
                             audit_page(mpage, merrors, f"{lang} | {vp_tag} | {extra_mod}")
+                            if extra_mod == "brainpass":
+                                auto_tab = mpage.locator("div.sp-pill-tabs button[role='tab']").nth(3)
+                                if auto_tab.count() > 0 and auto_tab.is_visible():
+                                    auto_tab.click()
+                                    mpage.wait_for_timeout(140)
+                                    audit_page(mpage, merrors, f"{lang} | {vp_tag} | brainpass-automation")
 
                         mctx.close()
-                        print(f"PASS: [{lang}] {vp_tag} — all 15 mobile views & modals (0 overlaps, 0 clipping, 0 overflow)")
+                        print(f"PASS: [{lang}] {vp_tag} — all 17 mobile views & modals (0 overlaps, 0 clipping, 0 overflow)")
 
             finally:
                 browser.close()

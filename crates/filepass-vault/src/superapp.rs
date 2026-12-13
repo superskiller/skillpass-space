@@ -201,7 +201,7 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
             ai_daily_token_limit INTEGER NOT NULL DEFAULT 50000,
             ai_monthly_token_limit INTEGER NOT NULL DEFAULT 1000000,
             channel_perms_json TEXT NOT NULL DEFAULT '{\"read\":true,\"draft\":true,\"reply\":false,\"edit\":false,\"delete\":false}',
-            allowed_modules_json TEXT NOT NULL DEFAULT '[\"files\",\"notes\",\"project\",\"talk\",\"drive\"]',
+            allowed_modules_json TEXT NOT NULL DEFAULT '[\"filepass\",\"notespass\",\"projectpass\",\"talkpass\",\"drives\"]',
             allowed_widgets_json TEXT NOT NULL DEFAULT '[\"storage-meter\",\"sync-pulse\"]',
             created_at_ms INTEGER NOT NULL,
             updated_at_ms INTEGER NOT NULL
@@ -4371,8 +4371,8 @@ impl VaultManager {
                 0i64,
                 0i64,
                 "{\"read\":true,\"draft\":true,\"reply\":true,\"edit\":true,\"delete\":true}",
-                "[\"files\",\"project\",\"notes\",\"talk\",\"monitor\",\"drives\",\"copypass\",\"rolepass\",\"connectpass\",\"agents\",\"models\"]",
-                "[\"storage-meter\",\"sync-pulse\"]",
+                "[\"filepass\",\"projectpass\",\"notespass\",\"talkpass\",\"monitorpass\",\"drives\",\"copypass\",\"rolepass\",\"connectpass\",\"brainpass\",\"queuepass\",\"cloudpass\",\"agentpass\",\"modelpass\"]",
+                "[\"storage-meter\",\"sync-pulse\",\"blake3-quickcheck\"]",
             ),
             (
                 "role_employee_std",
@@ -4387,7 +4387,7 @@ impl VaultManager {
                 100_000,
                 2_000_000,
                 "{\"read\":true,\"draft\":true,\"reply\":true,\"edit\":false,\"delete\":false}",
-                "[\"files\",\"project\",\"notes\",\"talk\"]",
+                "[\"filepass\",\"projectpass\",\"notespass\",\"talkpass\",\"brainpass\"]",
                 "[\"storage-meter\"]",
             ),
             (
@@ -4403,7 +4403,7 @@ impl VaultManager {
                 0,
                 0,
                 "{\"read\":true,\"draft\":true,\"reply\":false,\"edit\":false,\"delete\":false}",
-                "[\"files\",\"talk\"]",
+                "[\"filepass\",\"talkpass\",\"connectpass\"]",
                 "[]",
             ),
             (
@@ -4419,7 +4419,7 @@ impl VaultManager {
                 0,
                 0,
                 "{\"read\":true,\"draft\":false,\"reply\":false,\"edit\":false,\"delete\":false}",
-                "[\"files\",\"project\"]",
+                "[\"filepass\",\"projectpass\"]",
                 "[]",
             ),
             (
@@ -4435,7 +4435,7 @@ impl VaultManager {
                 250_000,
                 5_000_000,
                 "{\"read\":true,\"draft\":true,\"reply\":false,\"edit\":false,\"delete\":false}",
-                "[\"agents\",\"models\",\"notes\",\"connectpass\"]",
+                "[\"agentpass\",\"modelpass\",\"brainpass\",\"notespass\",\"connectpass\"]",
                 "[]",
             ),
         ];

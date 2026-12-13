@@ -11699,6 +11699,10 @@
     "SafeCopy Átviteli Napló és Felhő Állapotmentések",
     "Core UI"
   ],
+  "SafeCopy BLAKE3 Status": [
+    "SafeCopy BLAKE3 állapot",
+    "Core UI"
+  ],
   "Sales": [
     "Sales",
     "Core UI"
@@ -13033,10 +13037,6 @@
   ],
   "Specific Drive(s)": [
     "Kiválasztott meghajtó(k)",
-    "Core UI"
-  ],
-  "Speed Status": [
-    "Sebesség állapot",
     "Core UI"
   ],
   "Speed test finished": [

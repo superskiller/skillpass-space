@@ -3826,6 +3826,26 @@ export const App: React.FC = () => {
                   isMobile={isMobile}
                   onShowToast={showToast}
                   onCreateRoleWorkspace={async (name, mods, wids) => {
+                    const LEGACY_MAP: Record<string, SpaceAppId> = {
+                      files: "filepass",
+                      notes: "notespass",
+                      project: "projectpass",
+                      talk: "talkpass",
+                      drive: "drives",
+                      monitor: "monitorpass",
+                      agents: "agentpass",
+                      models: "modelpass",
+                    };
+                    const canonicalMods = Array.from(
+                      new Set(
+                        mods
+                          .map((m) => (LEGACY_MAP[m] || m) as SpaceAppId)
+                          .filter(Boolean)
+                      )
+                    );
+                    if (canonicalMods.length === 0) {
+                      canonicalMods.push("filepass");
+                    }
                     const id = `ws-role-${Date.now().toString(36)}`;
                     const saved = await api.upsertWorkspace(id, {
                       name,
@@ -3837,10 +3857,22 @@ export const App: React.FC = () => {
                       language: lang,
                       verify_after_copy: defaultVerify,
                       conflict_policy: defaultConflict,
-                      installed_apps: mods,
+                      installed_apps: canonicalMods,
                       pinned_widgets: wids,
                     });
                     setWorkspaces((prev) => [...prev, saved]);
+                    setFavoritesByWorkspace((prev) => {
+                      const nextMap = { ...prev, [saved.id]: canonicalMods };
+                      try {
+                        window.localStorage.setItem(
+                          "skillpass_ws_favorite_apps_v1",
+                          JSON.stringify(nextMap)
+                        );
+                      } catch {
+                        // ignore quota
+                      }
+                      return nextMap;
+                    });
                     await applyWorkspace(saved, leftUri, rightUri);
                     showToast(trf("Fókuszált munkatér aktiválva: {0}", "Activated workspace: {0}", [name]));
                   }}

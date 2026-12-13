@@ -79,18 +79,23 @@ const AVAILABLE_MODULES: Array<{ id: string; label: string }> = [
   { id: "notespass", label: "NotesPass" },
   { id: "talkpass", label: "TalkPass" },
   { id: "drives", label: "DrivePass" },
+  { id: "cloudpass", label: "CloudPass" },
   { id: "monitorpass", label: "MonitorPass" },
   { id: "connectpass", label: "ConnectPass" },
   { id: "rolepass", label: "RolePass" },
   { id: "brainpass", label: "BrainPass" },
+  { id: "queuepass", label: "QueuePass" },
   { id: "agentpass", label: "AgentPass" },
   { id: "modelpass", label: "ModellPass" },
+  { id: "remotepass", label: "RemotePass" },
+  { id: "sync", label: "P2P Sync" },
+  { id: "vault", label: "PQ Vault" },
 ];
 
 const AVAILABLE_WIDGETS: Array<{ id: string; hu: string; en: string }> = [
   { id: "storage-meter", hu: "Tárhely mérő", en: "Storage Meter" },
   { id: "sync-pulse", hu: "P2P Szinkron pulzus", en: "Sync Pulse" },
-  { id: "speed-mini", hu: "Sebesség állapot", en: "Speed Status" },
+  { id: "blake3-quickcheck", hu: "SafeCopy BLAKE3 állapot", en: "SafeCopy BLAKE3 Status" },
 ];
 
 const EMPTY_ROLE_REQ: UpsertRoleReq = {
@@ -107,7 +112,7 @@ const EMPTY_ROLE_REQ: UpsertRoleReq = {
   ai_daily_token_limit: 50000,
   ai_monthly_token_limit: 1000000,
   channel_perms: { read: true, draft: true, reply: false, edit: false, delete: false },
-  allowed_modules: ["files", "notes", "project", "talk"],
+  allowed_modules: ["filepass", "notespass", "projectpass", "talkpass"],
   allowed_widgets: ["storage-meter"],
 };
 

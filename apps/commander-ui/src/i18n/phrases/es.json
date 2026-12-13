@@ -2706,6 +2706,7 @@
   "Safe 3+ ({0} · {1})": "Seguro 3+ ({0} · {1})",
   "SafeCopy & BLAKE3 Status Widget": "Widget de estado SafeCopy y BLAKE3",
   "SafeCopy Audit Log & Cloud Transfer Backups": "Registro de auditoría SafeCopy y copias de estado en la nube",
+  "SafeCopy BLAKE3 Status": "Estado de BLAKE3 de SafeCopy",
   "Sales": "Ventas",
   "Sales Pipeline": "Embudo de ventas",
   "Sales Subproject": "Subproyecto de ventas",

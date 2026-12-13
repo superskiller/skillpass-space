@@ -4,6 +4,21 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.15.0] - 2026-12-13
+
+### BrainPass Corporate Vault Brain, RolePass 4D RBAC, ConnectPass, MonitorPass v2, Tier 2 PQ Enclaves & EU GDPR Audit
+- **BrainPass Corporate Vault Brain (`filepass-vault::brain`, `filepass-daemon::brain`, `BrainPassView.tsx`)**:
+  - FTS5 full-text anonymized Markdown repository backed by reversible `ML-KEM-768 + X25519` PII token sessions (`[[SP:<KIND>:<HEX>]]`) and irreversible raw secret redaction.
+  - Multi-format local extractor supporting TXT, MD, CSV/TSV, HTML, DOCX, XLSX, PPTX, ODT, PDF, and image OCR metadata, plus unified one-click sync across **NotesPass**, **TalkPass**, **ConnectPass**, **DrivePass**, and **CloudPass** mounts (`POST /api/brain/ingest/sources`).
+  - RolePass & AgentPass visibility simulator and SCP-sandboxed MCP tools (`skillpass_brain_search`, `skillpass_brain_read`), Zero-Cloud local Ollama (`127.0.0.1:11434`) or deterministic offline summary enrichment (`POST /api/brain/docs/{id}/enrich`), **QueuePass ↔ BrainPass ↔ ProjectPass** end-to-end pipelines, **Scheduled Background Crawler** (`brain_watch_rules` + 60s scheduler), and **EU GDPR & 3-2-1 Compliance Report** export (`GET /api/brain/compliance-report`).
+- **RolePass 4D Permission Matrix & Focused Workspaces (`filepass-vault::superapp`, `roles.rs`, `RolePassView.tsx`, `App.tsx`)**:
+  - 4-dimensional access control across Subject Type (`owner_company` / `owner_user` / `employee` / `supplier` / `client` / `ai_agent`), Machine Access Level (`full_remote` / `full_lan_only` / `read_all` / `presence_only` / `hidden`), Storage Scope (`all_drives`..`multi_file`), and AI Token Quotas with canonical `SpaceAppId` & `.widget-strip` workspace generation and legacy alias normalization.
+- **ConnectPass Omnichannel Hub (`connect.rs`, `ConnectPassView.tsx`, `ProjectPassView.tsx`)**:
+  - Unified Inbox, Vault-encrypted credentials, Local-Only vs. Encrypted SkillPass.space sync toggle, RolePass per-channel permissions (`read`/`draft`/`reply`/`edit`/`delete`), 1-click draft approval (`Approve & Send`), and Human-in-the-Loop Agent Approval banner inside ProjectPass.
+- **MonitorPass v2 & QueuePass Tier 2 Blind RAM Enclaves (`monitor.rs`, `MonitorPassView.tsx`, `QueuePassView.tsx`)**:
+  - Topbar-consistent NotesPass header, skeleton-first progressive loading with `sessionStorage` cache, `SkillPass-DeviceMetrics` cached collectors, process drilldowns, installed app icons, in-app update notifications, and **Tier 2 Confidential Compute Enclaves** (`confidential_enclaves`, `/api/queue/enclaves/*`, `verify_enclave_pq_roundtrip`) with real `ML-KEM-768 + X25519` shard sealing and strict trust-tier routing guards.
+- **Full 8-Language QA**: Zero unlocalized strings and 100% parity across all 8 languages (`hu, en, de, es, ro, sk, sr, tr` — 3,912+ dictionary entries).
+
 ## [2.14.0] - 2026-12-13
 
 ### MonitorPass Pro, DrivePass Visual Explorer, FilePass Mesh Picker, Android Direct-APK Updater & Live Sync Stability
