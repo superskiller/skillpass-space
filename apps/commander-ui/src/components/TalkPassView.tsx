@@ -65,6 +65,8 @@ import { FolderPickerModal } from "./FolderPickerModal";
 import { TalkCallStage } from "./TalkCallStage";
 import { TalkDictationPanel } from "./TalkDictationPanel";
 import { TalkWhiteboard } from "./TalkWhiteboard";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 
 interface TalkPassViewProps {
   isMobile?: boolean;
@@ -221,16 +223,32 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const isHu = lang === "hu";
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
 
-  const [channels, setChannels] = useState<TalkChannelDto[]>([]);
-  const [directory, setDirectory] = useState<TalkDirectoryDto | null>(null);
-  const [selectedId, setSelectedId] = useState("");
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        channels: TalkChannelDto[];
+        directory: TalkDirectoryDto | null;
+        projects: ProjectDto[];
+        contacts: ContactDto[];
+      }>("talkpass_v1"),
+    []
+  );
+  const [channels, setChannels] = useState<TalkChannelDto[]>(() => initialCache?.channels ?? []);
+  const [directory, setDirectory] = useState<TalkDirectoryDto | null>(
+    () => initialCache?.directory ?? null
+  );
+  const [channelsLoading, setChannelsLoading] = useState(!initialCache);
+  const hasTalkCacheRef = useRef<boolean>(Boolean(initialCache));
+  const [selectedId, setSelectedId] = useState(
+    () => initialChannelId || initialCache?.channels?.[0]?.id || ""
+  );
   const selectedIdRef = useRef("");
   selectedIdRef.current = selectedId;
 
   const [unreadMap, setUnreadMap] = useState<Record<string, number>>({});
   const [messages, setMessages] = useState<TalkMessageDto[]>([]);
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
-  const [contacts, setContacts] = useState<ContactDto[]>([]);
+  const [projects, setProjects] = useState<ProjectDto[]>(() => initialCache?.projects ?? []);
+  const [contacts, setContacts] = useState<ContactDto[]>(() => initialCache?.contacts ?? []);
   const [tab, setTab] = useState<"chat" | "notes" | "whiteboard" | "files">("chat");
 
   // Sidebar filtering & navigation
@@ -348,21 +366,39 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     try {
       const dir = await api.getTalkDirectory();
       setDirectory(dir);
+      const cur = readViewCache<{
+        channels: TalkChannelDto[];
+        directory: TalkDirectoryDto | null;
+        projects: ProjectDto[];
+        contacts: ContactDto[];
+      }>("talkpass_v1");
+      if (cur) {
+        writeViewCache("talkpass_v1", { ...cur, directory: dir });
+      }
     } catch {
       // non-fatal on initial load
     }
   }, []);
 
   const loadChannels = useCallback(async () => {
+    if (!hasTalkCacheRef.current) setChannelsLoading(true);
     try {
       const [chns, prjs, cnts] = await Promise.all([
         api.listTalkChannels(),
-        api.listProjects().catch(() => []),
-        api.listContacts().catch(() => []),
+        api.listProjects().catch(() => [] as ProjectDto[]),
+        api.listContacts().catch(() => [] as ContactDto[]),
       ]);
       setChannels(chns);
       setProjects(prjs);
       setContacts(cnts);
+      hasTalkCacheRef.current = true;
+      const cur = readViewCache<{ directory: TalkDirectoryDto | null }>("talkpass_v1");
+      writeViewCache("talkpass_v1", {
+        channels: chns,
+        directory: cur?.directory ?? null,
+        projects: prjs,
+        contacts: cnts,
+      });
       if (initialChannelId && chns.some((c) => c.id === initialChannelId)) {
         setSelectedId(initialChannelId);
       } else if (
@@ -373,6 +409,8 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       }
     } catch (e) {
       onShowToast(String(e));
+    } finally {
+      setChannelsLoading(false);
     }
   }, [initialChannelId, onShowToast]);
 
@@ -1433,7 +1471,10 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                 <span>{tr("Szobák & Csatornák", "Rooms & Channels")}</span>
                 <span className="talk-v2-count">{roomChannels.length}</span>
               </div>
-              {roomChannels.map((ch) => {
+              {channelsLoading && roomChannels.length === 0 ? (
+                <ModuleSkeleton variant="list" />
+              ) : (
+                roomChannels.map((ch) => {
                 const unread = unreadMap[ch.id] || 0;
                 return (
                   <button
@@ -1457,7 +1498,8 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                     </div>
                   </button>
                 );
-              })}
+              })
+              )}
             </div>
           )}
 

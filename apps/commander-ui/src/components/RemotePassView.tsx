@@ -24,6 +24,8 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   RemoteDeviceDto,
   RemoteDevicesResponseDto,
@@ -71,10 +73,23 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
     (typeof navigator !== "undefined" && /android|iphone|ipad|ipod/i.test(navigator.userAgent));
   const [mobileStageToolsOpen, setMobileStageToolsOpen] = useState(false);
   const resolvedUserLabel = currentUserLabel || tr("Operátor", "Operator");
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        devicesResp: RemoteDevicesResponseDto | null;
+        activeShares: RemoteShareSessionDto[];
+      }>("remotepass_v1"),
+    []
+  );
   const [tab, setTab] = useState<"devices" | "share">("devices");
-  const [devicesResp, setDevicesResp] = useState<RemoteDevicesResponseDto | null>(null);
-  const [activeShares, setActiveShares] = useState<RemoteShareSessionDto[]>([]);
-  const [loadingDevices, setLoadingDevices] = useState(false);
+  const [devicesResp, setDevicesResp] = useState<RemoteDevicesResponseDto | null>(
+    () => initialCache?.devicesResp ?? null
+  );
+  const [activeShares, setActiveShares] = useState<RemoteShareSessionDto[]>(
+    () => initialCache?.activeShares ?? []
+  );
+  const [loadingDevices, setLoadingDevices] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Connected session + Multi-monitor state
@@ -120,7 +135,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
   const singleObjectUrlRef = useRef<string | null>(null);
 
   const loadAll = useCallback(async () => {
-    setLoadingDevices(true);
+    if (!hasCacheRef.current) setLoadingDevices(true);
     try {
       const [devs, shares] = await Promise.all([
         api.listRemoteDevices(),
@@ -128,6 +143,8 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       ]);
       setDevicesResp(devs);
       setActiveShares(shares);
+      hasCacheRef.current = true;
+      writeViewCache("remotepass_v1", { devicesResp: devs, activeShares: shares });
     } catch (e) {
       onShowToast(
         trf("RemotePass betöltési hiba: {0}", "RemotePass load error: {0}", [String(e)])
@@ -135,7 +152,7 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
     } finally {
       setLoadingDevices(false);
     }
-  }, [onShowToast, tr]);
+  }, [onShowToast, trf]);
 
   useEffect(() => {
     void loadAll();
@@ -1412,91 +1429,95 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             </form>
           )}
 
-          <div className="rem-device-grid">
-            {[...(devicesResp?.own_devices || [])]
-              .sort((a, b) => {
-                if (!isMobileController) return 0;
-                const aSelf = a.kind === "self" ? 1 : 0;
-                const bSelf = b.kind === "self" ? 1 : 0;
-                return aSelf - bSelf;
-              })
-              .map((dev) => {
-                const isSelfMobile =
-                  isMobileController &&
-                  (dev.kind === "self" || /android|iphone|ipad/i.test(dev.os || ""));
-                const targetId = dev.kind === "self" ? "self_host" : dev.node_id || dev.id;
-                const isActive = target?.peerId === targetId;
-                return (
-                  <article
-                    key={dev.id}
-                    className={`rem-device-card ${isActive ? "active" : ""} ${
-                      isSelfMobile ? "is-self-android" : ""
-                    }`}
-                  >
-                    <div className="rem-device-head">
-                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                        <div className="rem-device-ico">
-                          {isSelfMobile ? (
-                            <Smartphone size={17} color="#64748b" />
-                          ) : dev.kind === "self" ? (
-                            <Monitor size={17} color="#2563eb" />
-                          ) : (
-                            <Wifi size={17} color="#10b981" />
-                          )}
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="rem-device-name truncate">{dev.name}</div>
-                          <div className="muted-sm truncate">
-                            {dev.os} · {dev.account_label}
+          {loadingDevices && !devicesResp ? (
+            <ModuleSkeleton variant="cards" />
+          ) : (
+            <div className="rem-device-grid">
+              {[...(devicesResp?.own_devices || [])]
+                .sort((a, b) => {
+                  if (!isMobileController) return 0;
+                  const aSelf = a.kind === "self" ? 1 : 0;
+                  const bSelf = b.kind === "self" ? 1 : 0;
+                  return aSelf - bSelf;
+                })
+                .map((dev) => {
+                  const isSelfMobile =
+                    isMobileController &&
+                    (dev.kind === "self" || /android|iphone|ipad/i.test(dev.os || ""));
+                  const targetId = dev.kind === "self" ? "self_host" : dev.node_id || dev.id;
+                  const isActive = target?.peerId === targetId;
+                  return (
+                    <article
+                      key={dev.id}
+                      className={`rem-device-card ${isActive ? "active" : ""} ${
+                        isSelfMobile ? "is-self-android" : ""
+                      }`}
+                    >
+                      <div className="rem-device-head">
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                          <div className="rem-device-ico">
+                            {isSelfMobile ? (
+                              <Smartphone size={17} color="#64748b" />
+                            ) : dev.kind === "self" ? (
+                              <Monitor size={17} color="#2563eb" />
+                            ) : (
+                              <Wifi size={17} color="#10b981" />
+                            )}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="rem-device-name truncate">{dev.name}</div>
+                            <div className="muted-sm truncate">
+                              {dev.os} · {dev.account_label}
+                            </div>
                           </div>
                         </div>
+                        <span className={`pill-badge ${dev.online ? "online" : "muted"}`}>
+                          {isSelfMobile
+                            ? tr("Vezérlő", "Controller")
+                            : dev.online
+                              ? "Online"
+                              : "Offline"}
+                        </span>
                       </div>
-                      <span className={`pill-badge ${dev.online ? "online" : "muted"}`}>
-                        {isSelfMobile
-                          ? tr("Vezérlő", "Controller")
-                          : dev.online
-                            ? "Online"
-                            : "Offline"}
-                      </span>
-                    </div>
 
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                      <span className="pill-badge">
-                        🖥️ {dev.display_count ?? 1}{" "}
-                        {(dev.display_count ?? 1) === 1 ? tr("monitor", "display") : tr("monitor", "displays")}
-                      </span>
-                      <span className="pill-badge">
-                        {dev.transport === "lan"
-                          ? "📡 LAN P2P"
-                          : dev.transport === "iroh_p2p"
-                            ? "🌐 Iroh P2P"
-                            : dev.transport === "local"
-                              ? tr("🏠 Ez a gép", "🏠 This machine")
-                              : dev.kind}
-                      </span>
-                    </div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <span className="pill-badge">
+                          🖥️ {dev.display_count ?? 1}{" "}
+                          {(dev.display_count ?? 1) === 1 ? tr("monitor", "display") : tr("monitor", "displays")}
+                        </span>
+                        <span className="pill-badge">
+                          {dev.transport === "lan"
+                            ? "📡 LAN P2P"
+                            : dev.transport === "iroh_p2p"
+                              ? "🌐 Iroh P2P"
+                              : dev.transport === "local"
+                                ? tr("🏠 Ez a gép", "🏠 This machine")
+                                : dev.kind}
+                        </span>
+                      </div>
 
-                    <div className="rem-device-foot">
-                      <span className="muted-sm truncate">{dev.endpoint || dev.room_id}</span>
-                      <button
-                        type="button"
-                        className={`btn-sm ${!isSelfMobile && (isActive || dev.can_one_click) ? "primary" : ""}`}
-                        disabled={isSelfMobile || (!dev.can_one_click && dev.kind !== "self")}
-                        onClick={() => void handleOneClickDevice(dev)}
-                      >
-                        {isSelfMobile
-                          ? tr("Ez a telefon (vezérlő)", "This phone (controller)")
-                          : dev.can_one_click
-                            ? isActive
-                              ? tr("● Aktív", "● Active")
-                              : tr("⚡ Csatlakozás", "⚡ Connect")
-                            : tr("Kód szükséges", "Code required")}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-          </div>
+                      <div className="rem-device-foot">
+                        <span className="muted-sm truncate">{dev.endpoint || dev.room_id}</span>
+                        <button
+                          type="button"
+                          className={`btn-sm ${!isSelfMobile && (isActive || dev.can_one_click) ? "primary" : ""}`}
+                          disabled={isSelfMobile || (!dev.can_one_click && dev.kind !== "self")}
+                          onClick={() => void handleOneClickDevice(dev)}
+                        >
+                          {isSelfMobile
+                            ? tr("Ez a telefon (vezérlő)", "This phone (controller)")
+                            : dev.can_one_click
+                              ? isActive
+                                ? tr("● Aktív", "● Active")
+                                : tr("⚡ Csatlakozás", "⚡ Connect")
+                              : tr("Kód szükséges", "Code required")}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+            </div>
+          )}
         </section>
       ) : (
         <div className="rem-share-grid">

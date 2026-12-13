@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowDown,
@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { useI18n, type TemplateParams } from "../i18n/I18nContext";
 import type {
   AgentDto,
@@ -625,12 +627,22 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
   const { tr, bcp47, trf } = useI18n();
   const recipes = useMemo(() => getRecipes(tr), [tr]);
 
-  const [items, setItems] = useState<AutomationDto[]>([]);
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
-  const [agents, setAgents] = useState<AgentDto[]>([]);
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        items: AutomationDto[];
+        projects: ProjectDto[];
+        agents: AgentDto[];
+      }>("autopass_v1"),
+    []
+  );
+  const [items, setItems] = useState<AutomationDto[]>(() => initialCache?.items ?? []);
+  const [projects, setProjects] = useState<ProjectDto[]>(() => initialCache?.projects ?? []);
+  const [agents, setAgents] = useState<AgentDto[]>(() => initialCache?.agents ?? []);
   const [runsByAuto, setRunsByAuto] = useState<Record<string, AutomationRunDto[]>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [runningId, setRunningId] = useState<string | null>(null);
 
   // Dashboard navigation state
@@ -665,28 +677,36 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
       },
     },
   ]);
-  const [targetProjectId, setTargetProjectId] = useState("");
-  const [targetAgentId, setTargetAgentId] = useState("");
+  const [targetProjectId, setTargetProjectId] = useState(
+    () => initialCache?.projects?.[0]?.id ?? ""
+  );
+  const [targetAgentId, setTargetAgentId] = useState(() => initialCache?.agents?.[0]?.id ?? "");
+  const targetProjectRef = useRef(targetProjectId);
+  targetProjectRef.current = targetProjectId;
+  const targetAgentRef = useRef(targetAgentId);
+  targetAgentRef.current = targetAgentId;
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const [autos, prjs, ags] = await Promise.all([
         api.listAutomations(),
-        api.listProjects().catch(() => []),
-        api.listAgents().catch(() => []),
+        api.listProjects().catch(() => [] as ProjectDto[]),
+        api.listAgents().catch(() => [] as AgentDto[]),
       ]);
       setItems(autos);
       setProjects(prjs);
       setAgents(ags);
-      if (prjs.length > 0 && !targetProjectId) setTargetProjectId(prjs[0].id);
-      if (ags.length > 0 && !targetAgentId) setTargetAgentId(ags[0].id);
+      hasCacheRef.current = true;
+      writeViewCache("autopass_v1", { items: autos, projects: prjs, agents: ags });
+      if (prjs.length > 0 && !targetProjectRef.current) setTargetProjectId(prjs[0].id);
+      if (ags.length > 0 && !targetAgentRef.current) setTargetAgentId(ags[0].id);
     } catch (e) {
       onShowToast(String(e));
     } finally {
       setLoading(false);
     }
-  }, [onShowToast, targetProjectId, targetAgentId]);
+  }, [onShowToast]);
 
   useEffect(() => {
     void loadAll();
@@ -1088,10 +1108,8 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
       )}
 
       {/* Rules List (Clean Visual Flow Cards) */}
-      {loading ? (
-        <div className="superapp-empty">
-          {tr("Automatizmusok betöltése...", "Loading automations...")}
-        </div>
+      {loading && items.length === 0 ? (
+        <ModuleSkeleton variant="list" />
       ) : filteredItems.length === 0 ? (
         <div className="superapp-empty">
           {tr(

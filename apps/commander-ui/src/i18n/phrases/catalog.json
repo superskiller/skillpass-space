@@ -7951,25 +7951,17 @@
     "Auditlánc betöltése…",
     "Core UI"
   ],
-  "Loading automations...": [
-    "Automatizmusok betöltése...",
-    "AutoPass"
-  ],
   "Loading BLAKE3 audit chain...": [
     "BLAKE3 láncolt audit napló betöltése...",
     "Settings & Auth"
   ],
-  "Loading ClipPass items…": [
-    "ClipPass elemek betöltése…",
-    "ClipPass"
+  "Loading content…": [
+    "Tartalom betöltése…",
+    "Core UI"
   ],
   "Loading CPU model:": [
     "CPU modell letöltése / betöltése:",
     "Core UI"
-  ],
-  "Loading directory...": [
-    "Címtár betöltése...",
-    "ContactsPass"
   ],
   "Loading folder…": [
     "Mappa betöltése…",
@@ -7991,17 +7983,13 @@
     "Monitor #{0} élő képkocka betöltése…",
     "RemotePass"
   ],
-  "Loading module…": [
-    "Modul betöltése…",
-    "Core UI"
-  ],
   "Loading note...": [
     "Jegyzet betöltése...",
     "NotesPass"
   ],
   "Loading...": [
-    "Betöltés...",
-    "CloudPass"
+    "Napló betöltése...",
+    "CopyPass"
   ],
   "Loading…": [
     "Betöltés…",
@@ -12301,14 +12289,6 @@
   ],
   "Scanned Folders": [
     "Szkennelt mappák",
-    "AgentPass"
-  ],
-  "Scanning hardware and models...": [
-    "Hardver és modellek ellenőrzése...",
-    "ModelPass"
-  ],
-  "Scanning machine for AI agents, local MLX/Ollama models, apps, and folders…": [
-    "Gépen lévő AI agentek, helyi MLX/Ollama modellek, alkalmazások és mappák feltérképezése…",
     "AgentPass"
   ],
   "Scanning source sizes...": [

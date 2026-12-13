@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Cloud,
@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { api, openExternalBrowserUrl } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { useI18n } from "../i18n/I18nContext";
 import type { CloudConnectionDto, ProjectDto } from "../types/api";
 
@@ -311,9 +313,15 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
   const { tr, trf } = useI18n();
   const cloudProviders = React.useMemo(() => getCloudProviders(tr), [tr]);
 
-  const [conns, setConns] = useState<CloudConnectionDto[]>([]);
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{ conns: CloudConnectionDto[]; projects: ProjectDto[] }>("cloudpass_v1"),
+    []
+  );
+  const [conns, setConns] = useState<CloudConnectionDto[]>(() => initialCache?.conns ?? []);
+  const [projects, setProjects] = useState<ProjectDto[]>(() => initialCache?.projects ?? []);
+  const [loading, setLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [testingId, setTestingId] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"mount" | "backup" | null>(null);
@@ -339,14 +347,16 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
     cloudProviders.find((p) => p.id === provider) || cloudProviders[0];
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const [cList, pList] = await Promise.all([
         api.listCloudConnections(),
-        api.listProjects().catch(() => []),
+        api.listProjects().catch(() => [] as ProjectDto[]),
       ]);
       setConns(cList);
       setProjects(pList);
+      hasCacheRef.current = true;
+      writeViewCache("cloudpass_v1", { conns: cList, projects: pList });
     } catch (e) {
       onShowToast(String(e));
     } finally {
@@ -796,8 +806,8 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
       </form>
 
       {/* Saved Connections */}
-      {loading ? (
-        <div className="superapp-empty">{tr("Betöltés...", "Loading...")}</div>
+      {loading && conns.length === 0 ? (
+        <ModuleSkeleton variant="cards" />
       ) : conns.length === 0 ? (
         <div className="superapp-empty">
           {tr(

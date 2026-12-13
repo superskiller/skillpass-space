@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bot,
   Brain,
@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   AgentDto,
   BrainComplianceReportDto,
@@ -64,7 +65,6 @@ type SourceFilter =
   | "manual";
 type SensitivityLevel = "public" | "internal" | "confidential" | "restricted";
 
-const CACHE_KEY = "sp_brainpass_cache_v1";
 
 export const BrainPassView: React.FC<BrainPassViewProps> = ({
   isMobile = false,
@@ -76,22 +76,12 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
 }) => {
   const { tr, trf, bcp47 } = useI18n();
   const [tab, setTab] = useState<BrainTab>("search");
-  const [stats, setStats] = useState<BrainStatsDto | null>(() => {
-    try {
-      const raw = sessionStorage.getItem(CACHE_KEY);
-      return raw ? (JSON.parse(raw) as { stats?: BrainStatsDto }).stats ?? null : null;
-    } catch {
-      return null;
-    }
-  });
-  const [docs, setDocs] = useState<BrainDocDto[]>(() => {
-    try {
-      const raw = sessionStorage.getItem(CACHE_KEY);
-      return raw ? (JSON.parse(raw) as { docs?: BrainDocDto[] }).docs ?? [] : [];
-    } catch {
-      return [];
-    }
-  });
+  const initialCache = useMemo(
+    () => readViewCache<{ stats: BrainStatsDto | null; docs: BrainDocDto[] }>("brainpass_v1"),
+    []
+  );
+  const [stats, setStats] = useState<BrainStatsDto | null>(() => initialCache?.stats ?? null);
+  const [docs, setDocs] = useState<BrainDocDto[]>(() => initialCache?.docs ?? []);
   const [roles, setRoles] = useState<RoleDefinitionDto[]>([]);
   const [agents, setAgents] = useState<AgentDto[]>([]);
   const [loading, setLoading] = useState(docs.length === 0 && !stats);
@@ -163,11 +153,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
       setAgents(ag);
       setWatchers(w);
       if (comp) setCompliance(comp);
-      try {
-        sessionStorage.setItem(CACHE_KEY, JSON.stringify({ stats: st, docs: d }));
-      } catch {
-        // ignore quota
-      }
+      writeViewCache("brainpass_v1", { stats: st, docs: d });
       setErrMsg(null);
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : String(e));

@@ -23,9 +23,8 @@
   }
 }
 
-.keep-card,
-.drive-card,
+/* Note: Do NOT apply content-visibility: auto to multi-column masonry (.keep-masonry)
+   or variable-height cards — in WKWebView it causes column jumping and blank white cards. */
 .talk-v2-item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 76px;
+  overflow-anchor: auto;
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeft,
@@ -57,6 +57,8 @@ import type {
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal } from "./FolderPickerModal";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 
 interface DrivesViewProps {
   isMobile?: boolean;
@@ -144,14 +146,32 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   const { lang, tr, bcp47, trf } = useI18n();
   const isHu = lang === "hu";
 
-  const [drives, setDrives] = useState<DriveSummaryDto[]>([]);
-  const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
-  const [companies, setCompanies] = useState<CompanyDto[]>([]);
-  const [contacts, setContacts] = useState<ContactDto[]>([]);
-  const [syncDash, setSyncDash] = useState<SyncDashboardDto | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        drives: DriveSummaryDto[];
+        devices: DeviceDirectoryDto[];
+        companies: CompanyDto[];
+        contacts: ContactDto[];
+        syncDash: SyncDashboardDto | null;
+        cloudStatus: CloudInventoryStatusDto | null;
+      }>("drivepass_v1"),
+    []
+  );
+  const [drives, setDrives] = useState<DriveSummaryDto[]>(() => initialCache?.drives ?? []);
+  const [devices, setDevices] = useState<DeviceDirectoryDto[]>(() => initialCache?.devices ?? []);
+  const [companies, setCompanies] = useState<CompanyDto[]>(() => initialCache?.companies ?? []);
+  const [contacts, setContacts] = useState<ContactDto[]>(() => initialCache?.contacts ?? []);
+  const [syncDash, setSyncDash] = useState<SyncDashboardDto | null>(
+    () => initialCache?.syncDash ?? null
+  );
+  const [drivesLoading, setDrivesLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
+  const [selectedId, setSelectedId] = useState<string | null>(() => initialCache?.drives?.[0]?.id ?? null);
   const [detail, setDetail] = useState<DriveDetailDto | null>(null);
-  const [cloudStatus, setCloudStatus] = useState<CloudInventoryStatusDto | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudInventoryStatusDto | null>(
+    () => initialCache?.cloudStatus ?? null
+  );
   const [auditEntries, setAuditEntries] = useState<TransferAuditEntry[]>([]);
   const [tab, setTab] = useState<DetailTab>("stats");
   const [collapsedMachines, setCollapsedMachines] = useState<Record<string, boolean>>({});
@@ -242,6 +262,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
   }, []);
 
   const loadDrives = useCallback(async () => {
+    if (!hasCacheRef.current) setDrivesLoading(true);
     try {
       const [list, cloud, dash, devs, comps, cnts, scans, safety] = await Promise.all([
         api.drivesList(),
@@ -258,6 +279,15 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
       setCompanies(comps);
       setContacts(cnts);
       setServerScans(scans);
+      hasCacheRef.current = true;
+      writeViewCache("drivepass_v1", {
+        drives: list,
+        devices: devs,
+        companies: comps,
+        contacts: cnts,
+        syncDash: dash,
+        cloudStatus: cloud,
+      });
       if (safety) setSafetyReport(safety);
       if (scans.some((s) => s.status === "running")) {
         setScanCenterOpen(true);
@@ -269,6 +299,8 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDrivesLoading(false);
     }
   }, [safetyFilter]);
 
@@ -1335,7 +1367,10 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
             </div>
           )}
 
-          {filteredMachineGroups.map((grp) => {
+          {drivesLoading && filteredMachineGroups.length === 0 ? (
+            <ModuleSkeleton variant="list" />
+          ) : (
+            filteredMachineGroups.map((grp) => {
             const isCollapsed = Boolean(collapsedMachines[grp.key]);
             const displayMachineName = grp.device?.custom_name?.trim() || grp.name;
             const machineColor = grp.device?.color || (grp.isLocal ? "#2563EB" : "#0891B2");
@@ -1548,7 +1583,8 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </div>
 
         {/* Right Detail Panel */}

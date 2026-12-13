@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Cloud,
   Copy,
@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { api, getLocalShareUrl, openExternalBrowserUrl } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   ContactDto,
@@ -56,14 +58,24 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
   const { t, tr, trf } = useI18n();
   const [pickerTarget, setPickerTarget] = useState<"share" | "scan" | null>(null);
 
+  const hubCache = useMemo(
+    () =>
+      readViewCache<{
+        shares: ShareLinkDto[];
+        contacts: ContactDto[];
+        tickets: TicketDto[];
+        news: NewsFeedResponseDto | null;
+      }>("spacehub_v1"),
+    []
+  );
   // SharePass
-  const [shares, setShares] = useState<ShareLinkDto[]>([]);
+  const [shares, setShares] = useState<ShareLinkDto[]>(() => hubCache?.shares ?? []);
   const [shareUri, setShareUri] = useState(pendingShareUri || "");
   const [sharePerm, setSharePerm] = useState<"download" | "view" | "edit">("download");
   const [shareMaxDl, setShareMaxDl] = useState(0);
 
   // ContactsPass
-  const [contacts, setContacts] = useState<ContactDto[]>([]);
+  const [contacts, setContacts] = useState<ContactDto[]>(() => hubCache?.contacts ?? []);
   const [contactFilter, setContactFilter] = useState("all");
   const [cntName, setCntName] = useState("");
   const [cntEmail, setCntEmail] = useState("");
@@ -71,14 +83,16 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
   const [cntRole, setCntRole] = useState("colleague");
 
   // TicketsPass
-  const [tickets, setTickets] = useState<TicketDto[]>([]);
+  const [tickets, setTickets] = useState<TicketDto[]>(() => hubCache?.tickets ?? []);
   const [tktTitle, setTktTitle] = useState("");
   const [tktBody, setTktBody] = useState("");
   const [tktPriority, setTktPriority] = useState<"low" | "medium" | "high">("medium");
 
   // NewsPass
-  const [news, setNews] = useState<NewsFeedResponseDto | null>(null);
+  const [news, setNews] = useState<NewsFeedResponseDto | null>(() => hubCache?.news ?? null);
   const [newsLoading, setNewsLoading] = useState(false);
+  const [hubLoading, setHubLoading] = useState(!hubCache);
+  const hasHubCacheRef = useRef<boolean>(Boolean(hubCache));
 
   // Cloud / Security scanner
   const [scanUri, setScanUri] = useState(activeLocalUri || "");
@@ -89,18 +103,39 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
   }, [pendingShareUri]);
 
   const refreshTab = useCallback(async () => {
+    if (!hasHubCacheRef.current) setHubLoading(true);
     try {
-      if (activeTab === "sharepass") setShares(await api.listShareLinks());
-      else if (activeTab === "contactspass") setContacts(await api.listContacts());
-      else if (activeTab === "ticketspass") setTickets(await api.listTickets());
-      else if (activeTab === "newspass") {
-        setNewsLoading(true);
-        setNews(await api.fetchAiBootcampNews());
+      const prev = readViewCache<{
+        shares: ShareLinkDto[];
+        contacts: ContactDto[];
+        tickets: TicketDto[];
+        news: NewsFeedResponseDto | null;
+      }>("spacehub_v1") ?? { shares: [], contacts: [], tickets: [], news: null };
+      if (activeTab === "sharepass") {
+        const res = await api.listShareLinks();
+        setShares(res);
+        writeViewCache("spacehub_v1", { ...prev, shares: res });
+      } else if (activeTab === "contactspass") {
+        const res = await api.listContacts();
+        setContacts(res);
+        writeViewCache("spacehub_v1", { ...prev, contacts: res });
+      } else if (activeTab === "ticketspass") {
+        const res = await api.listTickets();
+        setTickets(res);
+        writeViewCache("spacehub_v1", { ...prev, tickets: res });
+      } else if (activeTab === "newspass") {
+        if (!prev.news) setNewsLoading(true);
+        const res = await api.fetchAiBootcampNews();
+        setNews(res);
         setNewsLoading(false);
+        writeViewCache("spacehub_v1", { ...prev, news: res });
       }
+      hasHubCacheRef.current = true;
     } catch (e) {
       setNewsLoading(false);
       onShowToast(String(e));
+    } finally {
+      setHubLoading(false);
     }
   }, [activeTab, onShowToast]);
 
@@ -162,7 +197,9 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
         </div>
       </div>
 
-      {activeTab === "sharepass" && (
+      {hubLoading && activeTab === "sharepass" && shares.length === 0 ? (
+        <ModuleSkeleton variant="dashboard" />
+      ) : activeTab === "sharepass" && (
         <div className="hub-stack">
           <form
             className="drive-detail-card"

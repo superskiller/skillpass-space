@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   AutomationDto,
   CompanyDto,
@@ -79,7 +80,6 @@ type SoftwareFilter = "all" | "running" | "watched";
 type SoftwareSort = "running" | "cpu" | "ram" | "name";
 type SecurityFilter = "all" | "active" | "warning" | "inactive";
 
-const SNAPSHOT_CACHE_KEY = "sp_monitor_snapshot_v2";
 
 const DEVICE_SWATCHES = [
   "#2563EB",
@@ -93,29 +93,11 @@ const DEVICE_SWATCHES = [
 ];
 
 function readCachedSnapshot(): MonitorSnapshotDto | null {
-  if (typeof sessionStorage === "undefined") return null;
-  try {
-    const raw = sessionStorage.getItem(SNAPSHOT_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { ts?: number; data?: MonitorSnapshotDto };
-    if (!parsed?.data) return null;
-    if (parsed.ts && Date.now() - parsed.ts > 5 * 60_000) return null;
-    return parsed.data;
-  } catch {
-    return null;
-  }
+  return readViewCache<MonitorSnapshotDto>("monitorpass_v2", 5 * 60_000);
 }
 
 function writeCachedSnapshot(data: MonitorSnapshotDto): void {
-  if (typeof sessionStorage === "undefined") return;
-  try {
-    sessionStorage.setItem(
-      SNAPSHOT_CACHE_KEY,
-      JSON.stringify({ ts: Date.now(), data })
-    );
-  } catch {
-    // ignore storage quota errors
-  }
+  writeViewCache("monitorpass_v2", data);
 }
 
 function formatUptime(secs: number): string {

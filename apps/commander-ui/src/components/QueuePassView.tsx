@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Brain,
   CheckCircle2,
@@ -24,6 +24,8 @@ import type {
   SpaceCreditSummaryDto,
 } from "../types/api";
 import { FolderPickerModal } from "./FolderPickerModal";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 
 interface QueuePassViewProps {
   activeLocalUri?: string;
@@ -38,11 +40,26 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
 }) => {
   const { tr, trf, bcp47 } = useI18n();
 
-  const [jobs, setJobs] = useState<QueueJobDto[]>([]);
-  const [workers, setWorkers] = useState<QueueWorkerDto[]>([]);
-  const [enclaves, setEnclaves] = useState<ConfidentialEnclaveDto[]>([]);
-  const [credits, setCredits] = useState<SpaceCreditSummaryDto | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        jobs: QueueJobDto[];
+        workers: QueueWorkerDto[];
+        enclaves: ConfidentialEnclaveDto[];
+        credits: SpaceCreditSummaryDto | null;
+      }>("queuepass_v1"),
+    []
+  );
+  const [jobs, setJobs] = useState<QueueJobDto[]>(() => initialCache?.jobs ?? []);
+  const [workers, setWorkers] = useState<QueueWorkerDto[]>(() => initialCache?.workers ?? []);
+  const [enclaves, setEnclaves] = useState<ConfidentialEnclaveDto[]>(
+    () => initialCache?.enclaves ?? []
+  );
+  const [credits, setCredits] = useState<SpaceCreditSummaryDto | null>(
+    () => initialCache?.credits ?? null
+  );
+  const [loading, setLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [executingJobId, setExecutingJobId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -66,7 +83,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
   const [rewardPerShard, setRewardPerShard] = useState(2.5);
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const [jList, wList, cSum, encList] = await Promise.all([
         api.listQueueJobs(),
@@ -78,6 +95,8 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
       setWorkers(wList);
       setCredits(cSum);
       setEnclaves(encList);
+      hasCacheRef.current = true;
+      writeViewCache("queuepass_v1", { jobs: jList, workers: wList, enclaves: encList, credits: cSum });
     } catch (e) {
       onShowToast(String(e));
     } finally {
@@ -484,7 +503,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
 
       {/* Jobs */}
       {loading && jobs.length === 0 ? (
-        <div className="muted-sm">{tr("Betöltés...", "Loading...")}</div>
+        <ModuleSkeleton variant="dashboard" />
       ) : (
         <div className="suite-card-list">
           {jobs.map((job) => {

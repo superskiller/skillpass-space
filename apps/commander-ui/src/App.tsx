@@ -105,6 +105,7 @@ const ViewerEditorModal = lazy(() =>
   import("./components/ViewerEditorModal").then((m) => ({ default: m.ViewerEditorModal }))
 );
 import { resolvePopoutSpaceAppId } from "./pass-sdk";
+import { ModuleSkeleton, skeletonVariantForApp } from "./components/ModuleSkeleton";
 
 const CopyPassView = lazy(() =>
   import("./components/CopyPassView").then((m) => ({ default: m.CopyPassView }))
@@ -3329,12 +3330,7 @@ export const App: React.FC = () => {
               onReturnHome={() => setActiveApp("filepass")}
             >
               <Suspense
-                fallback={
-                  <div className="superapp-loading">
-                    <div className="loading-spinner" />
-                    <span>{tr("Modul betöltése…", "Loading module…")}</span>
-                  </div>
-                }
+                fallback={<ModuleSkeleton variant={skeletonVariantForApp(activeApp)} />}
               >
               {activeApp === "sync" && (
                 <SyncView

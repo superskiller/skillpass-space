@@ -53,6 +53,8 @@ import {
 } from "lucide-react";
 import { api, openNoteWindow } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   NoteAttachmentDto,
   NoteChecklistItemDto,
@@ -298,9 +300,14 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
   const { lang, tr, bcp47, trf } = useI18n();
   const isHu = lang === "hu";
 
-  const [notes, setNotes] = useState<NoteDto[]>([]);
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = useMemo(
+    () => readViewCache<{ notes: NoteDto[]; projects: ProjectDto[] }>("notespass_v1"),
+    []
+  );
+  const [notes, setNotes] = useState<NoteDto[]>(() => initialCache?.notes ?? []);
+  const [projects, setProjects] = useState<ProjectDto[]>(() => initialCache?.projects ?? []);
+  const [loading, setLoading] = useState(!initialCache);
+  const hasNotesCacheRef = useRef<boolean>(Boolean(initialCache));
   const [search, setSearch] = useState("");
   const [labelFilter, setLabelFilter] = useState("all");
   const [folderFilter, setFolderFilter] = useState<string>("all"); // "all" | "none" | folder name
@@ -441,17 +448,21 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
   const [promoteStatus, setPromoteStatus] = useState("todo");
   const [promotePriority, setPromotePriority] = useState("medium");
   const [promoteSubtasks, setPromoteSubtasks] = useState(true);
+  const promoteProjectIdRef = useRef(promoteProjectId);
+  promoteProjectIdRef.current = promoteProjectId;
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    if (!hasNotesCacheRef.current) setLoading(true);
     try {
       const [nList, pList] = await Promise.all([
         api.listNotes(),
-        api.listProjects().catch(() => []),
+        api.listProjects().catch(() => [] as ProjectDto[]),
       ]);
       setNotes(nList);
       setProjects(pList);
-      if (pList.length > 0 && !promoteProjectId) {
+      hasNotesCacheRef.current = true;
+      writeViewCache("notespass_v1", { notes: nList, projects: pList });
+      if (pList.length > 0 && !promoteProjectIdRef.current) {
         setPromoteProjectId(pList[0].id);
         const firstBoard = pList[0].boards?.[0];
         if (firstBoard) {
@@ -464,7 +475,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [onShowToast, promoteProjectId]);
+  }, [onShowToast]);
 
   useEffect(() => {
     loadAll();
@@ -2272,8 +2283,8 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
         </form>
       )}
 
-      {loading ? (
-        <div className="superapp-empty">{tr("Betöltés...", "Loading...")}</div>
+      {loading && notes.length === 0 ? (
+        <ModuleSkeleton variant="masonry" />
       ) : filtered.length === 0 ? (
         <div className="superapp-empty">
           {tr("Itt jelennek meg a NotesPass jegyzeteid. Kattints felülre az íráshoz!", "No notes yet.")}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Box,
@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type { HostHardwareProfileDto, ModelCatalogViewDto } from "../types/api";
 
 interface ModelPassViewProps {
@@ -31,9 +33,19 @@ type SortMode = "compat" | "disk" | "ram" | "alpha";
 export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => {
   const { tr, bcp47, trf } = useI18n();
 
-  const [hardware, setHardware] = useState<HostHardwareProfileDto | null>(null);
-  const [models, setModels] = useState<ModelCatalogViewDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{ hardware: HostHardwareProfileDto | null; models: ModelCatalogViewDto[] }>(
+        "modelpass_v1"
+      ),
+    []
+  );
+  const [hardware, setHardware] = useState<HostHardwareProfileDto | null>(
+    () => initialCache?.hardware ?? null
+  );
+  const [models, setModels] = useState<ModelCatalogViewDto[]>(() => initialCache?.models ?? []);
+  const [loading, setLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>("all");
   const [onlyRunnable, setOnlyRunnable] = useState(false);
@@ -53,11 +65,13 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
   const [mDeps, setMDeps] = useState("mlx_lm, python3");
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const [hw, cat] = await Promise.all([api.getModelHardware(), api.listModelCatalog()]);
       setHardware(hw);
       setModels(cat);
+      hasCacheRef.current = true;
+      writeViewCache("modelpass_v1", { hardware: hw, models: cat });
     } catch (e) {
       onShowToast(String(e));
     } finally {
@@ -357,9 +371,7 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
 
       {/* Aligned Equal-Height Model Grid */}
       {loading && models.length === 0 ? (
-        <div className="superapp-empty">
-          {tr("Hardver és modellek ellenőrzése...", "Scanning hardware and models...")}
-        </div>
+        <ModuleSkeleton variant="cards" />
       ) : filtered.length === 0 ? (
         <div className="superapp-empty">
           {tr("Nincs találat a beállított szűrőkkel.", "No matching models.")}

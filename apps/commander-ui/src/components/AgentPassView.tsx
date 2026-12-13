@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Plug as SuitePlugIcon,
   Layers as SuiteLayersIcon,
@@ -57,6 +57,8 @@ import type {
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal, normalizeToLocalUri } from "./FolderPickerModal";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 
 interface AgentPassViewProps {
   onOpenProjectPass?: (projectId?: string) => void;
@@ -164,14 +166,31 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
 }) => {
   const { tr, t, bcp47, trf } = useI18n();
 
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        agents: AgentDto[];
+        sessions: AgentSessionDto[];
+        projects: ProjectDto[];
+        mcpConfig: McpConfigSnippetsDto | null;
+        machineScan: MachineAgentScanDto | null;
+        governance: AgentGovernanceResponseDto | null;
+      }>("agentpass_v1"),
+    []
+  );
   const [tab, setTab] = useState<AgentPassTab>("overview");
-  const [agents, setAgents] = useState<AgentDto[]>([]);
-  const [sessions, setSessions] = useState<AgentSessionDto[]>([]);
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
-  const [mcpConfig, setMcpConfig] = useState<McpConfigSnippetsDto | null>(null);
-  const [machineScan, setMachineScan] = useState<MachineAgentScanDto | null>(null);
+  const [agents, setAgents] = useState<AgentDto[]>(() => initialCache?.agents ?? []);
+  const [sessions, setSessions] = useState<AgentSessionDto[]>(() => initialCache?.sessions ?? []);
+  const [projects, setProjects] = useState<ProjectDto[]>(() => initialCache?.projects ?? []);
+  const [mcpConfig, setMcpConfig] = useState<McpConfigSnippetsDto | null>(
+    () => initialCache?.mcpConfig ?? null
+  );
+  const [machineScan, setMachineScan] = useState<MachineAgentScanDto | null>(
+    () => initialCache?.machineScan ?? null
+  );
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [scanning, setScanning] = useState(false);
 
   const [ollamaUrl, setOllamaUrl] = useState("http://127.0.0.1:11434");
@@ -191,7 +210,9 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
   const [folderPickerTarget, setFolderPickerTarget] = useState<"scan" | "policy">("scan");
 
   // Vault Brain Governance state
-  const [governance, setGovernance] = useState<AgentGovernanceResponseDto | null>(null);
+  const [governance, setGovernance] = useState<AgentGovernanceResponseDto | null>(
+    () => initialCache?.governance ?? null
+  );
   const [polAgentId, setPolAgentId] = useState("");
   const [polAgentName, setPolAgentName] = useState("");
   const [polRootsDraft, setPolRootsDraft] = useState("");
@@ -287,7 +308,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
   );
 
   const loadInitial = useCallback(async () => {
-    setLoading(true);
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const [scanRes, sess, prjs, mcp, gov] = await Promise.all([
         api
@@ -298,13 +319,15 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
             scan_roots: customScanRoots,
           })
           .catch(() => null),
-        api.listAgentSessions().catch(() => []),
-        api.listProjects().catch(() => []),
+        api.listAgentSessions().catch(() => [] as AgentSessionDto[]),
+        api.listProjects().catch(() => [] as ProjectDto[]),
         api.mcpConfig().catch(() => null),
         api.getAgentGovernance().catch(() => null),
       ]);
+      let nextAgents: AgentDto[] = [];
       if (gov) setGovernance(gov);
       if (scanRes) {
+        nextAgents = scanRes.agents;
         setMachineScan(scanRes);
         setAgents(scanRes.agents);
         if (scanRes.agents.length > 0) {
@@ -314,7 +337,8 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
           setDispatchAgentId((cur) => cur || preferred.id);
         }
       } else {
-        const ags = await api.listAgents().catch(() => []);
+        const ags = await api.listAgents().catch(() => [] as AgentDto[]);
+        nextAgents = ags;
         setAgents(ags);
         if (ags.length > 0) setDispatchAgentId((cur) => cur || ags[0].id);
       }
@@ -329,6 +353,15 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
           setSelectedClientId(mcp.clients[0].id);
         }
       }
+      hasCacheRef.current = true;
+      writeViewCache("agentpass_v1", {
+        agents: nextAgents,
+        sessions: sess,
+        projects: prjs,
+        mcpConfig: mcp,
+        machineScan: scanRes,
+        governance: gov,
+      });
     } catch (err) {
       onShowToast(String(err));
     } finally {
@@ -675,15 +708,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       {/* Main Content */}
       <div className="agp-scroll">
         {loading && !machineScan && (
-          <div className="prj-overview-card" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <RefreshCw size={16} className="spin" />
-            <span>
-              {tr(
-                "Gépen lévő AI agentek, helyi MLX/Ollama modellek, alkalmazások és mappák feltérképezése…",
-                "Scanning machine for AI agents, local MLX/Ollama models, apps, and folders…"
-              )}
-            </span>
-          </div>
+          <ModuleSkeleton variant="cards" />
         )}
 
         {/* ===== TAB 1: OVERVIEW (ON THIS MACHINE) ===== */}

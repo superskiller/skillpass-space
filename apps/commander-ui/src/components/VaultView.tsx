@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -31,6 +31,8 @@ import {
 import { api, focusMainWindow, openAuthBrowserUrl, startSkillPassLogin } from "../api/client";
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal } from "./FolderPickerModal";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   CatalogSearchHit,
@@ -70,12 +72,27 @@ export const VaultView: React.FC<VaultViewProps> = ({
 }) => {
   const { t, tr, bcp47, trf } = useI18n();
 
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        status: VaultStatusDto | null;
+        volumes: CatalogVolumeDto[];
+        secrets: SecretMetaDto[];
+        containers: VaultContainerMetaDto[];
+        sessionStatus: SkillPassSessionStatusDto | null;
+      }>("vaultpass_v1"),
+    []
+  );
   const [tab, setTab] = useState<"catalog" | "search" | "secrets" | "containers" | "audit" | "skillpass">(initialTab);
-  const [status, setStatus] = useState<VaultStatusDto | null>(null);
-  const [volumes, setVolumes] = useState<CatalogVolumeDto[]>([]);
-  const [secrets, setSecrets] = useState<SecretMetaDto[]>([]);
+  const [status, setStatus] = useState<VaultStatusDto | null>(() => initialCache?.status ?? null);
+  const [volumes, setVolumes] = useState<CatalogVolumeDto[]>(() => initialCache?.volumes ?? []);
+  const [secrets, setSecrets] = useState<SecretMetaDto[]>(() => initialCache?.secrets ?? []);
   const [revealedSecrets, setRevealedSecrets] = useState<Record<string, string>>({});
-  const [containers, setContainers] = useState<VaultContainerMetaDto[]>([]);
+  const [containers, setContainers] = useState<VaultContainerMetaDto[]>(
+    () => initialCache?.containers ?? []
+  );
+  const [loading, setLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [containerSrcPath, setContainerSrcPath] = useState("");
   const [containerLabel, setContainerLabel] = useState("");
   const [containerRemoveSrc, setContainerRemoveSrc] = useState(false);
@@ -159,6 +176,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   }, [auditActionFilter, auditQuery]);
 
   const refreshAll = useCallback(async () => {
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const [st, vols, secs, ctrs, auth, sess] = await Promise.all([
         api.vaultStatus(),
@@ -172,6 +190,14 @@ export const VaultView: React.FC<VaultViewProps> = ({
       setVolumes(vols);
       setSecrets(secs);
       setContainers(ctrs);
+      hasCacheRef.current = true;
+      writeViewCache("vaultpass_v1", {
+        status: st,
+        volumes: vols,
+        secrets: secs,
+        containers: ctrs,
+        sessionStatus: sess,
+      });
       setRevealedSecrets({});
       setAuthCfg({
         ...auth,
@@ -185,6 +211,8 @@ export const VaultView: React.FC<VaultViewProps> = ({
       onAuthChanged?.(sess);
     } catch (e) {
       setVaultError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
     }
   }, [onAuthChanged]);
 
@@ -654,7 +682,9 @@ export const VaultView: React.FC<VaultViewProps> = ({
 
       {tab === "secrets" && (
         <div className="vault-body">
-          {!status?.initialized ? (
+          {loading && !status ? (
+            <ModuleSkeleton variant="dashboard" />
+          ) : !status?.initialized ? (
             <div className="faq-card">
               <strong>
                 {tr("Vault létrehozása (Argon2id + ChaCha20Poly1305 + BIP39)", "Initialize Encrypted Vault (Argon2id + ChaCha20Poly1305 + BIP39)")}

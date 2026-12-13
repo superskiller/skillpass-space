@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Bot,
@@ -52,6 +52,8 @@ import type {
   VolumeInfo,
 } from "../types/api";
 import { SharedMarkdownPreview } from "../utils/markdown";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { FolderPickerModal } from "./FolderPickerModal";
 import {
   BOARD_TEMPLATES,
@@ -108,22 +110,47 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const { lang, t, tr, trf } = useI18n();
   const isHu = lang === "hu";
 
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
-  const [projectNotes, setProjectNotes] = useState<NoteDto[]>([]);
-  const [contacts, setContacts] = useState<ContactDto[]>([]);
-  const [drives, setDrives] = useState<DriveSummaryDto[]>([]);
-  const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
-  const [agents, setAgents] = useState<AgentDto[]>([]);
-  const [agentSessions, setAgentSessions] = useState<AgentSessionDto[]>([]);
-  const [pendingApprovals, setPendingApprovals] = useState<AgentApprovalRequestDto[]>([]);
-  const [agentSelectId, setAgentSelectId] = useState("");
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        projects: ProjectDto[];
+        projectNotes: NoteDto[];
+        contacts: ContactDto[];
+        drives: DriveSummaryDto[];
+        volumes: VolumeInfo[];
+        agents: AgentDto[];
+        agentSessions: AgentSessionDto[];
+        pendingApprovals: AgentApprovalRequestDto[];
+      }>("projectpass_v1"),
+    []
+  );
+  const [projects, setProjects] = useState<ProjectDto[]>(() => initialCache?.projects ?? []);
+  const [projectNotes, setProjectNotes] = useState<NoteDto[]>(() => initialCache?.projectNotes ?? []);
+  const [contacts, setContacts] = useState<ContactDto[]>(() => initialCache?.contacts ?? []);
+  const [drives, setDrives] = useState<DriveSummaryDto[]>(() => initialCache?.drives ?? []);
+  const [volumes, setVolumes] = useState<VolumeInfo[]>(() => initialCache?.volumes ?? []);
+  const [agents, setAgents] = useState<AgentDto[]>(() => initialCache?.agents ?? []);
+  const [agentSessions, setAgentSessions] = useState<AgentSessionDto[]>(
+    () => initialCache?.agentSessions ?? []
+  );
+  const [pendingApprovals, setPendingApprovals] = useState<AgentApprovalRequestDto[]>(
+    () => initialCache?.pendingApprovals ?? []
+  );
+  const [agentSelectId, setAgentSelectId] = useState(() => initialCache?.agents?.[0]?.id ?? "");
   const [agentPrompt, setAgentPrompt] = useState("");
   const [agentTitle, setAgentTitle] = useState("");
   const [agentExecLive, setAgentExecLive] = useState(true);
   const [agentBusy, setAgentBusy] = useState(false);
   const [ingestDrafts, setIngestDrafts] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [loading, setLoading] = useState(!initialCache);
+  const [selectedId, setSelectedId] = useState<string>(
+    () => initialProjectId || initialCache?.projects?.[0]?.id || ""
+  );
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
+  const selectedIdRef = useRef<string>(selectedId);
+  selectedIdRef.current = selectedId;
+  const agentSelectIdRef = useRef<string>(agentSelectId);
+  agentSelectIdRef.current = agentSelectId;
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"tasks" | "subprojects" | "overview" | "folders" | "agents">("tasks");
   const [taskLayout, setTaskLayout] = useState<"kanban" | "list" | "table" | "timeline">("kanban");
@@ -200,18 +227,19 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const [prjs, nts, cnts, drvs, vols, ags, sess, gov] = await Promise.all([
         api.listProjects(),
-        api.listNotes().catch(() => []),
-        api.listContacts().catch(() => []),
-        api.drivesList().catch(() => []),
-        api.listVolumes().catch(() => []),
-        api.listAgents().catch(() => []),
-        api.listAgentSessions().catch(() => []),
+        api.listNotes().catch(() => [] as NoteDto[]),
+        api.listContacts().catch(() => [] as ContactDto[]),
+        api.drivesList().catch(() => [] as DriveSummaryDto[]),
+        api.listVolumes().catch(() => [] as VolumeInfo[]),
+        api.listAgents().catch(() => [] as AgentDto[]),
+        api.listAgentSessions().catch(() => [] as AgentSessionDto[]),
         api.getAgentGovernance().catch(() => null),
       ]);
+      const approvals = (gov?.approvals ?? []).filter((a) => a.status === "pending");
       setProjects(prjs);
       setProjectNotes(nts);
       setContacts(cnts);
@@ -219,13 +247,24 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       setVolumes(vols);
       setAgents(ags);
       setAgentSessions(sess);
-      setPendingApprovals((gov?.approvals ?? []).filter((a) => a.status === "pending"));
-      if (ags.length > 0 && !agentSelectId) {
+      setPendingApprovals(approvals);
+      hasCacheRef.current = true;
+      writeViewCache("projectpass_v1", {
+        projects: prjs,
+        projectNotes: nts,
+        contacts: cnts,
+        drives: drvs,
+        volumes: vols,
+        agents: ags,
+        agentSessions: sess,
+        pendingApprovals: approvals,
+      });
+      if (ags.length > 0 && !agentSelectIdRef.current) {
         setAgentSelectId(ags[0].id);
       }
       if (initialProjectId && prjs.some((p) => p.id === initialProjectId)) {
         setSelectedId(initialProjectId);
-      } else if (prjs.length > 0 && (!selectedId || !prjs.some((p) => p.id === selectedId))) {
+      } else if (prjs.length > 0 && (!selectedIdRef.current || !prjs.some((p) => p.id === selectedIdRef.current))) {
         setSelectedId(prjs[0].id);
       }
     } catch (e) {
@@ -233,7 +272,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [agentSelectId, initialProjectId, onShowToast, selectedId]);
+  }, [initialProjectId, onShowToast]);
 
   useEffect(() => {
     loadAll();
@@ -1014,9 +1053,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
 
         <div className="superapp-list">
           {loading && projects.length === 0 ? (
-            <div className="muted-sm" style={{ padding: 12 }}>
-              {tr("Betöltés...", "Loading...")}
-            </div>
+            <ModuleSkeleton variant="list" />
           ) : filteredProjects.length === 0 ? (
             <div className="muted-sm" style={{ padding: 12 }}>
               {tr("Még nincs projekt. Kattints az „+ Új” gombra!", "No projects yet.")}

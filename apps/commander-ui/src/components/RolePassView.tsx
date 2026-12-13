@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   RoleChannelPermsDto,
   RoleDefinitionDto,
@@ -41,7 +42,6 @@ interface RolePassViewProps {
 
 type RoleTab = "matrix" | "assignments" | "workspaces" | "history";
 
-const CACHE_KEY = "sp_rolepass_cache_v1";
 
 const SUBJECT_TYPES: Array<{ id: string; hu: string; en: string }> = [
   { id: "owner_company", hu: "Tulajdonos cég", en: "Owner Company" },
@@ -117,16 +117,7 @@ const EMPTY_ROLE_REQ: UpsertRoleReq = {
 };
 
 function readCache(): { roles: RoleDefinitionDto[]; assignments: RoleAssignmentDto[] } | null {
-  if (typeof sessionStorage === "undefined") return null;
-  try {
-    const raw = sessionStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const p = JSON.parse(raw) as { ts?: number; roles?: RoleDefinitionDto[]; assignments?: RoleAssignmentDto[] };
-    if (!p?.roles) return null;
-    return { roles: p.roles, assignments: p.assignments ?? [] };
-  } catch {
-    return null;
-  }
+  return readViewCache<{ roles: RoleDefinitionDto[]; assignments: RoleAssignmentDto[] }>("rolepass_v1");
 }
 
 export const RolePassView: React.FC<RolePassViewProps> = ({
@@ -174,11 +165,7 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
       setHistory(h);
       if (snap) setSnapshot(snap);
       if (!asgnRoleId && r[0]) setAsgnRoleId(r[0].id);
-      try {
-        sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), roles: r, assignments: a }));
-      } catch {
-        // ignore quota
-      }
+      writeViewCache("rolepass_v1", { roles: r, assignments: a });
       setErrMsg(null);
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : String(e));

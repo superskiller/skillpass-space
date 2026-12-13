@@ -1036,6 +1036,61 @@
   gap: 6px;
 }
 
+.sp-mod-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px 32px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.sp-mod-skel-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-mod-skel-masonry,
+.sp-mod-skel-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sp-mod-skel-split {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.sp-mod-skel-side,
+.sp-mod-skel-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .sp-mod-skel-masonry,
+  .sp-mod-skel-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .sp-mod-skel {
+    padding: 12px 12px 24px;
+  }
+
+  .sp-mod-skel-masonry,
+  .sp-mod-skel-cards,
+  .sp-mod-skel-split {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .superapp-split {
     grid-template-columns: 1fr;
@@ -3002,6 +3057,11 @@
 }
 
 .keep-card.friendly {
+  display: inline-flex;
+  width: 100%;
+  box-sizing: border-box;
+  -webkit-column-break-inside: avoid;
+  page-break-inside: avoid;
   break-inside: avoid;
   margin-bottom: 14px;
   border-radius: 14px;
@@ -9307,6 +9367,61 @@
 .fp-mesh-drive-btn:hover {
   border-color: #2563eb;
   background: rgba(37, 99, 235, 0.1);
+}
+
+.sp-mod-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px 32px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.sp-mod-skel-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-mod-skel-masonry,
+.sp-mod-skel-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sp-mod-skel-split {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.sp-mod-skel-side,
+.sp-mod-skel-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .sp-mod-skel-masonry,
+  .sp-mod-skel-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .sp-mod-skel {
+    padding: 12px 12px 24px;
+  }
+
+  .sp-mod-skel-masonry,
+  .sp-mod-skel-cards,
+  .sp-mod-skel-split {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
   Building2,
@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { api, openExternalBrowserUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   AgentDirectoryEntryDto,
   CompanyDto,
@@ -187,14 +189,26 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     [tr]
   );
 
-  const [dir, setDir] = useState<ContactsDirectoryDto | null>(null);
-  const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        dir: ContactsDirectoryDto | null;
+        skillpassOrgs: SkillPassOrgRefDto[];
+        devices: DeviceDirectoryDto[];
+      }>("contactspass_v1"),
+    []
+  );
+  const [dir, setDir] = useState<ContactsDirectoryDto | null>(() => initialCache?.dir ?? null);
+  const [devices, setDevices] = useState<DeviceDirectoryDto[]>(() => initialCache?.devices ?? []);
   const [editingDevice, setEditingDevice] = useState<DeviceDirectoryDto | null>(null);
   const [devCustomName, setDevCustomName] = useState("");
   const [devColor, setDevColor] = useState("#1d6fe0");
   const [devNotes, setDevNotes] = useState("");
-  const [skillpassOrgs, setSkillpassOrgs] = useState<SkillPassOrgRefDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [skillpassOrgs, setSkillpassOrgs] = useState<SkillPassOrgRefDto[]>(
+    () => initialCache?.skillpassOrgs ?? []
+  );
+  const [loading, setLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
 
   // Navigation, filters, sorting & 3-pane selection
   const [quickView, setQuickView] = useState<QuickView>("all");
@@ -259,16 +273,18 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   const [agNotes, setAgNotes] = useState("");
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const [d, orgs, devs] = await Promise.all([
         api.getContactsDirectory(),
-        api.listSkillPassOrgs().catch(() => []),
-        api.listDevices().catch(() => []),
+        api.listSkillPassOrgs().catch(() => [] as SkillPassOrgRefDto[]),
+        api.listDevices().catch(() => [] as DeviceDirectoryDto[]),
       ]);
       setDir(d);
       setSkillpassOrgs(orgs);
       setDevices(devs);
+      hasCacheRef.current = true;
+      writeViewCache("contactspass_v1", { dir: d, skillpassOrgs: orgs, devices: devs });
     } catch (e) {
       onShowToast(String(e));
     } finally {
@@ -1168,8 +1184,8 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             </div>
           </div>
 
-          {loading ? (
-            <div className="superapp-empty">{tr("Címtár betöltése...", "Loading directory...")}</div>
+          {loading && !dir ? (
+            <ModuleSkeleton variant="list" />
           ) : quickView === "devices" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: "4px 0" }}>
               {devices.length === 0 ? (

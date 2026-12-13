@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -37,6 +37,8 @@ import type {
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal, normalizeToLocalUri } from "./FolderPickerModal";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 
 interface SyncViewProps {
   onOpenInCommander: (localUri: string) => void;
@@ -57,13 +59,26 @@ export const SyncView: React.FC<SyncViewProps> = ({
   onOpenDrivePass,
 }) => {
   const { t, tr, trf } = useI18n();
-  const [data, setData] = useState<SyncDashboardDto | null>(null);
-  const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
-  const [mesh, setMesh] = useState<NetworkMeshStatusDto | null>(null);
-  const [partnerState, setPartnerState] = useState<PartnersListResponseDto | null>(null);
+  const initialCache = useMemo(
+    () =>
+      readViewCache<{
+        data: SyncDashboardDto;
+        devices: DeviceDirectoryDto[];
+        mesh: NetworkMeshStatusDto | null;
+        partnerState: PartnersListResponseDto | null;
+      }>("syncpass_v1"),
+    []
+  );
+  const [data, setData] = useState<SyncDashboardDto | null>(() => initialCache?.data ?? null);
+  const [devices, setDevices] = useState<DeviceDirectoryDto[]>(() => initialCache?.devices ?? []);
+  const [mesh, setMesh] = useState<NetworkMeshStatusDto | null>(() => initialCache?.mesh ?? null);
+  const [partnerState, setPartnerState] = useState<PartnersListResponseDto | null>(
+    () => initialCache?.partnerState ?? null
+  );
   const [tab, setTab] = useState<SyncTab>("overview");
   const [syncPickerOpen, setSyncPickerOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCache);
+  const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -114,6 +129,13 @@ export const SyncView: React.FC<SyncViewProps> = ({
       setDevices(devs);
       if (meshNext) setMesh(meshNext);
       if (partnersNext) setPartnerState(partnersNext);
+      hasCacheRef.current = true;
+      writeViewCache("syncpass_v1", {
+        data: next,
+        devices: devs,
+        mesh: meshNext,
+        partnerState: partnersNext,
+      });
       setErrMsg(next.last_error ?? null);
       if (!settingsDirty) {
         setSyncDirDraft(next.sync_dir);
@@ -350,7 +372,7 @@ export const SyncView: React.FC<SyncViewProps> = ({
   if (loading && !data) {
     return (
       <div className="vault-workspace">
-        <div className="pane-empty">{t("pane.loading")}</div>
+        <ModuleSkeleton variant="dashboard" />
       </div>
     );
   }

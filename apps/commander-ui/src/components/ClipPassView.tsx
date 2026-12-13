@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
   Check,
@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { ModuleSkeleton } from "./ModuleSkeleton";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type { ClipboardItemDto, SpaceAppId, WorkspaceDto } from "../types/api";
 
 export interface ClipPassViewProps {
@@ -112,15 +114,19 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
   onClose,
 }) => {
   const { tr, trf } = useI18n();
-  const [items, setItems] = useState<ClipboardItemDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialItems = useMemo(() => readViewCache<ClipboardItemDto[]>("clippass_v1"), []);
+  const [items, setItems] = useState<ClipboardItemDto[]>(() => initialItems ?? []);
+  const [loading, setLoading] = useState(!initialItems);
+  const hasCacheRef = useRef<boolean>(Boolean(initialItems));
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [kindFilter, setKindFilter] = useState<ClipKind>("all");
   const [query, setQuery] = useState("");
   const [onlyPinned, setOnlyPinned] = useState(false);
   const [onlyWorkspace, setOnlyWorkspace] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => initialItems?.[0]?.id ?? null);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // New item composer
@@ -145,11 +151,13 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
   }, []);
 
   const loadItems = useCallback(async () => {
-    setLoading(true);
+    if (!hasCacheRef.current) setLoading(true);
     try {
       const list = await api.listClipPassItems();
       setItems(list);
-      if (list.length > 0 && !list.some((x) => x.id === selectedId)) {
+      hasCacheRef.current = true;
+      writeViewCache("clippass_v1", list);
+      if (list.length > 0 && !list.some((x) => x.id === selectedIdRef.current)) {
         setSelectedId(list[0].id);
       }
     } catch (err) {
@@ -157,7 +165,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [flash, selectedId, tr]);
+  }, [flash, trf]);
 
   useEffect(() => {
     void loadItems();
@@ -577,9 +585,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
       <div className="clippass-split">
         <div className="clippass-list">
           {loading && items.length === 0 ? (
-            <div className="muted-sm" style={{ padding: 20 }}>
-              {tr("ClipPass elemek betöltése…", "Loading ClipPass items…")}
-            </div>
+            <ModuleSkeleton variant="list" />
           ) : filtered.length === 0 ? (
             <div className="muted-sm" style={{ padding: 20 }}>
               {tr(

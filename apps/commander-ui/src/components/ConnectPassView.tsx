@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   ConnectChannelDto,
   ConnectMessageDto,
@@ -46,7 +47,6 @@ interface ConnectPassViewProps {
 type ConnectTab = "channels" | "inbox" | "permissions";
 type ViewMode = "grid" | "list";
 
-const CACHE_KEY = "sp_connectpass_cache_v1";
 
 const PROVIDERS: Array<{
   id: string;
@@ -105,14 +105,11 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
   const { tr, trf, bcp47 } = useI18n();
   const [tab, setTab] = useState<ConnectTab>("channels");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  const [channels, setChannels] = useState<ConnectChannelDto[]>(() => {
-    try {
-      const raw = sessionStorage.getItem(CACHE_KEY);
-      return raw ? (JSON.parse(raw) as ConnectChannelDto[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const initialChannels = useMemo(
+    () => readViewCache<ConnectChannelDto[]>("connectpass_v1") ?? [],
+    []
+  );
+  const [channels, setChannels] = useState<ConnectChannelDto[]>(initialChannels);
   const [roles, setRoles] = useState<RoleDefinitionDto[]>([]);
   const [loading, setLoading] = useState(channels.length === 0);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -141,11 +138,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
       setChannels(chs);
       setRoles(rls);
       if (!selectedChannelId && chs[0]) setSelectedChannelId(chs[0].id);
-      try {
-        sessionStorage.setItem(CACHE_KEY, JSON.stringify(chs));
-      } catch {
-        // ignore quota
-      }
+      writeViewCache("connectpass_v1", chs);
       setErrMsg(null);
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : String(e));
