@@ -4,6 +4,18 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.14.0] - 2026-12-13
+
+### MonitorPass Pro, DrivePass Visual Explorer, FilePass Mesh Picker, Android Direct-APK Updater & Live Sync Stability
+- **MonitorPass Pro Cross-Platform Redesign (`filepass-daemon::monitor`, `MonitorPassView.tsx`)**:
+  - Added "This Machine" Hero Card first on desktop and mobile showing host specs (OS/version/kernel/arch/uptime, CPU cores & GPU, AI runtimes), copyable Primary LAN IP + multi-NIC IPv4 & live Rx/Tx telemetry, LAN RTT & Internet Mbps throughput, and directly clickable drive cards linking straight into **DrivePass**.
+  - Added color-coded, searchable, group-filterable fleet list below Hero (green LAN, blue Internet/P2P, gray Offline, Own vs. Shared ownership badges), **Installed Software** inventory tab (`collect_installed_software`), **When & How Alerts** (`notify_in_app`, `audit_on_trigger`, `notify_talkpass`, `notify_os_badge`, `alert_on_peer_offline`), and per-plugin on/off toggles in **Security & Plugins**.
+  - Extended `devices` SQLite schema & API (`owner_company_id`, `allowed_contact_ids`) so machines can be named, grouped, assigned to an owner company/contact, and shared with authorized users from ContactsPass.
+- **DrivePass Visual File-System Explorer & Separated Backups (`DrivesView.tsx`, `App.tsx`)**: Added bidirectional **MonitorPass** deep-links (`focusMountPath`), a proportional file-category breakdown bar, interactive breadcrumb **Visual File-System Explorer**, and a dedicated 3-column **Full Drive Backup** panel (S3 / Sovereign Cloud, P2P Network Machine, or Local/External Drive via CopyPass) clearly separated from per-item file/folder rules.
+- **FilePass Dual-Pane Cross-Machine Drive Picker (`FilePane.tsx`, `App.tsx`)**: Added a unified **`Gépek (N)`** selector to both left and right pane drive bars (desktop + mobile) to browse local volumes, online LAN/WAN peer drives, and offline indexed catalogs side-by-side.
+- **Android Direct-APK vs. Play Store Updater (`release.yml`, `client.ts`, `SettingsModal.tsx`, `SpaceDeckDrawer.tsx`)**: Added `SkillPassAndroid.isPlayStoreInstall()` detection so Play Store installs remain store-compliant with a 1-tap Play link while sideloaded `.apk` builds unlock in-app `.apk` updates from `updates.skillpass.space`, plus a direct mobile Update button in `SpaceDeckDrawer`.
+- **4 Live & CI Fixes**: Throttled `.skillpass-remote-nodes/*.json` writes (30s poll / 90s unchanged skip), cleaned legacy conflict copies and skipped conflict generation in `.skillpass-remote-nodes/`, fixed false sleep/wake loops in `engine.rs` (`wall_elapsed - mono_elapsed > 15s`), fixed Speed Test to separate TTFB and benchmark up to 4 MB `Range` on sovereign binaries, and fixed Windows `local://C:\...` path parsing & macOS `dead_code` warnings for green Windows CI.
+
 ## [2.13.0] - 2026-12-12
 
 ### NIST FIPS 203 PQ Vault, MonitorPass, Zero-Trust Partner Tunnels, P2P Mesh AI Queue, 3-2-1 Asset Safety & Agent Governance

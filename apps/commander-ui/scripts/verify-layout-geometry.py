@@ -637,7 +637,7 @@ def install_mock_daemon_routes(page) -> None:
             }
         elif ep == "/api/network/compliance-report":
             data = {
-                "version": "2.13.0",
+                "version": "2.14.0",
                 "generated_at_ms": 1765560000000,
                 "sovereignty_mode": "eu_cosmos",
                 "zero_internet_enforced": False,
