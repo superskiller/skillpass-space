@@ -167,6 +167,7 @@ import type {
   InstallUpdateResultDto,
   LocalRollbackVersionDto,
   UpdatePrefsDto,
+  UpdateProgressDto,
   UpdateStatusDto,
   UpsertBrainWatchRuleReq,
   UpsertConfidentialEnclaveReq,
@@ -803,6 +804,7 @@ export const api = {
       method: "POST",
     }),
   updatesStatus: () => apiFetch<UpdateStatusDto>("/api/updates/status"),
+  getUpdateProgress: () => apiFetch<UpdateProgressDto>("/api/updates/progress"),
   checkUpdates: () =>
     apiFetch<UpdateStatusDto>("/api/updates/check", { method: "POST" }),
   updatesInstall: (payload: {

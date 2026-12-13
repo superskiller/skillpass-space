@@ -291,6 +291,14 @@
     "{0} ez a jelenlegi géped.",
     "TalkPass & AI"
   ],
+  "{0} MB / {1} MB downloaded": [
+    "{0} MB / {1} MB letöltve",
+    "Settings & Auth"
+  ],
+  "{0} MB downloaded": [
+    "{0} MB letöltve",
+    "Settings & Auth"
+  ],
   "{0} min": [
     "{0} perc",
     "Core UI"
@@ -607,6 +615,10 @@
     "| Oszlop 1 | Oszlop 2 |",
     "EditPass"
   ],
+  "~{0}s left": [
+    "~{0} mp hátra",
+    "Settings & Auth"
+  ],
   "⊞ All Displays": [
     "⊞ Összes monitor",
     "RemotePass"
@@ -907,6 +919,10 @@
     "1. Alapadatok",
     "ContactsPass"
   ],
+  "1. Download": [
+    "1. Letöltés",
+    "Settings & Auth"
+  ],
   "1. FilePass & EditPass IDE — Fast File Ops & Multi-Tab Editor": [
     "1. FilePass & EditPass IDE — Gyors fájlkezelés és profi szerkesztés",
     "Core UI"
@@ -1003,6 +1019,10 @@
     "2. Bizalmi Szintek (Trust Tiers)",
     "SpaceDeck & Store"
   ],
+  "2. Verify": [
+    "2. Ellenőrzés",
+    "Settings & Auth"
+  ],
   "2/3 Tree Walk": [
     "2/3 Könyvtárfa",
     "DrivePass"
@@ -1059,6 +1079,10 @@
     "3. Másik helyi / külső meghajtó",
     "DrivePass"
   ],
+  "3. Backup": [
+    "3. Biztonsági mentés",
+    "Settings & Auth"
+  ],
   "3. DrivePass Drives & File-Level SkillPass.space Sync": [
     "3. DrivePass Meghajtók & Fájl-szintű SkillPass.space Szinkron",
     "Settings & Auth"
@@ -1105,6 +1129,10 @@
   ],
   "3rd reference language": [
     "3. referencia nyelv",
+    "Settings & Auth"
+  ],
+  "4. Install & Restart": [
+    "4. Telepítés & Indítás",
     "Settings & Auth"
   ],
   "4. RemotePass & DrivePass — Remote Desktop & Drive Mesh": [
@@ -1754,6 +1782,10 @@
   "All Sources": [
     "Minden forrás",
     "Core UI"
+  ],
+  "All steps completed! The updated app will relaunch or complete via the opened installer.": [
+    "Minden lépés sikerült! Ha macOS-en vagy Windows-on még nem indult újra magától, a megnyitott telepítőablak véglegesíti a cserét.",
+    "Settings & Auth"
   ],
   "All types ({0})": [
     "Minden típus ({0})",
@@ -2631,6 +2663,10 @@
     "Lemezre töltve",
     "AgentPass"
   ],
+  "calculating…": [
+    "számítás…",
+    "Settings & Auth"
+  ],
   "Call & Chat": [
     "Hívás & Chat",
     "TalkPass & AI"
@@ -2958,6 +2994,10 @@
   "Click-out protected · Use Done / X": [
     "Véletlen bezárás védve · Használd a Kész / X gombot",
     "NotesPass"
+  ],
+  "Clicking update downloads the package, verifies SHA-256 integrity, backs up your current version, and restarts.": [
+    "Kattintásra az app letölti az új verziót, ellenőrzi a hitelességét, elmenti a mostani verziót visszaállításhoz, majd újraindul.",
+    "Settings & Auth"
   ],
   "Client": [
     "Ügyfél",
@@ -3511,6 +3551,10 @@
     "Bekötés...",
     "AgentPass"
   ],
+  "Connecting…": [
+    "Kapcsolódás…",
+    "Settings & Auth"
+  ],
   "Connection error ({0}): {1}": [
     "Kapcsolódási hiba ({0}): {1}",
     "RemotePass"
@@ -4038,6 +4082,10 @@
   "Creates a clean daily focus note in NotesPass every day.": [
     "Minden nap létrehoz egy tiszta napi fókusz jegyzetet NotesPass-ban.",
     "AutoPass"
+  ],
+  "Creating a local backup of your current version for 1-click offline rollback.": [
+    "Biztonsági mentést készítünk a jelenlegi verzióról, így bármikor 1 kattintással vissza tudsz állni.",
+    "Settings & Auth"
   ],
   "Creating folder…": [
     "Mappa létrehozása…",
@@ -4854,6 +4902,14 @@
   "Download MLX or Ollama models, or run a machine scan.": [
     "Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.",
     "AgentPass"
+  ],
+  "Download progress": [
+    "Letöltési állapot",
+    "Settings & Auth"
+  ],
+  "Downloading the installer now. Next we verify SHA-256 integrity, back up your current app, and swap in the new version — your files and settings stay safe.": [
+    "Most töltődik le a frissítőcsomag a gépedre. A letöltés után automatikusan ellenőrizzük az integritását, lementjük a jelenlegi verziót, majd cseréljük az alkalmazást — a fájljaid és beállításaid végig megmaradnak.",
+    "Settings & Auth"
   ],
   "Downloading…": [
     "Letöltés…",
@@ -7111,6 +7167,10 @@
     "Telepítő",
     "Settings & Auth"
   ],
+  "Installing the new version now; the app will restart automatically once complete.": [
+    "Most települ az új verzió, ezután az alkalmazás automatikusan újraindul.",
+    "Settings & Auth"
+  ],
   "Instant ProjectPass project": [
     "Azonnali ProjectPass projekt",
     "TalkPass & AI"
@@ -8907,6 +8967,10 @@
     "Új Ticket a SkillPass.ID-n",
     "SpaceHub"
   ],
+  "New version available: {0} — Click to update!": [
+    "Új verzió elérhető: {0} — Kattints a frissítéshez!",
+    "Core UI"
+  ],
   "New workspace": [
     "Új munkatér",
     "SpaceDeck & Store"
@@ -9806,6 +9870,10 @@
   "Open Ticket / Support": [
     "Hibajegy nyitása / Támogatás",
     "Settings & Auth"
+  ],
+  "Open version & update manager": [
+    "Verzió és frissítések megnyitása",
+    "Core UI"
   ],
   "Open Web Console": [
     "Webes felület megnyitása",
@@ -14443,12 +14511,20 @@
     "Frissítés telepítve ({0}).",
     "Settings & Auth"
   ],
+  "Update Interrupted": [
+    "A frissítés megszakadt",
+    "Settings & Auth"
+  ],
   "Update Mode (In-place install & relaunch)": [
     "Frissítési mód (Helyben telepítés & újraindítás)",
     "Settings & Auth"
   ],
   "Update mode saved: {0}": [
     "Frissítési mód mentve: {0}",
+    "Settings & Auth"
+  ],
+  "Update Ready / Launching!": [
+    "Frissítés készen áll / elindítva!",
     "Settings & Auth"
   ],
   "Updates": [
@@ -14461,6 +14537,14 @@
   ],
   "Updates verify SHA-256 checksums, back up the current app locally, swap cleanly in place, and relaunch — preserving all settings and data.": [
     "A frissítés automatikusan ellenőrzi a SHA-256 lenyomatot, félreteszi a jelenlegi verziót a helyi tárba, cseréli az alkalmazást és újraindul — a helyi beállításaid és fájljaid megmaradnak.",
+    "Settings & Auth"
+  ],
+  "Updating ({0})": [
+    "Frissítés folyamatban ({0})",
+    "Settings & Auth"
+  ],
+  "Updating ({0}%)…": [
+    "Folyamatban ({0}%)…",
     "Settings & Auth"
   ],
   "Updating read-only…": [
@@ -14614,6 +14698,10 @@
   "Verify PQ Seal": [
     "PQ Attestation Teszt",
     "QueuePass"
+  ],
+  "Verifying the SHA-256 cryptographic checksum to ensure the download is authentic and intact.": [
+    "A letöltött fájl digitális SHA-256 ujjlenyomatát ellenőrizzük, hogy biztosan hibátlan és hiteles legyen.",
+    "Settings & Auth"
   ],
   "Version": [
     "Verzió",
@@ -15146,6 +15234,10 @@
   "Your 24-word BIP39 Quantum Recovery Phrase (store offline safely!):": [
     "24 szavas BIP39 kvantumbiztos helyreállító szavaid (mentsd el biztonságos helyre!):",
     "Core UI"
+  ],
+  "Your existing app was untouched. Check your connection and retry.": [
+    "A meglévő verziód érintetlen maradt. Ellenőrizd az internetkapcsolatot és próbáld újra!",
+    "Settings & Auth"
   ],
   "Your shared screen": [
     "Megosztott képernyőd",

@@ -260,6 +260,7 @@ pub(crate) struct AppState {
     pub(crate) drive_scans: Arc<std::sync::Mutex<HashMap<String, filepass_vault::DriveScanProgressDto>>>,
     pub(crate) talk_peer_cache: Arc<RwLock<HashMap<String, talk_mesh::TalkPeerInfoDto>>>,
     pub(crate) egress_audit: Arc<std::sync::Mutex<EgressAuditLog>>,
+    pub(crate) update_progress: Arc<std::sync::Mutex<UpdateProgressDto>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -508,6 +509,80 @@ pub struct UpdateStatusDto {
     pub releases: Vec<ReleaseEntryDto>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateProgressDto {
+    pub active: bool,
+    pub phase: String, // "idle" | "downloading" | "verifying" | "backing_up" | "installing" | "done" | "error"
+    pub version: String,
+    pub asset_name: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub percent: f64,
+    pub speed_bps: u64,
+    pub eta_secs: Option<u64>,
+    pub step_index: u8,
+    pub total_steps: u8,
+    pub message: String,
+    pub error: Option<String>,
+    pub started_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+impl Default for UpdateProgressDto {
+    fn default() -> Self {
+        Self {
+            active: false,
+            phase: "idle".to_string(),
+            version: String::new(),
+            asset_name: String::new(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 0.0,
+            speed_bps: 0,
+            eta_secs: None,
+            step_index: 0,
+            total_steps: 4,
+            message: String::new(),
+            error: None,
+            started_at_ms: 0,
+            updated_at_ms: 0,
+        }
+    }
+}
+
+fn compute_progress_metrics(downloaded: u64, total: u64, elapsed_ms: u64) -> (f64, u64, Option<u64>) {
+    let pct = if total > 0 {
+        ((downloaded as f64 / total as f64) * 100.0).clamp(0.0, 100.0)
+    } else {
+        0.0
+    };
+    let speed_bps = if elapsed_ms >= 250 {
+        (downloaded as u128 * 1000 / elapsed_ms as u128) as u64
+    } else {
+        0
+    };
+    let eta_secs = if total > downloaded && speed_bps > 0 {
+        Some((total - downloaded).div_ceil(speed_bps))
+    } else if total > 0 && downloaded >= total {
+        Some(0)
+    } else {
+        None
+    };
+    (pct, speed_bps, eta_secs)
+}
+
+fn set_update_progress(
+    slot: Option<&std::sync::Mutex<UpdateProgressDto>>,
+    f: impl FnOnce(&mut UpdateProgressDto),
+) {
+    if let Some(mtx) = slot
+        && let Ok(mut guard) = mtx.lock()
+    {
+        f(&mut guard);
+        guard.updated_at_ms = now_unix_ms();
+    }
+}
+
 impl UpdateStatusDto {
     fn initial(repo: &str) -> Self {
         Self {
@@ -731,6 +806,7 @@ fn build_router_and_state(
         drive_scans: Arc::new(std::sync::Mutex::new(HashMap::new())),
         talk_peer_cache: Arc::new(RwLock::new(HashMap::new())),
         egress_audit: Arc::new(std::sync::Mutex::new(EgressAuditLog::default())),
+        update_progress: Arc::new(std::sync::Mutex::new(UpdateProgressDto::default())),
     };
     let state_for_bg = state.clone();
     if let Ok(rt) = tokio::runtime::Handle::try_current() {
@@ -750,6 +826,7 @@ fn build_router_and_state(
         .route("/api/updates/status", get(updates_status_handler))
         .route("/api/updates/check", post(updates_check_handler))
         .route("/api/updates/install", post(updates_install_handler))
+        .route("/api/updates/progress", get(updates_progress_handler))
         .route(
             "/api/updates/prefs",
             get(updates_prefs_get_handler).put(updates_prefs_put_handler),
@@ -4360,6 +4437,7 @@ impl StandaloneMcpServer {
             drive_scans: Arc::new(std::sync::Mutex::new(HashMap::new())),
             talk_peer_cache: Arc::new(RwLock::new(HashMap::new())),
             egress_audit: Arc::new(std::sync::Mutex::new(EgressAuditLog::default())),
+            update_progress: Arc::new(std::sync::Mutex::new(UpdateProgressDto::default())),
         };
         Self { state }
     }
@@ -5207,15 +5285,20 @@ async fn perform_update_download_and_install(
     tag_opt: Option<&str>,
     expected_sha256: Option<&str>,
     silent: bool,
+    progress: Option<&std::sync::Mutex<UpdateProgressDto>>,
 ) -> std::result::Result<InstallUpdateRes, (StatusCode, String)> {
     let url = url.trim().to_string();
     let sov_profile = filepass_sync::load_network_sovereignty_profile(base_dir);
     if !is_allowed_update_url_for_profile(&url, Some(&sov_profile)) {
-        return Err((
-            StatusCode::BAD_REQUEST,
+        let msg =
             "Only HTTPS official SkillPass/EU Cosmos or configured enterprise sovereign update URLs are permitted"
-                .to_string(),
-        ));
+                .to_string();
+        set_update_progress(progress, |p| {
+            p.active = false;
+            p.phase = "error".into();
+            p.error = Some(msg.clone());
+        });
+        return Err((StatusCode::BAD_REQUEST, msg));
     }
 
     let raw_name = asset_name_opt
@@ -5253,36 +5336,120 @@ async fn perform_update_download_and_install(
     let ver_folder = sanitize_version_folder(&inferred_tag);
     let dest_dir = versions_archive_dir(base_dir).join(&ver_folder);
     if let Err(e) = tokio::fs::create_dir_all(&dest_dir).await {
-        return Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+        let msg = e.to_string();
+        set_update_progress(progress, |p| {
+            p.active = false;
+            p.phase = "error".into();
+            p.error = Some(msg.clone());
+        });
+        return Err((StatusCode::INTERNAL_SERVER_ERROR, msg));
     }
     let dest_path = dest_dir.join(&final_name);
 
-    let prefs = load_update_prefs(base_dir);
-    if prefs.auto_backup_before_update {
-        let base_clone = base_dir.to_path_buf();
-        let _ = tokio::task::spawn_blocking(move || backup_current_version_locally(&base_clone))
-            .await;
-    }
+    let started_ms = now_unix_ms();
+    set_update_progress(progress, |p| {
+        *p = UpdateProgressDto {
+            active: true,
+            phase: "downloading".into(),
+            version: ver_folder.clone(),
+            asset_name: final_name.clone(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 0.0,
+            speed_bps: 0,
+            eta_secs: None,
+            step_index: 1,
+            total_steps: 4,
+            message: format!("Csatlakozás a szerverhez: {final_name}"),
+            error: None,
+            started_at_ms: started_ms,
+            updated_at_ms: started_ms,
+        };
+    });
 
+    let prefs = load_update_prefs(base_dir);
     let client = filepass_auth::net::build_http_client(
         Some(&format!("SkillPass-Updater/{CURRENT_VERSION}")),
         std::time::Duration::from_secs(300),
     );
-    let resp = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| (StatusCode::BAD_GATEWAY, format!("Download failed: {e}")))?;
+    let mut resp = match client.get(&url).send().await {
+        Ok(r) => r,
+        Err(e) => {
+            let msg = format!("Download failed: {e}");
+            set_update_progress(progress, |p| {
+                p.active = false;
+                p.phase = "error".into();
+                p.error = Some(msg.clone());
+            });
+            return Err((StatusCode::BAD_GATEWAY, msg));
+        }
+    };
     if !resp.status().is_success() {
-        return Err((
-            StatusCode::BAD_GATEWAY,
-            format!("Release asset download returned HTTP {}", resp.status()),
-        ));
+        let msg = format!("Release asset download returned HTTP {}", resp.status());
+        set_update_progress(progress, |p| {
+            p.active = false;
+            p.phase = "error".into();
+            p.error = Some(msg.clone());
+        });
+        return Err((StatusCode::BAD_GATEWAY, msg));
     }
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| (StatusCode::BAD_GATEWAY, format!("Read failed: {e}")))?;
+    let total_bytes = resp.content_length().unwrap_or(0);
+    set_update_progress(progress, |p| {
+        p.total_bytes = total_bytes;
+        p.message = format!("Telepítőcsomag letöltése: {final_name}");
+    });
+
+    let mut bytes = Vec::with_capacity(total_bytes.min(64 * 1024 * 1024) as usize);
+    let dl_start = std::time::Instant::now();
+    let mut last_tick = dl_start;
+    loop {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                bytes.extend_from_slice(&chunk);
+                if last_tick.elapsed() >= std::time::Duration::from_millis(120) {
+                    last_tick = std::time::Instant::now();
+                    let downloaded = bytes.len() as u64;
+                    let (pct, speed_bps, eta_secs) = compute_progress_metrics(
+                        downloaded,
+                        total_bytes,
+                        dl_start.elapsed().as_millis() as u64,
+                    );
+                    set_update_progress(progress, |p| {
+                        p.downloaded_bytes = downloaded;
+                        p.total_bytes = total_bytes;
+                        p.percent = pct;
+                        p.speed_bps = speed_bps;
+                        p.eta_secs = eta_secs;
+                    });
+                }
+            }
+            Ok(None) => break,
+            Err(e) => {
+                let msg = format!("Read failed: {e}");
+                set_update_progress(progress, |p| {
+                    p.active = false;
+                    p.phase = "error".into();
+                    p.error = Some(msg.clone());
+                });
+                return Err((StatusCode::BAD_GATEWAY, msg));
+            }
+        }
+    }
+
+    let final_dl = bytes.len() as u64;
+    let effective_total = if total_bytes > 0 { total_bytes } else { final_dl };
+    let (_, speed_bps, _) =
+        compute_progress_metrics(final_dl, effective_total, dl_start.elapsed().as_millis() as u64);
+    set_update_progress(progress, |p| {
+        p.phase = "verifying".into();
+        p.step_index = 2;
+        p.downloaded_bytes = final_dl;
+        p.total_bytes = effective_total;
+        p.percent = 100.0;
+        p.speed_bps = speed_bps;
+        p.eta_secs = Some(0);
+        p.message = "SHA-256 kriptográfiai ellenőrzés folyamatban…".into();
+    });
 
     let mut fetched_checksums: Option<String> = None;
     let has_authoritative_digest = expected_sha256
@@ -5311,11 +5478,33 @@ async fn perform_update_download_and_install(
         &final_name,
         &bytes,
     ) {
+        set_update_progress(progress, |p| {
+            p.active = false;
+            p.phase = "error".into();
+            p.error = Some(e.clone());
+        });
         return Err((StatusCode::BAD_GATEWAY, e));
     }
 
+    set_update_progress(progress, |p| {
+        p.phase = "backing_up".into();
+        p.step_index = 3;
+        p.message = "Helyi visszaállítási pont mentése és csomag előkészítése…".into();
+    });
+    if prefs.auto_backup_before_update {
+        let base_clone = base_dir.to_path_buf();
+        let _ = tokio::task::spawn_blocking(move || backup_current_version_locally(&base_clone))
+            .await;
+    }
+
     if let Err(e) = tokio::fs::write(&dest_path, &bytes).await {
-        return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("Write failed: {e}")));
+        let msg = format!("Write failed: {e}");
+        set_update_progress(progress, |p| {
+            p.active = false;
+            p.phase = "error".into();
+            p.error = Some(msg.clone());
+        });
+        return Err((StatusCode::INTERNAL_SERVER_ERROR, msg));
     }
 
     let kind = if final_name.ends_with(".dmg") {
@@ -5341,13 +5530,40 @@ async fn perform_update_download_and_install(
 
     prune_local_rollbacks(base_dir, prefs.keep_rollback_count);
 
+    set_update_progress(progress, |p| {
+        p.phase = "installing".into();
+        p.step_index = 4;
+        p.message = "Frissítés telepítése és újraindítás…".into();
+    });
+
     let dest_clone = dest_path.clone();
     let apply_res = tokio::task::spawn_blocking(move || {
         apply_downloaded_or_cached_package(&dest_clone, silent)
     })
     .await
-    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+    .and_then(|r| r.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e)));
+
+    let apply_res = match apply_res {
+        Ok(res) => res,
+        Err((code, msg)) => {
+            set_update_progress(progress, |p| {
+                p.active = false;
+                p.phase = "error".into();
+                p.error = Some(msg.clone());
+            });
+            return Err((code, msg));
+        }
+    };
+
+    set_update_progress(progress, |p| {
+        p.active = false;
+        p.phase = "done".into();
+        p.step_index = 4;
+        p.percent = 100.0;
+        p.eta_secs = Some(0);
+        p.message = apply_res.1.clone();
+    });
 
     Ok(InstallUpdateRes {
         ok: true,
@@ -5356,6 +5572,11 @@ async fn perform_update_download_and_install(
         mode: apply_res.0,
         detail: apply_res.1,
     })
+}
+
+async fn updates_progress_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let snap = state.update_progress.lock().unwrap().clone();
+    Json(snap)
 }
 
 async fn updates_install_handler(
@@ -5397,6 +5618,7 @@ async fn updates_install_handler(
         req.tag.as_deref(),
         expected_sha256.as_deref(),
         silent,
+        Some(&state.update_progress),
     )
     .await
     {
@@ -5558,6 +5780,7 @@ fn spawn_auto_update_loop(state: AppState, mut stop_rx: tokio::sync::watch::Rece
                         Some(&rel.tag),
                         expected_sha256,
                         true,
+                        Some(&state.update_progress),
                     )
                     .await;
                 }
@@ -11656,6 +11879,25 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(parsed["vault_schema_version"], 2);
         assert!(parsed["sync"]["network_sovereignty_mode"].is_string());
+
+        let (prog_st, prog_body) = proxy_local_api(
+            &format!("http://{}", handle.addr),
+            "diag-test-token",
+            "GET",
+            "/api/updates/progress",
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(prog_st, 200);
+        let prog_parsed: serde_json::Value = serde_json::from_str(&prog_body).unwrap();
+        assert_eq!(prog_parsed["phase"], "idle");
+        assert_eq!(prog_parsed["active"], false);
+
+        let (pct, spd, eta) = compute_progress_metrics(10_000_000, 20_000_000, 2_000);
+        assert!((pct - 50.0).abs() < 0.01);
+        assert_eq!(spd, 5_000_000);
+        assert_eq!(eta, Some(2));
 
         handle.shutdown();
         let _ = fs::remove_dir_all(&base_tmp);

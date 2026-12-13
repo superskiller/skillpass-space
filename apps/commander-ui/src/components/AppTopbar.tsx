@@ -434,19 +434,47 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     onRefreshHistory: onRefreshHistory || (() => {}),
   };
 
+  const currentVerStr = `v${updateStatus?.current_version || "2.15.0"}`;
+  const hasNewUpdate = Boolean(
+    !capabilities.storeMobileRestricted && updateStatus?.update_available
+  );
+
   if (isMobile) {
     return (
       <div className="sp-chrome-header" data-sync-state={spectrumState}>
         <header className="app-topbar app-topbar-mobile">
-          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, flex: 1, overflow: "hidden" }}>
+            <div className="sp-brand-logo-col mobile">
+              <button
+                type="button"
+                className="sp-brand-logo-only"
+                onClick={() => toggleDeckAt("apps")}
+                title={t("app.title")}
+              >
+                <SkillPassLogo size={18} />
+              </button>
+              <button
+                type="button"
+                className={`sp-brand-ver-btn ${hasNewUpdate ? "has-update" : ""}`}
+                onClick={() => onOpenSettings("updates")}
+                title={
+                  hasNewUpdate
+                    ? trf("Új verzió elérhető: {0} — Kattints a frissítéshez!", "New version available: {0} — Click to update!", [
+                        updateStatus?.latest_version || "",
+                      ])
+                    : tr("Verzió és frissítések megnyitása", "Open version & update manager")
+                }
+              >
+                <span>{currentVerStr}</span>
+                {hasNewUpdate && <span className="sp-brand-ver-alert">{"!"}</span>}
+              </button>
+            </div>
             <button
               type="button"
               className="eco-brand-trigger mobile"
               onClick={() => toggleDeckAt("apps")}
               title={t("app.title")}
-              style={{ flexShrink: 0 }}
             >
-              <SkillPassLogo size={20} />
               <strong>{MOBILE_APP_TITLES[activeApp] || "Space Hub"}</strong>
               {authStatus?.authenticated && (
                 <span
@@ -540,6 +568,33 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
       {/* Row 1: Unified Space Header (Empty background stays OS window drag zone) */}
       <header className="app-topbar" data-tauri-drag-region>
         <div className="app-brand">
+          <div className="sp-brand-logo-col">
+            <button
+              type="button"
+              className="sp-brand-logo-only"
+              onClick={() => toggleDeckAt("apps")}
+              title={
+                tr("Ökoszisztéma, Appok & WebPass (Space Deck)", "Ecosystem, Apps & WebPass (Space Deck)")
+              }
+            >
+              <SkillPassLogo size={20} />
+            </button>
+            <button
+              type="button"
+              className={`sp-brand-ver-btn ${hasNewUpdate ? "has-update" : ""}`}
+              onClick={() => onOpenSettings("updates")}
+              title={
+                hasNewUpdate
+                  ? trf("Új verzió elérhető: {0} — Kattints a frissítéshez!", "New version available: {0} — Click to update!", [
+                      updateStatus?.latest_version || "",
+                    ])
+                  : tr("Telepített verzió és frissítések kezelése", "Open version & update manager")
+              }
+            >
+              <span>{currentVerStr}</span>
+              {hasNewUpdate && <span className="sp-brand-ver-alert">{"!"}</span>}
+            </button>
+          </div>
           <button
             type="button"
             className={`eco-brand-trigger ${deckOpen && deckTab === "apps" ? "active" : ""}`}
@@ -549,10 +604,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               tr("Ökoszisztéma, Appok & WebPass (Space Deck)", "Ecosystem, Apps & WebPass (Space Deck)")
             }
           >
-            <SkillPassLogo size={22} />
             <span className="eco-brand-title">{t("app.title")}</span>
             <span className="sp-header-app-chip">{activeManifest?.passName || activeApp}</span>
-            {updateStatus?.update_available && <span className="sp-brand-update-dot" />}
             <ChevronDown size={13} className={`eco-brand-chev ${deckOpen ? "open" : ""}`} />
           </button>
         </div>

@@ -454,6 +454,24 @@ export interface UpdatePrefsDto {
   auto_backup_before_update: boolean;
 }
 
+export interface UpdateProgressDto {
+  active: boolean;
+  phase: "idle" | "downloading" | "verifying" | "backing_up" | "installing" | "done" | "error" | string;
+  version: string;
+  asset_name: string;
+  downloaded_bytes: number;
+  total_bytes: number;
+  percent: number;
+  speed_bps: number;
+  eta_secs?: number | null;
+  step_index: number;
+  total_steps: number;
+  message: string;
+  error?: string | null;
+  started_at_ms: number;
+  updated_at_ms: number;
+}
+
 export interface LocalRollbackVersionDto {
   version: string;
   saved_at_ms: number;

@@ -9,6 +9,193 @@
   flex-shrink: 0;
 }
 
+.sp-brand-logo-col {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.sp-brand-logo-col.mobile {
+  margin-right: 2px;
+}
+
+.sp-brand-logo-only {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px 1px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.sp-brand-logo-only:hover {
+  background: var(--row-hover, rgba(15, 23, 42, 0.06));
+}
+
+.sp-brand-ver-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.sp-brand-ver-btn:hover {
+  background: var(--row-hover, rgba(15, 23, 42, 0.07));
+  color: var(--text);
+}
+
+.sp-brand-ver-btn.has-update {
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+.sp-brand-ver-alert {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+}
+
+.sp-upd-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #2563eb 32%, var(--border));
+  background: color-mix(in srgb, #2563eb 5%, var(--panel, #ffffff));
+}
+
+.sp-upd-progress-card.phase-done {
+  border-color: color-mix(in srgb, #10b981 40%, var(--border));
+  background: color-mix(in srgb, #10b981 7%, var(--panel, #ffffff));
+}
+
+.sp-upd-progress-card.phase-error {
+  border-color: color-mix(in srgb, #ef4444 45%, var(--border));
+  background: color-mix(in srgb, #ef4444 7%, var(--panel, #ffffff));
+}
+
+.sp-upd-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sp-upd-pct-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  background: #2563eb;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.sp-upd-progress-card.phase-done .sp-upd-pct-pill {
+  background: #10b981;
+}
+
+.sp-upd-progress-card.phase-error .sp-upd-pct-pill {
+  background: #ef4444;
+}
+
+.sp-upd-bar-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  overflow: hidden;
+}
+
+.sp-upd-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #0ea5e9);
+  transition: width 0.25s ease;
+}
+
+.sp-upd-progress-card.phase-done .sp-upd-bar-fill {
+  background: linear-gradient(90deg, #10b981, #059669);
+}
+
+.sp-upd-metrics-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sp-upd-stepper {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sp-upd-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--bg-soft, rgba(148, 163, 184, 0.1));
+  color: var(--muted);
+}
+
+.sp-upd-step.active {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.sp-upd-step.done {
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #059669;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.sp-upd-explain {
+  margin: 0;
+  line-height: 1.45;
+  padding-top: 2px;
+  border-top: 1px dashed var(--border);
+}
+
 .sp-rings-capsule {
   display: inline-flex;
   align-items: center;
@@ -1390,6 +1577,17 @@
 }
 
 @media (max-width: 767px) {
+  .sp-mobile-ws-pill {
+    overflow: hidden;
+    flex: 0 1 auto;
+    max-width: 96px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .mobile-topbar-btns {
+    flex-shrink: 0;
+    gap: 4px;
+  }
   .sp-sync-promo-card {
     flex-direction: column;
     align-items: stretch;

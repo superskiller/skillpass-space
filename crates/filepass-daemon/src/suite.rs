@@ -4286,9 +4286,15 @@ mod tests {
             parse_local_uri_path("local://C:/Users/test/solo.md"),
             Some(PathBuf::from("C:/Users/test/solo.md"))
         );
+        #[cfg(not(windows))]
         assert_eq!(
             parse_local_uri_path("/var/tmp/doc.md"),
             Some(PathBuf::from("/var/tmp/doc.md"))
+        );
+        #[cfg(windows)]
+        assert_eq!(
+            parse_local_uri_path("C:\\temp\\doc.md"),
+            Some(PathBuf::from("C:\\temp\\doc.md"))
         );
         assert_eq!(parse_local_uri_path("s3://bucket/key"), None);
     }

@@ -686,6 +686,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Updates state
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [installingTag, setInstallingTag] = useState<string | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<{
+    active: boolean;
+    phase: string;
+    version: string;
+    asset_name: string;
+    downloaded_bytes: number;
+    total_bytes: number;
+    percent: number;
+    speed_bps: number;
+    eta_secs?: number | null;
+    step_index: number;
+    total_steps: number;
+    message: string;
+    error?: string | null;
+  } | null>(null);
   const [installStatusMsg, setInstallStatusMsg] = useState<string | null>(null);
   const [installErrorMsg, setInstallErrorMsg] = useState<string | null>(null);
   const [expandedReleases, setExpandedReleases] = useState<Record<string, boolean>>({});
@@ -714,8 +729,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (tab === "updates" && !mobileStoreBuild) {
       void loadUpdaterMeta();
+      void api
+        .getUpdateProgress()
+        .then((p) => {
+          if (p.phase !== "idle") setUpdateProgress(p);
+        })
+        .catch(() => {});
     }
   }, [tab, mobileStoreBuild]);
+
+  useEffect(() => {
+    if (tab !== "updates" || mobileStoreBuild) return;
+    if (installingTag === null && !updateProgress?.active) return;
+    const timer = window.setInterval(() => {
+      void api
+        .getUpdateProgress()
+        .then((p) => setUpdateProgress(p))
+        .catch(() => {});
+    }, 300);
+    return () => window.clearInterval(timer);
+  }, [tab, mobileStoreBuild, installingTag, updateProgress?.active]);
 
   const newestRelease =
     updateStatus?.releases?.find((r) => r.is_newer) || updateStatus?.releases?.[0] || null;
@@ -3476,7 +3509,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="ws-card">
               <div>
                 <strong>
-                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.11.0"}
+                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.15.0"}
                 </strong>
                 <div className="dict-ref" style={{ marginTop: 3 }}>
                   {updateStatus?.last_error
@@ -3485,6 +3518,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ? `${t("settings.updates.available")} ${updateStatus.latest_version}`
                     : t("settings.updates.up_to_date")}
                 </div>
+                {!mobileStoreBuild && (
+                  <div className="muted-sm" style={{ marginTop: 4 }}>
+                    {tr(
+                      "Kattintásra az app letölti az új verziót, ellenőrzi a hitelességét, elmenti a mostani verziót visszaállításhoz, majd újraindul.",
+                      "Clicking update downloads the package, verifies SHA-256 integrity, backs up your current version, and restarts."
+                    )}
+                  </div>
+                )}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 {!mobileStoreBuild && updateStatus?.update_available && newestDownloadUrl && (
@@ -3506,7 +3547,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <Download size={13} />
                     )}{" "}
                     {installingTag
-                      ? tr("Letöltés…", "Downloading…")
+                      ? trf("Folyamatban ({0}%)…", "Updating ({0}%)…", [
+                          Math.round(updateProgress?.percent ?? 0),
+                        ])
                       : trf("Frissítés telepítése ({0})", "Install Update ({0})", [
                           updateStatus.latest_version || tr("új", "new"),
                         ])}
@@ -3529,6 +3572,138 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {!mobileStoreBuild &&
+              (installingTag !== null || (updateProgress && updateProgress.phase !== "idle")) && (() => {
+                const prog = updateProgress;
+                const phase = prog?.phase || "downloading";
+                const pct =
+                  phase === "done"
+                    ? 100
+                    : phase === "downloading"
+                    ? Math.round(prog?.percent ?? 0)
+                    : phase === "verifying" || phase === "backing_up" || phase === "installing"
+                    ? 100
+                    : Math.round(prog?.percent ?? 0);
+                const dlMb = ((prog?.downloaded_bytes ?? 0) / (1024 * 1024)).toFixed(1);
+                const totMb = ((prog?.total_bytes ?? 0) / (1024 * 1024)).toFixed(1);
+                const spdMb = ((prog?.speed_bps ?? 0) / (1024 * 1024)).toFixed(1);
+                const activeStep =
+                  prog?.step_index && prog.step_index > 0
+                    ? prog.step_index
+                    : phase === "done"
+                    ? 4
+                    : 1;
+                const etaStr =
+                  prog?.eta_secs != null && prog.eta_secs > 0
+                    ? trf("~{0} mp hátra", "~{0}s left", [prog.eta_secs])
+                    : tr("számítás…", "calculating…");
+                const steps = [
+                  { n: 1, label: tr("1. Letöltés", "1. Download") },
+                  { n: 2, label: tr("2. Ellenőrzés", "2. Verify") },
+                  { n: 3, label: tr("3. Biztonsági mentés", "3. Backup") },
+                  { n: 4, label: tr("4. Telepítés & Indítás", "4. Install & Restart") },
+                ];
+                return (
+                  <div className={`sp-upd-progress-card phase-${phase}`}>
+                    <div className="sp-upd-progress-head">
+                      <div>
+                        <strong>
+                          {phase === "done"
+                            ? tr("Frissítés készen áll / elindítva!", "Update Ready / Launching!")
+                            : phase === "error"
+                            ? tr("A frissítés megszakadt", "Update Interrupted")
+                            : trf("Frissítés folyamatban ({0})", "Updating ({0})", [
+                                prog?.version || installingTag || "",
+                              ])}
+                        </strong>
+                        <div className="muted-sm">
+                          {prog?.error || prog?.message || tr("Kapcsolódás…", "Connecting…")}
+                        </div>
+                      </div>
+                      <span className="sp-upd-pct-pill">{`${pct}%`}</span>
+                    </div>
+
+                    <div className="sp-upd-bar-track" aria-label={tr("Letöltési állapot", "Download progress")}>
+                      <div
+                        className={`sp-upd-bar-fill ${
+                          phase === "downloading" && (prog?.total_bytes ?? 0) === 0
+                            ? "indeterminate"
+                            : ""
+                        }`}
+                        style={{ width: `${Math.max(4, pct)}%` }}
+                      />
+                    </div>
+
+                    <div className="sp-upd-metrics-row">
+                      <span>
+                        {(prog?.total_bytes ?? 0) > 0
+                          ? trf("{0} MB / {1} MB letöltve", "{0} MB / {1} MB downloaded", [
+                              dlMb,
+                              totMb,
+                            ])
+                          : trf("{0} MB letöltve", "{0} MB downloaded", [dlMb])}
+                      </span>
+                      {phase === "downloading" && (
+                        <span>
+                          {Number(spdMb) > 0 ? `${spdMb} MB/s · ` : ""}
+                          {etaStr}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="sp-upd-stepper">
+                      {steps.map((s) => {
+                        const isDone = phase === "done" || activeStep > s.n;
+                        const isCur = phase !== "done" && phase !== "error" && activeStep === s.n;
+                        return (
+                          <div
+                            key={s.n}
+                            className={`sp-upd-step ${isDone ? "done" : ""} ${
+                              isCur ? "active" : ""
+                            }`}
+                          >
+                            {isDone ? <Check size={11} /> : null}
+                            <span>{s.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="muted-sm sp-upd-explain">
+                      {phase === "downloading"
+                        ? tr(
+                            "Most töltődik le a frissítőcsomag a gépedre. A letöltés után automatikusan ellenőrizzük az integritását, lementjük a jelenlegi verziót, majd cseréljük az alkalmazást — a fájljaid és beállításaid végig megmaradnak.",
+                            "Downloading the installer now. Next we verify SHA-256 integrity, back up your current app, and swap in the new version — your files and settings stay safe."
+                          )
+                        : phase === "verifying"
+                        ? tr(
+                            "A letöltött fájl digitális SHA-256 ujjlenyomatát ellenőrizzük, hogy biztosan hibátlan és hiteles legyen.",
+                            "Verifying the SHA-256 cryptographic checksum to ensure the download is authentic and intact."
+                          )
+                        : phase === "backing_up"
+                        ? tr(
+                            "Biztonsági mentést készítünk a jelenlegi verzióról, így bármikor 1 kattintással vissza tudsz állni.",
+                            "Creating a local backup of your current version for 1-click offline rollback."
+                          )
+                        : phase === "installing"
+                        ? tr(
+                            "Most települ az új verzió, ezután az alkalmazás automatikusan újraindul.",
+                            "Installing the new version now; the app will restart automatically once complete."
+                          )
+                        : phase === "done"
+                        ? tr(
+                            "Minden lépés sikerült! Ha macOS-en vagy Windows-on még nem indult újra magától, a megnyitott telepítőablak véglegesíti a cserét.",
+                            "All steps completed! The updated app will relaunch or complete via the opened installer."
+                          )
+                        : tr(
+                            "A meglévő verziód érintetlen maradt. Ellenőrizd az internetkapcsolatot és próbáld újra!",
+                            "Your existing app was untouched. Check your connection and retry."
+                          )}
+                    </div>
+                  </div>
+                );
+              })()}
 
             {installStatusMsg && <div className="dict-status">{installStatusMsg}</div>}
             {installErrorMsg && <div className="viewer-warn">{installErrorMsg}</div>}

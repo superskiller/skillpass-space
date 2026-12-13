@@ -725,6 +725,35 @@ def install_mock_daemon_routes(page) -> None:
                 "effective_sandbox_roots": ["/Users/demo/Sync"],
                 "blocked_patterns": [".ssh", ".gnupg", ".aws", "master.key", "device.key", "catalog.db", "*.spvault"],
             }
+        elif ep == "/api/updates/status":
+            data = {
+                "current_version": "2.15.0",
+                "target": "macos/aarch64",
+                "repo": "superskiller/skillpass-space",
+                "latest_version": "v2.15.1",
+                "update_available": True,
+                "last_checked_ms": 1765560000000,
+                "last_error": None,
+                "releases": [],
+            }
+        elif ep == "/api/updates/progress":
+            data = {
+                "active": False,
+                "phase": "idle",
+                "version": "",
+                "asset_name": "",
+                "downloaded_bytes": 0,
+                "total_bytes": 0,
+                "percent": 0.0,
+                "speed_bps": 0,
+                "eta_secs": None,
+                "step_index": 0,
+                "total_steps": 4,
+                "message": "",
+                "error": None,
+                "started_at_ms": 0,
+                "updated_at_ms": 0,
+            }
         elif ep == "/api/network/compliance-report":
             data = {
                 "version": "2.15.0",
