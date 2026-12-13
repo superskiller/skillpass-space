@@ -4,6 +4,16 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.15.1] - 2026-12-13
+
+### Live Streaming Updater Progress (%, Speed, ETA, 4-Step Guide), Topbar Version Badge & Windows CI Fix
+- **Streaming Update Download & Progress UI (`filepass-daemon`, `SettingsModal.tsx`)**:
+  - Added live chunked download telemetry (`GET /api/updates/progress`, `UpdateProgressDto`) reporting exact downloaded/total MB, completion percentage, real-time MB/s throughput, and estimated remaining seconds (`ETA`), plus a clear 4-step visual stepper (`Letöltés → Ellenőrzés → Mentés → Telepítés`) and plain-language user explanation of what happens at each step.
+- **Topbar Logo Version Badge & Clickable `!` Update Indicator (`AppTopbar.tsx`, `space-deck.css`)**:
+  - Displays the current app version (`v2.15.1`) directly under the top-left SkillPass Space brand logo on both desktop and mobile (without wrapping or crowding mobile navigation), paired with a clickable red `!` badge whenever a newer release is available that jumps straight to **Beállítások → Frissítések**.
+- **Cross-Platform CI & QA (`suite.rs`, `verify-layout-geometry.py`)**:
+  - Fixed Windows path handling test in `filepass-daemon::suite` (`parse_local_uri_path_handles_unix_and_windows_drives`) and tightened mobile topbar overflow rules for `360x800` & `390x844`.
+
 ## [2.15.0] - 2026-12-13
 
 ### BrainPass Corporate Vault Brain, RolePass 4D RBAC, ConnectPass, MonitorPass v2, Tier 2 PQ Enclaves & EU GDPR Audit

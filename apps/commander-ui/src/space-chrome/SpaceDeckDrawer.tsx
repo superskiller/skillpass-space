@@ -1460,7 +1460,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   onOpenSettings("updates");
                 }}
               >
-                v{updateStatus?.current_version || "2.15.0"}
+                v{updateStatus?.current_version || "2.15.1"}
                 {!capabilities.storeMobileRestricted && updateStatus?.update_available
                   ? tr(" · Új frissítés", " · Update")
                   : tr(" · Frissítés", " · Updates")}
