@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   Bell,
@@ -8,14 +9,18 @@ import {
   Edit3,
   Eye,
   FolderOpen,
+  GitBranch,
   Hand,
   Loader2,
+  OctagonX,
   Play,
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  Workflow,
   X,
   Zap,
 } from "lucide-react";
@@ -150,17 +155,65 @@ const CONDITION_TYPES = [
     unitHu: "szöveg",
     unitEn: "text",
   },
+  {
+    id: "monitor_cpu_pct",
+    labelHu: "CPU terhelés (%)",
+    labelEn: "CPU usage (%)",
+    defaultOp: "gt",
+    defaultVal: "88",
+    unitHu: "%",
+    unitEn: "%",
+  },
+  {
+    id: "monitor_ram_pct",
+    labelHu: "RAM memória használat (%)",
+    labelEn: "RAM usage (%)",
+    defaultOp: "gt",
+    defaultVal: "85",
+    unitHu: "%",
+    unitEn: "%",
+  },
+  {
+    id: "monitor_temp_c",
+    labelHu: "Gép hőmérséklet (°C)",
+    labelEn: "Machine temperature (°C)",
+    defaultOp: "gt",
+    defaultVal: "80",
+    unitHu: "°C",
+    unitEn: "°C",
+  },
+  {
+    id: "monitor_disk_free_pct",
+    labelHu: "Minimum szabad lemez (%)",
+    labelEn: "Free disk percentage (%)",
+    defaultOp: "lt",
+    defaultVal: "15",
+    unitHu: "%",
+    unitEn: "%",
+  },
+  {
+    id: "monitor_watched_app",
+    labelHu: "Okos figyelt app fut",
+    labelEn: "Watched app is running",
+    defaultOp: "contains",
+    defaultVal: "Docker",
+    unitHu: "app",
+    unitEn: "app",
+  },
 ];
 
 const ACTION_TYPES = [
   { id: "notify_in_app", labelHu: "🔔 Értesítés küldése", labelEn: "🔔 Send Notification", shortHu: "🔔 Értesítés", shortEn: "🔔 Notify" },
+  { id: "connectpass_alert", labelHu: "📡 ConnectPass riasztás", labelEn: "📡 ConnectPass Alert", shortHu: "📡 ConnectPass", shortEn: "📡 ConnectPass" },
   { id: "talk_message", labelHu: "💬 TalkPass üzenet", labelEn: "💬 TalkPass Message", shortHu: "💬 TalkPass", shortEn: "💬 TalkPass" },
+  { id: "audit_log", labelHu: "🛡️ BLAKE3 Audit napló", labelEn: "🛡️ BLAKE3 Audit Log", shortHu: "🛡️ Audit", shortEn: "🛡️ Audit" },
   { id: "create_task", labelHu: "📋 ProjectPass feladat", labelEn: "📋 ProjectPass Task", shortHu: "📋 Új feladat", shortEn: "📋 New Task" },
   { id: "create_note", labelHu: "📝 NotesPass jegyzet", labelEn: "📝 NotesPass Note", shortHu: "📝 Új jegyzet", shortEn: "📝 New Note" },
   { id: "sync_now", labelHu: "🔄 Azonnali P2P Sync", labelEn: "🔄 Instant P2P Sync", shortHu: "🔄 P2P Sync", shortEn: "🔄 P2P Sync" },
   { id: "queue_job", labelHu: "🕸️ QueuePass feladat", labelEn: "🕸️ QueuePass Job", shortHu: "🕸️ QueuePass", shortEn: "🕸️ QueuePass" },
   { id: "agent_prompt", labelHu: "🤖 AgentPass AI elemzés", labelEn: "🤖 AgentPass AI Analysis", shortHu: "🤖 AI Agent", shortEn: "🤖 AI Agent" },
   { id: "cloud_probe", labelHu: "☁️ CloudPass ellenőrzés", labelEn: "☁️ CloudPass Check", shortHu: "☁️ Cloud teszt", shortEn: "☁️ Cloud Check" },
+  { id: "terminate_app", labelHu: "⛔ Alkalmazás leállítása", labelEn: "⛔ Stop Running App", shortHu: "⛔ App stop", shortEn: "⛔ Stop App" },
 ];
 
 const TEMPLATE_VARS = [
@@ -169,6 +222,9 @@ const TEMPLATE_VARS = [
   { token: "{{file_count}}", labelHu: "+ Fájlszám", labelEn: "+ File count" },
   { token: "{{free_gb}}", labelHu: "+ Szabad GB", labelEn: "+ Free GB" },
   { token: "{{transfer_name}}", labelHu: "+ Átvitel neve", labelEn: "+ Transfer name" },
+  { token: "{{cpu_pct}}", labelHu: "+ CPU %", labelEn: "+ CPU %" },
+  { token: "{{ram_pct}}", labelHu: "+ RAM %", labelEn: "+ RAM %" },
+  { token: "{{temp_c}}", labelHu: "+ °C", labelEn: "+ °C" },
 ];
 
 type TrfFn = (huTpl: string, enTpl: string, params: TemplateParams) => string;
@@ -469,6 +525,94 @@ function getRecipes(tr: (hu: string, en: string) => string): RecipePreset[] {
             title: tr(
               "Napi teendők & fókusz — {{folder}}",
               "Daily tasks & focus — {{folder}}"
+            ),
+          },
+        },
+      ],
+    },
+    {
+      id: "monitor_thermal_cpu",
+      emoji: "🌡️",
+      title: tr("MonitorPass CPU + Hőfok elágazás", "MonitorPass CPU + Thermal Branch"),
+      desc: tr(
+        "ÉS feltétellel jelez ConnectPass-on és Audit láncba ír magas CPU és hőfok esetén.",
+        "Triggers ConnectPass + BLAKE3 Audit log when BOTH CPU and temperature exceed thresholds."
+      ),
+      name: tr(
+        "Magas CPU ÉS Hőmérséklet ➔ ConnectPass + Audit",
+        "High CPU AND Temp ➔ ConnectPass + Audit"
+      ),
+      triggerKind: "schedule",
+      eventType: "monitor_cpu_pct",
+      intervalMin: 5,
+      cooldownMin: 15,
+      conditionLogic: "all",
+      conditions: [
+        { kind: "monitor_cpu_pct", path: "", operator: "gt", value: "88" },
+        { kind: "monitor_temp_c", path: "", operator: "gt", value: "78" },
+      ],
+      actions: [
+        {
+          kind: "connectpass_alert",
+          config: {
+            branch_label: tr("Riasztási ág", "Alert Branch"),
+            message: tr(
+              "⚠️ Magas CPU ({{cpu_pct}}%) és hőfok ({{temp_c}} °C) észlelve!",
+              "⚠️ High CPU ({{cpu_pct}}%) and temperature ({{temp_c}} °C) detected!"
+            ),
+          },
+        },
+        {
+          kind: "audit_log",
+          config: {
+            branch_label: tr("Megfelelőségi napló", "Audit Trail Branch"),
+            message: tr(
+              "MonitorPass terhelési csúcs naplózva: CPU {{cpu_pct}}%, Temp {{temp_c}} °C",
+              "MonitorPass load spike recorded: CPU {{cpu_pct}}%, Temp {{temp_c}} °C"
+            ),
+          },
+        },
+      ],
+    },
+    {
+      id: "monitor_ram_disk_or",
+      emoji: "🔀",
+      title: tr("RAM VAGY Tárhely kritikus ág", "RAM OR Low Disk Multi-Branch"),
+      desc: tr(
+        "VAGY elágazás: azonnali TalkPass figyelmeztetés + ProjectPass teendő.",
+        "OR branch: instant TalkPass team notice + ProjectPass cleanup task."
+      ),
+      name: tr(
+        "RAM (>88%) VAGY Lemez (<12%) ➔ TalkPass & Feladat",
+        "RAM (>88%) OR Disk (<12%) ➔ TalkPass & Task"
+      ),
+      triggerKind: "schedule",
+      eventType: "monitor_ram_pct",
+      intervalMin: 15,
+      cooldownMin: 30,
+      conditionLogic: "any",
+      conditions: [
+        { kind: "monitor_ram_pct", path: "", operator: "gt", value: "88" },
+        { kind: "monitor_disk_free_pct", path: "", operator: "lt", value: "12" },
+      ],
+      actions: [
+        {
+          kind: "talk_message",
+          config: {
+            branch_label: tr("Csapat értesítés", "Team Notice"),
+            message: tr(
+              "🔀 Erőforrás-küszöb átlépve: RAM {{ram_pct}}%, Szabad lemez {{free_pct}}%",
+              "🔀 Resource threshold exceeded: RAM {{ram_pct}}%, Free disk {{free_pct}}%"
+            ),
+          },
+        },
+        {
+          kind: "create_task",
+          config: {
+            branch_label: tr("Karbantartási feladat", "Cleanup Task"),
+            title: tr(
+              "Gép tárhely / RAM felszabadítása (RAM: {{ram_pct}}%, Lemez: {{free_pct}}%)",
+              "Free machine RAM / disk space (RAM: {{ram_pct}}%, Disk: {{free_pct}}%)"
             ),
           },
         },
@@ -1053,33 +1197,70 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                   </div>
                 </div>
 
-                {/* Visual MIKOR -> HA -> AKKOR Flow Strip */}
-                <div className="auto-flow-strip">
-                  <span className="auto-flow-pill trigger">{triggerLabel}</span>
+                {/* Visual Make.com-style Circular Node Scenario Strip */}
+                <div className="auto-make-mini-flow">
+                  <span className="auto-make-mini-node">
+                    <span className="auto-make-mini-dot" style={{ background: "#7C3AED" }}>
+                      {tKind === "watch" ? (
+                        <Eye size={11} />
+                      ) : tKind === "event" ? (
+                        <Zap size={11} />
+                      ) : tKind === "schedule" ? (
+                        <Clock size={11} />
+                      ) : (
+                        <Hand size={11} />
+                      )}
+                    </span>
+                    <span>{triggerLabel}</span>
+                  </span>
                   {conds.length > 0 && (
                     <>
-                      <span className="auto-flow-arrow">→</span>
-                      {conds.map((c, ci) => (
-                        <React.Fragment key={ci}>
-                          {ci > 0 && (
-                            <span className="muted-sm" style={{ fontWeight: 700 }}>
-                              {a.condition_logic === "any" ? tr("VAGY", "OR") : tr("ÉS", "AND")}
-                            </span>
-                          )}
-                          <span className="auto-flow-pill cond">
-                            {shortConditionLabel(c, tr, trf)}
-                          </span>
-                        </React.Fragment>
-                      ))}
+                      <span className="auto-flow-arrow">{"→"}</span>
+                      <span className="auto-make-mini-node">
+                        <span
+                          className="auto-make-mini-dot"
+                          style={{
+                            background: a.condition_logic === "any" ? "#D97706" : "#059669",
+                          }}
+                        >
+                          <GitBranch size={11} />
+                        </span>
+                        <span>
+                          {conds
+                            .map((c) => shortConditionLabel(c, tr, trf))
+                            .join(a.condition_logic === "any" ? ` ${tr("VAGY", "OR")} ` : ` ${tr("ÉS", "AND")} `)}
+                        </span>
+                      </span>
                     </>
                   )}
-                  <span className="auto-flow-arrow">→</span>
-                  {acts.map((act, ai) => (
-                    <React.Fragment key={ai}>
-                      {ai > 0 && <span className="auto-flow-arrow">→</span>}
-                      <span className="auto-flow-pill action">{shortActionLabel(act, tr)}</span>
-                    </React.Fragment>
-                  ))}
+                  <span className="auto-flow-arrow">{"→"}</span>
+                  {acts.map((act, ai) => {
+                    const brLbl = typeof act.config?.branch_label === "string" ? act.config.branch_label : "";
+                    return (
+                      <React.Fragment key={ai}>
+                        {ai > 0 && <span className="auto-flow-arrow">{"→"}</span>}
+                        <span className="auto-make-mini-node">
+                          <span
+                            className="auto-make-mini-dot"
+                            style={{
+                              background: act.kind === "terminate_app" ? "#DC2626" : "#0284C7",
+                            }}
+                          >
+                            {act.kind === "terminate_app" ? (
+                              <OctagonX size={11} />
+                            ) : act.kind === "audit_log" ? (
+                              <ShieldCheck size={11} />
+                            ) : (
+                              <Activity size={11} />
+                            )}
+                          </span>
+                          <span>
+                            {brLbl ? `${brLbl}: ${shortActionLabel(act, tr)}` : shortActionLabel(act, tr)}
+                          </span>
+                        </span>
+                      </React.Fragment>
+                    );
+                  })}
                 </div>
 
                 {/* Quiet Status Metadata Line */}
@@ -1150,6 +1331,123 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
             </div>
 
             <form onSubmit={handleSave} className="task-modal-form" style={{ overflowY: "auto" }}>
+              {/* Make.com-Style Interactive Circular Scenario Canvas */}
+              <div className="auto-make-canvas" data-testid="autopass-make-canvas">
+                <div className="auto-make-flow">
+                  <div className="auto-make-node">
+                    <div className="auto-make-circle is-trigger">
+                      <span className="auto-make-node-badge">{"1"}</span>
+                      {triggerKind === "watch" ? (
+                        <Eye size={22} />
+                      ) : triggerKind === "event" ? (
+                        <Zap size={22} />
+                      ) : triggerKind === "schedule" ? (
+                        <Clock size={22} />
+                      ) : (
+                        <Hand size={22} />
+                      )}
+                    </div>
+                    <span className="auto-make-node-title">
+                      {tr(
+                        TRIGGER_OPTIONS.find((t) => t.id === triggerKind)?.titleHu || "Trigger",
+                        TRIGGER_OPTIONS.find((t) => t.id === triggerKind)?.titleEn || "Trigger"
+                      )}
+                    </span>
+                    <span className="auto-make-node-sub">
+                      {triggerKind === "schedule"
+                        ? formatMinutes(Math.max(1, intervalMin), tr, trf)
+                        : watchPath || tr("Eseményindító", "Event starter")}
+                    </span>
+                  </div>
+
+                  <div className="auto-make-pipe">
+                    <div className="auto-make-pipe-line" />
+                  </div>
+
+                  <div className="auto-make-node">
+                    <button
+                      type="button"
+                      className={`auto-make-circle is-router ${conditionLogic === "any" ? "is-or" : ""}`}
+                      onClick={() => setConditionLogic((prev) => (prev === "all" ? "any" : "all"))}
+                      title={tr(
+                        "Kattints az ÉS / VAGY logika váltásához",
+                        "Click to switch AND / OR routing logic"
+                      )}
+                    >
+                      <span className="auto-make-node-badge">{conditions.length}</span>
+                      <GitBranch size={22} />
+                    </button>
+                    <span className="auto-make-node-title">
+                      {conditionLogic === "any"
+                        ? tr("VAGY Elágazó", "OR Router")
+                        : tr("ÉS Feltételkapu", "AND Gate")}
+                    </span>
+                    <span className="auto-make-node-sub">
+                      {conditions.length > 0
+                        ? shortConditionLabel(conditions[0], tr, trf)
+                        : tr("Mindig áthalad", "Always pass")}
+                    </span>
+                  </div>
+
+                  <div className="auto-make-pipe">
+                    <div className="auto-make-pipe-line" />
+                  </div>
+
+                  <div className="auto-make-branches">
+                    {actions.map((act, ai) => {
+                      const brLbl =
+                        typeof act.config.branch_label === "string" && act.config.branch_label.trim()
+                          ? act.config.branch_label.trim()
+                          : trf("Ág #{0}", "Branch #{0}", [ai + 1]);
+                      return (
+                        <div key={ai} className="auto-make-branch-row">
+                          <div className="auto-make-node" style={{ minWidth: 104 }}>
+                            <div
+                              className={`auto-make-circle ${
+                                act.kind === "terminate_app" ? "is-danger" : "is-action"
+                              }`}
+                            >
+                              <span className="auto-make-node-badge">{ai + 1}</span>
+                              {act.kind === "terminate_app" ? (
+                                <OctagonX size={20} />
+                              ) : act.kind === "audit_log" ? (
+                                <ShieldCheck size={20} />
+                              ) : (
+                                <Workflow size={20} />
+                              )}
+                            </div>
+                            <span className="auto-make-node-title">{shortActionLabel(act, tr)}</span>
+                            <span className="auto-make-node-sub">{brLbl}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() =>
+                        setActions((prev) => [
+                          ...prev,
+                          {
+                            kind: "connectpass_alert",
+                            config: {
+                              branch_label: trf("Ág #{0}", "Branch #{0}", [prev.length + 1]),
+                              message: tr(
+                                "MonitorPass riasztás: {{automation_name}}",
+                                "MonitorPass alert: {{automation_name}}"
+                              ),
+                            },
+                          },
+                        ])
+                      }
+                    >
+                      <Plus size={12} />
+                      <span>{tr("+ Elágazás / Lépés", "+ Add Branch")}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {/* Live Plain-Language Summary */}
               <div className="auto-sentence-preview">
                 <Bell size={15} style={{ flexShrink: 0, color: "#f59e0b" }} />
@@ -1389,7 +1687,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                           ))}
                         </select>
 
-                        {cond.kind !== "transfer_completed" && (
+                        {!cond.kind.startsWith("monitor_") && cond.kind !== "transfer_completed" && (
                           <div style={{ display: "flex", gap: 4, flex: 1, minWidth: 160 }}>
                             <input
                               value={cond.path}
@@ -1592,7 +1890,40 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                       </div>
                     </div>
 
-                    {act.kind !== "sync_now" && act.kind !== "cloud_probe" && (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <input
+                        value={String(act.config.branch_label ?? "")}
+                        onChange={(e) =>
+                          setActions((prev) =>
+                            prev.map((a, i) =>
+                              i === idx
+                                ? { ...a, config: { ...a.config, branch_label: e.target.value } }
+                                : a
+                            )
+                          )
+                        }
+                        placeholder={tr("Elágazás neve (pl. Kritikus ág)", "Branch label (e.g. Critical branch)")}
+                        style={{ flex: "1 1 180px", fontSize: 12 }}
+                      />
+                      {act.kind === "terminate_app" && (
+                        <input
+                          value={String(act.config.app_name ?? "")}
+                          onChange={(e) =>
+                            setActions((prev) =>
+                              prev.map((a, i) =>
+                                i === idx
+                                  ? { ...a, config: { ...a.config, app_name: e.target.value } }
+                                  : a
+                              )
+                            )
+                          }
+                          placeholder={tr("Leállítandó app neve (pl. Docker)", "App to stop (e.g. Docker)")}
+                          style={{ flex: "1 1 180px", fontSize: 12 }}
+                        />
+                      )}
+                    </div>
+
+                    {act.kind !== "sync_now" && act.kind !== "cloud_probe" && act.kind !== "terminate_app" && (
                       <>
                         <input
                           value={String(

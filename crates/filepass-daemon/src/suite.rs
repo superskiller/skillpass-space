@@ -274,6 +274,64 @@ fn evaluate_single_condition_blocking(
                 tr_name.to_lowercase().contains(&filter)
             }
         }
+        "monitor_cpu_pct" => {
+            let mut sys = sysinfo::System::new();
+            sys.refresh_cpu_usage();
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            sys.refresh_cpu_usage();
+            let cpu = sys.global_cpu_usage() as f64;
+            let thr = cond.value.trim().parse::<f64>().unwrap_or(85.0);
+            vars.insert("cpu_pct".to_string(), format!("{cpu:.1}"));
+            eval_numeric(cpu, &cond.operator, thr)
+        }
+        "monitor_ram_pct" => {
+            let mut sys = sysinfo::System::new();
+            sys.refresh_memory();
+            let tot = sys.total_memory().max(1) as f64;
+            let used = sys.used_memory() as f64;
+            let pct = (used / tot) * 100.0;
+            let thr = cond.value.trim().parse::<f64>().unwrap_or(85.0);
+            vars.insert("ram_pct".to_string(), format!("{pct:.1}"));
+            eval_numeric(pct, &cond.operator, thr)
+        }
+        "monitor_temp_c" => {
+            let (temp_opt, label) = crate::monitor::detect_thermal_cached(true);
+            vars.insert("thermal_label".to_string(), label);
+            if let Some(t) = temp_opt {
+                let thr = cond.value.trim().parse::<f64>().unwrap_or(80.0);
+                vars.insert("temp_c".to_string(), format!("{t:.1}"));
+                eval_numeric(t as f64, &cond.operator, thr)
+            } else {
+                false
+            }
+        }
+        "monitor_disk_free_pct" => {
+            let disks = sysinfo::Disks::new_with_refreshed_list();
+            let mut min_free_pct = 100.0_f64;
+            for d in disks.list() {
+                let tot = d.total_space();
+                if tot > 0 {
+                    let fp = (d.available_space() as f64 / tot as f64) * 100.0;
+                    if fp < min_free_pct {
+                        min_free_pct = fp;
+                    }
+                }
+            }
+            let thr = cond.value.trim().parse::<f64>().unwrap_or(15.0);
+            vars.insert("free_pct".to_string(), format!("{min_free_pct:.1}"));
+            eval_numeric(min_free_pct, &cond.operator, thr)
+        }
+        "monitor_watched_app" => {
+            let needle = cond.value.trim().to_ascii_lowercase();
+            let mut sys = sysinfo::System::new();
+            sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+            let found = sys.processes().values().any(|p| {
+                let n = p.name().to_string_lossy().to_ascii_lowercase();
+                !needle.is_empty() && n.contains(&needle)
+            });
+            vars.insert("app_name".to_string(), cond.value.clone());
+            found
+        }
         _ => true,
     }
 }
@@ -634,6 +692,118 @@ async fn execute_single_action_step(
             })
             .await
             .unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+        }
+        "audit_log" => {
+            let msg = expand_template(
+                cfg.get("message")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("AutoPass esemény rögzítve: {{automation_name}}"),
+                vars,
+            );
+            crate::record_audit_event(
+                state,
+                "autopass_scenario_audit",
+                &auto.name,
+                serde_json::json!({
+                    "automation_id": auto.id,
+                    "message": msg,
+                    "branch_label": cfg.get("branch_label"),
+                }),
+            )
+            .await;
+            Ok(format!("BLAKE3 Audit naplózva: {msg}"))
+        }
+        "connectpass_alert" => {
+            let vault = state.vault.clone();
+            let msg = expand_template(
+                cfg.get("message")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("MonitorPass → AutoPass riasztás: {{automation_name}}"),
+                vars,
+            );
+            let channel_id = cfg
+                .get("channel_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let ch_count = tokio::task::spawn_blocking(move || {
+                vault
+                    .list_connect_channels()
+                    .map(|list| {
+                        if channel_id.trim().is_empty() {
+                            list.len()
+                        } else {
+                            list.into_iter().filter(|c| c.id == channel_id).count()
+                        }
+                    })
+                    .unwrap_or(0)
+            })
+            .await
+            .unwrap_or(0);
+            crate::record_audit_event(
+                state,
+                "autopass_connectpass_alert",
+                &auto.name,
+                serde_json::json!({
+                    "channels": ch_count,
+                    "message": msg,
+                }),
+            )
+            .await;
+            Ok(format!("ConnectPass riasztás továbbítva ({ch_count} csatorna): {msg}"))
+        }
+        "terminate_app" => {
+            let target = expand_template(
+                cfg.get("app_name")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("{{app_name}}"),
+                vars,
+            );
+            let force = cfg.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+            let clean_target = target.trim().to_ascii_lowercase();
+            if clean_target.is_empty() || clean_target == "{{app_name}}" {
+                return Err(anyhow::anyhow!("Nincs megadva célalkalmazás a leállításhoz."));
+            }
+            let target_pids: Vec<u32> = tokio::task::spawn_blocking(move || {
+                let mut sys = sysinfo::System::new();
+                sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+                let mut pids = Vec::new();
+                for (pid, p) in sys.processes() {
+                    let pname = p.name().to_string_lossy().to_string();
+                    if pname.to_ascii_lowercase().contains(&clean_target)
+                        && !crate::monitor::is_protected_system_process(pid.as_u32(), &pname)
+                    {
+                        pids.push(pid.as_u32());
+                    }
+                }
+                pids
+            })
+            .await
+            .unwrap_or_default();
+            if target_pids.is_empty() {
+                Ok(format!("Nincs leállítható futó folyamat ({target})."))
+            } else {
+                let pids_c = target_pids.clone();
+                let (killed, _) =
+                    tokio::task::spawn_blocking(move || crate::monitor::terminate_pids_sync(&pids_c, force))
+                        .await
+                        .unwrap_or_default();
+                crate::record_audit_event(
+                    state,
+                    "autopass_terminate_app",
+                    &target,
+                    serde_json::json!({ "force": force, "killed_pids": killed }),
+                )
+                .await;
+                Ok(format!(
+                    "Alkalmazás leállítva ({target}, {} PID, {}).",
+                    killed.len(),
+                    if force { "HARD" } else { "Normál" }
+                ))
+            }
         }
         other => Ok(format!("Lépés lefutott ({other}): {}", auto.name)),
     }

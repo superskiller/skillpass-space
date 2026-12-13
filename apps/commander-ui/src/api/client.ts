@@ -89,6 +89,8 @@ import type {
   MonitorSecuritySensorDto,
   MonitorSnapshotDto,
   MonitorSpeedTestResultDto,
+  MonitorTerminateProcessReq,
+  MonitorTerminateProcessRes,
   MultiRenamePreview,
   MultiRenameRequest,
   NewsFeedResponseDto,
@@ -2304,6 +2306,11 @@ export const api = {
   // MonitorPass Telemetry, Speed Test & Security Sensors
   getMonitorSnapshot: () => apiFetch<MonitorSnapshotDto>("/api/monitor/snapshot"),
   getMonitorProcesses: () => apiFetch<MonitorProcessesResponseDto>("/api/monitor/processes"),
+  terminateMonitorProcess: (req: MonitorTerminateProcessReq) =>
+    apiFetch<MonitorTerminateProcessRes>("/api/monitor/processes/terminate", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
   getMonitorAppIconUrl: (name: string) => {
     const conn = cachedConn ?? {
       url: typeof window !== "undefined" ? window.location.origin : "",

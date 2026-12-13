@@ -3813,6 +3813,7 @@ export const App: React.FC = () => {
                   onOpenSync={() => setActiveApp("sync")}
                   onOpenStore={() => setStoreOpen(true)}
                   onOpenConnectPass={() => setActiveApp("connectpass")}
+                  onOpenAutoPass={() => setActiveApp("autopass")}
                   onOpenDrivePass={(deviceKey, mountPath) => {
                     setFocusDriveDeviceKey(deviceKey || null);
                     setFocusDriveMountPath(mountPath ?? null);

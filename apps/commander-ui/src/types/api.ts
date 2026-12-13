@@ -2773,6 +2773,8 @@ export interface MonitorSoftwareItemDto {
   has_icon?: boolean;
   smart_watch?: boolean;
   anomaly_status?: string;
+  primary_pid?: number | null;
+  pids?: number[];
 }
 
 export interface MonitorProcessDto {
@@ -2783,6 +2785,7 @@ export interface MonitorProcessDto {
   disk_read_bytes: number;
   disk_written_bytes: number;
   is_app: boolean;
+  app_icon_name?: string | null;
 }
 
 export interface MonitorNetConsumerDto {
@@ -2791,6 +2794,23 @@ export interface MonitorNetConsumerDto {
   protocol: string;
   endpoint_count: number;
   sample_remote: string;
+  app_icon_name?: string | null;
+}
+
+export interface MonitorTerminateProcessReq {
+  pid?: number;
+  pids?: number[];
+  app_name?: string;
+  mode: "graceful" | "force";
+  actor_role_id?: string | null;
+}
+
+export interface MonitorTerminateProcessRes {
+  ok: boolean;
+  mode: string;
+  terminated_pids: number[];
+  failed_pids: number[];
+  message: string;
 }
 
 export interface MonitorProcessesResponseDto {
@@ -2907,6 +2927,8 @@ export interface MonitorSnapshotDto {
   security_sensors: MonitorSecuritySensorDto[];
   last_speed_test?: MonitorSpeedTestResultDto | null;
   cache_age_ms?: number;
+  thermal_celsius?: number | null;
+  thermal_label?: string;
 }
 
 export type PartnerAccessMode = "read_only" | "drop_box" | "read_write";

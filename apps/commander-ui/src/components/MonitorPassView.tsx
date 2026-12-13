@@ -3,21 +3,30 @@ import {
   Activity,
   AlertTriangle,
   AppWindow,
+  Bell,
+  Bug,
   Building2,
   Cable,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Cpu,
   Edit3,
   Eye,
+  Flame,
   Gauge,
   Globe,
   HardDrive,
   Laptop,
+  Layers,
   LayoutGrid,
   List,
+  Lock,
   Network,
+  OctagonX,
+  Power,
+  Radar,
   RefreshCw,
   Save,
   Search,
@@ -27,13 +36,17 @@ import {
   ShieldCheck,
   Sparkles,
   Store,
+  Thermometer,
   Users,
   Wifi,
+  Workflow,
   X,
+  Zap,
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type {
+  AutomationDto,
   CompanyDto,
   ConnectChannelDto,
   ContactDto,
@@ -55,6 +68,7 @@ interface MonitorPassViewProps {
   onOpenDrivePass?: (deviceKey: string, mountPath?: string) => void;
   onOpenStore?: () => void;
   onOpenConnectPass?: () => void;
+  onOpenAutoPass?: () => void;
 }
 
 type MonitorTab = "overview" | "software" | "alerts" | "security";
@@ -152,6 +166,82 @@ const AppIconBadge: React.FC<{ name: string; hasIcon?: boolean }> = ({ name, has
   return <span className="mp-app-icon-fallback">{initials}</span>;
 };
 
+function getSensorDescription(id: string, tr: (hu: string, en: string) => string): string {
+  switch (id) {
+    case "skillpass_pq_vault":
+      return tr(
+        "Poszt-kvantum ML-KEM-768 + X25519 hibrid kulcscserével titkosítja a jelszavakat, API kulcsokat és titkos vault konténereket.",
+        "Protects secrets, API keys, and vault containers using post-quantum ML-KEM-768 + X25519 hybrid cryptography."
+      );
+    case "skillpass_egress_firewall":
+      return tr(
+        "Ellenőrzi a kimenő hálózati kéréseket. Local-Only (Air-Gapped) módban 100%-ban blokkolja a külső internetes kommunikációt.",
+        "Enforces outbound network rules. In Local-Only (Air-Gapped) mode, completely blocks external internet traffic."
+      );
+    case "macos_xprotect":
+      return tr(
+        "Az Apple natív rendszerszintű kártevő- és aláírás-ellenőrző motorja, amely valós időben szűri az ismert fenyegetéseket.",
+        "Apple native system malware scanner validating app signatures and blocking known malicious binaries in real time."
+      );
+    case "macos_filevault":
+      return tr(
+        "XTS-AES-256 teljes lemeztitkosítás a gépen lévő összes fájl, jegyzet és gyorsítótár fizikai eltulajdonítás elleni védelmére.",
+        "Full-disk XTS-AES-256 encryption protecting all local files, notes, and caches against physical theft."
+      );
+    case "macos_firewall":
+      return tr(
+        "Bejövő hálózati kapcsolatok alkalmazásonkénti szűrése a nem kívánt portok és távoli hozzáférések blokkolására.",
+        "Per-application incoming firewall blocking unauthorized ports and unexpected remote network connections."
+      );
+    case "eset_endpoint_plugin":
+      return tr(
+        "Vállalati ESET Endpoint / Cyber Security valós idejű vírusvédelmi szenzor — ha telepítve van, azonnal csatlakozik a riasztásokhoz.",
+        "Enterprise ESET Endpoint / Cyber Security real-time antivirus sensor — integrates automatically when detected."
+      );
+    case "clamav_local_plugin":
+      return tr(
+        "100% offline, felhőmentes nyílt forrású víruskereső modul érzékeny dokumentumok és letöltések helyi ellenőrzésére.",
+        "100% offline Zero-Cloud open-source malware engine for scanning sensitive documents and downloads locally."
+      );
+    default:
+      return tr(
+        "Rendszerszintű vagy bővíthető biztonsági szenzor valós idejű állapotfigyeléssel.",
+        "System-level or pluggable security protection module with live status telemetry."
+      );
+  }
+}
+
+function getSensorVisual(
+  id: string,
+  isOk: boolean,
+  isWarn: boolean
+): { bg: string; color: string; Icon: React.ComponentType<{ size?: number; color?: string }> } {
+  if (id === "skillpass_pq_vault") {
+    return { bg: "rgba(124, 58, 237, 0.14)", color: "#7c3aed", Icon: Lock };
+  }
+  if (id === "skillpass_egress_firewall") {
+    return { bg: "rgba(37, 99, 235, 0.14)", color: "#2563eb", Icon: Flame };
+  }
+  if (id === "macos_filevault") {
+    return { bg: "rgba(13, 148, 136, 0.14)", color: "#0d9488", Icon: HardDrive };
+  }
+  if (id === "macos_firewall") {
+    return { bg: "rgba(217, 119, 6, 0.14)", color: "#d97706", Icon: Radar };
+  }
+  if (id === "eset_endpoint_plugin" || id === "clamav_local_plugin") {
+    return {
+      bg: isOk ? "rgba(5, 150, 105, 0.14)" : "rgba(99, 102, 241, 0.14)",
+      color: isOk ? "#059669" : "#6366f1",
+      Icon: Bug,
+    };
+  }
+  return {
+    bg: isOk ? "rgba(5, 150, 105, 0.14)" : isWarn ? "rgba(217, 119, 6, 0.14)" : "rgba(100, 116, 139, 0.14)",
+    color: isOk ? "#059669" : isWarn ? "#d97706" : "#64748b",
+    Icon: isOk ? ShieldCheck : isWarn ? ShieldAlert : Shield,
+  };
+}
+
 export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   isMobile = false,
   focusDeviceKey = null,
@@ -160,6 +250,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   onOpenDrivePass,
   onOpenStore,
   onOpenConnectPass,
+  onOpenAutoPass,
 }) => {
   const { tr, trf } = useI18n();
   const initialCached = useMemo(() => readCachedSnapshot(), []);
@@ -170,6 +261,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   const [companies, setCompanies] = useState<CompanyDto[]>([]);
   const [contacts, setContacts] = useState<ContactDto[]>([]);
   const [connectChannels, setConnectChannels] = useState<ConnectChannelDto[]>([]);
+  const [automations, setAutomations] = useState<AutomationDto[]>([]);
   const [speedResult, setSpeedResult] = useState<MonitorSpeedTestResultDto | null>(
     initialCached?.last_speed_test ?? null
   );
@@ -210,8 +302,17 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   const [softwareQuery, setSoftwareQuery] = useState("");
   const [softwareView, setSoftwareView] = useState<SoftwareViewMode>("grid");
   const [softwareFilter, setSoftwareFilter] = useState<SoftwareFilter>("all");
+  const [softwarePublisher, setSoftwarePublisher] = useState<string>("all");
   const [softwareSort, setSoftwareSort] = useState<SoftwareSort>("running");
   const [securityFilter, setSecurityFilter] = useState<SecurityFilter>("all");
+
+  // Owner-gated process termination state & confirmation modal
+  const [busyTerminateKey, setBusyTerminateKey] = useState<string | null>(null);
+  const [confirmTerminateTarget, setConfirmTerminateTarget] = useState<{
+    pids: number[];
+    appName: string;
+    mode: "graceful" | "force";
+  } | null>(null);
 
   // Disable confirmation modal for security sensors
   const [confirmDisableTarget, setConfirmDisableTarget] = useState<{
@@ -240,12 +341,13 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
   const loadSnapshot = useCallback(async () => {
     try {
-      const [next, devs, comps, cnts, chs] = await Promise.all([
+      const [next, devs, comps, cnts, chs, autos] = await Promise.all([
         api.getMonitorSnapshot(),
         api.listDevices().catch(() => [] as DeviceDirectoryDto[]),
         api.listCompanies().catch(() => [] as CompanyDto[]),
         api.listContacts().catch(() => [] as ContactDto[]),
         api.listConnectChannels().catch(() => [] as ConnectChannelDto[]),
+        api.listAutomations().catch(() => [] as AutomationDto[]),
       ]);
       setSnapshot(next);
       writeCachedSnapshot(next);
@@ -254,6 +356,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
       setCompanies(comps);
       setContacts(cnts);
       setConnectChannels(chs);
+      setAutomations(autos);
       if (next.last_speed_test) {
         setSpeedResult(next.last_speed_test);
       }
@@ -489,12 +592,30 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
     });
   }, [remotePeers, groupFilter, fleetFilter, fleetQuery]);
 
+  const distinctPublishers = useMemo(() => {
+    const s = new Set<string>();
+    for (const sw of snapshot?.installed_software ?? []) {
+      if (sw.publisher && sw.publisher.trim()) {
+        s.add(sw.publisher.trim());
+      }
+    }
+    return Array.from(s).sort((a, b) => a.localeCompare(b));
+  }, [snapshot?.installed_software]);
+
+  const watchedCount = useMemo(
+    () => (snapshot?.installed_software ?? []).filter((s) => s.smart_watch).length,
+    [snapshot?.installed_software]
+  );
+
   const filteredSoftware = useMemo(() => {
     const list = snapshot?.installed_software ?? [];
     const q = softwareQuery.trim().toLowerCase();
     const filtered = list.filter((s) => {
       if (softwareFilter === "running" && !s.is_running) return false;
       if (softwareFilter === "watched" && !s.smart_watch) return false;
+      if (softwarePublisher !== "all" && (s.publisher || "").trim() !== softwarePublisher) {
+        return false;
+      }
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -518,7 +639,30 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
       return a.name.localeCompare(b.name);
     });
     return sorted;
-  }, [snapshot?.installed_software, softwareQuery, softwareFilter, softwareSort]);
+  }, [snapshot?.installed_software, softwareQuery, softwareFilter, softwarePublisher, softwareSort]);
+
+  const executeTerminateProcess = async (
+    pids: number[],
+    appName: string,
+    mode: "graceful" | "force"
+  ) => {
+    const key = `${appName}-${mode}`;
+    setBusyTerminateKey(key);
+    try {
+      const res = await api.terminateMonitorProcess({
+        pids,
+        app_name: appName,
+        mode,
+      });
+      onShowToast?.(res.message);
+      await Promise.all([loadSnapshot(), drillTab ? loadProcessesDrill() : Promise.resolve()]);
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyTerminateKey(null);
+      setConfirmTerminateTarget(null);
+    }
+  };
 
   const filteredSensors = useMemo(() => {
     const sensors = snapshot?.security_sensors ?? [];
@@ -879,7 +1023,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                 </div>
               </div>
 
-              {/* Clickable CPU / RAM / Active NIC Live Gauges */}
+              {/* Clickable CPU / RAM / Thermal / Live Network Gauges */}
               <div className="mp-gauge-grid">
                 <button
                   type="button"
@@ -888,7 +1032,12 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   onClick={() => openDrill("cpu")}
                 >
                   <div className="mp-gauge-head">
-                    <span>{tr("CPU terhelés", "CPU Load")}</span>
+                    <span className="mp-gauge-title-group">
+                      <span className="mp-gauge-icon is-cpu">
+                        <Cpu size={15} />
+                      </span>
+                      <span>{tr("CPU terhelés", "CPU Load")}</span>
+                    </span>
                     <strong>{`${snapshot.cpu_usage_pct.toFixed(1)}%`}</strong>
                   </div>
                   <div className="mp-bar-track">
@@ -917,7 +1066,12 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   onClick={() => openDrill("ram")}
                 >
                   <div className="mp-gauge-head">
-                    <span>{tr("Memória (RAM)", "Memory (RAM)")}</span>
+                    <span className="mp-gauge-title-group">
+                      <span className="mp-gauge-icon is-ram">
+                        <Layers size={15} />
+                      </span>
+                      <span>{tr("Memória (RAM)", "Memory (RAM)")}</span>
+                    </span>
                     <strong>{`${snapshot.ram_used_pct.toFixed(1)}%`}</strong>
                   </div>
                   <div className="mp-bar-track">
@@ -941,6 +1095,49 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   </span>
                 </button>
 
+                <div className="mp-gauge-box" style={{ cursor: "default" }}>
+                  <div className="mp-gauge-head">
+                    <span className="mp-gauge-title-group">
+                      <span
+                        className={`mp-gauge-icon is-temp ${
+                          (snapshot.thermal_celsius ?? 0) >= 82 ? "is-hot" : ""
+                        }`}
+                      >
+                        <Thermometer size={15} />
+                      </span>
+                      <span>{tr("Hőmérséklet", "Thermal")}</span>
+                    </span>
+                    <strong>
+                      {snapshot.thermal_celsius != null
+                        ? `${snapshot.thermal_celsius.toFixed(1)} °C`
+                        : snapshot.thermal_label || tr("Normál", "Nominal")}
+                    </strong>
+                  </div>
+                  <div className="mp-bar-track">
+                    <div
+                      className="mp-bar-fill"
+                      style={{
+                        width: `${
+                          snapshot.thermal_celsius != null
+                            ? Math.min(100, Math.max(8, snapshot.thermal_celsius))
+                            : 28
+                        }%`,
+                        background:
+                          (snapshot.thermal_celsius ?? 0) >= 82
+                            ? "#DC2626"
+                            : (snapshot.thermal_celsius ?? 0) >= 68
+                              ? "#D97706"
+                              : "#10B981",
+                      }}
+                    />
+                  </div>
+                  <span className="muted-sm">
+                    {snapshot.thermal_label
+                      ? trf("Szenzor: {0}", "Sensor: {0}", [snapshot.thermal_label])
+                      : tr("Hővédelmi szint optimális", "Thermal envelope nominal")}
+                  </span>
+                </div>
+
                 <button
                   type="button"
                   className={`mp-gauge-box ${drillTab === "net" ? "is-open" : ""}`}
@@ -948,8 +1145,22 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   onClick={() => openDrill("net")}
                 >
                   <div className="mp-gauge-head">
-                    <span>{tr("Aktív hálózati forgalom", "Live Network I/O")}</span>
-                    <strong>{snapshot.networks[0]?.name || "—"}</strong>
+                    <span className="mp-gauge-title-group">
+                      <span className="mp-gauge-icon is-net">
+                        <Network size={15} />
+                      </span>
+                      <span>{tr("Aktív hálózati forgalom", "Live Network I/O")}</span>
+                    </span>
+                    <span className="mp-gauge-title-group" style={{ gap: 6 }}>
+                      <span
+                        className="mp-net-radar"
+                        title={tr("Élő hálózatfigyelés aktív", "Live network monitoring active")}
+                      >
+                        <span className="mp-net-radar-ring" />
+                        <span className="mp-net-radar-core" />
+                      </span>
+                      <strong>{snapshot.networks[0]?.name || "—"}</strong>
+                    </span>
                   </div>
                   {snapshot.networks.length > 0 ? (
                     <div className="mp-nic-mini">
@@ -964,8 +1175,11 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   ) : (
                     <span className="muted-sm">{tr("Nincs aktív forgalom", "No active traffic")}</span>
                   )}
-                  <span className="muted-sm">
-                    {tr("Kattints a hálózatot használó appokhoz", "Click for active sockets & apps")}
+                  <span className="muted-sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <span className="pill-badge ok" style={{ fontSize: 10 }}>
+                      {tr("Élő figyelés", "Live monitor")}
+                    </span>
+                    <span>{tr("Kattints az appokhoz", "Click for active apps")}</span>
                   </span>
                 </button>
               </div>
@@ -987,14 +1201,18 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                         className={`mp-chip ${drillTab === "ram" ? "active" : ""}`}
                         onClick={() => setDrillTab("ram")}
                       >
-                        <Activity size={12} /> {tr("Top RAM fogyasztók", "Top RAM")}
+                        <Layers size={12} /> {tr("Top RAM fogyasztók", "Top RAM")}
                       </button>
                       <button
                         type="button"
                         className={`mp-chip ${drillTab === "net" ? "active" : ""}`}
                         onClick={() => setDrillTab("net")}
                       >
-                        <Network size={12} /> {tr("Hálózatot használó appok", "Network Consumers")}
+                        <span className="mp-net-radar" style={{ width: 11, height: 11, marginRight: 2 }}>
+                          <span className="mp-net-radar-ring" />
+                          <span className="mp-net-radar-core" style={{ width: 6, height: 6 }} />
+                        </span>
+                        {tr("Hálózatot használó appok", "Network Consumers")}
                       </button>
                     </div>
                     <div style={{ display: "flex", gap: 6 }}>
@@ -1003,6 +1221,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                         className="btn-xs"
                         onClick={() => void loadProcessesDrill()}
                         disabled={procsLoading}
+                        aria-label={tr("Folyamatok frissítése", "Refresh processes")}
                       >
                         <RefreshCw size={12} />
                       </button>
@@ -1010,6 +1229,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                         type="button"
                         className="btn-xs"
                         onClick={() => setDrillTab(null)}
+                        aria-label={tr("Bezárás", "Close")}
                       >
                         <X size={12} />
                       </button>
@@ -1027,10 +1247,59 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                       ) : (
                         (procsData?.network_consumers ?? []).map((nc, idx) => (
                           <div key={`${nc.process_name}-${nc.pid}-${idx}`} className="mp-drill-row">
-                            <strong>{nc.process_name}</strong>
+                            <AppIconBadge
+                              name={nc.app_icon_name || nc.process_name}
+                              hasIcon={Boolean(nc.app_icon_name)}
+                            />
+                            <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {nc.process_name}
+                            </strong>
                             <code className="dict-ref">{`PID ${nc.pid}`}</code>
                             <span className="pill-badge muted">{`${nc.protocol} · ${nc.endpoint_count}`}</span>
-                            <code className="muted-sm">{nc.sample_remote}</code>
+                            <code className="muted-sm" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {nc.sample_remote}
+                            </code>
+                            <div className="mp-proc-stop-group">
+                              {nc.pid > 1 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn-xs"
+                                    disabled={busyTerminateKey === `${nc.process_name}-graceful`}
+                                    onClick={() =>
+                                      void executeTerminateProcess([nc.pid], nc.process_name, "graceful")
+                                    }
+                                    title={tr(
+                                      "Normál leállítás (SIGTERM — Tulajdonosi jog)",
+                                      "Graceful stop (SIGTERM — Owner permission)"
+                                    )}
+                                  >
+                                    <Power size={11} />
+                                    <span>{tr("Leállítás", "Stop")}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn-xs"
+                                    style={{ color: "#DC2626" }}
+                                    disabled={busyTerminateKey === `${nc.process_name}-force`}
+                                    onClick={() =>
+                                      setConfirmTerminateTarget({
+                                        pids: [nc.pid],
+                                        appName: nc.process_name,
+                                        mode: "force",
+                                      })
+                                    }
+                                    title={tr(
+                                      "Azonnali Hard kényszerleállítás (SIGKILL — Tulajdonosi jog)",
+                                      "Force Hard kill (SIGKILL — Owner permission)"
+                                    )}
+                                  >
+                                    <OctagonX size={11} />
+                                    <span>{tr("Hard", "Hard")}</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
                         ))
                       )}
@@ -1040,10 +1309,57 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                       {((drillTab === "cpu" ? procsData?.top_cpu : procsData?.top_ram) ?? []).map(
                         (proc) => (
                           <div key={`${proc.pid}-${proc.name}`} className="mp-drill-row">
-                            <strong>{proc.name}</strong>
+                            <AppIconBadge
+                              name={proc.app_icon_name || proc.name}
+                              hasIcon={Boolean(proc.app_icon_name)}
+                            />
+                            <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {proc.name}
+                            </strong>
                             <code className="dict-ref">{`PID ${proc.pid}`}</code>
                             <span className="pill-badge primary">{`CPU ${proc.cpu_pct.toFixed(1)}%`}</span>
                             <span className="muted-sm">{fmtBytes(proc.memory_bytes)}</span>
+                            <div className="mp-proc-stop-group">
+                              {proc.pid > 1 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn-xs"
+                                    disabled={busyTerminateKey === `${proc.name}-graceful`}
+                                    onClick={() =>
+                                      void executeTerminateProcess([proc.pid], proc.name, "graceful")
+                                    }
+                                    title={tr(
+                                      "Normál leállítás (SIGTERM — Tulajdonosi jog)",
+                                      "Graceful stop (SIGTERM — Owner permission)"
+                                    )}
+                                  >
+                                    <Power size={11} />
+                                    <span>{tr("Leállítás", "Stop")}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn-xs"
+                                    style={{ color: "#DC2626" }}
+                                    disabled={busyTerminateKey === `${proc.name}-force`}
+                                    onClick={() =>
+                                      setConfirmTerminateTarget({
+                                        pids: [proc.pid],
+                                        appName: proc.name,
+                                        mode: "force",
+                                      })
+                                    }
+                                    title={tr(
+                                      "Azonnali Hard kényszerleállítás (SIGKILL — Tulajdonosi jog)",
+                                      "Force Hard kill (SIGKILL — Owner permission)"
+                                    )}
+                                  >
+                                    <OctagonX size={11} />
+                                    <span>{tr("Hard", "Hard")}</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
                         )
                       )}
@@ -1322,19 +1638,47 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                     [
                       ["all", tr("Mind", "All")],
                       ["running", tr("Csak futók", "Running")],
-                      ["watched", tr("Okos figyelés", "Watched")],
+                      [
+                        "watched",
+                        watchedCount > 0
+                          ? trf("Okos figyelés ({0})", "Smart Watch ({0})", [watchedCount])
+                          : tr("Okos figyelés", "Smart Watch"),
+                      ],
                     ] as [SoftwareFilter, string][]
                   ).map(([sf, slbl]) => (
                     <button
                       key={sf}
                       type="button"
                       className={`mp-chip ${softwareFilter === sf ? "active" : ""}`}
+                      style={
+                        sf === "watched" && watchedCount > 0 && softwareFilter !== "watched"
+                          ? { borderColor: "#7C3AED", color: "#7C3AED", fontWeight: 700 }
+                          : undefined
+                      }
                       onClick={() => setSoftwareFilter(sf)}
                     >
+                      {sf === "watched" && <Eye size={11} style={{ marginRight: 4, verticalAlign: "middle" }} />}
                       {slbl}
                     </button>
                   ))}
                 </div>
+
+                <select
+                  className="path-input"
+                  style={{ width: "auto", minWidth: 145, padding: "5px 8px" }}
+                  value={softwarePublisher}
+                  onChange={(e) => setSoftwarePublisher(e.target.value)}
+                  aria-label={tr("Gyártó szűrő", "Publisher filter")}
+                >
+                  <option value="all">
+                    {trf("Összes gyártó ({0})", "All publishers ({0})", [distinctPublishers.length])}
+                  </option>
+                  {distinctPublishers.map((pub) => (
+                    <option key={pub} value={pub}>
+                      {pub}
+                    </option>
+                  ))}
+                </select>
 
                 <select
                   className="path-input"
@@ -1386,90 +1730,193 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
               </div>
             ) : softwareView === "list" ? (
               <div className="mp-sw-list">
-                {filteredSoftware.map((sw, idx) => (
-                  <div
-                    key={`${sw.name}-${idx}`}
-                    className={`mp-sw-row ${sw.is_running ? "is-running" : ""}`}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
-                      <AppIconBadge name={sw.name} hasIcon={sw.has_icon} />
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                          <strong>{sw.name}</strong>
-                          {sw.version && <code className="dict-ref">{`v${sw.version}`}</code>}
-                          {sw.is_running && (
-                            <span className="pill-badge ok">
-                              {`${(sw.cpu_pct ?? 0).toFixed(1)}% CPU · ${fmtBytes(sw.memory_bytes ?? 0)}`}
-                            </span>
-                          )}
-                          {sw.anomaly_status && sw.anomaly_status !== "normal" && (
-                            <span className="pill-badge danger">{sw.anomaly_status}</span>
-                          )}
-                        </div>
-                        <div className="muted-sm">
-                          {[sw.publisher, sw.category].filter(Boolean).join(" · ")}
+                {filteredSoftware.map((sw, idx) => {
+                  const swPids = sw.pids && sw.pids.length > 0 ? sw.pids : sw.primary_pid ? [sw.primary_pid] : [];
+                  return (
+                    <div
+                      key={`${sw.name}-${idx}`}
+                      className={`mp-sw-row ${sw.is_running ? "is-running" : ""} ${
+                        sw.smart_watch ? "is-watched" : ""
+                      }`}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
+                        <AppIconBadge name={sw.name} hasIcon={sw.has_icon} />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                            <strong>{sw.name}</strong>
+                            {sw.smart_watch && (
+                              <span className="mp-watched-pill">
+                                <Eye size={10} />
+                                <span>{tr("OKOS FIGYELÉS", "SMART WATCH")}</span>
+                              </span>
+                            )}
+                            {sw.version && <code className="dict-ref">{`v${sw.version}`}</code>}
+                            {sw.is_running && (
+                              <span className="pill-badge ok">
+                                {`${(sw.cpu_pct ?? 0).toFixed(1)}% CPU · ${fmtBytes(sw.memory_bytes ?? 0)}`}
+                              </span>
+                            )}
+                            {sw.anomaly_status && sw.anomaly_status !== "normal" && (
+                              <span className="pill-badge danger">{sw.anomaly_status}</span>
+                            )}
+                          </div>
+                          <div className="muted-sm">
+                            {[sw.publisher, sw.category].filter(Boolean).join(" · ")}
+                          </div>
                         </div>
                       </div>
+                      <div className="mp-proc-stop-group">
+                        {sw.is_running && swPids.length > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              disabled={busyTerminateKey === `${sw.name}-graceful`}
+                              onClick={() => void executeTerminateProcess(swPids, sw.name, "graceful")}
+                              title={tr(
+                                "Normál leállítás (SIGTERM — Tulajdonosi jog)",
+                                "Graceful stop (SIGTERM — Owner permission)"
+                              )}
+                            >
+                              <Power size={11} />
+                              <span>{tr("Leállítás", "Stop")}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              style={{ color: "#DC2626" }}
+                              disabled={busyTerminateKey === `${sw.name}-force`}
+                              onClick={() =>
+                                setConfirmTerminateTarget({
+                                  pids: swPids,
+                                  appName: sw.name,
+                                  mode: "force",
+                                })
+                              }
+                              title={tr(
+                                "Azonnali Hard kényszerleállítás (SIGKILL — Tulajdonosi jog)",
+                                "Force Hard kill (SIGKILL — Owner permission)"
+                              )}
+                            >
+                              <OctagonX size={11} />
+                              <span>{tr("Hard", "Hard")}</span>
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className={`btn-xs ${sw.smart_watch ? "primary" : ""}`}
+                          style={sw.smart_watch ? { background: "#7C3AED", borderColor: "#7C3AED" } : undefined}
+                          onClick={() => toggleSmartWatchApp(sw)}
+                        >
+                          <Eye size={12} />
+                          <span>
+                            {sw.smart_watch
+                              ? tr("Okos figyelve", "Watched")
+                              : tr("Okos figyelés", "Smart Watch")}
+                          </span>
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      className={`btn-xs ${sw.smart_watch ? "primary" : ""}`}
-                      onClick={() => toggleSmartWatchApp(sw)}
-                    >
-                      <Eye size={12} />
-                      <span>
-                        {sw.smart_watch
-                          ? tr("Figyelve", "Watched")
-                          : tr("Okos figyelés", "Smart Watch")}
-                      </span>
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="mp-software-grid">
-                {filteredSoftware.map((sw, idx) => (
-                  <div
-                    key={`${sw.name}-${idx}`}
-                    className={`mp-sw-card ${sw.is_running ? "is-running" : ""}`}
-                  >
-                    <div className="mp-sw-top">
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                        <AppIconBadge name={sw.name} hasIcon={sw.has_icon} />
-                        <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {sw.name}
-                        </strong>
+                {filteredSoftware.map((sw, idx) => {
+                  const swPids = sw.pids && sw.pids.length > 0 ? sw.pids : sw.primary_pid ? [sw.primary_pid] : [];
+                  return (
+                    <div
+                      key={`${sw.name}-${idx}`}
+                      className={`mp-sw-card ${sw.is_running ? "is-running" : ""} ${
+                        sw.smart_watch ? "is-watched" : ""
+                      }`}
+                    >
+                      <div className="mp-sw-top">
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                          <AppIconBadge name={sw.name} hasIcon={sw.has_icon} />
+                          <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {sw.name}
+                          </strong>
+                        </div>
+                        {sw.smart_watch ? (
+                          <span className="mp-watched-pill">
+                            <Eye size={10} />
+                            <span>{tr("FIGYELVE", "WATCHED")}</span>
+                          </span>
+                        ) : (
+                          sw.version && <code className="dict-ref">{`v${sw.version}`}</code>
+                        )}
                       </div>
-                      {sw.version && <code className="dict-ref">{`v${sw.version}`}</code>}
+                      <div className="mp-sw-meta">
+                        {sw.is_running && (
+                          <span className="pill-badge ok">
+                            {`CPU ${(sw.cpu_pct ?? 0).toFixed(1)}% · ${fmtBytes(sw.memory_bytes ?? 0)}`}
+                          </span>
+                        )}
+                        {sw.anomaly_status && sw.anomaly_status !== "normal" && (
+                          <span className="pill-badge danger">{sw.anomaly_status}</span>
+                        )}
+                        {sw.publisher && <span className="pill-badge muted">{sw.publisher}</span>}
+                        {sw.category && <span className="pill-badge">{sw.category}</span>}
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: "auto", flexWrap: "wrap" }}>
+                        <div className="mp-proc-stop-group">
+                          {sw.is_running && swPids.length > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                disabled={busyTerminateKey === `${sw.name}-graceful`}
+                                onClick={() => void executeTerminateProcess(swPids, sw.name, "graceful")}
+                                title={tr(
+                                  "Normál leállítás (SIGTERM — Tulajdonosi jog)",
+                                  "Graceful stop (SIGTERM — Owner permission)"
+                                )}
+                              >
+                                <Power size={11} />
+                                <span>{tr("Leállítás", "Stop")}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                style={{ color: "#DC2626" }}
+                                disabled={busyTerminateKey === `${sw.name}-force`}
+                                onClick={() =>
+                                  setConfirmTerminateTarget({
+                                    pids: swPids,
+                                    appName: sw.name,
+                                    mode: "force",
+                                  })
+                                }
+                                title={tr(
+                                  "Azonnali Hard kényszerleállítás (SIGKILL — Tulajdonosi jog)",
+                                  "Force Hard kill (SIGKILL — Owner permission)"
+                                )}
+                              >
+                                <OctagonX size={11} />
+                                <span>{tr("Hard", "Hard")}</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn-xs ${sw.smart_watch ? "primary" : ""}`}
+                          style={sw.smart_watch ? { background: "#7C3AED", borderColor: "#7C3AED" } : undefined}
+                          onClick={() => toggleSmartWatchApp(sw)}
+                        >
+                          <Eye size={11} />
+                          <span>
+                            {sw.smart_watch
+                              ? tr("Okos figyelve", "Watched")
+                              : tr("Okos figyelés", "Smart Watch")}
+                          </span>
+                        </button>
+                      </div>
                     </div>
-                    <div className="mp-sw-meta">
-                      {sw.is_running && (
-                        <span className="pill-badge ok">
-                          {`CPU ${(sw.cpu_pct ?? 0).toFixed(1)}% · ${fmtBytes(sw.memory_bytes ?? 0)}`}
-                        </span>
-                      )}
-                      {sw.anomaly_status && sw.anomaly_status !== "normal" && (
-                        <span className="pill-badge danger">{sw.anomaly_status}</span>
-                      )}
-                      {sw.publisher && <span className="pill-badge muted">{sw.publisher}</span>}
-                      {sw.category && <span className="pill-badge">{sw.category}</span>}
-                    </div>
-                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "auto" }}>
-                      <button
-                        type="button"
-                        className={`btn-xs ${sw.smart_watch ? "primary" : ""}`}
-                        onClick={() => toggleSmartWatchApp(sw)}
-                      >
-                        <Eye size={11} />
-                        <span>
-                          {sw.smart_watch
-                            ? tr("Figyelve", "Watched")
-                            : tr("Figyelés", "Watch")}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1509,200 +1956,293 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
               ))
             )}
 
-            <form className="sp-surface-card" onSubmit={handleSaveRules}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <strong>{tr("Mikor és hogyan riasztson a rendszer?", "When & How Should Alerts Trigger?")}</strong>
-                {onOpenConnectPass && (
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={onOpenConnectPass}
-                  >
-                    <Sparkles size={12} />
-                    <span>{tr("Csatornák kezelése (ConnectPass)", "Manage Channels (ConnectPass)")}</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="mp-rule-toggles">
-                <label className="mp-check-item">
-                  <input
-                    type="checkbox"
-                    checked={rulesDraft.alerts_enabled}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, alerts_enabled: e.target.checked });
-                    }}
-                  />
-                  <span>{tr("Küszöbriasztások engedélyezése", "Enable threshold monitoring alerts")}</span>
-                </label>
-                <label className="mp-check-item">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(rulesDraft.alert_on_peer_offline)}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, alert_on_peer_offline: e.target.checked });
-                    }}
-                  />
-                  <span>{tr("Riasztás, ha egy gép offline lesz", "Alert when a machine goes offline")}</span>
-                </label>
-                <label className="mp-check-item">
-                  <input
-                    type="checkbox"
-                    checked={rulesDraft.notify_in_app !== false}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, notify_in_app: e.target.checked });
-                    }}
-                  />
-                  <span>{tr("Alkalmazáson belüli jelzés & banner", "In-app notification & banner")}</span>
-                </label>
-                <label className="mp-check-item">
-                  <input
-                    type="checkbox"
-                    checked={rulesDraft.audit_on_trigger}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, audit_on_trigger: e.target.checked });
-                    }}
-                  />
-                  <span>{tr("Naplózás a BLAKE3 Audit láncba", "Record into BLAKE3 Audit Chain")}</span>
-                </label>
-                <label className="mp-check-item">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(rulesDraft.notify_talkpass)}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, notify_talkpass: e.target.checked });
-                    }}
-                  />
-                  <span>{tr("Értesítés küldése a TalkPass csatornára", "Send alert message to TalkPass")}</span>
-                </label>
-                <label className="mp-check-item">
-                  <input
-                    type="checkbox"
-                    checked={rulesDraft.notify_os_badge !== false}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, notify_os_badge: e.target.checked });
-                    }}
-                  />
-                  <span>{tr("Jelvény megjelenítése a fejlécben", "Show topbar status badge")}</span>
-                </label>
-              </div>
-
-              <div className="mp-threshold-grid">
-                <label className="modal-field">
-                  <span>{tr("Minimum szabad lemez (%)", "Min free disk (%)")}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={90}
-                    className="path-input"
-                    value={rulesDraft.disk_free_pct_min}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, disk_free_pct_min: Number(e.target.value) });
-                    }}
-                  />
-                </label>
-                <label className="modal-field">
-                  <span>{tr("Max RAM használat (%)", "Max RAM usage (%)")}</span>
-                  <input
-                    type="number"
-                    min={10}
-                    max={99}
-                    className="path-input"
-                    value={rulesDraft.ram_used_pct_max}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, ram_used_pct_max: Number(e.target.value) });
-                    }}
-                  />
-                </label>
-                <label className="modal-field">
-                  <span>{tr("Max CPU terhelés (%)", "Max CPU usage (%)")}</span>
-                  <input
-                    type="number"
-                    min={10}
-                    max={100}
-                    className="path-input"
-                    value={rulesDraft.cpu_used_pct_max}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, cpu_used_pct_max: Number(e.target.value) });
-                    }}
-                  />
-                </label>
-                <label className="modal-field">
-                  <span>{tr("Max LAN késleltetés (ms)", "Max LAN RTT (ms)")}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={2000}
-                    className="path-input"
-                    value={rulesDraft.lan_rtt_ms_max}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, lan_rtt_ms_max: Number(e.target.value) });
-                    }}
-                  />
-                </label>
-                <label className="modal-field">
-                  <span>{tr("Min internet sávszélesség (Mbps)", "Min internet speed (Mbps)")}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.5}
-                    className="path-input"
-                    value={rulesDraft.internet_mbps_min}
-                    onChange={(e) => {
-                      setRulesDirty(true);
-                      setRulesDraft({ ...rulesDraft, internet_mbps_min: Number(e.target.value) });
-                    }}
-                  />
-                </label>
-              </div>
-              {connectChannels.length > 0 && (
-                <div className="modal-field">
-                  <span>{tr("ConnectPass csatorna értesítések", "ConnectPass Alert Channels")}</span>
-                  <div className="mp-rule-toggles" style={{ marginTop: 4 }}>
-                    {connectChannels.map((ch) => {
-                      const checked = (rulesDraft.alert_channel_ids || []).includes(ch.id);
-                      return (
-                        <label key={ch.id} className="mp-check-item">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              setRulesDirty(true);
-                              const cur = rulesDraft.alert_channel_ids || [];
-                              const next = e.target.checked
-                                ? [...cur, ch.id]
-                                : cur.filter((id) => id !== ch.id);
-                              setRulesDraft({ ...rulesDraft, alert_channel_ids: next });
-                            }}
-                          />
-                          <span>{`${ch.name} (${ch.provider})`}</span>
-                        </label>
-                      );
-                    })}
+            {/* Make.com-style Automated Scenario Flows Card (AutoPass Deep-Link) */}
+            <div className="sp-surface-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Workflow size={18} color="#7C3AED" />
+                  <div>
+                    <strong>
+                      {tr(
+                        "Automatizált riasztási folyamatok (AutoPass)",
+                        "Automated Alert Scenarios (AutoPass)"
+                      )}
+                    </strong>
+                    <div className="muted-sm">
+                      {tr(
+                        "ÉS / VAGY elágazásos vizuális szabályok a Make.com stílusú AutoPass folyamatstúdióban.",
+                        "AND / OR branching alert workflows managed in the Make.com-style AutoPass visual studio."
+                      )}
+                    </div>
                   </div>
                 </div>
-              )}
-              <div>
-                <button type="submit" className="btn-sm primary" disabled={savingRules}>
-                  <Save size={13} />
-                  <span>
-                    {savingRules
-                      ? tr("Mentés…", "Saving…")
-                      : tr("Szabályok mentése", "Save Alert Rules")}
-                  </span>
-                </button>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {onOpenConnectPass && (
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={onOpenConnectPass}
+                    >
+                      <Sparkles size={12} />
+                      <span>{tr("ConnectPass csatornák", "ConnectPass Channels")}</span>
+                    </button>
+                  )}
+                  {onOpenAutoPass && (
+                    <button
+                      type="button"
+                      className="btn-sm primary"
+                      onClick={onOpenAutoPass}
+                    >
+                      <Zap size={13} />
+                      <span>{tr("Folyamatok tervezése (AutoPass)", "Design Scenarios (AutoPass)")}</span>
+                    </button>
+                  )}
+                </div>
               </div>
-            </form>
+
+              {automations.length === 0 ? (
+                <div className="muted-sm" style={{ padding: "6px 0" }}>
+                  {tr(
+                    "Még nincs rögzített vizuális riasztási folyamat. Hozz létre egy többlépcsős ÉS/VAGY szabályt az AutoPass-ban!",
+                    "No visual alert scenarios saved yet. Create a multi-branch AND/OR rule in AutoPass!"
+                  )}
+                </div>
+              ) : (
+                <div style={{ display: "grid", gap: 8 }}>
+                  {automations.slice(0, 6).map((auto) => (
+                    <div key={auto.id} className="auto-make-mini-flow">
+                      <span className="auto-make-mini-node">
+                        <span
+                          className="auto-make-mini-dot"
+                          style={{ background: "#7C3AED" }}
+                        >
+                          <Zap size={11} />
+                        </span>
+                        <span>{auto.name}</span>
+                      </span>
+                      <span className="auto-flow-arrow">{"→"}</span>
+                      <span className="auto-make-mini-node">
+                        <span
+                          className="auto-make-mini-dot"
+                          style={{
+                            background: auto.condition_logic === "any" ? "#D97706" : "#059669",
+                          }}
+                        >
+                          {auto.condition_logic === "any" ? tr("V", "O") : tr("É", "A")}
+                        </span>
+                        <span>
+                          {auto.condition_logic === "any"
+                            ? trf("VAGY ({0} feltétel)", "OR ({0} cond.)", [auto.conditions?.length ?? 0])
+                            : trf("ÉS ({0} feltétel)", "AND ({0} cond.)", [auto.conditions?.length ?? 0])}
+                        </span>
+                      </span>
+                      <span className="auto-flow-arrow">{"→"}</span>
+                      <span className="auto-make-mini-node">
+                        <span
+                          className="auto-make-mini-dot"
+                          style={{ background: "#0284C7" }}
+                        >
+                          <Bell size={11} />
+                        </span>
+                        <span>
+                          {trf("{0} lépés", "{0} steps", [auto.actions?.length || 1])}
+                        </span>
+                      </span>
+                      <span className={`pill-badge ${auto.enabled ? "ok" : "muted"}`} style={{ marginLeft: "auto" }}>
+                        {auto.enabled ? tr("Aktív", "Active") : tr("Szünetel", "Paused")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <details className="mp-alerts-details">
+              <summary>
+                <span>{tr("Alap küszöbértékek és csatornák gyorsbeállítása", "Quick Thresholds & Channel Routing Settings")}</span>
+                <ChevronDown size={15} />
+              </summary>
+              <form onSubmit={handleSaveRules} style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
+                <div className="mp-rule-toggles">
+                  <label className="mp-check-item">
+                    <input
+                      type="checkbox"
+                      checked={rulesDraft.alerts_enabled}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, alerts_enabled: e.target.checked });
+                      }}
+                    />
+                    <span>{tr("Küszöbriasztások engedélyezése", "Enable threshold monitoring alerts")}</span>
+                  </label>
+                  <label className="mp-check-item">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(rulesDraft.alert_on_peer_offline)}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, alert_on_peer_offline: e.target.checked });
+                      }}
+                    />
+                    <span>{tr("Riasztás, ha egy gép offline lesz", "Alert when a machine goes offline")}</span>
+                  </label>
+                  <label className="mp-check-item">
+                    <input
+                      type="checkbox"
+                      checked={rulesDraft.notify_in_app !== false}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, notify_in_app: e.target.checked });
+                      }}
+                    />
+                    <span>{tr("Alkalmazáson belüli jelzés & banner", "In-app notification & banner")}</span>
+                  </label>
+                  <label className="mp-check-item">
+                    <input
+                      type="checkbox"
+                      checked={rulesDraft.audit_on_trigger}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, audit_on_trigger: e.target.checked });
+                      }}
+                    />
+                    <span>{tr("Naplózás a BLAKE3 Audit láncba", "Record into BLAKE3 Audit Chain")}</span>
+                  </label>
+                  <label className="mp-check-item">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(rulesDraft.notify_talkpass)}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, notify_talkpass: e.target.checked });
+                      }}
+                    />
+                    <span>{tr("Értesítés küldése a TalkPass csatornára", "Send alert message to TalkPass")}</span>
+                  </label>
+                  <label className="mp-check-item">
+                    <input
+                      type="checkbox"
+                      checked={rulesDraft.notify_os_badge !== false}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, notify_os_badge: e.target.checked });
+                      }}
+                    />
+                    <span>{tr("Jelvény megjelenítése a fejlécben", "Show topbar status badge")}</span>
+                  </label>
+                </div>
+
+                <div className="mp-threshold-grid">
+                  <label className="modal-field">
+                    <span>{tr("Minimum szabad lemez (%)", "Min free disk (%)")}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={90}
+                      className="path-input"
+                      value={rulesDraft.disk_free_pct_min}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, disk_free_pct_min: Number(e.target.value) });
+                      }}
+                    />
+                  </label>
+                  <label className="modal-field">
+                    <span>{tr("Max RAM használat (%)", "Max RAM usage (%)")}</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={99}
+                      className="path-input"
+                      value={rulesDraft.ram_used_pct_max}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, ram_used_pct_max: Number(e.target.value) });
+                      }}
+                    />
+                  </label>
+                  <label className="modal-field">
+                    <span>{tr("Max CPU terhelés (%)", "Max CPU usage (%)")}</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={100}
+                      className="path-input"
+                      value={rulesDraft.cpu_used_pct_max}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, cpu_used_pct_max: Number(e.target.value) });
+                      }}
+                    />
+                  </label>
+                  <label className="modal-field">
+                    <span>{tr("Max LAN késleltetés (ms)", "Max LAN RTT (ms)")}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={2000}
+                      className="path-input"
+                      value={rulesDraft.lan_rtt_ms_max}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, lan_rtt_ms_max: Number(e.target.value) });
+                      }}
+                    />
+                  </label>
+                  <label className="modal-field">
+                    <span>{tr("Min internet sávszélesség (Mbps)", "Min internet speed (Mbps)")}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.5}
+                      className="path-input"
+                      value={rulesDraft.internet_mbps_min}
+                      onChange={(e) => {
+                        setRulesDirty(true);
+                        setRulesDraft({ ...rulesDraft, internet_mbps_min: Number(e.target.value) });
+                      }}
+                    />
+                  </label>
+                </div>
+                {connectChannels.length > 0 && (
+                  <div className="modal-field">
+                    <span>{tr("ConnectPass csatorna értesítések", "ConnectPass Alert Channels")}</span>
+                    <div className="mp-rule-toggles" style={{ marginTop: 4 }}>
+                      {connectChannels.map((ch) => {
+                        const checked = (rulesDraft.alert_channel_ids || []).includes(ch.id);
+                        return (
+                          <label key={ch.id} className="mp-check-item">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                setRulesDirty(true);
+                                const cur = rulesDraft.alert_channel_ids || [];
+                                const next = e.target.checked
+                                  ? [...cur, ch.id]
+                                  : cur.filter((id) => id !== ch.id);
+                                setRulesDraft({ ...rulesDraft, alert_channel_ids: next });
+                              }}
+                            />
+                            <span>{`${ch.name} (${ch.provider})`}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <button type="submit" className="btn-sm primary" disabled={savingRules}>
+                    <Save size={13} />
+                    <span>
+                      {savingRules
+                        ? tr("Mentés…", "Saving…")
+                        : tr("Szabályok mentése", "Save Alert Rules")}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </details>
           </div>
         ) : (
           <div className="vault-list">
@@ -1786,42 +2326,44 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
               </div>
             </div>
 
-            {filteredSensors.map((s) => {
-              const isEnabled = s.enabled !== false && rulesDraft.security_section_enabled !== false;
-              const isOk = isEnabled && s.status === "active";
-              const isWarn = isEnabled && s.status === "warning";
-              return (
-                <div
-                  key={s.id}
-                  className="sp-surface-card"
-                  style={{
-                    borderLeft: `4px solid ${!isEnabled ? "#CBD5E1" : isOk ? "#059669" : isWarn ? "#D97706" : "#64748B"}`,
-                    opacity: isEnabled ? 1 : 0.72,
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      {isOk ? (
-                        <ShieldCheck size={16} color="#059669" />
-                      ) : isWarn ? (
-                        <ShieldAlert size={16} color="#D97706" />
-                      ) : (
-                        <Shield size={16} color="#64748B" />
-                      )}
-                      <strong>{s.name}</strong>
-                      <span className="pill-badge muted">{s.category}</span>
-                      {s.version && <code className="dict-ref">{s.version}</code>}
-                    </div>
-                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                      {s.installable_plugin && (
-                        <span className="pill-badge">
-                          {tr("Plugin bővíthető", "Pluggable slot")}
+            <div className="mp-sec-grid">
+              {filteredSensors.map((s) => {
+                const isEnabled = s.enabled !== false && rulesDraft.security_section_enabled !== false;
+                const isOk = isEnabled && s.status === "active";
+                const isWarn = isEnabled && s.status === "warning";
+                const visual = getSensorVisual(s.id, isOk, isWarn);
+                const VisualIcon = visual.Icon;
+                return (
+                  <div
+                    key={s.id}
+                    className="mp-sec-card"
+                    style={{
+                      borderTop: `3px solid ${!isEnabled ? "#CBD5E1" : isOk ? "#059669" : isWarn ? "#D97706" : "#64748B"}`,
+                      opacity: isEnabled ? 1 : 0.72,
+                    }}
+                  >
+                    <div className="mp-sec-card-top">
+                      <div style={{ display: "flex", alignItems: "flex-start", gap: 12, minWidth: 0 }}>
+                        <span
+                          className="mp-sec-icon"
+                          style={{ background: visual.bg, color: visual.color }}
+                        >
+                          <VisualIcon size={21} color={visual.color} />
                         </span>
-                      )}
-                      <span className={`pill-badge ${isOk ? "ok" : isWarn ? "danger" : "muted"}`}>
-                        {s.status}
-                      </span>
-                      <label className="sp-switch">
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={{ display: "block", fontSize: 14, lineHeight: 1.3 }}>{s.name}</strong>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                            <span className="pill-badge muted">{s.category}</span>
+                            {s.version && <code className="dict-ref">{s.version}</code>}
+                            {s.installable_plugin && (
+                              <span className="pill-badge">
+                                {tr("Plugin bővíthető", "Pluggable slot")}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <label className="sp-switch" style={{ flexShrink: 0 }}>
                         <input
                           type="checkbox"
                           className="sp-switch-input"
@@ -1859,14 +2401,72 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                         </span>
                       </label>
                     </div>
+                    <p className="mp-sec-desc">{getSensorDescription(s.id, tr)}</p>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: "auto", flexWrap: "wrap" }}>
+                      <span className="muted-sm">{s.detail}</span>
+                      <span className={`pill-badge ${isOk ? "ok" : isWarn ? "danger" : "muted"}`}>
+                        {s.status === "active"
+                          ? tr("Aktív védelem", "Active")
+                          : s.status === "warning"
+                            ? tr("Figyelmeztetés", "Warning")
+                            : s.status === "disabled"
+                              ? tr("Kikapcsolva", "Disabled")
+                              : s.status === "not_installed"
+                                ? tr("Nincs telepítve", "Not installed")
+                                : tr("Inaktív", "Inactive")}
+                      </span>
+                    </div>
                   </div>
-                  <div className="muted-sm">{s.detail}</div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
+
+      {/* Confirmation Modal before Hard Kill (SIGKILL) Process Stop */}
+      {confirmTerminateTarget && (
+        <div className="modal-backdrop" onClick={() => setConfirmTerminateTarget(null)}>
+          <div className="modal-box" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>
+                <OctagonX size={16} color="#DC2626" style={{ verticalAlign: "middle" }} />{" "}
+                {tr("Kényszerített folyamatleállítás (HARD)", "Confirm Hard Process Kill")}
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setConfirmTerminateTarget(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ padding: "8px 0 14px", fontSize: 13 }}>
+              {trf(
+                "Biztosan azonnal (HARD / SIGKILL) leállítod a(z) „{0}” alkalmazást ({1} folyamat)? A nem mentett munkák elveszhetnek. A művelet a BLAKE3 audit láncba is rögzítésre kerül.",
+                "Are you sure you want to force kill (SIGKILL) “{0}” ({1} processes)? Unsaved work may be lost. This action is logged to the BLAKE3 audit chain.",
+                [confirmTerminateTarget.appName, confirmTerminateTarget.pids.length]
+              )}
+            </div>
+            <div className="wizard-foot">
+              <button type="button" className="btn-sm" onClick={() => setConfirmTerminateTarget(null)}>
+                {tr("Mégse", "Cancel")}
+              </button>
+              <button
+                type="button"
+                className="btn-sm primary"
+                style={{ background: "#DC2626", borderColor: "#DC2626" }}
+                disabled={busyTerminateKey !== null}
+                onClick={() =>
+                  void executeTerminateProcess(
+                    confirmTerminateTarget.pids,
+                    confirmTerminateTarget.appName,
+                    confirmTerminateTarget.mode
+                  )
+                }
+              >
+                {tr("Igen, azonnali Hard leállítás", "Yes, Force Hard Kill")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirmation Modal before disabling active protection */}
       {confirmDisableTarget && (

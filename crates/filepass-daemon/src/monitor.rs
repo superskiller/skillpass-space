@@ -18,7 +18,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
+use sysinfo::{Components, Disks, Networks, ProcessesToUpdate, System};
 
 use filepass_vault::{CreateTalkMessageReq, DeviceDirectoryDto};
 
@@ -127,6 +127,10 @@ pub struct MonitorSoftwareItemDto {
     pub smart_watch: bool,
     #[serde(default)]
     pub anomaly_status: String,
+    #[serde(default)]
+    pub primary_pid: Option<u32>,
+    #[serde(default)]
+    pub pids: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -138,6 +142,8 @@ pub struct MonitorProcessDto {
     pub disk_read_bytes: u64,
     pub disk_written_bytes: u64,
     pub is_app: bool,
+    #[serde(default)]
+    pub app_icon_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -147,6 +153,8 @@ pub struct MonitorNetConsumerDto {
     pub protocol: String,
     pub endpoint_count: usize,
     pub sample_remote: String,
+    #[serde(default)]
+    pub app_icon_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -304,6 +312,10 @@ pub struct MonitorSnapshotDto {
     pub security_sensors: Vec<MonitorSecuritySensorDto>,
     pub last_speed_test: Option<MonitorSpeedTestResultDto>,
     pub cache_age_ms: u64,
+    #[serde(default)]
+    pub thermal_celsius: Option<f32>,
+    #[serde(default)]
+    pub thermal_label: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -322,7 +334,15 @@ static SOFTWARE_CACHE: OnceLock<Mutex<(u64, Vec<(MonitorSoftwareItemDto, Option<
 static HW_PROFILE_CACHE: OnceLock<Mutex<(u64, HostHardwareProfileDto)>> = OnceLock::new();
 static SEC_SENSOR_CACHE: OnceLock<Mutex<(u64, Vec<MonitorSecuritySensorDto>)>> = OnceLock::new();
 static LINK_MEDIA_CACHE: OnceLock<Mutex<(u64, LinkMediaInfo)>> = OnceLock::new();
-static PROC_CACHE: OnceLock<Mutex<(u64, MonitorProcessesResponseDto, HashMap<String, (f64, u64, usize)>)>> =
+static THERMAL_CACHE: OnceLock<Mutex<(u64, (Option<f32>, String))>> = OnceLock::new();
+#[derive(Debug, Clone, Default)]
+struct ProcAggEntry {
+    cpu: f64,
+    mem: u64,
+    count: usize,
+    pids: Vec<u32>,
+}
+static PROC_CACHE: OnceLock<Mutex<(u64, MonitorProcessesResponseDto, HashMap<String, ProcAggEntry>)>> =
     OnceLock::new();
 static PERSISTENT_SYS: OnceLock<Mutex<(u64, System)>> = OnceLock::new();
 
@@ -717,6 +737,8 @@ fn collect_software_catalog_raw(force_refresh: bool) -> Vec<(MonitorSoftwareItem
                         has_icon,
                         smart_watch: false,
                         anomaly_status: "normal".into(),
+                        primary_pid: None,
+                        pids: Vec::new(),
                     },
                     icon_icns,
                 ));
@@ -748,6 +770,8 @@ fn collect_software_catalog_raw(force_refresh: bool) -> Vec<(MonitorSoftwareItem
                                 has_icon: false,
                                 smart_watch: false,
                                 anomaly_status: "normal".into(),
+                                primary_pid: None,
+                                pids: Vec::new(),
                             },
                             None,
                         ));
@@ -798,6 +822,8 @@ fn collect_software_catalog_raw(force_refresh: bool) -> Vec<(MonitorSoftwareItem
                                 has_icon: false,
                                 smart_watch: false,
                                 anomaly_status: "normal".into(),
+                                primary_pid: None,
+                                pids: Vec::new(),
                             },
                             None,
                         ));
@@ -823,9 +849,126 @@ pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareIte
         .collect()
 }
 
+fn normalize_proc_for_icon_match(proc_name: &str) -> String {
+    let mut s = proc_name.trim().to_ascii_lowercase();
+    for suffix in [
+        ".app",
+        ".exe",
+        " helper (renderer)",
+        " helper (gpu)",
+        " helper (plugin)",
+        " helper",
+        " renderer",
+        " gpu",
+    ] {
+        if let Some(stripped) = s.strip_suffix(suffix) {
+            s = stripped.trim().to_string();
+        }
+    }
+    s
+}
+
+fn match_software_icon_name(
+    proc_name: &str,
+    catalog: &[(MonitorSoftwareItemDto, Option<PathBuf>)],
+) -> Option<String> {
+    let norm_proc = normalize_proc_for_icon_match(proc_name);
+    if norm_proc.len() < 2 {
+        return None;
+    }
+    if let Some((exact, _)) = catalog
+        .iter()
+        .find(|(item, _)| item.has_icon && item.name.trim().to_ascii_lowercase() == norm_proc)
+    {
+        return Some(exact.name.clone());
+    }
+    if norm_proc.len() >= 4
+        && let Some((pref, _)) = catalog.iter().find(|(item, _)| {
+            if !item.has_icon {
+                return false;
+            }
+            let sw = item.name.trim().to_ascii_lowercase();
+            sw.len() >= 4 && (norm_proc.starts_with(&sw) || sw.starts_with(&norm_proc))
+        })
+    {
+        return Some(pref.name.clone());
+    }
+    None
+}
+
+pub(crate) fn detect_thermal_cached(force: bool) -> (Option<f32>, String) {
+    let now_ms = now_unix_ms();
+    let cache = THERMAL_CACHE.get_or_init(|| Mutex::new((0, (None, String::new()))));
+    if !force
+        && let Ok(guard) = cache.lock()
+        && guard.0 > 0
+        && now_ms.saturating_sub(guard.0) < 5_000
+    {
+        return guard.1.clone();
+    }
+
+    let components = Components::new_with_refreshed_list();
+    let mut best_temp: Option<f32> = None;
+    let mut best_label = String::new();
+    for c in &components {
+        if let Some(temp) = c.temperature()
+            && (10.0..=120.0).contains(&temp)
+        {
+            let lbl_low = c.label().to_ascii_lowercase();
+            let is_priority = lbl_low.contains("cpu")
+                || lbl_low.contains("soc")
+                || lbl_low.contains("die")
+                || lbl_low.contains("package")
+                || lbl_low.contains("core")
+                || lbl_low.contains("tctl");
+            if best_temp.is_none()
+                || (is_priority && !best_label.to_ascii_lowercase().contains("cpu"))
+                || temp > best_temp.unwrap_or(0.0)
+            {
+                best_temp = Some((temp * 10.0).round() / 10.0);
+                best_label = c.label().trim().to_string();
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    if best_temp.is_none() {
+        if let Ok(out) = Command::new("sysctl")
+            .args(["-n", "machdep.xcpm.cpu_thermal_level"])
+            .output()
+            && out.status.success()
+        {
+            let lvl = String::from_utf8_lossy(&out.stdout)
+                .trim()
+                .parse::<u32>()
+                .unwrap_or(0);
+            best_label = if lvl == 0 {
+                "Normál · 0".into()
+            } else if lvl < 50 {
+                format!("Meleg · {lvl}")
+            } else {
+                format!("Magas · {lvl}")
+            };
+        } else {
+            best_label = "Normál (Apple Silicon)".into();
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    if best_temp.is_none() && best_label.is_empty() {
+        best_label = "Normál".into();
+    }
+
+    let res = (best_temp, best_label);
+    if let Ok(mut guard) = cache.lock() {
+        *guard = (now_ms, res.clone());
+    }
+    res
+}
+
 fn collect_processes_and_network_cached(
     force_refresh: bool,
-) -> (MonitorProcessesResponseDto, HashMap<String, (f64, u64, usize)>) {
+) -> (MonitorProcessesResponseDto, HashMap<String, ProcAggEntry>) {
     let now_ms = now_unix_ms();
     let cache = PROC_CACHE.get_or_init(|| {
         Mutex::new((
@@ -847,6 +990,7 @@ fn collect_processes_and_network_cached(
         return (guard.1.clone(), guard.2.clone());
     }
 
+    let sw_catalog = collect_software_catalog_raw(false);
     let sys_cell = PERSISTENT_SYS.get_or_init(|| {
         let mut s = System::new();
         s.refresh_cpu_usage();
@@ -856,27 +1000,33 @@ fn collect_processes_and_network_cached(
     });
 
     let mut procs_list: Vec<MonitorProcessDto> = Vec::new();
-    let mut app_agg: HashMap<String, (f64, u64, usize)> = HashMap::new();
+    let mut app_agg: HashMap<String, ProcAggEntry> = HashMap::new();
     if let Ok(mut sys_guard) = sys_cell.lock() {
         sys_guard.1.refresh_processes(ProcessesToUpdate::All, true);
         for (pid, p) in sys_guard.1.processes() {
+            let pid_u32 = pid.as_u32();
             let name = p.name().to_string_lossy().to_string();
             let cpu = round1(p.cpu_usage() as f64);
             let mem = p.memory();
             let du = p.disk_usage();
             let key = name.trim_end_matches(".app").to_ascii_lowercase();
-            let entry = app_agg.entry(key).or_insert((0.0, 0, 0));
-            entry.0 = round1(entry.0 + cpu);
-            entry.1 = entry.1.saturating_add(mem);
-            entry.2 += 1;
+            let entry = app_agg.entry(key).or_default();
+            entry.cpu = round1(entry.cpu + cpu);
+            entry.mem = entry.mem.saturating_add(mem);
+            entry.count += 1;
+            if entry.pids.len() < 24 {
+                entry.pids.push(pid_u32);
+            }
+            let app_icon_name = match_software_icon_name(&name, &sw_catalog);
             procs_list.push(MonitorProcessDto {
-                pid: pid.as_u32(),
+                pid: pid_u32,
                 name,
                 cpu_pct: cpu,
                 memory_bytes: mem,
                 disk_read_bytes: du.read_bytes,
                 disk_written_bytes: du.written_bytes,
                 is_app: cpu > 0.0 || mem > 32 * 1024 * 1024,
+                app_icon_name,
             });
         }
     }
@@ -907,12 +1057,14 @@ fn collect_processes_and_network_cached(
                 && !cur_cmd.is_empty()
             {
                 let key = cur_cmd.to_ascii_lowercase();
+                let icon_match = match_software_icon_name(&cur_cmd, &sw_catalog);
                 let entry = net_map.entry(key).or_insert_with(|| MonitorNetConsumerDto {
                     process_name: cur_cmd.clone(),
                     pid: cur_pid,
                     protocol: if n_str.contains("->") { "TCP/Active" } else { "Listen/UDP" }.into(),
                     endpoint_count: 0,
                     sample_remote: n_str.trim().to_string(),
+                    app_icon_name: icon_match,
                 });
                 entry.endpoint_count += 1;
                 if n_str.contains("->") {
@@ -1731,17 +1883,19 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         let mut running_apps_count = 0usize;
         for sw in &mut installed_software {
             let key = sw.name.trim_end_matches(".app").to_ascii_lowercase();
-            let stats = proc_agg.get(&key).copied().or_else(|| {
+            let stats = proc_agg.get(&key).or_else(|| {
                 proc_agg
                     .iter()
                     .find(|(pk, _)| pk.starts_with(&key) || key.starts_with(pk.as_str()))
-                    .map(|(_, v)| *v)
+                    .map(|(_, v)| v)
             });
-            if let Some((cpu, mem, pids)) = stats {
-                sw.is_running = pids > 0;
-                sw.cpu_pct = cpu;
-                sw.memory_bytes = mem;
-                sw.pid_count = pids;
+            if let Some(entry) = stats {
+                sw.is_running = entry.count > 0;
+                sw.cpu_pct = entry.cpu;
+                sw.memory_bytes = entry.mem;
+                sw.pid_count = entry.count;
+                sw.primary_pid = entry.pids.first().copied();
+                sw.pids = entry.pids.clone();
                 if sw.is_running {
                     running_apps_count += 1;
                 }
@@ -1762,6 +1916,7 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         }
 
         let security_sensors = detect_security_sensors_cached(&state_sec, false);
+        let (thermal_celsius, thermal_label) = detect_thermal_cached(false);
         (
             now_ms,
             (
@@ -1787,6 +1942,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
                 installed_software,
                 running_apps_count,
                 security_sensors,
+                thermal_celsius,
+                thermal_label,
             ),
         )
     })
@@ -1816,6 +1973,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         installed_software,
         running_apps_count,
         security_sensors,
+        thermal_celsius,
+        thermal_label,
     ) = sys_snapshot;
 
     let base_dir = updater_base_dir(state);
@@ -1974,6 +2133,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         security_sensors,
         last_speed_test: last_speed,
         cache_age_ms,
+        thermal_celsius,
+        thermal_label,
     }
 }
 
@@ -1991,6 +2152,223 @@ pub async fn monitor_processes_handler() -> impl IntoResponse {
             network_consumers: Vec::new(),
         });
     Json(res)
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct MonitorTerminateProcessReq {
+    #[serde(default)]
+    pub pid: Option<u32>,
+    #[serde(default)]
+    pub pids: Vec<u32>,
+    #[serde(default)]
+    pub app_name: Option<String>,
+    #[serde(default)]
+    pub mode: String, // "graceful" | "force"
+    #[serde(default)]
+    pub actor_role_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MonitorTerminateProcessRes {
+    pub ok: bool,
+    pub mode: String,
+    pub terminated_pids: Vec<u32>,
+    pub failed_pids: Vec<u32>,
+    pub message: String,
+}
+
+pub(crate) fn is_protected_system_process(pid: u32, name: &str) -> bool {
+    if pid <= 1 || pid == std::process::id() {
+        return true;
+    }
+    let low = name.trim().to_ascii_lowercase();
+    matches!(
+        low.as_str(),
+        "kernel_task"
+            | "launchd"
+            | "windowserver"
+            | "loginwindow"
+            | "systemd"
+            | "init"
+            | "csrss.exe"
+            | "wininit.exe"
+            | "lsass.exe"
+            | "smss.exe"
+            | "services.exe"
+            | "winlogon.exe"
+            | "skillpass-space"
+            | "filepass-daemon"
+    )
+}
+
+pub(crate) fn terminate_pids_sync(pids: &[u32], force: bool) -> (Vec<u32>, Vec<u32>) {
+    let mut killed = Vec::new();
+    let mut failed = Vec::new();
+    for &pid in pids {
+        if pid <= 1 || pid == std::process::id() {
+            failed.push(pid);
+            continue;
+        }
+        #[cfg(unix)]
+        let ok = Command::new("kill")
+            .args([if force { "-KILL" } else { "-TERM" }, &pid.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        #[cfg(windows)]
+        let ok = {
+            let pid_str = pid.to_string();
+            let mut cmd = Command::new("taskkill");
+            if force {
+                cmd.args(["/F", "/PID", &pid_str]);
+            } else {
+                cmd.args(["/PID", &pid_str]);
+            }
+            cmd.status().map(|s| s.success()).unwrap_or(false)
+        };
+        #[cfg(not(any(unix, windows)))]
+        let ok = false;
+        if ok {
+            killed.push(pid);
+        } else {
+            failed.push(pid);
+        }
+    }
+    if let Some(c) = PROC_CACHE.get()
+        && let Ok(mut g) = c.lock()
+    {
+        g.0 = 0;
+    }
+    (killed, failed)
+}
+
+pub async fn monitor_terminate_process_handler(
+    State(state): State<AppState>,
+    Json(req): Json<MonitorTerminateProcessReq>,
+) -> Response {
+    let mode = if req.mode.eq_ignore_ascii_case("force") || req.mode.eq_ignore_ascii_case("kill") {
+        "force".to_string()
+    } else {
+        "graceful".to_string()
+    };
+
+    // RolePass Owner / Admin machine control gate
+    if let Some(ref rid) = req.actor_role_id
+        && !rid.trim().is_empty()
+    {
+        let rid_c = rid.clone();
+        let vault = state.vault.clone();
+        let allowed = tokio::task::spawn_blocking(move || match vault.get_role(&rid_c) {
+            Ok(Some(role)) => {
+                matches!(role.subject_type.as_str(), "owner_company" | "owner_user")
+                    || matches!(
+                        role.machine_access_level.as_str(),
+                        "full_remote" | "full_lan_only"
+                    )
+            }
+            Ok(None) => false,
+            Err(_) => false,
+        })
+        .await
+        .unwrap_or(false);
+        if !allowed {
+            return api_err(
+                StatusCode::FORBIDDEN,
+                "Csak Tulajdonosi (RolePass owner/full control) jogosultsággal állítható le alkalmazás."
+                    .to_string(),
+            );
+        }
+    }
+
+    let mut targets: Vec<u32> = Vec::new();
+    if let Some(p) = req.pid {
+        targets.push(p);
+    }
+    for p in &req.pids {
+        if !targets.contains(p) {
+            targets.push(*p);
+        }
+    }
+    if targets.is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "Hiányzó cél PID.".to_string());
+    }
+
+    let app_label = req.app_name.clone().unwrap_or_default();
+    for &p in &targets {
+        if is_protected_system_process(p, &app_label) {
+            return api_err(
+                StatusCode::BAD_REQUEST,
+                format!("Védett rendszerfolyamat vagy a SkillPass saját folyamata nem állítható le (PID {p})."),
+            );
+        }
+    }
+
+    // Verify actual OS process names so a protected daemon cannot be killed even without app_name
+    let targets_chk = targets.clone();
+    let protected_hit = tokio::task::spawn_blocking(move || {
+        let mut sys = System::new();
+        sys.refresh_processes(ProcessesToUpdate::All, true);
+        for &p in &targets_chk {
+            if let Some(proc_ref) = sys.process(sysinfo::Pid::from_u32(p)) {
+                let pname = proc_ref.name().to_string_lossy().to_string();
+                if is_protected_system_process(p, &pname) {
+                    return Some((p, pname));
+                }
+            }
+        }
+        None
+    })
+    .await
+    .ok()
+    .flatten();
+    if let Some((p, pname)) = protected_hit {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            format!("Védett rendszerfolyamat nem állítható le: {pname} (PID {p})."),
+        );
+    }
+
+    let force = mode == "force";
+    let targets_exec = targets.clone();
+    let (killed, failed) = tokio::task::spawn_blocking(move || terminate_pids_sync(&targets_exec, force))
+        .await
+        .unwrap_or((Vec::new(), targets));
+
+    crate::record_audit_event(
+        &state,
+        "monitor_process_terminated",
+        if app_label.is_empty() {
+            "process"
+        } else {
+            &app_label
+        },
+        serde_json::json!({
+            "mode": mode,
+            "terminated_pids": killed,
+            "failed_pids": failed,
+            "actor_role_id": req.actor_role_id,
+        }),
+    )
+    .await;
+
+    let ok = !killed.is_empty();
+    let msg = if ok {
+        format!(
+            "{} folyamat leállítva ({}).",
+            killed.len(),
+            if force { "HARD SIGKILL" } else { "Normál SIGTERM" }
+        )
+    } else {
+        "A kiválasztott folyamatok leállítása nem sikerült vagy már nem futnak.".into()
+    };
+    Json(MonitorTerminateProcessRes {
+        ok,
+        mode,
+        terminated_pids: killed,
+        failed_pids: failed,
+        message: msg,
+    })
+    .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -2500,5 +2878,18 @@ mod tests {
         ]);
         let picked = pick_speedtest_binary_url(&manifest, "https://updates.skillpass.space/releases.json");
         assert!(picked.ends_with(".dmg"));
+    }
+
+    #[test]
+    fn protected_process_guard_and_thermal_probe_work() {
+        assert!(is_protected_system_process(0, "idle"));
+        assert!(is_protected_system_process(1, "launchd"));
+        assert!(is_protected_system_process(std::process::id(), "test"));
+        assert!(is_protected_system_process(42, "WindowServer"));
+        assert!(is_protected_system_process(99, "filepass-daemon"));
+        assert!(!is_protected_system_process(99999, "Google Chrome"));
+
+        let (_temp, label) = detect_thermal_cached(true);
+        assert!(!label.is_empty());
     }
 }

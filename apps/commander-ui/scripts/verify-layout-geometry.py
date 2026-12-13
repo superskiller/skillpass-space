@@ -687,6 +687,8 @@ def install_mock_daemon_routes(page) -> None:
                     },
                 ],
                 "last_speed_test": None,
+                "thermal_celsius": 46.5,
+                "thermal_label": "SoC",
             }
         elif ep == "/api/monitor/rules":
             data = {

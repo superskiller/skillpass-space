@@ -1128,6 +1128,10 @@ fn build_router_and_state(
         .route("/api/network/compliance-report", get(network_compliance_report_handler))
         .route("/api/monitor/snapshot", get(monitor::monitor_snapshot_handler))
         .route("/api/monitor/processes", get(monitor::monitor_processes_handler))
+        .route(
+            "/api/monitor/processes/terminate",
+            post(monitor::monitor_terminate_process_handler),
+        )
         .route("/api/monitor/app-icon", get(monitor::monitor_app_icon_handler))
         .route(
             "/api/monitor/rules",

@@ -359,6 +359,10 @@
     "{0} elindítva és letéve az alsó sávba!",
     "CopyPass"
   ],
+  "{0} steps": [
+    "{0} lépés",
+    "Core UI"
+  ],
   "{0} tasks · Link project": [
     "{0} feladat · Projekt csatolása",
     "TalkPass & AI"
@@ -451,6 +455,14 @@
     "## Aljegyzetek",
     "NotesPass"
   ],
+  "%": [
+    "%",
+    "AutoPass"
+  ],
+  "°C": [
+    "°C",
+    "AutoPass"
+  ],
   "↑ Push": [
     "↑ Küldés",
     "Core UI"
@@ -462,6 +474,10 @@
   "+ #tag (Enter)": [
     "+ #címke (Enter)",
     "ContactsPass"
+  ],
+  "+ °C": [
+    "+ °C",
+    "AutoPass"
   ],
   "+ Active FilePass folder": [
     "+ Aktív FilePass mappa",
@@ -478,6 +494,10 @@
   "+ Add and invite person: \"{0}\"": [
     "+ Új ember felvétele és meghívása: \"{0}\"",
     "TalkPass & AI"
+  ],
+  "+ Add Branch": [
+    "+ Elágazás / Lépés",
+    "AutoPass"
   ],
   "+ Add checklist item...": [
     "+ Új alfeladat hozzáadása...",
@@ -518,6 +538,10 @@
   "+ Attach Active FilePass Folder": [
     "+ Aktív FilePass mappa csatolása",
     "TalkPass & AI"
+  ],
+  "+ CPU %": [
+    "+ CPU %",
+    "AutoPass"
   ],
   "+ Create and link project: \"{0}\"": [
     "+ Új projekt létrehozása és csatolása: \"{0}\"",
@@ -586,6 +610,10 @@
   "+ Quick task on {0}...": [
     "+ Gyors feladat a(z) \"{0}\" táblára...",
     "ProjectPass"
+  ],
+  "+ RAM %": [
+    "+ RAM %",
+    "AutoPass"
   ],
   "+ Size (MB)": [
     "+ Méret (MB)",
@@ -663,6 +691,10 @@
     "⚠️ Eltérő tartalom",
     "Core UI"
   ],
+  "⚠️ High CPU ({{cpu_pct}}%) and temperature ({{temp_c}} °C) detected!": [
+    "⚠️ Magas CPU ({{cpu_pct}}%) és hőfok ({{temp_c}} °C) észlelve!",
+    "AutoPass"
+  ],
   "⚠️ Low free disk space ({{free_gb}} GB remaining)!": [
     "⚠️ Kevés szabad hely ({{free_gb}} GB maradt)!",
     "AutoPass"
@@ -693,6 +725,14 @@
   ],
   "⚡ SafeCopy transfer complete": [
     "⚡ SafeCopy átvitel kész",
+    "AutoPass"
+  ],
+  "⛔ Stop App": [
+    "⛔ App stop",
+    "AutoPass"
+  ],
+  "⛔ Stop Running App": [
+    "⛔ Alkalmazás leállítása",
     "AutoPass"
   ],
   "✅ Copy complete: {{transfer_name}} ({{file_count}} files, {{size_mb}} MB)": [
@@ -827,8 +867,20 @@
     "📝 NotesPass jegyzet",
     "AutoPass"
   ],
+  "📡 ConnectPass": [
+    "📡 ConnectPass",
+    "AutoPass"
+  ],
+  "📡 ConnectPass Alert": [
+    "📡 ConnectPass riasztás",
+    "AutoPass"
+  ],
   "📦 AutoPass: {{folder}} reached {{size_mb}} MB.": [
     "📦 AutoPass: {{folder}} elérte a(z) {{size_mb}} MB méretet.",
+    "AutoPass"
+  ],
+  "🔀 Resource threshold exceeded: RAM {{ram_pct}}%, Free disk {{free_pct}}%": [
+    "🔀 Erőforrás-küszöb átlépve: RAM {{ram_pct}}%, Szabad lemez {{free_pct}}%",
     "AutoPass"
   ],
   "🔄 Instant P2P Sync": [
@@ -887,9 +939,17 @@
     "🚚 Beszállítók",
     "ContactsPass"
   ],
+  "🛡️ Audit": [
+    "🛡️ Audit",
+    "AutoPass"
+  ],
   "🛡️ Backup Only": [
     "🛡️ Csak Backup",
     "CloudPass"
+  ],
+  "🛡️ BLAKE3 Audit Log": [
+    "🛡️ BLAKE3 Audit napló",
+    "AutoPass"
   ],
   "1 Copy (At Risk)": [
     "1 példány (Veszélyben)",
@@ -966,6 +1026,10 @@
   "100% offline local coding and document synthesis profile for AgentPass.": [
     "100% offline, adatforrás-barát kódoló és dokumentumelemző helyi modell konfiguráció az AgentPass-hoz.",
     "SpaceDeck & Store"
+  ],
+  "100% offline Zero-Cloud open-source malware engine for scanning sensitive documents and downloads locally.": [
+    "100% offline, felhőmentes nyílt forrású víruskereső modul érzékeny dokumentumok és letöltések helyi ellenőrzésére.",
+    "Core UI"
   ],
   "12-digit code": [
     "12 számjegyű kód",
@@ -1173,6 +1237,10 @@
   ],
   "60 min": [
     "60 perc",
+    "Core UI"
+  ],
+  "A": [
+    "É",
     "Core UI"
   ],
   "A file with this name already exists here — creating will overwrite it.": [
@@ -1679,6 +1747,10 @@
     "ai, ügyfél, Q4",
     "ProjectPass"
   ],
+  "Alert Branch": [
+    "Riasztási ág",
+    "AutoPass"
+  ],
   "Alert rules saved": [
     "Riasztási szabályok elmentve",
     "Core UI"
@@ -1775,6 +1847,10 @@
     "Minden provider",
     "AgentPass"
   ],
+  "All publishers ({0})": [
+    "Összes gyártó ({0})",
+    "Core UI"
+  ],
   "All Runtimes": [
     "Minden runtime",
     "AgentPass"
@@ -1843,6 +1919,10 @@
     "Mindig tiltott titkos kulcsok:",
     "AgentPass"
   ],
+  "Always pass": [
+    "Mindig áthalad",
+    "AutoPass"
+  ],
   "Amazon S3 Web Setup (AWS IAM & S3 Console)": [
     "Amazon S3 beállítás weben (AWS IAM & S3 Console)",
     "CloudPass"
@@ -1873,6 +1953,18 @@
   ],
   "AND": [
     "ÉS",
+    "AutoPass"
+  ],
+  "AND ({0} cond.)": [
+    "ÉS ({0} feltétel)",
+    "Core UI"
+  ],
+  "AND / OR branching alert workflows managed in the Make.com-style AutoPass visual studio.": [
+    "ÉS / VAGY elágazásos vizuális szabályok a Make.com stílusú AutoPass folyamatstúdióban.",
+    "Core UI"
+  ],
+  "AND Gate": [
+    "ÉS Feltételkapu",
     "AutoPass"
   ],
   "Android All-Files Permission Missing": [
@@ -1945,7 +2037,7 @@
   ],
   "app": [
     "app",
-    "Settings & Auth"
+    "AutoPass"
   ],
   "App / CLI": [
     "App / CLI",
@@ -1963,6 +2055,10 @@
     "Beállítások, munkaterületek és szinkron-maszk",
     "Settings & Auth"
   ],
+  "App to stop (e.g. Docker)": [
+    "Leállítandó app neve (pl. Docker)",
+    "AutoPass"
+  ],
   "App updates are managed automatically via Google Play / Apple App Store. Release notes remain visible below.": [
     "Az alkalmazás frissítéseit a Google Play / Apple App Store kezeli automatikusan. A kiadási jegyzék alább továbbra is megtekinthető.",
     "Settings & Auth"
@@ -1978,6 +2074,10 @@
   "Appended scroll slice ({0}×{1}px)": [
     "Görgetett rész hozzáfűzve ({0}×{1}px)",
     "ScreenPass"
+  ],
+  "Apple native system malware scanner validating app signatures and blocking known malicious binaries in real time.": [
+    "Az Apple natív rendszerszintű kártevő- és aláírás-ellenőrző motorja, amely valós időben szűri az ismert fenyegetéseket.",
+    "Core UI"
   ],
   "Apple Silicon": [
     "Apple Silicon",
@@ -2041,6 +2141,10 @@
   ],
   "Are you sure you want to disable “{0}”? This may reduce machine protection.": [
     "Biztosan ki szeretnéd kapcsolni a(z) „{0}” biztonsági modult? Ez csökkentheti a gép védelmét.",
+    "Core UI"
+  ],
+  "Are you sure you want to force kill (SIGKILL) “{0}” ({1} processes)? Unsaved work may be lost. This action is logged to the BLAKE3 audit chain.": [
+    "Biztosan azonnal (HARD / SIGKILL) leállítod a(z) „{0}” alkalmazást ({1} folyamat)? A nem mentett munkák elveszhetnek. A művelet a BLAKE3 audit láncba is rögzítésre kerül.",
     "Core UI"
   ],
   "Arrow": [
@@ -2211,6 +2315,10 @@
     "Auditlánc",
     "Core UI"
   ],
+  "Audit Trail Branch": [
+    "Megfelelőségi napló",
+    "AutoPass"
+  ],
   "Authorized Users (Contacts)": [
     "Használatra jogosult felhasználók",
     "Core UI"
@@ -2253,6 +2361,10 @@
   ],
   "Auto-send": [
     "Azonnali küldés",
+    "Core UI"
+  ],
+  "Automated Alert Scenarios (AutoPass)": [
+    "Automatizált riasztási folyamatok (AutoPass)",
     "Core UI"
   ],
   "Automatic": [
@@ -2558,6 +2670,14 @@
   "BrainPass (Vault Knowledge Brain)": [
     "BrainPass (Vállalati Vault Agy & PII Tudásbázis)",
     "Core UI"
+  ],
+  "Branch #{0}": [
+    "Ág #{0}",
+    "AutoPass"
+  ],
+  "Branch label (e.g. Critical branch)": [
+    "Elágazás neve (pl. Kritikus ág)",
+    "AutoPass"
   ],
   "Branch:": [
     "Ág:",
@@ -2895,6 +3015,10 @@
     "Klasszikus FTP szerver kapcsolat (port 21)",
     "CloudPass"
   ],
+  "Cleanup Task": [
+    "Karbantartási feladat",
+    "AutoPass"
+  ],
   "Clear": [
     "Törlés",
     "TalkPass & AI"
@@ -2931,8 +3055,8 @@
     "Kattints a 'Manage R2 API Tokens' -> 'Create API token' gombra (Read & Write jogosultsággal).",
     "CloudPass"
   ],
-  "Click for active sockets & apps": [
-    "Kattints a hálózatot használó appokhoz",
+  "Click for active apps": [
+    "Kattints az appokhoz",
     "Core UI"
   ],
   "Click for full view & control →": [
@@ -2982,6 +3106,10 @@
   "Click to open Updates & Install": [
     "Kattints a Frissítések & telepítés megnyitásához",
     "Settings & Auth"
+  ],
+  "Click to switch AND / OR routing logic": [
+    "Kattints az ÉS / VAGY logika váltásához",
+    "AutoPass"
   ],
   "Click to unselect": [
     "Kattints a kivételhez",
@@ -3467,6 +3595,10 @@
     "Védelem kikapcsolásának megerősítése",
     "Core UI"
   ],
+  "Confirm Hard Process Kill": [
+    "Kényszerített folyamatleállítás (HARD)",
+    "Core UI"
+  ],
   "Confirm on unsaved close": [
     "Megerősítés mentetlen bezáráskor",
     "EditPass"
@@ -3585,6 +3717,10 @@
   ],
   "ConnectPass Channel Permissions": [
     "Csatorna jogosultságok (ConnectPass)",
+    "Core UI"
+  ],
+  "ConnectPass Channels": [
+    "ConnectPass csatornák",
     "Core UI"
   ],
   "Contact": [
@@ -3918,6 +4054,10 @@
   "CPU Load": [
     "CPU terhelés",
     "Core UI"
+  ],
+  "CPU usage (%)": [
+    "CPU terhelés (%)",
+    "AutoPass"
   ],
   "Crawler finished: {0} ingested ({1}).": [
     "Ütemezett indexelés kész: {0} elem ({1}).",
@@ -4522,6 +4662,10 @@
   "Description": [
     "Leírás / Megjegyzés",
     "DrivePass"
+  ],
+  "Design Scenarios (AutoPass)": [
+    "Folyamatok tervezése (AutoPass)",
+    "Core UI"
   ],
   "Desktop / Laptop": [
     "Asztali / Laptop",
@@ -5487,6 +5631,10 @@
     "Automatikus PII titokkitakarás",
     "AgentPass"
   ],
+  "Enforces outbound network rules. In Local-Only (Air-Gapped) mode, completely blocks external internet traffic.": [
+    "Ellenőrzi a kimenő hálózati kéréseket. Local-Only (Air-Gapped) módban 100%-ban blokkolja a külső internetes kommunikációt.",
+    "Core UI"
+  ],
   "Engineering": [
     "IT / Fejlesztés",
     "Core UI"
@@ -5538,6 +5686,10 @@
   "Enter the server address as Host and /remote.php/dav/files/<username>/ as Remote Path.": [
     "Hostnak add meg a szerver címet és a távoli útvonalba a /remote.php/dav/files/<felhasználó>/ részt.",
     "CloudPass"
+  ],
+  "Enterprise ESET Endpoint / Cyber Security real-time antivirus sensor — integrates automatically when detected.": [
+    "Vállalati ESET Endpoint / Cyber Security valós idejű vírusvédelmi szenzor — ha telepítve van, azonnal csatlakozik a riasztásokhoz.",
+    "Core UI"
   ],
   "Enterprise Learning Knowledge Graph (SQLite + Vector)": [
     "Vállalati Tanuló Tudásgráf (SQLite + Vector)",
@@ -5617,6 +5769,10 @@
   ],
   "Event source": [
     "Esemény forrása",
+    "AutoPass"
+  ],
+  "Event starter": [
+    "Eseményindító",
     "AutoPass"
   ],
   "Event-Driven": [
@@ -6243,6 +6399,10 @@
     "a",
     "RemotePass"
   ],
+  "Force Hard kill (SIGKILL — Owner permission)": [
+    "Azonnali Hard kényszerleállítás (SIGKILL — Tulajdonosi jog)",
+    "Core UI"
+  ],
   "Force Overwrite Cloud Anyway": [
     "Mégis felülírom a felhőt (kényszerített feltöltés)",
     "Settings & Auth"
@@ -6283,6 +6443,10 @@
     "Free & API Modellek",
     "AgentPass"
   ],
+  "Free disk percentage (%)": [
+    "Minimum szabad lemez (%)",
+    "AutoPass"
+  ],
   "Free disk space less than": [
     "Szabad lemezhely kevesebb mint",
     "AutoPass"
@@ -6290,6 +6454,10 @@
   "Free Gemini Flash/Pro quota with Vault-stored key.": [
     "Ingyenes Gemini Flash/Pro kvóta Vault-tárolt kulccsal.",
     "AgentPass"
+  ],
+  "Free machine RAM / disk space (RAM: {{ram_pct}}%, Disk: {{free_pct}}%)": [
+    "Gép tárhely / RAM felszabadítása (RAM: {{ram_pct}}%, Lemez: {{free_pct}}%)",
+    "AutoPass"
   ],
   "Free up disk space ({{free_gb}} GB free)": [
     "Lemezterület felszabadítása ({{free_gb}} GB szabad)",
@@ -6357,6 +6525,10 @@
   ],
   "Full View & Edit on Local LAN Only": [
     "Egész gépet lát & módosít csak helyi LAN-on",
+    "Core UI"
+  ],
+  "Full-disk XTS-AES-256 encryption protecting all local files, notes, and caches against physical theft.": [
+    "XTS-AES-256 teljes lemeztitkosítás a gépen lévő összes fájl, jegyzet és gyorsítótár fizikai eltulajdonítás elleni védelmére.",
     "Core UI"
   ],
   "Full-text search inside anonymized Markdown docs…": [
@@ -6491,6 +6663,10 @@
     "Jogosultság & Jóváhagyás",
     "AgentPass"
   ],
+  "Graceful stop (SIGTERM — Owner permission)": [
+    "Normál leállítás (SIGTERM — Tulajdonosi jog)",
+    "Core UI"
+  ],
   "Grant Access": [
     "Jogosultság megnyitása",
     "Settings & Auth"
@@ -6599,6 +6775,10 @@
     "Vendég teszt",
     "Core UI"
   ],
+  "Hard": [
+    "Hard",
+    "Core UI"
+  ],
   "Hardware & Volume Verification": [
     "Hardver & kötet ellenőrzés",
     "DrivePass"
@@ -6686,6 +6866,10 @@
   "High": [
     "Magas",
     "AgentPass"
+  ],
+  "High CPU AND Temp ➔ ConnectPass + Audit": [
+    "Magas CPU ÉS Hőmérséklet ➔ ConnectPass + Audit",
+    "AutoPass"
   ],
   "Highlighter": [
     "Kiemelő",
@@ -6969,6 +7153,10 @@
   ],
   "In-app notification & banner": [
     "Alkalmazáson belüli jelzés & banner",
+    "Core UI"
+  ],
+  "Inactive": [
+    "Inaktív",
     "Core UI"
   ],
   "Inactive / Plugin": [
@@ -7675,8 +7863,16 @@
     "Valós idejű gépi erőforrások, sebességteszt, riasztások és biztonsági szenzorok",
     "Core UI"
   ],
+  "Live monitor": [
+    "Élő figyelés",
+    "Core UI"
+  ],
   "Live Network I/O": [
     "Aktív hálózati forgalom",
+    "Core UI"
+  ],
+  "Live network monitoring active": [
+    "Élő hálózatfigyelés aktív",
     "Core UI"
   ],
   "Live Registry": [
@@ -8151,6 +8347,10 @@
     "Gépállapot, hálózati sebesség, szoftverek és biztonsági bővítmények",
     "Core UI"
   ],
+  "Machine temperature (°C)": [
+    "Gép hőmérséklet (°C)",
+    "AutoPass"
+  ],
   "Machine updated.": [
     "Gép adatai frissítve (DrivePass & P2P Sync).",
     "DrivePass"
@@ -8206,10 +8406,6 @@
   "Manage & Delete Account (SkillPass.ID)": [
     "Fiók kezelése & törlése (SkillPass.ID)",
     "Settings & Auth"
-  ],
-  "Manage Channels (ConnectPass)": [
-    "Csatornák kezelése (ConnectPass)",
-    "Core UI"
   ],
   "Manage SkillPass.ID": [
     "SkillPass.ID kezelése",
@@ -8606,6 +8802,18 @@
   "MonitorPass — Machine telemetry, speed test, alerts & AV security sensors": [
     "MonitorPass — Gépállapot, hálózati sebességteszt, riasztások & AV szenzorok",
     "Core UI"
+  ],
+  "MonitorPass alert: {{automation_name}}": [
+    "MonitorPass riasztás: {{automation_name}}",
+    "AutoPass"
+  ],
+  "MonitorPass CPU + Thermal Branch": [
+    "MonitorPass CPU + Hőfok elágazás",
+    "AutoPass"
+  ],
+  "MonitorPass load spike recorded: CPU {{cpu_pct}}%, Temp {{temp_c}} °C": [
+    "MonitorPass terhelési csúcs naplózva: CPU {{cpu_pct}}%, Temp {{temp_c}} °C",
+    "AutoPass"
   ],
   "Monitors \"{0}\" every 30s ({1}m cooldown)": [
     "30 másodpercenként figyeli a(z) „{0}” útvonalat ({1}p türelmi idővel)",
@@ -9339,8 +9547,16 @@
     "Jelenleg nincs aktív vagy korábbi CopyPass feladat.",
     "CopyPass"
   ],
+  "No visual alert scenarios saved yet. Create a multi-branch AND/OR rule in AutoPass!": [
+    "Még nincs rögzített vizuális riasztási folyamat. Hozz létre egy többlépcsős ÉS/VAGY szabályt az AutoPass-ban!",
+    "Core UI"
+  ],
   "No volumes indexed in your 3-2-1 Asset Catalog yet": [
     "Még nincs indexelt tároló a 3-2-1 Adatvagyon-katalógusban",
+    "Core UI"
+  ],
+  "Nominal": [
+    "Normál",
     "Core UI"
   ],
   "none": [
@@ -9361,6 +9577,10 @@
   ],
   "Not initialized yet": [
     "Még nincs inicializálva",
+    "Core UI"
+  ],
+  "Not installed": [
+    "Nincs telepítve",
     "Core UI"
   ],
   "Not set": [
@@ -9486,6 +9706,10 @@
   "Notify TalkPass": [
     "TalkPass riasztás küldése",
     "AgentPass"
+  ],
+  "O": [
+    "V",
+    "Core UI"
   ],
   "Off": [
     "Ki",
@@ -9931,9 +10155,17 @@
     "VAGY",
     "AutoPass"
   ],
+  "OR ({0} cond.)": [
+    "VAGY ({0} feltétel)",
+    "Core UI"
+  ],
   "Or 12/24-word BIP39 recovery phrase…": [
     "Vagy 12/24 szavas BIP39 helyreállító kifejezés…",
     "Core UI"
+  ],
+  "OR branch: instant TalkPass team notice + ProjectPass cleanup task.": [
+    "VAGY elágazás: azonnali TalkPass figyelmeztetés + ProjectPass teendő.",
+    "AutoPass"
   ],
   "Or enter owner name...": [
     "Vagy írj be tulajdonos nevet...",
@@ -9942,6 +10174,10 @@
   "or its": [
     "vagy az",
     "RemotePass"
+  ],
+  "OR Router": [
+    "VAGY Elágazó",
+    "AutoPass"
   ],
   "Or: Paste partner's Offer code to answer...": [
     "Vagy: Partner Offer kód beillesztése válaszhoz...",
@@ -10298,6 +10534,10 @@
   "PEOPLE AT THIS COMPANY": [
     "CÉGHEZ TARTOZÓ EMBEREK",
     "ContactsPass"
+  ],
+  "Per-application incoming firewall blocking unauthorized ports and unexpected remote network connections.": [
+    "Bejövő hálózati kapcsolatok alkalmazásonkénti szűrése a nem kívánt portok és távoli hozzáférések blokkolására.",
+    "Core UI"
   ],
   "Permission request error: {0}": [
     "Engedélykérés hiba: {0}",
@@ -10799,6 +11039,10 @@
     "Védett Vállalati Dokumentum Adatforrás",
     "SpaceDeck & Store"
   ],
+  "Protects secrets, API keys, and vault containers using post-quantum ML-KEM-768 + X25519 hybrid cryptography.": [
+    "Poszt-kvantum ML-KEM-768 + X25519 hibrid kulcscserével titkosítja a jelszavakat, API kulcsokat és titkos vault konténereket.",
+    "Core UI"
+  ],
   "Protocol name": [
     "Protokoll neve (pl. Guardrail Riasztás)",
     "AgentPass"
@@ -10818,6 +11062,10 @@
   "Public Interop (Opt-in)": [
     "Publikus átjárhatóság",
     "Settings & Auth"
+  ],
+  "Publisher filter": [
+    "Gyártó szűrő",
+    "Core UI"
   ],
   "Pull & Merge from Cloud (Recommended)": [
     "Felhő letöltése és összefésülése (Ajánlott)",
@@ -10927,6 +11175,10 @@
     "Gyors sablonok:",
     "AgentPass"
   ],
+  "Quick Thresholds & Channel Routing Settings": [
+    "Alap küszöbértékek és csatornák gyorsbeállítása",
+    "Core UI"
+  ],
   "Quick-access clipboard, prompt snippet and app launcher capsule.": [
     "Bárhonnan előhívható vágólap, prompt és app-vezérlő kapszula.",
     "SpaceDeck & Store"
@@ -10951,9 +11203,21 @@
     "Qwen 2.5 Coder 14B · Lokális Ollama / MLX Profil",
     "SpaceDeck & Store"
   ],
+  "RAM (>88%) OR Disk (<12%) ➔ TalkPass & Task": [
+    "RAM (>88%) VAGY Lemez (<12%) ➔ TalkPass & Feladat",
+    "AutoPass"
+  ],
+  "RAM OR Low Disk Multi-Branch": [
+    "RAM VAGY Tárhely kritikus ág",
+    "AutoPass"
+  ],
   "RAM req:": [
     "RAM igény:",
     "ModelPass"
+  ],
+  "RAM usage (%)": [
+    "RAM memória használat (%)",
+    "AutoPass"
   ],
   "Ran {0}": [
     "Workflow lefutott (+TalkPass): {0}",
@@ -11114,6 +11378,10 @@
   "Refresh live registry": [
     "Élő Registry frissítése",
     "SpaceDeck & Store"
+  ],
+  "Refresh processes": [
+    "Folyamatok frissítése",
+    "Core UI"
   ],
   "Refresh Status": [
     "Állapot frissítése",
@@ -12495,6 +12763,10 @@
     "Titkossági szint",
     "Core UI"
   ],
+  "Sensor: {0}": [
+    "Szenzor: {0}",
+    "Core UI"
+  ],
   "Sent screenshot to ClipPass!": [
     "Képernyőkép átadva a ClipPass-ba!",
     "ScreenPass"
@@ -13029,6 +13301,14 @@
   ],
   "Smart Watch": [
     "Okos figyelés",
+    "Core UI"
+  ],
+  "SMART WATCH": [
+    "OKOS FIGYELÉS",
+    "Core UI"
+  ],
+  "Smart Watch ({0})": [
+    "Okos figyelés ({0})",
     "Core UI"
   ],
   "Smart watch active for {0}": [
@@ -13727,6 +14007,10 @@
     "Rendszerbeállítások → Adatvédelem és biztonság",
     "RemotePass"
   ],
+  "System-level or pluggable security protection module with live status telemetry.": [
+    "Rendszerszintű vagy bővíthető biztonsági szenzor valós idejű állapotfigyeléssel.",
+    "Core UI"
+  ],
   "Tab": [
     "Tabulátor",
     "EditPass"
@@ -13951,6 +14235,10 @@
     "Csapattagok",
     "ProjectPass"
   ],
+  "Team Notice": [
+    "Csapat értesítés",
+    "AutoPass"
+  ],
   "Team room": [
     "Csapat szoba",
     "TalkPass & AI"
@@ -14030,6 +14318,14 @@
   "THEN:": [
     "AKKOR:",
     "AutoPass"
+  ],
+  "Thermal": [
+    "Hőmérséklet",
+    "Core UI"
+  ],
+  "Thermal envelope nominal": [
+    "Hővédelmi szint optimális",
+    "Core UI"
   ],
   "This agent/role sees zero matching documents.": [
     "Ez a szerepkör/agent jelenleg egyetlen fájlt sem lát.",
@@ -14322,6 +14618,10 @@
   "Triaging": [
     "Triázs / Elemzés",
     "Core UI"
+  ],
+  "Triggers ConnectPass + BLAKE3 Audit log when BOTH CPU and temperature exceed thresholds.": [
+    "ÉS feltétellel jelez ConnectPass-on és Audit láncba ír magas CPU és hőfok esetén.",
+    "AutoPass"
   ],
   "True peer-to-peer Iroh connection (LAN + Internet), 1-click machine access and": [
     "Valódi gépközi Iroh P2P kapcsolat (LAN + Internet), 1 kattintásos gépelérés és",
@@ -14863,13 +15163,17 @@
     "pazarlás:",
     "Core UI"
   ],
-  "Watch": [
-    "Figyelés",
+  "Watched": [
+    "Okos figyelve",
     "Core UI"
   ],
-  "Watched": [
-    "Okos figyelés",
+  "WATCHED": [
+    "FIGYELVE",
     "Core UI"
+  ],
+  "Watched app is running": [
+    "Okos figyelt app fut",
+    "AutoPass"
   ],
   "Watched folder or drive": [
     "Figyelt mappa vagy lemez",
@@ -14954,10 +15258,6 @@
   "What is this rule for?": [
     "Mire szolgál ez a szabály?",
     "AutoPass"
-  ],
-  "When & How Should Alerts Trigger?": [
-    "Mikor és hogyan riasztson a rendszer?",
-    "Core UI"
   ],
   "When a SafeCopy copy / transfer completes": [
     "Amikor egy SafeCopy másolás / átvitel befejeződik",
@@ -15225,6 +15525,10 @@
   ],
   "Yes, Disable": [
     "Igen, kikapcsolom",
+    "Core UI"
+  ],
+  "Yes, Force Hard Kill": [
+    "Igen, azonnali Hard leállítás",
     "Core UI"
   ],
   "You": [
