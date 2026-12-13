@@ -3574,6 +3574,7 @@ export const App: React.FC = () => {
                   }}
                   onOpenUriInEditPass={(uri, name) => void openUriInEditPass(uri, name)}
                   onOpenTalkPass={() => setActiveApp("talkpass")}
+                  onOpenBrainPass={() => setActiveApp("brainpass")}
                   onShowToast={showToast}
                 />
               )}
@@ -3794,7 +3795,10 @@ export const App: React.FC = () => {
               )}
 
               {activeApp === "queuepass" && (
-                <QueuePassView onShowToast={showToast} />
+                <QueuePassView
+                  onShowToast={showToast}
+                  onOpenBrainPass={() => setActiveApp("brainpass")}
+                />
               )}
 
               {activeApp === "modelpass" && (
@@ -3861,6 +3865,15 @@ export const App: React.FC = () => {
                     setActiveApp("filepass");
                   }}
                   onSendToQueuePass={() => setActiveApp("queuepass")}
+                  onCreateProjectTask={(doc) => {
+                    setPendingProjectAtt({
+                      name: doc.title,
+                      uri: doc.source_uri,
+                      isDir: false,
+                      contentPreview: doc.markdown_anonymized.slice(0, 1200),
+                    });
+                    setActiveApp("projectpass");
+                  }}
                 />
               )}
 

@@ -1125,9 +1125,14 @@ fn build_router_and_state(
             "/api/brain/docs/{id}/rehydrate",
             post(brain::brain_doc_rehydrate_handler),
         )
+        .route(
+            "/api/brain/docs/{id}/enrich",
+            post(brain::brain_doc_enrich_handler),
+        )
         .route("/api/brain/ingest/manual", post(brain::brain_ingest_manual_handler))
         .route("/api/brain/ingest/folder", post(brain::brain_ingest_folder_handler))
         .route("/api/brain/ingest/sources", post(brain::brain_ingest_sources_handler))
+        .route("/api/brain/ingest/queue", post(brain::brain_ingest_queue_handler))
         .route(
             "/api/partners/grants",
             get(partners::partners_list_handler).post(partners::partners_create_handler),

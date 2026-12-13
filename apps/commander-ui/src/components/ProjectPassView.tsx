@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Bot,
+  Brain,
   Calendar,
+  Check,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -27,6 +29,7 @@ import {
   Save,
   Search,
   Send,
+  ShieldCheck,
   SlidersHorizontal,
   Table,
   Trash2,
@@ -37,6 +40,7 @@ import {
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type {
+  AgentApprovalRequestDto,
   AgentDto,
   AgentSessionDto,
   ContactDto,
@@ -75,6 +79,7 @@ interface ProjectPassViewProps {
   onOpenUriInFilePass: (uri: string) => void;
   onOpenUriInEditPass?: (uri: string, name: string) => void;
   onOpenTalkPass?: () => void;
+  onOpenBrainPass?: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -97,6 +102,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   onOpenUriInFilePass,
   onOpenUriInEditPass,
   onOpenTalkPass,
+  onOpenBrainPass,
   onShowToast,
 }) => {
   const { lang, t, tr, trf } = useI18n();
@@ -109,6 +115,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
   const [agents, setAgents] = useState<AgentDto[]>([]);
   const [agentSessions, setAgentSessions] = useState<AgentSessionDto[]>([]);
+  const [pendingApprovals, setPendingApprovals] = useState<AgentApprovalRequestDto[]>([]);
   const [agentSelectId, setAgentSelectId] = useState("");
   const [agentPrompt, setAgentPrompt] = useState("");
   const [agentTitle, setAgentTitle] = useState("");
@@ -195,7 +202,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [prjs, nts, cnts, drvs, vols, ags, sess] = await Promise.all([
+      const [prjs, nts, cnts, drvs, vols, ags, sess, gov] = await Promise.all([
         api.listProjects(),
         api.listNotes().catch(() => []),
         api.listContacts().catch(() => []),
@@ -203,6 +210,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         api.listVolumes().catch(() => []),
         api.listAgents().catch(() => []),
         api.listAgentSessions().catch(() => []),
+        api.getAgentGovernance().catch(() => null),
       ]);
       setProjects(prjs);
       setProjectNotes(nts);
@@ -211,6 +219,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       setVolumes(vols);
       setAgents(ags);
       setAgentSessions(sess);
+      setPendingApprovals((gov?.approvals ?? []).filter((a) => a.status === "pending"));
       if (ags.length > 0 && !agentSelectId) {
         setAgentSelectId(ags[0].id);
       }
@@ -1268,6 +1277,17 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                     {t("projectpass.tab_agents")} ({agentSessions.filter((s) => s.project_id === activeProject.id).length})
                   </button>
                 </div>
+                {onOpenBrainPass && (
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={onOpenBrainPass}
+                    title={tr("Vállalati Vault Agy megnyitása", "Open BrainPass")}
+                  >
+                    <Brain size={13} />
+                    <span>{"BrainPass"}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn-sm"
@@ -1318,6 +1338,79 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                 >
                   {tr("Adatlap szerkesztése →", "Edit Datasheet →")}
                 </button>
+              </div>
+            )}
+
+            {pendingApprovals.length > 0 && (
+              <div
+                className="sp-surface-card"
+                style={{ borderLeft: "4px solid #D97706", marginBottom: 10, gap: 6 }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <ShieldCheck size={15} color="#D97706" />
+                    <strong>
+                      {trf(
+                        "Emberi jóváhagyásra váró AI Agent műveletek ({0})",
+                        "Agent Actions Awaiting Human Approval ({0})",
+                        [pendingApprovals.length]
+                      )}
+                    </strong>
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {pendingApprovals.slice(0, 4).map((ap) => (
+                    <div
+                      key={ap.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        flexWrap: "wrap",
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <span className="pill-badge primary">{ap.agent_name}</span>{" "}
+                        <code>{ap.tool}</code>{" "}
+                        <span className="muted-sm">{ap.summary || ap.target_uri}</span>
+                      </div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn-xs primary"
+                          onClick={async () => {
+                            try {
+                              const res = await api.decideAgentApproval(ap.id, "approved");
+                              setPendingApprovals(res.approvals.filter((a) => a.status === "pending"));
+                              onShowToast(tr("Agent kérelem jóváhagyva.", "Agent request approved."));
+                            } catch (err) {
+                              onShowToast(String(err));
+                            }
+                          }}
+                        >
+                          <Check size={12} /> <span>{tr("Jóváhagyás", "Approve")}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-xs danger"
+                          onClick={async () => {
+                            try {
+                              const res = await api.decideAgentApproval(ap.id, "rejected");
+                              setPendingApprovals(res.approvals.filter((a) => a.status === "pending"));
+                              onShowToast(tr("Agent kérelem elutasítva.", "Agent request rejected."));
+                            } catch (err) {
+                              onShowToast(String(err));
+                            }
+                          }}
+                        >
+                          <X size={12} /> <span>{tr("Elutasítás", "Reject")}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

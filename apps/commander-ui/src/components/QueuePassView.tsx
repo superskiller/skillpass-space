@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  Brain,
   CheckCircle2,
   Coins,
   Cpu,
@@ -21,11 +22,13 @@ import { FolderPickerModal } from "./FolderPickerModal";
 interface QueuePassViewProps {
   activeLocalUri?: string;
   onShowToast: (msg: string) => void;
+  onOpenBrainPass?: () => void;
 }
 
 export const QueuePassView: React.FC<QueuePassViewProps> = ({
   activeLocalUri,
   onShowToast,
+  onOpenBrainPass,
 }) => {
   const { tr, trf } = useI18n();
 
@@ -108,9 +111,16 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             </div>
           </div>
         </div>
-        <button type="button" className="icon-btn" onClick={loadAll}>
-          <RefreshCw size={14} />
-        </button>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          {onOpenBrainPass && (
+            <button type="button" className="btn-sm" onClick={onOpenBrainPass}>
+              <Brain size={13} /> <span>{"BrainPass"}</span>
+            </button>
+          )}
+          <button type="button" className="icon-btn" onClick={loadAll}>
+            <RefreshCw size={14} />
+          </button>
+        </div>
       </div>
 
       {/* Space Credit & PQ Architecture KPI Strip */}
@@ -362,6 +372,12 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                     >
                       <Send size={12} /> {tr("Kiosztás gépekre", "Dispatch Shards")}
                     </button>
+                    {onOpenBrainPass &&
+                      (job.job_type === "markdown_pii_anonymize" || job.job_type === "ocr_pdf_vision") && (
+                        <button type="button" className="btn-sm" onClick={onOpenBrainPass}>
+                          <Brain size={12} /> <span>{tr("Megnyitás BrainPass-ban", "Open in BrainPass")}</span>
+                        </button>
+                      )}
                     <button
                       type="button"
                       className="btn-sm danger"

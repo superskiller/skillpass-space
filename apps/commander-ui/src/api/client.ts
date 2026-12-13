@@ -2608,12 +2608,39 @@ export const api = {
     include_talk: boolean;
     include_notes: boolean;
     include_drives: boolean;
+    include_cloud?: boolean;
     sensitivity: string;
   }) =>
     apiFetch<BrainIngestResultDto>("/api/brain/ingest/sources", {
       method: "POST",
       body: JSON.stringify(req),
     }),
+  ingestBrainQueue: (req: {
+    path: string;
+    distribution_mode?: "own_machines" | "space_network";
+    title?: string;
+    sensitivity?: string;
+    max_files?: number;
+    execute_now?: boolean;
+  }) =>
+    apiFetch<{ ok: boolean; job: QueueJobDto; file_count?: number }>(
+      "/api/brain/ingest/queue",
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  enrichBrainDoc: (
+    id: string,
+    req?: { model?: string; actor_role_id?: string }
+  ) =>
+    apiFetch<{ ok: boolean; doc: BrainDocDto; summary: string; engine: string }>(
+      `/api/brain/docs/${encodeURIComponent(id)}/enrich`,
+      {
+        method: "POST",
+        body: JSON.stringify(req ?? {}),
+      }
+    ),
 };
 
 export async function getLocalShareUrl(slug: string, inline = false): Promise<string> {

@@ -1427,6 +1427,10 @@
     "Agent művelet elutasítva!",
     "AgentPass"
   ],
+  "Agent Actions Awaiting Human Approval ({0})": [
+    "Emberi jóváhagyásra váró AI Agent műveletek ({0})",
+    "ProjectPass"
+  ],
   "Agent blueprint saved.": [
     "Agent Studio konfiguráció elmentve.",
     "AgentPass"
@@ -1450,6 +1454,14 @@
   "Agent Preset": [
     "Agent Preset",
     "ClipPass"
+  ],
+  "Agent request approved.": [
+    "Agent kérelem jóváhagyva.",
+    "ProjectPass"
+  ],
+  "Agent request rejected.": [
+    "Agent kérelem elutasítva.",
+    "ProjectPass"
   ],
   "Agent scope policy saved!": [
     "Agent hozzáférési szabály elmentve!",
@@ -1938,6 +1950,10 @@
   "Approve": [
     "Jóváhagyás",
     "AgentPass"
+  ],
+  "Approve & Send": [
+    "Jóváhagyás & Küldés",
+    "Core UI"
   ],
   "apps": [
     "app",
@@ -3119,6 +3135,10 @@
     "Cloudflare R2 beállítás weben (Cloudflare Dashboard)",
     "CloudPass"
   ],
+  "CloudPass Mounts": [
+    "CloudPass csatolt felhők",
+    "Core UI"
+  ],
   "Code": [
     "Kód",
     "ClipPass"
@@ -3923,6 +3943,10 @@
     "Feladat létrehozása",
     "NotesPass"
   ],
+  "Create Task in ProjectPass": [
+    "Feladat létrehozása (ProjectPass)",
+    "Core UI"
+  ],
   "Create Ticket": [
     "TicketsPass incidens nyitása",
     "AgentPass"
@@ -4651,6 +4675,10 @@
     "Feladat kiosztva Agentnek és rögzítve a TalkPass-ban!",
     "ProjectPass"
   ],
+  "Dispatching shards…": [
+    "QueuePass szeletelés…",
+    "Core UI"
+  ],
   "display": [
     "monitor",
     "RemotePass"
@@ -4677,6 +4705,10 @@
   ],
   "Distribute via QueuePass": [
     "Elosztás QueuePass-szal",
+    "Core UI"
+  ],
+  "Distribute via QueuePass Mesh": [
+    "Elosztott QueuePass P2P indexelés",
     "Core UI"
   ],
   "Distributed AI compute queues and Space credits": [
@@ -4774,6 +4806,10 @@
   "Draft": [
     "Piszkozat",
     "EditPass"
+  ],
+  "Draft approved & sent.": [
+    "Piszkozat jóváhagyva és elküldve.",
+    "Core UI"
   ],
   "Draft saved": [
     "Piszkozat elmentve",
@@ -5334,6 +5370,10 @@
   "Enter a 2–16 char ISO language code (e.g., fr, it, pl, uk, ja)!": [
     "Adj meg 2–16 karakteres ISO nyelvi kódot (pl. fr, it, pl, uk, ja)!",
     "Settings & Auth"
+  ],
+  "Enter a folder path first.": [
+    "Add meg a forrás mappát a QueuePass indításához.",
+    "Core UI"
   ],
   "Enter a passphrase of at least 6 characters for Zero-Knowledge encryption.": [
     "Adj meg legalább 6 karakteres jelszót a Zero-Knowledge titkosításhoz.",
@@ -7627,6 +7667,10 @@
     "Helyi AI modell csomag.",
     "ModelPass"
   ],
+  "Local AI Summary": [
+    "Lokális AI Összefoglaló (Zero-Cloud)",
+    "Core UI"
+  ],
   "Local Audit Log": [
     "Helyi Audit Napló",
     "Core UI"
@@ -9419,6 +9463,10 @@
     "Nyisd meg az Azure App Registrations felületet (portal.azure.com).",
     "CloudPass"
   ],
+  "Open BrainPass": [
+    "Vállalati Vault Agy megnyitása",
+    "ProjectPass"
+  ],
   "Open console.cloud.google.com/apis/credentials and select your project.": [
     "Nyisd meg a console.cloud.google.com/apis/credentials oldalt és válaszd ki a projekted.",
     "CloudPass"
@@ -9478,6 +9526,10 @@
   "Open in AgentPass": [
     "Megnyitás AgentPass-ban",
     "ContactsPass"
+  ],
+  "Open in BrainPass": [
+    "Megnyitás BrainPass-ban",
+    "QueuePass"
   ],
   "Open in CopyPass": [
     "Megnyitás CopyPass-ben",
@@ -10613,6 +10665,10 @@
   ],
   "QueuePass — Distributed cross-machine & post-quantum AI queues & Space Credits": [
     "QueuePass — Gépközi elosztott + poszt-kvantum AI sorok & Space Kredit",
+    "Core UI"
+  ],
+  "QueuePass distributed indexing completed ({0}/{1} shards).": [
+    "QueuePass elosztott indexelés lefutott ({0}/{1} szelet).",
     "Core UI"
   ],
   "Quick Add": [
@@ -13195,6 +13251,10 @@
     "Javaslat: adj hozzá „- [ ] Következő lépés” jelölőket, vagy küldd át ProjectPass feladatként!",
     "EditPass"
   ],
+  "Summarizing…": [
+    "AI elemzés…",
+    "Core UI"
+  ],
   "Summary + Test plan": [
     "Összefoglaló + Teszt terv",
     "AgentPass"
@@ -14910,6 +14970,10 @@
   "Zero-Cloud & GDPR compliance report downloaded.": [
     "Zero-Cloud & GDPR megfelelőségi riport letöltve.",
     "Settings & Auth"
+  ],
+  "Zero-Cloud AI summary appended ({0}).": [
+    "Lokális AI összefoglaló elkészült ({0}).",
+    "Core UI"
   ],
   "Zero-Knowledge AEAD (SPZK1 · ChaCha20-Poly1305) active: all cloud payloads are encrypted client-side before leaving your device.": [
     "Zero-Knowledge AEAD (SPZK1 · ChaCha20-Poly1305) aktív: minden felhőbe küldött adat a gépeden titkosítva indul el.",

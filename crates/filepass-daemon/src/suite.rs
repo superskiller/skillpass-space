@@ -1997,9 +1997,16 @@ fn read_safe_shard_input_text(req: &filepass_sync::QueueShardExecReq) -> String 
                 || lower.contains("vault.db")
         };
         if !is_blocked(&p) {
-            if p.is_file() && let Ok(bytes) = std::fs::read(&p) {
-                let max_slice = &bytes[..bytes.len().min(128 * 1024)];
-                return String::from_utf8_lossy(max_slice).to_string();
+            if p.is_file() {
+                if let Ok((md, _)) = crate::brain::extract_file_to_markdown(&p)
+                    && !md.trim().is_empty()
+                {
+                    return md;
+                }
+                if let Ok(bytes) = std::fs::read(&p) {
+                    let max_slice = &bytes[..bytes.len().min(128 * 1024)];
+                    return String::from_utf8_lossy(max_slice).to_string();
+                }
             }
             if p.is_dir() && let Ok(rd) = std::fs::read_dir(&p) {
                 let mut files: Vec<PathBuf> = rd
@@ -2019,6 +2026,15 @@ fn read_safe_shard_input_text(req: &filepass_sync::QueueShardExecReq) -> String 
                 for fp in files.into_iter().take(8) {
                     if combined.len() >= 128 * 1024 {
                         break;
+                    }
+                    if let Ok((md, _)) = crate::brain::extract_file_to_markdown(&fp)
+                        && !md.trim().is_empty()
+                    {
+                        if !combined.is_empty() {
+                            combined.push_str("\n\n");
+                        }
+                        combined.push_str(&md.chars().take(32_000).collect::<String>());
+                        continue;
                     }
                     if let Ok(bytes) = std::fs::read(&fp) {
                         let rem = (128usize * 1024).saturating_sub(combined.len());
@@ -2055,8 +2071,47 @@ pub fn execute_queue_shard_locally(
         .to_hex()
         .to_string();
     let pii_redacted_count = redacted.pii_tokens_count + redacted.secrets_redacted_count;
-    let elapsed_ms = started.elapsed().as_millis() as u64;
     let worker_name = crate::local_machine_label();
+
+    if (req.job_type == "markdown_pii_anonymize" || req.job_type == "ocr_pdf_vision")
+        && !raw_text.trim().is_empty()
+        && !raw_text.starts_with(&format!("{}::{}::", req.job_type, req.model_id))
+    {
+        let uri = if !req.input_ref.trim().is_empty() {
+            req.input_ref.trim().to_string()
+        } else {
+            format!("queuepass://{}/{}", req.job_id, req.shard_id)
+        };
+        let path_opt = parse_local_uri_path(&uri);
+        let title = path_opt
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("QueuePass Shard {}", req.shard_id));
+        let ext = path_opt
+            .as_ref()
+            .and_then(|p| p.extension())
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_else(|| "md".to_string());
+        let byte_size = raw_text.len() as u64;
+        let _ = state.vault.ingest_brain_document(&filepass_vault::IngestBrainDocReq {
+            source_kind: "queuepass".into(),
+            source_uri: uri,
+            source_machine: worker_name.clone(),
+            title,
+            mime_or_ext: ext,
+            raw_markdown: raw_text.clone(),
+            sensitivity: "internal".into(),
+            tags: vec!["queuepass".into(), req.job_type.clone()],
+            byte_size,
+            force_reindex: true,
+            ..Default::default()
+        });
+    }
+
+    let elapsed_ms = started.elapsed().as_millis() as u64;
     let worker_node_id = state.remote_p2p.node_id().to_string();
     let short_hash = &output_blake3[..12.min(output_blake3.len())];
     let summary = format!(

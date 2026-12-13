@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FileSearch,
+  FolderKanban,
   FolderOpen,
   HardDrive,
   KeyRound,
@@ -36,10 +37,25 @@ interface BrainPassViewProps {
   onShowToast?: (msg: string) => void;
   onOpenSourceUri?: (uri: string) => void;
   onSendToQueuePass?: () => void;
+  onCreateProjectTask?: (doc: {
+    title: string;
+    source_uri: string;
+    markdown_anonymized: string;
+  }) => void;
 }
 
 type BrainTab = "search" | "ingest" | "scope";
-type SourceFilter = "all" | "local_file" | "notespass" | "talkpass" | "connectpass" | "drivepass" | "contract" | "manual";
+type SourceFilter =
+  | "all"
+  | "local_file"
+  | "notespass"
+  | "talkpass"
+  | "connectpass"
+  | "drivepass"
+  | "cloudpass"
+  | "queuepass"
+  | "contract"
+  | "manual";
 type SensitivityLevel = "public" | "internal" | "confidential" | "restricted";
 
 const CACHE_KEY = "sp_brainpass_cache_v1";
@@ -50,6 +66,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
   onShowToast,
   onOpenSourceUri,
   onSendToQueuePass,
+  onCreateProjectTask,
 }) => {
   const { tr, trf, bcp47 } = useI18n();
   const [tab, setTab] = useState<BrainTab>("search");
@@ -80,6 +97,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
   const [selectedDoc, setSelectedDoc] = useState<BrainDocDto | null>(null);
   const [rehydratedText, setRehydratedText] = useState<string | null>(null);
   const [rehydrating, setRehydrating] = useState(false);
+  const [enrichingDoc, setEnrichingDoc] = useState(false);
 
   // Access edit modal
   const [accessDoc, setAccessDoc] = useState<BrainDocDto | null>(null);
@@ -96,6 +114,8 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
   const [incTalk, setIncTalk] = useState(true);
   const [incConnect, setIncConnect] = useState(true);
   const [incDrives, setIncDrives] = useState(true);
+  const [incCloud, setIncCloud] = useState(true);
+  const [queueingFolder, setQueueingFolder] = useState(false);
   const [ingestingSources, setIngestingSources] = useState(false);
   const [manualTitle, setManualTitle] = useState("");
   const [manualKind, setManualKind] = useState<"contract" | "manual">("contract");
@@ -237,6 +257,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
         include_talk: incTalk,
         include_notes: incNotes,
         include_drives: incDrives,
+        include_cloud: incCloud,
         sensitivity: "internal",
       });
       onShowToast?.(
@@ -252,6 +273,57 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
       onShowToast?.(e instanceof Error ? e.message : String(e));
     } finally {
       setIngestingSources(false);
+    }
+  };
+
+  const handleQueueFolder = async () => {
+    if (!folderPath.trim()) {
+      onShowToast?.(tr("Add meg a forrás mappát a QueuePass indításához.", "Enter a folder path first."));
+      return;
+    }
+    setQueueingFolder(true);
+    try {
+      const res = await api.ingestBrainQueue({
+        path: folderPath.trim(),
+        distribution_mode: "own_machines",
+        sensitivity: folderSens,
+        execute_now: true,
+      });
+      onShowToast?.(
+        trf(
+          "QueuePass elosztott indexelés lefutott ({0}/{1} szelet).",
+          "QueuePass distributed indexing completed ({0}/{1} shards).",
+          [res.job.completed_shards, res.job.total_shards]
+        )
+      );
+      setTab("search");
+      await loadData();
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setQueueingFolder(false);
+    }
+  };
+
+  const handleEnrichSelectedDoc = async () => {
+    if (!selectedDoc) return;
+    setEnrichingDoc(true);
+    try {
+      const res = await api.enrichBrainDoc(selectedDoc.id);
+      setSelectedDoc(res.doc);
+      setRehydratedText(null);
+      setDocs((prev) => prev.map((x) => (x.id === res.doc.id ? res.doc : x)));
+      onShowToast?.(
+        trf(
+          "Lokális AI összefoglaló elkészült ({0}).",
+          "Zero-Cloud AI summary appended ({0}).",
+          [res.engine]
+        )
+      );
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setEnrichingDoc(false);
     }
   };
 
@@ -434,6 +506,8 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
                     ["talkpass", "TalkPass"],
                     ["connectpass", "ConnectPass"],
                     ["drivepass", "DrivePass"],
+                    ["cloudpass", "CloudPass"],
+                    ["queuepass", "QueuePass"],
                   ] as [SourceFilter, string][]
                 ).map(([sid, slbl]) => (
                   <button
@@ -574,13 +648,26 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
                   </select>
                 </label>
               </div>
-              <div>
-                <button type="submit" className="btn-sm primary" disabled={ingestingFolder}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="submit" className="btn-sm primary" disabled={ingestingFolder || queueingFolder}>
                   <FolderOpen size={13} />
                   <span>
                     {ingestingFolder
                       ? tr("Feldolgozás és anonimizálás…", "Indexing & anonymizing…")
                       : tr("Mappa beolvasása a Vault agyba", "Index Folder into Brain")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  disabled={queueingFolder || ingestingFolder}
+                  onClick={() => void handleQueueFolder()}
+                >
+                  <Sparkles size={13} />
+                  <span>
+                    {queueingFolder
+                      ? tr("QueuePass szeletelés…", "Dispatching shards…")
+                      : tr("Elosztott QueuePass P2P indexelés", "Distribute via QueuePass Mesh")}
                   </span>
                 </button>
               </div>
@@ -605,6 +692,10 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
                 <label className="mp-check-item">
                   <input type="checkbox" checked={incDrives} onChange={(e) => setIncDrives(e.target.checked)} />
                   <span>{tr("DrivePass meghajtó leltár", "DrivePass Volume Inventory")}</span>
+                </label>
+                <label className="mp-check-item">
+                  <input type="checkbox" checked={incCloud} onChange={(e) => setIncCloud(e.target.checked)} />
+                  <span>{tr("CloudPass csatolt felhők", "CloudPass Mounts")}</span>
                 </label>
               </div>
               <div>
@@ -791,6 +882,19 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
               >
                 <ShieldCheck size={12} /> <span>{tr("Jogosultság", "Access")}</span>
               </button>
+              <button
+                type="button"
+                className="btn-xs primary"
+                disabled={enrichingDoc}
+                onClick={() => void handleEnrichSelectedDoc()}
+              >
+                <Sparkles size={12} />
+                <span>
+                  {enrichingDoc
+                    ? tr("AI elemzés…", "Summarizing…")
+                    : tr("Lokális AI Összefoglaló (Zero-Cloud)", "Local AI Summary")}
+                </span>
+              </button>
             </div>
             <pre
               className="sov-endpoint-rows"
@@ -798,7 +902,24 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
             >
               {rehydratedText ?? selectedDoc.markdown_anonymized}
             </pre>
-            <div className="wizard-foot" style={{ marginTop: 10 }}>
+            <div className="wizard-foot" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
+              {onCreateProjectTask && (
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => {
+                    onCreateProjectTask({
+                      title: selectedDoc.title,
+                      source_uri: selectedDoc.source_uri,
+                      markdown_anonymized: selectedDoc.markdown_anonymized,
+                    });
+                    setSelectedDoc(null);
+                  }}
+                >
+                  <FolderKanban size={13} />{" "}
+                  <span>{tr("Feladat létrehozása (ProjectPass)", "Create Task in ProjectPass")}</span>
+                </button>
+              )}
               {selectedDoc.source_uri.startsWith("local://") && onOpenSourceUri && (
                 <button
                   type="button"

@@ -630,8 +630,29 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       <span className={`pill-badge ${m.status === "draft" ? "danger" : "ok"}`}>{m.status}</span>
                       {m.subject && <strong>· {m.subject}</strong>}
                     </div>
-                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                       <span className="muted-sm">{new Date(m.created_at_ms).toLocaleString(bcp47)}</span>
+                      {m.status === "draft" && (
+                        <button
+                          type="button"
+                          className="btn-xs primary"
+                          onClick={async () => {
+                            try {
+                              await api.updateConnectMessage(m.id, {
+                                status: "sent",
+                                actor_role_id: actorRoleId || undefined,
+                              });
+                              onShowToast?.(tr("Piszkozat jóváhagyva és elküldve.", "Draft approved & sent."));
+                              await loadMessages(selectedChannelId);
+                            } catch (err) {
+                              onShowToast?.(err instanceof Error ? err.message : String(err));
+                            }
+                          }}
+                          title={tr("Jóváhagyás & Küldés", "Approve & Send")}
+                        >
+                          <Send size={12} /> <span>{tr("Jóváhagyás & Küldés", "Approve & Send")}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-xs"
