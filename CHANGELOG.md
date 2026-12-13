@@ -4,6 +4,20 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.17.0] - 2026-12-13
+
+### Real Two-Way Telegram Bot Engine, Auth-Aware MCP Server, Microsoft Teams & 13 Provider-Specific ConnectPass Forms
+- **Real Two-Way Telegram Bot Engine (`filepass-daemon::connect`, `filepass-vault`)**:
+  - Replaced stubbed Telegram test/send behavior with real Telegram Bot API `getMe`, `getUpdates` chat/group discovery (`/start` DMs + groups), and `sendMessage` (HTML/Markdown with automatic plain-text fallback and redacted token safety).
+  - Added `POST /api/connect/telegram/probe` (verify token & discover chats before saving), `POST /api/connect/channels/{id}/sync`, real draft-approval delivery, MonitorPass alert dispatch, and a 5-second background polling loop (`LocalOnly` egress-safe).
+  - Added PQ Vault primary + ChaCha20-Poly1305 device-sealed fallback (`connect_seal.key`, `0600`) so ConnectPass bots continue working across restarts even when the Vault is locked.
+- **AutoPass Telegram Bot Studio (`filepass-daemon::suite`, `AutoPassView.tsx`)**:
+  - Added `telegram_message` instant event triggers (`0` min cooldown option), 5 bot conditions (`telegram_command`, `telegram_text_contains`, `telegram_chat_id`, `telegram_sender`, `telegram_channel_id`), `telegram_reply` action (`{{monitor_summary}}`, `{{command_args}}`, `{{last_agent_reply}}`), real delivery for `connectpass_alert`, and 3 ready-made Telegram Bot recipes (`/status`, `/task`, `/ai`).
+- **Auth-Aware MCP Server (`Stdio` / `Streamable HTTP` / `SSE`) & Microsoft Teams (`ConnectPassView.tsx`, `connect.rs`)**:
+  - Added full transport + 6-mode auth configuration (`none` / No Auth, `bearer`, `api_key_header`, `basic`, `oauth2`, `custom_headers`, plus `Stdio` working dir & secret env injection) with real JSON-RPC `initialize` + `tools/list` probing.
+  - Added **Microsoft Teams** (`teams`) supporting Power Automate Workflow / Incoming Webhooks (Adaptive Card v1.4) and Microsoft Graph API (Entra ID OAuth2 2-way send + sync).
+  - Upgraded all 13 ConnectPass providers (`Slack`, `Telegram`, `Microsoft Teams`, `Email`, `WhatsApp`, `SMS`, `Call/SIP`, `Messenger`, `Mobile Push`, `TalkPass`, `MCP`, `REST API`, `Webhook`) with tailored forms, auth selectors, and 8-language i18n parity.
+
 ## [2.16.0] - 2026-12-13
 
 ### MonitorPass v2.5, Make.com-Style AutoPass Visual Scenario Studio, NotesPass Scroll Fix & Universal SWR Cache + Skeletons

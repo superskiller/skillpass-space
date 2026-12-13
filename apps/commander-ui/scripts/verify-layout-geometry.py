@@ -729,7 +729,7 @@ def install_mock_daemon_routes(page) -> None:
             }
         elif ep == "/api/updates/status":
             data = {
-                "current_version": "2.16.0",
+                "current_version": "2.17.0",
                 "target": "macos/aarch64",
                 "repo": "superskiller/skillpass-space",
                 "latest_version": "v2.15.1",
@@ -758,7 +758,7 @@ def install_mock_daemon_routes(page) -> None:
             }
         elif ep == "/api/network/compliance-report":
             data = {
-                "version": "2.16.0",
+                "version": "2.17.0",
                 "generated_at_ms": 1765560000000,
                 "sovereignty_mode": "eu_cosmos",
                 "zero_internet_enforced": False,
