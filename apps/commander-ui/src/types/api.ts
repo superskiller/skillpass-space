@@ -1409,6 +1409,7 @@ export type SpaceAppId =
   | "rolepass"
   | "connectpass"
   | "brainpass"
+  | "anonimpass"
   | "webpass"
   | "drives"
   | "sync"
@@ -3356,4 +3357,165 @@ export interface BrainComplianceReportDto {
   safety_green_files: number;
   report_blake3: string;
   markdown_report: string;
+}
+
+export interface AnonimCapabilityWarningDto {
+  code: string;
+  severity: "info" | "warn" | "error" | string;
+  title_hu: string;
+  title_en: string;
+  detail_hu: string;
+  detail_en: string;
+}
+
+export interface AnonimCapabilitiesDto {
+  os: string;
+  arch: string;
+  is_mobile: boolean;
+  total_ram_gb: number;
+  available_ram_gb: number;
+  cpu_cores: number;
+  ollama_online: boolean;
+  ollama_url: string;
+  text_models: string[];
+  vision_models: string[];
+  has_tesseract: boolean;
+  has_ffmpeg: boolean;
+  has_ffprobe: boolean;
+  has_whisper_cli: boolean;
+  has_textutil: boolean;
+  local_llm_supported: boolean;
+  warnings: AnonimCapabilityWarningDto[];
+}
+
+export interface AnonimScanFileDto {
+  path: string;
+  rel_path: string;
+  file_name: string;
+  ext: string;
+  media_kind: "document" | "image" | "video" | "other" | string;
+  byte_size: number;
+  supported: boolean;
+}
+
+export interface AnonimScanResultDto {
+  root_path: string;
+  is_single_file: boolean;
+  include_subfolders: boolean;
+  total_files: number;
+  docs_count: number;
+  images_count: number;
+  videos_count: number;
+  other_count: number;
+  total_bytes: number;
+  truncated: boolean;
+  files: AnonimScanFileDto[];
+}
+
+export interface AnonimProcessReq {
+  path: string;
+  include_subfolders: boolean;
+  max_files?: number;
+  output_dir?: string;
+  write_md_files?: boolean;
+  index_in_brain?: boolean;
+  sync_to_contacts?: boolean;
+  use_local_llm?: boolean;
+  text_model?: string;
+  vision_model?: string;
+  redact_names?: boolean;
+  redact_titles?: boolean;
+  redact_phones?: boolean;
+  redact_emails?: boolean;
+  redact_addresses?: boolean;
+  redact_websites?: boolean;
+  redact_companies?: boolean;
+  redact_ibans?: boolean;
+  redact_tax_ids?: boolean;
+  redact_cards?: boolean;
+  redact_secrets?: boolean;
+  redact_business_secrets?: boolean;
+  custom_secret_terms?: string[];
+  sensitivity?: string;
+}
+
+export interface AnonimEntityMappingDto {
+  token: string;
+  anon_id: string;
+  entity_kind: string;
+  field_kind: string;
+  contact_id: string;
+  company_id: string;
+  masked_preview: string;
+}
+
+export interface AnonimJobDto {
+  id: string;
+  root_path: string;
+  include_subfolders: boolean;
+  status: string;
+  total_files: number;
+  processed_files: number;
+  docs_count: number;
+  images_count: number;
+  videos_count: number;
+  contacts_created: number;
+  pii_tokens_count: number;
+  secrets_redacted_count: number;
+  output_dir: string;
+  local_model: string;
+  warnings: string[];
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface AnonimItemDto {
+  id: string;
+  job_id: string;
+  source_path: string;
+  file_name: string;
+  media_kind: "document" | "image" | "video" | "other" | string;
+  ext: string;
+  byte_size: number;
+  markdown_anonymized: string;
+  output_md_path: string;
+  brain_doc_id: string;
+  pii_session_id: string;
+  ocr_text: string;
+  visual_description: string;
+  transcript_text: string;
+  tags: string[];
+  redacted_image_path: string;
+  face_count: number;
+  faces_redacted_count: number;
+  face_mode: string;
+  pii_tokens_count: number;
+  secrets_redacted_count: number;
+  linked_contact_ids: string[];
+  entity_mappings: AnonimEntityMappingDto[];
+  engine_used: string;
+  warnings: string[];
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface AnonimEntityLinkDto {
+  id: string;
+  anon_token: string;
+  entity_kind: string;
+  contact_id: string;
+  company_id: string;
+  display_label: string;
+  source_item_id: string;
+  created_at_ms: number;
+}
+
+export interface AnonimSaveRedactedImageReq {
+  item_id?: string;
+  source_path: string;
+  output_dir?: string;
+  image_base64_png: string;
+  face_count: number;
+  faces_redacted_count: number;
+  face_mode: "all_faces" | "target_person" | "manual" | string;
 }

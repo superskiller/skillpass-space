@@ -39,6 +39,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
 pub(crate) mod agents;
+pub(crate) mod anonim;
 pub(crate) mod brain;
 pub(crate) mod connect;
 pub mod diagnostics;
@@ -1233,6 +1234,25 @@ fn build_router_and_state(
         )
         .route("/api/brain/watchers/{id}/run", post(brain::brain_watchers_run_handler))
         .route("/api/brain/compliance-report", get(brain::brain_compliance_report_handler))
+        .route("/api/anonim/capabilities", get(anonim::anonim_capabilities_handler))
+        .route("/api/anonim/scan", post(anonim::anonim_scan_handler))
+        .route("/api/anonim/process", post(anonim::anonim_process_handler))
+        .route("/api/anonim/jobs", get(anonim::anonim_jobs_list_handler))
+        .route("/api/anonim/items", get(anonim::anonim_items_list_handler))
+        .route(
+            "/api/anonim/items/{id}",
+            get(anonim::anonim_item_get_handler).delete(anonim::anonim_item_delete_handler),
+        )
+        .route(
+            "/api/anonim/items/{id}/rehydrate",
+            post(anonim::anonim_item_rehydrate_handler),
+        )
+        .route("/api/anonim/entity-links", get(anonim::anonim_entity_links_handler))
+        .route(
+            "/api/anonim/image/save-redacted",
+            post(anonim::anonim_save_redacted_image_handler),
+        )
+        .route("/api/anonim/media-preview", get(anonim::anonim_media_preview_handler))
         .route(
             "/api/partners/grants",
             get(partners::partners_list_handler).post(partners::partners_create_handler),

@@ -7,6 +7,7 @@ import {
   Copy,
   Edit3,
   Eye,
+  EyeOff,
   FilePlus2,
   FileText,
   FolderKanban,
@@ -51,6 +52,7 @@ export interface FileContextMenuProps {
   onSendToCopyPass?: () => void;
   onSendToSync: () => void;
   onSendToProject?: (entry: FileEntry) => void;
+  onSendToAnonimPass?: (entry: FileEntry) => void;
   onShareExternal?: (entry: FileEntry) => void;
   onReveal: (entry: FileEntry) => void;
   onCopyPath: (entry: FileEntry) => void;
@@ -90,6 +92,7 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
   onSendToCopyPass,
   onSendToSync,
   onSendToProject,
+  onSendToAnonimPass,
   onShareExternal,
   onReveal,
   onCopyPath,
@@ -285,6 +288,12 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             <button className="ctx-item" onClick={() => run(() => onSendToProject(entry))}>
               <FolderKanban size={14} />
               <span>{tr("Küldés ProjectPass projektbe…", "Send to ProjectPass…")}</span>
+            </button>
+          )}
+          {onSendToAnonimPass && (
+            <button className="ctx-item" onClick={() => run(() => onSendToAnonimPass(entry))}>
+              <EyeOff size={14} />
+              <span>{tr("Anonimizálás & MD átírás (AnonimPass)…", "Anonymize & .md Export (AnonimPass)…")}</span>
             </button>
           )}
           {onShareExternal && !entry.is_dir && (

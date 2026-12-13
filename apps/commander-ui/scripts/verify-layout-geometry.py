@@ -718,6 +718,112 @@ def install_mock_daemon_routes(page) -> None:
             data = []
         elif ep == "/api/brain/compliance-report":
             data = {"generated_at_ms": 1765560000000, "machine": "MacBook-Pro", "network_mode": "EuCosmos", "vault_unlocked": True, "audit_chain_valid": True, "audit_total_entries": 12, "audit_head_hash": "abc12345", "total_docs": 1, "total_bytes": 2048, "total_pii_tokens": 2, "total_secrets_redacted": 1, "watchers_count": 0, "enclaves_count": 1, "roles_count": 1, "channels_count": 0, "safety_total_files": 10, "safety_red_files": 0, "safety_yellow_files": 2, "safety_green_files": 8, "report_blake3": "deadbeef1234567890", "markdown_report": "# GDPR"}
+        elif ep == "/api/anonim/capabilities":
+            data = {
+                "os": "macos",
+                "arch": "aarch64",
+                "is_mobile": False,
+                "total_ram_gb": 16.0,
+                "available_ram_gb": 8.0,
+                "cpu_cores": 10,
+                "ollama_online": False,
+                "ollama_url": "http://127.0.0.1:11434",
+                "text_models": [],
+                "vision_models": [],
+                "has_tesseract": False,
+                "has_ffmpeg": False,
+                "has_ffprobe": False,
+                "has_whisper_cli": False,
+                "has_textutil": True,
+                "local_llm_supported": True,
+                "warnings": [
+                    {
+                        "code": "ollama_unavailable",
+                        "severity": "warn",
+                        "title_hu": "Lokális Ollama szövegmodell nem fut",
+                        "title_en": "Local Ollama text LLM not running",
+                        "detail_hu": "Determinisztikus Rust anonimizáló aktív.",
+                        "detail_en": "Deterministic Rust rule engine active.",
+                    }
+                ],
+            }
+        elif ep == "/api/anonim/jobs":
+            data = [
+                {
+                    "id": "ajob_1",
+                    "root_path": "/Users/demo/Contracts",
+                    "include_subfolders": True,
+                    "status": "completed",
+                    "total_files": 1,
+                    "processed_files": 1,
+                    "docs_count": 1,
+                    "images_count": 0,
+                    "videos_count": 0,
+                    "contacts_created": 1,
+                    "pii_tokens_count": 3,
+                    "secrets_redacted_count": 1,
+                    "output_dir": "",
+                    "local_model": "",
+                    "warnings": [],
+                    "created_at_ms": 1765560000000,
+                    "updated_at_ms": 1765560000000,
+                }
+            ]
+        elif ep == "/api/anonim/items":
+            data = [
+                {
+                    "id": "aitm_1",
+                    "job_id": "ajob_1",
+                    "source_path": "/Users/demo/Contracts/nda.docx",
+                    "file_name": "nda.docx",
+                    "media_kind": "document",
+                    "ext": "docx",
+                    "byte_size": 4096,
+                    "markdown_anonymized": "# nda.docx\n\n[[SP:ORG:SP-ORG-12345678]] — [[SP:TRADE_SECRET:REDACTED]]",
+                    "output_md_path": "/Users/demo/Contracts/anonim_md/nda.anon.md",
+                    "brain_doc_id": "bdoc_1",
+                    "pii_session_id": "anon_pii_1",
+                    "ocr_text": "",
+                    "visual_description": "",
+                    "transcript_text": "",
+                    "tags": ["anonimpass", "docx"],
+                    "redacted_image_path": "",
+                    "face_count": 0,
+                    "faces_redacted_count": 0,
+                    "face_mode": "none",
+                    "pii_tokens_count": 3,
+                    "secrets_redacted_count": 1,
+                    "linked_contact_ids": ["cnt_1"],
+                    "entity_mappings": [
+                        {
+                            "token": "[[SP:ORG:SP-ORG-12345678]]",
+                            "anon_id": "SP-ORG-12345678",
+                            "entity_kind": "company",
+                            "field_kind": "COMPANY",
+                            "contact_id": "",
+                            "company_id": "cmp_1",
+                            "masked_preview": "Su***t.",
+                        }
+                    ],
+                    "engine_used": "rust_deterministic",
+                    "warnings": [],
+                    "created_at_ms": 1765560000000,
+                    "updated_at_ms": 1765560000000,
+                }
+            ]
+        elif ep == "/api/anonim/entity-links":
+            data = [
+                {
+                    "id": "alink_1",
+                    "anon_token": "SP-ORG-12345678",
+                    "entity_kind": "company",
+                    "contact_id": "",
+                    "company_id": "cmp_1",
+                    "display_label": "SP-ORG-12345678 (Su***t.)",
+                    "source_item_id": "aitm_1",
+                    "created_at_ms": 1765560000000,
+                }
+            ]
         elif ep == "/api/partners/grants":
             data = {"local_node_id": "sp-node-mock-01", "grants": [], "incoming": []}
         elif ep == "/api/agents/governance":
@@ -820,6 +926,8 @@ def main() -> int:
                     "rolepass",
                     "connectpass",
                     "brainpass",
+                    "anonimpass",
+                    "autopass",
                     "queuepass",
                     "cloudpass",
                     "agentpass",
@@ -842,7 +950,7 @@ def main() -> int:
                                 terms_version: "2026.05-alpha"
                             }}));
                             localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({{
-                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
+                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
                             }}));
                             """
                         )
@@ -863,6 +971,23 @@ def main() -> int:
                                     auto_tab.click()
                                     page.wait_for_timeout(140)
                                     audit_page(page, errors, f"{lang} | {vp_label} | brainpass-automation")
+                            elif app_id == "autopass":
+                                open_studio_btn = page.locator(".suite-header button.btn-primary").first
+                                if open_studio_btn.count() > 0 and open_studio_btn.is_visible():
+                                    open_studio_btn.click()
+                                    page.wait_for_selector("[data-testid='autopass-studio-modal']", timeout=5000)
+                                    page.wait_for_timeout(140)
+                                    audit_page(page, errors, f"{lang} | {vp_label} | autopass-studio")
+                                    trig_node = page.locator("[data-testid='autopass-node-trigger']").first
+                                    if trig_node.count() > 0:
+                                        trig_node.click()
+                                        page.wait_for_selector("[data-testid='autopass-node-popup']", timeout=4000)
+                                        page.wait_for_timeout(120)
+                                        audit_page(page, errors, f"{lang} | {vp_label} | autopass-node-popup")
+                                        page.keyboard.press("Escape")
+                                        page.wait_for_timeout(80)
+                                    page.keyboard.press("Escape")
+                                    page.wait_for_timeout(100)
 
                         # Also open Space Deck Drawer at this viewport & audit
                         page.locator(".sp-deck-trigger-btn").first.click()
@@ -963,7 +1088,7 @@ def main() -> int:
                             mpage.wait_for_timeout(180)
                             audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-canvas")
 
-                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "queuepass"):
+                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "autopass", "queuepass"):
                             mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
                             mpage.wait_for_timeout(120)
                             mpage.locator(f".mobile-drawer-list button[data-mobile-app='{extra_mod}']").first.click()
@@ -975,6 +1100,23 @@ def main() -> int:
                                     auto_tab.click()
                                     mpage.wait_for_timeout(140)
                                     audit_page(mpage, merrors, f"{lang} | {vp_tag} | brainpass-automation")
+                            elif extra_mod == "autopass":
+                                open_mstudio = mpage.locator(".suite-header button.btn-primary").first
+                                if open_mstudio.count() > 0 and open_mstudio.is_visible():
+                                    open_mstudio.click()
+                                    mpage.wait_for_selector("[data-testid='autopass-studio-modal']", timeout=5000)
+                                    mpage.wait_for_timeout(140)
+                                    audit_page(mpage, merrors, f"{lang} | {vp_tag} | autopass-studio-mobile")
+                                    mtrig = mpage.locator("[data-testid='autopass-node-trigger']").first
+                                    if mtrig.count() > 0:
+                                        mtrig.click()
+                                        mpage.wait_for_selector("[data-testid='autopass-node-popup']", timeout=4000)
+                                        mpage.wait_for_timeout(120)
+                                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | autopass-node-popup-mobile")
+                                        mpage.locator(".auto-node-popup-head button.icon-btn").first.click()
+                                        mpage.wait_for_timeout(80)
+                                    mpage.locator(".auto-studio-controls button.icon-btn").first.click()
+                                    mpage.wait_for_timeout(100)
 
                         mctx.close()
                         print(f"PASS: [{lang}] {vp_tag} — all 17 mobile views & modals (0 overlaps, 0 clipping, 0 overflow)")

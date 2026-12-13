@@ -291,6 +291,10 @@
     "{0} felderített chat/csoport",
     "Core UI"
   ],
+  "{0} documents": [
+    "{0} dokumentum",
+    "Core UI"
+  ],
   "{0} enabled.": [
     "{0} bekapcsolva.",
     "AutoPass"
@@ -299,8 +303,20 @@
     "{0} bejegyzés",
     "Core UI"
   ],
+  "{0} faces blurred": [
+    "{0} arc kockázva",
+    "Core UI"
+  ],
+  "{0} files · {1} PII tokens · {2} secrets · {3} ContactsPass created": [
+    "{0} fájl · {1} PII token · {2} titok · {3} új ContactsPass",
+    "Core UI"
+  ],
   "{0} free": [
     "{0} szabad",
+    "Core UI"
+  ],
+  "{0} images": [
+    "{0} kép",
     "Core UI"
   ],
   "{0} IPs": [
@@ -351,6 +367,10 @@
     "{0} fizikai / {1} logikai mag · {2}",
     "Core UI"
   ],
+  "{0} PII": [
+    "{0} PII",
+    "Core UI"
+  ],
   "{0} PII tokens": [
     "{0} PII kulcspár",
     "Core UI"
@@ -361,6 +381,10 @@
   ],
   "{0} running": [
     "{0} fut most",
+    "Core UI"
+  ],
+  "{0} secret": [
+    "{0} titok",
     "Core UI"
   ],
   "{0} sets X-Frame-Options / CSP frame-ancestors.": [
@@ -403,6 +427,10 @@
     "{0} token / nap",
     "Core UI"
   ],
+  "{0} videos": [
+    "{0} videó",
+    "Core UI"
+  ],
   "{0} visible modules": [
     "{0} látható modul",
     "Core UI"
@@ -417,6 +445,10 @@
   ],
   "{0}: {1} / {2} ({3}% used) · ": [
     "{0}: {1} / {2} ({3}% használt) · ",
+    "Core UI"
+  ],
+  "{0}/{1} · {2} GB RAM · {3} cores": [
+    "{0}/{1} · {2} GB RAM · {3} mag",
     "Core UI"
   ],
   "{0}/100 score": [
@@ -1075,6 +1107,10 @@
     "1. S3 / Szuverén Felhő mentés",
     "DrivePass"
   ],
+  "1. Select File or Folder (with Subfolders)": [
+    "1. Fájl vagy mappa (almappákkal) kijelölése",
+    "Core UI"
+  ],
   "1. Trigger": [
     "1. Indító",
     "AutoPass"
@@ -1149,6 +1185,10 @@
   ],
   "2. Paste partner's Answer code...": [
     "2. Illeszd be a másik fél Answer kódját...",
+    "Core UI"
+  ],
+  "2. PII Scope & Business Secret Protection": [
+    "2. Anonimizálási szabályok & Üzleti titok védelem",
     "Core UI"
   ],
   "2. ProjectPass — Unified Projects, Tasks & Linked Drives": [
@@ -1599,6 +1639,10 @@
     "Székhely",
     "ContactsPass"
   ],
+  "Addresses": [
+    "Lakcím / Székhely",
+    "Core UI"
+  ],
   "Admin": [
     "Adminisztrátor",
     "Settings & Auth"
@@ -1915,6 +1959,10 @@
     "Összes mozgás",
     "CopyPass"
   ],
+  "All faces": [
+    "Minden arc",
+    "Core UI"
+  ],
   "All Internal Modules": [
     "Összes belső modul (Notes + Talk + Connect + Drive + Cloud)",
     "Core UI"
@@ -2087,8 +2135,32 @@
     "Jelölések",
     "ScreenPass"
   ],
+  "AnonimPass — PII/Secret Anonymizer (.md + ContactsPass IDs) & Face Pixelator": [
+    "AnonimPass — PII/üzleti titok anonimizáló (.md + ContactsPass ID) & Fotó arc-kockázó",
+    "Core UI"
+  ],
+  "AnonimPass (PII Anonymizer, Media Index & Face Pixelator)": [
+    "AnonimPass (PII & Üzleti Titok Anonimizáló, Kép/Videó & Arc-kockázó)",
+    "Core UI"
+  ],
+  "AnonimPass completed: {0} files converted & anonymized!": [
+    "AnonimPass kész: {0} fájl feldolgozva és anonimizálva!",
+    "Core UI"
+  ],
+  "Anonymize & .md Export (AnonimPass)…": [
+    "Anonimizálás & MD átírás (AnonimPass)…",
+    "Core UI"
+  ],
   "Anonymize & Save": [
     "Anonimizálás & Mentés a Vaultba",
+    "Core UI"
+  ],
+  "anonymize pii trade secret md docx xlsx ocr image video face blur contactspass": [
+    "anonim pii titok md docx xlsx ocr kép videó arc kockázó contactspass",
+    "Core UI"
+  ],
+  "Anonymized → ContactsPass Unique ID Map": [
+    "Anonimizált → ContactsPass Egyedi Azonosító Térkép",
     "Core UI"
   ],
   "Anonymized PII Tokens": [
@@ -2130,6 +2202,10 @@
   "Any external AI or local model can directly access FilePass files, ProjectPass tasks, TalkPass channels, and AgentPass.": [
     "Bármelyik külső AI vagy lokális modell közvetlenül eléri a FilePass fájlokat, ProjectPass feladatokat, TalkPass csatornákat és az AgentPass-t.",
     "AgentPass"
+  ],
+  "API & private keys": [
+    "API kulcsok / privát kulcsok",
+    "Core UI"
   ],
   "API Endpoint URL": [
     "API Végpont URL",
@@ -2607,6 +2683,10 @@
     "Vissza",
     "SpaceDeck & Store"
   ],
+  "Back to list": [
+    "Vissza a listához",
+    "Core UI"
+  ],
   "Back to parent task": [
     "Vissza a szülő feladathoz",
     "Core UI"
@@ -2739,6 +2819,10 @@
     "Üres rajztábla létrehozva!",
     "ScreenPass"
   ],
+  "Block:": [
+    "Méret:",
+    "Core UI"
+  ],
   "Blocked outbound calls: {0} · Zero-Knowledge AEAD: {1} · Vault: {2}": [
     "Blokkolt külső hívások: {0} · Zero-Knowledge AEAD: {1} · Vault: {2}",
     "Settings & Auth"
@@ -2753,6 +2837,10 @@
   ],
   "Blue = Internet / P2P": [
     "Kék = Internet / P2P",
+    "Core UI"
+  ],
+  "Blur": [
+    "Elmosás (Blur)",
     "Core UI"
   ],
   "Blur / Redact": [
@@ -2911,6 +2999,10 @@
     "Beépített LAN & Saját VPN Mesh Hub",
     "Settings & Auth"
   ],
+  "Built-in Rust rule engine": [
+    "Beépített Rust szabálymotor",
+    "Core UI"
+  ],
   "Business messaging": [
     "Üzleti üzenetküldés",
     "Core UI"
@@ -2918,6 +3010,10 @@
   "Business OS": [
     "Vezetői Rendszer",
     "SpaceDeck & Store"
+  ],
+  "Business secrets": [
+    "Üzleti titok záradékok",
+    "Core UI"
   ],
   "By Content (BLAKE3)": [
     "Tartalom szerint (BLAKE3)",
@@ -3075,6 +3171,10 @@
     "Kategória",
     "AgentPass"
   ],
+  "Change Reference Face": [
+    "Referencia arc cseréje",
+    "Core UI"
+  ],
   "Change Timeline & 1-Click Restore": [
     "Változásnapló & 1-kattintásos Visszaállítás",
     "SpaceDeck & Store"
@@ -3179,6 +3279,10 @@
     "Mentési pont neve...",
     "SpaceDeck & Store"
   ],
+  "Choose .anon.md output folder": [
+    "Kimeneti .anon.md mappa választása",
+    "Core UI"
+  ],
   "Choose a folder to back up...": [
     "Válassz mentendő mappát...",
     "CloudPass"
@@ -3246,6 +3350,10 @@
   "Click 'Manage R2 API Tokens' -> 'Create API token' (with Read & Write permissions).": [
     "Kattints a 'Manage R2 API Tokens' -> 'Create API token' gombra (Read & Write jogosultsággal).",
     "CloudPass"
+  ],
+  "Click a detected box to toggle it, or drag to draw a custom redaction box.": [
+    "Kattints egy keretre a ki/bekapcsoláshoz, vagy húzz új téglalapot az egérrel/ujjal.",
+    "Core UI"
   ],
   "Click any node circle to configure in a popup": [
     "Kattints bármelyik csomópontra a felugró beállításhoz",
@@ -3703,6 +3811,10 @@
     "Cégnév *",
     "ContactsPass"
   ],
+  "Company names": [
+    "Cégnevek",
+    "Core UI"
+  ],
   "Company or client name": [
     "Cégnév vagy partner",
     "ProjectPass"
@@ -3991,6 +4103,14 @@
     "ContactsPass (névjegyzék és partnerek)",
     "Settings & Auth"
   ],
+  "ContactsPass IDs ({0})": [
+    "ContactsPass ID Térkép ({0})",
+    "Core UI"
+  ],
+  "ContactsPass IDs:": [
+    "ContactsPass párosítások:",
+    "Core UI"
+  ],
   "contains": [
     "tartalmazza",
     "AutoPass"
@@ -4277,6 +4397,10 @@
   ],
   "Corporate Vault knowledge brain, anonymized Markdown index & scoped agent search": [
     "Központi vállalati Vault tudásbázis, Markdown/PII-anonimizált kereső & agent hozzáférés",
+    "Core UI"
+  ],
+  "Could not load image preview.": [
+    "A kép előnézete nem tölthető be.",
     "Core UI"
   ],
   "Counter": [
@@ -4626,6 +4750,10 @@
   "Custom Rule": [
     "Egyedi szabály",
     "DrivePass"
+  ],
+  "Custom trade-secret keywords / codenames (comma or newline separated):": [
+    "Egyedi üzleti titok kifejezések / kódnevek (vesszővel vagy új sorral elválasztva):",
+    "Core UI"
   ],
   "Custom: {0}": [
     "Egyéni: {0}",
@@ -5595,6 +5723,10 @@
     "Pl. Precíz Senior Architect",
     "AgentPass"
   ],
+  "e.g. Project Phoenix, 42% margin, Exclusive vendor deal": [
+    "pl. Projekt Főnix, 42% árrés, Exkluzív beszállítói kulcs",
+    "Core UI"
+  ],
   "e.g. Sprint #3, Sales...": [
     "Pl. Sprint #3, Pénzügy, Sales Pipeline...",
     "Core UI"
@@ -5754,6 +5886,10 @@
   "Email address": [
     "E-mail cím",
     "ContactsPass"
+  ],
+  "Email addresses": [
+    "E-mail címek",
+    "Core UI"
   ],
   "Email API Key": [
     "Email API Kulcs",
@@ -6287,6 +6423,10 @@
     "fájl",
     "Core UI"
   ],
+  "Face Pixelator": [
+    "Fotó Arc-Kockázó",
+    "Core UI"
+  ],
   "Facebook Page Access Token": [
     "Facebook Page Access Token",
     "Core UI"
@@ -6445,6 +6585,10 @@
   ],
   "File Ops": [
     "Fájlműveletek",
+    "Core UI"
+  ],
+  "File or folder path (Word, Excel, PDF, TXT, images, videos)...": [
+    "Fájl vagy mappa útvonal (Word, Excel, PDF, TXT, kép, videó)...",
     "Core UI"
   ],
   "File rules": [
@@ -6743,6 +6887,10 @@
     "Előre",
     "SpaceDeck & Store"
   ],
+  "Frame extract ready (no Whisper)": [
+    "Kockakinyerés kész (Whisper hiányzik)",
+    "Core UI"
+  ],
   "Frame rate": [
     "Frissítési sebesség",
     "RemotePass"
@@ -6826,6 +6974,10 @@
   "Full JSON": [
     "Teljes JSON",
     "Settings & Auth"
+  ],
+  "Full local video transcription": [
+    "Teljes lokális videó-átírás",
+    "Core UI"
   ],
   "Full Machine View & Edit Anywhere": [
     "Egész gépet lát & módosít bárhol",
@@ -7371,6 +7523,10 @@
     "Megértettem, hogy ez egy Early Alpha rendszer, saját felelősségre használom, és elfogadom az ÁSZF-et ({0}).",
     "SpaceDeck & Store"
   ],
+  "IBAN, tax IDs, cards": [
+    "IBAN, adószám, kártyák",
+    "Core UI"
+  ],
   "ICE API URL": [
     "ICE API URL",
     "Settings & Auth"
@@ -7426,6 +7582,14 @@
   "Image / Video": [
     "Kép / Videó",
     "AgentPass"
+  ],
+  "Image OCR & Vision Caption": [
+    "Kép OCR & Vision leírás",
+    "Core UI"
+  ],
+  "Images": [
+    "Képek",
+    "Core UI"
   ],
   "IMAP / SMTP / HTTP API": [
     "Ügyfél & cég levelezés",
@@ -7569,6 +7733,10 @@
   ],
   "Index Folder into Brain": [
     "Mappa beolvasása a Vault agyba",
+    "Core UI"
+  ],
+  "Index in BrainPass Vault search": [
+    "Indexelés a BrainPass Vault keresőbe",
     "Core UI"
   ],
   "Index Path": [
@@ -7752,7 +7920,7 @@
     "Settings & Auth"
   ],
   "Internal": [
-    "Belső céges",
+    "Belső vállalati",
     "Core UI"
   ],
   "Internal / Cloud sources": [
@@ -8307,6 +8475,10 @@
     "Útvonalak betöltése új másoláshoz",
     "CopyPass"
   ],
+  "Load Photo": [
+    "Fotó kiválasztása",
+    "Core UI"
+  ],
   "Load starter template (optional):": [
     "Sablon betöltése (opcionális):",
     "Core UI"
@@ -8371,6 +8543,10 @@
     "Monitor #{0} élő képkocka betöltése…",
     "RemotePass"
   ],
+  "Loading local Canvas / TensorFlow.js...": [
+    "Kliensoldali Canvas / TensorFlow.js betöltése...",
+    "Core UI"
+  ],
   "Loading note...": [
     "Jegyzet betöltése...",
     "NotesPass"
@@ -8407,6 +8583,10 @@
     "Local / Kikapcsolva (0× token)",
     "DrivePass"
   ],
+  "Local AI & Hardware Readiness": [
+    "Lokális AI & Gép-kapacitás ellenőrzés",
+    "Core UI"
+  ],
   "Local AI model bundle.": [
     "Helyi AI modell csomag.",
     "ModelPass"
@@ -8421,6 +8601,14 @@
   ],
   "Local call": [
     "Helyi hívás",
+    "Core UI"
+  ],
+  "Local Canvas": [
+    "Helyi Canvas",
+    "Core UI"
+  ],
+  "Local Canvas graphics engine is unavailable on this device": [
+    "A helyi képfeldolgozó Canvas nem érhető el ezen az eszközön",
     "Core UI"
   ],
   "Local contact chat · {0}": [
@@ -8575,6 +8763,18 @@
     "Csak helyi / Offline",
     "Settings & Auth"
   ],
+  "Local Photo Face Pixelator (100% offline)": [
+    "Lokális Fotó Arc-Kockázó (100% offline)",
+    "Core UI"
+  ],
+  "Local PII & trade-secret anonymizer (.md + ContactsPass IDs), media indexer & face pixelator": [
+    "Helyi PII & üzleti titok anonimizáló (.md + ContactsPass ID), kép/videó indexelő és fotó arc-kockázó",
+    "Core UI"
+  ],
+  "Local PII & trade-secret anonymizer (.md + ContactsPass IDs), media OCR indexer & face pixelator": [
+    "Lokális PII/üzleti titok anonimizáló (.md + ContactsPass ID), OCR/videó indexelő & fotó arc-kockázó",
+    "Core UI"
+  ],
   "Local profile": [
     "Helyi profil",
     "TalkPass & AI"
@@ -8599,9 +8799,29 @@
     "Helyi TensorFlow.js szándékfelismerő motor",
     "TalkPass & AI"
   ],
+  "Local Text LLM": [
+    "Lokális szövegmodell",
+    "Core UI"
+  ],
+  "Local Text LLM (Ollama)": [
+    "Lokális szövegmodell (Ollama)",
+    "Core UI"
+  ],
   "Local Ticket Draft & Tracking": [
     "Helyi Ticket piszkozat & nyomon követés",
     "SpaceHub"
+  ],
+  "Local Vault Rehydrate": [
+    "Helyi Vault visszafejtés",
+    "Core UI"
+  ],
+  "Local Vault rehydration ready (audited).": [
+    "Helyi Vault visszafejtés kész (audit naplózva).",
+    "Core UI"
+  ],
+  "Local Vision LLM (for images)": [
+    "Lokális Vision modell (képekhez)",
+    "Core UI"
   ],
   "Local-only measurement": [
     "Csak lokális mérés",
@@ -8674,6 +8894,10 @@
   "Low": [
     "Alacsony",
     "AgentPass"
+  ],
+  "Low client RAM — lightweight processing active": [
+    "Kevés kliens memória — könnyített feldolgozási mód",
+    "Core UI"
   ],
   "Low Disk Space Alert": [
     "Kevés tárhely riasztás",
@@ -8905,6 +9129,10 @@
   ],
   "Master password…": [
     "Mesterjelszó…",
+    "Core UI"
+  ],
+  "Match specific person": [
+    "Csak adott személy keresése",
     "Core UI"
   ],
   "matches": [
@@ -9267,6 +9495,10 @@
     "Bővebb eszközök (meghajtók, fülek, nézet)",
     "Core UI"
   ],
+  "Mosaic Pixelate": [
+    "Mozaik kockázás",
+    "Core UI"
+  ],
   "Most Items (Smallest First)": [
     "Legtöbb fájl (kisebbek előre)",
     "Core UI"
@@ -9402,6 +9634,10 @@
   "Name*": [
     "Név*",
     "SpaceHub"
+  ],
+  "Native OS FaceDetector unavailable — built-in local geometry + manual boxes active": [
+    "Natív OS FaceDetector nem elérhető — beépített lokális geometria + manuális kijelölés aktív",
+    "Core UI"
   ],
   "Native SkillPass S3 storage (100 MB free + Space Credits)": [
     "Natív SkillPass S3 tárhely (100 MB ingyenes + Space Kreditek)",
@@ -9699,6 +9935,14 @@
     "Még nincs felvett AI agent az AgentPass-ban.",
     "TalkPass & AI"
   ],
+  "No anonymized entity links yet. Run a document scan with ContactsPass sync enabled!": [
+    "Még nem jött létre anonimizált személy- vagy cégkapcsolat. Futtass egy dokumentum-szkennelést a ContactsPass opcióval!",
+    "Core UI"
+  ],
+  "No anonymized items indexed yet": [
+    "Még nincs anonimizált elem a keresőben",
+    "Core UI"
+  ],
   "No assignments yet. Bind a user, supplier, client or AI agent above.": [
     "Még nincs egyedi hozzárendelés. A fenti űrlapon köthetsz felhasználót, céget vagy AI agentet szerepkörhöz.",
     "Core UI"
@@ -9767,8 +10011,16 @@
     "Hitelesítés nélkül (Aláírt Workflow URL)",
     "Core UI"
   ],
+  "No faces auto-detected — drag a rectangle on the photo manually!": [
+    "Nem észleltünk automatikus arcot — húzz keretet kézzel a fotón!",
+    "Core UI"
+  ],
   "No favorites": [
     "Nincs kedvenc",
+    "Core UI"
+  ],
+  "No ffmpeg": [
+    "Nincs ffmpeg",
     "Core UI"
   ],
   "No files match this filter yet — run Quick Index on your drives.": [
@@ -10239,6 +10491,10 @@
     "Teljes Offline / Air-Gapped mód aktív (0 külső internet · blokkolt hívások: {0}). Kattints a hálózati beállításokhoz.",
     "Core UI"
   ],
+  "Offline / Rust rule engine active": [
+    "Offline / Rust motor aktív",
+    "Core UI"
+  ],
   "Offline Catalog": [
     "Offline katalógus",
     "Core UI"
@@ -10318,6 +10574,10 @@
   "Online": [
     "Online",
     "DrivePass"
+  ],
+  "Online ({0} models)": [
+    "Aktív ({0} modell)",
+    "Core UI"
   ],
   "Online / Known Peers": [
     "Online / Ismert gép",
@@ -10411,6 +10671,10 @@
     "Megnyitás böngészőben",
     "EditPass"
   ],
+  "Open Face Pixelator": [
+    "Arc-kockázó megnyitása",
+    "Core UI"
+  ],
   "Open folder": [
     "Mappa megnyitása",
     "EditPass"
@@ -10442,6 +10706,10 @@
   "Open in BrainPass": [
     "Megnyitás BrainPass-ban",
     "QueuePass"
+  ],
+  "Open in ContactsPass": [
+    "Megnyitás ContactsPass-ban",
+    "Core UI"
   ],
   "Open in CopyPass": [
     "Megnyitás CopyPass-ben",
@@ -10738,6 +11006,14 @@
   "OTHER NOTES": [
     "EGYÉB JEGYZETEK",
     "NotesPass"
+  ],
+  "Output .anon.md folder (empty = source/anonim_md)": [
+    "Kimeneti .anon.md mappa (üres = eredeti mappa/anonim_md)",
+    "Core UI"
+  ],
+  "Output Dir": [
+    "Célmappa",
+    "Core UI"
   ],
   "Overflow by {0} (free space: {1}). Click \"Auto-Fill What Fits\" or \"Keep Green Only\".": [
     "Túllépés: {0}-tal több van kijelölve, mint amennyi elfér ({1}). Kattints az „Automatikus kitöltés (ami belefér)” vagy „Csak a beleférők” gombra!",
@@ -11079,9 +11355,21 @@
     "Személyiség / Szerep (Persona)",
     "AgentPass"
   ],
+  "Personal data → ContactsPass + Unique ID": [
+    "Személyes adatok → ContactsPass + Egyedi ID csere",
+    "Core UI"
+  ],
   "Personal Info": [
     "Személyes adatok",
     "Settings & Auth"
+  ],
+  "Personal names": [
+    "Személynevek",
+    "Core UI"
+  ],
+  "Persons & companies extracted from documents receive deterministic SP-CID / SP-ORG IDs in ContactsPass.": [
+    "A dokumentumokból kivett személyek és cégek egyedi SP-CID / SP-ORG azonosítóval kerülnek be a ContactsPass-ba.",
+    "Core UI"
   ],
   "Phone": [
     "Telefon",
@@ -11091,9 +11379,17 @@
     "Phone Number ID",
     "Core UI"
   ],
+  "Phone numbers": [
+    "Telefonszámok",
+    "Core UI"
+  ],
   "Photo AI Batch": [
     "Fotók feldolgozása Local AI-val",
     "QueuePass"
+  ],
+  "Photo Face Redactor": [
+    "Fotó arc-kockázó motor",
+    "Core UI"
   ],
   "Phrases ({0})": [
     "Kifejezések ({0})",
@@ -11115,6 +11411,10 @@
     "Válassz gépet és meghajtót ebbe a panelbe",
     "Core UI"
   ],
+  "Pick a scanned image or load a local photo!": [
+    "Válassz egy képet a feldolgozottak közül vagy tölts be fotót!",
+    "Core UI"
+  ],
   "Pick any file from the left Project Explorer, open a folder/project, or create a blank document.": [
     "Válassz egy fájlt a bal oldali Projekt Fájlfából, nyiss meg mappát/projektet, vagy hozz létre új dokumentumot!",
     "EditPass"
@@ -11126,6 +11426,10 @@
   "Pick Destination Folder": [
     "Cél mappa kiválasztása",
     "CopyPass"
+  ],
+  "Pick documents, images or videos on the Scan & Anonymize tab.": [
+    "A Szkennelés & Átírás fülön válassz ki dokumentumokat, képeket vagy videókat.",
+    "Core UI"
   ],
   "Pick exactly which modules & widgets are visible per role so focused staff never get overwhelmed by unused tools.": [
     "Állítsd be szerepkörönként, pontosan mely modulok és widgetek jelenjenek meg, így a kezdő vagy részfeladatot végző munkatársak letisztult felületet kapnak.",
@@ -11294,6 +11598,10 @@
   "Pre-Restore": [
     "Visszaállítás előtti",
     "Settings & Auth"
+  ],
+  "Pre-Scan": [
+    "Előszkennelés",
+    "Core UI"
   ],
   "Preferences Only": [
     "Csak beállítások (kímélő)",
@@ -11763,6 +12071,10 @@
     "Óradíj (SPC)",
     "QueuePass"
   ],
+  "Re-detect": [
+    "Újra-észlelés",
+    "Core UI"
+  ],
   "Re-pull": [
     "Frissítés / Újratöltés",
     "ModelPass"
@@ -11835,6 +12147,10 @@
     "P2P érkezett",
     "TalkPass & AI"
   ],
+  "Recent AnonimPass Runs": [
+    "Legutóbbi feldolgozási futások",
+    "Core UI"
+  ],
   "Recent commits": [
     "Legutóbbi commitok",
     "EditPass"
@@ -11889,6 +12205,14 @@
   ],
   "Red: {0} · Enclaves: {1}": [
     "Red: {0} · Enklávék: {1}",
+    "Core UI"
+  ],
+  "Redacted EXIF-free photo saved: {0}": [
+    "Kikockázott, EXIF-mentes kép elmentve: {0}",
+    "Core UI"
+  ],
+  "Redacted photo saved (EXIF stripped)": [
+    "Kikockázott kép mentve (EXIF eltávolítva)",
     "Core UI"
   ],
   "Redirect Dest": [
@@ -12316,7 +12640,7 @@
     "Core UI"
   ],
   "Restricted": [
-    "Szigorúan korlátozott",
+    "Szigorúan bizalmas",
     "Core UI"
   ],
   "results": [
@@ -12505,6 +12829,10 @@
   ],
   "Run a quick BLAKE3 scan to detect single-copy files at risk and search across offline & cloud volumes.": [
     "Indíts egy gyors BLAKE3 leltárszkennelést: azonnal látod, mely fájlok vannak veszélyben (1 példány), hol van már 2 mentésed, és mely fájlok védettek teljes 3-2-1 szabály szerint — offline meghajtókon is kereshetően.",
+    "Core UI"
+  ],
+  "Run Anonymize & .md Export": [
+    "Anonimizálás & .md átírás indítása",
     "Core UI"
   ],
   "Run Git Init": [
@@ -12723,6 +13051,10 @@
     "Protokoll mentése",
     "AgentPass"
   ],
+  "Save Redacted (.anon.png)": [
+    "Kikockázott kép mentése (.anon.png)",
+    "Core UI"
+  ],
   "Save Role": [
     "Mentés",
     "Core UI"
@@ -12758,6 +13090,10 @@
   "Saved": [
     "Mentve",
     "CopyPass"
+  ],
+  "Saved .md: {0}": [
+    "Kimeneti .md: {0}",
+    "Core UI"
   ],
   "Saved ({0} translated keys · {1}%).": [
     "Elmentve ({0} lefordított kulcs · {1}%).",
@@ -12827,6 +13163,10 @@
     "Mentés…",
     "Settings & Auth"
   ],
+  "Scan & Anonymize": [
+    "Szkennelés & Átírás",
+    "Core UI"
+  ],
   "Scan complete ({0}): {1} files ({2} hashed) · Bit-rot: {3}": [
     "Szkennelés kész ({0}): {1} fájl ({2} BLAKE3 hash) · Bit-rot: {3}",
     "DrivePass"
@@ -12846,6 +13186,10 @@
   "Scan Full Machine": [
     "Teljes gép szkennelése",
     "AgentPass"
+  ],
+  "Scan subfolders recursively": [
+    "Almappák rekurzív szkennelése",
+    "Core UI"
   ],
   "Scanned Folders": [
     "Szkennelt mappák",
@@ -13027,6 +13371,10 @@
     "Gép, csoport, tulajdonos vagy IP keresése…",
     "Core UI"
   ],
+  "Search Markdown, image captions, tags, OCR, video transcripts...": [
+    "Keresés szövegben, képleírásban, címkében, OCR-ben, videó-átiratban...",
+    "Core UI"
+  ],
   "Search marketplace...": [
     "Skill, MCP, tool, guardrail, eval...",
     "AgentPass"
@@ -13065,6 +13413,10 @@
   ],
   "Search who / what / target…": [
     "Keresés ki / mit / célpont alapján…",
+    "Core UI"
+  ],
+  "Searchable Library ({0})": [
+    "Kereshető Tároló ({0})",
     "Core UI"
   ],
   "Secret Env Variable Name": [
@@ -13155,6 +13507,10 @@
     "Válassz egy meghajtót a részletes statisztikákhoz és műveletekhez.",
     "DrivePass"
   ],
+  "Select a file or folder to scan.": [
+    "Válassz ki egy fájlt vagy mappát a szkenneléshez.",
+    "Core UI"
+  ],
   "Select a room, machine, SkillPass.ID user, or AI agent.": [
     "Válassz egy szobát, gépet, SkillPass.ID felhasználót vagy AI agentet.",
     "TalkPass & AI"
@@ -13190,6 +13546,10 @@
   "Select folder for AutoPass watcher": [
     "Mappa kiválasztása AutoPass figyeléshez",
     "AutoPass"
+  ],
+  "Select folder to scan": [
+    "Szkennelendő mappa választása",
+    "Core UI"
   ],
   "Select multiple folders for \"{0}\":": [
     "Mappák kijelölése a(z) \"{0}\" projekthez (több mappa is látható lesz bal oldalt):",
@@ -13524,7 +13884,7 @@
     "SpaceDeck & Store"
   ],
   "Show Anonymized": [
-    "Vissza az anonimizálthoz",
+    "Anonimizált nézet",
     "Core UI"
   ],
   "Show details": [
@@ -13947,6 +14307,10 @@
     "Szoftverek ({0})",
     "Core UI"
   ],
+  "Solid Blackout": [
+    "Tömör kitakarás",
+    "Core UI"
+  ],
   "Solo leader": [
     "Önálló vezető",
     "AgentPass"
@@ -14005,6 +14369,10 @@
   ],
   "Specific Drive(s)": [
     "Kiválasztott meghajtó(k)",
+    "Core UI"
+  ],
+  "Specify a file or folder path!": [
+    "Adj meg egy fájl vagy mappa útvonalat!",
     "Core UI"
   ],
   "Speed test finished": [
@@ -14987,6 +15355,10 @@
     "ÁSZF",
     "Settings & Auth"
   ],
+  "Tesseract OCR / Metadata": [
+    "Tesseract OCR / Metaadatok",
+    "Core UI"
+  ],
   "Test": [
     "Teszt",
     "CloudPass"
@@ -15115,6 +15487,10 @@
     "Csak ez a munkatér",
     "ClipPass"
   ],
+  "Threshold: {0}%": [
+    "Küszöb: {0}%",
+    "Core UI"
+  ],
   "Ticket or idea subject...": [
     "Hibajegy vagy ötlet tárgya...",
     "SpaceHub"
@@ -15162,6 +15538,10 @@
   "Title...": [
     "Cím...",
     "NotesPass"
+  ],
+  "Titles & roles": [
+    "Titulusok / Beosztások",
+    "Core UI"
   ],
   "To Do": [
     "Teendő",
@@ -15627,6 +16007,10 @@
     "Feltöltés most",
     "Settings & Auth"
   ],
+  "Upload Reference Face": [
+    "Referencia fotó feltöltése",
+    "Core UI"
+  ],
   "Upload to S3 / Cloud": [
     "Feltöltés S3 / Felhőbe",
     "DrivePass"
@@ -15646,6 +16030,10 @@
   "Urgent": [
     "Kritikus",
     "NotesPass"
+  ],
+  "Use Local LLM/Vision": [
+    "Lokális LLM/Vision használata",
+    "Core UI"
   ],
   "used": [
     "használt",
@@ -15795,6 +16183,10 @@
     "Videó",
     "ModelPass"
   ],
+  "Video Indexer (FFmpeg + Whisper)": [
+    "Videó átírás (FFmpeg + Whisper)",
+    "Core UI"
+  ],
   "Video recording start error: {0}": [
     "Videó felvétel indítási hiba: {0}",
     "ScreenPass"
@@ -15802,6 +16194,10 @@
   "Video Render": [
     "Videó / Render feldolgozás",
     "QueuePass"
+  ],
+  "Videos": [
+    "Videók",
+    "Core UI"
   ],
   "View": [
     "Nézet",
@@ -16018,6 +16414,10 @@
   "Website": [
     "Weboldal",
     "ContactsPass"
+  ],
+  "Websites & URLs": [
+    "Weboldalak / URL-ek",
+    "Core UI"
   ],
   "WebSocket call connection closed.": [
     "WebSocket híváskapcsolat bontva.",
@@ -16294,6 +16694,10 @@
   "Workspaces:": [
     "Munkaterek:",
     "SpaceDeck & Store"
+  ],
+  "Write .anon.md files to disk": [
+    ".anon.md fájlok mentése lemezre",
+    "Core UI"
   ],
   "Write a concise technical summary and a - [ ] formatted test plan.": [
     "Készíts rövid technikai összefoglalót és - [ ] formátumú teszttervet.",

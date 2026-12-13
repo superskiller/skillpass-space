@@ -44,6 +44,7 @@ import type {
 } from "../types/api";
 
 interface AutoPassViewProps {
+  isMobile?: boolean;
   onShowToast: (msg: string) => void;
 }
 
@@ -787,7 +788,7 @@ function getRecipes(tr: (hu: string, en: string) => string): RecipePreset[] {
   ];
 }
 
-export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
+export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, onShowToast }) => {
   const { tr, bcp47, trf } = useI18n();
   const recipes = useMemo(() => getRecipes(tr), [tr]);
 
@@ -1231,8 +1232,11 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <div className="superapp-search" style={{ minWidth: 200 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", width: isMobile ? "100%" : undefined }}>
+          <div
+            className="superapp-search"
+            style={{ minWidth: isMobile ? 0 : 200, flex: isMobile ? "1 1 100%" : undefined }}
+          >
             <Search size={14} />
             <input
               value={search}
@@ -1564,6 +1568,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
           <div
             className="modal-box auto-builder-modal auto-studio-modal"
             data-testid="autopass-studio-modal"
+            data-mobile-studio={isMobile ? "true" : undefined}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               if (e.key === "Escape" && showFolderPicker === null) {
@@ -1592,7 +1597,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                       )}
                     </span>
                   </div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: "100%" }}>
                     <input
                       required
                       className="auto-studio-name-input"
@@ -1613,33 +1618,35 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ onShowToast }) => {
                 </div>
 
                 <div className="auto-studio-controls">
-                  <div className="auto-studio-zoom" title={tr("Vászon nagyítás", "Canvas zoom")}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCanvasZoom((z) => Math.max(0.7, Number((z - 0.1).toFixed(2))))
-                      }
-                      aria-label={tr("Kicsinyítés", "Zoom out")}
-                    >
-                      <Minus size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCanvasZoom(1)}
-                      title={tr("Alapméret (100%)", "Reset zoom (100%)")}
-                    >
-                      {`${Math.round(canvasZoom * 100)}%`}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCanvasZoom((z) => Math.min(1.25, Number((z + 0.1).toFixed(2))))
-                      }
-                      aria-label={tr("Nagyítás", "Zoom in")}
-                    >
-                      <Plus size={12} />
-                    </button>
-                  </div>
+                  {!isMobile && (
+                    <div className="auto-studio-zoom" title={tr("Vászon nagyítás", "Canvas zoom")}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCanvasZoom((z) => Math.max(0.7, Number((z - 0.1).toFixed(2))))
+                        }
+                        aria-label={tr("Kicsinyítés", "Zoom out")}
+                      >
+                        <Minus size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCanvasZoom(1)}
+                        title={tr("Alapméret (100%)", "Reset zoom (100%)")}
+                      >
+                        {`${Math.round(canvasZoom * 100)}%`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCanvasZoom((z) => Math.min(1.25, Number((z + 0.1).toFixed(2))))
+                        }
+                        aria-label={tr("Nagyítás", "Zoom in")}
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
+                  )}
 
                   <button type="button" className="btn-sm" onClick={addActionAndInspect}>
                     <Plus size={13} /> {tr("Új lépés", "Add Step")}

@@ -17,6 +17,7 @@ import {
   Disc3,
   Edit3,
   ExternalLink,
+  EyeOff,
   FolderKanban,
   Globe,
   HardDrive,
@@ -169,6 +170,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     rolepass: "SkillPass · RolePass",
     connectpass: "SkillPass · ConnectPass",
     brainpass: "SkillPass · BrainPass",
+    anonimpass: "SkillPass · AnonimPass",
     webpass: tr("SkillPass · WebPass Böngésző", "SkillPass · WebPass Browser"),
     hub: "SkillPass · Space Hub",
   };
@@ -343,6 +345,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("BrainPass (Vállalati Vault Agy & PII Tudásbázis)", "BrainPass (Vault Knowledge Brain)"),
       icon: <Brain size={18} />,
       onClick: () => onSelectApp("brainpass"),
+    },
+    anonimpass: {
+      label: "Anonim",
+      title: tr("AnonimPass (PII & Üzleti Titok Anonimizáló, Kép/Videó & Arc-kockázó)", "AnonimPass (PII Anonymizer, Media Index & Face Pixelator)"),
+      icon: <EyeOff size={18} />,
+      onClick: () => onSelectApp("anonimpass"),
     },
     webpass: {
       label: "WebPass",

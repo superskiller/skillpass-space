@@ -19,6 +19,7 @@ import {
   Disc3,
   Edit3,
   Eye,
+  EyeOff,
   FilePlus2,
   FileText,
   FolderKanban,
@@ -156,6 +157,9 @@ const ConnectPassView = lazy(() =>
 const BrainPassView = lazy(() =>
   import("./components/BrainPassView").then((m) => ({ default: m.BrainPassView }))
 );
+const AnonimPassView = lazy(() =>
+  import("./components/AnonimPassView").then((m) => ({ default: m.AnonimPassView }))
+);
 const ContactsPassView = lazy(() =>
   import("./components/ContactsPassView").then((m) => ({ default: m.ContactsPassView }))
 );
@@ -246,6 +250,7 @@ export const App: React.FC = () => {
   const [editTabs, setEditTabs] = useState<EditPassTabItem[]>([]);
   const [activeEditTabId, setActiveEditTabId] = useState<string>("");
   const [pendingProjectAtt, setPendingProjectAtt] = useState<PendingProjectAttachment | null>(null);
+  const [pendingAnonimPath, setPendingAnonimPath] = useState<string | null>(null);
   const [targetProjectId, setTargetProjectId] = useState<string | null>(null);
   const [focusDriveDeviceKey, setFocusDriveDeviceKey] = useState<string | null>(null);
   const [focusDriveMountPath, setFocusDriveMountPath] = useState<string | null>(null);
@@ -2763,6 +2768,15 @@ export const App: React.FC = () => {
         run: () => setActiveApp("brainpass"),
       },
       {
+        id: "cmd-app-anonimpass",
+        title: tr(
+          "AnonimPass — PII/üzleti titok anonimizáló (.md + ContactsPass ID) & Fotó arc-kockázó",
+          "AnonimPass — PII/Secret Anonymizer (.md + ContactsPass IDs) & Face Pixelator"
+        ),
+        category: "App",
+        run: () => setActiveApp("anonimpass"),
+      },
+      {
         id: "cmd-app-hub",
         title: "Space Hub (SharePass, Contacts, Tickets, News)",
         category: "App",
@@ -3769,7 +3783,7 @@ export const App: React.FC = () => {
               )}
 
               {activeApp === "autopass" && (
-                <AutoPassView onShowToast={showToast} />
+                <AutoPassView isMobile={isMobile} onShowToast={showToast} />
               )}
 
               {activeApp === "cloudpass" && (
@@ -3904,6 +3918,18 @@ export const App: React.FC = () => {
                     });
                     setActiveApp("projectpass");
                   }}
+                />
+              )}
+
+              {activeApp === "anonimpass" && (
+                <AnonimPassView
+                  isMobile={isMobile}
+                  defaultPath={leftUri}
+                  initialTargetPath={pendingAnonimPath}
+                  onClearInitialTarget={() => setPendingAnonimPath(null)}
+                  onShowToast={showToast}
+                  onOpenContactsPass={() => setActiveApp("contactspass")}
+                  onOpenBrainPass={() => setActiveApp("brainpass")}
                 />
               )}
 
@@ -4062,6 +4088,7 @@ export const App: React.FC = () => {
           rolepass: { label: "RolePass", icon: <ShieldCheck size={18} /> },
           connectpass: { label: "ConnectPass", icon: <Plug size={18} /> },
           brainpass: { label: "BrainPass", icon: <Brain size={18} /> },
+          anonimpass: { label: "AnonimPass", icon: <EyeOff size={18} /> },
           webpass: { label: "WebPass", icon: <Globe size={18} /> },
           drives: { label: "DrivePass", icon: <Disc3 size={18} /> },
           sync: { label: t("shell.sync"), icon: <RefreshCw size={18} /> },
@@ -4446,6 +4473,17 @@ export const App: React.FC = () => {
               >
                 <Brain size={16} />
                 <span>{"BrainPass"}</span>
+              </button>
+              <button
+                data-mobile-app="anonimpass"
+                className={activeApp === "anonimpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("anonimpass");
+                }}
+              >
+                <EyeOff size={16} />
+                <span>{"AnonimPass"}</span>
               </button>
               <button
                 data-mobile-app="hub"
@@ -5340,6 +5378,10 @@ export const App: React.FC = () => {
                 isDir: entry.is_dir,
               });
               setActiveApp("projectpass");
+            }}
+            onSendToAnonimPass={(entry) => {
+              setPendingAnonimPath(entry.path || entry.uri);
+              setActiveApp("anonimpass");
             }}
             onShareExternal={(entry) => {
               setPendingShareUri(entry.uri);

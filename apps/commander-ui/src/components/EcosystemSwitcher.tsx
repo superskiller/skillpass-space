@@ -17,6 +17,7 @@ import {
   Disc3,
   Edit3,
   ExternalLink,
+  EyeOff,
   FolderKanban,
   Globe,
   GripVertical,
@@ -364,6 +365,12 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         label: "BrainPass",
         keywords: tr("agy tudásbázis markdown pii anonimizált szerződés fts kereső vault", "brain knowledge markdown pii anonymize contract fts vault"),
         icon: <Brain size={16} />,
+      },
+      {
+        app: "anonimpass",
+        label: "AnonimPass",
+        keywords: tr("anonim pii titok md docx xlsx ocr kép videó arc kockázó contactspass", "anonymize pii trade secret md docx xlsx ocr image video face blur contactspass"),
+        icon: <EyeOff size={16} />,
       },
       {
         app: "drives",

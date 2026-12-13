@@ -11,6 +11,13 @@ import type {
   AgentSquadDto,
   AgentWorkflowDto,
   AndroidDeviceDiagnostics,
+  AnonimCapabilitiesDto,
+  AnonimEntityLinkDto,
+  AnonimItemDto,
+  AnonimJobDto,
+  AnonimProcessReq,
+  AnonimSaveRedactedImageReq,
+  AnonimScanResultDto,
   AssetSafetyReportDto,
   ComplianceReportDto,
   MeshPeerRecordDto,
@@ -2718,6 +2725,58 @@ export const api = {
     ),
   getBrainComplianceReport: () =>
     apiFetch<BrainComplianceReportDto>("/api/brain/compliance-report"),
+  anonimCapabilities: () =>
+    apiFetch<AnonimCapabilitiesDto>("/api/anonim/capabilities"),
+  anonimScan: (req: { path: string; include_subfolders?: boolean; max_files?: number }) =>
+    apiFetch<AnonimScanResultDto>("/api/anonim/scan", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  anonimProcess: (req: AnonimProcessReq) =>
+    apiFetch<{ ok: boolean; job?: AnonimJobDto | null; items: AnonimItemDto[] }>(
+      "/api/anonim/process",
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  listAnonimJobs: () => apiFetch<AnonimJobDto[]>("/api/anonim/jobs"),
+  listAnonimItems: (params?: { q?: string; media_kind?: string; job_id?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.media_kind && params.media_kind !== "all") qs.set("media_kind", params.media_kind);
+    if (params?.job_id) qs.set("job_id", params.job_id);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const qstr = qs.toString();
+    return apiFetch<AnonimItemDto[]>(`/api/anonim/items${qstr ? `?${qstr}` : ""}`);
+  },
+  getAnonimItem: (id: string) =>
+    apiFetch<AnonimItemDto>(`/api/anonim/items/${encodeURIComponent(id)}`),
+  deleteAnonimItem: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/anonim/items/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  rehydrateAnonimItem: (id: string) =>
+    apiFetch<{ ok: boolean; markdown_rehydrated: string }>(
+      `/api/anonim/items/${encodeURIComponent(id)}/rehydrate`,
+      {
+        method: "POST",
+        body: JSON.stringify({}),
+      }
+    ),
+  listAnonimEntityLinks: () => apiFetch<AnonimEntityLinkDto[]>("/api/anonim/entity-links"),
+  saveAnonimRedactedImage: (req: AnonimSaveRedactedImageReq) =>
+    apiFetch<{ ok: boolean; redacted_image_path: string; item?: AnonimItemDto | null }>(
+      "/api/anonim/image/save-redacted",
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  anonimMediaPreviewUrl: async (path: string): Promise<string> => {
+    const conn = await getDaemonConnection();
+    return `${conn.url}/api/anonim/media-preview?path=${encodeURIComponent(path)}&token=${encodeURIComponent(conn.token)}`;
+  },
   listQueueEnclaves: () => apiFetch<ConfidentialEnclaveDto[]>("/api/queue/enclaves"),
   upsertQueueEnclave: (req: UpsertConfidentialEnclaveReq) =>
     apiFetch<{ ok: boolean; enclave: ConfidentialEnclaveDto }>("/api/queue/enclaves", {

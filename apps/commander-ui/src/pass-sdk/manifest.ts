@@ -271,6 +271,18 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
     webSupported: true,
     mobileSupported: true,
   },
+  anonimpass: {
+    id: "anonimpass",
+    passName: "AnonimPass",
+    mobileTitle: "AnonimPass",
+    descriptionHu: "Lokális PII/üzleti titok anonimizáló (.md + ContactsPass ID), OCR/videó indexelő & fotó arc-kockázó",
+    descriptionEn: "Local PII & trade-secret anonymizer (.md + ContactsPass IDs), media OCR indexer & face pixelator",
+    permissions: ["anonim:scan", "anonim:process", "anonim:rehydrate"],
+    supportsPopout: true,
+    supportsOsIntent: false,
+    webSupported: true,
+    mobileSupported: true,
+  },
   webpass: {
     id: "webpass",
     passName: "WebPass",

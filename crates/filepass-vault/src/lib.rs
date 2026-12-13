@@ -13,6 +13,8 @@ pub use superapp::*;
 pub mod pii;
 pub mod brain;
 pub use brain::*;
+pub mod anonim;
+pub use anonim::*;
 pub mod pq;
 pub mod suite;
 pub use suite::*;
@@ -616,6 +618,7 @@ impl VaultManager {
         init_superapp_schema(&conn)?;
         init_suite_schema(&conn)?;
         init_brain_schema(&conn)?;
+        init_anonim_schema(&conn)?;
 
         let prefs_path = vault_dir.join("vault-prefs.json");
         let prefs: VaultPrefsFile = fs::read_to_string(&prefs_path)
@@ -1353,7 +1356,11 @@ impl VaultManager {
         }
     }
 
-    fn pii_session_salt(&self) -> [u8; 32] {
+    pub fn vault_dir(&self) -> &Path {
+        &self.vault_dir
+    }
+
+    pub(crate) fn pii_session_salt(&self) -> [u8; 32] {
         if let Ok(dek) = self.current_dek() {
             return blake3::derive_key("skillpass-pii/v1/vault-salt", &*dek);
         }
@@ -1402,6 +1409,38 @@ impl VaultManager {
             res.token_map = merged;
         }
         Ok(res)
+    }
+
+    pub fn save_pii_session_tokens(
+        &self,
+        session_id: &str,
+        extra_entries: &[pii::PiiRedactionEntry],
+    ) -> Result<()> {
+        let sid = session_id.trim();
+        if sid.is_empty() || extra_entries.is_empty() || !self.is_unlocked() {
+            return Ok(());
+        }
+        let mut merged = self.load_pii_session_tokens(sid).unwrap_or_default();
+        for entry in extra_entries {
+            if !entry.token.trim().is_empty()
+                && !entry.original.trim().is_empty()
+                && !merged.iter().any(|m| m.token == entry.token)
+            {
+                merged.push(entry.clone());
+            }
+        }
+        let aad = format!("skillpass-zk/v1/pii-session:{sid}");
+        let env = self.seal_cloud_json(&aad, &merged)?;
+        let env_json = serde_json::to_string(&env)?;
+        let now = Self::current_unix_ms() as i64;
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        conn.execute(
+            "INSERT INTO pii_sessions (session_id, token_envelope_json, created_at_ms, updated_at_ms)
+             VALUES (?1, ?2, ?3, ?3)
+             ON CONFLICT(session_id) DO UPDATE SET token_envelope_json = excluded.token_envelope_json, updated_at_ms = excluded.updated_at_ms",
+            params![sid, env_json, now],
+        )?;
+        Ok(())
     }
 
     pub fn load_pii_session_tokens(&self, session_id: &str) -> Result<Vec<pii::PiiRedactionEntry>> {
