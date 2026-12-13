@@ -4,6 +4,19 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.16.0] - 2026-12-13
+
+### MonitorPass v2.5, Make.com-Style AutoPass Visual Scenario Studio, NotesPass Scroll Fix & Universal SWR Cache + Skeletons
+- **MonitorPass v2.5 (`filepass-daemon::monitor`, `MonitorPassView.tsx`)**:
+  - Added hardware/metric icons on CPU, RAM, Temperature/Thermal (`sysinfo::Components` + Apple Silicon thermal level fallback), and Live Network tiles, plus an animated radar beacon (`Élő figyelés`) indicating active network monitoring.
+  - Added real installed-software app icons in front of every CPU, RAM, and Network consumer process row, Publisher (`Gyártó`) dropdown filter, high-visibility `Okos figyelés` highlights & active badge, and owner-gated Normal (`SIGTERM`) & Hard (`SIGKILL` / `taskkill /F` with confirmation modal) process termination logged to the BLAKE3 `audit_chain`.
+  - Redesigned **Biztonság & Pluginok** into a spacious 2-column shield card grid with large 44×44 colored icons and plain-language security explanations, and streamlined **Riasztások** into an active feed + Make.com AutoPass workflow handoff.
+- **Make.com-Style AutoPass Visual Scenario Builder (`AutoPassView.tsx`, `suite.rs`)**:
+  - Upgraded the rule builder and card list with circular visual flow nodes (`Trigger ● ──▶ AND/OR Router ◆ ──▶ Multi-Branch Action Circles ●`), per-branch labels, MonitorPass system triggers/conditions (`monitor_cpu_pct`, `monitor_ram_pct`, `monitor_temp_c`, `monitor_disk_free_pct`, `monitor_watched_app`), actions (`connectpass_alert`, `audit_log`, `terminate_app`), and ready-made MonitorPass recipes.
+- **NotesPass Scroll/Render Fix & Universal Instant Caching (`viewCache.ts`, `ModuleSkeleton.tsx`, `modern-web.css`, `superapp.css`)**:
+  - Fixed WKWebView `column-count: 3` masonry scroll jumping and blank white card rendering by removing `content-visibility: auto` on variable-height masonry cards and stabilizing `inline-flex` column breaks, while eliminating double-fetch re-renders.
+  - Added NotesPass-grade outer breathing room (`20px 24px 32px` desktop / `12px 12px 24px` mobile) to `.vault-view` modules and rolled out two-tier L1 memory + L2 `sessionStorage` SWR caching (`viewCache`) plus shared `<ModuleSkeleton />` fallbacks across all 19 data-driven `*Pass` views.
+
 ## [2.15.1] - 2026-12-13
 
 ### Live Streaming Updater Progress (%, Speed, ETA, 4-Step Guide), Topbar Version Badge & Windows CI Fix
