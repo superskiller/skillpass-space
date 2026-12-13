@@ -815,40 +815,48 @@ async fn execute_single_action_step(
 
             let mut delivered_cnt = 0usize;
             for ch in &channels {
-                if ch.provider == "telegram" && ch.has_secret {
-                    if let Ok(sent) =
-                        crate::connect::send_telegram_text(state, ch, None, None, &msg).await
-                    {
+                let mut meta = serde_json::Map::new();
+                let sent_ok = match crate::connect::dispatch_connect_outbound(
+                    state,
+                    ch,
+                    &auto.name,
+                    &msg,
+                    &mut meta,
+                    None,
+                )
+                .await
+                {
+                    Ok(_) => {
                         delivered_cnt += 1;
-                        let vault_w = state.vault.clone();
-                        let cid = ch.id.clone();
-                        let auto_n = auto.name.clone();
-                        let msg_c = msg.clone();
-                        let _ = tokio::task::spawn_blocking(move || {
-                            let _ = vault_w.create_connect_message(
-                                &cid,
-                                &filepass_vault::CreateConnectMessageReq {
-                                    direction: "outbound".into(),
-                                    sender_kind: "agent".into(),
-                                    sender_label: format!("AutoPass · {auto_n}"),
-                                    subject: sent.chat_title,
-                                    body: msg_c,
-                                    status: "sent".into(),
-                                    metadata_json: serde_json::json!({
-                                        "telegram_message_id": sent.telegram_message_id,
-                                        "chat_id": sent.chat_id,
-                                        "delivered": true,
-                                    })
-                                    .to_string(),
-                                    ..Default::default()
-                                },
-                            );
-                        })
-                        .await;
+                        true
                     }
-                } else {
-                    delivered_cnt += 1;
-                }
+                    Err(e) => {
+                        meta.insert("delivered".into(), serde_json::json!(false));
+                        meta.insert("error".into(), serde_json::json!(format!("{e:#}")));
+                        false
+                    }
+                };
+                let vault_w = state.vault.clone();
+                let cid = ch.id.clone();
+                let auto_n = auto.name.clone();
+                let msg_c = msg.clone();
+                let meta_s = serde_json::Value::Object(meta).to_string();
+                let _ = tokio::task::spawn_blocking(move || {
+                    let _ = vault_w.create_connect_message(
+                        &cid,
+                        &filepass_vault::CreateConnectMessageReq {
+                            direction: "outbound".into(),
+                            sender_kind: "agent".into(),
+                            sender_label: format!("AutoPass · {auto_n}"),
+                            subject: auto_n,
+                            body: msg_c,
+                            status: if sent_ok { "sent" } else { "failed" }.into(),
+                            metadata_json: meta_s,
+                            ..Default::default()
+                        },
+                    );
+                })
+                .await;
             }
             crate::record_audit_event(
                 state,

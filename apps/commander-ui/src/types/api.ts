@@ -3124,6 +3124,7 @@ export interface RoleHistoryEntryDto {
 export type ConnectProviderKind =
   | "slack"
   | "telegram"
+  | "teams"
   | "email"
   | "whatsapp"
   | "sms"

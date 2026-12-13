@@ -1,7 +1,9 @@
-//! `ConnectPass`: Multi-channel Connectors (Telegram, Slack, Email, WhatsApp, SMS, Call,
-//! Messenger, Mobile Push, TalkPass, MCP, API, Webhooks), Vault/Device-Sealed Credentials,
-//! Real Telegram Bot Engine (getMe, getUpdates, sendMessage, Background Poller), Interactive Inbox & Alerts.
+//! `ConnectPass`: Multi-channel Connectors (Telegram, Microsoft Teams, Slack, Email, WhatsApp,
+//! SMS, Call/SIP, Messenger, Mobile Push, TalkPass, MCP Server, REST API, Webhooks),
+//! Vault/Device-Sealed Credentials, Real Auth-Aware Verification, Outbound Dispatch & Sync.
 
+use std::collections::HashMap;
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -12,6 +14,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpStream;
 
 use filepass_vault::{
     ConnectChannelDto, ConnectMessageDto, CreateConnectMessageReq, RoleAccessEvalReq,
@@ -75,6 +80,307 @@ pub struct TelegramSyncSummary {
     pub new_messages: Vec<(ConnectMessageDto, String, String, String, String, String)>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct OutboundDispatchResult {
+    pub delivered: bool,
+    pub external_id: String,
+    pub target_label: String,
+    pub extra_meta: Value,
+}
+
+// ---------------------------------------------------------------------------
+// Generic Auth, Crypto & Parsing Helpers
+// ---------------------------------------------------------------------------
+
+pub(crate) fn hmac_sha256_hex(secret: &[u8], msg: &[u8]) -> String {
+    const BLOCK_SIZE: usize = 64;
+    let mut key_block = [0u8; BLOCK_SIZE];
+    if secret.len() > BLOCK_SIZE {
+        let hashed = Sha256::digest(secret);
+        key_block[..hashed.len()].copy_from_slice(&hashed);
+    } else {
+        key_block[..secret.len()].copy_from_slice(secret);
+    }
+    let mut ipad = [0x36u8; BLOCK_SIZE];
+    let mut opad = [0x5cu8; BLOCK_SIZE];
+    for i in 0..BLOCK_SIZE {
+        ipad[i] ^= key_block[i];
+        opad[i] ^= key_block[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(msg);
+    let inner_hash = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_hash);
+    hex::encode(outer.finalize())
+}
+
+pub(crate) fn base64_encode_std(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((triple >> 6) & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(triple & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+fn redact_secret(msg: &str, secret: Option<&str>) -> String {
+    let Some(s) = secret.map(str::trim).filter(|v| !v.is_empty()) else {
+        return msg.to_string();
+    };
+    msg.replace(s, "***")
+}
+
+fn sanitize_telegram_err(msg: &str, token: &str) -> String {
+    redact_secret(msg, Some(token))
+}
+
+fn parse_config_map(raw: &str) -> Map<String, Value> {
+    serde_json::from_str::<Value>(raw)
+        .ok()
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+fn cfg_str<'a>(cfg: &'a Map<String, Value>, key: &str) -> &'a str {
+    cfg.get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("")
+}
+
+fn parse_headers_json(raw: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(raw) {
+        for (k, v) in obj {
+            let key = k.trim();
+            if key.is_empty() {
+                continue;
+            }
+            let val = match v {
+                Value::String(s) => s,
+                Value::Number(n) => n.to_string(),
+                Value::Bool(b) => b.to_string(),
+                _ => continue,
+            };
+            map.insert(key.to_string(), val);
+        }
+    }
+    map
+}
+
+fn split_shell_args(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for ch in raw.chars() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), c) => cur.push(c),
+            (None, '"' | '\'') => quote = Some(ch),
+            (None, c) if c.is_whitespace() => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            (None, c) => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+async fn resolve_channel_secret_opt(
+    state: &AppState,
+    ch: &ConnectChannelDto,
+) -> anyhow::Result<Option<String>> {
+    if ch.vault_secret_key.trim().is_empty() {
+        return Ok(None);
+    }
+    let vault = state.vault.clone();
+    let skey = ch.vault_secret_key.clone();
+    let plain = tokio::task::spawn_blocking(move || vault.get_connect_secret_plaintext(&skey))
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))??;
+    Ok(Some(plain))
+}
+
+fn egress_guard(state: &AppState, service: &str, url: &str) -> anyhow::Result<()> {
+    crate::enforce_outbound_egress(state, service, url).map_err(|_| {
+        anyhow::anyhow!(
+            "A Helyi / Air-Gapped tűzfal tiltja a külső kapcsolatokat ({url}). Kapcsold át a Hálózati Módot."
+        )
+    })
+}
+
+async fn fetch_oauth2_client_token(
+    state: &AppState,
+    token_url: &str,
+    client_id: &str,
+    client_secret: &str,
+    scope: &str,
+) -> anyhow::Result<String> {
+    if token_url.trim().is_empty() || client_id.trim().is_empty() || client_secret.trim().is_empty() {
+        anyhow::bail!("Az OAuth2 hitelesítéshez Token URL, Client ID és Client Secret szükséges.");
+    }
+    egress_guard(state, "connectpass_oauth2", token_url)?;
+    let client = filepass_auth::net::build_http_client(
+        Some("SkillPass-ConnectPass/2.16"),
+        Duration::from_secs(12),
+    );
+    let mut params = vec![
+        ("grant_type", "client_credentials".to_string()),
+        ("client_id", client_id.trim().to_string()),
+        ("client_secret", client_secret.trim().to_string()),
+    ];
+    if !scope.trim().is_empty() {
+        params.push(("scope", scope.trim().to_string()));
+    }
+    let body_str = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(params)
+        .finish();
+    let resp = client
+        .post(token_url.trim())
+        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(body_str)
+        .send()
+        .await
+        .map_err(|e| anyhow::anyhow!("OAuth2 token lekérés hiba: {}", redact_secret(&e.to_string(), Some(client_secret))))?;
+    let status = resp.status();
+    let bytes = resp.bytes().await?;
+    let json: Value = serde_json::from_slice(&bytes)
+        .map_err(|e| anyhow::anyhow!("Érvénytelen OAuth2 token JSON (HTTP {}): {e}", status.as_u16()))?;
+    if !status.is_success() {
+        let err_desc = json
+            .get("error_description")
+            .or_else(|| json.get("error"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("OAuth2 hiba");
+        anyhow::bail!("OAuth2 token elutasítva (HTTP {}): {}", status.as_u16(), redact_secret(err_desc, Some(client_secret)));
+    }
+    json.get("access_token")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| anyhow::anyhow!("Hiányzik az access_token az OAuth2 válaszból."))
+}
+
+async fn apply_http_auth_headers(
+    state: &AppState,
+    mut req: reqwest::RequestBuilder,
+    auth_mode: &str,
+    cfg: &Map<String, Value>,
+    secret_opt: Option<&str>,
+    body_bytes: &[u8],
+) -> anyhow::Result<reqwest::RequestBuilder> {
+    let mode = auth_mode.trim();
+    match mode {
+        "" | "none" | "local_push" | "smtp_none" | "sip_none" | "ntfy_none" | "skillpass_mobile" | "talkpass" => {}
+        "bearer" | "bot_token" | "meta_cloud" | "meta_page_token" | "resend_api" | "ntfy_token" => {
+            let sec = secret_opt
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| anyhow::anyhow!("A választott hitelesítéshez ({mode}) Token / API Kulcs megadása kötelező."))?;
+            req = req.header(reqwest::header::AUTHORIZATION, format!("Bearer {}", sec.trim()));
+        }
+        "api_key_header" => {
+            let sec = secret_opt
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| anyhow::anyhow!("Hiányzik az API kulcs a fejléc hitelesítéshez."))?;
+            let hdr_name = cfg_str(cfg, "api_key_header");
+            let hdr = if hdr_name.is_empty() { "X-API-Key" } else { hdr_name };
+            req = req.header(hdr, sec.trim());
+        }
+        "basic" | "ntfy_basic" | "twilio" | "twilio_voice" => {
+            let sec = secret_opt
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| anyhow::anyhow!("Hiányzik a jelszó / Auth Token a Basic hitelesítéshez."))?;
+            let user = cfg_str(cfg, "auth_username");
+            let user_fallback = if user.is_empty() {
+                cfg_str(cfg, "provider_account_id")
+            } else {
+                user
+            };
+            if user_fallback.is_empty() {
+                anyhow::bail!("Hiányzik a felhasználónév / Account SID a Basic hitelesítéshez.");
+            }
+            let encoded = base64_encode_std(format!("{user_fallback}:{}", sec.trim()).as_bytes());
+            req = req.header(reqwest::header::AUTHORIZATION, format!("Basic {encoded}"));
+        }
+        "hmac_sha256" => {
+            let sec = secret_opt
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| anyhow::anyhow!("Hiányzik a Webhook aláíró kulcs (HMAC Secret)."))?;
+            let hdr_name = cfg_str(cfg, "hmac_header");
+            let hdr = if hdr_name.is_empty() { "X-Signature-256" } else { hdr_name };
+            let sig = hmac_sha256_hex(sec.trim().as_bytes(), body_bytes);
+            req = req.header(hdr, format!("sha256={sig}"));
+        }
+        "oauth2" | "graph_oauth" => {
+            let sec = secret_opt
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| anyhow::anyhow!("Hiányzik az OAuth2 Client Secret."))?;
+            let token_url = if mode == "graph_oauth" {
+                let tid = cfg_str(cfg, "tenant_id");
+                if tid.is_empty() {
+                    anyhow::bail!("Hiányzik a Microsoft Entra Tenant ID.");
+                }
+                format!("https://login.microsoftonline.com/{tid}/oauth2/v2.0/token")
+            } else {
+                cfg_str(cfg, "oauth_token_url").to_string()
+            };
+            let client_id = {
+                let cid = cfg_str(cfg, "oauth_client_id");
+                if cid.is_empty() { cfg_str(cfg, "client_id") } else { cid }
+            };
+            let scope = if mode == "graph_oauth" {
+                "https://graph.microsoft.com/.default"
+            } else {
+                cfg_str(cfg, "oauth_scope")
+            };
+            let access = fetch_oauth2_client_token(state, &token_url, client_id, sec, scope).await?;
+            req = req.header(reqwest::header::AUTHORIZATION, format!("Bearer {access}"));
+        }
+        "custom_headers" => {}
+        _ => {
+            if let Some(sec) = secret_opt.filter(|s| !s.trim().is_empty()) {
+                req = req.header(reqwest::header::AUTHORIZATION, format!("Bearer {}", sec.trim()));
+            }
+        }
+    }
+
+    let custom_raw = cfg_str(cfg, "custom_headers_json");
+    if !custom_raw.is_empty() {
+        for (k, mut v) in parse_headers_json(custom_raw) {
+            if let Some(sec) = secret_opt {
+                v = v.replace("{{SECRET}}", sec.trim());
+            }
+            req = req.header(&k, &v);
+        }
+    }
+    Ok(req)
+}
+
 fn check_role_channel_action(
     state: &AppState,
     role_id_opt: Option<&str>,
@@ -98,36 +404,23 @@ fn existing_id_is_some(v: &Option<String>) -> bool {
     v.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false)
 }
 
-fn parse_config_map(raw: &str) -> Map<String, Value> {
-    serde_json::from_str::<Value>(raw)
-        .ok()
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
-}
-
-fn sanitize_telegram_err(msg: &str, token: &str) -> String {
-    if token.trim().is_empty() {
-        return msg.to_string();
-    }
-    msg.replace(token.trim(), "***")
-}
+// ---------------------------------------------------------------------------
+// Telegram Bot Engine
+// ---------------------------------------------------------------------------
 
 fn telegram_api_base(endpoint_url: &str) -> String {
     let trimmed = endpoint_url.trim().trim_end_matches('/');
     if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
-        // Avoid accidental non-Telegram base URL from old generic placeholder
-        if trimmed.contains("telegram") || !trimmed.is_empty() {
-            return trimmed.to_string();
-        }
+        return trimmed.to_string();
     }
     "https://api.telegram.org".to_string()
 }
 
-fn build_telegram_client() -> anyhow::Result<reqwest::Client> {
-    Ok(filepass_auth::net::build_http_client(
-        Some("SkillPass-ConnectPass-Telegram/2.16"),
-        Duration::from_secs(12),
-    ))
+fn build_http_client(secs: u64) -> reqwest::Client {
+    filepass_auth::net::build_http_client(
+        Some("SkillPass-ConnectPass/2.16"),
+        Duration::from_secs(secs),
+    )
 }
 
 fn extract_chat_from_value(chat: &Value, now_ms: u64) -> Option<TelegramDiscoveredChat> {
@@ -269,14 +562,6 @@ fn extract_telegram_message_body(msg_obj: &Value) -> Option<String> {
     None
 }
 
-fn telegram_egress_ok(state: &AppState, api_base: &str) -> anyhow::Result<()> {
-    crate::enforce_outbound_egress(state, "connectpass_telegram", api_base).map_err(|_| {
-        anyhow::anyhow!(
-            "A Helyi / Air-Gapped tűzfal tiltja a külső Telegram forgalmat ({api_base}). Kapcsold át a Hálózati Mód beállítást."
-        )
-    })
-}
-
 async fn telegram_get_me(
     state: &AppState,
     api_base: &str,
@@ -286,9 +571,9 @@ async fn telegram_get_me(
     if clean_token.is_empty() {
         anyhow::bail!("Hiányzik a Telegram Bot Token.");
     }
-    telegram_egress_ok(state, api_base)?;
+    egress_guard(state, "connectpass_telegram", api_base)?;
     let url = format!("{api_base}/bot{clean_token}/getMe");
-    let client = build_telegram_client()?;
+    let client = build_http_client(12);
     let resp = client
         .get(&url)
         .send()
@@ -337,12 +622,12 @@ async fn telegram_get_updates(
     if clean_token.is_empty() {
         anyhow::bail!("Hiányzik a Telegram Bot Token.");
     }
-    telegram_egress_ok(state, api_base)?;
+    egress_guard(state, "connectpass_telegram", api_base)?;
     let mut url = format!("{api_base}/bot{clean_token}/getUpdates?limit={limit}&timeout=0");
     if let Some(off) = offset {
         url.push_str(&format!("&offset={off}"));
     }
-    let client = build_telegram_client()?;
+    let client = build_http_client(12);
     let resp = client
         .get(&url)
         .send()
@@ -399,7 +684,6 @@ pub(crate) fn parse_telegram_command_parts(text: &str) -> (String, String) {
     let mut parts = trimmed.splitn(2, char::is_whitespace);
     let raw_cmd = parts.next().unwrap_or("");
     let args = parts.next().unwrap_or("").trim().to_string();
-    // Strip optional `@BotUsername` suffix, e.g. `/status@AIBootcampHuBot` -> `/status`
     let base_cmd = raw_cmd.split('@').next().unwrap_or(raw_cmd).to_ascii_lowercase();
     (base_cmd, args)
 }
@@ -473,14 +757,9 @@ pub(crate) async fn send_telegram_text(
     if body_text.is_empty() {
         anyhow::bail!("Az elküldendő Telegram üzenet nem lehet üres.");
     }
-    if ch.vault_secret_key.trim().is_empty() {
-        anyhow::bail!("Hiányzik a Telegram Bot Token (@BotFather). Add meg a csatorna szerkesztésénél!");
-    }
-    let vault = state.vault.clone();
-    let skey = ch.vault_secret_key.clone();
-    let token = tokio::task::spawn_blocking(move || vault.get_connect_secret_plaintext(&skey))
-        .await
-        .map_err(|e| anyhow::anyhow!("{e}"))??;
+    let token = resolve_channel_secret_opt(state, ch).await?
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| anyhow::anyhow!("Hiányzik a Telegram Bot Token (@BotFather). Add meg a csatorna szerkesztésénél!"))?;
 
     let cfg = parse_config_map(&ch.config_json);
     let chat_id = chat_id_override
@@ -506,7 +785,7 @@ pub(crate) async fn send_telegram_text(
         })
         .ok_or_else(|| {
             anyhow::anyhow!(
-                "Nincs beállított Telegram Chat ID. Nyisd meg a botot Telegramon, küldj neki egy /start üzenetet (vagy add hozzá csoporthoz), majd kattints a 'Szinkronizálás / Chatek beolvasása' gombra!"
+                "Nincs beállított Telegram Chat ID. Nyisd meg a botot Telegramon, küldj neki egy /start üzenetet (vagy add hozzá csoporthoz), majd kattints a 'Szinkronizálás' gombra!"
             )
         })?;
 
@@ -517,15 +796,18 @@ pub(crate) async fn send_telegram_text(
         .unwrap_or("HTML");
 
     let api_base = telegram_api_base(&ch.endpoint_url);
-    telegram_egress_ok(state, &api_base)?;
+    egress_guard(state, "connectpass_telegram", &api_base)?;
     let url = format!("{api_base}/bot{}/sendMessage", token.trim());
-    let client = build_telegram_client()?;
+    let client = build_http_client(12);
 
     let mut payload = serde_json::json!({
         "chat_id": chat_id,
         "text": body_text,
     });
-    if parse_mode.eq_ignore_ascii_case("HTML") || parse_mode.eq_ignore_ascii_case("Markdown") || parse_mode.eq_ignore_ascii_case("MarkdownV2") {
+    if parse_mode.eq_ignore_ascii_case("HTML")
+        || parse_mode.eq_ignore_ascii_case("Markdown")
+        || parse_mode.eq_ignore_ascii_case("MarkdownV2")
+    {
         payload["parse_mode"] = serde_json::json!(parse_mode);
     }
     if let Some(reply_id) = reply_to_telegram_msg_id.filter(|&id| id > 0) {
@@ -548,7 +830,6 @@ pub(crate) async fn send_telegram_text(
     let mut json: Value = serde_json::from_slice(&bytes)
         .map_err(|e| anyhow::anyhow!("Érvénytelen Telegram sendMessage válasz (HTTP {}): {e}", status.as_u16()))?;
 
-    // If entity parsing failed due to special chars like '<' or '_', automatically retry plain text
     if !json.get("ok").and_then(|v| v.as_bool()).unwrap_or(false)
         && payload.get("parse_mode").is_some()
         && json
@@ -614,14 +895,9 @@ pub(crate) async fn sync_telegram_channel_internal(
     advance_offset: bool,
     trigger_automations: bool,
 ) -> anyhow::Result<TelegramSyncSummary> {
-    if ch.vault_secret_key.trim().is_empty() {
-        anyhow::bail!("Hiányzik a Telegram Bot Token.");
-    }
-    let vault = state.vault.clone();
-    let skey = ch.vault_secret_key.clone();
-    let token = tokio::task::spawn_blocking(move || vault.get_connect_secret_plaintext(&skey))
-        .await
-        .map_err(|e| anyhow::anyhow!("{e}"))??;
+    let token = resolve_channel_secret_opt(state, ch).await?
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| anyhow::anyhow!("Hiányzik a Telegram Bot Token."))?;
 
     let api_base = telegram_api_base(&ch.endpoint_url);
     let bot = telegram_get_me(state, &api_base, &token).await?;
@@ -788,6 +1064,830 @@ pub(crate) async fn sync_telegram_channel_internal(
     })
 }
 
+// ---------------------------------------------------------------------------
+// MCP Server Engine (Stdio + Streamable HTTP + SSE, All Auth Modes)
+// ---------------------------------------------------------------------------
+
+pub(crate) fn parse_mcp_jsonrpc_body(raw: &str) -> Option<Value> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(v) = serde_json::from_str::<Value>(trimmed)
+        && v.is_object()
+    {
+        return Some(v);
+    }
+    for line in trimmed.lines() {
+        let l = line.trim();
+        let payload = if let Some(rest) = l.strip_prefix("data:") {
+            rest.trim()
+        } else {
+            l
+        };
+        if payload.is_empty() || payload == "[DONE]" {
+            continue;
+        }
+        if let Ok(v) = serde_json::from_str::<Value>(payload)
+            && (v.get("result").is_some() || v.get("error").is_some())
+        {
+            return Some(v);
+        }
+    }
+    None
+}
+
+async fn test_mcp_channel(
+    state: &AppState,
+    ch: &ConnectChannelDto,
+) -> anyhow::Result<(String, Value)> {
+    let mut cfg = parse_config_map(&ch.config_json);
+    let transport = cfg_str(&cfg, "mcp_transport").to_string();
+    let transport = if transport.is_empty() { "stdio".to_string() } else { transport };
+    let secret_opt = resolve_channel_secret_opt(state, ch).await?;
+
+    if transport == "stdio" {
+        let cmd_raw = ch.endpoint_url.trim();
+        if cmd_raw.is_empty() {
+            anyhow::bail!("Add meg az MCP parancsot (pl. npx, uvx, node vagy bináris útvonal).");
+        }
+        let mut tokens = split_shell_args(cmd_raw);
+        let program = tokens.remove(0);
+        let extra_args = split_shell_args(cfg_str(&cfg, "mcp_args"));
+        tokens.extend(extra_args);
+
+        let mut cmd = tokio::process::Command::new(&program);
+        cmd.args(&tokens)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+
+        let cwd = cfg_str(&cfg, "mcp_cwd");
+        if !cwd.is_empty() {
+            cmd.current_dir(cwd);
+        }
+        let env_raw = cfg_str(&cfg, "mcp_env_json");
+        if !env_raw.is_empty() {
+            for (k, v) in parse_headers_json(env_raw) {
+                cmd.env(k, v);
+            }
+        }
+        if let Some(ref sec) = secret_opt
+            && ch.auth_mode != "none"
+        {
+            let env_name = cfg_str(&cfg, "mcp_secret_env_name");
+            if !env_name.is_empty() {
+                cmd.env(env_name, sec.trim());
+            }
+        }
+
+        let mut child = cmd.spawn().map_err(|e| {
+            anyhow::anyhow!("Nem sikerült elindítani az MCP parancsot ({program}): {e}")
+        })?;
+
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("MCP stdin nem elérhető"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("MCP stdout nem elérhető"))?;
+
+        let init_req = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": { "name": "SkillPass-ConnectPass", "version": env!("CARGO_PKG_VERSION") }
+            }
+        });
+        let init_line = format!("{init_req}\n");
+        stdin.write_all(init_line.as_bytes()).await?;
+        let _ = stdin.flush().await;
+
+        let mut reader = BufReader::new(stdout).lines();
+        let mut server_name = program.clone();
+        let mut server_ver = String::new();
+        let mut tool_names: Vec<String> = Vec::new();
+        let mut got_init = false;
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+        while let Ok(Ok(Some(line))) = tokio::time::timeout_at(deadline, reader.next_line()).await {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+                if v.get("id").and_then(|x| x.as_i64()) == Some(1) {
+                    if let Some(err) = v.get("error") {
+                        let _ = child.kill().await;
+                        anyhow::bail!("MCP initialize hiba: {}", err);
+                    }
+                    if let Some(info) = v.get("result").and_then(|r| r.get("serverInfo")) {
+                        if let Some(n) = info.get("name").and_then(|x| x.as_str()) {
+                            server_name = n.to_string();
+                        }
+                        if let Some(ver) = info.get("version").and_then(|x| x.as_str()) {
+                            server_ver = ver.to_string();
+                        }
+                    }
+                    got_init = true;
+                    let notif = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n";
+                    let _ = stdin.write_all(notif.as_bytes()).await;
+                    let _ = stdin.flush().await;
+                } else if v.get("id").and_then(|x| x.as_i64()) == Some(2) {
+                    if let Some(arr) = v
+                        .get("result")
+                        .and_then(|r| r.get("tools"))
+                        .and_then(|t| t.as_array())
+                    {
+                        for t in arr.iter().take(40) {
+                            if let Some(tn) = t.get("name").and_then(|x| x.as_str()) {
+                                tool_names.push(tn.to_string());
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        let _ = child.kill().await;
+
+        if !got_init {
+            anyhow::bail!(
+                "Az MCP folyamat elindult ({program}), de 6 másodpercen belül nem válaszolt a JSON-RPC initialize kérésre."
+            );
+        }
+
+        cfg.insert("mcp_server_name".into(), Value::from(server_name.clone()));
+        cfg.insert("mcp_tools".into(), serde_json::json!(tool_names));
+        let cfg_str_out = serde_json::to_string(&cfg)?;
+        let vault = state.vault.clone();
+        let cid = ch.id.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            vault.update_connect_channel_runtime(&cid, Some(&cfg_str_out), Some("connected"))
+        })
+        .await;
+
+        let ver_part = if server_ver.is_empty() {
+            String::new()
+        } else {
+            format!(" v{server_ver}")
+        };
+        let detail = format!(
+            "Stdio MCP aktív: {server_name}{ver_part} · {} elérhető eszköz.",
+            tool_names.len()
+        );
+        return Ok((detail, serde_json::json!({ "server_name": server_name, "tools": tool_names })));
+    }
+
+    // Streamable HTTP or SSE MCP Server
+    let url = ch.endpoint_url.trim();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        anyhow::bail!("Add meg az MCP szerver HTTP/HTTPS URL-jét (pl. http://127.0.0.1:3000/mcp).");
+    }
+    egress_guard(state, "connectpass_mcp", url)?;
+
+    let init_payload = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": { "name": "SkillPass-ConnectPass", "version": env!("CARGO_PKG_VERSION") }
+        }
+    });
+    let init_bytes = serde_json::to_vec(&init_payload)?;
+    let client = build_http_client(12);
+    let mut req = client
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header(reqwest::header::ACCEPT, "application/json, text/event-stream")
+        .body(init_bytes.clone());
+    req = apply_http_auth_headers(state, req, &ch.auth_mode, &cfg, secret_opt.as_deref(), &init_bytes).await?;
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| anyhow::anyhow!("MCP szerver kapcsolódási hiba: {}", redact_secret(&e.to_string(), secret_opt.as_deref())))?;
+    let status = resp.status();
+    let session_id = resp
+        .headers()
+        .get("mcp-session-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let text = resp.text().await.unwrap_or_default();
+
+    if !status.is_success() {
+        anyhow::bail!(
+            "MCP szerver HTTP {} hibát adott ({}).",
+            status.as_u16(),
+            text.chars().take(180).collect::<String>()
+        );
+    }
+
+    let mut server_name = url.to_string();
+    let mut tool_names: Vec<String> = Vec::new();
+    if let Some(parsed) = parse_mcp_jsonrpc_body(&text) {
+        if let Some(err) = parsed.get("error") {
+            anyhow::bail!("MCP JSON-RPC hiba: {err}");
+        }
+        if let Some(n) = parsed
+            .get("result")
+            .and_then(|r| r.get("serverInfo"))
+            .and_then(|s| s.get("name"))
+            .and_then(|v| v.as_str())
+        {
+            server_name = n.to_string();
+        }
+        // Best-effort tools/list follow-up
+        let tools_bytes = serde_json::to_vec(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/list"
+        }))?;
+        let mut req2 = client
+            .post(url)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .header(reqwest::header::ACCEPT, "application/json, text/event-stream")
+            .body(tools_bytes.clone());
+        if let Some(ref sid) = session_id {
+            req2 = req2.header("Mcp-Session-Id", sid);
+        }
+        if let Ok(r2_built) = apply_http_auth_headers(state, req2, &ch.auth_mode, &cfg, secret_opt.as_deref(), &tools_bytes).await
+            && let Ok(r2) = r2_built.send().await
+            && r2.status().is_success()
+            && let Ok(t2) = r2.text().await
+            && let Some(p2) = parse_mcp_jsonrpc_body(&t2)
+            && let Some(arr) = p2.get("result").and_then(|r| r.get("tools")).and_then(|t| t.as_array())
+        {
+            for t in arr.iter().take(40) {
+                if let Some(tn) = t.get("name").and_then(|x| x.as_str()) {
+                    tool_names.push(tn.to_string());
+                }
+            }
+        }
+    }
+
+    cfg.insert("mcp_server_name".into(), Value::from(server_name.clone()));
+    cfg.insert("mcp_tools".into(), serde_json::json!(tool_names));
+    let cfg_str_out = serde_json::to_string(&cfg)?;
+    let vault = state.vault.clone();
+    let cid = ch.id.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        vault.update_connect_channel_runtime(&cid, Some(&cfg_str_out), Some("connected"))
+    })
+    .await;
+
+    let auth_label = if ch.auth_mode == "none" { "Auth nélkül" } else { &ch.auth_mode };
+    let detail = format!(
+        "MCP ({transport} · {auth_label}) csatlakozva: {server_name} · {} eszköz.",
+        tool_names.len()
+    );
+    Ok((detail, serde_json::json!({ "server_name": server_name, "tools": tool_names })))
+}
+
+// ---------------------------------------------------------------------------
+// Microsoft Teams Engine (Workflow Webhook + Microsoft Graph API OAuth2)
+// ---------------------------------------------------------------------------
+
+pub(crate) fn build_teams_adaptive_card(title: &str, body: &str) -> Value {
+    let mut blocks = Vec::new();
+    if !title.trim().is_empty() {
+        blocks.push(serde_json::json!({
+            "type": "TextBlock",
+            "text": title.trim(),
+            "weight": "Bolder",
+            "size": "Medium",
+            "wrap": true
+        }));
+    }
+    blocks.push(serde_json::json!({
+        "type": "TextBlock",
+        "text": body.trim(),
+        "wrap": true
+    }));
+    serde_json::json!({
+        "type": "message",
+        "attachments": [
+            {
+                "contentType": "application/vnd.microsoft.card.adaptive",
+                "contentUrl": Value::Null,
+                "content": {
+                    "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                    "type": "AdaptiveCard",
+                    "version": "1.4",
+                    "body": blocks
+                }
+            }
+        ]
+    })
+}
+
+async fn send_teams_message(
+    state: &AppState,
+    ch: &ConnectChannelDto,
+    subject: &str,
+    body: &str,
+) -> anyhow::Result<OutboundDispatchResult> {
+    let cfg = parse_config_map(&ch.config_json);
+    let secret_opt = resolve_channel_secret_opt(state, ch).await?;
+
+    if ch.auth_mode == "graph_oauth" {
+        let team_id = cfg_str(&cfg, "team_id");
+        let channel_id = cfg_str(&cfg, "channel_id");
+        if team_id.is_empty() || channel_id.is_empty() {
+            anyhow::bail!("Hiányzik a Teams Team ID vagy Channel ID a Microsoft Graph küldéshez.");
+        }
+        let sec = secret_opt
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| anyhow::anyhow!("Hiányzik az Entra ID Client Secret."))?;
+        let token_url = format!(
+            "https://login.microsoftonline.com/{}/oauth2/v2.0/token",
+            cfg_str(&cfg, "tenant_id")
+        );
+        let client_id = cfg_str(&cfg, "client_id");
+        let access = fetch_oauth2_client_token(
+            state,
+            &token_url,
+            client_id,
+            &sec,
+            "https://graph.microsoft.com/.default",
+        )
+        .await?;
+        let url = format!(
+            "https://graph.microsoft.com/v1.0/teams/{team_id}/channels/{channel_id}/messages"
+        );
+        egress_guard(state, "connectpass_teams_graph", &url)?;
+        let html_content = if subject.trim().is_empty() {
+            body.trim().to_string()
+        } else {
+            format!("<b>{}</b><br/>{}", subject.trim(), body.trim())
+        };
+        let payload = serde_json::json!({
+            "body": { "contentType": "html", "content": html_content }
+        });
+        let client = build_http_client(12);
+        let resp = client
+            .post(&url)
+            .header(reqwest::header::AUTHORIZATION, format!("Bearer {access}"))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(serde_json::to_vec(&payload)?)
+            .send()
+            .await?;
+        let status = resp.status();
+        let json: Value = serde_json::from_slice(&resp.bytes().await?).unwrap_or(Value::Null);
+        if !status.is_success() {
+            let msg = json
+                .get("error")
+                .and_then(|e| e.get("message"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("Microsoft Graph hiba");
+            anyhow::bail!("Teams Graph küldés sikertelen (HTTP {}): {msg}", status.as_u16());
+        }
+        let ext_id = json.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        return Ok(OutboundDispatchResult {
+            delivered: true,
+            external_id: ext_id.clone(),
+            target_label: channel_id.to_string(),
+            extra_meta: serde_json::json!({ "teams_message_id": ext_id, "delivered": true }),
+        });
+    }
+
+    // Power Automate Workflow / Incoming Webhook
+    let url = ch.endpoint_url.trim();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        anyhow::bail!("Add meg a Microsoft Teams Workflow / Webhook URL-t.");
+    }
+    egress_guard(state, "connectpass_teams_webhook", url)?;
+    let card = build_teams_adaptive_card(subject, body);
+    let bytes = serde_json::to_vec(&card)?;
+    let sub_auth = cfg_str(&cfg, "sub_auth_mode");
+    let effective_auth = if sub_auth.is_empty() { "none" } else { sub_auth };
+
+    let client = build_http_client(12);
+    let mut req = client
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(bytes.clone());
+    req = apply_http_auth_headers(state, req, effective_auth, &cfg, secret_opt.as_deref(), &bytes).await?;
+    let resp = req.send().await?;
+    let status = resp.status();
+    if !status.is_success() {
+        let err_txt = resp.text().await.unwrap_or_default();
+        anyhow::bail!(
+            "Teams Webhook küldés sikertelen (HTTP {}): {}",
+            status.as_u16(),
+            err_txt.chars().take(180).collect::<String>()
+        );
+    }
+    Ok(OutboundDispatchResult {
+        delivered: true,
+        external_id: String::new(),
+        target_label: "Teams Webhook".to_string(),
+        extra_meta: serde_json::json!({ "delivered": true, "teams_mode": "webhook" }),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Unified Provider Outbound Dispatcher (Slack, Email, WhatsApp, SMS, Mobile Push, Webhook, API)
+// ---------------------------------------------------------------------------
+
+pub(crate) async fn dispatch_connect_outbound(
+    state: &AppState,
+    ch: &ConnectChannelDto,
+    subject: &str,
+    body: &str,
+    meta: &mut Map<String, Value>,
+    reply_orig_opt: Option<&ConnectMessageDto>,
+) -> anyhow::Result<OutboundDispatchResult> {
+    let cfg = parse_config_map(&ch.config_json);
+    let secret_opt = resolve_channel_secret_opt(state, ch).await?;
+    let client = build_http_client(12);
+
+    match ch.provider.as_str() {
+        "telegram" => {
+            let mut chat_override = meta
+                .get("chat_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let mut reply_tg_msg_id = meta.get("reply_to_telegram_message_id").and_then(|v| v.as_i64());
+            if let Some(orig) = reply_orig_opt {
+                let orig_meta = parse_config_map(&orig.metadata_json);
+                if chat_override.is_none() {
+                    chat_override = orig_meta.get("chat_id").and_then(|v| v.as_str()).map(str::to_string);
+                }
+                if reply_tg_msg_id.is_none() {
+                    reply_tg_msg_id = orig_meta.get("telegram_message_id").and_then(|v| v.as_i64());
+                }
+            }
+            let outbound_text = if !subject.trim().is_empty() {
+                format!("<b>{}</b>\n{}", subject.trim(), body.trim())
+            } else {
+                body.trim().to_string()
+            };
+            let sent = send_telegram_text(state, ch, chat_override.as_deref(), reply_tg_msg_id, &outbound_text).await?;
+            meta.insert("telegram_message_id".into(), Value::from(sent.telegram_message_id));
+            meta.insert("chat_id".into(), Value::from(sent.chat_id));
+            meta.insert("chat_title".into(), Value::from(sent.chat_title.clone()));
+            meta.insert("delivered".into(), Value::from(true));
+            Ok(OutboundDispatchResult {
+                delivered: true,
+                external_id: sent.telegram_message_id.to_string(),
+                target_label: sent.chat_title,
+                extra_meta: Value::Null,
+            })
+        }
+        "teams" => {
+            let res = send_teams_message(state, ch, subject, body).await?;
+            if let Some(obj) = res.extra_meta.as_object() {
+                for (k, v) in obj {
+                    meta.insert(k.clone(), v.clone());
+                }
+            }
+            Ok(res)
+        }
+        "slack" => {
+            if ch.auth_mode == "bot_token" {
+                let tok = secret_opt
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| anyhow::anyhow!("Hiányzik a Slack Bot OAuth Token (xoxb-...)."))?;
+                let sl_ch = cfg_str(&cfg, "slack_channel");
+                if sl_ch.is_empty() {
+                    anyhow::bail!("Add meg a Slack csatorna azonosítóját (#csatorna vagy C...).");
+                }
+                let url = "https://slack.com/api/chat.postMessage";
+                egress_guard(state, "connectpass_slack", url)?;
+                let text = if subject.trim().is_empty() {
+                    body.trim().to_string()
+                } else {
+                    format!("*{}*\n{}", subject.trim(), body.trim())
+                };
+                let payload = serde_json::json!({ "channel": sl_ch, "text": text });
+                let resp = client
+                    .post(url)
+                    .header(reqwest::header::AUTHORIZATION, format!("Bearer {}", tok.trim()))
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(serde_json::to_vec(&payload)?)
+                    .send()
+                    .await?;
+                let json: Value = serde_json::from_slice(&resp.bytes().await?).unwrap_or(Value::Null);
+                if !json.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    let err = json.get("error").and_then(|v| v.as_str()).unwrap_or("Slack hiba");
+                    anyhow::bail!("Slack API hiba: {err}");
+                }
+                let ts = json.get("ts").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                meta.insert("slack_ts".into(), Value::from(ts.clone()));
+                meta.insert("delivered".into(), Value::from(true));
+                Ok(OutboundDispatchResult {
+                    delivered: true,
+                    external_id: ts,
+                    target_label: sl_ch.to_string(),
+                    extra_meta: Value::Null,
+                })
+            } else {
+                let url = ch.endpoint_url.trim();
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    anyhow::bail!("Add meg a Slack Incoming Webhook URL-t.");
+                }
+                egress_guard(state, "connectpass_slack_webhook", url)?;
+                let text = if subject.trim().is_empty() {
+                    body.trim().to_string()
+                } else {
+                    format!("*{}*\n{}", subject.trim(), body.trim())
+                };
+                let resp = client
+                    .post(url)
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(serde_json::to_vec(&serde_json::json!({ "text": text }))?)
+                    .send()
+                    .await?;
+                if !resp.status().is_success() {
+                    anyhow::bail!("Slack Webhook HTTP {} hiba.", resp.status().as_u16());
+                }
+                meta.insert("delivered".into(), Value::from(true));
+                Ok(OutboundDispatchResult {
+                    delivered: true,
+                    external_id: String::new(),
+                    target_label: "Slack Webhook".to_string(),
+                    extra_meta: Value::Null,
+                })
+            }
+        }
+        "mobile_push" => {
+            if ch.auth_mode == "skillpass_mobile" {
+                meta.insert("delivered".into(), Value::from(true));
+                return Ok(OutboundDispatchResult {
+                    delivered: true,
+                    external_id: String::new(),
+                    target_label: "SkillPass Mobile P2P".to_string(),
+                    extra_meta: Value::Null,
+                });
+            }
+            let base = ch.endpoint_url.trim().trim_end_matches('/');
+            if !(base.starts_with("http://") || base.starts_with("https://")) {
+                anyhow::bail!("Add meg a Push Gateway URL-t (pl. https://ntfy.sh/topic).");
+            }
+            let topic = cfg_str(&cfg, "push_topic");
+            let full_url = if !topic.is_empty() && !base.ends_with(topic) {
+                format!("{base}/{topic}")
+            } else {
+                base.to_string()
+            };
+            egress_guard(state, "connectpass_push", &full_url)?;
+            let prio = cfg_str(&cfg, "push_priority");
+            let mut req = client.post(&full_url).body(body.trim().as_bytes().to_vec());
+            if !subject.trim().is_empty() {
+                req = req.header("Title", subject.trim());
+            }
+            if !prio.is_empty() {
+                req = req.header("Priority", prio);
+            }
+            req = apply_http_auth_headers(state, req, &ch.auth_mode, &cfg, secret_opt.as_deref(), body.as_bytes()).await?;
+            let resp = req.send().await?;
+            if !resp.status().is_success() {
+                anyhow::bail!("Mobil Push HTTP {} hiba.", resp.status().as_u16());
+            }
+            meta.insert("delivered".into(), Value::from(true));
+            Ok(OutboundDispatchResult {
+                delivered: true,
+                external_id: String::new(),
+                target_label: full_url,
+                extra_meta: Value::Null,
+            })
+        }
+        "whatsapp" => {
+            if ch.auth_mode == "meta_cloud" || ch.auth_mode == "api_key" {
+                let phone_id = cfg_str(&cfg, "wa_phone_id");
+                let to = {
+                    let s = meta.get("to").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    if s.is_empty() { cfg_str(&cfg, "default_recipient") } else { s }
+                }
+                .to_string();
+                if phone_id.is_empty() || to.is_empty() {
+                    anyhow::bail!("WhatsApp Cloud API küldéshez Phone Number ID és alapértelmezett címzett szám kell.");
+                }
+                let ver = {
+                    let v = cfg_str(&cfg, "wa_api_version");
+                    if v.is_empty() { "v21.0" } else { v }
+                };
+                let url = format!("https://graph.facebook.com/{ver}/{phone_id}/messages");
+                egress_guard(state, "connectpass_whatsapp", &url)?;
+                let tok = secret_opt
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| anyhow::anyhow!("Hiányzik a WhatsApp Access Token."))?;
+                let payload = serde_json::json!({
+                    "messaging_product": "whatsapp",
+                    "to": &to,
+                    "type": "text",
+                    "text": { "body": body.trim() }
+                });
+                let resp = client
+                    .post(&url)
+                    .header(reqwest::header::AUTHORIZATION, format!("Bearer {}", tok.trim()))
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(serde_json::to_vec(&payload)?)
+                    .send()
+                    .await?;
+                if !resp.status().is_success() {
+                    let t = resp.text().await.unwrap_or_default();
+                    anyhow::bail!("WhatsApp API hiba: {}", t.chars().take(180).collect::<String>());
+                }
+                meta.insert("delivered".into(), Value::from(true));
+                Ok(OutboundDispatchResult {
+                    delivered: true,
+                    external_id: String::new(),
+                    target_label: to,
+                    extra_meta: Value::Null,
+                })
+            } else {
+                // Custom self-hosted gateway (Evolution / WAHA)
+                let url = ch.endpoint_url.trim();
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    anyhow::bail!("Add meg a WhatsApp Gateway URL-t.");
+                }
+                egress_guard(state, "connectpass_whatsapp_gw", url)?;
+                let payload = serde_json::json!({
+                    "to": cfg_str(&cfg, "default_recipient"),
+                    "text": body.trim()
+                });
+                let bytes = serde_json::to_vec(&payload)?;
+                let sub_auth = cfg_str(&cfg, "sub_auth_mode");
+                let mut req = client
+                    .post(url)
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(bytes.clone());
+                req = apply_http_auth_headers(state, req, if sub_auth.is_empty() { "none" } else { sub_auth }, &cfg, secret_opt.as_deref(), &bytes).await?;
+                let resp = req.send().await?;
+                if !resp.status().is_success() {
+                    anyhow::bail!("WhatsApp Gateway HTTP {} hiba.", resp.status().as_u16());
+                }
+                meta.insert("delivered".into(), Value::from(true));
+                Ok(OutboundDispatchResult {
+                    delivered: true,
+                    external_id: String::new(),
+                    target_label: url.to_string(),
+                    extra_meta: Value::Null,
+                })
+            }
+        }
+        "sms" => {
+            if ch.auth_mode == "twilio" {
+                let sid = cfg_str(&cfg, "provider_account_id");
+                let from = cfg_str(&cfg, "sender_number");
+                let to = cfg_str(&cfg, "default_recipient");
+                if sid.is_empty() || from.is_empty() || to.is_empty() {
+                    anyhow::bail!("Twilio SMS küldéshez Account SID, feladó és címzett szám kell.");
+                }
+                let url = format!("https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json");
+                egress_guard(state, "connectpass_sms", &url)?;
+                let form = url::form_urlencoded::Serializer::new(String::new())
+                    .extend_pairs([("From", from), ("To", to), ("Body", body.trim())])
+                    .finish();
+                let mut req = client
+                    .post(&url)
+                    .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(form);
+                req = apply_http_auth_headers(state, req, "twilio", &cfg, secret_opt.as_deref(), &[]).await?;
+                let resp = req.send().await?;
+                if !resp.status().is_success() {
+                    let t = resp.text().await.unwrap_or_default();
+                    anyhow::bail!("Twilio SMS hiba: {}", t.chars().take(180).collect::<String>());
+                }
+                meta.insert("delivered".into(), Value::from(true));
+                Ok(OutboundDispatchResult {
+                    delivered: true,
+                    external_id: String::new(),
+                    target_label: to.to_string(),
+                    extra_meta: Value::Null,
+                })
+            } else {
+                let url = ch.endpoint_url.trim();
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    anyhow::bail!("Add meg az SMS Gateway URL-t.");
+                }
+                egress_guard(state, "connectpass_sms_gw", url)?;
+                let payload = serde_json::json!({
+                    "from": cfg_str(&cfg, "sender_number"),
+                    "to": cfg_str(&cfg, "default_recipient"),
+                    "text": body.trim()
+                });
+                let bytes = serde_json::to_vec(&payload)?;
+                let sub_auth = cfg_str(&cfg, "sub_auth_mode");
+                let mut req = client
+                    .post(url)
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(bytes.clone());
+                req = apply_http_auth_headers(state, req, if sub_auth.is_empty() { "none" } else { sub_auth }, &cfg, secret_opt.as_deref(), &bytes).await?;
+                let resp = req.send().await?;
+                if !resp.status().is_success() {
+                    anyhow::bail!("SMS Gateway HTTP {} hiba.", resp.status().as_u16());
+                }
+                meta.insert("delivered".into(), Value::from(true));
+                Ok(OutboundDispatchResult {
+                    delivered: true,
+                    external_id: String::new(),
+                    target_label: url.to_string(),
+                    extra_meta: Value::Null,
+                })
+            }
+        }
+        "email" if ch.auth_mode == "resend_api" => {
+            let url = if ch.endpoint_url.trim().is_empty() {
+                "https://api.resend.com/emails"
+            } else {
+                ch.endpoint_url.trim()
+            };
+            let from = cfg_str(&cfg, "email_from");
+            let to = cfg_str(&cfg, "default_recipient");
+            if from.is_empty() || to.is_empty() {
+                anyhow::bail!("HTTP Email küldéshez feladó és alapértelmezett címzett e-mail cím szükséges.");
+            }
+            egress_guard(state, "connectpass_email_api", url)?;
+            let payload = serde_json::json!({
+                "from": from,
+                "to": [to],
+                "subject": if subject.trim().is_empty() { "SkillPass ConnectPass üzenet" } else { subject.trim() },
+                "text": body.trim()
+            });
+            let bytes = serde_json::to_vec(&payload)?;
+            let mut req = client
+                .post(url)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(bytes.clone());
+            req = apply_http_auth_headers(state, req, "resend_api", &cfg, secret_opt.as_deref(), &bytes).await?;
+            let resp = req.send().await?;
+            if !resp.status().is_success() {
+                let t = resp.text().await.unwrap_or_default();
+                anyhow::bail!("Email API hiba: {}", t.chars().take(180).collect::<String>());
+            }
+            meta.insert("delivered".into(), Value::from(true));
+            Ok(OutboundDispatchResult {
+                delivered: true,
+                external_id: String::new(),
+                target_label: to.to_string(),
+                extra_meta: Value::Null,
+            })
+        }
+        "webhook" | "api" => {
+            let url = ch.endpoint_url.trim();
+            if !(url.starts_with("http://") || url.starts_with("https://")) {
+                anyhow::bail!("Add meg a HTTP/HTTPS végpont URL-t.");
+            }
+            egress_guard(state, "connectpass_http", url)?;
+            let method_str = cfg_str(&cfg, "http_method");
+            let payload = match cfg_str(&cfg, "payload_format") {
+                "slack_compat" => serde_json::json!({ "text": format!("*{}*\n{}", subject.trim(), body.trim()) }),
+                "discord_compat" => serde_json::json!({ "content": if subject.trim().is_empty() { body.trim().to_string() } else { format!("**{}**\n{}", subject.trim(), body.trim()) } }),
+                "teams_card" => build_teams_adaptive_card(subject, body),
+                _ => serde_json::json!({
+                    "source": "SkillPass-ConnectPass",
+                    "channel": ch.name,
+                    "subject": subject.trim(),
+                    "body": body.trim(),
+                }),
+            };
+            let bytes = serde_json::to_vec(&payload)?;
+            let req_base = match method_str.to_ascii_uppercase().as_str() {
+                "GET" => client.get(url),
+                "PUT" => client.put(url).header(reqwest::header::CONTENT_TYPE, "application/json").body(bytes.clone()),
+                "PATCH" => client.patch(url).header(reqwest::header::CONTENT_TYPE, "application/json").body(bytes.clone()),
+                _ => client.post(url).header(reqwest::header::CONTENT_TYPE, "application/json").body(bytes.clone()),
+            };
+            let req = apply_http_auth_headers(state, req_base, &ch.auth_mode, &cfg, secret_opt.as_deref(), &bytes).await?;
+            let resp = req.send().await?;
+            if !resp.status().is_success() {
+                let err_t = resp.text().await.unwrap_or_default();
+                anyhow::bail!("Végpont hiba (HTTP): {}", err_t.chars().take(180).collect::<String>());
+            }
+            meta.insert("delivered".into(), Value::from(true));
+            Ok(OutboundDispatchResult {
+                delivered: true,
+                external_id: String::new(),
+                target_label: url.to_string(),
+                extra_meta: Value::Null,
+            })
+        }
+        _ => Ok(OutboundDispatchResult {
+            delivered: false,
+            external_id: String::new(),
+            target_label: ch.name.clone(),
+            extra_meta: Value::Null,
+        }),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// HTTP Handlers
+// ---------------------------------------------------------------------------
+
 pub async fn connect_channels_list_handler(State(state): State<AppState>) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.list_connect_channels()).await {
@@ -813,14 +1913,19 @@ async fn save_channel_internal(
     let provider_c = req.provider.clone();
     let mut req_c = req.clone();
     let res = tokio::task::spawn_blocking(move || {
-        // Preserve backend-managed fields like `last_update_id` & `discovered_chats` if caller
-        // edited config_json without including runtime keys.
         if let Some(ref eid) = existing_id
             && let Ok(Some(prev)) = vault.get_connect_channel(eid)
         {
             let prev_map = parse_config_map(&prev.config_json);
             let mut next_map = parse_config_map(&req_c.config_json);
-            for key in ["last_update_id", "discovered_chats", "bot_id", "secret_storage"] {
+            for key in [
+                "last_update_id",
+                "discovered_chats",
+                "bot_id",
+                "secret_storage",
+                "mcp_server_name",
+                "mcp_tools",
+            ] {
                 if !next_map.contains_key(key)
                     && let Some(v) = prev_map.get(key)
                 {
@@ -844,13 +1949,9 @@ async fn save_channel_internal(
                     let mut cfg_map = parse_config_map(&ch.config_json);
                     cfg_map.insert("secret_storage".into(), Value::from(storage_mode.clone()));
                     req_c.config_json = serde_json::to_string(&cfg_map).unwrap_or(req_c.config_json);
-                    ch = vault.upsert_connect_channel(
-                        Some(&ch.id),
-                        &req_c,
-                        Some(&sec_id),
-                    )?;
+                    ch = vault.upsert_connect_channel(Some(&ch.id), &req_c, Some(&sec_id))?;
                     if storage_mode == "device_sealed" {
-                        warning = "A Kvantum Vault zárolva van: a kulcs biztonságos helyi eszközkulccsal (ChaCha20-Poly1305) került tárolásra, így a bot azonnal működik.".into();
+                        warning = "A Kvantum Vault zárolva van: a kulcs biztonságos helyi eszközkulccsal (ChaCha20-Poly1305) került tárolásra, így a csatorna azonnal működik.".into();
                     }
                 }
                 Err(e) => {
@@ -876,6 +1977,7 @@ async fn save_channel_internal(
                 serde_json::json!({
                     "channel_id": ch.id,
                     "provider": ch.provider,
+                    "auth_mode": ch.auth_mode,
                     "sync_scope": ch.sync_scope,
                     "secret_saved_to_vault": saved_sec,
                     "secret_storage": secret_storage,
@@ -969,16 +2071,16 @@ pub async fn connect_telegram_probe_handler(
         if let Ok(Ok(Some(ch))) =
             tokio::task::spawn_blocking(move || vault.get_connect_channel(&cid_s)).await
         {
-            if !ch.endpoint_url.trim().is_empty() && req.endpoint_url.as_deref().unwrap_or("").trim().is_empty() {
+            if !ch.endpoint_url.trim().is_empty()
+                && req.endpoint_url.as_deref().unwrap_or("").trim().is_empty()
+            {
                 api_base = telegram_api_base(&ch.endpoint_url);
             }
             if !ch.vault_secret_key.is_empty() {
-                let vault2 = state.vault.clone();
-                let skey = ch.vault_secret_key.clone();
-                match tokio::task::spawn_blocking(move || vault2.get_connect_secret_plaintext(&skey)).await {
-                    Ok(Ok(plain)) => token = plain,
-                    Ok(Err(e)) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
-                    Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                match resolve_channel_secret_opt(&state, &ch).await {
+                    Ok(Some(plain)) => token = plain,
+                    Ok(None) => {}
+                    Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
                 }
             }
         }
@@ -1031,38 +2133,228 @@ pub async fn connect_channel_sync_handler(
     let Some(ch) = ch_opt else {
         return api_err(StatusCode::NOT_FOUND, "Csatorna nem található.");
     };
-    if ch.provider != "telegram" {
+
+    if ch.provider == "telegram" {
+        match sync_telegram_channel_internal(&state, &ch, true, true).await {
+            Ok(sum) => {
+                let new_list: Vec<ConnectMessageDto> =
+                    sum.new_messages.into_iter().map(|t| t.0).collect();
+                return Json(serde_json::json!({
+                    "ok": true,
+                    "bot": sum.bot,
+                    "imported_count": sum.imported_count,
+                    "total_updates_seen": sum.total_updates_seen,
+                    "discovered_chats": sum.discovered_chats,
+                    "channel": sum.updated_channel,
+                    "new_messages": new_list,
+                }))
+                .into_response();
+            }
+            Err(e) => {
+                let vault_u = state.vault.clone();
+                let cid_u = id.clone();
+                let _ = tokio::task::spawn_blocking(move || vault_u.set_connect_channel_status(&cid_u, "error")).await;
+                return api_err(StatusCode::BAD_REQUEST, format!("{e:#}"));
+            }
+        }
+    }
+
+    if ch.provider == "slack" && ch.auth_mode == "bot_token" {
+        let cfg = parse_config_map(&ch.config_json);
+        let sl_ch = cfg_str(&cfg, "slack_channel").to_string();
+        if sl_ch.is_empty() {
+            return api_err(StatusCode::BAD_REQUEST, "Hiányzik a Slack csatorna ID (pl. C012345).");
+        }
+        let Ok(Some(tok)) = resolve_channel_secret_opt(&state, &ch).await else {
+            return api_err(StatusCode::BAD_REQUEST, "Hiányzik a Slack Bot Token.");
+        };
+        let url = format!(
+            "https://slack.com/api/conversations.history?channel={}&limit=25",
+            url::form_urlencoded::byte_serialize(sl_ch.as_bytes()).collect::<String>()
+        );
+        if let Err(e) = egress_guard(&state, "connectpass_slack_sync", &url) {
+            return api_err(StatusCode::BAD_REQUEST, format!("{e:#}"));
+        }
+        let client = build_http_client(12);
+        let Ok(resp) = client
+            .get(&url)
+            .header(reqwest::header::AUTHORIZATION, format!("Bearer {}", tok.trim()))
+            .send()
+            .await
+        else {
+            return api_err(StatusCode::BAD_REQUEST, "Slack API elérése sikertelen.");
+        };
+        let json: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+        if !json.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+            let err = json.get("error").and_then(|v| v.as_str()).unwrap_or("Slack szinkron hiba");
+            return api_err(StatusCode::BAD_REQUEST, format!("Slack hiba: {err}"));
+        }
+        let msgs_arr = json.get("messages").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let vault_w = state.vault.clone();
+        let ch_id = ch.id.clone();
+        let imported = tokio::task::spawn_blocking(move || {
+            let mut cnt = 0usize;
+            for m in msgs_arr {
+                if m.get("bot_id").is_some() {
+                    continue;
+                }
+                let ts = m.get("ts").and_then(|v| v.as_str()).unwrap_or("");
+                let text = m.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
+                if ts.is_empty() || text.is_empty() {
+                    continue;
+                }
+                let needle = format!("\"slack_ts\":\"{ts}\"");
+                if vault_w.has_connect_message_metadata_token(&ch_id, &needle).unwrap_or(true) {
+                    continue;
+                }
+                let user = m.get("user").and_then(|v| v.as_str()).unwrap_or("Slack felhasználó");
+                if vault_w
+                    .create_connect_message(
+                        &ch_id,
+                        &CreateConnectMessageReq {
+                            direction: "inbound".into(),
+                            sender_kind: "external".into(),
+                            sender_label: user.into(),
+                            subject: sl_ch.clone(),
+                            body: text.into(),
+                            status: "received".into(),
+                            metadata_json: serde_json::json!({ "slack_ts": ts }).to_string(),
+                            ..Default::default()
+                        },
+                    )
+                    .is_ok()
+                {
+                    cnt += 1;
+                }
+            }
+            cnt
+        })
+        .await
+        .unwrap_or(0);
         return Json(serde_json::json!({
             "ok": true,
-            "imported_count": 0,
+            "imported_count": imported,
+            "total_updates_seen": imported,
             "discovered_chats": [],
             "channel": ch,
         }))
         .into_response();
     }
 
-    match sync_telegram_channel_internal(&state, &ch, true, true).await {
-        Ok(sum) => {
-            let new_list: Vec<ConnectMessageDto> =
-                sum.new_messages.into_iter().map(|t| t.0).collect();
-            Json(serde_json::json!({
-                "ok": true,
-                "bot": sum.bot,
-                "imported_count": sum.imported_count,
-                "total_updates_seen": sum.total_updates_seen,
-                "discovered_chats": sum.discovered_chats,
-                "channel": sum.updated_channel,
-                "new_messages": new_list,
-            }))
-            .into_response()
+    if ch.provider == "teams" && ch.auth_mode == "graph_oauth" {
+        let cfg = parse_config_map(&ch.config_json);
+        let team_id = cfg_str(&cfg, "team_id").to_string();
+        let channel_id = cfg_str(&cfg, "channel_id").to_string();
+        let tenant_id = cfg_str(&cfg, "tenant_id").to_string();
+        let client_id = cfg_str(&cfg, "client_id").to_string();
+        let Ok(Some(sec)) = resolve_channel_secret_opt(&state, &ch).await else {
+            return api_err(StatusCode::BAD_REQUEST, "Hiányzik az Entra ID Client Secret.");
+        };
+        let token_url = format!("https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token");
+        let access = match fetch_oauth2_client_token(
+            &state,
+            &token_url,
+            &client_id,
+            &sec,
+            "https://graph.microsoft.com/.default",
+        )
+        .await
+        {
+            Ok(t) => t,
+            Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        };
+        let url = format!(
+            "https://graph.microsoft.com/v1.0/teams/{team_id}/channels/{channel_id}/messages?$top=25"
+        );
+        if let Err(e) = egress_guard(&state, "connectpass_teams_sync", &url) {
+            return api_err(StatusCode::BAD_REQUEST, format!("{e:#}"));
         }
-        Err(e) => {
-            let vault_u = state.vault.clone();
-            let cid_u = id.clone();
-            let _ = tokio::task::spawn_blocking(move || vault_u.set_connect_channel_status(&cid_u, "error")).await;
-            api_err(StatusCode::BAD_REQUEST, format!("{e:#}"))
+        let client = build_http_client(12);
+        let Ok(resp) = client
+            .get(&url)
+            .header(reqwest::header::AUTHORIZATION, format!("Bearer {access}"))
+            .send()
+            .await
+        else {
+            return api_err(StatusCode::BAD_REQUEST, "Microsoft Graph üzenetlekérés sikertelen.");
+        };
+        let status = resp.status();
+        let json: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+        if !status.is_success() {
+            let err = json
+                .get("error")
+                .and_then(|e| e.get("message"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("Microsoft Graph hiba");
+            return api_err(StatusCode::BAD_REQUEST, format!("Teams Graph HTTP {}: {err}", status.as_u16()));
         }
+        let items = json.get("value").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let vault_w = state.vault.clone();
+        let ch_id = ch.id.clone();
+        let imported = tokio::task::spawn_blocking(move || {
+            let mut cnt = 0usize;
+            for m in items {
+                let tid = m.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let content = m
+                    .get("body")
+                    .and_then(|b| b.get("content"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                if tid.is_empty() || content.is_empty() {
+                    continue;
+                }
+                let needle = format!("\"teams_message_id\":\"{tid}\"");
+                if vault_w.has_connect_message_metadata_token(&ch_id, &needle).unwrap_or(true) {
+                    continue;
+                }
+                let sender = m
+                    .get("from")
+                    .and_then(|f| f.get("user"))
+                    .and_then(|u| u.get("displayName"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Teams felhasználó");
+                if vault_w
+                    .create_connect_message(
+                        &ch_id,
+                        &CreateConnectMessageReq {
+                            direction: "inbound".into(),
+                            sender_kind: "external".into(),
+                            sender_label: sender.into(),
+                            subject: "Microsoft Teams".into(),
+                            body: content.into(),
+                            status: "received".into(),
+                            metadata_json: serde_json::json!({ "teams_message_id": tid }).to_string(),
+                            ..Default::default()
+                        },
+                    )
+                    .is_ok()
+                {
+                    cnt += 1;
+                }
+            }
+            cnt
+        })
+        .await
+        .unwrap_or(0);
+        return Json(serde_json::json!({
+            "ok": true,
+            "imported_count": imported,
+            "total_updates_seen": imported,
+            "discovered_chats": [],
+            "channel": ch,
+        }))
+        .into_response();
     }
+
+    Json(serde_json::json!({
+        "ok": true,
+        "imported_count": 0,
+        "total_updates_seen": 0,
+        "discovered_chats": [],
+        "channel": ch,
+    }))
+    .into_response()
 }
 
 pub async fn connect_channel_test_handler(
@@ -1129,18 +2421,6 @@ pub async fn connect_channel_test_handler(
                 let vault_u = state.vault.clone();
                 let cid_u = id.clone();
                 let _ = tokio::task::spawn_blocking(move || vault_u.set_connect_channel_status(&cid_u, "error")).await;
-                record_audit_event(
-                    &state,
-                    "connect_channel_test_failed",
-                    &ch.name,
-                    serde_json::json!({
-                        "status": "error",
-                        "provider": "telegram",
-                        "error": err_msg,
-                        "how": "ConnectPass",
-                    }),
-                )
-                .await;
                 return Json(serde_json::json!({
                     "ok": false,
                     "status": "error",
@@ -1151,53 +2431,279 @@ pub async fn connect_channel_test_handler(
         }
     }
 
-    let next_status: String;
-    let detail: String;
-    let mut ok = true;
+    if ch.provider == "mcp" {
+        return match test_mcp_channel(&state, &ch).await {
+            Ok((detail, extra)) => {
+                record_audit_event(
+                    &state,
+                    "connect_channel_tested",
+                    &ch.name,
+                    serde_json::json!({ "status": "connected", "provider": "mcp", "detail": detail }),
+                )
+                .await;
+                Json(serde_json::json!({
+                    "ok": true,
+                    "status": "connected",
+                    "detail": detail,
+                    "mcp": extra,
+                }))
+                .into_response()
+            }
+            Err(e) => {
+                let msg = format!("{e:#}");
+                let vault_u = state.vault.clone();
+                let cid_u = id.clone();
+                let _ = tokio::task::spawn_blocking(move || vault_u.set_connect_channel_status(&cid_u, "error")).await;
+                Json(serde_json::json!({ "ok": false, "status": "error", "detail": msg })).into_response()
+            }
+        };
+    }
 
-    if ch.provider == "talkpass" {
-        next_status = "connected".to_string();
-        detail = "Belső Iroh P2P TalkPass csatorna aktív.".to_string();
-    } else if ch.provider == "webhook" || ch.provider == "api" || ch.provider == "mcp" || ch.provider == "slack" {
-        let ep = ch.endpoint_url.trim();
-        if ep.starts_with("http://") || ep.starts_with("https://") {
-            if crate::enforce_outbound_egress(&state, "connect_channel_test", ep).is_err() {
-                next_status = "error".to_string();
-                detail = "A Helyi / Air-Gapped tűzfal tiltja a külső végpont elérését.".to_string();
-                ok = false;
-            } else {
-                let client = filepass_auth::net::build_http_client(
-                    Some("SkillPass-ConnectPass"),
-                    Duration::from_secs(6),
-                );
-                match client.head(ep).send().await {
-                    Ok(r) => {
-                        next_status = "connected".into();
-                        detail = format!("Végpont válaszolt (HTTP {}).", r.status().as_u16());
+    let cfg = parse_config_map(&ch.config_json);
+    let secret_opt = resolve_channel_secret_opt(&state, &ch).await.ok().flatten();
+    let client = build_http_client(8);
+
+    let test_res: anyhow::Result<String> = async {
+        match ch.provider.as_str() {
+            "talkpass" => Ok("Belső Iroh P2P TalkPass csatorna aktív.".into()),
+            "teams" => {
+                if ch.auth_mode == "graph_oauth" {
+                    let tid = cfg_str(&cfg, "tenant_id");
+                    let cid_app = cfg_str(&cfg, "client_id");
+                    let team_id = cfg_str(&cfg, "team_id");
+                    let chan_id = cfg_str(&cfg, "channel_id");
+                    let sec = secret_opt
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .ok_or_else(|| anyhow::anyhow!("Hiányzik az Entra ID Client Secret."))?;
+                    let token_url = format!("https://login.microsoftonline.com/{tid}/oauth2/v2.0/token");
+                    let access = fetch_oauth2_client_token(
+                        &state,
+                        &token_url,
+                        cid_app,
+                        sec,
+                        "https://graph.microsoft.com/.default",
+                    )
+                    .await?;
+                    let g_url = format!("https://graph.microsoft.com/v1.0/teams/{team_id}/channels/{chan_id}");
+                    egress_guard(&state, "connectpass_teams_test", &g_url)?;
+                    let resp = client
+                        .get(&g_url)
+                        .header(reqwest::header::AUTHORIZATION, format!("Bearer {access}"))
+                        .send()
+                        .await?;
+                    let status = resp.status();
+                    let json: Value = serde_json::from_slice(&resp.bytes().await?).unwrap_or(Value::Null);
+                    if !status.is_success() {
+                        anyhow::bail!("Teams Graph HTTP {} hiba.", status.as_u16());
                     }
-                    Err(e) => {
-                        next_status = "error".into();
-                        detail = format!("Végpont nem elérhető: {e}");
-                        ok = false;
+                    let disp = json.get("displayName").and_then(|v| v.as_str()).unwrap_or(chan_id);
+                    Ok(format!("Microsoft Teams Graph csatorna hitelesítve: {disp}"))
+                } else {
+                    let url = ch.endpoint_url.trim();
+                    if !(url.starts_with("http://") || url.starts_with("https://")) {
+                        anyhow::bail!("Add meg a Teams Workflow / Webhook URL-t.");
+                    }
+                    egress_guard(&state, "connectpass_teams_test", url)?;
+                    let sub_auth = cfg_str(&cfg, "sub_auth_mode");
+                    let req = client.head(url);
+                    let req = apply_http_auth_headers(&state, req, if sub_auth.is_empty() { "none" } else { sub_auth }, &cfg, secret_opt.as_deref(), &[]).await?;
+                    match req.send().await {
+                        Ok(r) if r.status().as_u16() < 500 => {
+                            Ok(format!("Teams Workflow végpont elérhető (HTTP {}).", r.status().as_u16()))
+                        }
+                        Ok(r) => anyhow::bail!("Teams végpont hiba (HTTP {}).", r.status().as_u16()),
+                        Err(e) => anyhow::bail!("Teams végpont nem elérhető: {e}"),
                     }
                 }
             }
-        } else if !ch.has_secret {
-            next_status = "error".into();
-            detail = "Hiányzik a végpont URL vagy hitelesítési token.".into();
-            ok = false;
-        } else {
-            next_status = "connected".into();
-            detail = format!("{} hitelesítő adat titkosítva elérhető.", ch.name);
+            "slack" => {
+                if ch.auth_mode == "bot_token" {
+                    let tok = secret_opt
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .ok_or_else(|| anyhow::anyhow!("Hiányzik a Slack Bot OAuth Token (xoxb-...)."))?;
+                    let url = "https://slack.com/api/auth.test";
+                    egress_guard(&state, "connectpass_slack_test", url)?;
+                    let resp = client
+                        .post(url)
+                        .header(reqwest::header::AUTHORIZATION, format!("Bearer {}", tok.trim()))
+                        .send()
+                        .await?;
+                    let json: Value = serde_json::from_slice(&resp.bytes().await?).unwrap_or(Value::Null);
+                    if !json.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+                        let err = json.get("error").and_then(|v| v.as_str()).unwrap_or("auth_failed");
+                        anyhow::bail!("Slack auth.test hiba: {err}");
+                    }
+                    let team = json.get("team").and_then(|v| v.as_str()).unwrap_or("Workspace");
+                    let user = json.get("user").and_then(|v| v.as_str()).unwrap_or("bot");
+                    Ok(format!("Slack Bot hitelesítve: {user} @ {team}"))
+                } else {
+                    let url = ch.endpoint_url.trim();
+                    if !(url.starts_with("http://") || url.starts_with("https://")) {
+                        anyhow::bail!("Add meg a Slack Incoming Webhook URL-t.");
+                    }
+                    egress_guard(&state, "connectpass_slack_test", url)?;
+                    let resp = client.head(url).send().await?;
+                    Ok(format!("Slack Webhook elérhető (HTTP {}).", resp.status().as_u16()))
+                }
+            }
+            "email" => {
+                if ch.auth_mode == "resend_api" {
+                    let sec = secret_opt
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .ok_or_else(|| anyhow::anyhow!("Hiányzik az HTTP Email API kulcs."))?;
+                    let ep = if ch.endpoint_url.trim().is_empty() {
+                        "https://api.resend.com/domains"
+                    } else {
+                        ch.endpoint_url.trim()
+                    };
+                    egress_guard(&state, "connectpass_email_test", ep)?;
+                    let resp = client
+                        .get(ep)
+                        .header(reqwest::header::AUTHORIZATION, format!("Bearer {}", sec.trim()))
+                        .send()
+                        .await?;
+                    if !resp.status().is_success() {
+                        anyhow::bail!("Email API HTTP {} hiba.", resp.status().as_u16());
+                    }
+                    Ok("HTTP Email API kapcsolat sikeres.".into())
+                } else {
+                    let host = ch.endpoint_url.trim();
+                    let port: u16 = cfg_str(&cfg, "smtp_port").parse().unwrap_or(587);
+                    if host.is_empty() {
+                        anyhow::bail!("Add meg az SMTP szerver címét.");
+                    }
+                    egress_guard(&state, "connectpass_smtp", &format!("https://{host}:{port}"))?;
+                    let mut stream = tokio::time::timeout(
+                        Duration::from_secs(5),
+                        TcpStream::connect((host, port)),
+                    )
+                    .await
+                    .map_err(|_| anyhow::anyhow!("SMTP kapcsolódási időtúllépés ({host}:{port})"))?
+                    .map_err(|e| anyhow::anyhow!("SMTP TCP hiba ({host}:{port}): {e}"))?;
+                    let mut buf = [0u8; 256];
+                    let n = tokio::time::timeout(Duration::from_secs(3), tokio::io::AsyncReadExt::read(&mut stream, &mut buf))
+                        .await
+                        .ok()
+                        .and_then(|r| r.ok())
+                        .unwrap_or(0);
+                    let banner = String::from_utf8_lossy(&buf[..n]).trim().to_string();
+                    Ok(format!("SMTP szerver elérhető ({host}:{port}) {}", if banner.is_empty() { "" } else { &banner }))
+                }
+            }
+            "call" => {
+                if ch.auth_mode == "twilio_voice" {
+                    let sid = cfg_str(&cfg, "provider_account_id");
+                    if sid.is_empty() {
+                        anyhow::bail!("Hiányzik a Twilio Account SID.");
+                    }
+                    let url = format!("https://api.twilio.com/2010-04-01/Accounts/{sid}.json");
+                    egress_guard(&state, "connectpass_call_twilio", &url)?;
+                    let req = apply_http_auth_headers(&state, client.get(&url), "twilio_voice", &cfg, secret_opt.as_deref(), &[]).await?;
+                    let resp = req.send().await?;
+                    if !resp.status().is_success() {
+                        anyhow::bail!("Twilio HTTP {} hiba.", resp.status().as_u16());
+                    }
+                    Ok("Twilio Voice fiók hitelesítve.".into())
+                } else {
+                    let host = ch.endpoint_url.trim();
+                    let port: u16 = cfg_str(&cfg, "sip_port").parse().unwrap_or(5060);
+                    if host.is_empty() {
+                        anyhow::bail!("Add meg a SIP szerver címét.");
+                    }
+                    tokio::time::timeout(Duration::from_secs(5), TcpStream::connect((host, port)))
+                        .await
+                        .map_err(|_| anyhow::anyhow!("SIP szerver időtúllépés ({host}:{port})"))?
+                        .map_err(|e| anyhow::anyhow!("SIP TCP hiba ({host}:{port}): {e}"))?;
+                    Ok(format!("SIP szerver elérhető ({host}:{port})."))
+                }
+            }
+            "whatsapp" if ch.auth_mode == "meta_cloud" => {
+                let pid = cfg_str(&cfg, "wa_phone_id");
+                let ver = { let v = cfg_str(&cfg, "wa_api_version"); if v.is_empty() { "v21.0" } else { v } };
+                if pid.is_empty() {
+                    anyhow::bail!("Hiányzik a WhatsApp Phone Number ID.");
+                }
+                let url = format!("https://graph.facebook.com/{ver}/{pid}");
+                egress_guard(&state, "connectpass_whatsapp_test", &url)?;
+                let req = apply_http_auth_headers(&state, client.get(&url), "meta_cloud", &cfg, secret_opt.as_deref(), &[]).await?;
+                let resp = req.send().await?;
+                if !resp.status().is_success() {
+                    anyhow::bail!("WhatsApp Graph HTTP {} hiba.", resp.status().as_u16());
+                }
+                Ok(format!("WhatsApp Business Cloud API aktív (Phone ID: {pid})."))
+            }
+            "sms" if ch.auth_mode == "twilio" => {
+                let sid = cfg_str(&cfg, "provider_account_id");
+                if sid.is_empty() {
+                    anyhow::bail!("Hiányzik a Twilio Account SID.");
+                }
+                let url = format!("https://api.twilio.com/2010-04-01/Accounts/{sid}.json");
+                egress_guard(&state, "connectpass_sms_test", &url)?;
+                let req = apply_http_auth_headers(&state, client.get(&url), "twilio", &cfg, secret_opt.as_deref(), &[]).await?;
+                let resp = req.send().await?;
+                if !resp.status().is_success() {
+                    anyhow::bail!("Twilio HTTP {} hiba.", resp.status().as_u16());
+                }
+                Ok(format!("Twilio SMS hitelesítve ({sid})."))
+            }
+            "messenger" if ch.auth_mode == "meta_page_token" => {
+                let page_id = cfg_str(&cfg, "fb_page_id");
+                if page_id.is_empty() {
+                    anyhow::bail!("Hiányzik a Facebook Page ID.");
+                }
+                let url = format!("https://graph.facebook.com/v21.0/{page_id}?fields=name,id");
+                egress_guard(&state, "connectpass_messenger_test", &url)?;
+                let req = apply_http_auth_headers(&state, client.get(&url), "meta_page_token", &cfg, secret_opt.as_deref(), &[]).await?;
+                let resp = req.send().await?;
+                if !resp.status().is_success() {
+                    anyhow::bail!("Messenger Graph HTTP {} hiba.", resp.status().as_u16());
+                }
+                let json: Value = serde_json::from_slice(&resp.bytes().await?).unwrap_or(Value::Null);
+                let pname = json.get("name").and_then(|v| v.as_str()).unwrap_or(page_id);
+                Ok(format!("Messenger oldal hitelesítve: {pname}"))
+            }
+            "mobile_push" => {
+                if ch.auth_mode == "skillpass_mobile" {
+                    Ok("SkillPass Mobile P2P push csatorna aktív.".into())
+                } else {
+                    let url = ch.endpoint_url.trim();
+                    if !(url.starts_with("http://") || url.starts_with("https://")) {
+                        anyhow::bail!("Add meg a Push Gateway URL-t.");
+                    }
+                    egress_guard(&state, "connectpass_push_test", url)?;
+                    let req = apply_http_auth_headers(&state, client.head(url), &ch.auth_mode, &cfg, secret_opt.as_deref(), &[]).await?;
+                    let resp = req.send().await?;
+                    if resp.status().as_u16() >= 500 {
+                        anyhow::bail!("Push Gateway HTTP {} hiba.", resp.status().as_u16());
+                    }
+                    Ok(format!("Mobil Push átjáró elérhető (HTTP {}).", resp.status().as_u16()))
+                }
+            }
+            _ => {
+                let url = ch.endpoint_url.trim();
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    anyhow::bail!("Add meg a HTTP/HTTPS végpont URL-t.");
+                }
+                egress_guard(&state, "connectpass_test", url)?;
+                let req = apply_http_auth_headers(&state, client.head(url), &ch.auth_mode, &cfg, secret_opt.as_deref(), &[]).await?;
+                let resp = req.send().await?;
+                let code = resp.status().as_u16();
+                if code >= 500 || code == 401 || code == 403 {
+                    anyhow::bail!("Végpont HTTP {code} hiba.");
+                }
+                Ok(format!("Végpont ellenőrizve (HTTP {code} · {}).", if ch.auth_mode == "none" { "Auth nélkül" } else { &ch.auth_mode }))
+            }
         }
-    } else if !ch.has_secret && ch.endpoint_url.trim().is_empty() && ch.config_json.trim() == "{}" {
-        next_status = "error".into();
-        detail = "Hiányoznak a csatorna csatlakozási adatai.".into();
-        ok = false;
-    } else {
-        next_status = "connected".into();
-        detail = format!("{} csatorna konfiguráció ellenőrizve.", ch.name);
     }
+    .await;
+
+    let (ok, next_status, detail) = match test_res {
+        Ok(d) => (true, "connected".to_string(), d),
+        Err(e) => (false, "error".to_string(), format!("{e:#}")),
+    };
 
     let vault_u = state.vault.clone();
     let cid_u = id.clone();
@@ -1268,44 +2774,24 @@ pub async fn connect_messages_create_handler(
         return api_err(StatusCode::NOT_FOUND, "Csatorna nem található.");
     };
 
-    if ch.provider == "telegram" && req.status.trim() != "draft" {
+    if req.status.trim() != "draft" {
         let mut meta = parse_config_map(&req.metadata_json);
-        let mut chat_override = meta
-            .get("chat_id")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
-        let mut reply_tg_msg_id = meta.get("reply_to_telegram_message_id").and_then(|v| v.as_i64());
-
-        if let Some(ref orig) = reply_orig_opt {
-            let orig_meta = parse_config_map(&orig.metadata_json);
-            if chat_override.is_none() {
-                chat_override = orig_meta
-                    .get("chat_id")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string);
-            }
-            if reply_tg_msg_id.is_none() {
-                reply_tg_msg_id = orig_meta.get("telegram_message_id").and_then(|v| v.as_i64());
-            }
-        }
-
-        let outbound_text = if !req.subject.trim().is_empty() {
-            format!("<b>{}</b>\n{}", req.subject.trim(), req.body.trim())
-        } else {
-            req.body.trim().to_string()
-        };
-
-        match send_telegram_text(&state, &ch, chat_override.as_deref(), reply_tg_msg_id, &outbound_text).await {
-            Ok(sent) => {
-                meta.insert("telegram_message_id".into(), Value::from(sent.telegram_message_id));
-                meta.insert("chat_id".into(), Value::from(sent.chat_id));
-                meta.insert("chat_title".into(), Value::from(sent.chat_title.clone()));
-                meta.insert("delivered".into(), Value::from(true));
-                req.metadata_json = serde_json::to_string(&meta).unwrap_or(req.metadata_json);
-                if req.subject.trim().is_empty() && !sent.chat_title.is_empty() {
-                    req.subject = sent.chat_title;
+        match dispatch_connect_outbound(
+            &state,
+            &ch,
+            &req.subject,
+            &req.body,
+            &mut meta,
+            reply_orig_opt.as_ref(),
+        )
+        .await
+        {
+            Ok(out) => {
+                if !meta.is_empty() {
+                    req.metadata_json = serde_json::to_string(&meta).unwrap_or(req.metadata_json);
+                }
+                if req.subject.trim().is_empty() && out.delivered && !out.target_label.is_empty() && ch.provider == "telegram" {
+                    req.subject = out.target_label;
                 }
                 req.status = "sent".into();
             }
@@ -1376,52 +2862,29 @@ pub async fn connect_messages_update_handler(
         return api_err(StatusCode::NOT_FOUND, "Üzenet nem található.");
     };
 
-    // If approving a Telegram draft to `"sent"`, actually dispatch to Telegram!
     if existing.status == "draft"
         && req.status.as_deref().map(str::trim) == Some("sent")
         && let Some(ref ch) = ch_opt
-        && ch.provider == "telegram"
     {
         let mut meta = parse_config_map(
             req.metadata_json
                 .as_deref()
                 .unwrap_or(&existing.metadata_json),
         );
-        let chat_override = meta
-            .get("chat_id")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
-        let body = req
-            .body
-            .as_deref()
-            .unwrap_or(&existing.body)
-            .trim()
-            .to_string();
-        let subj = req
-            .subject
-            .as_deref()
-            .unwrap_or(&existing.subject)
-            .trim()
-            .to_string();
-        let outbound_text = if !subj.is_empty() && meta.get("chat_title").and_then(|v| v.as_str()) != Some(subj.as_str()) {
-            format!("<b>{subj}</b>\n{body}")
+        let body = req.body.as_deref().unwrap_or(&existing.body).trim().to_string();
+        let subj = req.subject.as_deref().unwrap_or(&existing.subject).trim().to_string();
+        let effective_subj = if meta.get("chat_title").and_then(|v| v.as_str()) == Some(subj.as_str()) {
+            String::new()
         } else {
-            body
+            subj
         };
-
-        match send_telegram_text(&state, ch, chat_override.as_deref(), None, &outbound_text).await {
-            Ok(sent) => {
-                meta.insert("telegram_message_id".into(), Value::from(sent.telegram_message_id));
-                meta.insert("chat_id".into(), Value::from(sent.chat_id));
-                meta.insert("chat_title".into(), Value::from(sent.chat_title));
-                meta.insert("delivered".into(), Value::from(true));
-                req.metadata_json = Some(serde_json::to_string(&meta).unwrap_or_else(|_| "{}".into()));
+        match dispatch_connect_outbound(&state, ch, &effective_subj, &body, &mut meta, None).await {
+            Ok(_) => {
+                if !meta.is_empty() {
+                    req.metadata_json = Some(serde_json::to_string(&meta).unwrap_or_else(|_| "{}".into()));
+                }
             }
-            Err(e) => {
-                return api_err(StatusCode::BAD_REQUEST, format!("{e:#}"));
-            }
+            Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         }
     }
 
@@ -1499,38 +2962,25 @@ pub async fn dispatch_monitor_alert_to_channels(
     .unwrap_or_default();
 
     for ch in channels {
-        let mut meta = serde_json::json!({
-            "metric": alert.metric,
-            "current_value": alert.current_value,
-            "threshold_value": alert.threshold_value,
-        });
-        let mut status = "received".to_string();
-        if ch.provider == "telegram" && ch.has_secret {
-            let tg_text = format!(
-                "⚠️ <b>MonitorPass Riasztás ({host})</b>\n[{}] {}: {}",
-                alert.severity.to_uppercase(),
-                alert.metric,
-                alert.message
-            );
-            match send_telegram_text(state, &ch, None, None, &tg_text).await {
-                Ok(sent) => {
-                    status = "sent".to_string();
-                    meta["delivered"] = serde_json::json!(true);
-                    meta["telegram_message_id"] = serde_json::json!(sent.telegram_message_id);
-                    meta["chat_id"] = serde_json::json!(sent.chat_id);
-                }
-                Err(e) => {
-                    status = "failed".to_string();
-                    meta["delivered"] = serde_json::json!(false);
-                    meta["error"] = serde_json::json!(format!("{e:#}"));
-                }
+        let mut meta = serde_json::Map::new();
+        meta.insert("metric".into(), serde_json::json!(alert.metric));
+        meta.insert("current_value".into(), serde_json::json!(alert.current_value));
+        meta.insert("threshold_value".into(), serde_json::json!(alert.threshold_value));
+        let subj = format!("MonitorPass ({host}) [{}] {}", alert.severity.to_uppercase(), alert.metric);
+        let status = match dispatch_connect_outbound(state, &ch, &subj, &alert.message, &mut meta, None).await {
+            Ok(res) if res.delivered => "sent".to_string(),
+            Ok(_) => "received".to_string(),
+            Err(e) => {
+                meta.insert("delivered".into(), Value::from(false));
+                meta.insert("error".into(), Value::from(format!("{e:#}")));
+                "failed".to_string()
             }
-        }
+        };
         let vault_w = state.vault.clone();
         let cid = ch.id.clone();
         let host_s = host.to_string();
         let al = alert.clone();
-        let meta_s = meta.to_string();
+        let meta_s = Value::Object(meta).to_string();
         let _ = tokio::task::spawn_blocking(move || {
             let _ = vault_w.create_connect_message(
                 &cid,
@@ -1662,7 +3112,6 @@ mod tests {
         assert_eq!(inb.command_args, "cpu");
         assert_eq!(inb.sender_label, "István (@kerek)");
 
-        // Group addition update (my_chat_member without text) still discovers group!
         let grp_update = serde_json::json!({
             "update_id": 1002,
             "my_chat_member": {
@@ -1674,7 +3123,6 @@ mod tests {
         assert_eq!(p2.chat.as_ref().unwrap().title, "AI2Know.IT");
         assert!(p2.inbound.is_none());
 
-        // Bot own message is skipped as inbound
         let bot_update = serde_json::json!({
             "update_id": 1003,
             "message": {
@@ -1697,5 +3145,29 @@ mod tests {
         );
         assert!(!masked.contains("SECRET_TOKEN"));
         assert!(masked.contains("bot***/getMe"));
+    }
+
+    #[test]
+    fn hmac_sha256_and_base64_match_rfc_vectors() {
+        // RFC 4231 Test Case 2: key = "Jefe", data = "what do ya want for nothing?"
+        let mac = hmac_sha256_hex(b"Jefe", b"what do ya want for nothing?");
+        assert_eq!(
+            mac,
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        // RFC 4648 Basic Auth vector
+        assert_eq!(base64_encode_std(b"Aladdin:open sesame"), "QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
+    }
+
+    #[test]
+    fn teams_adaptive_card_and_mcp_sse_parser_work() {
+        let card = build_teams_adaptive_card("Alert", "Disk low");
+        assert_eq!(card["type"], "message");
+        assert_eq!(card["attachments"][0]["content"]["type"], "AdaptiveCard");
+        assert_eq!(card["attachments"][0]["content"]["body"][0]["text"], "Alert");
+
+        let sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"serverInfo\":{\"name\":\"SkillPass-MCP\"}}}\n\n";
+        let parsed = parse_mcp_jsonrpc_body(sse).unwrap();
+        assert_eq!(parsed["result"]["serverInfo"]["name"], "SkillPass-MCP");
     }
 }

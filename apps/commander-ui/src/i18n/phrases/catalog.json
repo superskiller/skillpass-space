@@ -215,6 +215,10 @@
     "{\"Settings\": \"Paramètres\", \"Copy\": \"Copier\", ...}",
     "Settings & Auth"
   ],
+  "{{SECRET}} Value (optional if referenced in JSON)": [
+    "{{SECRET}} Titok (opcionális, ha a JSON hivatkozik rá)",
+    "Core UI"
+  ],
   "{0} — pinned": [
     "{0} — kitűzve",
     "Core UI"
@@ -314,6 +318,10 @@
   "{0} MB downloaded": [
     "{0} MB letöltve",
     "Settings & Auth"
+  ],
+  "{0} MCP tool(s)": [
+    "{0} MCP eszköz",
+    "Core UI"
   ],
   "{0} min": [
     "{0} perc",
@@ -2107,9 +2115,29 @@
     "Bármelyik külső AI vagy lokális modell közvetlenül eléri a FilePass fájlokat, ProjectPass feladatokat, TalkPass csatornákat és az AgentPass-t.",
     "AgentPass"
   ],
+  "API Endpoint URL": [
+    "API Végpont URL",
+    "Core UI"
+  ],
   "API Key (stored encrypted in Vault)": [
     "API Kulcs (Vaultba mentve, SkillPass.space fiókkal szinkronizálható)",
     "AgentPass"
+  ],
+  "API Key Header": [
+    "API Kulcs Fejléc",
+    "Core UI"
+  ],
+  "API Key Header / ENV": [
+    "API Kulcs egyedi fejlécben / ENV-ben",
+    "Core UI"
+  ],
+  "API Key Header Name": [
+    "API Kulcs Fejléc neve",
+    "Core UI"
+  ],
+  "API Key Value": [
+    "API Kulcs értéke",
+    "Core UI"
   ],
   "APIs": [
     "API-k",
@@ -2126,6 +2154,10 @@
   "app bundle.)": [
     "fájlt.)",
     "RemotePass"
+  ],
+  "App Client ID": [
+    "App Client ID",
+    "Core UI"
   ],
   "App Password / SMTP Secret": [
     "Alkalmazás jelszó / SMTP Secret",
@@ -2231,8 +2263,8 @@
     "Biztosan azonnal (HARD / SIGKILL) leállítod a(z) „{0}” alkalmazást ({1} folyamat)? A nem mentett munkák elveszhetnek. A művelet a BLAKE3 audit láncba is rögzítésre kerül.",
     "Core UI"
   ],
-  "Arguments / Args": [
-    "Argumentumok / Környezet",
+  "Arguments": [
+    "Argumentumok (Args)",
     "Core UI"
   ],
   "Arrow": [
@@ -2407,8 +2439,12 @@
     "Megfelelőségi napló",
     "AutoPass"
   ],
-  "Auth Token / SIP Password": [
-    "Auth Token / SIP Jelszó",
+  "Auth Method": [
+    "Hitelesítés típusa",
+    "Core UI"
+  ],
+  "Authentication Mode": [
+    "Hitelesítés típusa",
     "Core UI"
   ],
   "Authorized Users (Contacts)": [
@@ -2619,6 +2655,14 @@
     "Bankszámla / IBAN",
     "ContactsPass"
   ],
+  "Basic Auth": [
+    "Basic Auth",
+    "Core UI"
+  ],
+  "Basic Auth (User + Password)": [
+    "Basic Auth (Felhasználó + Jelszó)",
+    "Core UI"
+  ],
   "Batch size": [
     "Kötegméret",
     "Settings & Auth"
@@ -2627,16 +2671,12 @@
     "Az első kör elindult! Ha a maradék elemeket másik meghajtóra szeretnéd másolni, kattints a „Maradék kijelölése új célhoz” gombra és válassz új célt felül.",
     "Core UI"
   ],
-  "Bearer / API key endpoint": [
-    "Bearer / API kulcsos integráció",
+  "Bearer Token": [
+    "Bearer Token",
     "Core UI"
   ],
-  "Bearer / Signing Secret": [
-    "Bearer / Webhook Aláíró Titok",
-    "Core UI"
-  ],
-  "Bearer Token / Key (optional)": [
-    "Bearer Token / Kulcs (opcionális)",
+  "Bearer Token / Key": [
+    "Bearer Token / Kulcs",
     "Core UI"
   ],
   "Beta": [
@@ -3035,8 +3075,8 @@
     "A(z) {0} fájl módosításai még nincsenek mentve lemezre.",
     "EditPass"
   ],
-  "Channel (#name or ID)": [
-    "Csatorna (#név vagy ID)",
+  "Channel (#name or C-ID)": [
+    "Csatorna (#név vagy C-ID)",
     "Core UI"
   ],
   "Channel / meeting name...": [
@@ -3049,6 +3089,10 @@
   ],
   "Channel Display Name": [
     "Csatorna megjelenő neve",
+    "Core UI"
+  ],
+  "Channel ID": [
+    "Channel ID",
     "Core UI"
   ],
   "Channel saved cleanly": [
@@ -3271,6 +3315,10 @@
     "Kliens azonosító (Client ID)",
     "Core UI"
   ],
+  "Client ID & Scope (optional)": [
+    "Client ID & Scope (opcionális)",
+    "Core UI"
+  ],
   "Clients": [
     "Ügyfelek",
     "SpaceHub"
@@ -3406,10 +3454,6 @@
   "Cloud 2× redundancy (1× Space Token)": [
     "Felhő 2× biztonság (1× Space Token)",
     "DrivePass"
-  ],
-  "Cloud API / Webhook URL": [
-    "Cloud API / Webhook Végpont",
-    "Core UI"
   ],
   "Cloud Backup": [
     "Felhőbe mentés",
@@ -3583,12 +3627,12 @@
     "Vessző (,)",
     "EditPass"
   ],
-  "Command & workspace search (⌘K)": [
-    "Gyors parancs & munkatér keresés (⌘K)",
+  "Command": [
+    "Parancs (Command)",
     "Core UI"
   ],
-  "Command or MCP URL": [
-    "Parancs vagy MCP URL",
+  "Command & workspace search (⌘K)": [
+    "Gyors parancs & munkatér keresés (⌘K)",
     "Core UI"
   ],
   "Commit": [
@@ -4483,6 +4527,10 @@
     "Egyedi",
     "NotesPass"
   ],
+  "Custom / Local SMS HTTP Gateway": [
+    "Egyedi / Helyi SMS HTTP Gateway",
+    "Core UI"
+  ],
   "Custom color": [
     "Egyedi szín",
     "NotesPass"
@@ -4503,6 +4551,18 @@
     "egyedi fájlszabály",
     "Settings & Auth"
   ],
+  "Custom Headers (JSON)": [
+    "Egyedi Fejlécek (JSON)",
+    "Core UI"
+  ],
+  "Custom HTTP Headers (JSON, supports {{SECRET}})": [
+    "Egyedi HTTP Fejlécek (JSON, {{SECRET}} behelyettesítéssel)",
+    "Core UI"
+  ],
+  "Custom HTTP Headers (JSON)": [
+    "Egyedi HTTP Fejlécek (JSON)",
+    "Core UI"
+  ],
   "Custom language removed.": [
     "Egyéni nyelv törölve.",
     "Settings & Auth"
@@ -4510,6 +4570,10 @@
   "Custom locales": [
     "Egyéni nyelvek és szótárak",
     "Settings & Auth"
+  ],
+  "Custom Messenger Webhook": [
+    "Egyedi Messenger Webhook",
+    "Core UI"
   ],
   "Custom minutes": [
     "Egyéni perc",
@@ -4682,6 +4746,18 @@
   "default model": [
     "alapmodell",
     "ContactsPass"
+  ],
+  "Default Recipient": [
+    "Alapértelmezett címzett",
+    "Core UI"
+  ],
+  "Default Recipient (E.164)": [
+    "Alapértelmezett címzett (E.164)",
+    "Core UI"
+  ],
+  "Default Recipient Number": [
+    "Alapértelmezett címzett szám",
+    "Core UI"
   ],
   "Default sync": [
     "Alapértelmezett szinkron",
@@ -5050,6 +5126,10 @@
   "Disconnect": [
     "Bontás",
     "RemotePass"
+  ],
+  "Discovered MCP tools: {0}": [
+    "Felderített MCP eszközök: {0}",
+    "Core UI"
   ],
   "Disk (GB)": [
     "Méret (GB)",
@@ -5643,6 +5723,10 @@
     "E-mail cím",
     "ContactsPass"
   ],
+  "Email API Key": [
+    "Email API Kulcs",
+    "Core UI"
+  ],
   "Embedded trusted ecosystem & web browser frame": [
     "Beágyazott biztonságos ökoszisztéma- és web-böngésző keret",
     "Core UI"
@@ -5879,6 +5963,18 @@
     "Vállalati Tanuló Tudásgráf (SQLite + Vector)",
     "SpaceDeck & Store"
   ],
+  "Entra ID Client Secret": [
+    "Entra ID Client Secret",
+    "Core UI"
+  ],
+  "Entra Tenant ID": [
+    "Entra Tenant ID",
+    "Core UI"
+  ],
+  "ENV Secret Value (Injected from Vault)": [
+    "ENV Titkos Érték (Vaultból injektálva)",
+    "Core UI"
+  ],
   "Environment:": [
     "Környezet:",
     "Core UI"
@@ -5947,8 +6043,8 @@
     "Típus",
     "DrivePass"
   ],
-  "Event HTTP POST hook": [
-    "Eseményvezérelt HTTP POST",
+  "Event HTTP POST / HMAC hook": [
+    "Eseményvezérelt HTTP POST / HMAC",
     "Core UI"
   ],
   "Event source": [
@@ -6151,12 +6247,20 @@
     "Külső megosztások, jegyek és hírközpont",
     "Core UI"
   ],
+  "Extra Env Vars (JSON, optional)": [
+    "Extra ENV változók (JSON, opcionális)",
+    "Core UI"
+  ],
   "Extract to Other Pane": [
     "Kicsomagolás másik panelre",
     "Core UI"
   ],
   "f": [
     "fájl",
+    "Core UI"
+  ],
+  "Facebook Page Access Token": [
+    "Facebook Page Access Token",
     "Core UI"
   ],
   "Facebook Page ID": [
@@ -6747,6 +6851,10 @@
     "Gate 5: Adatszivárgás / Anti-Exfiltration statikus audit",
     "SpaceDeck & Store"
   ],
+  "Gateway Send URL": [
+    "Gateway Webhook / Send URL",
+    "Core UI"
+  ],
   "GB": [
     "GB",
     "AutoPass"
@@ -6983,6 +7091,10 @@
     "Fej lenyomat:",
     "Core UI"
   ],
+  "Headers": [
+    "Egyedi fejléc",
+    "Core UI"
+  ],
   "Heading": [
     "Főcím",
     "NotesPass"
@@ -7083,6 +7195,10 @@
     "Új visszaállítási pont mentve!",
     "Settings & Auth"
   ],
+  "HMAC Signature Header Name": [
+    "HMAC Aláírás Fejléc neve",
+    "Core UI"
+  ],
   "Host / User": [
     "Gép / Fiók",
     "CopyPass"
@@ -7166,6 +7282,10 @@
   "HTTP Byte-Range streaming active": [
     "HTTP Byte-Range streaming aktív",
     "EditPass"
+  ],
+  "HTTP Email API (Resend / Brevo Bearer)": [
+    "HTTP Email API (Resend / Brevo Bearer Token)",
+    "Core UI"
   ],
   "HTTP MCP endpoint (`/mcp`) enabled": [
     "HTTP MCP végpont (`/mcp`) aktív",
@@ -7279,12 +7399,12 @@
     "Kép / Videó",
     "AgentPass"
   ],
-  "IMAP / SMTP inbox": [
+  "IMAP / SMTP / HTTP API": [
     "Ügyfél & cég levelezés",
     "Core UI"
   ],
-  "IMAP Host (Inbound)": [
-    "IMAP szerver (bejövő)",
+  "IMAP Host (optional)": [
+    "IMAP szerver (opcionális)",
     "Core UI"
   ],
   "Import JSON / CSV": [
@@ -7334,6 +7454,10 @@
   "In project: {0}": [
     "Projektbe: {0}",
     "TalkPass & AI"
+  ],
+  "In Teams channel ⋯ → Workflows → 'Post to a channel when a webhook request is received' → paste URL (dispatches Adaptive Card v1.4).": [
+    "Teams csatorna ⋯ → Workflows → „Post to a channel when a webhook request is received” → URL bemásolása (Adaptive Card v1.4 formátumban küldünk).",
+    "Core UI"
   ],
   "In the": [
     "A",
@@ -7393,6 +7517,10 @@
   ],
   "Incoming Partner Tunnels ({0})": [
     "Bejövő partner alagutak ({0})",
+    "Core UI"
+  ],
+  "Incoming Webhook (Outbound, no token)": [
+    "Incoming Webhook (Csak küldés, Token nélkül)",
     "Core UI"
   ],
   "Incoming Webhook URL": [
@@ -7927,16 +8055,16 @@
     "Hagyd üresen az EU Cosmos alapértelmezéshez, vagy írd be az \"off\" szót az adott szolgáltatás tiltásához.",
     "Settings & Auth"
   ],
-  "Leave blank to keep existing": [
-    "Hagyd üresen a meglévő megtartásához",
-    "Core UI"
-  ],
   "Leave blank to keep existing key": [
     "Üresen hagyva marad a meglévő kulcs",
     "CloudPass"
   ],
   "Leave blank to keep stored Bot Token": [
     "Hagyd üresen a meglévő token megtartásához",
+    "Core UI"
+  ],
+  "Leave blank to keep stored secret": [
+    "Hagyd üresen a meglévő megtartásához",
     "Core UI"
   ],
   "left": [
@@ -8331,6 +8459,10 @@
     "Csak helyi hálózat / Offline",
     "Settings & Auth"
   ],
+  "Local LAN SIP (No Auth)": [
+    "Helyi LAN SIP (Hitelesítés nélkül)",
+    "Core UI"
+  ],
   "Local Launcher": [
     "Helyi indító",
     "AgentPass"
@@ -8418,6 +8550,10 @@
   "Local Rollback Archive (No GitHub download required)": [
     "Helyi Visszaállási Pontok (GitHub letöltés nélkül)",
     "Settings & Auth"
+  ],
+  "Local SMTP Relay (No Auth)": [
+    "Helyi SMTP Relay (Hitelesítés nélkül)",
+    "Core UI"
   ],
   "Local Storage": [
     "Helyi tárhely",
@@ -8607,6 +8743,10 @@
     "macOS Quick Action",
     "CopyPass"
   ],
+  "Mail Protocol & Auth Mode": [
+    "Levelezési protokoll & hitelesítés",
+    "Core UI"
+  ],
   "Main Board": [
     "Fő tábla",
     "Core UI"
@@ -8775,6 +8915,10 @@
     "MCP Kész",
     "AgentPass"
   ],
+  "MCP Server URL": [
+    "MCP Szerver URL",
+    "Core UI"
+  ],
   "MCP Transport": [
     "MCP Transzport",
     "Core UI"
@@ -8871,6 +9015,14 @@
     "üzenet",
     "TalkPass & AI"
   ],
+  "Messenger Mode": [
+    "Messenger mód",
+    "Core UI"
+  ],
+  "Meta WhatsApp Cloud API (Official)": [
+    "Meta WhatsApp Cloud API (Hivatalos)",
+    "Core UI"
+  ],
   "Mic": [
     "Mikrofon",
     "Core UI"
@@ -8895,9 +9047,17 @@
     "Mikrofon/kamera nem elérhető ({0}) — hallgatói módban csatlakoztál.",
     "TalkPass & AI"
   ],
+  "Microsoft Graph API (Entra ID OAuth2 — 2-way)": [
+    "Microsoft Graph API (Entra ID OAuth2 — olvasás & küldés)",
+    "Core UI"
+  ],
   "Microsoft OneDrive Web Setup (Azure Entra ID)": [
     "Microsoft OneDrive beállítás weben (Azure Entra ID)",
     "CloudPass"
+  ],
+  "Microsoft Teams Mode": [
+    "Microsoft Teams csatlakozási mód",
+    "Core UI"
   ],
   "Min free disk (%)": [
     "Minimum szabad lemez (%)",
@@ -8938,6 +9098,10 @@
   "Mobile Controller Mode": [
     "Mobil vezérlő mód",
     "RemotePass"
+  ],
+  "Mobile Push Auth & Mode": [
+    "Mobil Push hitelesítés & szolgáltató",
+    "Core UI"
   ],
   "Model": [
     "Modell",
@@ -9503,6 +9667,18 @@
     "Nincs megjeleníthető naplóbejegyzés.",
     "Core UI"
   ],
+  "No Auth": [
+    "Auth nélkül",
+    "Core UI"
+  ],
+  "No Auth (Local LAN)": [
+    "Hitelesítés nélkül (Helyi LAN)",
+    "Core UI"
+  ],
+  "No Auth (Open / Local)": [
+    "Hitelesítés nélkül (Nyitott / Helyi)",
+    "Core UI"
+  ],
   "No by default. FilePass communicates with its local daemon on 127.0.0.1 using a per-session token. P2P Sync is end-to-end encrypted, and cloud inventory sync runs only if explicitly opted in.": [
     "Alapértelmezés szerint nem: a FilePass a saját gépeden futó helyi daemonnal kommunikál 127.0.0.1-en (egyszeri munkamenet-tokennel). A P2P Sync végponttól végpontig titkosított, és felhős leltármentést csak külön engedélyeddel végez.",
     "Core UI"
@@ -9542,6 +9718,10 @@
   "No due date": [
     "Határidő nélkül",
     "ProjectPass"
+  ],
+  "No Extra Auth (Signed Workflow URL)": [
+    "Hitelesítés nélkül (Aláírt Workflow URL)",
+    "Core UI"
   ],
   "No favorites": [
     "Nincs kedvenc",
@@ -9735,6 +9915,10 @@
     "Még nincs lezárt .spvault fájlkonténer.",
     "Core UI"
   ],
+  "No Secret Saved": [
+    "Nincs kulcs mentve",
+    "Core UI"
+  ],
   "No shared drives yet.": [
     "Nincs megosztott meghajtó erről a gépről.",
     "DrivePass"
@@ -9800,7 +9984,7 @@
     "Core UI"
   ],
   "None": [
-    "Nincs megadva",
+    "Nincs",
     "ProjectPass"
   ],
   "Normal message (People / Devices)": [
@@ -9943,8 +10127,36 @@
     "TalkPass riasztás küldése",
     "AgentPass"
   ],
+  "ntfy (Basic Auth)": [
+    "ntfy (Felhasználónév + Jelszó)",
+    "Core UI"
+  ],
+  "ntfy / Gotify (Bearer Token)": [
+    "ntfy / Gotify (Bearer Tokennel)",
+    "Core UI"
+  ],
+  "ntfy / Self-Hosted (No Auth)": [
+    "ntfy / Saját Gateway (Hitelesítés nélkül)",
+    "Core UI"
+  ],
   "O": [
     "V",
+    "Core UI"
+  ],
+  "OAuth 2.0 Client Credentials": [
+    "OAuth 2.0 Client Credentials",
+    "Core UI"
+  ],
+  "OAuth 2.1 Client Credentials": [
+    "OAuth 2.1 Client Credentials",
+    "Core UI"
+  ],
+  "OAuth2 Client Secret": [
+    "OAuth2 Client Secret",
+    "Core UI"
+  ],
+  "OAuth2 Token URL": [
+    "OAuth2 Token URL",
     "Core UI"
   ],
   "Off": [
@@ -10387,6 +10599,10 @@
     "Fut",
     "ModelPass"
   ],
+  "Optional Webhook Authentication": [
+    "Opcionális Webhook hitelesítés",
+    "Core UI"
+  ],
   "OR": [
     "VAGY",
     "AutoPass"
@@ -10647,6 +10863,10 @@
     "Külső Partnerek ({0})",
     "Core UI"
   ],
+  "Password (Basic Auth)": [
+    "Jelszó (Basic Auth)",
+    "Core UI"
+  ],
   "Paste callback URL if blocked…": [
     "127.0.0.1/?code=... (ha böngésző nem ért el ide)",
     "Settings & Auth"
@@ -10730,6 +10950,10 @@
   "Paused": [
     "Szünetel",
     "AutoPass"
+  ],
+  "Payload Format": [
+    "Payload formátum",
+    "Core UI"
   ],
   "PDF Document Preview": [
     "PDF Dokumentum Előnézet",
@@ -10997,6 +11221,10 @@
   ],
   "Pop out window": [
     "Külön ablak",
+    "Core UI"
+  ],
+  "Power Automate Workflow / Incoming Webhook (Recommended)": [
+    "Power Automate Workflow / Incoming Webhook (Ajánlott)",
     "Core UI"
   ],
   "PQ Attestation verified ({0} · {1} B envelope).": [
@@ -11343,17 +11571,13 @@
     "Feltöltés",
     "Settings & Auth"
   ],
-  "Push Gateway URL (e.g. ntfy / self-hosted)": [
-    "Push Gateway URL (pl. ntfy / saját)",
+  "Push Gateway URL": [
+    "Push Gateway URL",
     "Core UI"
   ],
   "Push Now": [
     "Mentés felhőbe",
     "SpaceDeck & Store"
-  ],
-  "Push Topic / Device ID": [
-    "Push Topic / Eszköz ID",
-    "Core UI"
   ],
   "QA & Security Standard": [
     "QA & Biztonsági Standard",
@@ -11962,6 +12186,10 @@
   "Response / Task lists (- [ ] lines can be ingested in 1 click):": [
     "Válasz / Feladatlisták (- [ ] sorok 1 kattintással bevehetők):",
     "AgentPass"
+  ],
+  "REST endpoint with flexible auth": [
+    "REST végpont rugalmas hitelesítéssel",
+    "Core UI"
   ],
   "Restart": [
     "Újraindítás",
@@ -12787,6 +13015,10 @@
     "Keresés ki / mit / célpont alapján…",
     "Core UI"
   ],
+  "Secret Env Variable Name": [
+    "Titkos ENV változó neve",
+    "Core UI"
+  ],
   "Secret name": [
     "Kulcs neve",
     "Core UI"
@@ -12794,6 +13026,10 @@
   "Secret Password / Token (Vault)": [
     "Titkos jelszó / Token (Vault)",
     "CloudPass"
+  ],
+  "Secret Stored": [
+    "Kulcs tárolva",
+    "Core UI"
   ],
   "Secret value…": [
     "Titkos érték…",
@@ -12943,6 +13179,10 @@
     "Saját szerver (BYO)",
     "Settings & Auth"
   ],
+  "Self-Hosted Gateway (Evolution / WAHA)": [
+    "Saját Gateway (Evolution API / WAHA)",
+    "Core UI"
+  ],
   "Self-hosted TDX / SEV-SNP": [
     "Saját Intel TDX / SEV-SNP",
     "QueuePass"
@@ -13011,8 +13251,8 @@
     "Feladó e-mail cím",
     "Core UI"
   ],
-  "Sender Number / Account SID": [
-    "Feladó szám / Account SID",
+  "Sender Number / ID": [
+    "Feladó szám / Sender ID",
     "Core UI"
   ],
   "Sender:": [
@@ -13054,10 +13294,6 @@
   "Sequential": [
     "Sorozatos",
     "AgentPass"
-  ],
-  "Server / Push Token (optional)": [
-    "Szerver / Push Token (opcionális)",
-    "Core UI"
   ],
   "Server password / token": [
     "Szerver jelszó / token",
@@ -13363,8 +13599,20 @@
     "Csak egy adott mappa",
     "Core UI"
   ],
-  "SIP / Voice Server": [
-    "SIP / Hanghívás Szerver",
+  "SIP Extension": [
+    "SIP Mellék / Extension",
+    "Core UI"
+  ],
+  "SIP Host & Port": [
+    "SIP Szerver & Port",
+    "Core UI"
+  ],
+  "SIP Password": [
+    "SIP Jelszó",
+    "Core UI"
+  ],
+  "SIP Trunk (With Auth)": [
+    "SIP Trunk (Hitelesítéssel)",
     "Core UI"
   ],
   "Site blocks embedded frame rendering.": [
@@ -13413,6 +13661,10 @@
   ],
   "SkillPass Ecosystem Workspaces": [
     "SkillPass Ökoszisztéma Munkaterek",
+    "Core UI"
+  ],
+  "SkillPass Mobile P2P Push (Internal)": [
+    "SkillPass Mobil App P2P Push (Belső)",
     "Core UI"
   ],
   "SkillPass Quantum Vault & 3-2-1 Catalog": [
@@ -13555,8 +13807,16 @@
     "Égkék",
     "NotesPass"
   ],
+  "Slack Bot OAuth Token (xoxb-... · 2-way)": [
+    "Slack Bot OAuth Token (xoxb-... · kétirányú)",
+    "Core UI"
+  ],
   "Slack Bot OAuth Token (xoxb-...)": [
     "Slack Bot OAuth Token (xoxb-...)",
+    "Core UI"
+  ],
+  "Slack Connection Mode": [
+    "Slack csatlakozási mód",
     "Core UI"
   ],
   "Slack Workspace": [
@@ -13603,12 +13863,24 @@
     "{0} okos figyelése aktív",
     "Core UI"
   ],
-  "SMS Gateway URL": [
-    "SMS Gateway URL",
+  "SMS Gateway HTTP URL": [
+    "SMS Gateway HTTP URL",
     "Core UI"
   ],
-  "SMTP Host & Port": [
-    "SMTP szerver & port",
+  "SMS Provider Mode": [
+    "SMS Szolgáltató mód",
+    "Core UI"
+  ],
+  "SMTP / IMAP (Username & App Password)": [
+    "SMTP / IMAP (Felhasználónév + Jelszó)",
+    "Core UI"
+  ],
+  "SMTP Host, Port & TLS": [
+    "SMTP szerver, port & TLS",
+    "Core UI"
+  ],
+  "SMTP Username": [
+    "SMTP Felhasználónév",
     "Core UI"
   ],
   "Snapshot imported & applied!": [
@@ -14239,6 +14511,14 @@
     "Szinkron beállítások",
     "NotesPass"
   ],
+  "Sync Slack": [
+    "Slack szinkronizálás",
+    "Core UI"
+  ],
+  "Sync Teams": [
+    "Teams szinkronizálás",
+    "Core UI"
+  ],
   "Sync Telegram": [
     "Telegram szinkronizálás",
     "Core UI"
@@ -14551,6 +14831,10 @@
     "Csapatbeszélgetések beszélőkhöz kötött élő hangátírással, felirat-fordítással, közös jegyzetekkel, interaktív vászonnal (Whiteboard), fájlmegosztással és 1 kattintásos Projekt/Feladat konverzióval.",
     "Core UI"
   ],
+  "Team ID": [
+    "Team ID",
+    "Core UI"
+  ],
   "Team Members": [
     "Csapattagok",
     "ProjectPass"
@@ -14562,6 +14846,10 @@
   "Team room": [
     "Csapat szoba",
     "TalkPass & AI"
+  ],
+  "Teams Workflow / Webhook URL": [
+    "Teams Workflow / Webhook URL",
+    "Core UI"
   ],
   "Telegram ({{sender_name}}): {{command_args}}": [
     "Telegram ({{sender_name}}): {{command_args}}",
@@ -14919,6 +15207,10 @@
     "Főprojekt (legfelső szint)",
     "ProjectPass"
   ],
+  "Topic & Priority": [
+    "Topic & Prioritás",
+    "Core UI"
+  ],
   "Topic...": [
     "Téma...",
     "TalkPass & AI"
@@ -15034,6 +15326,22 @@
   "TURN URL (optional)": [
     "TURN URL (opcionális)",
     "Settings & Auth"
+  ],
+  "Twilio Account SID": [
+    "Twilio Account SID",
+    "Core UI"
+  ],
+  "Twilio Auth Token": [
+    "Twilio Auth Token",
+    "Core UI"
+  ],
+  "Twilio REST API": [
+    "Twilio REST API",
+    "Core UI"
+  ],
+  "Twilio Voice API": [
+    "Twilio Voice API",
+    "Core UI"
   ],
   "Two-way (A ⇄ B)": [
     "Kétirányú (A ⇄ B)",
@@ -15276,7 +15584,7 @@
     "Core UI"
   ],
   "Urgent": [
-    "Sürgős",
+    "Kritikus",
     "NotesPass"
   ],
   "used": [
@@ -15290,6 +15598,10 @@
   "Username": [
     "Felhasználónév",
     "CloudPass"
+  ],
+  "Username (Basic Auth)": [
+    "Felhasználónév (Basic Auth)",
+    "Core UI"
   ],
   "Users & SkillPass.ID": [
     "Felhasználók & SkillPass.ID",
@@ -15507,6 +15819,10 @@
     "Átlátható MIKOR → HA → AKKOR szabályok független háttérfutással, sablonokkal és 1-kattintásos kapcsolóval",
     "AutoPass"
   ],
+  "Voice / SIP Mode": [
+    "Hanghívás mód",
+    "Core UI"
+  ],
   "Voice & SIP calls": [
     "Automatizált vagy SIP hívás",
     "Core UI"
@@ -15607,8 +15923,16 @@
     "WebCrypto (crypto.subtle) nem érhető el ebben a környezetben.",
     "Core UI"
   ],
-  "Webhook Endpoint": [
-    "Webhook Végpont",
+  "Webhook Endpoint (optional)": [
+    "Webhook Végpont (opcionális)",
+    "Core UI"
+  ],
+  "Webhook HMAC-SHA256 Signature": [
+    "Webhook HMAC-SHA256 Aláírás",
+    "Core UI"
+  ],
+  "Webhook Signing Secret (HMAC)": [
+    "Webhook Aláíró Kulcs (HMAC Secret)",
     "Core UI"
   ],
   "WebPass (Embedded ecosystem & web browser)": [
@@ -15663,8 +15987,8 @@
     "Mire szolgál ez a szabály?",
     "AutoPass"
   ],
-  "WhatsApp Business ID (WABA)": [
-    "WhatsApp Business ID (WABA)",
+  "WhatsApp Gateway Mode": [
+    "WhatsApp átjáró mód",
     "Core UI"
   ],
   "When a new Telegram / ConnectPass bot message arrives": [
@@ -15811,9 +16135,17 @@
     "Workflow mentve: {0}",
     "AgentPass"
   ],
+  "Workflow Webhook & Graph API": [
+    "Workflow Webhook & Graph API",
+    "Core UI"
+  ],
   "Workflows & Protocols": [
     "Workflow & Protokoll",
     "AgentPass"
+  ],
+  "Working Directory (optional)": [
+    "Munkakönyvtár (opcionális)",
+    "Core UI"
   ],
   "Working…": [
     "Folyamatban…",

@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  Users,
   Webhook,
   Workflow,
   X,
@@ -62,18 +63,19 @@ const PROVIDERS: Array<{
   hu: string;
   en: string;
 }> = [
-  { id: "slack", label: "Slack", color: "#4A154B", authDefault: "api_key", hu: "Csapat csatornák & Bot API", en: "Team channels & Bot API" },
-  { id: "telegram", label: "Telegram", color: "#0088CC", authDefault: "api_key", hu: "Bot Token, kétirányú üzenet & AutoPass", en: "Bot Token, 2-way messaging & AutoPass" },
-  { id: "email", label: "E-mail (IMAP/SMTP)", color: "#2563EB", authDefault: "oauth_login", hu: "Ügyfél & cég levelezés", en: "IMAP / SMTP inbox" },
-  { id: "whatsapp", label: "WhatsApp", color: "#16A34A", authDefault: "api_key", hu: "Üzleti üzenetküldés", en: "Business messaging" },
-  { id: "sms", label: "SMS Átjáró", color: "#D97706", authDefault: "api_key", hu: "Kritikus SMS riasztások", en: "Critical SMS alerts" },
-  { id: "call", label: "Hanghívás / SIP", color: "#DC2626", authDefault: "oauth_login", hu: "Automatizált vagy SIP hívás", en: "Voice & SIP calls" },
-  { id: "messenger", label: "Messenger", color: "#0284C7", authDefault: "oauth_login", hu: "Közösségi csatorna", en: "Social messaging" },
-  { id: "mobile_push", label: "Mobil Push (iOS / Android)", color: "#059669", authDefault: "local_push", hu: "Közvetlen telefonos értesítés", en: "Direct mobile device alerts" },
-  { id: "talkpass", label: "TalkPass (P2P)", color: "#7C3AED", authDefault: "local_push", hu: "Belső Iroh titkosított csevegés", en: "Encrypted P2P internal chat" },
-  { id: "mcp", label: "MCP Szerver", color: "#9333EA", authDefault: "mcp_http", hu: "Model Context Protocol eszközök", en: "Model Context Protocol tools" },
-  { id: "api", label: "Egyedi REST API", color: "#475569", authDefault: "api_key", hu: "Bearer / API kulcsos integráció", en: "Bearer / API key endpoint" },
-  { id: "webhook", label: "Webhook", color: "#EA580C", authDefault: "webhook_url", hu: "Eseményvezérelt HTTP POST", en: "Event HTTP POST hook" },
+  { id: "slack", label: "Slack", color: "#4A154B", authDefault: "webhook", hu: "Csapat csatornák & Bot API", en: "Team channels & Bot API" },
+  { id: "telegram", label: "Telegram", color: "#0088CC", authDefault: "bot_token", hu: "Bot Token, kétirányú üzenet & AutoPass", en: "Bot Token, 2-way messaging & AutoPass" },
+  { id: "teams", label: "Microsoft Teams", color: "#6264A7", authDefault: "webhook", hu: "Workflow Webhook & Graph API", en: "Workflow Webhook & Graph API" },
+  { id: "email", label: "E-mail (IMAP/SMTP)", color: "#2563EB", authDefault: "smtp_password", hu: "Ügyfél & cég levelezés", en: "IMAP / SMTP / HTTP API" },
+  { id: "whatsapp", label: "WhatsApp", color: "#16A34A", authDefault: "meta_cloud", hu: "Üzleti üzenetküldés", en: "Business messaging" },
+  { id: "sms", label: "SMS Átjáró", color: "#D97706", authDefault: "twilio", hu: "Kritikus SMS riasztások", en: "Critical SMS alerts" },
+  { id: "call", label: "Hanghívás / SIP", color: "#DC2626", authDefault: "sip_auth", hu: "Automatizált vagy SIP hívás", en: "Voice & SIP calls" },
+  { id: "messenger", label: "Messenger", color: "#0284C7", authDefault: "meta_page_token", hu: "Közösségi csatorna", en: "Social messaging" },
+  { id: "mobile_push", label: "Mobil Push (iOS / Android)", color: "#059669", authDefault: "ntfy_none", hu: "Közvetlen telefonos értesítés", en: "Direct mobile device alerts" },
+  { id: "talkpass", label: "TalkPass (P2P)", color: "#7C3AED", authDefault: "talkpass", hu: "Belső Iroh titkosított csevegés", en: "Encrypted P2P internal chat" },
+  { id: "mcp", label: "MCP Szerver", color: "#9333EA", authDefault: "none", hu: "Model Context Protocol eszközök", en: "Model Context Protocol tools" },
+  { id: "api", label: "Egyedi REST API", color: "#475569", authDefault: "bearer", hu: "REST végpont rugalmas hitelesítéssel", en: "REST endpoint with flexible auth" },
+  { id: "webhook", label: "Webhook", color: "#EA580C", authDefault: "none", hu: "Eseményvezérelt HTTP POST / HMAC", en: "Event HTTP POST / HMAC hook" },
 ];
 
 function parseConfigJson(raw?: string): Record<string, unknown> {
@@ -108,10 +110,65 @@ function getDiscoveredChats(obj: Record<string, unknown>): TelegramDiscoveredCha
   );
 }
 
+function getStrArray(obj: Record<string, unknown>, key: string): string[] {
+  const arr = obj[key];
+  if (!Array.isArray(arr)) return [];
+  return arr.filter((x): x is string => typeof x === "string");
+}
+
+function authModeBadge(
+  authMode: string,
+  tr: (hu: string, en: string) => string
+): string {
+  switch (authMode) {
+    case "none":
+    case "smtp_none":
+    case "sip_none":
+    case "ntfy_none":
+    case "talkpass":
+    case "skillpass_mobile":
+    case "custom_webhook":
+      return tr("Auth nélkül", "No Auth");
+    case "bearer":
+    case "ntfy_token":
+    case "resend_api":
+      return "Bearer";
+    case "api_key_header":
+      return "API Key";
+    case "basic":
+    case "ntfy_basic":
+    case "sip_auth":
+      return "Basic Auth";
+    case "oauth2":
+    case "graph_oauth":
+      return "OAuth 2.0";
+    case "hmac_sha256":
+      return "HMAC-SHA256";
+    case "custom_headers":
+      return tr("Egyedi fejléc", "Headers");
+    case "bot_token":
+      return "Bot Token";
+    case "webhook":
+      return "Webhook";
+    case "twilio":
+    case "twilio_voice":
+      return "Twilio";
+    case "meta_cloud":
+    case "meta_page_token":
+      return "Meta Graph";
+    case "smtp_password":
+      return "SMTP Auth";
+    default:
+      return authMode || "Config";
+  }
+}
+
 function providerIcon(provider: string, color: string) {
   switch (provider) {
     case "email":
       return <Mail size={18} color={color} />;
+    case "teams":
+      return <Users size={18} color={color} />;
     case "telegram":
     case "whatsapp":
     case "messenger":
@@ -290,11 +347,21 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
             discovered_chats: [],
           }
         : providerId === "mcp"
-        ? { mcp_transport: "stdio", mcp_args: "" }
+        ? { mcp_transport: "stdio", mcp_args: "", mcp_secret_env_name: "MCP_API_KEY" }
+        : providerId === "teams"
+        ? { sub_auth_mode: "none" }
         : providerId === "api" || providerId === "webhook"
-        ? { http_method: "POST", http_headers: "{}" }
+        ? { http_method: "POST", payload_format: "skillpass_json", api_key_header: "X-API-Key", hmac_header: "X-Signature-256" }
         : providerId === "email"
-        ? { smtp_port: "587" }
+        ? { smtp_port: "587", smtp_tls: "starttls", imap_port: "993" }
+        : providerId === "call"
+        ? { sip_port: "5060", sip_transport: "TLS" }
+        : providerId === "whatsapp"
+        ? { wa_api_version: "v21.0", sub_auth_mode: "none" }
+        : providerId === "sms"
+        ? { sub_auth_mode: "none" }
+        : providerId === "mobile_push"
+        ? { push_priority: "default" }
         : {};
     setCfgMap(defaultCfg);
     setDraft({
@@ -508,6 +575,154 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
 
   const discoveredInDraft = getDiscoveredChats(cfgMap);
 
+  const renderSecretInput = (
+    label: string,
+    placeholder: string,
+    required = false
+  ) => (
+    <label className="modal-field" style={{ margin: 0 }}>
+      <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <span>
+          <KeyRound size={12} /> {label}
+        </span>
+        {editingId && (
+          <span className={`pill-badge ${editingHasSecret ? "ok" : "danger"}`}>
+            {editingHasSecret
+              ? tr("Kulcs tárolva", "Secret Stored")
+              : tr("Nincs kulcs mentve", "No Secret Saved")}
+          </span>
+        )}
+      </span>
+      <div style={{ display: "flex", gap: 6 }}>
+        <input
+          type={showSecret ? "text" : "password"}
+          className="path-input"
+          value={draft?.secret_value ?? ""}
+          required={required && !editingHasSecret}
+          onChange={(e) => setDraft((prev) => (prev ? { ...prev, secret_value: e.target.value } : prev))}
+          placeholder={
+            editingId && editingHasSecret
+              ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep stored secret")
+              : placeholder
+          }
+        />
+        <button
+          type="button"
+          className="btn-xs"
+          onClick={() => setShowSecret((s) => !s)}
+          aria-label={tr("Mutat/Rejt", "Toggle visibility")}
+        >
+          {showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+        </button>
+      </div>
+    </label>
+  );
+
+  const renderHttpAuthDetails = (authMode: string) => {
+    if (
+      authMode === "none" ||
+      authMode === "" ||
+      authMode === "ntfy_none" ||
+      authMode === "smtp_none" ||
+      authMode === "sip_none" ||
+      authMode === "skillpass_mobile"
+    ) {
+      return null;
+    }
+    return (
+      <>
+        {(authMode === "api_key_header") && (
+          <label className="modal-field" style={{ margin: 0 }}>
+            <span>{tr("API Kulcs Fejléc neve", "API Key Header Name")}</span>
+            <input
+              className="path-input"
+              value={getStr(cfgMap, "api_key_header", "X-API-Key")}
+              onChange={(e) => patchCfg({ api_key_header: e.target.value })}
+              placeholder={"X-API-Key"}
+            />
+          </label>
+        )}
+        {(authMode === "hmac_sha256") && (
+          <label className="modal-field" style={{ margin: 0 }}>
+            <span>{tr("HMAC Aláírás Fejléc neve", "HMAC Signature Header Name")}</span>
+            <input
+              className="path-input"
+              value={getStr(cfgMap, "hmac_header", "X-Signature-256")}
+              onChange={(e) => patchCfg({ hmac_header: e.target.value })}
+              placeholder={"X-Signature-256"}
+            />
+          </label>
+        )}
+        {(authMode === "basic" || authMode === "ntfy_basic") && (
+          <label className="modal-field" style={{ margin: 0 }}>
+            <span>{tr("Felhasználónév (Basic Auth)", "Username (Basic Auth)")}</span>
+            <input
+              className="path-input"
+              value={getStr(cfgMap, "auth_username")}
+              onChange={(e) => patchCfg({ auth_username: e.target.value })}
+              placeholder={"service-account"}
+            />
+          </label>
+        )}
+        {authMode === "oauth2" && (
+          <div className="mp-modal-2col">
+            <label className="modal-field" style={{ margin: 0 }}>
+              <span>{tr("OAuth2 Token URL", "OAuth2 Token URL")}</span>
+              <input
+                className="path-input"
+                value={getStr(cfgMap, "oauth_token_url")}
+                onChange={(e) => patchCfg({ oauth_token_url: e.target.value })}
+                placeholder="https://auth.example.com/oauth/token"
+              />
+            </label>
+            <label className="modal-field" style={{ margin: 0 }}>
+              <span>{tr("Client ID & Scope (opcionális)", "Client ID & Scope (optional)")}</span>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="path-input"
+                  value={getStr(cfgMap, "oauth_client_id")}
+                  onChange={(e) => patchCfg({ oauth_client_id: e.target.value })}
+                  placeholder={"client_id"}
+                />
+                <input
+                  className="path-input"
+                  value={getStr(cfgMap, "oauth_scope")}
+                  onChange={(e) => patchCfg({ oauth_scope: e.target.value })}
+                  placeholder={"mcp:tools"}
+                />
+              </div>
+            </label>
+          </div>
+        )}
+        {authMode === "custom_headers" && (
+          <label className="modal-field" style={{ margin: 0 }}>
+            <span>{tr("Egyedi HTTP Fejlécek (JSON, {{SECRET}} behelyettesítéssel)", "Custom HTTP Headers (JSON, supports {{SECRET}})")}</span>
+            <input
+              className="path-input"
+              value={getStr(cfgMap, "custom_headers_json", '{"X-Auth-Token":"{{SECRET}}"}')}
+              onChange={(e) => patchCfg({ custom_headers_json: e.target.value })}
+              placeholder={'{"Authorization":"Token {{SECRET}}"}'}
+            />
+          </label>
+        )}
+        {renderSecretInput(
+          authMode === "oauth2"
+            ? tr("OAuth2 Client Secret", "OAuth2 Client Secret")
+            : authMode === "basic" || authMode === "ntfy_basic"
+            ? tr("Jelszó (Basic Auth)", "Password (Basic Auth)")
+            : authMode === "hmac_sha256"
+            ? tr("Webhook Aláíró Kulcs (HMAC Secret)", "Webhook Signing Secret (HMAC)")
+            : authMode === "api_key_header"
+            ? tr("API Kulcs értéke", "API Key Value")
+            : authMode === "custom_headers"
+            ? tr("{{SECRET}} Titok (opcionális, ha a JSON hivatkozik rá)", "{{SECRET}} Value (optional if referenced in JSON)")
+            : tr("Bearer Token / Kulcs", "Bearer Token / Key"),
+          "••••••••"
+        )}
+      </>
+    );
+  };
+
   return (
     <div className={`vault-view mp-view ${isMobile ? "is-mobile" : ""}`}>
       {/* NotesPass-grade Header */}
@@ -648,10 +863,16 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                             <strong>{ch.name}</strong>
                             {tgUser && <span className="pill-badge muted">{tgUser}</span>}
+                            <span className="pill-badge muted">{authModeBadge(ch.auth_mode, tr)}</span>
                             <span className={`pill-badge ${statusClass}`}>{ch.status}</span>
                             {ch.provider === "telegram" && tgChats.length > 0 && (
                               <span className="pill-badge primary">
                                 {trf("{0} chat", "{0} chat(s)", [tgChats.length])}
+                              </span>
+                            )}
+                            {ch.provider === "mcp" && getStrArray(cMap, "mcp_tools").length > 0 && (
+                              <span className="pill-badge primary">
+                                {trf("{0} MCP eszköz", "{0} MCP tool(s)", [getStrArray(cMap, "mcp_tools").length])}
                               </span>
                             )}
                             <span className="pill-badge muted">
@@ -675,7 +896,9 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                           {busyChannelId === ch.id ? <Loader2 size={12} className="spin" /> : <CheckCircle2 size={12} />}{" "}
                           <span>{tr("Teszt", "Test")}</span>
                         </button>
-                        {ch.provider === "telegram" && (
+                        {(ch.provider === "telegram" ||
+                          (ch.provider === "slack" && ch.auth_mode === "bot_token") ||
+                          (ch.provider === "teams" && ch.auth_mode === "graph_oauth")) && (
                           <button
                             type="button"
                             className="btn-xs"
@@ -742,6 +965,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                         <span className={`pill-badge ${statusClass}`}>{ch.status}</span>
                       </div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <span className="pill-badge muted">{authModeBadge(ch.auth_mode, tr)}</span>
                         <span className="pill-badge muted">
                           <HardDrive size={11} />{" "}
                           {ch.sync_scope === "skillpass_space"
@@ -767,6 +991,11 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                               </span>
                             )}
                           </>
+                        )}
+                        {ch.provider === "mcp" && getStrArray(cMap, "mcp_tools").length > 0 && (
+                          <span className="pill-badge primary">
+                            {trf("{0} MCP eszköz", "{0} MCP tool(s)", [getStrArray(cMap, "mcp_tools").length])}
+                          </span>
                         )}
                       </div>
                       {ch.provider === "telegram" && !ch.has_secret && (
@@ -797,7 +1026,9 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                           {busyChannelId === ch.id ? <Loader2 size={12} className="spin" /> : <CheckCircle2 size={12} />}{" "}
                           <span>{tr("Teszt", "Test")}</span>
                         </button>
-                        {ch.provider === "telegram" && (
+                        {(ch.provider === "telegram" ||
+                          (ch.provider === "slack" && ch.auth_mode === "bot_token") ||
+                          (ch.provider === "teams" && ch.auth_mode === "graph_oauth")) && (
                           <button
                             type="button"
                             className="btn-xs"
@@ -891,7 +1122,9 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                 </select>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {selectedChannel?.provider === "telegram" && (
+                {(selectedChannel?.provider === "telegram" ||
+                  (selectedChannel?.provider === "slack" && selectedChannel?.auth_mode === "bot_token") ||
+                  (selectedChannel?.provider === "teams" && selectedChannel?.auth_mode === "graph_oauth")) && (
                   <button
                     type="button"
                     className="btn-sm primary"
@@ -899,7 +1132,13 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                     onClick={() => selectedChannel && void handleSyncChannel(selectedChannel.id)}
                   >
                     {syncingInbox ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
-                    <span>{tr("Telegram szinkronizálás", "Sync Telegram")}</span>
+                    <span>
+                      {selectedChannel.provider === "telegram"
+                        ? tr("Telegram szinkronizálás", "Sync Telegram")
+                        : selectedChannel.provider === "teams"
+                        ? tr("Teams szinkronizálás", "Sync Teams")
+                        : tr("Slack szinkronizálás", "Sync Slack")}
+                    </span>
                   </button>
                 )}
                 <button
@@ -1411,8 +1650,109 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                     )}
                   </div>
                 </div>
+              ) : draft.provider === "teams" ? (
+                <div className="sp-surface-card" style={{ gap: 10, padding: 12, background: "rgba(98,100,167,0.06)", borderColor: "rgba(98,100,167,0.25)" }}>
+                  <label className="modal-field" style={{ margin: 0 }}>
+                    <span>{tr("Microsoft Teams csatlakozási mód", "Microsoft Teams Mode")}</span>
+                    <select
+                      className="path-input"
+                      value={draft.auth_mode || "webhook"}
+                      onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                    >
+                      <option value="webhook">{tr("Power Automate Workflow / Incoming Webhook (Ajánlott)", "Power Automate Workflow / Incoming Webhook (Recommended)")}</option>
+                      <option value="graph_oauth">{tr("Microsoft Graph API (Entra ID OAuth2 — olvasás & küldés)", "Microsoft Graph API (Entra ID OAuth2 — 2-way)")}</option>
+                    </select>
+                  </label>
+                  {draft.auth_mode === "graph_oauth" ? (
+                    <>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Entra Tenant ID", "Entra Tenant ID")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "tenant_id")}
+                            onChange={(e) => patchCfg({ tenant_id: e.target.value })}
+                            placeholder={"00000000-0000-0000-0000-000000000000"}
+                          />
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("App Client ID", "App Client ID")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "client_id")}
+                            onChange={(e) => patchCfg({ client_id: e.target.value })}
+                            placeholder={"00000000-0000-0000-0000-000000000000"}
+                          />
+                        </label>
+                      </div>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Team ID", "Team ID")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "team_id")}
+                            onChange={(e) => patchCfg({ team_id: e.target.value })}
+                            placeholder={"team-guid"}
+                          />
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Channel ID", "Channel ID")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "channel_id")}
+                            onChange={(e) => patchCfg({ channel_id: e.target.value })}
+                            placeholder={"19:...@thread.tacv2"}
+                          />
+                        </label>
+                      </div>
+                      {renderSecretInput(tr("Entra ID Client Secret", "Entra ID Client Secret"), "••••••••")}
+                    </>
+                  ) : (
+                    <>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("Teams Workflow / Webhook URL", "Teams Workflow / Webhook URL")}</span>
+                        <input
+                          className="path-input"
+                          value={draft.endpoint_url ?? ""}
+                          onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                          placeholder="https://prod-xx.westeurope.logic.azure.com:443/workflows/..."
+                        />
+                      </label>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("Opcionális Webhook hitelesítés", "Optional Webhook Authentication")}</span>
+                        <select
+                          className="path-input"
+                          value={getStr(cfgMap, "sub_auth_mode", "none")}
+                          onChange={(e) => patchCfg({ sub_auth_mode: e.target.value })}
+                        >
+                          <option value="none">{tr("Hitelesítés nélkül (Aláírt Workflow URL)", "No Extra Auth (Signed Workflow URL)")}</option>
+                          <option value="bearer">{tr("Bearer Token", "Bearer Token")}</option>
+                          <option value="api_key_header">{tr("API Kulcs Fejléc", "API Key Header")}</option>
+                        </select>
+                      </label>
+                      {renderHttpAuthDetails(getStr(cfgMap, "sub_auth_mode", "none"))}
+                      <div className="muted-sm">
+                        {tr(
+                          "Teams csatorna ⋯ → Workflows → „Post to a channel when a webhook request is received” → URL bemásolása (Adaptive Card v1.4 formátumban küldünk).",
+                          "In Teams channel ⋯ → Workflows → 'Post to a channel when a webhook request is received' → paste URL (dispatches Adaptive Card v1.4)."
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
               ) : draft.provider === "slack" ? (
                 <div className="sp-surface-card" style={{ gap: 8, padding: 12 }}>
+                  <label className="modal-field" style={{ margin: 0 }}>
+                    <span>{tr("Slack csatlakozási mód", "Slack Connection Mode")}</span>
+                    <select
+                      className="path-input"
+                      value={draft.auth_mode || "webhook"}
+                      onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                    >
+                      <option value="webhook">{tr("Incoming Webhook (Csak küldés, Token nélkül)", "Incoming Webhook (Outbound, no token)")}</option>
+                      <option value="bot_token">{tr("Slack Bot OAuth Token (xoxb-... · kétirányú)", "Slack Bot OAuth Token (xoxb-... · 2-way)")}</option>
+                    </select>
+                  </label>
                   <div className="mp-modal-2col">
                     <label className="modal-field" style={{ margin: 0 }}>
                       <span>{tr("Slack Workspace", "Slack Workspace")}</span>
@@ -1424,7 +1764,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       />
                     </label>
                     <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("Csatorna (#név vagy ID)", "Channel (#name or ID)")}</span>
+                      <span>{tr("Csatorna (#név vagy C-ID)", "Channel (#name or C-ID)")}</span>
                       <input
                         className="path-input"
                         value={getStr(cfgMap, "slack_channel")}
@@ -1433,28 +1773,34 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       />
                     </label>
                   </div>
-                  <label className="modal-field" style={{ margin: 0 }}>
-                    <span>{tr("Incoming Webhook URL", "Incoming Webhook URL")}</span>
-                    <input
-                      className="path-input"
-                      value={draft.endpoint_url ?? ""}
-                      onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
-                      placeholder="https://hooks.slack.com/services/..."
-                    />
-                  </label>
-                  <label className="modal-field" style={{ margin: 0 }}>
-                    <span><KeyRound size={12} /> {tr("Slack Bot OAuth Token (xoxb-...)", "Slack Bot OAuth Token (xoxb-...)")}</span>
-                    <input
-                      type="password"
-                      className="path-input"
-                      value={draft.secret_value ?? ""}
-                      onChange={(e) => setDraft({ ...draft, secret_value: e.target.value })}
-                      placeholder={editingId ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep existing") : "xoxb-..."}
-                    />
-                  </label>
+                  {draft.auth_mode === "bot_token" ? (
+                    renderSecretInput(tr("Slack Bot OAuth Token (xoxb-...)", "Slack Bot OAuth Token (xoxb-...)"), "xoxb-...")
+                  ) : (
+                    <label className="modal-field" style={{ margin: 0 }}>
+                      <span>{tr("Incoming Webhook URL", "Incoming Webhook URL")}</span>
+                      <input
+                        className="path-input"
+                        value={draft.endpoint_url ?? ""}
+                        onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                        placeholder="https://hooks.slack.com/services/..."
+                      />
+                    </label>
+                  )}
                 </div>
               ) : draft.provider === "email" ? (
                 <div className="sp-surface-card" style={{ gap: 8, padding: 12 }}>
+                  <label className="modal-field" style={{ margin: 0 }}>
+                    <span>{tr("Levelezési protokoll & hitelesítés", "Mail Protocol & Auth Mode")}</span>
+                    <select
+                      className="path-input"
+                      value={draft.auth_mode || "smtp_password"}
+                      onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                    >
+                      <option value="smtp_password">{tr("SMTP / IMAP (Felhasználónév + Jelszó)", "SMTP / IMAP (Username & App Password)")}</option>
+                      <option value="smtp_none">{tr("Helyi SMTP Relay (Hitelesítés nélkül)", "Local SMTP Relay (No Auth)")}</option>
+                      <option value="resend_api">{tr("HTTP Email API (Resend / Brevo Bearer Token)", "HTTP Email API (Resend / Brevo Bearer)")}</option>
+                    </select>
+                  </label>
                   <div className="mp-modal-2col">
                     <label className="modal-field" style={{ margin: 0 }}>
                       <span>{tr("Feladó e-mail cím", "Sender Email Address")}</span>
@@ -1466,132 +1812,310 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       />
                     </label>
                     <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("SMTP szerver & port", "SMTP Host & Port")}</span>
-                      <div style={{ display: "flex", gap: 6 }}>
+                      <span>{tr("Alapértelmezett címzett", "Default Recipient")}</span>
+                      <input
+                        className="path-input"
+                        value={getStr(cfgMap, "default_recipient")}
+                        onChange={(e) => patchCfg({ default_recipient: e.target.value })}
+                        placeholder={"ops@ceg.hu"}
+                      />
+                    </label>
+                  </div>
+                  {draft.auth_mode === "resend_api" ? (
+                    <>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("API Végpont URL", "API Endpoint URL")}</span>
                         <input
                           className="path-input"
                           value={draft.endpoint_url ?? ""}
                           onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
-                          placeholder="smtp.ceg.hu"
+                          placeholder="https://api.resend.com/emails"
                         />
-                        <input
-                          className="path-input"
-                          style={{ width: 78 }}
-                          value={getStr(cfgMap, "smtp_port", "587")}
-                          onChange={(e) => patchCfg({ smtp_port: e.target.value })}
-                          placeholder="587"
-                        />
+                      </label>
+                      {renderSecretInput(tr("Email API Kulcs", "Email API Key"), "re_...")}
+                    </>
+                  ) : (
+                    <>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("SMTP szerver, port & TLS", "SMTP Host, Port & TLS")}</span>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <input
+                              className="path-input"
+                              value={draft.endpoint_url ?? ""}
+                              onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                              placeholder="smtp.ceg.hu"
+                            />
+                            <input
+                              className="path-input"
+                              style={{ width: 68 }}
+                              value={getStr(cfgMap, "smtp_port", "587")}
+                              onChange={(e) => patchCfg({ smtp_port: e.target.value })}
+                              placeholder="587"
+                            />
+                            <select
+                              className="path-input"
+                              style={{ width: 96 }}
+                              value={getStr(cfgMap, "smtp_tls", "starttls")}
+                              onChange={(e) => patchCfg({ smtp_tls: e.target.value })}
+                            >
+                              <option value="starttls">{"STARTTLS"}</option>
+                              <option value="tls">{"SSL/TLS"}</option>
+                              <option value="none">{tr("Nincs", "None")}</option>
+                            </select>
+                          </div>
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("IMAP szerver (opcionális)", "IMAP Host (optional)")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "imap_host")}
+                            onChange={(e) => patchCfg({ imap_host: e.target.value })}
+                            placeholder="imap.ceg.hu"
+                          />
+                        </label>
                       </div>
-                    </label>
-                  </div>
-                  <div className="mp-modal-2col">
-                    <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("IMAP szerver (bejövő)", "IMAP Host (Inbound)")}</span>
-                      <input
-                        className="path-input"
-                        value={getStr(cfgMap, "imap_host")}
-                        onChange={(e) => patchCfg({ imap_host: e.target.value })}
-                        placeholder="imap.ceg.hu"
-                      />
-                    </label>
-                    <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("Felhasználónév", "Username")}</span>
-                      <input
-                        className="path-input"
-                        value={getStr(cfgMap, "email_user")}
-                        onChange={(e) => patchCfg({ email_user: e.target.value })}
-                        placeholder={"bot@ceg.hu"}
-                      />
-                    </label>
-                  </div>
-                  <label className="modal-field" style={{ margin: 0 }}>
-                    <span><KeyRound size={12} /> {tr("Alkalmazás jelszó / SMTP Secret", "App Password / SMTP Secret")}</span>
-                    <input
-                      type="password"
-                      className="path-input"
-                      value={draft.secret_value ?? ""}
-                      onChange={(e) => setDraft({ ...draft, secret_value: e.target.value })}
-                      placeholder={editingId ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep existing") : "••••••••"}
-                    />
-                  </label>
+                      {draft.auth_mode !== "smtp_none" && (
+                        <>
+                          <label className="modal-field" style={{ margin: 0 }}>
+                            <span>{tr("SMTP Felhasználónév", "SMTP Username")}</span>
+                            <input
+                              className="path-input"
+                              value={getStr(cfgMap, "email_user")}
+                              onChange={(e) => patchCfg({ email_user: e.target.value })}
+                              placeholder={"bot@ceg.hu"}
+                            />
+                          </label>
+                          {renderSecretInput(tr("Alkalmazás jelszó / SMTP Secret", "App Password / SMTP Secret"), "••••••••")}
+                        </>
+                      )}
+                    </>
+                  )}
                 </div>
               ) : draft.provider === "whatsapp" ? (
                 <div className="sp-surface-card" style={{ gap: 8, padding: 12 }}>
-                  <div className="mp-modal-2col">
-                    <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("Phone Number ID", "Phone Number ID")}</span>
-                      <input
-                        className="path-input"
-                        value={getStr(cfgMap, "wa_phone_id")}
-                        onChange={(e) => patchCfg({ wa_phone_id: e.target.value })}
-                        placeholder="10492837461"
-                      />
-                    </label>
-                    <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("WhatsApp Business ID (WABA)", "WhatsApp Business ID (WABA)")}</span>
-                      <input
-                        className="path-input"
-                        value={getStr(cfgMap, "wa_waba_id")}
-                        onChange={(e) => patchCfg({ wa_waba_id: e.target.value })}
-                        placeholder="20918472610"
-                      />
-                    </label>
-                  </div>
                   <label className="modal-field" style={{ margin: 0 }}>
-                    <span>{tr("Cloud API / Webhook Végpont", "Cloud API / Webhook URL")}</span>
-                    <input
+                    <span>{tr("WhatsApp átjáró mód", "WhatsApp Gateway Mode")}</span>
+                    <select
                       className="path-input"
-                      value={draft.endpoint_url ?? ""}
-                      onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
-                      placeholder="https://graph.facebook.com/v20.0/..."
-                    />
+                      value={draft.auth_mode || "meta_cloud"}
+                      onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                    >
+                      <option value="meta_cloud">{tr("Meta WhatsApp Cloud API (Hivatalos)", "Meta WhatsApp Cloud API (Official)")}</option>
+                      <option value="self_hosted">{tr("Saját Gateway (Evolution API / WAHA)", "Self-Hosted Gateway (Evolution / WAHA)")}</option>
+                    </select>
                   </label>
-                  <label className="modal-field" style={{ margin: 0 }}>
-                    <span><KeyRound size={12} /> {tr("Permanent Access Token", "Permanent Access Token")}</span>
-                    <input
-                      type="password"
-                      className="path-input"
-                      value={draft.secret_value ?? ""}
-                      onChange={(e) => setDraft({ ...draft, secret_value: e.target.value })}
-                      placeholder={editingId ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep existing") : "EAAG..."}
-                    />
-                  </label>
+                  {draft.auth_mode === "self_hosted" ? (
+                    <>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Gateway Webhook / Send URL", "Gateway Send URL")}</span>
+                          <input
+                            className="path-input"
+                            value={draft.endpoint_url ?? ""}
+                            onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                            placeholder="http://127.0.0.1:3000/api/sendText"
+                          />
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Alapértelmezett címzett szám", "Default Recipient Number")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "default_recipient")}
+                            onChange={(e) => patchCfg({ default_recipient: e.target.value })}
+                            placeholder="+36301234567"
+                          />
+                        </label>
+                      </div>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("Hitelesítés típusa", "Auth Method")}</span>
+                        <select
+                          className="path-input"
+                          value={getStr(cfgMap, "sub_auth_mode", "none")}
+                          onChange={(e) => patchCfg({ sub_auth_mode: e.target.value })}
+                        >
+                          <option value="none">{tr("Hitelesítés nélkül (Helyi LAN)", "No Auth (Local LAN)")}</option>
+                          <option value="bearer">{tr("Bearer Token", "Bearer Token")}</option>
+                          <option value="api_key_header">{tr("API Kulcs Fejléc", "API Key Header")}</option>
+                        </select>
+                      </label>
+                      {renderHttpAuthDetails(getStr(cfgMap, "sub_auth_mode", "none"))}
+                    </>
+                  ) : (
+                    <>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Phone Number ID", "Phone Number ID")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "wa_phone_id")}
+                            onChange={(e) => patchCfg({ wa_phone_id: e.target.value })}
+                            placeholder="10492837461"
+                          />
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Alapértelmezett címzett (E.164)", "Default Recipient (E.164)")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "default_recipient")}
+                            onChange={(e) => patchCfg({ default_recipient: e.target.value })}
+                            placeholder="36301234567"
+                          />
+                        </label>
+                      </div>
+                      {renderSecretInput(tr("Permanent Access Token", "Permanent Access Token"), "EAAG...")}
+                    </>
+                  )}
                 </div>
-              ) : draft.provider === "sms" || draft.provider === "call" ? (
+              ) : draft.provider === "sms" ? (
                 <div className="sp-surface-card" style={{ gap: 8, padding: 12 }}>
+                  <label className="modal-field" style={{ margin: 0 }}>
+                    <span>{tr("SMS Szolgáltató mód", "SMS Provider Mode")}</span>
+                    <select
+                      className="path-input"
+                      value={draft.auth_mode || "twilio"}
+                      onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                    >
+                      <option value="twilio">{tr("Twilio REST API", "Twilio REST API")}</option>
+                      <option value="custom_http">{tr("Egyedi / Helyi SMS HTTP Gateway", "Custom / Local SMS HTTP Gateway")}</option>
+                    </select>
+                  </label>
                   <div className="mp-modal-2col">
                     <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{draft.provider === "call" ? tr("SIP / Hanghívás Szerver", "SIP / Voice Server") : tr("SMS Gateway URL", "SMS Gateway URL")}</span>
+                      <span>{tr("Feladó szám / Sender ID", "Sender Number / ID")}</span>
                       <input
                         className="path-input"
-                        value={draft.endpoint_url ?? ""}
-                        onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
-                        placeholder={draft.provider === "call" ? "sip.ceg.hu" : "https://api.sms-gateway.eu/..."}
-                      />
-                    </label>
-                    <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("Feladó szám / Account SID", "Sender Number / Account SID")}</span>
-                      <input
-                        className="path-input"
-                        value={getStr(cfgMap, "provider_account_id")}
-                        onChange={(e) => patchCfg({ provider_account_id: e.target.value })}
+                        value={getStr(cfgMap, "sender_number")}
+                        onChange={(e) => patchCfg({ sender_number: e.target.value })}
                         placeholder="+36301234567"
                       />
                     </label>
+                    <label className="modal-field" style={{ margin: 0 }}>
+                      <span>{tr("Alapértelmezett címzett szám", "Default Recipient Number")}</span>
+                      <input
+                        className="path-input"
+                        value={getStr(cfgMap, "default_recipient")}
+                        onChange={(e) => patchCfg({ default_recipient: e.target.value })}
+                        placeholder="+36309876543"
+                      />
+                    </label>
                   </div>
+                  {draft.auth_mode === "twilio" ? (
+                    <>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("Twilio Account SID", "Twilio Account SID")}</span>
+                        <input
+                          className="path-input"
+                          value={getStr(cfgMap, "provider_account_id")}
+                          onChange={(e) => patchCfg({ provider_account_id: e.target.value })}
+                          placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                        />
+                      </label>
+                      {renderSecretInput(tr("Twilio Auth Token", "Twilio Auth Token"), "••••••••")}
+                    </>
+                  ) : (
+                    <>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("SMS Gateway HTTP URL", "SMS Gateway HTTP URL")}</span>
+                        <input
+                          className="path-input"
+                          value={draft.endpoint_url ?? ""}
+                          onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                          placeholder="http://127.0.0.1:8080/sms/send"
+                        />
+                      </label>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("Hitelesítés típusa", "Auth Method")}</span>
+                        <select
+                          className="path-input"
+                          value={getStr(cfgMap, "sub_auth_mode", "none")}
+                          onChange={(e) => patchCfg({ sub_auth_mode: e.target.value })}
+                        >
+                          <option value="none">{tr("Hitelesítés nélkül", "No Auth")}</option>
+                          <option value="bearer">{tr("Bearer Token", "Bearer Token")}</option>
+                          <option value="api_key_header">{tr("API Kulcs Fejléc", "API Key Header")}</option>
+                          <option value="basic">{tr("Basic Auth", "Basic Auth")}</option>
+                        </select>
+                      </label>
+                      {renderHttpAuthDetails(getStr(cfgMap, "sub_auth_mode", "none"))}
+                    </>
+                  )}
+                </div>
+              ) : draft.provider === "call" ? (
+                <div className="sp-surface-card" style={{ gap: 8, padding: 12 }}>
                   <label className="modal-field" style={{ margin: 0 }}>
-                    <span><KeyRound size={12} /> {tr("Auth Token / SIP Jelszó", "Auth Token / SIP Password")}</span>
-                    <input
-                      type="password"
+                    <span>{tr("Hanghívás mód", "Voice / SIP Mode")}</span>
+                    <select
                       className="path-input"
-                      value={draft.secret_value ?? ""}
-                      onChange={(e) => setDraft({ ...draft, secret_value: e.target.value })}
-                      placeholder={editingId ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep existing") : "••••••••"}
-                    />
+                      value={draft.auth_mode || "sip_auth"}
+                      onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                    >
+                      <option value="sip_auth">{tr("SIP Trunk (Hitelesítéssel)", "SIP Trunk (With Auth)")}</option>
+                      <option value="sip_none">{tr("Helyi LAN SIP (Hitelesítés nélkül)", "Local LAN SIP (No Auth)")}</option>
+                      <option value="twilio_voice">{tr("Twilio Voice API", "Twilio Voice API")}</option>
+                    </select>
                   </label>
+                  {draft.auth_mode === "twilio_voice" ? (
+                    <>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("Twilio Account SID", "Twilio Account SID")}</span>
+                        <input
+                          className="path-input"
+                          value={getStr(cfgMap, "provider_account_id")}
+                          onChange={(e) => patchCfg({ provider_account_id: e.target.value })}
+                          placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                        />
+                      </label>
+                      {renderSecretInput(tr("Twilio Auth Token", "Twilio Auth Token"), "••••••••")}
+                    </>
+                  ) : (
+                    <>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("SIP Szerver & Port", "SIP Host & Port")}</span>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <input
+                              className="path-input"
+                              value={draft.endpoint_url ?? ""}
+                              onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                              placeholder="sip.ceg.hu"
+                            />
+                            <input
+                              className="path-input"
+                              style={{ width: 68 }}
+                              value={getStr(cfgMap, "sip_port", "5060")}
+                              onChange={(e) => patchCfg({ sip_port: e.target.value })}
+                              placeholder="5060"
+                            />
+                          </div>
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("SIP Mellék / Extension", "SIP Extension")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "provider_account_id")}
+                            onChange={(e) => patchCfg({ provider_account_id: e.target.value })}
+                            placeholder="100"
+                          />
+                        </label>
+                      </div>
+                      {draft.auth_mode !== "sip_none" && renderSecretInput(tr("SIP Jelszó", "SIP Password"), "••••••••")}
+                    </>
+                  )}
                 </div>
               ) : draft.provider === "messenger" ? (
                 <div className="sp-surface-card" style={{ gap: 8, padding: 12 }}>
+                  <label className="modal-field" style={{ margin: 0 }}>
+                    <span>{tr("Messenger mód", "Messenger Mode")}</span>
+                    <select
+                      className="path-input"
+                      value={draft.auth_mode || "meta_page_token"}
+                      onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                    >
+                      <option value="meta_page_token">{tr("Facebook Page Access Token", "Facebook Page Access Token")}</option>
+                      <option value="custom_webhook">{tr("Egyedi Messenger Webhook", "Custom Messenger Webhook")}</option>
+                    </select>
+                  </label>
                   <div className="mp-modal-2col">
                     <label className="modal-field" style={{ margin: 0 }}>
                       <span>{tr("Oldal (Page) ID", "Facebook Page ID")}</span>
@@ -1603,7 +2127,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       />
                     </label>
                     <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("Webhook Végpont", "Webhook Endpoint")}</span>
+                      <span>{tr("Webhook Végpont (opcionális)", "Webhook Endpoint (optional)")}</span>
                       <input
                         className="path-input"
                         value={draft.endpoint_url ?? ""}
@@ -1612,94 +2136,175 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       />
                     </label>
                   </div>
-                  <label className="modal-field" style={{ margin: 0 }}>
-                    <span><KeyRound size={12} /> {tr("Page Access Token", "Page Access Token")}</span>
-                    <input
-                      type="password"
-                      className="path-input"
-                      value={draft.secret_value ?? ""}
-                      onChange={(e) => setDraft({ ...draft, secret_value: e.target.value })}
-                      placeholder={editingId ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep existing") : "••••••••"}
-                    />
-                  </label>
+                  {draft.auth_mode === "meta_page_token" && renderSecretInput(tr("Page Access Token", "Page Access Token"), "EAA...")}
                 </div>
               ) : draft.provider === "mobile_push" ? (
                 <div className="sp-surface-card" style={{ gap: 8, padding: 12 }}>
-                  <div className="mp-modal-2col">
-                    <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("Push Topic / Eszköz ID", "Push Topic / Device ID")}</span>
-                      <input
-                        className="path-input"
-                        value={getStr(cfgMap, "push_topic")}
-                        onChange={(e) => patchCfg({ push_topic: e.target.value })}
-                        placeholder="skillpass-ops-alerts"
-                      />
-                    </label>
-                    <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("Push Gateway URL (pl. ntfy / saját)", "Push Gateway URL (e.g. ntfy / self-hosted)")}</span>
-                      <input
-                        className="path-input"
-                        value={draft.endpoint_url ?? ""}
-                        onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
-                        placeholder="https://ntfy.ceg.hu/topic"
-                      />
-                    </label>
-                  </div>
                   <label className="modal-field" style={{ margin: 0 }}>
-                    <span><KeyRound size={12} /> {tr("Szerver / Push Token (opcionális)", "Server / Push Token (optional)")}</span>
-                    <input
-                      type="password"
+                    <span>{tr("Mobil Push hitelesítés & szolgáltató", "Mobile Push Auth & Mode")}</span>
+                    <select
                       className="path-input"
-                      value={draft.secret_value ?? ""}
-                      onChange={(e) => setDraft({ ...draft, secret_value: e.target.value })}
-                      placeholder={editingId ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep existing") : "tk_..."}
-                    />
+                      value={draft.auth_mode || "ntfy_none"}
+                      onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                    >
+                      <option value="ntfy_none">{tr("ntfy / Saját Gateway (Hitelesítés nélkül)", "ntfy / Self-Hosted (No Auth)")}</option>
+                      <option value="ntfy_token">{tr("ntfy / Gotify (Bearer Tokennel)", "ntfy / Gotify (Bearer Token)")}</option>
+                      <option value="ntfy_basic">{tr("ntfy (Felhasználónév + Jelszó)", "ntfy (Basic Auth)")}</option>
+                      <option value="skillpass_mobile">{tr("SkillPass Mobil App P2P Push (Belső)", "SkillPass Mobile P2P Push (Internal)")}</option>
+                    </select>
                   </label>
+                  {draft.auth_mode !== "skillpass_mobile" && (
+                    <>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Push Gateway URL", "Push Gateway URL")}</span>
+                          <input
+                            className="path-input"
+                            value={draft.endpoint_url ?? ""}
+                            onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                            placeholder="https://ntfy.sh"
+                          />
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Topic & Prioritás", "Topic & Priority")}</span>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <input
+                              className="path-input"
+                              value={getStr(cfgMap, "push_topic")}
+                              onChange={(e) => patchCfg({ push_topic: e.target.value })}
+                              placeholder="skillpass-ops"
+                            />
+                            <select
+                              className="path-input"
+                              style={{ width: 100 }}
+                              value={getStr(cfgMap, "push_priority", "default")}
+                              onChange={(e) => patchCfg({ push_priority: e.target.value })}
+                            >
+                              <option value="default">{tr("Normál", "Default")}</option>
+                              <option value="high">{tr("Magas", "High")}</option>
+                              <option value="urgent">{tr("Kritikus", "Urgent")}</option>
+                            </select>
+                          </div>
+                        </label>
+                      </div>
+                      {renderHttpAuthDetails(draft.auth_mode || "ntfy_none")}
+                    </>
+                  )}
                 </div>
               ) : draft.provider === "mcp" ? (
-                <div className="sp-surface-card" style={{ gap: 8, padding: 12 }}>
+                <div className="sp-surface-card" style={{ gap: 10, padding: 12, background: "rgba(147,51,234,0.05)", borderColor: "rgba(147,51,234,0.22)" }}>
                   <div className="mp-modal-2col">
                     <label className="modal-field" style={{ margin: 0 }}>
                       <span>{tr("MCP Transzport", "MCP Transport")}</span>
                       <select
                         className="path-input"
                         value={getStr(cfgMap, "mcp_transport", "stdio")}
-                        onChange={(e) => patchCfg({ mcp_transport: e.target.value })}
+                        onChange={(e) => {
+                          const nextTr = e.target.value;
+                          patchCfg({ mcp_transport: nextTr });
+                          if (nextTr === "stdio") {
+                            setDraft({ ...draft, auth_mode: draft.auth_mode === "none" ? "none" : "custom_headers" });
+                          }
+                        }}
                       >
                         <option value="stdio">{tr("Stdio (lokális parancs)", "Stdio (local command)")}</option>
+                        <option value="http">{"Streamable HTTP (MCP)"}</option>
                         <option value="sse">{"SSE (HTTP EventStream)"}</option>
-                        <option value="http">{"Streamable HTTP"}</option>
                       </select>
                     </label>
                     <label className="modal-field" style={{ margin: 0 }}>
-                      <span>{tr("Parancs vagy MCP URL", "Command or MCP URL")}</span>
-                      <input
+                      <span>{tr("Hitelesítés típusa", "Authentication Mode")}</span>
+                      <select
                         className="path-input"
-                        value={draft.endpoint_url ?? ""}
-                        onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
-                        placeholder={"npx -y @modelcontextprotocol/server-..."}
-                      />
+                        value={draft.auth_mode || "none"}
+                        onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                      >
+                        <option value="none">{tr("Hitelesítés nélkül (Nyitott / Helyi)", "No Auth (Open / Local)")}</option>
+                        <option value="bearer">{tr("Bearer Token", "Bearer Token")}</option>
+                        <option value="api_key_header">{tr("API Kulcs egyedi fejlécben / ENV-ben", "API Key Header / ENV")}</option>
+                        <option value="basic">{tr("Basic Auth (Felhasználó + Jelszó)", "Basic Auth (User + Password)")}</option>
+                        <option value="oauth2">{tr("OAuth 2.1 Client Credentials", "OAuth 2.1 Client Credentials")}</option>
+                        <option value="custom_headers">{tr("Egyedi HTTP Fejlécek (JSON)", "Custom HTTP Headers (JSON)")}</option>
+                      </select>
                     </label>
                   </div>
-                  <label className="modal-field" style={{ margin: 0 }}>
-                    <span>{tr("Argumentumok / Környezet", "Arguments / Args")}</span>
-                    <input
-                      className="path-input"
-                      value={getStr(cfgMap, "mcp_args")}
-                      onChange={(e) => patchCfg({ mcp_args: e.target.value })}
-                      placeholder={"--workspace /path/to/dir"}
-                    />
-                  </label>
-                  <label className="modal-field" style={{ margin: 0 }}>
-                    <span><KeyRound size={12} /> {tr("Bearer Token / Kulcs (opcionális)", "Bearer Token / Key (optional)")}</span>
-                    <input
-                      type="password"
-                      className="path-input"
-                      value={draft.secret_value ?? ""}
-                      onChange={(e) => setDraft({ ...draft, secret_value: e.target.value })}
-                      placeholder={editingId ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep existing") : "••••••••"}
-                    />
-                  </label>
+
+                  {getStr(cfgMap, "mcp_transport", "stdio") === "stdio" ? (
+                    <>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Parancs (Command)", "Command")}</span>
+                          <input
+                            className="path-input"
+                            value={draft.endpoint_url ?? ""}
+                            onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                            placeholder={"npx"}
+                          />
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Argumentumok (Args)", "Arguments")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "mcp_args")}
+                            onChange={(e) => patchCfg({ mcp_args: e.target.value })}
+                            placeholder={"-y @modelcontextprotocol/server-filesystem /tmp"}
+                          />
+                        </label>
+                      </div>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Munkakönyvtár (opcionális)", "Working Directory (optional)")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "mcp_cwd")}
+                            onChange={(e) => patchCfg({ mcp_cwd: e.target.value })}
+                            placeholder={"/Users/user/project"}
+                          />
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Extra ENV változók (JSON, opcionális)", "Extra Env Vars (JSON, optional)")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "mcp_env_json")}
+                            onChange={(e) => patchCfg({ mcp_env_json: e.target.value })}
+                            placeholder={'{"NODE_ENV":"production"}'}
+                          />
+                        </label>
+                      </div>
+                      {draft.auth_mode !== "none" && (
+                        <div className="mp-modal-2col">
+                          <label className="modal-field" style={{ margin: 0 }}>
+                            <span>{tr("Titkos ENV változó neve", "Secret Env Variable Name")}</span>
+                            <input
+                              className="path-input"
+                              value={getStr(cfgMap, "mcp_secret_env_name", "MCP_API_KEY")}
+                              onChange={(e) => patchCfg({ mcp_secret_env_name: e.target.value })}
+                              placeholder={"GITHUB_PERSONAL_ACCESS_TOKEN"}
+                            />
+                          </label>
+                          {renderSecretInput(tr("ENV Titkos Érték (Vaultból injektálva)", "ENV Secret Value (Injected from Vault)"), "ghp_...")}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("MCP Szerver URL", "MCP Server URL")}</span>
+                        <input
+                          className="path-input"
+                          value={draft.endpoint_url ?? ""}
+                          onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                          placeholder="http://127.0.0.1:3000/mcp"
+                        />
+                      </label>
+                      {renderHttpAuthDetails(draft.auth_mode || "none")}
+                    </>
+                  )}
+                  {getStrArray(cfgMap, "mcp_tools").length > 0 && (
+                    <div className="muted-sm">
+                      {trf("Felderített MCP eszközök: {0}", "Discovered MCP tools: {0}", [getStrArray(cfgMap, "mcp_tools").join(", ")])}
+                    </div>
+                  )}
                 </div>
               ) : draft.provider === "talkpass" ? (
                 <div className="sp-surface-card" style={{ gap: 6, padding: 12 }}>
@@ -1731,9 +2336,28 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       >
                         <option value="POST">{"POST"}</option>
                         <option value="PUT">{"PUT"}</option>
+                        <option value="PATCH">{"PATCH"}</option>
                         <option value="GET">{"GET"}</option>
                       </select>
                     </label>
+                    <label className="modal-field" style={{ margin: 0 }}>
+                      <span>{tr("Hitelesítés típusa", "Authentication Mode")}</span>
+                      <select
+                        className="path-input"
+                        value={draft.auth_mode || "none"}
+                        onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
+                      >
+                        <option value="none">{tr("Hitelesítés nélkül", "No Auth")}</option>
+                        <option value="bearer">{tr("Bearer Token", "Bearer Token")}</option>
+                        <option value="api_key_header">{tr("API Kulcs Fejléc", "API Key Header")}</option>
+                        <option value="basic">{tr("Basic Auth", "Basic Auth")}</option>
+                        <option value="hmac_sha256">{tr("Webhook HMAC-SHA256 Aláírás", "Webhook HMAC-SHA256 Signature")}</option>
+                        <option value="oauth2">{tr("OAuth 2.0 Client Credentials", "OAuth 2.0 Client Credentials")}</option>
+                        <option value="custom_headers">{tr("Egyedi Fejlécek (JSON)", "Custom Headers (JSON)")}</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="mp-modal-2col">
                     <label className="modal-field" style={{ margin: 0 }}>
                       <span>{tr("Végpont URL", "Endpoint URL")}</span>
                       <input
@@ -1743,17 +2367,23 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                         placeholder="https://api.ceg.hu/webhook"
                       />
                     </label>
+                    {draft.provider === "webhook" && (
+                      <label className="modal-field" style={{ margin: 0 }}>
+                        <span>{tr("Payload formátum", "Payload Format")}</span>
+                        <select
+                          className="path-input"
+                          value={getStr(cfgMap, "payload_format", "skillpass_json")}
+                          onChange={(e) => patchCfg({ payload_format: e.target.value })}
+                        >
+                          <option value="skillpass_json">{"SkillPass JSON"}</option>
+                          <option value="slack_compat">{"Slack Compatible"}</option>
+                          <option value="discord_compat">{"Discord Compatible"}</option>
+                          <option value="teams_card">{"Teams Adaptive Card"}</option>
+                        </select>
+                      </label>
+                    )}
                   </div>
-                  <label className="modal-field" style={{ margin: 0 }}>
-                    <span><KeyRound size={12} /> {tr("Bearer / Webhook Aláíró Titok", "Bearer / Signing Secret")}</span>
-                    <input
-                      type="password"
-                      className="path-input"
-                      value={draft.secret_value ?? ""}
-                      onChange={(e) => setDraft({ ...draft, secret_value: e.target.value })}
-                      placeholder={editingId ? tr("Hagyd üresen a meglévő megtartásához", "Leave blank to keep existing") : "••••••••"}
-                    />
-                  </label>
+                  {renderHttpAuthDetails(draft.auth_mode || "none")}
                 </div>
               )}
 
