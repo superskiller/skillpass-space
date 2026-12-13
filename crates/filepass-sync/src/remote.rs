@@ -257,6 +257,22 @@ pub type QueueRpcHandler =
     Arc<dyn Fn(QueueShardExecReq, String, bool) -> QueueRpcFuture + Send + Sync>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct MonitorAdminUpdateReq {
+    #[serde(default)]
+    pub custom_name: Option<String>,
+    #[serde(default)]
+    pub group_name: Option<String>,
+    #[serde(default)]
+    pub owner_name: Option<String>,
+    #[serde(default)]
+    pub rules_json: Option<String>,
+}
+
+pub type MonitorAdminRpcFuture = Pin<Box<dyn Future<Output = Result<String>> + Send>>;
+pub type MonitorAdminRpcHandler =
+    Arc<dyn Fn(MonitorAdminUpdateReq, String, bool) -> MonitorAdminRpcFuture + Send + Sync>;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RemoteRpcAuth {
     #[serde(default)]
     pub account_hash: String,
@@ -317,6 +333,9 @@ pub enum RemoteRpcOp {
     },
     QueueExecuteShard {
         req: QueueShardExecReq,
+    },
+    MonitorAdminUpdate {
+        req: MonitorAdminUpdateReq,
     },
 }
 
@@ -491,6 +510,7 @@ pub struct RemoteP2pNode {
     conn_pool: Arc<Mutex<HashMap<String, Connection>>>,
     talk_handler: Arc<RwLock<Option<TalkRpcHandler>>>,
     queue_handler: Arc<RwLock<Option<QueueRpcHandler>>>,
+    monitor_admin_handler: Arc<RwLock<Option<MonitorAdminRpcHandler>>>,
     backend: Arc<dyn RemoteHostBackend>,
     stop_tx: Option<watch::Sender<bool>>,
 }
@@ -507,6 +527,7 @@ impl RemoteP2pNode {
             conn_pool: Arc::new(Mutex::new(HashMap::new())),
             talk_handler: Arc::new(RwLock::new(None)),
             queue_handler: Arc::new(RwLock::new(None)),
+            monitor_admin_handler: Arc::new(RwLock::new(None)),
             backend: Arc::new(NativeRemoteHostBackend),
             stop_tx: None,
         })
@@ -624,6 +645,7 @@ impl RemoteP2pNode {
             conn_pool: Arc::new(Mutex::new(HashMap::new())),
             talk_handler: Arc::new(RwLock::new(None)),
             queue_handler: Arc::new(RwLock::new(None)),
+            monitor_admin_handler: Arc::new(RwLock::new(None)),
             backend,
             stop_tx: Some(stop_tx),
         });
@@ -874,6 +896,31 @@ impl RemoteP2pNode {
 
     pub async fn set_queue_handler(&self, handler: QueueRpcHandler) {
         *self.queue_handler.write().await = Some(handler);
+    }
+
+    pub async fn set_monitor_admin_handler(&self, handler: MonitorAdminRpcHandler) {
+        *self.monitor_admin_handler.write().await = Some(handler);
+    }
+
+    pub async fn send_monitor_admin_update(
+        &self,
+        target_node_id: &str,
+        req: MonitorAdminUpdateReq,
+    ) -> Result<String> {
+        let (resp, _) = self
+            .call_peer(target_node_id, None, RemoteRpcOp::MonitorAdminUpdate { req })
+            .await?;
+        if !resp.ok {
+            bail!(
+                "{}",
+                if resp.error.is_empty() {
+                    "MonitorAdminUpdate elutasítva".to_string()
+                } else {
+                    resp.error
+                }
+            );
+        }
+        Ok(resp.text)
     }
 
     pub async fn execute_remote_queue_shard(
@@ -1468,6 +1515,29 @@ impl RemoteP2pNode {
                     }
                 } else {
                     RemoteRpcResp::err("QueuePass P2P végrehajtó nincs inicializálva.")
+                }
+            }
+            RemoteRpcOp::MonitorAdminUpdate { req: admin_req } => {
+                let handler_opt = self.monitor_admin_handler.read().await.clone();
+                if let Some(handler) = handler_opt {
+                    match (handler)(admin_req, req.auth.viewer_name.clone(), allow_control).await {
+                        Ok(txt) => RemoteRpcResp {
+                            ok: true,
+                            error: String::new(),
+                            device_name: id_snap.device_name,
+                            os: id_snap.os,
+                            allow_control,
+                            displays: Vec::new(),
+                            thumbs: Vec::new(),
+                            input_result: None,
+                            text: txt,
+                            mesh_peers: Vec::new(),
+                            queue_result: None,
+                        },
+                        Err(e) => RemoteRpcResp::err(format!("{e:#}")),
+                    }
+                } else {
+                    RemoteRpcResp::err("Távoli gépkezelő (RolePass) nincs inicializálva.")
                 }
             }
         };

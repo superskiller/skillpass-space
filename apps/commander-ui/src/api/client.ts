@@ -31,6 +31,8 @@ import type {
   CompanyDto,
   CompareMode,
   ConflictPolicy,
+  ConnectChannelDto,
+  ConnectMessageDto,
   ConnectProviderResultDto,
   ContinueTransferRequest,
   CopyPassInboxPayload,
@@ -75,6 +77,7 @@ import type {
   McpConfigSnippetsDto,
   ModelCatalogViewDto,
   MonitorAlertRuleConfig,
+  MonitorProcessesResponseDto,
   MonitorSecuritySensorDto,
   MonitorSnapshotDto,
   MonitorSpeedTestResultDto,
@@ -103,6 +106,10 @@ import type {
   RemoteDevicesResponseDto,
   RemoteDisplaysResponseDto,
   RemoteHostDto,
+  RoleAccessEvalResp,
+  RoleAssignmentDto,
+  RoleDefinitionDto,
+  RoleHistoryEntryDto,
   RemoteJoinShareResultDto,
   RemoteShareSessionDto,
   RemoteWallResponseDto,
@@ -138,6 +145,7 @@ import type {
   TaskAttachmentDto,
   WebPassProbeResult,
   TaskChecklistItemDto,
+  TelemetryPrefsDto,
   TicketDto,
   TransferAuditCloudSyncResult,
   TransferAuditEntry,
@@ -152,6 +160,9 @@ import type {
   LocalRollbackVersionDto,
   UpdatePrefsDto,
   UpdateStatusDto,
+  UpsertConnectChannelReq,
+  UpsertRoleAssignmentReq,
+  UpsertRoleReq,
   VaultContainerMetaDto,
   VaultContainerOpenDto,
   VaultStatusDto,
@@ -2280,6 +2291,15 @@ export const api = {
     }),
   // MonitorPass Telemetry, Speed Test & Security Sensors
   getMonitorSnapshot: () => apiFetch<MonitorSnapshotDto>("/api/monitor/snapshot"),
+  getMonitorProcesses: () => apiFetch<MonitorProcessesResponseDto>("/api/monitor/processes"),
+  getMonitorAppIconUrl: (name: string) => {
+    const conn = cachedConn ?? {
+      url: typeof window !== "undefined" ? window.location.origin : "",
+      token: "",
+    };
+    const qs = `name=${encodeURIComponent(name)}${conn.token ? `&token=${encodeURIComponent(conn.token)}` : ""}`;
+    return `${conn.url}/api/monitor/app-icon?${qs}`;
+  },
   getMonitorRules: () => apiFetch<MonitorAlertRuleConfig>("/api/monitor/rules"),
   saveMonitorRules: (rules: MonitorAlertRuleConfig) =>
     apiFetch<{ ok: boolean; rules: MonitorAlertRuleConfig }>("/api/monitor/rules", {
@@ -2291,6 +2311,13 @@ export const api = {
       method: "POST",
     }),
   getMonitorSecurity: () => apiFetch<MonitorSecuritySensorDto[]>("/api/monitor/security"),
+  getTelemetryPrefs: () => apiFetch<TelemetryPrefsDto>("/api/telemetry/prefs"),
+  saveTelemetryPrefs: (prefs: TelemetryPrefsDto) =>
+    apiFetch<{ ok: boolean; prefs: TelemetryPrefsDto }>("/api/telemetry/prefs", {
+      method: "PUT",
+      body: JSON.stringify(prefs),
+    }),
+  getTelemetryPreview: () => apiFetch<Record<string, unknown>>("/api/telemetry/preview"),
   // Zero-Trust External Partner Tunnels
   listPartnerGrants: () => apiFetch<PartnersListResponseDto>("/api/partners/grants"),
   createPartnerGrant: (req: {
@@ -2379,6 +2406,124 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ decision }),
     }),
+  // MonitorPass LAN Remote Edit + RolePass 4D Matrix + ConnectPass
+  remoteUpdateMonitorPeer: (
+    peerId: string,
+    payload: {
+      actor_subject_id?: string;
+      role_id?: string;
+      is_lan: boolean;
+      device_id?: string;
+      device_name: string;
+      custom_name?: string;
+      group_name?: string;
+      physical_location?: string;
+      color?: string;
+      owner_name?: string;
+      owner_contact_id?: string;
+      owner_company_id?: string;
+      allowed_contact_ids?: string[];
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ ok: boolean; delivered_p2p: boolean; note?: string }>(
+      `/api/monitor/peers/${encodeURIComponent(peerId)}/remote-update`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+  listRoles: () => apiFetch<RoleDefinitionDto[]>("/api/roles"),
+  saveRole: (req: UpsertRoleReq, existingId?: string) =>
+    apiFetch<{ ok: boolean; role: RoleDefinitionDto }>(
+      existingId ? `/api/roles/${encodeURIComponent(existingId)}` : "/api/roles",
+      { method: existingId ? "PUT" : "POST", body: JSON.stringify(req) }
+    ),
+  deleteRole: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/roles/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  listRoleAssignments: () => apiFetch<RoleAssignmentDto[]>("/api/roles/assignments"),
+  saveRoleAssignment: (req: UpsertRoleAssignmentReq) =>
+    apiFetch<{ ok: boolean; assignment: RoleAssignmentDto }>("/api/roles/assignments", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  deleteRoleAssignment: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/roles/assignments/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  evaluateRoleAccess: (req: {
+    role_id?: string;
+    subject_id?: string;
+    machine_id?: string;
+    is_lan?: boolean;
+    action: string;
+    requested_tokens?: number;
+  }) =>
+    apiFetch<RoleAccessEvalResp>("/api/roles/evaluate", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  getRoleHistory: (limit = 150, q?: string) =>
+    apiFetch<RoleHistoryEntryDto[]>(
+      `/api/roles/history?limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`
+    ),
+  listConnectChannels: () => apiFetch<ConnectChannelDto[]>("/api/connect/channels"),
+  saveConnectChannel: (req: UpsertConnectChannelReq, existingId?: string) =>
+    apiFetch<{
+      ok: boolean;
+      channel: ConnectChannelDto;
+      secret_saved_to_vault?: boolean;
+      warning?: string;
+    }>(
+      existingId
+        ? `/api/connect/channels/${encodeURIComponent(existingId)}`
+        : "/api/connect/channels",
+      { method: existingId ? "PUT" : "POST", body: JSON.stringify(req) }
+    ),
+  deleteConnectChannel: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/connect/channels/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  testConnectChannel: (id: string) =>
+    apiFetch<{ ok: boolean; status: string; detail: string }>(
+      `/api/connect/channels/${encodeURIComponent(id)}/test`,
+      { method: "POST" }
+    ),
+  listConnectMessages: (channelId: string, actorRoleId?: string) =>
+    apiFetch<ConnectMessageDto[]>(
+      `/api/connect/channels/${encodeURIComponent(channelId)}/messages?limit=120${
+        actorRoleId ? `&actor_role_id=${encodeURIComponent(actorRoleId)}` : ""
+      }`
+    ),
+  createConnectMessage: (
+    channelId: string,
+    req: {
+      direction?: string;
+      sender_kind?: string;
+      sender_label?: string;
+      subject?: string;
+      body: string;
+      status?: string;
+      reply_to_id?: string;
+      actor_role_id?: string;
+    }
+  ) =>
+    apiFetch<{ ok: boolean; message: ConnectMessageDto }>(
+      `/api/connect/channels/${encodeURIComponent(channelId)}/messages`,
+      { method: "POST", body: JSON.stringify(req) }
+    ),
+  updateConnectMessage: (
+    messageId: string,
+    req: { subject?: string; body?: string; status?: string; actor_role_id?: string }
+  ) =>
+    apiFetch<{ ok: boolean; message: ConnectMessageDto }>(
+      `/api/connect/messages/${encodeURIComponent(messageId)}`,
+      { method: "PUT", body: JSON.stringify(req) }
+    ),
+  deleteConnectMessage: (messageId: string, actorRoleId?: string) =>
+    apiFetch<{ ok: boolean }>(
+      `/api/connect/messages/${encodeURIComponent(messageId)}${
+        actorRoleId ? `?actor_role_id=${encodeURIComponent(actorRoleId)}` : ""
+      }`,
+      { method: "DELETE" }
+    ),
 };
 
 export async function getLocalShareUrl(slug: string, inline = false): Promise<string> {

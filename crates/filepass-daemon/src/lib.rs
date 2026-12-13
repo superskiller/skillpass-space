@@ -39,11 +39,13 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
 pub(crate) mod agents;
+pub(crate) mod connect;
 pub mod diagnostics;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
 pub(crate) mod monitor;
 pub(crate) mod partners;
+pub(crate) mod roles;
 pub(crate) mod routes_workspace;
 pub(crate) use routes_workspace::{
     delete_locale_handler, delete_workspace_handler, export_workspace_marketplace_handler,
@@ -1047,12 +1049,67 @@ fn build_router_and_state(
         .route("/api/network/mesh/gossip", post(network_mesh_gossip_handler))
         .route("/api/network/compliance-report", get(network_compliance_report_handler))
         .route("/api/monitor/snapshot", get(monitor::monitor_snapshot_handler))
+        .route("/api/monitor/processes", get(monitor::monitor_processes_handler))
+        .route("/api/monitor/app-icon", get(monitor::monitor_app_icon_handler))
         .route(
             "/api/monitor/rules",
             get(monitor::monitor_rules_get_handler).put(monitor::monitor_rules_put_handler),
         )
         .route("/api/monitor/speed-test", post(monitor::monitor_speed_test_handler))
         .route("/api/monitor/security", get(monitor::monitor_security_handler))
+        .route(
+            "/api/telemetry/prefs",
+            get(monitor::telemetry_prefs_get_handler).put(monitor::telemetry_prefs_put_handler),
+        )
+        .route("/api/telemetry/preview", get(monitor::telemetry_preview_handler))
+        .route(
+            "/api/monitor/peers/{id}/remote-update",
+            post(roles::monitor_peer_remote_update_handler),
+        )
+        .route(
+            "/api/roles",
+            get(roles::roles_list_handler).post(roles::roles_create_handler),
+        )
+        .route(
+            "/api/roles/{id}",
+            axum::routing::put(roles::roles_update_handler)
+                .delete(roles::roles_delete_handler),
+        )
+        .route(
+            "/api/roles/assignments",
+            get(roles::role_assignments_list_handler)
+                .post(roles::role_assignments_create_handler),
+        )
+        .route(
+            "/api/roles/assignments/{id}",
+            axum::routing::delete(roles::role_assignments_delete_handler),
+        )
+        .route("/api/roles/evaluate", post(roles::roles_evaluate_handler))
+        .route("/api/roles/history", get(roles::roles_history_handler))
+        .route(
+            "/api/connect/channels",
+            get(connect::connect_channels_list_handler)
+                .post(connect::connect_channels_create_handler),
+        )
+        .route(
+            "/api/connect/channels/{id}",
+            axum::routing::put(connect::connect_channels_update_handler)
+                .delete(connect::connect_channels_delete_handler),
+        )
+        .route(
+            "/api/connect/channels/{id}/test",
+            post(connect::connect_channel_test_handler),
+        )
+        .route(
+            "/api/connect/channels/{id}/messages",
+            get(connect::connect_messages_list_handler)
+                .post(connect::connect_messages_create_handler),
+        )
+        .route(
+            "/api/connect/messages/{id}",
+            axum::routing::put(connect::connect_messages_update_handler)
+                .delete(connect::connect_messages_delete_handler),
+        )
         .route(
             "/api/partners/grants",
             get(partners::partners_list_handler).post(partners::partners_create_handler),
@@ -1396,6 +1453,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     let (sched_stop_tx, sched_stop_rx) = tokio::sync::watch::channel(false);
     talk_mesh::register_talk_p2p_handler(bg_state.clone()).await;
     suite::register_queue_p2p_handler(bg_state.clone()).await;
+    roles::install_monitor_admin_rpc_handler(&bg_state).await;
     suite::spawn_autopass_scheduler(bg_state.clone(), sched_stop_rx.clone());
     suite::spawn_remote_p2p_refresher(bg_state.clone(), sched_stop_rx.clone());
     talk_mesh::spawn_talk_mesh_sync_loop(bg_state.clone(), sched_stop_rx.clone());

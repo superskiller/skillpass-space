@@ -186,6 +186,73 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
             notes TEXT NOT NULL DEFAULT '',
             updated_at_ms INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS role_definitions (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            color TEXT NOT NULL DEFAULT '#2563eb',
+            subject_type TEXT NOT NULL DEFAULT 'employee',
+            machine_access_level TEXT NOT NULL DEFAULT 'read_all',
+            storage_scope_kind TEXT NOT NULL DEFAULT 'specific_drives',
+            storage_targets_json TEXT NOT NULL DEFAULT '[]',
+            storage_actions_json TEXT NOT NULL DEFAULT '[\"read\"]',
+            ai_model_allowed INTEGER NOT NULL DEFAULT 1,
+            ai_allowed_models_json TEXT NOT NULL DEFAULT '[]',
+            ai_daily_token_limit INTEGER NOT NULL DEFAULT 50000,
+            ai_monthly_token_limit INTEGER NOT NULL DEFAULT 1000000,
+            channel_perms_json TEXT NOT NULL DEFAULT '{\"read\":true,\"draft\":true,\"reply\":false,\"edit\":false,\"delete\":false}',
+            allowed_modules_json TEXT NOT NULL DEFAULT '[\"files\",\"notes\",\"project\",\"talk\",\"drive\"]',
+            allowed_widgets_json TEXT NOT NULL DEFAULT '[\"storage-meter\",\"sync-pulse\"]',
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS role_assignments (
+            id TEXT PRIMARY KEY,
+            role_id TEXT NOT NULL,
+            subject_type TEXT NOT NULL DEFAULT 'employee',
+            subject_id TEXT NOT NULL,
+            subject_label TEXT NOT NULL DEFAULT '',
+            machine_ids_json TEXT NOT NULL DEFAULT '[]',
+            workspace_ids_json TEXT NOT NULL DEFAULT '[]',
+            channel_ids_json TEXT NOT NULL DEFAULT '[]',
+            granted_by TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_role_assignments_role ON role_assignments(role_id, updated_at_ms DESC);
+        CREATE TABLE IF NOT EXISTS connect_channels (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            auth_mode TEXT NOT NULL DEFAULT 'api_key',
+            vault_secret_key TEXT NOT NULL DEFAULT '',
+            endpoint_url TEXT NOT NULL DEFAULT '',
+            sync_scope TEXT NOT NULL DEFAULT 'local_only',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'local_ready',
+            default_role_perms_json TEXT NOT NULL DEFAULT '{\"read\":true,\"draft\":true,\"reply\":false,\"edit\":false,\"delete\":false}',
+            allowed_agent_ids_json TEXT NOT NULL DEFAULT '[]',
+            config_json TEXT NOT NULL DEFAULT '{}',
+            last_activity_ms INTEGER NOT NULL DEFAULT 0,
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS connect_messages (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL,
+            direction TEXT NOT NULL DEFAULT 'inbound',
+            sender_kind TEXT NOT NULL DEFAULT 'human',
+            sender_label TEXT NOT NULL DEFAULT '',
+            subject TEXT NOT NULL DEFAULT '',
+            body TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'received',
+            reply_to_id TEXT NOT NULL DEFAULT '',
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_connect_messages_channel ON connect_messages(channel_id, created_at_ms DESC);
         ",
     )
     .context("Failed to initialize Super App schema")?;
@@ -4278,6 +4345,903 @@ impl VaultManager {
 
         Ok(stats)
     }
+
+    // =====================================================================
+    // RolePass (4D Permission Matrix + Custom Workspace Blueprints)
+    // =====================================================================
+
+    pub fn ensure_default_roles_seeded(&self) -> Result<()> {
+        let now = now_unix_ms() as i64;
+        let conn = self.conn.lock().unwrap();
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM role_definitions", [], |r| r.get(0))?;
+        if count > 0 {
+            return Ok(());
+        }
+        let defaults = vec![
+            (
+                "role_owner_admin",
+                "Tulajdonos / Admin",
+                "Teljes körű hozzáférés minden géphez, meghajtóhoz, AI modellhez és csatornához.",
+                "#2563EB",
+                "owner_company",
+                "full_remote",
+                "all_drives",
+                "[\"read\",\"write\",\"delete\",\"admin\"]",
+                1i64,
+                0i64,
+                0i64,
+                "{\"read\":true,\"draft\":true,\"reply\":true,\"edit\":true,\"delete\":true}",
+                "[\"files\",\"project\",\"notes\",\"talk\",\"monitor\",\"drives\",\"copypass\",\"rolepass\",\"connectpass\",\"agents\",\"models\"]",
+                "[\"storage-meter\",\"sync-pulse\"]",
+            ),
+            (
+                "role_employee_std",
+                "Munkavállaló (Alap munkatér)",
+                "Zavarmentes munkatér, helyi LAN gép-olvasás, napi token keret és piszkozatkészítés.",
+                "#059669",
+                "employee",
+                "read_all",
+                "multi_folder",
+                "[\"read\",\"write\"]",
+                1,
+                100_000,
+                2_000_000,
+                "{\"read\":true,\"draft\":true,\"reply\":true,\"edit\":false,\"delete\":false}",
+                "[\"files\",\"project\",\"notes\",\"talk\"]",
+                "[\"storage-meter\"]",
+            ),
+            (
+                "role_supplier_ext",
+                "Beszállító / Külső partner",
+                "Csak egy kijelölt megosztási mappához és kiválasztott csatornához fér hozzá.",
+                "#D97706",
+                "supplier",
+                "presence_only",
+                "single_folder",
+                "[\"read\"]",
+                0,
+                0,
+                0,
+                "{\"read\":true,\"draft\":true,\"reply\":false,\"edit\":false,\"delete\":false}",
+                "[\"files\",\"talk\"]",
+                "[]",
+            ),
+            (
+                "role_client_view",
+                "Ügyfél (Csak betekintés)",
+                "Kijelölt projekt dokumentumok olvasása AI és rendszerbeállítások nélkül.",
+                "#0284C7",
+                "client",
+                "hidden",
+                "multi_file",
+                "[\"read\"]",
+                0,
+                0,
+                0,
+                "{\"read\":true,\"draft\":false,\"reply\":false,\"edit\":false,\"delete\":false}",
+                "[\"files\",\"project\"]",
+                "[]",
+            ),
+            (
+                "role_ai_agent",
+                "AI Agent (Szabályozott Vault)",
+                "Kvantum Vaultból feloldott fájlok, szigorú napi token korlát és emberi jóváhagyásos piszkozat.",
+                "#7C3AED",
+                "ai_agent",
+                "full_lan_only",
+                "multi_folder",
+                "[\"read\"]",
+                1,
+                250_000,
+                5_000_000,
+                "{\"read\":true,\"draft\":true,\"reply\":false,\"edit\":false,\"delete\":false}",
+                "[\"agents\",\"models\",\"notes\",\"connectpass\"]",
+                "[]",
+            ),
+        ];
+        for (id, name, desc, color, subj, mach, skind, sact, ai_on, dlim, mlim, chp, mods, wids) in defaults {
+            conn.execute(
+                "INSERT INTO role_definitions (
+                    id, name, description, color, subject_type, machine_access_level,
+                    storage_scope_kind, storage_targets_json, storage_actions_json,
+                    ai_model_allowed, ai_allowed_models_json, ai_daily_token_limit, ai_monthly_token_limit,
+                    channel_perms_json, allowed_modules_json, allowed_widgets_json, created_at_ms, updated_at_ms
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,'[]',?8,?9,'[]',?10,?11,?12,?13,?14,?15,?15)",
+                params![id, name, desc, color, subj, mach, skind, sact, ai_on, dlim, mlim, chp, mods, wids, now],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn list_roles(&self) -> Result<Vec<RoleDefinitionDto>> {
+        self.ensure_default_roles_seeded()?;
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, color, subject_type, machine_access_level,
+                    storage_scope_kind, storage_targets_json, storage_actions_json,
+                    ai_model_allowed, ai_allowed_models_json, ai_daily_token_limit, ai_monthly_token_limit,
+                    channel_perms_json, allowed_modules_json, allowed_widgets_json, created_at_ms, updated_at_ms
+             FROM role_definitions ORDER BY created_at_ms ASC, name ASC",
+        )?;
+        let rows = stmt.query_map([], map_role_row)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_role(&self, id: &str) -> Result<Option<RoleDefinitionDto>> {
+        self.ensure_default_roles_seeded()?;
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT id, name, description, color, subject_type, machine_access_level,
+                    storage_scope_kind, storage_targets_json, storage_actions_json,
+                    ai_model_allowed, ai_allowed_models_json, ai_daily_token_limit, ai_monthly_token_limit,
+                    channel_perms_json, allowed_modules_json, allowed_widgets_json, created_at_ms, updated_at_ms
+             FROM role_definitions WHERE id=?1",
+            params![id],
+            map_role_row,
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    pub fn upsert_role(&self, id: Option<&str>, req: &UpsertRoleReq) -> Result<RoleDefinitionDto> {
+        self.ensure_default_roles_seeded()?;
+        let name = req.name.trim();
+        if name.is_empty() {
+            bail!("Role name cannot be empty");
+        }
+        let now = now_unix_ms() as i64;
+        let rid = id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("role_{}", Uuid::new_v4().simple()));
+        let conn = self.conn.lock().unwrap();
+        let created_at: i64 = conn
+            .query_row(
+                "SELECT created_at_ms FROM role_definitions WHERE id=?1",
+                params![&rid],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(now);
+        let targets_json = serde_json::to_string(&req.storage_targets)?;
+        let actions_json = serde_json::to_string(&req.storage_actions)?;
+        let models_json = serde_json::to_string(&req.ai_allowed_models)?;
+        let ch_json = serde_json::to_string(&req.channel_perms)?;
+        let mods_json = serde_json::to_string(&req.allowed_modules)?;
+        let wids_json = serde_json::to_string(&req.allowed_widgets)?;
+        conn.execute(
+            "INSERT OR REPLACE INTO role_definitions (
+                id, name, description, color, subject_type, machine_access_level,
+                storage_scope_kind, storage_targets_json, storage_actions_json,
+                ai_model_allowed, ai_allowed_models_json, ai_daily_token_limit, ai_monthly_token_limit,
+                channel_perms_json, allowed_modules_json, allowed_widgets_json, created_at_ms, updated_at_ms
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",
+            params![
+                &rid,
+                name,
+                req.description.trim(),
+                if req.color.trim().is_empty() { "#2563EB" } else { req.color.trim() },
+                if req.subject_type.trim().is_empty() { "employee" } else { req.subject_type.trim() },
+                if req.machine_access_level.trim().is_empty() { "read_all" } else { req.machine_access_level.trim() },
+                if req.storage_scope_kind.trim().is_empty() { "specific_drives" } else { req.storage_scope_kind.trim() },
+                targets_json,
+                actions_json,
+                if req.ai_model_allowed { 1 } else { 0 },
+                models_json,
+                req.ai_daily_token_limit as i64,
+                req.ai_monthly_token_limit as i64,
+                ch_json,
+                mods_json,
+                wids_json,
+                created_at,
+                now,
+            ],
+        )?;
+        drop(conn);
+        self.get_role(&rid)?
+            .context("Failed to read upserted role")
+    }
+
+    pub fn delete_role(&self, id: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let n = conn.execute("DELETE FROM role_definitions WHERE id=?1", params![id])?;
+        conn.execute("DELETE FROM role_assignments WHERE role_id=?1", params![id])?;
+        Ok(n > 0)
+    }
+
+    pub fn list_role_assignments(&self) -> Result<Vec<RoleAssignmentDto>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, role_id, subject_type, subject_id, subject_label,
+                    machine_ids_json, workspace_ids_json, channel_ids_json,
+                    granted_by, notes, created_at_ms, updated_at_ms
+             FROM role_assignments ORDER BY updated_at_ms DESC",
+        )?;
+        let rows = stmt.query_map([], map_assignment_row)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn upsert_role_assignment(&self, req: &UpsertRoleAssignmentReq) -> Result<RoleAssignmentDto> {
+        let aid = req
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("asgn_{}", Uuid::new_v4().simple()));
+        let now = now_unix_ms() as i64;
+        let conn = self.conn.lock().unwrap();
+        let created_at: i64 = conn
+            .query_row(
+                "SELECT created_at_ms FROM role_assignments WHERE id=?1",
+                params![&aid],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(now);
+        conn.execute(
+            "INSERT OR REPLACE INTO role_assignments (
+                id, role_id, subject_type, subject_id, subject_label,
+                machine_ids_json, workspace_ids_json, channel_ids_json,
+                granted_by, notes, created_at_ms, updated_at_ms
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+            params![
+                &aid,
+                req.role_id.trim(),
+                req.subject_type.trim(),
+                req.subject_id.trim(),
+                req.subject_label.trim(),
+                serde_json::to_string(&req.machine_ids)?,
+                serde_json::to_string(&req.workspace_ids)?,
+                serde_json::to_string(&req.channel_ids)?,
+                req.granted_by.trim(),
+                req.notes.trim(),
+                created_at,
+                now,
+            ],
+        )?;
+        let row = conn.query_row(
+            "SELECT id, role_id, subject_type, subject_id, subject_label,
+                    machine_ids_json, workspace_ids_json, channel_ids_json,
+                    granted_by, notes, created_at_ms, updated_at_ms
+             FROM role_assignments WHERE id=?1",
+            params![&aid],
+            map_assignment_row,
+        )?;
+        Ok(row)
+    }
+
+    pub fn delete_role_assignment(&self, id: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let n = conn.execute("DELETE FROM role_assignments WHERE id=?1", params![id])?;
+        Ok(n > 0)
+    }
+
+    pub fn evaluate_role_access(&self, req: &RoleAccessEvalReq) -> Result<RoleAccessEvalResp> {
+        let roles = self.list_roles()?;
+        let assignments = self.list_role_assignments()?;
+        let matched_role = if let Some(rid) = req.role_id.as_deref().filter(|s| !s.trim().is_empty()) {
+            roles.into_iter().find(|r| r.id == rid)
+        } else {
+            let asgn = assignments.into_iter().find(|a| {
+                a.subject_id.eq_ignore_ascii_case(req.subject_id.trim())
+                    && (req.machine_id.trim().is_empty()
+                        || a.machine_ids.is_empty()
+                        || a.machine_ids.iter().any(|m| m == &req.machine_id))
+            });
+            asgn.and_then(|a| roles.into_iter().find(|r| r.id == a.role_id))
+        };
+
+        let Some(role) = matched_role else {
+            return Ok(RoleAccessEvalResp {
+                allowed: false,
+                reason: "Nincs hozzárendelt szerepkör ehhez az alanyhoz / géphez.".into(),
+                role_id: None,
+                role_name: None,
+                machine_access_level: "hidden".into(),
+                ai_model_allowed: false,
+                ai_daily_token_limit: 0,
+            });
+        };
+
+        let lvl = role.machine_access_level.as_str();
+        let act = req.action.trim();
+        let allowed = match act {
+            "remote_admin_write" | "machine_edit" => match lvl {
+                "full_remote" => true,
+                "full_lan_only" => req.is_lan,
+                _ => false,
+            },
+            "machine_read" => lvl != "hidden" && lvl != "presence_only",
+            "ai_infer" => {
+                role.ai_model_allowed
+                    && (role.ai_daily_token_limit == 0 || req.requested_tokens <= role.ai_daily_token_limit)
+            }
+            "channel_read" => role.channel_perms.read,
+            "channel_draft" => role.channel_perms.draft,
+            "channel_reply" => role.channel_perms.reply,
+            "channel_edit" => role.channel_perms.edit,
+            "channel_delete" => role.channel_perms.delete,
+            _ => lvl != "hidden",
+        };
+        let reason = if allowed {
+            format!("Engedélyezve ({} · {})", role.name, lvl)
+        } else if act == "remote_admin_write" && lvl == "full_lan_only" && !req.is_lan {
+            "A szerepkör csak helyi LAN hálózaton engedélyezi a gép távoli szerkesztését.".into()
+        } else if act == "ai_infer" && !role.ai_model_allowed {
+            "Ez a szerepkör nem használhat AI modellt.".into()
+        } else if act == "ai_infer" {
+            format!("Token keret túllépve (max {}/nap).", role.ai_daily_token_limit)
+        } else {
+            format!("A(z) '{}' művelet nincs engedélyezve a(z) '{}' szerepkörben.", act, role.name)
+        };
+        Ok(RoleAccessEvalResp {
+            allowed,
+            reason,
+            role_id: Some(role.id),
+            role_name: Some(role.name),
+            machine_access_level: role.machine_access_level,
+            ai_model_allowed: role.ai_model_allowed,
+            ai_daily_token_limit: role.ai_daily_token_limit,
+        })
+    }
+
+    // =====================================================================
+    // ConnectPass (Channels, MCP, APIs, Webhooks & Interactive Inbox)
+    // =====================================================================
+
+    pub fn list_connect_channels(&self) -> Result<Vec<ConnectChannelDto>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, provider, auth_mode, vault_secret_key, endpoint_url,
+                    sync_scope, enabled, status, default_role_perms_json,
+                    allowed_agent_ids_json, config_json, last_activity_ms, created_at_ms, updated_at_ms
+             FROM connect_channels ORDER BY updated_at_ms DESC, name ASC",
+        )?;
+        let rows = stmt.query_map([], map_connect_channel_row)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_connect_channel(&self, id: &str) -> Result<Option<ConnectChannelDto>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT id, name, provider, auth_mode, vault_secret_key, endpoint_url,
+                    sync_scope, enabled, status, default_role_perms_json,
+                    allowed_agent_ids_json, config_json, last_activity_ms, created_at_ms, updated_at_ms
+             FROM connect_channels WHERE id=?1",
+            params![id],
+            map_connect_channel_row,
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    pub fn upsert_connect_channel(
+        &self,
+        id: Option<&str>,
+        req: &UpsertConnectChannelReq,
+        vault_secret_key_override: Option<&str>,
+    ) -> Result<ConnectChannelDto> {
+        let name = req.name.trim();
+        if name.is_empty() {
+            bail!("Channel name cannot be empty");
+        }
+        let now = now_unix_ms() as i64;
+        let cid = id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("conn_{}", Uuid::new_v4().simple()));
+        let existing = self.get_connect_channel(&cid)?;
+        let created_at = existing.as_ref().map(|c| c.created_at_ms as i64).unwrap_or(now);
+        let secret_key = vault_secret_key_override
+            .map(str::to_string)
+            .or_else(|| existing.as_ref().map(|c| c.vault_secret_key.clone()))
+            .unwrap_or_default();
+        let status = if !req.enabled {
+            "disabled".to_string()
+        } else if !secret_key.is_empty() || !req.endpoint_url.trim().is_empty() {
+            "configured".to_string()
+        } else {
+            "local_ready".to_string()
+        };
+        let sync_scope = if req.sync_scope.trim() == "skillpass_space" {
+            "skillpass_space"
+        } else {
+            "local_only"
+        };
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT OR REPLACE INTO connect_channels (
+                id, name, provider, auth_mode, vault_secret_key, endpoint_url,
+                sync_scope, enabled, status, default_role_perms_json,
+                allowed_agent_ids_json, config_json, last_activity_ms, created_at_ms, updated_at_ms
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+            params![
+                &cid,
+                name,
+                req.provider.trim(),
+                req.auth_mode.trim(),
+                secret_key,
+                req.endpoint_url.trim(),
+                sync_scope,
+                if req.enabled { 1 } else { 0 },
+                status,
+                serde_json::to_string(&req.default_role_perms)?,
+                serde_json::to_string(&req.allowed_agent_ids)?,
+                req.config_json.trim(),
+                now,
+                created_at,
+                now,
+            ],
+        )?;
+        drop(conn);
+        self.get_connect_channel(&cid)?
+            .context("Failed to read upserted connect channel")
+    }
+
+    pub fn set_connect_channel_status(&self, id: &str, status: &str) -> Result<bool> {
+        let now = now_unix_ms() as i64;
+        let conn = self.conn.lock().unwrap();
+        let n = conn.execute(
+            "UPDATE connect_channels SET status=?1, last_activity_ms=?2, updated_at_ms=?2 WHERE id=?3",
+            params![status, now, id],
+        )?;
+        Ok(n > 0)
+    }
+
+    pub fn delete_connect_channel(&self, id: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let n = conn.execute("DELETE FROM connect_channels WHERE id=?1", params![id])?;
+        conn.execute("DELETE FROM connect_messages WHERE channel_id=?1", params![id])?;
+        Ok(n > 0)
+    }
+
+    pub fn list_connect_messages(&self, channel_id: &str, limit: usize) -> Result<Vec<ConnectMessageDto>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, channel_id, direction, sender_kind, sender_label, subject, body,
+                    status, reply_to_id, metadata_json, created_at_ms, updated_at_ms
+             FROM connect_messages
+             WHERE channel_id=?1 AND status != 'deleted'
+             ORDER BY created_at_ms DESC LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![channel_id, limit as i64], map_connect_message_row)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn create_connect_message(
+        &self,
+        channel_id: &str,
+        req: &CreateConnectMessageReq,
+    ) -> Result<ConnectMessageDto> {
+        let now = now_unix_ms() as i64;
+        let mid = format!("cmsg_{}", Uuid::new_v4().simple());
+        let status = match req.status.trim() {
+            "draft" | "sent" | "received" => req.status.trim(),
+            _ => {
+                if req.direction.trim() == "draft" {
+                    "draft"
+                } else {
+                    "sent"
+                }
+            }
+        };
+        let direction = if req.direction.trim().is_empty() {
+            if status == "draft" { "draft" } else { "outbound" }
+        } else {
+            req.direction.trim()
+        };
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO connect_messages (
+                id, channel_id, direction, sender_kind, sender_label, subject, body,
+                status, reply_to_id, metadata_json, created_at_ms, updated_at_ms
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?11)",
+            params![
+                &mid,
+                channel_id.trim(),
+                direction,
+                if req.sender_kind.trim().is_empty() { "human" } else { req.sender_kind.trim() },
+                req.sender_label.trim(),
+                req.subject.trim(),
+                req.body.trim(),
+                status,
+                req.reply_to_id.trim(),
+                if req.metadata_json.trim().is_empty() { "{}" } else { req.metadata_json.trim() },
+                now,
+            ],
+        )?;
+        let _ = conn.execute(
+            "UPDATE connect_channels SET last_activity_ms=?1 WHERE id=?2",
+            params![now, channel_id.trim()],
+        );
+        conn.query_row(
+            "SELECT id, channel_id, direction, sender_kind, sender_label, subject, body,
+                    status, reply_to_id, metadata_json, created_at_ms, updated_at_ms
+             FROM connect_messages WHERE id=?1",
+            params![&mid],
+            map_connect_message_row,
+        )
+        .map_err(Into::into)
+    }
+
+    pub fn update_connect_message(
+        &self,
+        message_id: &str,
+        req: &UpdateConnectMessageReq,
+    ) -> Result<Option<ConnectMessageDto>> {
+        let now = now_unix_ms() as i64;
+        let conn = self.conn.lock().unwrap();
+        let next_status = req
+            .status
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("edited");
+        let n = conn.execute(
+            "UPDATE connect_messages SET subject=COALESCE(?1, subject), body=COALESCE(?2, body),
+             status=?3, updated_at_ms=?4 WHERE id=?5",
+            params![req.subject, req.body, next_status, now, message_id],
+        )?;
+        if n == 0 {
+            return Ok(None);
+        }
+        conn.query_row(
+            "SELECT id, channel_id, direction, sender_kind, sender_label, subject, body,
+                    status, reply_to_id, metadata_json, created_at_ms, updated_at_ms
+             FROM connect_messages WHERE id=?1",
+            params![message_id],
+            map_connect_message_row,
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    pub fn soft_delete_connect_message(&self, message_id: &str) -> Result<bool> {
+        let now = now_unix_ms() as i64;
+        let conn = self.conn.lock().unwrap();
+        let n = conn.execute(
+            "UPDATE connect_messages SET status='deleted', updated_at_ms=?1 WHERE id=?2",
+            params![now, message_id],
+        )?;
+        Ok(n > 0)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RoleChannelPermsDto {
+    #[serde(default = "role_bool_true")]
+    pub read: bool,
+    #[serde(default = "role_bool_true")]
+    pub draft: bool,
+    #[serde(default)]
+    pub reply: bool,
+    #[serde(default)]
+    pub edit: bool,
+    #[serde(default)]
+    pub delete: bool,
+}
+
+fn role_bool_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoleDefinitionDto {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub color: String,
+    pub subject_type: String,
+    pub machine_access_level: String,
+    pub storage_scope_kind: String,
+    pub storage_targets: Vec<String>,
+    pub storage_actions: Vec<String>,
+    pub ai_model_allowed: bool,
+    pub ai_allowed_models: Vec<String>,
+    pub ai_daily_token_limit: u64,
+    pub ai_monthly_token_limit: u64,
+    pub channel_perms: RoleChannelPermsDto,
+    pub allowed_modules: Vec<String>,
+    pub allowed_widgets: Vec<String>,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct UpsertRoleReq {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub subject_type: String,
+    #[serde(default)]
+    pub machine_access_level: String,
+    #[serde(default)]
+    pub storage_scope_kind: String,
+    #[serde(default)]
+    pub storage_targets: Vec<String>,
+    #[serde(default)]
+    pub storage_actions: Vec<String>,
+    #[serde(default = "role_bool_true")]
+    pub ai_model_allowed: bool,
+    #[serde(default)]
+    pub ai_allowed_models: Vec<String>,
+    #[serde(default)]
+    pub ai_daily_token_limit: u64,
+    #[serde(default)]
+    pub ai_monthly_token_limit: u64,
+    #[serde(default)]
+    pub channel_perms: RoleChannelPermsDto,
+    #[serde(default)]
+    pub allowed_modules: Vec<String>,
+    #[serde(default)]
+    pub allowed_widgets: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoleAssignmentDto {
+    pub id: String,
+    pub role_id: String,
+    pub subject_type: String,
+    pub subject_id: String,
+    pub subject_label: String,
+    pub machine_ids: Vec<String>,
+    pub workspace_ids: Vec<String>,
+    pub channel_ids: Vec<String>,
+    pub granted_by: String,
+    pub notes: String,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct UpsertRoleAssignmentReq {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub role_id: String,
+    #[serde(default)]
+    pub subject_type: String,
+    pub subject_id: String,
+    #[serde(default)]
+    pub subject_label: String,
+    #[serde(default)]
+    pub machine_ids: Vec<String>,
+    #[serde(default)]
+    pub workspace_ids: Vec<String>,
+    #[serde(default)]
+    pub channel_ids: Vec<String>,
+    #[serde(default)]
+    pub granted_by: String,
+    #[serde(default)]
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RoleAccessEvalReq {
+    #[serde(default)]
+    pub role_id: Option<String>,
+    #[serde(default)]
+    pub subject_id: String,
+    #[serde(default)]
+    pub machine_id: String,
+    #[serde(default)]
+    pub is_lan: bool,
+    pub action: String,
+    #[serde(default)]
+    pub requested_tokens: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoleAccessEvalResp {
+    pub allowed: bool,
+    pub reason: String,
+    pub role_id: Option<String>,
+    pub role_name: Option<String>,
+    pub machine_access_level: String,
+    pub ai_model_allowed: bool,
+    pub ai_daily_token_limit: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConnectChannelDto {
+    pub id: String,
+    pub name: String,
+    pub provider: String,
+    pub auth_mode: String,
+    pub vault_secret_key: String,
+    pub has_secret: bool,
+    pub endpoint_url: String,
+    pub sync_scope: String,
+    pub enabled: bool,
+    pub status: String,
+    pub default_role_perms: RoleChannelPermsDto,
+    pub allowed_agent_ids: Vec<String>,
+    pub config_json: String,
+    pub last_activity_ms: u64,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct UpsertConnectChannelReq {
+    pub name: String,
+    pub provider: String,
+    #[serde(default)]
+    pub auth_mode: String,
+    #[serde(default)]
+    pub secret_value: Option<String>,
+    #[serde(default)]
+    pub endpoint_url: String,
+    #[serde(default)]
+    pub sync_scope: String,
+    #[serde(default = "role_bool_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub default_role_perms: RoleChannelPermsDto,
+    #[serde(default)]
+    pub allowed_agent_ids: Vec<String>,
+    #[serde(default)]
+    pub config_json: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConnectMessageDto {
+    pub id: String,
+    pub channel_id: String,
+    pub direction: String,
+    pub sender_kind: String,
+    pub sender_label: String,
+    pub subject: String,
+    pub body: String,
+    pub status: String,
+    pub reply_to_id: String,
+    pub metadata_json: String,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CreateConnectMessageReq {
+    #[serde(default)]
+    pub direction: String,
+    #[serde(default)]
+    pub sender_kind: String,
+    #[serde(default)]
+    pub sender_label: String,
+    #[serde(default)]
+    pub subject: String,
+    pub body: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub reply_to_id: String,
+    #[serde(default)]
+    pub metadata_json: String,
+    #[serde(default)]
+    pub actor_role_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct UpdateConnectMessageReq {
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub actor_role_id: Option<String>,
+}
+
+fn map_role_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RoleDefinitionDto> {
+    let targets_s: String = r.get(7)?;
+    let actions_s: String = r.get(8)?;
+    let models_s: String = r.get(10)?;
+    let ch_s: String = r.get(13)?;
+    let mods_s: String = r.get(14)?;
+    let wids_s: String = r.get(15)?;
+    Ok(RoleDefinitionDto {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        description: r.get(2)?,
+        color: r.get(3)?,
+        subject_type: r.get(4)?,
+        machine_access_level: r.get(5)?,
+        storage_scope_kind: r.get(6)?,
+        storage_targets: serde_json::from_str(&targets_s).unwrap_or_default(),
+        storage_actions: serde_json::from_str(&actions_s).unwrap_or_default(),
+        ai_model_allowed: r.get::<_, i64>(9)? != 0,
+        ai_allowed_models: serde_json::from_str(&models_s).unwrap_or_default(),
+        ai_daily_token_limit: r.get::<_, i64>(11)?.max(0) as u64,
+        ai_monthly_token_limit: r.get::<_, i64>(12)?.max(0) as u64,
+        channel_perms: serde_json::from_str(&ch_s).unwrap_or_default(),
+        allowed_modules: serde_json::from_str(&mods_s).unwrap_or_default(),
+        allowed_widgets: serde_json::from_str(&wids_s).unwrap_or_default(),
+        created_at_ms: r.get::<_, i64>(16)?.max(0) as u64,
+        updated_at_ms: r.get::<_, i64>(17)?.max(0) as u64,
+    })
+}
+
+fn map_assignment_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RoleAssignmentDto> {
+    let m_s: String = r.get(5)?;
+    let w_s: String = r.get(6)?;
+    let c_s: String = r.get(7)?;
+    Ok(RoleAssignmentDto {
+        id: r.get(0)?,
+        role_id: r.get(1)?,
+        subject_type: r.get(2)?,
+        subject_id: r.get(3)?,
+        subject_label: r.get(4)?,
+        machine_ids: serde_json::from_str(&m_s).unwrap_or_default(),
+        workspace_ids: serde_json::from_str(&w_s).unwrap_or_default(),
+        channel_ids: serde_json::from_str(&c_s).unwrap_or_default(),
+        granted_by: r.get(8)?,
+        notes: r.get(9)?,
+        created_at_ms: r.get::<_, i64>(10)?.max(0) as u64,
+        updated_at_ms: r.get::<_, i64>(11)?.max(0) as u64,
+    })
+}
+
+fn map_connect_channel_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectChannelDto> {
+    let vkey: String = r.get(4)?;
+    let ch_s: String = r.get(9)?;
+    let ag_s: String = r.get(10)?;
+    Ok(ConnectChannelDto {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        provider: r.get(2)?,
+        auth_mode: r.get(3)?,
+        has_secret: !vkey.trim().is_empty(),
+        vault_secret_key: vkey,
+        endpoint_url: r.get(5)?,
+        sync_scope: r.get(6)?,
+        enabled: r.get::<_, i64>(7)? != 0,
+        status: r.get(8)?,
+        default_role_perms: serde_json::from_str(&ch_s).unwrap_or_default(),
+        allowed_agent_ids: serde_json::from_str(&ag_s).unwrap_or_default(),
+        config_json: r.get(11)?,
+        last_activity_ms: r.get::<_, i64>(12)?.max(0) as u64,
+        created_at_ms: r.get::<_, i64>(13)?.max(0) as u64,
+        updated_at_ms: r.get::<_, i64>(14)?.max(0) as u64,
+    })
+}
+
+fn map_connect_message_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectMessageDto> {
+    Ok(ConnectMessageDto {
+        id: r.get(0)?,
+        channel_id: r.get(1)?,
+        direction: r.get(2)?,
+        sender_kind: r.get(3)?,
+        sender_label: r.get(4)?,
+        subject: r.get(5)?,
+        body: r.get(6)?,
+        status: r.get(7)?,
+        reply_to_id: r.get(8)?,
+        metadata_json: r.get(9)?,
+        created_at_ms: r.get::<_, i64>(10)?.max(0) as u64,
+        updated_at_ms: r.get::<_, i64>(11)?.max(0) as u64,
+    })
 }
 
 #[cfg(test)]
@@ -4938,5 +5902,93 @@ mod tests {
         let u2 = compute_direct_channel_id("dm_user", "sub_b", "sub_a");
         assert_eq!(u1, u2);
         assert!(u1.starts_with("chn_dm_usr_"));
+    }
+
+    #[test]
+    fn rolepass_and_connectpass_crud_work() {
+        let tmp = std::env::temp_dir().join(format!("sp_roles_conn_{}", Uuid::new_v4().simple()));
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+        let roles = vm.list_roles().unwrap();
+        assert!(roles.len() >= 5);
+
+        let custom = vm
+            .upsert_role(
+                None,
+                &UpsertRoleReq {
+                    name: "Teszt Partner".into(),
+                    subject_type: "supplier".into(),
+                    machine_access_level: "full_lan_only".into(),
+                    storage_scope_kind: "single_folder".into(),
+                    storage_targets: vec!["/Users/shared/drops".into()],
+                    storage_actions: vec!["read".into()],
+                    ai_model_allowed: true,
+                    ai_daily_token_limit: 5000,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let eval_wan = vm
+            .evaluate_role_access(&RoleAccessEvalReq {
+                role_id: Some(custom.id.clone()),
+                is_lan: false,
+                action: "remote_admin_write".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(!eval_wan.allowed);
+        let eval_lan = vm
+            .evaluate_role_access(&RoleAccessEvalReq {
+                role_id: Some(custom.id.clone()),
+                is_lan: true,
+                action: "remote_admin_write".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(eval_lan.allowed);
+
+        let ch = vm
+            .upsert_connect_channel(
+                None,
+                &UpsertConnectChannelReq {
+                    name: "Dev Telegram".into(),
+                    provider: "telegram".into(),
+                    auth_mode: "api_key".into(),
+                    sync_scope: "local_only".into(),
+                    enabled: true,
+                    ..Default::default()
+                },
+                Some("sec_123"),
+            )
+            .unwrap();
+        assert!(ch.has_secret);
+        let msg = vm
+            .create_connect_message(
+                &ch.id,
+                &CreateConnectMessageReq {
+                    sender_kind: "agent".into(),
+                    sender_label: "OpsBot".into(),
+                    body: "Riasztás vázlat".into(),
+                    status: "draft".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(msg.status, "draft");
+        let edited = vm
+            .update_connect_message(
+                &msg.id,
+                &UpdateConnectMessageReq {
+                    body: Some("Elküldött üzenet".into()),
+                    status: Some("sent".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(edited.status, "sent");
+        assert!(vm.soft_delete_connect_message(&msg.id).unwrap());
+        assert_eq!(vm.list_connect_messages(&ch.id, 10).unwrap().len(), 0);
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

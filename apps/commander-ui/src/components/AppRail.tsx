@@ -23,7 +23,9 @@ import {
   MessageSquare,
   Monitor,
   Package,
+  Plug,
   RefreshCw,
+  ShieldCheck,
   Star,
   Users,
 } from "lucide-react";
@@ -163,6 +165,8 @@ export const AppRail: React.FC<AppRailProps> = ({
     queuepass: "SkillPass · QueuePass Mesh",
     modelpass: tr("SkillPass · ModellPass", "SkillPass · ModelPass"),
     monitorpass: "SkillPass · MonitorPass",
+    rolepass: "SkillPass · RolePass",
+    connectpass: "SkillPass · ConnectPass",
     webpass: tr("SkillPass · WebPass Böngésző", "SkillPass · WebPass Browser"),
     hub: "SkillPass · Space Hub",
   };
@@ -319,6 +323,18 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: "MonitorPass",
       icon: <Activity size={18} />,
       onClick: () => onSelectApp("monitorpass"),
+    },
+    rolepass: {
+      label: "RolePass",
+      title: tr("RolePass (Jogosultsági mátrix & Munkatér)", "RolePass (Permission Matrix & Workspace Builder)"),
+      icon: <ShieldCheck size={18} />,
+      onClick: () => onSelectApp("rolepass"),
+    },
+    connectpass: {
+      label: "ConnectPass",
+      title: tr("ConnectPass (Csatornák, MCP, API & Webhook)", "ConnectPass (Channels, MCP, API & Webhooks)"),
+      icon: <Plug size={18} />,
+      onClick: () => onSelectApp("connectpass"),
     },
     webpass: {
       label: "WebPass",

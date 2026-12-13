@@ -1388,6 +1388,8 @@ export type SpaceAppId =
   | "queuepass"
   | "modelpass"
   | "monitorpass"
+  | "rolepass"
+  | "connectpass"
   | "webpass"
   | "drives"
   | "sync"
@@ -2714,6 +2716,8 @@ export interface MonitorAlertRuleConfig {
   alert_on_peer_offline?: boolean;
   security_section_enabled?: boolean;
   enabled_security_plugins?: Record<string, boolean>;
+  watched_apps?: string[];
+  alert_channel_ids?: string[];
 }
 
 export interface MonitorDiskDto {
@@ -2724,6 +2728,8 @@ export interface MonitorDiskDto {
   available_bytes: number;
   used_pct: number;
   is_removable: boolean;
+  read_mbps?: number | null;
+  write_mbps?: number | null;
 }
 
 export interface MonitorNetIfaceDto {
@@ -2741,6 +2747,46 @@ export interface MonitorSoftwareItemDto {
   version: string;
   publisher: string;
   category: string;
+  is_running?: boolean;
+  cpu_pct?: number;
+  memory_bytes?: number;
+  pid_count?: number;
+  has_icon?: boolean;
+  smart_watch?: boolean;
+  anomaly_status?: string;
+}
+
+export interface MonitorProcessDto {
+  pid: number;
+  name: string;
+  cpu_pct: number;
+  memory_bytes: number;
+  disk_read_bytes: number;
+  disk_written_bytes: number;
+  is_app: boolean;
+}
+
+export interface MonitorNetConsumerDto {
+  process_name: string;
+  pid: number;
+  protocol: string;
+  endpoint_count: number;
+  sample_remote: string;
+}
+
+export interface MonitorProcessesResponseDto {
+  collected_at_ms: number;
+  top_cpu: MonitorProcessDto[];
+  top_ram: MonitorProcessDto[];
+  network_consumers: MonitorNetConsumerDto[];
+}
+
+export interface TelemetryPrefsDto {
+  telemetry_opt_in: boolean;
+  include_hardware_profile: boolean;
+  include_network_speed_metrics: boolean;
+  include_crash_error_counts: boolean;
+  updated_at_ms: number;
 }
 
 export interface MonitorPeerLinkDto {
@@ -2791,11 +2837,16 @@ export interface MonitorSpeedTestResultDto {
   tested_at_ms: number;
   sovereignty_mode: string;
   local_disk_mbps: number;
+  local_disk_read_mbps?: number;
+  local_disk_write_mbps?: number;
   lan_peers_tested: number;
   lan_best_rtt_ms?: number | null;
+  lan_speed_mbps?: number | null;
   internet_tested: boolean;
   internet_latency_ms?: number | null;
   internet_download_mbps?: number | null;
+  skillpass_space_latency_ms?: number | null;
+  skillpass_space_mbps?: number | null;
   note: string;
 }
 
@@ -2824,13 +2875,19 @@ export interface MonitorSnapshotDto {
   networks: MonitorNetIfaceDto[];
   local_ips?: string[];
   primary_lan_ip?: string | null;
+  connection_medium?: string;
+  link_name?: string;
+  link_speed_mbps?: number | null;
+  ssid_or_adapter?: string;
   installed_software?: MonitorSoftwareItemDto[];
   installed_software_count?: number;
+  running_apps_count?: number;
   peers: MonitorPeerLinkDto[];
   active_alerts: MonitorAlertEventDto[];
   rules: MonitorAlertRuleConfig;
   security_sensors: MonitorSecuritySensorDto[];
   last_speed_test?: MonitorSpeedTestResultDto | null;
+  cache_age_ms?: number;
 }
 
 export type PartnerAccessMode = "read_only" | "drop_box" | "read_write";
@@ -2899,4 +2956,187 @@ export interface AgentGovernanceResponseDto {
   approvals: AgentApprovalRequestDto[];
   effective_sandbox_roots: string[];
   blocked_patterns: string[];
+}
+
+export interface RoleChannelPermsDto {
+  read: boolean;
+  draft: boolean;
+  reply: boolean;
+  edit: boolean;
+  delete: boolean;
+}
+
+export type RoleSubjectType =
+  | "owner_company"
+  | "owner_user"
+  | "user"
+  | "workspace"
+  | "employee"
+  | "supplier"
+  | "client"
+  | "ai_agent";
+
+export type MachineAccessLevel =
+  | "full_remote"
+  | "full_lan_only"
+  | "read_all"
+  | "presence_only"
+  | "hidden";
+
+export type StorageScopeKind =
+  | "all_drives"
+  | "specific_drives"
+  | "single_folder"
+  | "multi_folder"
+  | "single_file"
+  | "multi_file"
+  | "none";
+
+export interface RoleDefinitionDto {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  subject_type: RoleSubjectType | string;
+  machine_access_level: MachineAccessLevel | string;
+  storage_scope_kind: StorageScopeKind | string;
+  storage_targets: string[];
+  storage_actions: string[];
+  ai_model_allowed: boolean;
+  ai_allowed_models: string[];
+  ai_daily_token_limit: number;
+  ai_monthly_token_limit: number;
+  channel_perms: RoleChannelPermsDto;
+  allowed_modules: string[];
+  allowed_widgets: string[];
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface UpsertRoleReq {
+  name: string;
+  description?: string;
+  color?: string;
+  subject_type: string;
+  machine_access_level: string;
+  storage_scope_kind: string;
+  storage_targets: string[];
+  storage_actions: string[];
+  ai_model_allowed: boolean;
+  ai_allowed_models: string[];
+  ai_daily_token_limit: number;
+  ai_monthly_token_limit: number;
+  channel_perms: RoleChannelPermsDto;
+  allowed_modules: string[];
+  allowed_widgets: string[];
+}
+
+export interface RoleAssignmentDto {
+  id: string;
+  role_id: string;
+  subject_type: string;
+  subject_id: string;
+  subject_label: string;
+  machine_ids: string[];
+  workspace_ids: string[];
+  channel_ids: string[];
+  granted_by: string;
+  notes: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface UpsertRoleAssignmentReq {
+  id?: string;
+  role_id: string;
+  subject_type: string;
+  subject_id: string;
+  subject_label: string;
+  machine_ids: string[];
+  workspace_ids: string[];
+  channel_ids: string[];
+  granted_by?: string;
+  notes?: string;
+}
+
+export interface RoleAccessEvalResp {
+  allowed: boolean;
+  reason: string;
+  role_id?: string | null;
+  role_name?: string | null;
+  machine_access_level: string;
+  ai_model_allowed: boolean;
+  ai_daily_token_limit: number;
+}
+
+export interface RoleHistoryEntryDto {
+  seq: number;
+  ts_ms: number;
+  who: string;
+  what: string;
+  where_host: string;
+  how: string;
+  target: string;
+  detail_json: string;
+}
+
+export type ConnectProviderKind =
+  | "slack"
+  | "telegram"
+  | "email"
+  | "whatsapp"
+  | "sms"
+  | "call"
+  | "messenger"
+  | "mobile_push"
+  | "talkpass"
+  | "mcp"
+  | "api"
+  | "webhook";
+
+export interface ConnectChannelDto {
+  id: string;
+  name: string;
+  provider: ConnectProviderKind | string;
+  auth_mode: string;
+  vault_secret_key: string;
+  has_secret: boolean;
+  endpoint_url: string;
+  sync_scope: "local_only" | "skillpass_space" | string;
+  enabled: boolean;
+  status: string;
+  default_role_perms: RoleChannelPermsDto;
+  allowed_agent_ids: string[];
+  config_json: string;
+  last_activity_ms: number;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface UpsertConnectChannelReq {
+  name: string;
+  provider: string;
+  auth_mode?: string;
+  secret_value?: string;
+  endpoint_url?: string;
+  sync_scope: "local_only" | "skillpass_space";
+  enabled: boolean;
+  default_role_perms: RoleChannelPermsDto;
+  allowed_agent_ids: string[];
+  config_json?: string;
+}
+
+export interface ConnectMessageDto {
+  id: string;
+  channel_id: string;
+  direction: string;
+  sender_kind: string;
+  sender_label: string;
+  subject: string;
+  body: string;
+  status: "received" | "draft" | "sent" | "edited" | "deleted" | string;
+  reply_to_id: string;
+  metadata_json: string;
+  created_at_ms: number;
+  updated_at_ms: number;
 }

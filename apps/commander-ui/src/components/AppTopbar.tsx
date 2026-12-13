@@ -776,6 +776,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           <AccountMenu
             authStatus={authStatus}
             profileRegistry={profileRegistry}
+            updateStatus={updateStatus}
+            onOpenUpdates={() => onOpenSettings("updates")}
             onAuthChanged={async (st) => {
               await onAuthChanged(st);
               const reg = await api.listProfiles().catch(() => null);

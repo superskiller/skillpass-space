@@ -32,6 +32,7 @@ import {
   Monitor,
   MoveRight,
   Package,
+  Plug,
   Plus,
   RefreshCw,
   Settings,
@@ -143,6 +144,12 @@ const ModelPassView = lazy(() =>
 );
 const MonitorPassView = lazy(() =>
   import("./components/MonitorPassView").then((m) => ({ default: m.MonitorPassView }))
+);
+const RolePassView = lazy(() =>
+  import("./components/RolePassView").then((m) => ({ default: m.RolePassView }))
+);
+const ConnectPassView = lazy(() =>
+  import("./components/ConnectPassView").then((m) => ({ default: m.ConnectPassView }))
 );
 const ContactsPassView = lazy(() =>
   import("./components/ContactsPassView").then((m) => ({ default: m.ContactsPassView }))
@@ -2724,6 +2731,24 @@ export const App: React.FC = () => {
         run: () => setActiveApp("monitorpass"),
       },
       {
+        id: "cmd-app-rolepass",
+        title: tr(
+          "RolePass — Szerepkör mátrix, egyedi munkaterek & teljes audit napló",
+          "RolePass — Role permission matrix, custom workspaces & audit log"
+        ),
+        category: "App",
+        run: () => setActiveApp("rolepass"),
+      },
+      {
+        id: "cmd-app-connectpass",
+        title: tr(
+          "ConnectPass — Slack, Telegram, E-mail, MCP, API & Webhook csatornák",
+          "ConnectPass — Slack, Telegram, Email, MCP, API & Webhook channels"
+        ),
+        category: "App",
+        run: () => setActiveApp("connectpass"),
+      },
+      {
         id: "cmd-app-hub",
         title: "Space Hub (SharePass, Contacts, Tickets, News)",
         category: "App",
@@ -3769,11 +3794,47 @@ export const App: React.FC = () => {
                   focusDeviceKey={focusMonitorDeviceKey}
                   onShowToast={showToast}
                   onOpenSync={() => setActiveApp("sync")}
+                  onOpenStore={() => setStoreOpen(true)}
+                  onOpenConnectPass={() => setActiveApp("connectpass")}
                   onOpenDrivePass={(deviceKey, mountPath) => {
                     setFocusDriveDeviceKey(deviceKey || null);
                     setFocusDriveMountPath(mountPath ?? null);
                     setActiveApp("drives");
                   }}
+                />
+              )}
+
+              {activeApp === "rolepass" && (
+                <RolePassView
+                  isMobile={isMobile}
+                  onShowToast={showToast}
+                  onCreateRoleWorkspace={async (name, mods, wids) => {
+                    const id = `ws-role-${Date.now().toString(36)}`;
+                    const saved = await api.upsertWorkspace(id, {
+                      name,
+                      description: tr("Szerepkör alapján fókuszált munkatér", "Role-focused workspace"),
+                      left_uri: leftUri,
+                      right_uri: rightUri,
+                      show_hidden: showHidden,
+                      theme,
+                      language: lang,
+                      verify_after_copy: defaultVerify,
+                      conflict_policy: defaultConflict,
+                      installed_apps: mods,
+                      pinned_widgets: wids,
+                    });
+                    setWorkspaces((prev) => [...prev, saved]);
+                    await applyWorkspace(saved, leftUri, rightUri);
+                    showToast(trf("Fókuszált munkatér aktiválva: {0}", "Activated workspace: {0}", [name]));
+                  }}
+                />
+              )}
+
+              {activeApp === "connectpass" && (
+                <ConnectPassView
+                  isMobile={isMobile}
+                  onShowToast={showToast}
+                  onOpenRolePass={() => setActiveApp("rolepass")}
                 />
               )}
 
@@ -3929,6 +3990,8 @@ export const App: React.FC = () => {
           queuepass: { label: "QueuePass", icon: <SuiteNetworkIcon size={18} /> },
           modelpass: { label: "ModelPass", icon: <SuiteBoxIcon size={18} /> },
           monitorpass: { label: "MonitorPass", icon: <Activity size={18} /> },
+          rolepass: { label: "RolePass", icon: <ShieldCheck size={18} /> },
+          connectpass: { label: "ConnectPass", icon: <Plug size={18} /> },
           webpass: { label: "WebPass", icon: <Globe size={18} /> },
           drives: { label: "DrivePass", icon: <Disc3 size={18} /> },
           sync: { label: t("shell.sync"), icon: <RefreshCw size={18} /> },
@@ -4280,6 +4343,28 @@ export const App: React.FC = () => {
               >
                 <Activity size={16} />
                 <span>{"MonitorPass"}</span>
+              </button>
+              <button
+                data-mobile-app="rolepass"
+                className={activeApp === "rolepass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("rolepass");
+                }}
+              >
+                <ShieldCheck size={16} />
+                <span>{"RolePass"}</span>
+              </button>
+              <button
+                data-mobile-app="connectpass"
+                className={activeApp === "connectpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("connectpass");
+                }}
+              >
+                <Plug size={16} />
+                <span>{"ConnectPass"}</span>
               </button>
               <button
                 data-mobile-app="hub"

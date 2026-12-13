@@ -66,6 +66,7 @@ import type {
   ProfileHistoryEntryDto,
   ProfileSyncMask,
   SpaceProfileConfig,
+  TelemetryPrefsDto,
   UpdatePrefsDto,
   UpdateStatusDto,
   VaultAuditChainResponseDto,
@@ -417,6 +418,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [meshBusy, setMeshBusy] = useState(false);
   const [auditChain, setAuditChain] = useState<VaultAuditChainResponseDto | null>(null);
 
+  // Opt-In Anonymous Developer Telemetry state (default OFF)
+  const [telPrefs, setTelPrefs] = useState<TelemetryPrefsDto>({
+    telemetry_opt_in: false,
+    include_hardware_profile: true,
+    include_network_speed_metrics: true,
+    include_crash_error_counts: true,
+    updated_at_ms: 0,
+  });
+  const [telPreview, setTelPreview] = useState<Record<string, unknown> | null>(null);
+  const [telShowPreview, setTelShowPreview] = useState(false);
+  const [telSaving, setTelSaving] = useState(false);
+
   const loadSovAndAudit = () => {
     api
       .getNetworkEgressAudit()
@@ -458,6 +471,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       .getVaultAuditChain(20)
       .then((res) => {
         if (active) setAuditChain(res);
+      })
+      .catch(() => {});
+    api
+      .getTelemetryPrefs()
+      .then((res) => {
+        if (active) setTelPrefs(res);
       })
       .catch(() => {});
     return () => {
@@ -1593,6 +1612,112 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* Opt-In Anonymous Developer Telemetry */}
+            <section className="settings-app-card" data-testid="telemetry-optin-panel">
+              <div className="settings-app-card-head" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <Sparkles size={16} />
+                  <span>{tr("Anonim fejlesztési telemetria (Opt-In)", "Anonymous Developer Telemetry (Opt-In)")}</span>
+                </span>
+                <label className="modal-check" style={{ margin: 0, fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={telPrefs.telemetry_opt_in}
+                    disabled={telSaving}
+                    onChange={async (e) => {
+                      const next = { ...telPrefs, telemetry_opt_in: e.target.checked };
+                      setTelPrefs(next);
+                      setTelSaving(true);
+                      try {
+                        const res = await api.saveTelemetryPrefs(next);
+                        setTelPrefs(res.prefs);
+                        if (telShowPreview) {
+                          setTelPreview(await api.getTelemetryPreview());
+                        }
+                      } finally {
+                        setTelSaving(false);
+                      }
+                    }}
+                  />
+                  <span>
+                    {telPrefs.telemetry_opt_in
+                      ? tr("Megosztás aktív", "Sharing Active")
+                      : tr("Kikapcsolva (Alapértelmezett)", "Disabled (Default)")}
+                  </span>
+                </label>
+              </div>
+              <p className="muted-sm" style={{ margin: "6px 0 10px" }}>
+                {tr(
+                  "Teljesen anonim, Zero-PII gép- és sebességstatisztika a szoftver fejlesztéséhez. Soha nem küldünk hostnevet, IP-címet, felhasználónevet vagy fájlnevet.",
+                  "100% anonymous, Zero-PII hardware & speed statistics to help improve SkillPass Space. Hostname, IP addresses, usernames, and file paths are never collected."
+                )}
+              </p>
+              <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
+                {(
+                  [
+                    ["include_hardware_profile", tr("Hardver profil (OS, CPU magok, RAM méret)", "Hardware profile (OS, CPU cores, RAM tier)")],
+                    ["include_network_speed_metrics", tr("Hálózati sebesség & szuverenitási mód", "Network speed tier & sovereignty mode")],
+                    ["include_crash_error_counts", tr("Hibaszámlálók (összeomlás / hiba statisztika)", "Anonymous crash & error counts")],
+                  ] as Array<["include_hardware_profile" | "include_network_speed_metrics" | "include_crash_error_counts", string]>
+                ).map(([k, lbl]) => (
+                  <label key={k} className="modal-check" style={{ margin: 0 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(telPrefs[k])}
+                      disabled={telSaving}
+                      onChange={async (e) => {
+                        const next = { ...telPrefs, [k]: e.target.checked };
+                        setTelPrefs(next);
+                        setTelSaving(true);
+                        try {
+                          const res = await api.saveTelemetryPrefs(next);
+                          setTelPrefs(res.prefs);
+                          if (telShowPreview) {
+                            setTelPreview(await api.getTelemetryPreview());
+                          }
+                        } finally {
+                          setTelSaving(false);
+                        }
+                      }}
+                    />
+                    <span>{lbl}</span>
+                  </label>
+                ))}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn-inline"
+                  onClick={async () => {
+                    const nextOpen = !telShowPreview;
+                    setTelShowPreview(nextOpen);
+                    if (nextOpen) {
+                      try {
+                        setTelPreview(await api.getTelemetryPreview());
+                      } catch {
+                        // ignore
+                      }
+                    }
+                  }}
+                >
+                  {telShowPreview ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  <span>
+                    {telShowPreview
+                      ? tr("Minta elrejtése", "Hide JSON Preview")
+                      : tr("Küldendő JSON minta megtekintése", "Preview Anonymized Payload")}
+                  </span>
+                </button>
+              </div>
+              {telShowPreview && telPreview && (
+                <pre
+                  className="sov-endpoint-rows"
+                  style={{ marginTop: 8, fontSize: 11, maxHeight: 180, overflow: "auto", padding: 8 }}
+                >
+                  {JSON.stringify(telPreview, null, 2)}
+                </pre>
+              )}
             </section>
           </div>
         )}

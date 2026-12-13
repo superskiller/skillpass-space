@@ -4,15 +4,19 @@ import {
   AlertTriangle,
   AppWindow,
   Building2,
+  Cable,
   Check,
   CheckCircle2,
   Copy,
   Cpu,
   Edit3,
+  Eye,
   Gauge,
   Globe,
   HardDrive,
   Laptop,
+  LayoutGrid,
+  List,
   Network,
   RefreshCw,
   Save,
@@ -21,6 +25,8 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
+  Store,
   Users,
   Wifi,
   X,
@@ -29,11 +35,14 @@ import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   CompanyDto,
+  ConnectChannelDto,
   ContactDto,
   DeviceDirectoryDto,
   MonitorAlertRuleConfig,
   MonitorPeerLinkDto,
+  MonitorProcessesResponseDto,
   MonitorSnapshotDto,
+  MonitorSoftwareItemDto,
   MonitorSpeedTestResultDto,
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
@@ -44,10 +53,19 @@ interface MonitorPassViewProps {
   onShowToast?: (msg: string) => void;
   onOpenSync?: () => void;
   onOpenDrivePass?: (deviceKey: string, mountPath?: string) => void;
+  onOpenStore?: () => void;
+  onOpenConnectPass?: () => void;
 }
 
 type MonitorTab = "overview" | "software" | "alerts" | "security";
 type FleetOwnershipFilter = "all" | "own" | "shared" | "lan" | "internet" | "offline";
+type DrillTab = "cpu" | "ram" | "net" | null;
+type SoftwareViewMode = "grid" | "list";
+type SoftwareFilter = "all" | "running" | "watched";
+type SoftwareSort = "running" | "cpu" | "ram" | "name";
+type SecurityFilter = "all" | "active" | "warning" | "inactive";
+
+const SNAPSHOT_CACHE_KEY = "sp_monitor_snapshot_v2";
 
 const DEVICE_SWATCHES = [
   "#2563EB",
@@ -59,6 +77,32 @@ const DEVICE_SWATCHES = [
   "#DB2777",
   "#475569",
 ];
+
+function readCachedSnapshot(): MonitorSnapshotDto | null {
+  if (typeof sessionStorage === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(SNAPSHOT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { ts?: number; data?: MonitorSnapshotDto };
+    if (!parsed?.data) return null;
+    if (parsed.ts && Date.now() - parsed.ts > 5 * 60_000) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSnapshot(data: MonitorSnapshotDto): void {
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.setItem(
+      SNAPSHOT_CACHE_KEY,
+      JSON.stringify({ ts: Date.now(), data })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function formatUptime(secs: number): string {
   const days = Math.floor(secs / 86400);
@@ -74,7 +118,9 @@ function getReachabilityTheme(p: MonitorPeerLinkDto): {
   border: string;
   badgeClass: string;
 } {
-  const r = p.reachability_kind || (p.is_self ? "local" : !p.online ? "offline" : p.connection_kind === "lan" ? "lan" : "internet");
+  const r =
+    p.reachability_kind ||
+    (p.is_self ? "local" : !p.online ? "offline" : p.connection_kind === "lan" ? "lan" : "internet");
   if (r === "local" || r === "lan") {
     return { kind: r === "local" ? "local" : "lan", border: "#10B981", badgeClass: "ok" };
   }
@@ -84,50 +130,101 @@ function getReachabilityTheme(p: MonitorPeerLinkDto): {
   return { kind: "offline", border: "#94A3B8", badgeClass: "muted" };
 }
 
+const AppIconBadge: React.FC<{ name: string; hasIcon?: boolean }> = ({ name, hasIcon }) => {
+  const [failed, setFailed] = useState(false);
+  const initials = useMemo(() => {
+    const parts = name.trim().split(/[\s._-]+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return name.slice(0, 2).toUpperCase() || "AP";
+  }, [name]);
+
+  if (hasIcon && !failed) {
+    return (
+      <img
+        src={api.getMonitorAppIconUrl(name)}
+        alt={name}
+        className="mp-app-icon-img"
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return <span className="mp-app-icon-fallback">{initials}</span>;
+};
+
 export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   isMobile = false,
   focusDeviceKey = null,
   onShowToast,
   onOpenSync,
   onOpenDrivePass,
+  onOpenStore,
+  onOpenConnectPass,
 }) => {
   const { tr, trf } = useI18n();
+  const initialCached = useMemo(() => readCachedSnapshot(), []);
   const [tab, setTab] = useState<MonitorTab>("overview");
-  const [snapshot, setSnapshot] = useState<MonitorSnapshotDto | null>(null);
+  const [snapshot, setSnapshot] = useState<MonitorSnapshotDto | null>(initialCached);
+  const [usingCache, setUsingCache] = useState<boolean>(Boolean(initialCached));
   const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
   const [companies, setCompanies] = useState<CompanyDto[]>([]);
   const [contacts, setContacts] = useState<ContactDto[]>([]);
-  const [speedResult, setSpeedResult] = useState<MonitorSpeedTestResultDto | null>(null);
-  const [rulesDraft, setRulesDraft] = useState<MonitorAlertRuleConfig>({
-    alerts_enabled: true,
-    audit_on_trigger: true,
-    disk_free_pct_min: 10,
-    ram_used_pct_max: 88,
-    cpu_used_pct_max: 92,
-    lan_rtt_ms_max: 50,
-    internet_mbps_min: 10,
-    notify_in_app: true,
-    notify_talkpass: false,
-    notify_os_badge: true,
-    alert_on_peer_offline: false,
-    security_section_enabled: true,
-    enabled_security_plugins: {},
-  });
+  const [connectChannels, setConnectChannels] = useState<ConnectChannelDto[]>([]);
+  const [speedResult, setSpeedResult] = useState<MonitorSpeedTestResultDto | null>(
+    initialCached?.last_speed_test ?? null
+  );
+  const [rulesDraft, setRulesDraft] = useState<MonitorAlertRuleConfig>(
+    initialCached?.rules ?? {
+      alerts_enabled: true,
+      audit_on_trigger: true,
+      disk_free_pct_min: 10,
+      ram_used_pct_max: 88,
+      cpu_used_pct_max: 92,
+      lan_rtt_ms_max: 50,
+      internet_mbps_min: 10,
+      notify_in_app: true,
+      notify_talkpass: false,
+      notify_os_badge: true,
+      alert_on_peer_offline: false,
+      security_section_enabled: true,
+      enabled_security_plugins: {},
+      watched_apps: [],
+      alert_channel_ids: [],
+    }
+  );
   const [rulesDirty, setRulesDirty] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCached);
   const [busySpeed, setBusySpeed] = useState(false);
   const [savingRules, setSavingRules] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
-  // Filters & software search
+  // Drill-down CPU / RAM / Network processes & sockets
+  const [drillTab, setDrillTab] = useState<DrillTab>(null);
+  const [procsData, setProcsData] = useState<MonitorProcessesResponseDto | null>(null);
+  const [procsLoading, setProcsLoading] = useState(false);
+
+  // Filters & Software controls
   const [fleetFilter, setFleetFilter] = useState<FleetOwnershipFilter>("all");
   const [groupFilter, setGroupFilter] = useState<string>("all");
   const [fleetQuery, setFleetQuery] = useState("");
   const [softwareQuery, setSoftwareQuery] = useState("");
+  const [softwareView, setSoftwareView] = useState<SoftwareViewMode>("grid");
+  const [softwareFilter, setSoftwareFilter] = useState<SoftwareFilter>("all");
+  const [softwareSort, setSoftwareSort] = useState<SoftwareSort>("running");
+  const [securityFilter, setSecurityFilter] = useState<SecurityFilter>("all");
 
-  // Machine edit modal (writes to canonical devices DB via api.saveDevice)
+  // Disable confirmation modal for security sensors
+  const [confirmDisableTarget, setConfirmDisableTarget] = useState<{
+    kind: "master" | "sensor";
+    sensorId?: string;
+    label: string;
+  } | null>(null);
+
+  // Machine edit modal
   const [editingPeer, setEditingPeer] = useState<{
     id: string;
+    peer_id?: string;
+    is_remote_lan?: boolean;
     device_name: string;
     custom_name: string;
     color: string;
@@ -143,16 +240,20 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
   const loadSnapshot = useCallback(async () => {
     try {
-      const [next, devs, comps, cnts] = await Promise.all([
+      const [next, devs, comps, cnts, chs] = await Promise.all([
         api.getMonitorSnapshot(),
         api.listDevices().catch(() => [] as DeviceDirectoryDto[]),
         api.listCompanies().catch(() => [] as CompanyDto[]),
         api.listContacts().catch(() => [] as ContactDto[]),
+        api.listConnectChannels().catch(() => [] as ConnectChannelDto[]),
       ]);
       setSnapshot(next);
+      writeCachedSnapshot(next);
+      setUsingCache(false);
       setDevices(devs);
       setCompanies(comps);
       setContacts(cnts);
+      setConnectChannels(chs);
       if (next.last_speed_test) {
         setSpeedResult(next.last_speed_test);
       }
@@ -178,6 +279,27 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
       setTab("overview");
     }
   }, [focusDeviceKey]);
+
+  const loadProcessesDrill = useCallback(async () => {
+    setProcsLoading(true);
+    try {
+      const res = await api.getMonitorProcesses();
+      setProcsData(res);
+    } catch (e) {
+      onShowToast?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setProcsLoading(false);
+    }
+  }, [onShowToast]);
+
+  const openDrill = (nextTab: Exclude<DrillTab, null>) => {
+    if (drillTab === nextTab) {
+      setDrillTab(null);
+      return;
+    }
+    setDrillTab(nextTab);
+    void loadProcessesDrill();
+  };
 
   const handleSpeedTest = async () => {
     setBusySpeed(true);
@@ -227,7 +349,23 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
     );
   };
 
-  const openEditMachine = (peer: MonitorPeerLinkDto | null) => {
+  const toggleSmartWatchApp = (sw: MonitorSoftwareItemDto) => {
+    const cur = rulesDraft.watched_apps || [];
+    const exists = cur.some((w) => w.toLowerCase() === sw.name.toLowerCase());
+    const nextWatched = exists
+      ? cur.filter((w) => w.toLowerCase() !== sw.name.toLowerCase())
+      : [...cur, sw.name];
+    const nextRules = { ...rulesDraft, watched_apps: nextWatched };
+    setRulesDraft(nextRules);
+    void persistRulesNow(
+      nextRules,
+      exists
+        ? trf("{0} figyelése leállítva", "Stopped smart watch for {0}", [sw.name])
+        : trf("{0} okos figyelése aktív", "Smart watch active for {0}", [sw.name])
+    );
+  };
+
+  const openEditMachine = (peer: MonitorPeerLinkDto | null, isRemoteLan = false) => {
     const devMatch = devices.find(
       (d) =>
         (peer?.device_id && d.id === peer.device_id) ||
@@ -237,6 +375,8 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
     const rawHost = peer?.name || snapshot?.hostname || "local-host";
     setEditingPeer({
       id: devMatch?.id || peer?.device_id || "",
+      peer_id: peer?.id,
+      is_remote_lan: isRemoteLan,
       device_name: devMatch?.device_name || rawHost,
       custom_name: devMatch?.custom_name || peer?.custom_name || "",
       color: devMatch?.color || peer?.color || "#2563EB",
@@ -262,22 +402,45 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
         selectedContact?.name ||
         selectedCompany?.name ||
         "";
-      await api.saveDevice({
-        id: editingPeer.id || undefined,
-        device_name: editingPeer.device_name,
-        custom_name: editingPeer.custom_name,
-        color: editingPeer.color,
-        group_name: editingPeer.group_name,
-        physical_location: editingPeer.physical_location,
-        owner_company_id: editingPeer.owner_company_id,
-        owner_contact_id: editingPeer.owner_contact_id,
-        owner_name: resolvedOwnerName,
-        allowed_contact_ids: editingPeer.allowed_contact_ids,
-        notes: editingPeer.notes,
-        description: editingPeer.notes,
-      });
-      setEditingPeer(null);
-      onShowToast?.(tr("Gép beállításai elmentve", "Machine settings saved"));
+      if (editingPeer.is_remote_lan && editingPeer.peer_id) {
+        const res = await api.remoteUpdateMonitorPeer(editingPeer.peer_id, {
+          is_lan: true,
+          device_id: editingPeer.id || undefined,
+          device_name: editingPeer.device_name,
+          custom_name: editingPeer.custom_name,
+          color: editingPeer.color,
+          group_name: editingPeer.group_name,
+          physical_location: editingPeer.physical_location,
+          owner_company_id: editingPeer.owner_company_id,
+          owner_contact_id: editingPeer.owner_contact_id,
+          owner_name: resolvedOwnerName,
+          allowed_contact_ids: editingPeer.allowed_contact_ids,
+          notes: editingPeer.notes,
+        });
+        setEditingPeer(null);
+        onShowToast?.(
+          res.delivered_p2p
+            ? tr("Távoli LAN gép frissítve (Iroh P2P)", "Remote LAN machine updated over Iroh P2P")
+            : res.note || tr("Gép beállításai elmentve", "Machine settings saved")
+        );
+      } else {
+        await api.saveDevice({
+          id: editingPeer.id || undefined,
+          device_name: editingPeer.device_name,
+          custom_name: editingPeer.custom_name,
+          color: editingPeer.color,
+          group_name: editingPeer.group_name,
+          physical_location: editingPeer.physical_location,
+          owner_company_id: editingPeer.owner_company_id,
+          owner_contact_id: editingPeer.owner_contact_id,
+          owner_name: resolvedOwnerName,
+          allowed_contact_ids: editingPeer.allowed_contact_ids,
+          notes: editingPeer.notes,
+          description: editingPeer.notes,
+        });
+        setEditingPeer(null);
+        onShowToast?.(tr("Gép beállításai elmentve", "Machine settings saved"));
+      }
       await loadSnapshot();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -289,18 +452,8 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
   const alertsCount = snapshot?.active_alerts.length ?? 0;
   const peers = snapshot?.peers ?? [];
-  const selfPeer = useMemo(
-    () => peers.find((p) => p.is_self) ?? null,
-    [peers]
-  );
-  const remotePeers = useMemo(
-    () => peers.filter((p) => !p.is_self),
-    [peers]
-  );
-  const onlinePeersCount = useMemo(
-    () => remotePeers.filter((p) => p.online).length,
-    [remotePeers]
-  );
+  const selfPeer = useMemo(() => peers.find((p) => p.is_self) ?? null, [peers]);
+  const remotePeers = useMemo(() => peers.filter((p) => !p.is_self), [peers]);
 
   const distinctGroups = useMemo(() => {
     const s = new Set<string>();
@@ -339,14 +492,44 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   const filteredSoftware = useMemo(() => {
     const list = snapshot?.installed_software ?? [];
     const q = softwareQuery.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (s) =>
+    const filtered = list.filter((s) => {
+      if (softwareFilter === "running" && !s.is_running) return false;
+      if (softwareFilter === "watched" && !s.smart_watch) return false;
+      if (!q) return true;
+      return (
         s.name.toLowerCase().includes(q) ||
         s.publisher.toLowerCase().includes(q) ||
         s.category.toLowerCase().includes(q)
-    );
-  }, [snapshot?.installed_software, softwareQuery]);
+      );
+    });
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      if (softwareSort === "cpu") {
+        return (b.cpu_pct ?? 0) - (a.cpu_pct ?? 0) || a.name.localeCompare(b.name);
+      }
+      if (softwareSort === "ram") {
+        return (b.memory_bytes ?? 0) - (a.memory_bytes ?? 0) || a.name.localeCompare(b.name);
+      }
+      if (softwareSort === "running") {
+        const rDiff = Number(Boolean(b.is_running)) - Number(Boolean(a.is_running));
+        if (rDiff !== 0) return rDiff;
+        return (b.cpu_pct ?? 0) - (a.cpu_pct ?? 0) || a.name.localeCompare(b.name);
+      }
+      return a.name.localeCompare(b.name);
+    });
+    return sorted;
+  }, [snapshot?.installed_software, softwareQuery, softwareFilter, softwareSort]);
+
+  const filteredSensors = useMemo(() => {
+    const sensors = snapshot?.security_sensors ?? [];
+    return sensors.filter((s) => {
+      const isEnabled = s.enabled !== false && rulesDraft.security_section_enabled !== false;
+      if (securityFilter === "active") return isEnabled && s.status === "active";
+      if (securityFilter === "warning") return isEnabled && s.status === "warning";
+      if (securityFilter === "inactive") return !isEnabled || s.status === "not_installed" || s.status === "inactive";
+      return true;
+    });
+  }, [snapshot?.security_sensors, securityFilter, rulesDraft.security_section_enabled]);
 
   const activeSpeed = speedResult ?? snapshot?.last_speed_test ?? null;
   const selfDisplayName =
@@ -364,12 +547,42 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
     }
   };
 
+  const applyConfirmDisable = () => {
+    if (!confirmDisableTarget) return;
+    if (confirmDisableTarget.kind === "master") {
+      const nextRules = { ...rulesDraft, security_section_enabled: false };
+      setRulesDraft(nextRules);
+      setConfirmDisableTarget(null);
+      void persistRulesNow(
+        nextRules,
+        tr("Biztonsági szekció szüneteltetve", "Security section paused")
+      );
+    } else if (confirmDisableTarget.sensorId) {
+      const nextMap = {
+        ...(rulesDraft.enabled_security_plugins || {}),
+        [confirmDisableTarget.sensorId]: false,
+      };
+      const nextRules = { ...rulesDraft, enabled_security_plugins: nextMap };
+      setRulesDraft(nextRules);
+      const label = confirmDisableTarget.label;
+      setConfirmDisableTarget(null);
+      void persistRulesNow(
+        nextRules,
+        trf("{0}: {1}", "{0}: {1}", [label, tr("Kikapcsolva", "Disabled")])
+      );
+    }
+  };
+
+  const connMedium = snapshot?.connection_medium || "lan";
+
   return (
     <div className={`vault-view mp-view ${isMobile ? "is-mobile" : ""}`}>
-      {/* Clean Header */}
-      <div className="vault-header mp-header">
+      {/* NotesPass-grade Clean Header (NO top-right speed test) */}
+      <div className="vault-header mp-header-notes-style">
         <div className="vault-title">
-          <Activity size={20} color="#0284C7" />
+          <span className="mp-title-badge">
+            <Activity size={20} />
+          </span>
           <div style={{ minWidth: 0 }}>
             <h2>{"MonitorPass"}</h2>
             <p className="muted-sm">
@@ -383,24 +596,16 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
           </div>
         </div>
         <div className="vault-actions mp-header-actions">
+          {usingCache && (
+            <span className="pill-badge muted">
+              {tr("Gyorsítótár", "Cached")}
+            </span>
+          )}
           <span className={`pill-badge ${alertsCount > 0 ? "danger" : "ok"}`}>
             {alertsCount > 0
               ? trf("{0} riasztás", "{0} alerts", [alertsCount])
               : tr("Minden normál", "All nominal")}
           </span>
-          <button
-            type="button"
-            className="btn-sm primary"
-            disabled={busySpeed}
-            onClick={handleSpeedTest}
-          >
-            <Gauge size={13} />
-            <span>
-              {busySpeed
-                ? tr("Mérés…", "Testing…")
-                : tr("Sebességteszt", "Speed Test")}
-            </span>
-          </button>
           <button
             type="button"
             className="btn-sm"
@@ -415,8 +620,8 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
       {errMsg && <div className="viewer-warn">{errMsg}</div>}
 
-      {/* Scrollable clean tabs */}
-      <div className="settings-tabs mp-tabs">
+      {/* Prominent NotesPass-style Pill Tabs */}
+      <div className="sp-pill-tabs" role="tablist">
         {(
           [
             [
@@ -439,7 +644,9 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
           <button
             key={id}
             type="button"
-            className={tab === id ? "active" : ""}
+            role="tab"
+            aria-selected={tab === id}
+            className={`sp-pill-tab ${tab === id ? "active" : ""}`}
             onClick={() => setTab(id)}
           >
             {label}
@@ -449,7 +656,30 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
       <div className="vault-body">
         {loading && !snapshot ? (
-          <div className="pane-empty">{tr("Betöltés…", "Loading…")}</div>
+          /* Skeleton-First Loading Screen */
+          <div className="mp-overview-stack" data-testid="monitor-skeleton">
+            <div className="sp-surface-card">
+              <div className="sp-skeleton" style={{ height: 28, width: "42%" }} />
+              <div className="sp-skeleton" style={{ height: 16, width: "68%" }} />
+              <div className="mp-spec-grid">
+                <div className="sp-skeleton" style={{ height: 84 }} />
+                <div className="sp-skeleton" style={{ height: 84 }} />
+                <div className="sp-skeleton" style={{ height: 84 }} />
+              </div>
+              <div className="mp-gauge-grid">
+                <div className="sp-skeleton" style={{ height: 74 }} />
+                <div className="sp-skeleton" style={{ height: 74 }} />
+                <div className="sp-skeleton" style={{ height: 74 }} />
+              </div>
+            </div>
+            <div className="sp-surface-card">
+              <div className="sp-skeleton" style={{ height: 24, width: "36%" }} />
+              <div className="mp-fleet-grid">
+                <div className="sp-skeleton" style={{ height: 96 }} />
+                <div className="sp-skeleton" style={{ height: 96 }} />
+              </div>
+            </div>
+          </div>
         ) : !snapshot ? (
           <div className="pane-empty">
             {tr("Nem érhető el a gépi telemetria.", "Machine telemetry unavailable.")}
@@ -458,12 +688,18 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
           <div className="mp-overview-stack">
             {/* 1. HERO CARD: EZ A GÉP */}
             <div
-              className="ws-card mp-hero-card"
+              className="sp-surface-card mp-hero-card"
               style={{ borderTop: `4px solid ${selfPeer?.color || "#2563EB"}` }}
             >
               <div className="mp-hero-top">
                 <div className="mp-hero-title-group">
-                  <span className="mp-hero-icon" style={{ background: `${selfPeer?.color || "#2563EB"}18`, color: selfPeer?.color || "#2563EB" }}>
+                  <span
+                    className="mp-hero-icon"
+                    style={{
+                      background: `${selfPeer?.color || "#2563EB"}18`,
+                      color: selfPeer?.color || "#2563EB",
+                    }}
+                  >
                     <Laptop size={20} />
                   </span>
                   <div style={{ minWidth: 0 }}>
@@ -479,9 +715,15 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                       <span>·</span>
                       <span>{`${snapshot.os_name} ${snapshot.os_version}`}</span>
                       <span>·</span>
-                      <span>{trf("Kernel: {0}", "Kernel: {0}", [snapshot.kernel_version || snapshot.arch])}</span>
+                      <span>
+                        {trf("Kernel: {0}", "Kernel: {0}", [
+                          snapshot.kernel_version || snapshot.arch,
+                        ])}
+                      </span>
                       <span>·</span>
-                      <span>{trf("Üzemidő: {0}", "Uptime: {0}", [formatUptime(snapshot.uptime_secs)])}</span>
+                      <span>
+                        {trf("Üzemidő: {0}", "Uptime: {0}", [formatUptime(snapshot.uptime_secs)])}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -489,7 +731,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   <button
                     type="button"
                     className="btn-sm"
-                    onClick={() => openEditMachine(selfPeer)}
+                    onClick={() => openEditMachine(selfPeer, false)}
                   >
                     <Edit3 size={13} />
                     <span>{tr("Elnevezés / Tulajdonos", "Rename / Owner")}</span>
@@ -507,8 +749,10 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                 </div>
               </div>
 
-              {/* Owner / Company / Authorized Users strip */}
-              {(selfCompany || selfContact || selfPeer?.owner_name || (selfPeer?.allowed_contact_ids?.length ?? 0) > 0) && (
+              {(selfCompany ||
+                selfContact ||
+                selfPeer?.owner_name ||
+                (selfPeer?.allowed_contact_ids?.length ?? 0) > 0) && (
                 <div className="mp-ownership-row">
                   {(selfCompany || selfContact || selfPeer?.owner_name) && (
                     <span className="pill-badge muted">
@@ -527,7 +771,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                 </div>
               )}
 
-              {/* Hardware Specs & Network Identity Bar */}
+              {/* Hardware Specs, Wi-Fi/LAN Link & Inline 3-Way Speed Test Card */}
               <div className="mp-spec-grid">
                 <div className="mp-spec-tile">
                   <span className="mp-spec-label">
@@ -545,7 +789,8 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
                 <div className="mp-spec-tile">
                   <span className="mp-spec-label">
-                    <Network size={12} /> {tr("Helyi IP & Hálózati azonosító", "Local IP & Network")}
+                    {connMedium === "wifi" ? <Wifi size={12} /> : <Cable size={12} />}{" "}
+                    {tr("Helyi IP & Kapcsolódás", "Local IP & Link Medium")}
                   </span>
                   <div className="mp-ip-row">
                     <strong>{snapshot.primary_lan_ip || "127.0.0.1"}</strong>
@@ -559,40 +804,89 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                         <Copy size={11} />
                       </button>
                     )}
+                    <span className="pill-badge primary">
+                      {connMedium === "wifi"
+                        ? tr("Wi-Fi", "Wi-Fi")
+                        : connMedium === "ethernet"
+                        ? tr("Kábel / Ethernet", "Ethernet")
+                        : connMedium === "offline"
+                        ? tr("Offline", "Offline")
+                        : "LAN"}
+                    </span>
                   </div>
                   <span className="muted-sm">
-                    {snapshot.local_ips && snapshot.local_ips.length > 1
-                      ? trf("{0} aktív helyi IP", "{0} local IPs", [snapshot.local_ips.length])
-                      : tr("Helyi hálózati (LAN) IPv4 cím", "Local area network IPv4")}
+                    {[
+                      snapshot.ssid_or_adapter || snapshot.link_name,
+                      snapshot.link_speed_mbps ? `${snapshot.link_speed_mbps} Mbps link` : "",
+                      snapshot.local_ips && snapshot.local_ips.length > 1
+                        ? trf("{0} IP", "{0} IPs", [snapshot.local_ips.length])
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </div>
 
-                <div className="mp-spec-tile">
-                  <span className="mp-spec-label">
-                    <Gauge size={12} /> {tr("LAN & Internet sebesség", "LAN & Internet Speed")}
-                  </span>
-                  <strong className="mp-spec-val">
-                    {activeSpeed?.internet_tested && activeSpeed.internet_download_mbps != null
-                      ? `${activeSpeed.internet_download_mbps.toFixed(1)} Mbps`
-                      : activeSpeed
-                      ? tr("Offline / Mérésre vár", "Offline / Waiting")
-                      : tr("Kattints a Sebességtesztre", "Click Speed Test")}
-                  </strong>
-                  <span className="muted-sm">
-                    {activeSpeed
-                      ? trf("LAN: {0} ms · Lemez: {1} MB/s · Net ping: {2} ms", "LAN: {0} ms · Disk: {1} MB/s · Net ping: {2} ms", [
-                          activeSpeed.lan_best_rtt_ms ?? "—",
-                          activeSpeed.local_disk_mbps.toFixed(0),
-                          activeSpeed.internet_latency_ms ?? "—",
-                        ])
-                      : trf("{0} aktív hálózati peer", "{0} active mesh peers", [onlinePeersCount])}
-                  </span>
+                <div className="mp-speed-card" data-testid="monitor-inline-speedtest">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <span className="mp-spec-label">
+                      <Gauge size={12} /> {tr("3-szintű Sebességmérés", "3-Way Speed Test")}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-xs primary"
+                      disabled={busySpeed}
+                      onClick={handleSpeedTest}
+                    >
+                      <Gauge size={11} />
+                      <span>
+                        {busySpeed
+                          ? tr("Mérés…", "Testing…")
+                          : activeSpeed
+                          ? tr("Újramérés", "Re-test")
+                          : tr("Mérés indítása", "Run Test")}
+                      </span>
+                    </button>
+                  </div>
+                  {activeSpeed ? (
+                    <>
+                      <strong className="mp-spec-val">
+                        {activeSpeed.skillpass_space_mbps != null
+                          ? `SkillPass.space: ${activeSpeed.skillpass_space_mbps.toFixed(1)} Mbps (${activeSpeed.skillpass_space_latency_ms ?? "—"} ms)`
+                          : tr("Csak lokális mérés", "Local-only measurement")}
+                      </strong>
+                      <span className="muted-sm">
+                        {trf(
+                          "Lemez O/Í: {0}/{1} MB/s · LAN: {2} ms ({3} Mbps)",
+                          "Disk R/W: {0}/{1} MB/s · LAN: {2} ms ({3} Mbps)",
+                          [
+                            (activeSpeed.local_disk_read_mbps ?? activeSpeed.local_disk_mbps).toFixed(0),
+                            (activeSpeed.local_disk_write_mbps ?? activeSpeed.local_disk_mbps).toFixed(0),
+                            activeSpeed.lan_best_rtt_ms ?? "—",
+                            activeSpeed.lan_speed_mbps ? activeSpeed.lan_speed_mbps.toFixed(0) : "—",
+                          ]
+                        )}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="muted-sm">
+                      {tr(
+                        "Kattints a Mérés indítására a LAN, Internet és SkillPass.space sebesség ellenőrzéséhez.",
+                        "Click Run Test to benchmark local disk, LAN mesh, Internet & SkillPass.space speed."
+                      )}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {/* CPU / RAM / Active NIC Live Gauges */}
+              {/* Clickable CPU / RAM / Active NIC Live Gauges */}
               <div className="mp-gauge-grid">
-                <div className="mp-gauge-box">
+                <button
+                  type="button"
+                  className={`mp-gauge-box ${drillTab === "cpu" ? "is-open" : ""}`}
+                  aria-expanded={drillTab === "cpu"}
+                  onClick={() => openDrill("cpu")}
+                >
                   <div className="mp-gauge-head">
                     <span>{tr("CPU terhelés", "CPU Load")}</span>
                     <strong>{`${snapshot.cpu_usage_pct.toFixed(1)}%`}</strong>
@@ -602,18 +896,26 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                       className="mp-bar-fill"
                       style={{
                         width: `${Math.min(100, Math.max(2, snapshot.cpu_usage_pct))}%`,
-                        background: snapshot.cpu_usage_pct >= snapshot.rules.cpu_used_pct_max ? "#DC2626" : "#2563EB",
+                        background:
+                          snapshot.cpu_usage_pct >= snapshot.rules.cpu_used_pct_max
+                            ? "#DC2626"
+                            : "#2563EB",
                       }}
                     />
                   </div>
                   <span className="muted-sm">
-                    {trf("Load avg: {0}", "Load avg: {0}", [
-                      snapshot.load_avg.map((v) => v.toFixed(2)).join(" / "),
+                    {trf("Load: {0} · Kattints a folyamatokhoz", "Load: {0} · Click for top processes", [
+                      snapshot.load_avg.map((v) => v.toFixed(2)).join("/"),
                     ])}
                   </span>
-                </div>
+                </button>
 
-                <div className="mp-gauge-box">
+                <button
+                  type="button"
+                  className={`mp-gauge-box ${drillTab === "ram" ? "is-open" : ""}`}
+                  aria-expanded={drillTab === "ram"}
+                  onClick={() => openDrill("ram")}
+                >
                   <div className="mp-gauge-head">
                     <span>{tr("Memória (RAM)", "Memory (RAM)")}</span>
                     <strong>{`${snapshot.ram_used_pct.toFixed(1)}%`}</strong>
@@ -623,17 +925,28 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                       className="mp-bar-fill"
                       style={{
                         width: `${Math.min(100, Math.max(2, snapshot.ram_used_pct))}%`,
-                        background: snapshot.ram_used_pct >= snapshot.rules.ram_used_pct_max ? "#DC2626" : "#059669",
+                        background:
+                          snapshot.ram_used_pct >= snapshot.rules.ram_used_pct_max
+                            ? "#DC2626"
+                            : "#059669",
                       }}
                     />
                   </div>
                   <span className="muted-sm">
                     {`${fmtBytes(snapshot.ram_used_bytes)} / ${fmtBytes(snapshot.ram_total_bytes)}`}
-                    {snapshot.swap_total_bytes > 0 ? ` · Swap ${fmtBytes(snapshot.swap_used_bytes)}` : ""}
+                    {snapshot.swap_total_bytes > 0
+                      ? ` · Swap ${fmtBytes(snapshot.swap_used_bytes)}`
+                      : ""}{" "}
+                    · {tr("Kattints", "Click")}
                   </span>
-                </div>
+                </button>
 
-                <div className="mp-gauge-box">
+                <button
+                  type="button"
+                  className={`mp-gauge-box ${drillTab === "net" ? "is-open" : ""}`}
+                  aria-expanded={drillTab === "net"}
+                  onClick={() => openDrill("net")}
+                >
                   <div className="mp-gauge-head">
                     <span>{tr("Aktív hálózati forgalom", "Live Network I/O")}</span>
                     <strong>{snapshot.networks[0]?.name || "—"}</strong>
@@ -651,8 +964,93 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   ) : (
                     <span className="muted-sm">{tr("Nincs aktív forgalom", "No active traffic")}</span>
                   )}
-                </div>
+                  <span className="muted-sm">
+                    {tr("Kattints a hálózatot használó appokhoz", "Click for active sockets & apps")}
+                  </span>
+                </button>
               </div>
+
+              {/* Inline Process & Network Consumer Drill-Down Drawer */}
+              {drillTab && (
+                <div className="mp-drill-drawer" data-testid="monitor-drill-drawer">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <div className="mp-filter-pills">
+                      <button
+                        type="button"
+                        className={`mp-chip ${drillTab === "cpu" ? "active" : ""}`}
+                        onClick={() => setDrillTab("cpu")}
+                      >
+                        <Cpu size={12} /> {tr("Top CPU folyamatok", "Top CPU")}
+                      </button>
+                      <button
+                        type="button"
+                        className={`mp-chip ${drillTab === "ram" ? "active" : ""}`}
+                        onClick={() => setDrillTab("ram")}
+                      >
+                        <Activity size={12} /> {tr("Top RAM fogyasztók", "Top RAM")}
+                      </button>
+                      <button
+                        type="button"
+                        className={`mp-chip ${drillTab === "net" ? "active" : ""}`}
+                        onClick={() => setDrillTab("net")}
+                      >
+                        <Network size={12} /> {tr("Hálózatot használó appok", "Network Consumers")}
+                      </button>
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => void loadProcessesDrill()}
+                        disabled={procsLoading}
+                      >
+                        <RefreshCw size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => setDrillTab(null)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {procsLoading && !procsData ? (
+                    <div className="sp-skeleton" style={{ height: 110 }} />
+                  ) : drillTab === "net" ? (
+                    <div className="mp-drill-table">
+                      {(procsData?.network_consumers ?? []).length === 0 ? (
+                        <div className="muted-sm">
+                          {tr("Nincs aktív TCP/UDP kapcsolat észlelve.", "No active TCP/UDP sockets detected.")}
+                        </div>
+                      ) : (
+                        (procsData?.network_consumers ?? []).map((nc, idx) => (
+                          <div key={`${nc.process_name}-${nc.pid}-${idx}`} className="mp-drill-row">
+                            <strong>{nc.process_name}</strong>
+                            <code className="dict-ref">{`PID ${nc.pid}`}</code>
+                            <span className="pill-badge muted">{`${nc.protocol} · ${nc.endpoint_count}`}</span>
+                            <code className="muted-sm">{nc.sample_remote}</code>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  ) : (
+                    <div className="mp-drill-table">
+                      {((drillTab === "cpu" ? procsData?.top_cpu : procsData?.top_ram) ?? []).map(
+                        (proc) => (
+                          <div key={`${proc.pid}-${proc.name}`} className="mp-drill-row">
+                            <strong>{proc.name}</strong>
+                            <code className="dict-ref">{`PID ${proc.pid}`}</code>
+                            <span className="pill-badge primary">{`CPU ${proc.cpu_pct.toFixed(1)}%`}</span>
+                            <span className="muted-sm">{fmtBytes(proc.memory_bytes)}</span>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {snapshot.runtimes.length > 0 && (
                 <div className="mp-runtime-strip">
@@ -665,12 +1063,15 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                 </div>
               )}
 
-              {/* Local Drives linking directly to DrivePass */}
+              {/* Deduplicated Local Drives with Read/Write MB/s + DrivePass Link */}
               <div className="mp-local-drives">
                 <div className="mp-section-subhead">
                   <strong>
                     <HardDrive size={14} style={{ verticalAlign: "middle", marginRight: 6 }} />
-                    {tr("Gép meghajtói (kattints a DrivePass megnyitásához)", "Machine Drives (click to open in DrivePass)")}
+                    {tr(
+                      "Gép meghajtói (kattints a DrivePass megnyitásához)",
+                      "Machine Drives (click to open in DrivePass)"
+                    )}
                   </strong>
                   <span className="muted-sm">{trf("{0} kötet", "{0} volumes", [snapshot.disks.length])}</span>
                 </div>
@@ -705,6 +1106,14 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                           <code>{d.mount_point}</code>
                           <span>{trf("{0} szabad", "{0} free", [fmtBytes(d.available_bytes)])}</span>
                         </div>
+                        {(d.read_mbps != null || d.write_mbps != null) && (
+                          <div className="mp-drive-card-meta">
+                            <span>{tr("Olvasás / Írás:", "Read / Write:")}</span>
+                            <code>
+                              {`${(d.read_mbps ?? 0).toFixed(0)} / ${(d.write_mbps ?? 0).toFixed(0)} MB/s`}
+                            </code>
+                          </div>
+                        )}
                       </button>
                     );
                   })}
@@ -713,12 +1122,15 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
             </div>
 
             {/* 2. COLOR-CODED FLEET LIST BELOW HERO */}
-            <div className="ws-card mp-fleet-section">
+            <div className="sp-surface-card mp-fleet-section">
               <div className="mp-fleet-header">
                 <div>
                   <h3 style={{ margin: 0, fontSize: 15 }}>
                     <Server size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
-                    {tr("Csoportosított géplista (Hálózati & Felhasználói állapot)", "Grouped Machine Fleet (Reachability & Ownership)")}
+                    {tr(
+                      "Csoportosított géplista (Hálózati & Felhasználói állapot)",
+                      "Grouped Machine Fleet (Reachability & Ownership)"
+                    )}
                   </h3>
                   <div className="mp-legend-row">
                     <span className="mp-legend-dot is-lan">{tr("Zöld = Helyi hálózat (LAN)", "Green = Local LAN")}</span>
@@ -741,7 +1153,10 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                     type="text"
                     value={fleetQuery}
                     onChange={(e) => setFleetQuery(e.target.value)}
-                    placeholder={tr("Gép, csoport, tulajdonos vagy IP keresése…", "Search machine, group, owner or IP…")}
+                    placeholder={tr(
+                      "Gép, csoport, tulajdonos vagy IP keresése…",
+                      "Search machine, group, owner or IP…"
+                    )}
                   />
                 </div>
                 <div className="mp-filter-pills">
@@ -795,6 +1210,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                       .filter(Boolean) as string[];
                     const dispName = p.custom_name?.trim() || p.name;
                     const devKey = p.device_id || p.name || p.id;
+                    const isLanOnline = theme.kind === "lan" && p.online;
                     return (
                       <div
                         key={`${p.source}-${p.id}`}
@@ -857,10 +1273,14 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                           <button
                             type="button"
                             className="btn-xs"
-                            onClick={() => openEditMachine(p)}
+                            onClick={() => openEditMachine(p, isLanOnline)}
                           >
                             <Edit3 size={12} />{" "}
-                            <span>{tr("Csoport / Tulajdonos", "Group / Owner")}</span>
+                            <span>
+                              {isLanOnline
+                                ? tr("Távoli szerk. (LAN)", "Remote Edit (LAN)")
+                                : tr("Csoport / Tulajdonos", "Group / Owner")}
+                            </span>
                           </button>
                           {onOpenDrivePass && (
                             <button
@@ -881,41 +1301,172 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
           </div>
         ) : tab === "software" ? (
           <div className="vault-list">
-            <div className="ws-card mp-software-head">
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="sp-surface-card mp-software-head">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <AppWindow size={16} color="#2563EB" />
                 <strong>
                   {trf("Telepített szoftverek ({0})", "Installed Software ({0})", [
                     snapshot.installed_software_count ?? 0,
                   ])}
                 </strong>
+                {(snapshot.running_apps_count ?? 0) > 0 && (
+                  <span className="pill-badge ok">
+                    {trf("{0} fut most", "{0} running", [snapshot.running_apps_count ?? 0])}
+                  </span>
+                )}
               </div>
-              <div className="mp-search-box">
-                <Search size={13} />
-                <input
-                  type="text"
-                  value={softwareQuery}
-                  onChange={(e) => setSoftwareQuery(e.target.value)}
-                  placeholder={tr("Szoftver, kiadó vagy kategória keresése…", "Search app, publisher or category…")}
-                />
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div className="mp-filter-pills">
+                  {(
+                    [
+                      ["all", tr("Mind", "All")],
+                      ["running", tr("Csak futók", "Running")],
+                      ["watched", tr("Okos figyelés", "Watched")],
+                    ] as [SoftwareFilter, string][]
+                  ).map(([sf, slbl]) => (
+                    <button
+                      key={sf}
+                      type="button"
+                      className={`mp-chip ${softwareFilter === sf ? "active" : ""}`}
+                      onClick={() => setSoftwareFilter(sf)}
+                    >
+                      {slbl}
+                    </button>
+                  ))}
+                </div>
+
+                <select
+                  className="path-input"
+                  style={{ width: "auto", minWidth: 130, padding: "5px 8px" }}
+                  value={softwareSort}
+                  onChange={(e) => setSoftwareSort(e.target.value as SoftwareSort)}
+                  aria-label={tr("Rendezés", "Sort")}
+                >
+                  <option value="running">{tr("Futók elöl", "Running first")}</option>
+                  <option value="cpu">{tr("CPU szerint", "By CPU %")}</option>
+                  <option value="ram">{tr("RAM szerint", "By RAM")}</option>
+                  <option value="name">{tr("Név szerint", "By Name")}</option>
+                </select>
+
+                <div className="mp-filter-pills">
+                  <button
+                    type="button"
+                    className={`mp-chip ${softwareView === "grid" ? "active" : ""}`}
+                    onClick={() => setSoftwareView("grid")}
+                    title={tr("Ikon / kártya nézet", "Icon grid view")}
+                  >
+                    <LayoutGrid size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`mp-chip ${softwareView === "list" ? "active" : ""}`}
+                    onClick={() => setSoftwareView("list")}
+                    title={tr("Lista nézet", "List view")}
+                  >
+                    <List size={12} />
+                  </button>
+                </div>
+
+                <div className="mp-search-box">
+                  <Search size={13} />
+                  <input
+                    type="text"
+                    value={softwareQuery}
+                    onChange={(e) => setSoftwareQuery(e.target.value)}
+                    placeholder={tr("Szoftver, kiadó vagy kategória…", "Search app, publisher…")}
+                  />
+                </div>
               </div>
             </div>
 
             {filteredSoftware.length === 0 ? (
-              <div className="ws-card muted-sm">
+              <div className="sp-surface-card muted-sm">
                 {tr("Nincs találat a telepített szoftverek között.", "No installed software matched your query.")}
+              </div>
+            ) : softwareView === "list" ? (
+              <div className="mp-sw-list">
+                {filteredSoftware.map((sw, idx) => (
+                  <div
+                    key={`${sw.name}-${idx}`}
+                    className={`mp-sw-row ${sw.is_running ? "is-running" : ""}`}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
+                      <AppIconBadge name={sw.name} hasIcon={sw.has_icon} />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <strong>{sw.name}</strong>
+                          {sw.version && <code className="dict-ref">{`v${sw.version}`}</code>}
+                          {sw.is_running && (
+                            <span className="pill-badge ok">
+                              {`${(sw.cpu_pct ?? 0).toFixed(1)}% CPU · ${fmtBytes(sw.memory_bytes ?? 0)}`}
+                            </span>
+                          )}
+                          {sw.anomaly_status && sw.anomaly_status !== "normal" && (
+                            <span className="pill-badge danger">{sw.anomaly_status}</span>
+                          )}
+                        </div>
+                        <div className="muted-sm">
+                          {[sw.publisher, sw.category].filter(Boolean).join(" · ")}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={`btn-xs ${sw.smart_watch ? "primary" : ""}`}
+                      onClick={() => toggleSmartWatchApp(sw)}
+                    >
+                      <Eye size={12} />
+                      <span>
+                        {sw.smart_watch
+                          ? tr("Figyelve", "Watched")
+                          : tr("Okos figyelés", "Smart Watch")}
+                      </span>
+                    </button>
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="mp-software-grid">
                 {filteredSoftware.map((sw, idx) => (
-                  <div key={`${sw.name}-${idx}`} className="mp-sw-card">
+                  <div
+                    key={`${sw.name}-${idx}`}
+                    className={`mp-sw-card ${sw.is_running ? "is-running" : ""}`}
+                  >
                     <div className="mp-sw-top">
-                      <strong>{sw.name}</strong>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                        <AppIconBadge name={sw.name} hasIcon={sw.has_icon} />
+                        <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {sw.name}
+                        </strong>
+                      </div>
                       {sw.version && <code className="dict-ref">{`v${sw.version}`}</code>}
                     </div>
                     <div className="mp-sw-meta">
+                      {sw.is_running && (
+                        <span className="pill-badge ok">
+                          {`CPU ${(sw.cpu_pct ?? 0).toFixed(1)}% · ${fmtBytes(sw.memory_bytes ?? 0)}`}
+                        </span>
+                      )}
+                      {sw.anomaly_status && sw.anomaly_status !== "normal" && (
+                        <span className="pill-badge danger">{sw.anomaly_status}</span>
+                      )}
                       {sw.publisher && <span className="pill-badge muted">{sw.publisher}</span>}
                       {sw.category && <span className="pill-badge">{sw.category}</span>}
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "auto" }}>
+                      <button
+                        type="button"
+                        className={`btn-xs ${sw.smart_watch ? "primary" : ""}`}
+                        onClick={() => toggleSmartWatchApp(sw)}
+                      >
+                        <Eye size={11} />
+                        <span>
+                          {sw.smart_watch
+                            ? tr("Figyelve", "Watched")
+                            : tr("Figyelés", "Watch")}
+                        </span>
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -925,7 +1476,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
         ) : tab === "alerts" ? (
           <div className="vault-list">
             {snapshot.active_alerts.length === 0 ? (
-              <div className="ws-card" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div className="sp-surface-card" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <CheckCircle2 size={16} color="#059669" />
                 <span>
                   {tr(
@@ -938,7 +1489,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
               snapshot.active_alerts.map((al) => (
                 <div
                   key={al.id}
-                  className="ws-card"
+                  className="sp-surface-card"
                   style={{ borderLeft: "4px solid #DC2626" }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -948,7 +1499,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                     </div>
                     <span className="pill-badge danger">{al.severity}</span>
                   </div>
-                  <div className="muted-sm" style={{ marginTop: 4 }}>
+                  <div className="muted-sm">
                     {trf("Mért: {0} · Küszöb: {1}", "Current: {0} · Threshold: {1}", [
                       al.current_value,
                       al.threshold_value,
@@ -958,8 +1509,21 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
               ))
             )}
 
-            <form className="ws-card" onSubmit={handleSaveRules} style={{ display: "grid", gap: 12 }}>
-              <strong>{tr("Mikor és hogyan riasztson a rendszer?", "When & How Should Alerts Trigger?")}</strong>
+            <form className="sp-surface-card" onSubmit={handleSaveRules}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <strong>{tr("Mikor és hogyan riasztson a rendszer?", "When & How Should Alerts Trigger?")}</strong>
+                {onOpenConnectPass && (
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={onOpenConnectPass}
+                  >
+                    <Sparkles size={12} />
+                    <span>{tr("Csatornák kezelése (ConnectPass)", "Manage Channels (ConnectPass)")}</span>
+                  </button>
+                )}
+              </div>
+
               <div className="mp-rule-toggles">
                 <label className="mp-check-item">
                   <input
@@ -1101,6 +1665,33 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   />
                 </label>
               </div>
+              {connectChannels.length > 0 && (
+                <div className="modal-field">
+                  <span>{tr("ConnectPass csatorna értesítések", "ConnectPass Alert Channels")}</span>
+                  <div className="mp-rule-toggles" style={{ marginTop: 4 }}>
+                    {connectChannels.map((ch) => {
+                      const checked = (rulesDraft.alert_channel_ids || []).includes(ch.id);
+                      return (
+                        <label key={ch.id} className="mp-check-item">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              setRulesDirty(true);
+                              const cur = rulesDraft.alert_channel_ids || [];
+                              const next = e.target.checked
+                                ? [...cur, ch.id]
+                                : cur.filter((id) => id !== ch.id);
+                              setRulesDraft({ ...rulesDraft, alert_channel_ids: next });
+                            }}
+                          />
+                          <span>{`${ch.name} (${ch.provider})`}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div>
                 <button type="submit" className="btn-sm primary" disabled={savingRules}>
                   <Save size={13} />
@@ -1115,51 +1706,94 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
           </div>
         ) : (
           <div className="vault-list">
-            <div className="ws-card mp-security-master">
-              <div>
-                <strong>{tr("Biztonsági & Vírusvédelmi Plugin Központ", "Security & Antivirus Plugin Hub")}</strong>
-                <div className="muted-sm">
-                  {tr(
-                    "Kapcsold be vagy ki a biztonsági modulokat pluginként (SkillPass Guard, OS védelem, ESET, ClamAV).",
-                    "Enable or disable modular security & AV sensors per plugin (SkillPass Guard, OS security, ESET, ClamAV)."
+            <div className="sp-surface-card mp-security-master">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", width: "100%" }}>
+                <div>
+                  <strong>{tr("Biztonsági & Vírusvédelmi Plugin Központ", "Security & Antivirus Plugin Hub")}</strong>
+                  <div className="muted-sm">
+                    {tr(
+                      "Kapcsold be vagy ki a biztonsági modulokat pluginként, vagy válassz bővítményt a Marketplace-ről.",
+                      "Toggle security sensors per plugin or install additional security apps from Marketplace."
+                    )}
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  {onOpenStore && (
+                    <button
+                      type="button"
+                      className="btn-sm primary"
+                      onClick={onOpenStore}
+                    >
+                      <Store size={13} />
+                      <span>{tr("Marketplace biztonsági appok", "Marketplace Security Apps")}</span>
+                    </button>
                   )}
+                  <label className="sp-switch">
+                    <input
+                      type="checkbox"
+                      className="sp-switch-input"
+                      checked={rulesDraft.security_section_enabled !== false}
+                      disabled={savingRules}
+                      onChange={(e) => {
+                        if (!e.target.checked) {
+                          setConfirmDisableTarget({
+                            kind: "master",
+                            label: tr("Biztonsági & Vírusvédelmi Központ", "Security Hub"),
+                          });
+                          return;
+                        }
+                        const nextRules = {
+                          ...rulesDraft,
+                          security_section_enabled: true,
+                        };
+                        setRulesDraft(nextRules);
+                        void persistRulesNow(
+                          nextRules,
+                          tr("Biztonsági pluginok engedélyezve", "Security plugins enabled")
+                        );
+                      }}
+                    />
+                    <span className="sp-switch-track">
+                      <span className="sp-switch-thumb" />
+                    </span>
+                    <span>
+                      {rulesDraft.security_section_enabled !== false
+                        ? tr("Aktív", "Active")
+                        : tr("Kikapcsolva", "Disabled")}
+                    </span>
+                  </label>
                 </div>
               </div>
-              <label className="mp-switch-label">
-                <input
-                  type="checkbox"
-                  checked={rulesDraft.security_section_enabled !== false}
-                  disabled={savingRules}
-                  onChange={(e) => {
-                    const nextRules = {
-                      ...rulesDraft,
-                      security_section_enabled: e.target.checked,
-                    };
-                    setRulesDraft(nextRules);
-                    void persistRulesNow(
-                      nextRules,
-                      e.target.checked
-                        ? tr("Biztonsági pluginok engedélyezve", "Security plugins enabled")
-                        : tr("Biztonsági szekció szüneteltetve", "Security section paused")
-                    );
-                  }}
-                />
-                <span>
-                  {rulesDraft.security_section_enabled !== false
-                    ? tr("Biztonsági modul aktív", "Security Module Active")
-                    : tr("Kikapcsolva", "Disabled")}
-                </span>
-              </label>
+
+              <div className="mp-filter-pills">
+                {(
+                  [
+                    ["all", tr("Mind", "All")],
+                    ["active", tr("Aktív védelem", "Active")],
+                    ["warning", tr("Figyelmeztetés", "Warning")],
+                    ["inactive", tr("Inaktív / Plugin", "Inactive / Plugin")],
+                  ] as [SecurityFilter, string][]
+                ).map(([sid, slbl]) => (
+                  <button
+                    key={sid}
+                    type="button"
+                    className={`mp-chip ${securityFilter === sid ? "active" : ""}`}
+                    onClick={() => setSecurityFilter(sid)}
+                  >
+                    {slbl}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {snapshot.security_sensors.map((s) => {
+            {filteredSensors.map((s) => {
               const isEnabled = s.enabled !== false && rulesDraft.security_section_enabled !== false;
               const isOk = isEnabled && s.status === "active";
               const isWarn = isEnabled && s.status === "warning";
               return (
                 <div
                   key={s.id}
-                  className="ws-card"
+                  className="sp-surface-card"
                   style={{
                     borderLeft: `4px solid ${!isEnabled ? "#CBD5E1" : isOk ? "#059669" : isWarn ? "#D97706" : "#64748B"}`,
                     opacity: isEnabled ? 1 : 0.72,
@@ -1178,7 +1812,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                       <span className="pill-badge muted">{s.category}</span>
                       {s.version && <code className="dict-ref">{s.version}</code>}
                     </div>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                       {s.installable_plugin && (
                         <span className="pill-badge">
                           {tr("Plugin bővíthető", "Pluggable slot")}
@@ -1187,12 +1821,21 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                       <span className={`pill-badge ${isOk ? "ok" : isWarn ? "danger" : "muted"}`}>
                         {s.status}
                       </span>
-                      <label className="mp-switch-label">
+                      <label className="sp-switch">
                         <input
                           type="checkbox"
+                          className="sp-switch-input"
                           checked={s.enabled !== false}
                           disabled={savingRules || rulesDraft.security_section_enabled === false}
                           onChange={(e) => {
+                            if (!e.target.checked && s.status === "active") {
+                              setConfirmDisableTarget({
+                                kind: "sensor",
+                                sensorId: s.id,
+                                label: s.name,
+                              });
+                              return;
+                            }
                             const nextMap = {
                               ...(rulesDraft.enabled_security_plugins || {}),
                               [s.id]: e.target.checked,
@@ -1211,19 +1854,51 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                             );
                           }}
                         />
-                        <span>{s.enabled !== false ? tr("Be", "On") : tr("Ki", "Off")}</span>
+                        <span className="sp-switch-track">
+                          <span className="sp-switch-thumb" />
+                        </span>
                       </label>
                     </div>
                   </div>
-                  <div className="muted-sm" style={{ marginTop: 6 }}>
-                    {s.detail}
-                  </div>
+                  <div className="muted-sm">{s.detail}</div>
                 </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* Confirmation Modal before disabling active protection */}
+      {confirmDisableTarget && (
+        <div className="modal-backdrop" onClick={() => setConfirmDisableTarget(null)}>
+          <div className="modal-box" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>
+                <ShieldAlert size={16} color="#D97706" style={{ verticalAlign: "middle" }} />{" "}
+                {tr("Védelem kikapcsolásának megerősítése", "Confirm Disabling Protection")}
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setConfirmDisableTarget(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ padding: "8px 0 14px", fontSize: 13 }}>
+              {trf(
+                "Biztosan ki szeretnéd kapcsolni a(z) „{0}” biztonsági modult? Ez csökkentheti a gép védelmét.",
+                "Are you sure you want to disable “{0}”? This may reduce machine protection.",
+                [confirmDisableTarget.label]
+              )}
+            </div>
+            <div className="wizard-foot">
+              <button type="button" className="btn-sm" onClick={() => setConfirmDisableTarget(null)}>
+                {tr("Mégse (Maradjon aktív)", "Cancel (Keep Active)")}
+              </button>
+              <button type="button" className="btn-sm primary" onClick={applyConfirmDisable}>
+                {tr("Igen, kikapcsolom", "Yes, Disable")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Machine Naming / Grouping / Company & Contact Ownership Modal */}
       {editingPeer && (
@@ -1232,7 +1907,9 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
             <div className="modal-head">
               <h3>
                 <Laptop size={16} style={{ verticalAlign: "middle" }} />{" "}
-                {tr("Gép elnevezése, csoportja és tulajdonosa", "Machine Name, Group & Ownership")}
+                {editingPeer.is_remote_lan
+                  ? tr("Távoli LAN gép szerkesztése", "Remote LAN Machine Edit")
+                  : tr("Gép elnevezése, csoportja és tulajdonosa", "Machine Name, Group & Ownership")}
               </h3>
               <button type="button" className="icon-btn" onClick={() => setEditingPeer(null)}>
                 <X size={16} />

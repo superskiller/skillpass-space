@@ -18,7 +18,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use sysinfo::{Disks, Networks, System};
+use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
 
 use filepass_vault::{CreateTalkMessageReq, DeviceDirectoryDto};
 
@@ -51,6 +51,10 @@ pub struct MonitorAlertRuleConfig {
     pub security_section_enabled: bool,
     #[serde(default)]
     pub enabled_security_plugins: HashMap<String, bool>,
+    #[serde(default)]
+    pub watched_apps: Vec<String>,
+    #[serde(default)]
+    pub alert_channel_ids: Vec<String>,
 }
 
 impl Default for MonitorAlertRuleConfig {
@@ -69,6 +73,8 @@ impl Default for MonitorAlertRuleConfig {
             alert_on_peer_offline: false,
             security_section_enabled: true,
             enabled_security_plugins: HashMap::new(),
+            watched_apps: Vec::new(),
+            alert_channel_ids: Vec::new(),
         }
     }
 }
@@ -82,6 +88,10 @@ pub struct MonitorDiskDto {
     pub available_bytes: u64,
     pub used_pct: f64,
     pub is_removable: bool,
+    #[serde(default)]
+    pub read_mbps: Option<f64>,
+    #[serde(default)]
+    pub write_mbps: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,6 +113,74 @@ pub struct MonitorSoftwareItemDto {
     pub version: String,
     pub publisher: String,
     pub category: String,
+    #[serde(default)]
+    pub is_running: bool,
+    #[serde(default)]
+    pub cpu_pct: f64,
+    #[serde(default)]
+    pub memory_bytes: u64,
+    #[serde(default)]
+    pub pid_count: usize,
+    #[serde(default)]
+    pub has_icon: bool,
+    #[serde(default)]
+    pub smart_watch: bool,
+    #[serde(default)]
+    pub anomaly_status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MonitorProcessDto {
+    pub pid: u32,
+    pub name: String,
+    pub cpu_pct: f64,
+    pub memory_bytes: u64,
+    pub disk_read_bytes: u64,
+    pub disk_written_bytes: u64,
+    pub is_app: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MonitorNetConsumerDto {
+    pub process_name: String,
+    pub pid: u32,
+    pub protocol: String,
+    pub endpoint_count: usize,
+    pub sample_remote: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MonitorProcessesResponseDto {
+    pub collected_at_ms: u64,
+    pub top_cpu: Vec<MonitorProcessDto>,
+    pub top_ram: Vec<MonitorProcessDto>,
+    pub network_consumers: Vec<MonitorNetConsumerDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TelemetryPrefsDto {
+    #[serde(default)]
+    pub telemetry_opt_in: bool,
+    #[serde(default = "default_true")]
+    pub include_hardware_profile: bool,
+    #[serde(default = "default_true")]
+    pub include_network_speed_metrics: bool,
+    #[serde(default = "default_true")]
+    pub include_crash_error_counts: bool,
+    #[serde(default)]
+    pub updated_at_ms: u64,
+}
+
+impl Default for TelemetryPrefsDto {
+    fn default() -> Self {
+        Self {
+            telemetry_opt_in: false,
+            include_hardware_profile: true,
+            include_network_speed_metrics: true,
+            include_crash_error_counts: true,
+            updated_at_ms: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,11 +247,21 @@ pub struct MonitorSpeedTestResultDto {
     pub tested_at_ms: u64,
     pub sovereignty_mode: String,
     pub local_disk_mbps: f64,
+    #[serde(default)]
+    pub local_disk_read_mbps: f64,
+    #[serde(default)]
+    pub local_disk_write_mbps: f64,
     pub lan_peers_tested: usize,
     pub lan_best_rtt_ms: Option<u64>,
+    #[serde(default)]
+    pub lan_speed_mbps: Option<f64>,
     pub internet_tested: bool,
     pub internet_latency_ms: Option<u64>,
     pub internet_download_mbps: Option<f64>,
+    #[serde(default)]
+    pub skillpass_space_latency_ms: Option<u64>,
+    #[serde(default)]
+    pub skillpass_space_mbps: Option<f64>,
     pub note: String,
 }
 
@@ -203,19 +291,40 @@ pub struct MonitorSnapshotDto {
     pub networks: Vec<MonitorNetIfaceDto>,
     pub local_ips: Vec<String>,
     pub primary_lan_ip: Option<String>,
+    pub connection_medium: String,
+    pub link_name: String,
+    pub link_speed_mbps: Option<u64>,
+    pub ssid_or_adapter: String,
     pub installed_software: Vec<MonitorSoftwareItemDto>,
     pub installed_software_count: usize,
+    pub running_apps_count: usize,
     pub peers: Vec<MonitorPeerLinkDto>,
     pub active_alerts: Vec<MonitorAlertEventDto>,
     pub rules: MonitorAlertRuleConfig,
     pub security_sensors: Vec<MonitorSecuritySensorDto>,
     pub last_speed_test: Option<MonitorSpeedTestResultDto>,
+    pub cache_age_ms: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+struct LinkMediaInfo {
+    medium: String,
+    link_name: String,
+    link_speed_mbps: Option<u64>,
+    ssid_or_adapter: String,
 }
 
 static NET_PREV_SAMPLE: OnceLock<Mutex<(u64, HashMap<String, (u64, u64)>)>> = OnceLock::new();
 static LAST_SPEED_RESULT: OnceLock<Mutex<Option<MonitorSpeedTestResultDto>>> = OnceLock::new();
 static ALERT_AUDIT_COOLDOWN: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
-static SOFTWARE_CACHE: OnceLock<Mutex<(u64, Vec<MonitorSoftwareItemDto>)>> = OnceLock::new();
+static SOFTWARE_CACHE: OnceLock<Mutex<(u64, Vec<(MonitorSoftwareItemDto, Option<PathBuf>)>)>> =
+    OnceLock::new();
+static HW_PROFILE_CACHE: OnceLock<Mutex<(u64, HostHardwareProfileDto)>> = OnceLock::new();
+static SEC_SENSOR_CACHE: OnceLock<Mutex<(u64, Vec<MonitorSecuritySensorDto>)>> = OnceLock::new();
+static LINK_MEDIA_CACHE: OnceLock<Mutex<(u64, LinkMediaInfo)>> = OnceLock::new();
+static PROC_CACHE: OnceLock<Mutex<(u64, MonitorProcessesResponseDto, HashMap<String, (f64, u64, usize)>)>> =
+    OnceLock::new();
+static PERSISTENT_SYS: OnceLock<Mutex<(u64, System)>> = OnceLock::new();
 
 pub(crate) fn cmd_exists(bin: &str) -> bool {
     Command::new("which")
@@ -262,8 +371,28 @@ fn round2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
-/// Canonical host hardware profiler shared by `MonitorPass` and `ModellPass`.
+/// Canonical host hardware profiler shared by `MonitorPass` and `ModellPass` (cached 10 minutes).
 pub fn collect_host_hardware_profile() -> HostHardwareProfileDto {
+    let now_ms = now_unix_ms();
+    let cache = HW_PROFILE_CACHE.get_or_init(|| Mutex::new((0, HostHardwareProfileDto {
+        os: String::new(),
+        arch: String::new(),
+        cpu_brand: String::new(),
+        cpu_cores: 1,
+        total_ram_gb: 0.0,
+        free_disk_gb: 0.0,
+        apple_silicon: false,
+        metal_or_gpu: String::new(),
+        runtimes: Vec::new(),
+    })));
+    if let Ok(guard) = cache.lock()
+        && guard.0 > 0
+        && now_ms.saturating_sub(guard.0) < 10 * 60_000
+        && !guard.1.os.is_empty()
+    {
+        return guard.1.clone();
+    }
+
     let os = std::env::consts::OS.to_string();
     let arch = std::env::consts::ARCH.to_string();
     let mut sys = System::new();
@@ -331,7 +460,7 @@ pub fn collect_host_hardware_profile() -> HostHardwareProfileDto {
         "CPU / Integrated GPU".to_string()
     };
 
-    HostHardwareProfileDto {
+    let res = HostHardwareProfileDto {
         os,
         arch,
         cpu_brand,
@@ -341,7 +470,102 @@ pub fn collect_host_hardware_profile() -> HostHardwareProfileDto {
         apple_silicon,
         metal_or_gpu,
         runtimes: detect_runtimes(),
+    };
+    if let Ok(mut guard) = cache.lock() {
+        *guard = (now_ms, res.clone());
     }
+    res
+}
+
+fn detect_link_media_cached(primary_iface: Option<&str>) -> LinkMediaInfo {
+    let now_ms = now_unix_ms();
+    let cache = LINK_MEDIA_CACHE.get_or_init(|| Mutex::new((0, LinkMediaInfo::default())));
+    if let Ok(guard) = cache.lock()
+        && guard.0 > 0
+        && now_ms.saturating_sub(guard.0) < 60_000
+        && !guard.1.medium.is_empty()
+    {
+        return guard.1.clone();
+    }
+
+    let mut info = LinkMediaInfo {
+        medium: "lan".into(),
+        link_name: primary_iface.unwrap_or("eth0").to_string(),
+        link_speed_mbps: None,
+        ssid_or_adapter: primary_iface.unwrap_or("Local Network").to_string(),
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        let iface = primary_iface.unwrap_or("en0");
+        info.link_name = iface.to_string();
+        if let Ok(out) = Command::new("networksetup").args(["-listallhardwareports"]).output()
+            && out.status.success()
+        {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            let mut cur_port = String::new();
+            for line in txt.lines() {
+                if let Some(rest) = line.strip_prefix("Hardware Port:") {
+                    cur_port = rest.trim().to_string();
+                } else if let Some(dev) = line.strip_prefix("Device:")
+                    && dev.trim() == iface
+                {
+                    let low = cur_port.to_ascii_lowercase();
+                    if low.contains("wi-fi") || low.contains("airport") || low.contains("wifi") {
+                        info.medium = "wifi".into();
+                    } else if low.contains("ethernet") || low.contains("thunderbolt") || low.contains("lan") {
+                        info.medium = "ethernet".into();
+                    }
+                    info.ssid_or_adapter = cur_port.clone();
+                    break;
+                }
+            }
+        }
+        if let Ok(if_out) = Command::new("ifconfig").arg(iface).output()
+            && if_out.status.success()
+        {
+            let txt = String::from_utf8_lossy(&if_out.stdout);
+            for line in txt.lines() {
+                let tr_l = line.trim();
+                if tr_l.starts_with("media:") {
+                    if let Some(mb_idx) = tr_l.find("1000base") {
+                        let _ = mb_idx;
+                        info.link_speed_mbps = Some(1000);
+                    } else if tr_l.contains("2500Base") || tr_l.contains("2.5G") {
+                        info.link_speed_mbps = Some(2500);
+                    } else if tr_l.contains("10G") {
+                        info.link_speed_mbps = Some(10_000);
+                    } else if tr_l.contains("100base") {
+                        info.link_speed_mbps = Some(100);
+                    }
+                }
+            }
+        }
+        if info.medium == "wifi"
+            && let Ok(ap_out) = Command::new("networksetup").args(["-getairportnetwork", iface]).output()
+            && ap_out.status.success()
+        {
+            let s = String::from_utf8_lossy(&ap_out.stdout);
+            if let Some(ssid) = s.trim().strip_prefix("Current Wi-Fi Network:") {
+                let clean = ssid.trim();
+                if !clean.is_empty() {
+                    info.ssid_or_adapter = format!("Wi-Fi · {clean}");
+                }
+            }
+        }
+        if info.link_speed_mbps.is_none() && info.medium == "wifi" {
+            info.link_speed_mbps = Some(866);
+        }
+    }
+
+    if primary_iface.is_none() {
+        info.medium = "offline".into();
+    }
+
+    if let Ok(mut guard) = cache.lock() {
+        *guard = (now_ms, info.clone());
+    }
+    info
 }
 
 pub fn monitor_rules_path(base_dir: &std::path::Path) -> PathBuf {
@@ -394,7 +618,15 @@ fn extract_plist_string(xml: &str, key: &str) -> Option<String> {
     }
 }
 
-pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareItemDto> {
+fn sanitize_icon_key(name: &str) -> String {
+    name.trim()
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+fn collect_software_catalog_raw(force_refresh: bool) -> Vec<(MonitorSoftwareItemDto, Option<PathBuf>)> {
     let now_ms = now_unix_ms();
     let cache = SOFTWARE_CACHE.get_or_init(|| Mutex::new((0, Vec::new())));
     if !force_refresh
@@ -405,7 +637,7 @@ pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareIte
         return guard.1.clone();
     }
 
-    let mut by_name: BTreeMap<String, MonitorSoftwareItemDto> = BTreeMap::new();
+    let mut by_name: BTreeMap<String, (MonitorSoftwareItemDto, Option<PathBuf>)> = BTreeMap::new();
 
     #[cfg(target_os = "macos")]
     {
@@ -428,6 +660,7 @@ pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareIte
                     .unwrap_or("App")
                     .to_string();
                 let plist_path = p.join("Contents").join("Info.plist");
+                let mut icon_icns: Option<PathBuf> = None;
                 let (version, publisher, category) = if let Ok(raw) = fs::read(&plist_path) {
                     let text = String::from_utf8_lossy(&raw);
                     let ver = extract_plist_string(&text, "CFBundleShortVersionString")
@@ -437,6 +670,28 @@ pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareIte
                     let cat = extract_plist_string(&text, "LSApplicationCategoryType")
                         .map(|c| c.strip_prefix("public.app-category.").unwrap_or(&c).to_string())
                         .unwrap_or_else(|| "application".into());
+                    let icon_file = extract_plist_string(&text, "CFBundleIconFile")
+                        .or_else(|| extract_plist_string(&text, "CFBundleIconName"));
+                    if let Some(icf) = icon_file {
+                        let cand1 = p.join("Contents").join("Resources").join(&icf);
+                        let cand2 = p.join("Contents").join("Resources").join(format!("{icf}.icns"));
+                        if cand1.is_file() {
+                            icon_icns = Some(cand1);
+                        } else if cand2.is_file() {
+                            icon_icns = Some(cand2);
+                        }
+                    }
+                    if icon_icns.is_none()
+                        && let Ok(res_rd) = fs::read_dir(p.join("Contents").join("Resources"))
+                    {
+                        for rf in res_rd.flatten() {
+                            let rp = rf.path();
+                            if rp.extension().and_then(|e| e.to_str()) == Some("icns") {
+                                icon_icns = Some(rp);
+                                break;
+                            }
+                        }
+                    }
                     let pub_name = if bid.contains("superskiller") || bid.contains("skillpass") {
                         "SuperSkiller / SkillPass".into()
                     } else if let Some(seg) = bid.split('.').nth(1) {
@@ -448,12 +703,23 @@ pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareIte
                 } else {
                     (String::new(), String::new(), "application".into())
                 };
-                by_name.entry(fallback_name.to_ascii_lowercase()).or_insert(MonitorSoftwareItemDto {
-                    name: fallback_name,
-                    version,
-                    publisher,
-                    category,
-                });
+                let has_icon = icon_icns.is_some();
+                by_name.entry(fallback_name.to_ascii_lowercase()).or_insert((
+                    MonitorSoftwareItemDto {
+                        name: fallback_name,
+                        version,
+                        publisher,
+                        category,
+                        is_running: false,
+                        cpu_pct: 0.0,
+                        memory_bytes: 0,
+                        pid_count: 0,
+                        has_icon,
+                        smart_watch: false,
+                        anomaly_status: "normal".into(),
+                    },
+                    icon_icns,
+                ));
             }
         }
     }
@@ -469,12 +735,22 @@ pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareIte
                     if p.is_dir()
                         && let Some(name) = p.file_name().and_then(|s| s.to_str())
                     {
-                        by_name.entry(name.to_ascii_lowercase()).or_insert(MonitorSoftwareItemDto {
-                            name: name.to_string(),
-                            version: String::new(),
-                            publisher: String::new(),
-                            category: "application".into(),
-                        });
+                        by_name.entry(name.to_ascii_lowercase()).or_insert((
+                            MonitorSoftwareItemDto {
+                                name: name.to_string(),
+                                version: String::new(),
+                                publisher: String::new(),
+                                category: "application".into(),
+                                is_running: false,
+                                cpu_pct: 0.0,
+                                memory_bytes: 0,
+                                pid_count: 0,
+                                has_icon: false,
+                                smart_watch: false,
+                                anomaly_status: "normal".into(),
+                            },
+                            None,
+                        ));
                     }
                 }
             }
@@ -509,25 +785,182 @@ pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareIte
                         }
                     }
                     if !name.is_empty() {
-                        by_name.entry(name.to_ascii_lowercase()).or_insert(MonitorSoftwareItemDto {
-                            name,
-                            version: String::new(),
-                            publisher: String::new(),
-                            category: cat,
-                        });
+                        by_name.entry(name.to_ascii_lowercase()).or_insert((
+                            MonitorSoftwareItemDto {
+                                name,
+                                version: String::new(),
+                                publisher: String::new(),
+                                category: cat,
+                                is_running: false,
+                                cpu_pct: 0.0,
+                                memory_bytes: 0,
+                                pid_count: 0,
+                                has_icon: false,
+                                smart_watch: false,
+                                anomaly_status: "normal".into(),
+                            },
+                            None,
+                        ));
                     }
                 }
             }
         }
     }
 
-    let mut list: Vec<MonitorSoftwareItemDto> = by_name.into_values().take(250).collect();
-    list.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+    let mut list: Vec<(MonitorSoftwareItemDto, Option<PathBuf>)> = by_name.into_values().take(250).collect();
+    list.sort_by(|a, b| a.0.name.to_ascii_lowercase().cmp(&b.0.name.to_ascii_lowercase()));
 
     if let Ok(mut guard) = cache.lock() {
         *guard = (now_ms, list.clone());
     }
     list
+}
+
+pub fn collect_installed_software(force_refresh: bool) -> Vec<MonitorSoftwareItemDto> {
+    collect_software_catalog_raw(force_refresh)
+        .into_iter()
+        .map(|(item, _)| item)
+        .collect()
+}
+
+fn collect_processes_and_network_cached(
+    force_refresh: bool,
+) -> (MonitorProcessesResponseDto, HashMap<String, (f64, u64, usize)>) {
+    let now_ms = now_unix_ms();
+    let cache = PROC_CACHE.get_or_init(|| {
+        Mutex::new((
+            0,
+            MonitorProcessesResponseDto {
+                collected_at_ms: 0,
+                top_cpu: Vec::new(),
+                top_ram: Vec::new(),
+                network_consumers: Vec::new(),
+            },
+            HashMap::new(),
+        ))
+    });
+    if !force_refresh
+        && let Ok(guard) = cache.lock()
+        && guard.0 > 0
+        && now_ms.saturating_sub(guard.0) < 4_000
+    {
+        return (guard.1.clone(), guard.2.clone());
+    }
+
+    let sys_cell = PERSISTENT_SYS.get_or_init(|| {
+        let mut s = System::new();
+        s.refresh_cpu_usage();
+        s.refresh_memory();
+        s.refresh_processes(ProcessesToUpdate::All, true);
+        Mutex::new((0, s))
+    });
+
+    let mut procs_list: Vec<MonitorProcessDto> = Vec::new();
+    let mut app_agg: HashMap<String, (f64, u64, usize)> = HashMap::new();
+    if let Ok(mut sys_guard) = sys_cell.lock() {
+        sys_guard.1.refresh_processes(ProcessesToUpdate::All, true);
+        for (pid, p) in sys_guard.1.processes() {
+            let name = p.name().to_string_lossy().to_string();
+            let cpu = round1(p.cpu_usage() as f64);
+            let mem = p.memory();
+            let du = p.disk_usage();
+            let key = name.trim_end_matches(".app").to_ascii_lowercase();
+            let entry = app_agg.entry(key).or_insert((0.0, 0, 0));
+            entry.0 = round1(entry.0 + cpu);
+            entry.1 = entry.1.saturating_add(mem);
+            entry.2 += 1;
+            procs_list.push(MonitorProcessDto {
+                pid: pid.as_u32(),
+                name,
+                cpu_pct: cpu,
+                memory_bytes: mem,
+                disk_read_bytes: du.read_bytes,
+                disk_written_bytes: du.written_bytes,
+                is_app: cpu > 0.0 || mem > 32 * 1024 * 1024,
+            });
+        }
+    }
+
+    let mut top_cpu = procs_list.clone();
+    top_cpu.sort_by(|a, b| b.cpu_pct.total_cmp(&a.cpu_pct).then_with(|| b.memory_bytes.cmp(&a.memory_bytes)));
+    top_cpu.truncate(25);
+
+    let mut top_ram = procs_list;
+    top_ram.sort_by(|a, b| b.memory_bytes.cmp(&a.memory_bytes));
+    top_ram.truncate(25);
+
+    // Lightweight active network socket consumers (cached inside 4s PROC_CACHE)
+    let mut net_map: BTreeMap<String, MonitorNetConsumerDto> = BTreeMap::new();
+    #[cfg(unix)]
+    if let Ok(out) = Command::new("lsof").args(["-i", "-n", "-P", "-Fpcn"]).output()
+        && out.status.success()
+    {
+        let txt = String::from_utf8_lossy(&out.stdout);
+        let mut cur_pid = 0u32;
+        let mut cur_cmd = String::new();
+        for line in txt.lines() {
+            if let Some(p_str) = line.strip_prefix('p') {
+                cur_pid = p_str.trim().parse::<u32>().unwrap_or(0);
+            } else if let Some(c_str) = line.strip_prefix('c') {
+                cur_cmd = c_str.trim().to_string();
+            } else if let Some(n_str) = line.strip_prefix('n')
+                && !cur_cmd.is_empty()
+            {
+                let key = cur_cmd.to_ascii_lowercase();
+                let entry = net_map.entry(key).or_insert_with(|| MonitorNetConsumerDto {
+                    process_name: cur_cmd.clone(),
+                    pid: cur_pid,
+                    protocol: if n_str.contains("->") { "TCP/Active" } else { "Listen/UDP" }.into(),
+                    endpoint_count: 0,
+                    sample_remote: n_str.trim().to_string(),
+                });
+                entry.endpoint_count += 1;
+                if n_str.contains("->") {
+                    entry.protocol = "TCP/Active".into();
+                    entry.sample_remote = n_str.trim().to_string();
+                }
+            }
+        }
+    }
+    let mut network_consumers: Vec<MonitorNetConsumerDto> = net_map.into_values().collect();
+    network_consumers.sort_by(|a, b| b.endpoint_count.cmp(&a.endpoint_count));
+    network_consumers.truncate(25);
+
+    let resp = MonitorProcessesResponseDto {
+        collected_at_ms: now_ms,
+        top_cpu,
+        top_ram,
+        network_consumers,
+    };
+    if let Ok(mut guard) = cache.lock() {
+        *guard = (now_ms, resp.clone(), app_agg.clone());
+    }
+    (resp, app_agg)
+}
+
+pub fn detect_security_sensors_cached(state: &AppState, force: bool) -> Vec<MonitorSecuritySensorDto> {
+    let now_ms = now_unix_ms();
+    let cache = SEC_SENSOR_CACHE.get_or_init(|| Mutex::new((0, Vec::new())));
+    if !force
+        && let Ok(guard) = cache.lock()
+        && guard.0 > 0
+        && now_ms.saturating_sub(guard.0) < 60_000
+    {
+        return guard.1.clone();
+    }
+    let sensors = detect_security_sensors(state);
+    if let Ok(mut guard) = cache.lock() {
+        *guard = (now_ms, sensors.clone());
+    }
+    sensors
+}
+
+fn invalidate_security_sensor_cache() {
+    if let Some(c) = SEC_SENSOR_CACHE.get()
+        && let Ok(mut g) = c.lock()
+    {
+        g.0 = 0;
+    }
 }
 
 pub fn detect_security_sensors(state: &AppState) -> Vec<MonitorSecuritySensorDto> {
@@ -841,6 +1274,14 @@ pub fn evaluate_monitor_alerts(
     alerts
 }
 
+fn normalize_host_cmp(raw: &str) -> String {
+    let low = raw.trim().to_ascii_lowercase();
+    low.strip_suffix(".local")
+        .or_else(|| low.strip_suffix(".lan"))
+        .unwrap_or(&low)
+        .to_string()
+}
+
 fn match_device_for_peer<'a>(
     devs: &'a [DeviceDirectoryDto],
     peer_id: &str,
@@ -853,10 +1294,11 @@ fn match_device_for_peer<'a>(
     {
         return Some(d);
     }
-    if !peer_name.trim().is_empty()
+    let norm_peer = normalize_host_cmp(peer_name);
+    if !norm_peer.is_empty()
         && let Some(d) = devs
             .iter()
-            .find(|d| d.device_name.eq_ignore_ascii_case(peer_name))
+            .find(|d| normalize_host_cmp(&d.device_name) == norm_peer)
     {
         return Some(d);
     }
@@ -1008,10 +1450,13 @@ async fn gather_network_peers(
     }
 
     let now_for_dev = now_unix_ms();
+    let norm_host = normalize_host_cmp(hostname);
+    let norm_label = normalize_host_cmp(&self_label);
     for d in devs {
+        let norm_dev = normalize_host_cmp(&d.device_name);
         let dev_seen = seen_ids.contains(&d.id)
             || (!d.peer_id.trim().is_empty() && seen_ids.contains(&d.peer_id))
-            || d.device_name.eq_ignore_ascii_case(hostname);
+            || (!norm_dev.is_empty() && (norm_dev == norm_host || norm_dev == norm_label));
         if !dev_seen {
             let recent = d.last_seen_ms > 0 && now_for_dev.saturating_sub(d.last_seen_ms) < 5 * 60_000;
             let pid = if d.peer_id.trim().is_empty() {
@@ -1068,12 +1513,78 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
             runtimes: Vec::new(),
         });
     let state_sec = state.clone();
+    let base_dir_bg = updater_base_dir(state);
     let (now_ms, sys_snapshot) = tokio::task::spawn_blocking(move || {
         let now_ms = now_unix_ms();
-        let mut sys = System::new_all();
-        std::thread::sleep(std::time::Duration::from_millis(120));
-        sys.refresh_cpu_usage();
-        sys.refresh_memory();
+        let sys_cell = PERSISTENT_SYS.get_or_init(|| {
+            let mut s = System::new();
+            s.refresh_cpu_usage();
+            s.refresh_memory();
+            s.refresh_processes(ProcessesToUpdate::All, true);
+            Mutex::new((0, s))
+        });
+
+        let (
+            cpu_physical_cores,
+            cpu_logical_cores,
+            cpu_usage_pct,
+            ram_total,
+            ram_used,
+            ram_used_pct,
+            swap_total,
+            swap_used,
+            live_io_rw_mbps,
+        ) = if let Ok(mut guard) = sys_cell.lock() {
+            let is_first = guard.0 == 0;
+            if is_first {
+                std::thread::sleep(std::time::Duration::from_millis(45));
+            }
+            let prev_ts = guard.0;
+            let mut prev_r = 0u64;
+            let mut prev_w = 0u64;
+            for p in guard.1.processes().values() {
+                let du = p.disk_usage();
+                prev_r = prev_r.saturating_add(du.total_read_bytes);
+                prev_w = prev_w.saturating_add(du.total_written_bytes);
+            }
+            guard.1.refresh_cpu_usage();
+            guard.1.refresh_memory();
+            guard.1.refresh_processes(ProcessesToUpdate::All, true);
+
+            let mut cur_r = 0u64;
+            let mut cur_w = 0u64;
+            for p in guard.1.processes().values() {
+                let du = p.disk_usage();
+                cur_r = cur_r.saturating_add(du.total_read_bytes);
+                cur_w = cur_w.saturating_add(du.total_written_bytes);
+            }
+            guard.0 = now_ms;
+            let dt = if prev_ts > 0 && now_ms > prev_ts {
+                (now_ms - prev_ts) as f64 / 1000.0
+            } else {
+                0.0
+            };
+            let io_rw = if dt > 0.1 {
+                (
+                    Some(round2(cur_r.saturating_sub(prev_r) as f64 / (1024.0 * 1024.0) / dt)),
+                    Some(round2(cur_w.saturating_sub(prev_w) as f64 / (1024.0 * 1024.0) / dt)),
+                )
+            } else {
+                (None, None)
+            };
+
+            let phys = guard.1.physical_core_count().unwrap_or(hw.cpu_cores);
+            let logi = guard.1.cpus().len().max(hw.cpu_cores);
+            let cpu_pct = round1(guard.1.global_cpu_usage() as f64);
+            let rt = guard.1.total_memory();
+            let ru = guard.1.used_memory();
+            let rp = if rt > 0 { round1((ru as f64 / rt as f64) * 100.0) } else { 0.0 };
+            let st = guard.1.total_swap();
+            let su = guard.1.used_swap();
+            (phys, logi, cpu_pct, rt, ru, rp, st, su, io_rw)
+        } else {
+            (hw.cpu_cores, hw.cpu_cores, 0.0, 0, 0, 0.0, 0, 0, (None, None))
+        };
 
         let hostname = System::host_name().unwrap_or_else(local_machine_label);
         let os_name = System::name().unwrap_or_else(|| std::env::consts::OS.to_string());
@@ -1082,31 +1593,42 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         let uptime_secs = System::uptime();
         let la = System::load_average();
         let load_avg = [round2(la.one), round2(la.five), round2(la.fifteen)];
-        let cpu_physical_cores = sys.physical_core_count().unwrap_or(hw.cpu_cores);
-        let cpu_logical_cores = sys.cpus().len().max(hw.cpu_cores);
-        let cpu_usage_pct = round1(sys.global_cpu_usage() as f64);
 
-        let ram_total = sys.total_memory();
-        let ram_used = sys.used_memory();
-        let ram_used_pct = if ram_total > 0 {
-            round1((ram_used as f64 / ram_total as f64) * 100.0)
-        } else {
-            0.0
-        };
-        let swap_total = sys.total_swap();
-        let swap_used = sys.used_swap();
+        let last_sp_rw = LAST_SPEED_RESULT
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+            .ok()
+            .and_then(|g| g.clone());
 
         let disks_raw = Disks::new_with_refreshed_list();
         let mut seen_mounts = HashSet::new();
         let mut disks = Vec::new();
         for d in disks_raw.list() {
             let mp = d.mount_point().display().to_string();
+            if mp.starts_with("/System/Volumes/") {
+                continue;
+            }
             if !seen_mounts.insert(mp.clone()) || d.total_space() == 0 {
                 continue;
             }
             let total = d.total_space();
             let avail = d.available_space();
             let used_pct = round1(((total.saturating_sub(avail)) as f64 / total as f64) * 100.0);
+            let is_primary_root = mp == "/" || mp == "C:\\" || mp == "C:";
+            let read_mbps = if is_primary_root {
+                live_io_rw_mbps.0.filter(|v| *v > 0.05).or_else(|| {
+                    last_sp_rw.as_ref().map(|s| s.local_disk_read_mbps)
+                })
+            } else {
+                None
+            };
+            let write_mbps = if is_primary_root {
+                live_io_rw_mbps.1.filter(|v| *v > 0.05).or_else(|| {
+                    last_sp_rw.as_ref().map(|s| s.local_disk_write_mbps)
+                })
+            } else {
+                None
+            };
             disks.push(MonitorDiskDto {
                 name: d.name().to_string_lossy().to_string(),
                 mount_point: mp,
@@ -1115,6 +1637,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
                 available_bytes: avail,
                 used_pct,
                 is_removable: d.is_removable(),
+                read_mbps,
+                write_mbps,
             });
         }
 
@@ -1123,6 +1647,7 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         let mut networks = Vec::new();
         let mut local_ips = Vec::new();
         let mut primary_lan_ip: Option<String> = None;
+        let mut primary_iface_name: Option<String> = None;
         if let Ok(mut prev) = prev_guard.lock() {
             let dt_secs = if prev.0 > 0 && now_ms > prev.0 {
                 (now_ms - prev.0) as f64 / 1000.0
@@ -1131,6 +1656,13 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
             };
             let mut next_map = HashMap::new();
             for (iface, data) in nets_raw.iter() {
+                if iface == "lo"
+                    || iface == "lo0"
+                    || iface.starts_with("gif")
+                    || iface.starts_with("stf")
+                {
+                    continue;
+                }
                 let rx = data.total_received();
                 let tx = data.total_transmitted();
                 let (rx_kbps, tx_kbps) = if dt_secs > 0.05
@@ -1151,17 +1683,16 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
                             let s = v4.to_string();
                             if !v4.is_loopback() && !v4.is_link_local() {
                                 local_ips.push(s.clone());
-                                if primary_lan_ip.is_none()
-                                    && (v4.is_private() || !iface.starts_with("lo"))
-                                {
+                                if primary_lan_ip.is_none() && v4.is_private() {
                                     primary_lan_ip = Some(s.clone());
+                                    primary_iface_name = Some(iface.clone());
                                 }
                             }
                             ipv4_addrs.push(s);
                         }
                         IpAddr::V6(v6) => {
                             let s = v6.to_string();
-                            if !v6.is_loopback() && !iface.starts_with("lo") {
+                            if !v6.is_loopback() {
                                 ipv6_addrs.push(s);
                             }
                         }
@@ -1189,9 +1720,48 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
                 .cmp(&a_lan)
                 .then_with(|| b.rx_bytes_total.cmp(&a.rx_bytes_total))
         });
+        if primary_iface_name.is_none() {
+            primary_iface_name = networks.first().map(|n| n.name.clone());
+        }
+        let link_media = detect_link_media_cached(primary_iface_name.as_deref());
 
-        let installed_software = collect_installed_software(false);
-        let security_sensors = detect_security_sensors(&state_sec);
+        let rules_local = load_monitor_rules(&base_dir_bg);
+        let (_, proc_agg) = collect_processes_and_network_cached(false);
+        let mut installed_software = collect_installed_software(false);
+        let mut running_apps_count = 0usize;
+        for sw in &mut installed_software {
+            let key = sw.name.trim_end_matches(".app").to_ascii_lowercase();
+            let stats = proc_agg.get(&key).copied().or_else(|| {
+                proc_agg
+                    .iter()
+                    .find(|(pk, _)| pk.starts_with(&key) || key.starts_with(pk.as_str()))
+                    .map(|(_, v)| *v)
+            });
+            if let Some((cpu, mem, pids)) = stats {
+                sw.is_running = pids > 0;
+                sw.cpu_pct = cpu;
+                sw.memory_bytes = mem;
+                sw.pid_count = pids;
+                if sw.is_running {
+                    running_apps_count += 1;
+                }
+            }
+            sw.smart_watch = rules_local
+                .watched_apps
+                .iter()
+                .any(|w| w.eq_ignore_ascii_case(&sw.name));
+            sw.anomaly_status = if sw.cpu_pct >= 80.0 {
+                "high_cpu".into()
+            } else if sw.memory_bytes >= 3 * 1024 * 1024 * 1024 {
+                "high_ram".into()
+            } else if sw.smart_watch && sw.cpu_pct >= 45.0 {
+                "unusual_activity".into()
+            } else {
+                "normal".into()
+            };
+        }
+
+        let security_sensors = detect_security_sensors_cached(&state_sec, false);
         (
             now_ms,
             (
@@ -1213,7 +1783,9 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
                 networks,
                 local_ips,
                 primary_lan_ip,
+                link_media,
                 installed_software,
+                running_apps_count,
                 security_sensors,
             ),
         )
@@ -1240,7 +1812,9 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         networks,
         local_ips,
         primary_lan_ip,
+        link_media,
         installed_software,
+        running_apps_count,
         security_sensors,
     ) = sys_snapshot;
 
@@ -1252,7 +1826,7 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         .lock()
         .ok()
         .and_then(|g| g.clone());
-    let active_alerts = evaluate_monitor_alerts(
+    let mut active_alerts = evaluate_monitor_alerts(
         &rules,
         cpu_usage_pct,
         ram_used_pct,
@@ -1261,8 +1835,28 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         last_speed.as_ref(),
         now_ms,
     );
+    for sw in &installed_software {
+        if sw.smart_watch && sw.anomaly_status != "normal" {
+            active_alerts.push(MonitorAlertEventDto {
+                id: format!("alert_sw_{}_{now_ms}", sanitize_icon_key(&sw.name)),
+                severity: "warn".into(),
+                metric: format!("software_anomaly:{}", sw.name),
+                message: format!(
+                    "Szokatlan erőforrás-használat ({}): CPU {:.1}%, RAM {:.0} MB",
+                    sw.name,
+                    sw.cpu_pct,
+                    sw.memory_bytes as f64 / (1024.0 * 1024.0)
+                ),
+                current_value: sw.cpu_pct,
+                threshold_value: 45.0,
+                ts_ms: now_ms,
+            });
+        }
+    }
 
-    if (rules.audit_on_trigger || rules.notify_talkpass) && !active_alerts.is_empty() {
+    if (rules.audit_on_trigger || rules.notify_talkpass || !rules.alert_channel_ids.is_empty())
+        && !active_alerts.is_empty()
+    {
         let cd_map = ALERT_AUDIT_COOLDOWN.get_or_init(|| Mutex::new(HashMap::new()));
         let mut to_log = Vec::new();
         if let Ok(mut guard) = cd_map.lock() {
@@ -1328,10 +1922,20 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
                 })
                 .await;
             }
+            if !rules.alert_channel_ids.is_empty() {
+                crate::connect::dispatch_monitor_alert_to_channels(
+                    state,
+                    &rules.alert_channel_ids,
+                    &hostname,
+                    &al,
+                )
+                .await;
+            }
         }
     }
 
     let installed_software_count = installed_software.len();
+    let cache_age_ms = now_unix_ms().saturating_sub(now_ms);
     MonitorSnapshotDto {
         collected_at_ms: now_ms,
         hostname,
@@ -1357,18 +1961,110 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         networks,
         local_ips,
         primary_lan_ip,
+        connection_medium: link_media.medium,
+        link_name: link_media.link_name,
+        link_speed_mbps: link_media.link_speed_mbps,
+        ssid_or_adapter: link_media.ssid_or_adapter,
         installed_software,
         installed_software_count,
+        running_apps_count,
         peers,
         active_alerts,
         rules,
         security_sensors,
         last_speed_test: last_speed,
+        cache_age_ms,
     }
 }
 
 pub async fn monitor_snapshot_handler(State(state): State<AppState>) -> impl IntoResponse {
     Json(build_monitor_snapshot(&state).await)
+}
+
+pub async fn monitor_processes_handler() -> impl IntoResponse {
+    let res = tokio::task::spawn_blocking(|| collect_processes_and_network_cached(true).0)
+        .await
+        .unwrap_or_else(|_| MonitorProcessesResponseDto {
+            collected_at_ms: now_unix_ms(),
+            top_cpu: Vec::new(),
+            top_ram: Vec::new(),
+            network_consumers: Vec::new(),
+        });
+    Json(res)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AppIconQuery {
+    pub name: String,
+}
+
+pub async fn monitor_app_icon_handler(
+    State(state): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<AppIconQuery>,
+) -> Response {
+    let target = q.name.trim().to_string();
+    if target.is_empty() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let cache_dir = updater_base_dir(&state).join("icon_cache");
+    let key = sanitize_icon_key(&target);
+    let png_path = cache_dir.join(format!("{key}.png"));
+
+    let bytes_res = tokio::task::spawn_blocking(move || -> Option<Vec<u8>> {
+        if let Ok(existing) = fs::read(&png_path)
+            && !existing.is_empty()
+        {
+            return Some(existing);
+        }
+        let catalog = collect_software_catalog_raw(false);
+        let found_icns = catalog
+            .into_iter()
+            .find(|(item, _)| item.name.eq_ignore_ascii_case(&target))
+            .and_then(|(_, path)| path)?;
+        let _ = fs::create_dir_all(&cache_dir);
+        #[cfg(target_os = "macos")]
+        {
+            let status = Command::new("sips")
+                .args([
+                    "-s",
+                    "format",
+                    "png",
+                    "-z",
+                    "64",
+                    "64",
+                    &found_icns.display().to_string(),
+                    "--out",
+                    &png_path.display().to_string(),
+                ])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if status.map(|s| s.success()).unwrap_or(false)
+                && let Ok(b) = fs::read(&png_path)
+                && !b.is_empty()
+            {
+                return Some(b);
+            }
+        }
+        let _ = found_icns;
+        None
+    })
+    .await
+    .ok()
+    .flatten();
+
+    match bytes_res {
+        Some(bytes) => (
+            StatusCode::OK,
+            [
+                (axum::http::header::CONTENT_TYPE, "image/png"),
+                (axum::http::header::CACHE_CONTROL, "public, max-age=86400"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 pub async fn monitor_rules_get_handler(State(state): State<AppState>) -> impl IntoResponse {
@@ -1384,6 +2080,7 @@ pub async fn monitor_rules_put_handler(
     if let Err(e) = save_monitor_rules(&base_dir, &rules) {
         return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
     }
+    invalidate_security_sensor_cache();
     crate::record_audit_event(
         &state,
         "monitor_rules_updated",
@@ -1396,7 +2093,7 @@ pub async fn monitor_rules_put_handler(
 
 pub async fn monitor_security_handler(State(state): State<AppState>) -> impl IntoResponse {
     let st = state.clone();
-    let sensors = tokio::task::spawn_blocking(move || detect_security_sensors(&st))
+    let sensors = tokio::task::spawn_blocking(move || detect_security_sensors_cached(&st, true))
         .await
         .unwrap_or_default();
     Json(sensors)
@@ -1435,20 +2132,26 @@ pub async fn monitor_speed_test_handler(State(state): State<AppState>) -> impl I
     let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
     let eff = profile.effective_endpoints();
 
-    // 1. Local disk sequential write/read benchmark (4 MiB temp buffer)
-    let local_disk_mbps = tokio::task::spawn_blocking(|| {
+    // 1. Local disk sequential write + read benchmark (4 MiB temp buffer)
+    let (local_disk_write_mbps, local_disk_read_mbps) = tokio::task::spawn_blocking(|| {
         let payload = vec![0xA5u8; 4 * 1024 * 1024];
         let p = std::env::temp_dir().join(format!("sp_bench_{}.tmp", std::process::id()));
-        let t0 = Instant::now();
-        let ok = fs::write(&p, &payload).is_ok() && fs::read(&p).is_ok();
-        let elapsed = t0.elapsed().as_secs_f64().max(0.001);
+        let tw = Instant::now();
+        let w_ok = fs::write(&p, &payload).is_ok();
+        let w_elapsed = tw.elapsed().as_secs_f64().max(0.001);
+        let tr = Instant::now();
+        let r_ok = w_ok && fs::read(&p).is_ok();
+        let r_elapsed = tr.elapsed().as_secs_f64().max(0.001);
         let _ = fs::remove_file(&p);
-        if ok { round1(8.0 / elapsed) } else { 0.0 }
+        let w_mbps = if w_ok { round1(4.0 / w_elapsed) } else { 0.0 };
+        let r_mbps = if r_ok { round1(4.0 / r_elapsed) } else { 0.0 };
+        (w_mbps, r_mbps)
     })
     .await
-    .unwrap_or(0.0);
+    .unwrap_or((0.0, 0.0));
+    let local_disk_mbps = round1((local_disk_write_mbps + local_disk_read_mbps) / 2.0);
 
-    // 2. LAN / Mesh RTT probes
+    // 2. LAN / Mesh RTT & estimated LAN throughput
     let mut lan_peers_tested = 0usize;
     let mut best_rtt: Option<u64> = None;
     if let Ok(dash) = state.sync.dashboard().await {
@@ -1479,11 +2182,27 @@ pub async fn monitor_speed_test_handler(State(state): State<AppState>) -> impl I
             }
         }
     }
+    let link_media = detect_link_media_cached(None);
+    let lan_speed_mbps = link_media.link_speed_mbps.map(|v| v as f64).or_else(|| {
+        best_rtt.map(|rtt| {
+            if rtt <= 2 {
+                940.0
+            } else if rtt <= 10 {
+                450.0
+            } else if rtt <= 30 {
+                180.0
+            } else {
+                75.0
+            }
+        })
+    });
 
-    // 3. Sovereign Internet probe (TTFB separated from 4 MB Range throughput measurement)
+    // 3. Sovereign SkillPass.space & Internet probes (TTFB + throughput)
     let mut internet_tested = false;
     let mut internet_latency_ms = None;
     let mut internet_download_mbps = None;
+    let mut skillpass_space_latency_ms = None;
+    let mut skillpass_space_mbps = None;
     let mut note = String::new();
 
     if eff.mode == filepass_sync::NetworkSovereigntyMode::LocalOnly || eff.updates_url.trim().is_empty() {
@@ -1499,6 +2218,7 @@ pub async fn monitor_speed_test_handler(State(state): State<AppState>) -> impl I
             Ok(resp) => {
                 let ttfb_ms = t_ttfb.elapsed().as_millis() as u64;
                 internet_latency_ms = Some(ttfb_ms);
+                skillpass_space_latency_ms = Some(ttfb_ms);
                 let t_manifest_body = Instant::now();
                 let manifest_bytes = resp.bytes().await.unwrap_or_default();
                 let parsed_rel: Option<serde_json::Value> =
@@ -1523,7 +2243,9 @@ pub async fn monitor_speed_test_handler(State(state): State<AppState>) -> impl I
                     {
                         let secs = t_dl.elapsed().as_secs_f64().max(0.005);
                         let mbits = (chunk.len() as f64 * 8.0) / 1_000_000.0;
-                        internet_download_mbps = Some(round2(mbits / secs));
+                        let mbps = round2(mbits / secs);
+                        internet_download_mbps = Some(mbps);
+                        skillpass_space_mbps = Some(mbps);
                         note = format!(
                             "Szuverén tükör mérve ({:.1} MB Range): {}",
                             chunk.len() as f64 / (1024.0 * 1024.0),
@@ -1535,7 +2257,9 @@ pub async fn monitor_speed_test_handler(State(state): State<AppState>) -> impl I
                 if !measured && !manifest_bytes.is_empty() {
                     let secs = t_manifest_body.elapsed().as_secs_f64().max(0.005);
                     let mbits = (manifest_bytes.len() as f64 * 8.0) / 1_000_000.0;
-                    internet_download_mbps = Some(round2(mbits / secs));
+                    let mbps = round2(mbits / secs);
+                    internet_download_mbps = Some(mbps);
+                    skillpass_space_mbps = Some(mbps);
                     note = format!("Szuverén végpont mérve: {}", eff.updates_url);
                 }
             }
@@ -1549,11 +2273,16 @@ pub async fn monitor_speed_test_handler(State(state): State<AppState>) -> impl I
         tested_at_ms: now_unix_ms(),
         sovereignty_mode: eff.mode.as_str().to_string(),
         local_disk_mbps,
+        local_disk_read_mbps,
+        local_disk_write_mbps,
         lan_peers_tested,
         lan_best_rtt_ms: best_rtt,
+        lan_speed_mbps,
         internet_tested,
         internet_latency_ms,
         internet_download_mbps,
+        skillpass_space_latency_ms,
+        skillpass_space_mbps,
         note,
     };
 
@@ -1561,6 +2290,99 @@ pub async fn monitor_speed_test_handler(State(state): State<AppState>) -> impl I
         *g = Some(result.clone());
     }
     Json(result)
+}
+
+pub fn telemetry_prefs_path(base_dir: &std::path::Path) -> PathBuf {
+    base_dir.join("telemetry_prefs.json")
+}
+
+pub fn load_telemetry_prefs(base_dir: &std::path::Path) -> TelemetryPrefsDto {
+    let p = telemetry_prefs_path(base_dir);
+    let Ok(raw) = fs::read_to_string(p) else {
+        return TelemetryPrefsDto::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+pub fn save_telemetry_prefs(
+    base_dir: &std::path::Path,
+    prefs: &TelemetryPrefsDto,
+) -> anyhow::Result<()> {
+    fs::create_dir_all(base_dir)?;
+    let path = telemetry_prefs_path(base_dir);
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, serde_json::to_string_pretty(prefs)?)?;
+    fs::rename(&tmp, &path)?;
+    Ok(())
+}
+
+pub async fn telemetry_prefs_get_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let base_dir = updater_base_dir(&state);
+    Json(load_telemetry_prefs(&base_dir))
+}
+
+pub async fn telemetry_prefs_put_handler(
+    State(state): State<AppState>,
+    Json(mut prefs): Json<TelemetryPrefsDto>,
+) -> Response {
+    let base_dir = updater_base_dir(&state);
+    prefs.updated_at_ms = now_unix_ms();
+    if let Err(e) = save_telemetry_prefs(&base_dir, &prefs) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    crate::record_audit_event(
+        &state,
+        "telemetry_prefs_updated",
+        "telemetry_prefs.json",
+        serde_json::json!({
+            "telemetry_opt_in": prefs.telemetry_opt_in,
+            "include_hardware_profile": prefs.include_hardware_profile,
+            "include_network_speed_metrics": prefs.include_network_speed_metrics,
+            "include_crash_error_counts": prefs.include_crash_error_counts,
+        }),
+    )
+    .await;
+    Json(serde_json::json!({ "ok": true, "prefs": prefs })).into_response()
+}
+
+pub async fn telemetry_preview_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let base_dir = updater_base_dir(&state);
+    let prefs = load_telemetry_prefs(&base_dir);
+    let hw = tokio::task::spawn_blocking(collect_host_hardware_profile)
+        .await
+        .ok();
+    let last_sp = LAST_SPEED_RESULT
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .ok()
+        .and_then(|g| g.clone());
+    // Zero-PII anonymous sample: no hostname, no IP, no username, no file path, no peer name
+    let sample = serde_json::json!({
+        "schema": "skillpass.telemetry.anonymous.v1",
+        "app_version": crate::CURRENT_VERSION,
+        "telemetry_opt_in": prefs.telemetry_opt_in,
+        "os": hw.as_ref().map(|h| h.os.as_str()).unwrap_or(std::env::consts::OS),
+        "arch": hw.as_ref().map(|h| h.arch.as_str()).unwrap_or(std::env::consts::ARCH),
+        "hardware": if prefs.include_hardware_profile {
+            serde_json::json!({
+                "cpu_cores": hw.as_ref().map(|h| h.cpu_cores).unwrap_or(0),
+                "total_ram_gb": hw.as_ref().map(|h| h.total_ram_gb).unwrap_or(0.0),
+                "apple_silicon": hw.as_ref().map(|h| h.apple_silicon).unwrap_or(false),
+            })
+        } else { serde_json::Value::Null },
+        "network_speed_tier": if prefs.include_network_speed_metrics {
+            serde_json::json!({
+                "sovereignty_mode": last_sp.as_ref().map(|s| s.sovereignty_mode.as_str()).unwrap_or("unmeasured"),
+                "lan_best_rtt_ms": last_sp.as_ref().and_then(|s| s.lan_best_rtt_ms),
+                "skillpass_space_mbps": last_sp.as_ref().and_then(|s| s.skillpass_space_mbps),
+            })
+        } else { serde_json::Value::Null },
+        "crash_error_counts": if prefs.include_crash_error_counts {
+            serde_json::json!({ "daemon_panics_24h": 0 })
+        } else { serde_json::Value::Null },
+        "pii_excluded": ["hostname", "ip_addresses", "usernames", "file_paths", "peer_names"],
+    });
+    Json(sample)
 }
 
 #[cfg(test)]
@@ -1573,6 +2395,7 @@ mod tests {
         assert!(!hw.os.is_empty());
         assert!(hw.cpu_cores >= 1);
         assert!(hw.total_ram_gb >= 0.0);
+        assert_eq!(normalize_host_cmp("Kerek-MacBook-Pro.local"), "kerek-macbook-pro");
 
         let mut plugin_overrides = HashMap::new();
         plugin_overrides.insert("eset_endpoint_plugin".to_string(), false);
@@ -1590,6 +2413,8 @@ mod tests {
             alert_on_peer_offline: true,
             security_section_enabled: true,
             enabled_security_plugins: plugin_overrides,
+            watched_apps: vec!["Docker".into()],
+            alert_channel_ids: Vec::new(),
         };
         assert!(!sensor_enabled_for(&rules, "eset_endpoint_plugin", true));
         assert!(sensor_enabled_for(&rules, "skillpass_pq_vault", true));
@@ -1602,6 +2427,8 @@ mod tests {
             available_bytes: 50_000,
             used_pct: 95.0,
             is_removable: false,
+            read_mbps: Some(1200.0),
+            write_mbps: Some(900.0),
         }];
         let peers = vec![
             MonitorPeerLinkDto {

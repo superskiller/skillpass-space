@@ -31,6 +31,7 @@ import type {
   ProfileRegistryDto,
   SkillPassSessionStatusDto,
   SpaceProfileConfig,
+  UpdateStatusDto,
 } from "../types/api";
 import { SkillPassLogo } from "./SkillPassLogo";
 
@@ -38,6 +39,8 @@ interface AccountMenuProps {
   isMobile?: boolean;
   authStatus: SkillPassSessionStatusDto | null;
   profileRegistry: ProfileRegistryDto | null;
+  updateStatus?: UpdateStatusDto | null;
+  onOpenUpdates?: () => void;
   onAuthChanged: (st: SkillPassSessionStatusDto) => void;
   onRegistryChanged: (reg: ProfileRegistryDto) => void;
   onProfileLoaded: (cfg: SpaceProfileConfig) => Promise<void>;
@@ -60,6 +63,8 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   isMobile = false,
   authStatus,
   profileRegistry,
+  updateStatus = null,
+  onOpenUpdates,
   onAuthChanged,
   onRegistryChanged,
   onProfileLoaded,
@@ -120,7 +125,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     () => profileRegistry?.drive_access_log ?? [],
     [profileRegistry]
   );
-  const unreadNotifs = Math.max(0, driveEvents.length - seenNotifCount);
+  const updateAvailable = Boolean(updateStatus?.update_available && updateStatus?.latest_version);
+  const totalNotifCount = driveEvents.length + (updateAvailable ? 1 : 0);
+  const unreadNotifs = Math.max(0, totalNotifCount - seenNotifCount);
 
   const startLogin = async (hint?: string) => {
     setBusy(true);
@@ -209,7 +216,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           setAccountOpen(false);
           setNotifOpen((o) => {
             const next = !o;
-            if (next) setSeenNotifCount(driveEvents.length);
+            if (next) setSeenNotifCount(totalNotifCount);
             return next;
           });
         }}
@@ -278,7 +285,32 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           </div>
 
           <div className="sp-notif-list">
-            {driveEvents.length === 0 ? (
+            {updateAvailable && updateStatus?.latest_version && (
+              <button
+                type="button"
+                className="sp-notif-row sp-notif-update-row"
+                onClick={() => {
+                  setNotifOpen(false);
+                  onOpenUpdates?.();
+                }}
+              >
+                <RefreshCw size={14} color="#2563EB" />
+                <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+                  <div className="sp-notif-title">
+                    <strong>
+                      {trf("Új SkillPass Space verzió: v{0}", "New SkillPass Space Update: v{0}", [
+                        updateStatus.latest_version,
+                      ])}
+                    </strong>
+                  </div>
+                  <div className="sp-notif-sub">
+                    {tr("Kattints a Frissítések & telepítés megnyitásához", "Click to open Updates & Install")}
+                  </div>
+                </div>
+                <ChevronRight size={14} className="muted-ico" />
+              </button>
+            )}
+            {driveEvents.length === 0 && !updateAvailable ? (
               <div className="dict-ref" style={{ padding: 12, textAlign: "center" }}>
                 {tr(
                   "Nincs új értesítés. A meghajtó-csatlakozások és profilváltások itt jelennek meg.",
