@@ -395,6 +395,10 @@
     "{0} gép online P2P hálózaton",
     "TalkPass & AI"
   ],
+  "{0} peers online P2P + Cloud sync active": [
+    "{0} gép online P2P + Felhő szinkron aktív",
+    "TalkPass & AI"
+  ],
   "{0} pending · {1} skipped": [
     "{0} fájl várakozik · {1} kihagyva",
     "Core UI"
@@ -2275,10 +2279,6 @@
     "Bármely befejezett átvitel",
     "AutoPass"
   ],
-  "Any custom relay, DNS, TURN, signal, updates or registry URL": [
-    "Tetszőleges saját relay, DNS, TURN, signal vagy registry URL",
-    "Settings & Auth"
-  ],
   "Any external AI or local model can directly access FilePass files, ProjectPass tasks, TalkPass channels, and AgentPass.": [
     "Bármelyik külső AI vagy lokális modell közvetlenül eléri a FilePass fájlokat, ProjectPass feladatokat, TalkPass csatornákat és az AgentPass-t.",
     "AgentPass"
@@ -2519,6 +2519,10 @@
     "Legalább 1 oszlop szükséges",
     "Core UI"
   ],
+  "At least 6-character custom passphrase…": [
+    "Legalább 6 karakteres saját jelmondat…",
+    "Settings & Auth"
+  ],
   "at risk": [
     "egypéldányos",
     "Core UI"
@@ -2694,6 +2698,10 @@
   "Automatic discovery over local network (UDP Beacon + mDNS) and synced SkillPass Space folder (Iroh QUIC P2P).": [
     "Automatikus felderítés helyi hálózaton (UDP Beacon + mDNS) és szinkronizált SkillPass Space mappán keresztül (Iroh QUIC P2P).",
     "RemotePass"
+  ],
+  "Automatic E2E encryption active (ChaCha20-Poly1305) — NotesPass, TalkPass & backups sync seamlessly without unlocking your local Vault.": [
+    "Automatikus E2E titkosítás aktív (ChaCha20-Poly1305) — a jegyzetek, TalkPass és mentések a Vault külön nyitása nélkül is szinkronizálnak.",
+    "Settings & Auth"
   ],
   "Automation deleted.": [
     "Automatizmus törölve.",
@@ -3130,6 +3138,10 @@
   "By CPU %": [
     "CPU szerint",
     "Core UI"
+  ],
+  "By default your SkillPass.ID automatic E2E key is used. For zero-server-knowledge across devices, optionally set the same custom passphrase on each machine:": [
+    "Alapértelmezetten a SkillPass.ID fiókod automatikus E2E kulcsát használjuk. Ha teljes szervertől független Zero-Knowledge védelmet szeretnél, adj meg saját szinkron jelmondatot (minden gépeden ugyanazt):",
+    "Settings & Auth"
   ],
   "By Department": [
     "Osztályok szerint",
@@ -3668,8 +3680,8 @@
     "Core UI"
   ],
   "Cloud": [
-    "SkillPass.space Felhő",
-    "SpaceDeck & Store"
+    "Felhő",
+    "DrivePass"
   ],
   "Cloud ({0})": [
     "Felhő mentések ({0})",
@@ -3697,6 +3709,10 @@
   ],
   "Cloud 2× redundancy (1× Space Token)": [
     "Felhő 2× biztonság (1× Space Token)",
+    "DrivePass"
+  ],
+  "Cloud 3×": [
+    "Felhő 3×",
     "DrivePass"
   ],
   "Cloud Backup": [
@@ -3750,6 +3766,10 @@
   "Cloud storage connectors (Drive, OneDrive, S3, SFTP)": [
     "Google Drive, OneDrive, S3, R2 és SFTP/FTP kapcsolatok",
     "Core UI"
+  ],
+  "Cloud sync": [
+    "Felhő szinkron",
+    "TalkPass & AI"
   ],
   "Cloud Sync Active": [
     "SkillPass Cloud Aktív",
@@ -4875,6 +4895,10 @@
     "Testreszabási réteg létrehozva. Most bármelyik sort módosíthatod és mentheted.",
     "Settings & Auth"
   ],
+  "Custom passphrase (optional)": [
+    "Saját jelmondat (opcionális)",
+    "Settings & Auth"
+  ],
   "Custom Rule": [
     "Egyedi szabály",
     "DrivePass"
@@ -4882,6 +4906,14 @@
   "Custom trade-secret keywords / codenames (comma or newline separated):": [
     "Egyedi üzleti titok kifejezések / kódnevek (vesszővel vagy új sorral elválasztva):",
     "Core UI"
+  ],
+  "Custom Zero-Knowledge sync passphrase activated.": [
+    "Saját Zero-Knowledge szinkron jelmondat aktiválva.",
+    "Settings & Auth"
+  ],
+  "Custom Zero-Knowledge Sync Passphrase active (ChaCha20-Poly1305) — automatic cloud sync across devices.": [
+    "Saját Zero-Knowledge Szinkron Jelmondat aktív (ChaCha20-Poly1305) — automatikus felhőszinkron minden gépen.",
+    "Settings & Auth"
   ],
   "Custom: {0}": [
     "Egyéni: {0}",
@@ -5699,6 +5731,10 @@
     "Szkennelési folyamatok (3 független fázis · egyenként lenyitható)",
     "DrivePass"
   ],
+  "Drive storage mode": [
+    "Meghajtó tárolási módja",
+    "DrivePass"
+  ],
   "DrivePass — Drives & Inventory": [
     "DrivePass — Meghajtókezelő & Adatleltár",
     "Core UI"
@@ -6251,6 +6287,10 @@
     "Befejezés",
     "Core UI"
   ],
+  "End-to-end encrypted full backup to SkillPass.space cloud.": [
+    "Titkosított (E2E) biztonsági másolat a SkillPass.space felhőbe.",
+    "DrivePass"
+  ],
   "End-to-end encrypted Iroh QUIC folder synchronization bound to DrivePass machine identities.": [
     "Végponttól végpontig titkosított Iroh QUIC mappaszinkronizálás DrivePass gépnevekkel (LAN + internet).",
     "SpaceDeck & Store"
@@ -6387,8 +6427,8 @@
     "EU Cosmos · 0 Big-Tech",
     "Settings & Auth"
   ],
-  "EU Cosmos (Default)": [
-    "EU Cosmos (Alapértelmezett)",
+  "EU Cosmos Cloud + P2P (Default)": [
+    "EU Cosmos Felhő + P2P (Alapértelmezett)",
     "Settings & Auth"
   ],
   "EU GDPR & 3-2-1 Compliance Report": [
@@ -6783,6 +6823,14 @@
     "Fájlinformációk és tulajdonságok",
     "Core UI"
   ],
+  "File List Only (Structure)": [
+    "Csak fájllista (struktúra)",
+    "DrivePass"
+  ],
+  "File list only synced": [
+    "Csak fájllista szinkronizálva",
+    "DrivePass"
+  ],
   "file manager commander dual pane folders safecopy": [
     "fájl fájlkezelő commander panelek mappák safecopy",
     "Core UI"
@@ -7079,6 +7127,10 @@
     "Mappák & Fájlok",
     "AgentPass"
   ],
+  "Folders & names are searchable across machines & mobile; file contents stay here.": [
+    "A mappák és fájlnevek láthatók más gépekről és mobilról, a fájlok maradnak itt.",
+    "DrivePass"
+  ],
   "folders attached.": [
     "mappa csatolva.",
     "ProjectPass"
@@ -7187,8 +7239,20 @@
     "Biztonsági mentés (fájlokkal)",
     "Settings & Auth"
   ],
+  "Full backup complete: {0} files ({1}) encrypted and uploaded.": [
+    "Teljes mentés kész: {0} fájl ({1}) titkosítva feltöltve.",
+    "DrivePass"
+  ],
   "Full Bit-Rot": [
     "Teljes BLAKE3 Bit-rot",
+    "DrivePass"
+  ],
+  "Full cloud backup": [
+    "Teljes mentés felhőbe",
+    "DrivePass"
+  ],
+  "Full Cloud Backup": [
+    "Teljes mentés felhőbe",
     "DrivePass"
   ],
   "Full control": [
@@ -8661,7 +8725,7 @@
   ],
   "List": [
     "Lista",
-    "ProjectPass"
+    "DrivePass"
   ],
   "List (- )": [
     "Lista (- )",
@@ -8974,10 +9038,6 @@
   "Local IP & Link Medium": [
     "Helyi IP & Kapcsolódás",
     "Core UI"
-  ],
-  "Local LAN Only / Air-gapped": [
-    "Csak helyi hálózat / Offline",
-    "Settings & Auth"
   ],
   "Local LAN SIP (No Auth)": [
     "Helyi LAN SIP (Hitelesítés nélkül)",
@@ -10387,6 +10447,10 @@
     "Nincs fájl ebben a kategóriában — futtass Gyors indexet vagy Bit-rot ellenőrzést a meghajtókon.",
     "DrivePass"
   ],
+  "No files or file names leave this computer.": [
+    "Semmilyen fájladat vagy fájlnév nem hagyja el a gépedet.",
+    "DrivePass"
+  ],
   "No fit": [
     "Nem fut",
     "ModelPass"
@@ -11526,6 +11590,10 @@
   "P2P & Sync": [
     "P2P & Szinkron",
     "Core UI"
+  ],
+  "P2P + Cloud": [
+    "P2P + Felhő",
+    "TalkPass & AI"
   ],
   "P2P devices": [
     "P2P gépek",
@@ -12723,6 +12791,10 @@
     "Külső meghajtók keresése / frissítése",
     "Core UI"
   ],
+  "Refresh File List Now": [
+    "Fájllista frissítése most",
+    "DrivePass"
+  ],
   "Refresh live registry": [
     "Élő Registry frissítése",
     "SpaceDeck & Store"
@@ -13029,6 +13101,14 @@
   ],
   "Reset override": [
     "Gyári visszaállítás",
+    "Settings & Auth"
+  ],
+  "Reset to Auto E2E": [
+    "Visszaállítás automatikusra",
+    "Settings & Auth"
+  ],
+  "Reset to automatic SkillPass.ID E2E key.": [
+    "Visszaállítva automatikus SkillPass.ID E2E kulcsra.",
     "Settings & Auth"
   ],
   "Reset to EU Cosmos": [
@@ -13371,6 +13451,10 @@
     "Anonimizálás & .md átírás indítása",
     "Core UI"
   ],
+  "Run Full Backup Now": [
+    "Teljes mentés indítása most",
+    "DrivePass"
+  ],
   "Run Git Init": [
     "Git Init indítása",
     "EditPass"
@@ -13682,6 +13766,18 @@
   "Saved: {0}": [
     "Mentve: {0}",
     "Core UI"
+  ],
+  "Saved: File list & structure synced.": [
+    "Mód mentve: Csak a fájllista szinkronizálva.",
+    "DrivePass"
+  ],
+  "Saved: Full E2E cloud backup enabled.": [
+    "Mód mentve: Teljes E2E felhő mentés engedélyezve.",
+    "DrivePass"
+  ],
+  "Saved: Stored on this machine only.": [
+    "Mód mentve: Csak ezen a gépen tárolva.",
+    "DrivePass"
   ],
   "Saved!": [
     "Elmentve!",
@@ -14551,6 +14647,10 @@
     "Belépés SkillPass.ID-vel",
     "Settings & Auth"
   ],
+  "Sign in with SkillPass.ID (or set a custom Sync passphrase) for automatic E2E cloud encryption.": [
+    "Lépj be SkillPass.ID-vel (vagy adj meg egyedi Szinkron jelmondatot) az automatikus E2E felhőtitkosításhoz.",
+    "Settings & Auth"
+  ],
   "Sign in with SkillPass.ID to sync notes across desktop and mobile.": [
     "Lépj be SkillPass.ID-val a jegyzeteid gépek és telefon közötti szinkronizálásához.",
     "NotesPass"
@@ -14774,6 +14874,10 @@
   "SkillPass.space Cloud, S3 Bucket & Token Ecosystem (Subscription Cloud Tier)": [
     "SkillPass.space Felhő, S3 Bucket & Token Ökoszisztéma (Előfizetéses felhő réteg)",
     "SpaceHub"
+  ],
+  "SkillPass.space encrypted cloud sync active": [
+    "SkillPass.space titkosított felhőszinkron aktív",
+    "TalkPass & AI"
   ],
   "SkillPass.space Path (optional)": [
     "SkillPass.space útvonal (opcionális)",
@@ -15238,6 +15342,10 @@
   "Store Version & Release Notes": [
     "Store verzió & Kiadási jegyzék",
     "SpaceDeck & Store"
+  ],
+  "Stored only on this machine": [
+    "Csak ezen a gépen tárolva",
+    "DrivePass"
   ],
   "Strip accents": [
     "Ékezetek eltávolítása (á→a)",
@@ -16083,9 +16191,17 @@
     "Ez a gép",
     "Core UI"
   ],
+  "This Machine / Local Network Only": [
+    "Csak ezen a gépen / Helyi hálózat",
+    "Settings & Auth"
+  ],
   "This machine is running an older version or has no RemotePass Node ID. Update SkillPass Space on the other machine, or join using an sp-rem:... invite!": [
     "Ez a gép még régebbi verzión fut, vagy nincs RemotePass Node ID-ja. Frissítsd a SkillPass Space-t a másik gépen, vagy csatlakozz sp-rem:... meghívóval!",
     "RemotePass"
+  ],
+  "This Machine Only": [
+    "Csak ezen a gépen",
+    "DrivePass"
   ],
   "This machine:": [
     "Ez a gép:",
@@ -17107,6 +17223,10 @@
     "Hol találom a weben a beállítást?",
     "CloudPass"
   ],
+  "Where should this drive be stored?": [
+    "Hol legyen tárolva ez a meghajtó?",
+    "DrivePass"
+  ],
   "Where:": [
     "Hol:",
     "Core UI"
@@ -17383,6 +17503,10 @@
     "A meglévő verziód érintetlen maradt. Ellenőrizd az internetkapcsolatot és próbáld újra!",
     "Settings & Auth"
   ],
+  "Your organization's own server handles sync (custom relay, DNS, registry)": [
+    "A céged saját szervere végzi a szinkront (saját relay, DNS, registry URL)",
+    "Settings & Auth"
+  ],
   "Your shared screen": [
     "Megosztott képernyőd",
     "Core UI"
@@ -17391,12 +17515,12 @@
     "SkillPass.ID fiókod csatlakoztatva van — minden együttműködési funkció aktív!",
     "Core UI"
   ],
-  "Zero Big-Tech · EU Relay, Pkarr, TURN, Signal & Whisper mirror": [
-    "0 Big-Tech · EU Relay, Pkarr, TURN, Signal & Whisper tükör",
+  "Zero Big-Tech · Sync across computers & mobile with encrypted EU server": [
+    "0 Big-Tech · Szinkron gépek és mobil között, titkosított EU szerverrel",
     "Settings & Auth"
   ],
-  "Zero external traffic; mDNS and local Wi-Fi only": [
-    "Semmilyen külső kimenő forgalom, kizárólag mDNS és helyi Wi-Fi",
+  "Zero internet · Nothing leaves your office, only local Wi-Fi / LAN P2P": [
+    "0 internet · Semmi nem hagyja el az irodát, csak helyi Wi-Fi / LAN P2P",
     "Settings & Auth"
   ],
   "Zero plaintext leakage": [
@@ -17410,14 +17534,6 @@
   "Zero-Cloud AI summary appended ({0}).": [
     "Lokális AI összefoglaló elkészült ({0}).",
     "Core UI"
-  ],
-  "Zero-Knowledge AEAD (SPZK1 · ChaCha20-Poly1305) active: all cloud payloads are encrypted client-side before leaving your device.": [
-    "Zero-Knowledge AEAD (SPZK1 · ChaCha20-Poly1305) aktív: minden felhőbe küldött adat a gépeden titkosítva indul el.",
-    "Settings & Auth"
-  ],
-  "Zero-Knowledge AEAD (SPZK1): Vault is currently locked — unlock your Vault before cloud uploads!": [
-    "Zero-Knowledge AEAD (SPZK1): A Vault jelenleg zárva van — a felhő feltöltés előtt oldd fel a Vaultot!",
-    "Settings & Auth"
   ],
   "Zero-Knowledge backup decrypted and restored!": [
     "Zero-Knowledge mentés sikeresen visszafejtve és betöltve!",

@@ -594,6 +594,14 @@ export interface VaultStatusDto {
   recovery_words?: number;
 }
 
+export interface CloudSyncKeyStatusDto {
+  mode: string;
+  custom_passphrase_set: boolean;
+  auto_e2e_ready: boolean;
+  account_sub_present: boolean;
+  vault_unlocked: boolean;
+}
+
 export interface SecretMetaDto {
   id: string;
   name: string;
@@ -1617,6 +1625,8 @@ export interface TalkSyncStatusDto {
   sync_dir: string;
   lan_ip: string;
   last_checked_ms: number;
+  cloud_sync_enabled?: boolean;
+  cloud_synced?: boolean;
 }
 
 export interface TalkDirectoryDto {
@@ -1634,6 +1644,7 @@ export interface TalkSyncResultDto {
   pushed_channels: number;
   peers_contacted: number;
   sync_dir_active: boolean;
+  cloud_synced?: boolean;
 }
 
 export interface ConvertTalkResultDto {

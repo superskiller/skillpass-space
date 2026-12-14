@@ -854,6 +854,13 @@ export const api = {
     }),
   appsManifest: () => apiFetch<SkillPassAppManifest[]>("/api/apps/manifest"),
   vaultStatus: () => apiFetch<VaultStatusDto>("/api/vault/status"),
+  getCloudSyncKeyStatus: () =>
+    apiFetch<import("../types/api").CloudSyncKeyStatusDto>("/api/vault/cloud-sync-key"),
+  setCloudSyncPassphrase: (passphrase: string) =>
+    apiFetch<import("../types/api").CloudSyncKeyStatusDto>("/api/vault/cloud-sync-key", {
+      method: "POST",
+      body: JSON.stringify({ passphrase }),
+    }),
   vaultPqIdentity: () => apiFetch<HybridPqPublicKeyDto>("/api/vault/pq-identity"),
   vaultSetAutoLock: (minutes: number) =>
     apiFetch<{ ok: boolean; auto_lock_minutes: number }>("/api/vault/auto-lock", {

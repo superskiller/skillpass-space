@@ -1530,6 +1530,30 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                               </div>
                               <div style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
                                 {isRemote && <span className="pill-badge">P2P</span>}
+                                {(() => {
+                                  const dMode =
+                                    d.share_policy?.cloud_sync_mode ||
+                                    (d.cloud_sync_opt_in ? "structure_only" : "off");
+                                  if (dMode === "backup" || dMode === "backup_3x") {
+                                    return (
+                                      <span className="pill-badge ok" title={tr("Teljes mentés felhőbe", "Full cloud backup")}>
+                                        {dMode === "backup_3x" ? tr("Felhő 3×", "Cloud 3×") : tr("Felhő", "Cloud")}
+                                      </span>
+                                    );
+                                  }
+                                  if (dMode === "structure_only") {
+                                    return (
+                                      <span className="pill-badge" title={tr("Csak fájllista szinkronizálva", "File list only synced")}>
+                                        {tr("Lista", "List")}
+                                      </span>
+                                    );
+                                  }
+                                  return (
+                                    <span className="pill-badge muted" title={tr("Csak ezen a gépen tárolva", "Stored only on this machine")}>
+                                      {tr("Helyi", "Local")}
+                                    </span>
+                                  );
+                                })()}
                                 {d.last_bitrot_count > 0 && (
                                   <span className="pill-badge danger">⚠ {d.last_bitrot_count}</span>
                                 )}
@@ -1799,6 +1823,134 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                   )}
                 </div>
               </div>
+
+              {shareDraft && !detail.summary.id.startsWith("remote::") && (
+                <div className="dp-mode-banner">
+                  <div className="dp-mode-banner-head">
+                    <strong>{tr("Hol legyen tárolva ez a meghajtó?", "Where should this drive be stored?")}</strong>
+                    <div className="dp-mode-head-actions">
+                      {(shareDraft.cloud_sync_mode === "backup" || shareDraft.cloud_sync_mode === "backup_3x") && (
+                        <button
+                          type="button"
+                          className="btn-xs primary"
+                          disabled={busy || !detail.summary.is_online}
+                          onClick={async () => {
+                            setBusy(true);
+                            setErr(null);
+                            setMsg(null);
+                            try {
+                              const res = await api.driveCloudSync(detail.summary.id);
+                              setMsg(
+                                trf(
+                                  "Teljes mentés kész: {0} fájl ({1}) titkosítva feltöltve.",
+                                  "Full backup complete: {0} files ({1}) encrypted and uploaded.",
+                                  [res.uploaded_files, fmtBytes(res.uploaded_bytes)]
+                                )
+                              );
+                              await loadCloudFiles(detail.summary.id);
+                            } catch (e) {
+                              setErr(e instanceof Error ? e.message : String(e));
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          <Cloud size={12} /> {tr("Teljes mentés indítása most", "Run Full Backup Now")}
+                        </button>
+                      )}
+                      {shareDraft.cloud_sync_mode === "structure_only" && (
+                        <button
+                          type="button"
+                          className="btn-xs primary"
+                          disabled={busy || !detail.summary.is_online}
+                          onClick={() => void handleScanDrive(detail.summary.id, false)}
+                        >
+                          <RefreshCw size={12} /> {tr("Fájllista frissítése most", "Refresh File List Now")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="dp-mode-cards" role="radiogroup" aria-label={tr("Meghajtó tárolási módja", "Drive storage mode")}>
+                    {(
+                      [
+                        {
+                          mode: "off",
+                          active: !shareDraft.cloud_sync_opt_in || (shareDraft.cloud_sync_mode || "off") === "off",
+                          icon: <HardDrive size={15} />,
+                          title: tr("Csak ezen a gépen", "This Machine Only"),
+                          desc: tr(
+                            "Semmilyen fájladat vagy fájlnév nem hagyja el a gépedet.",
+                            "No files or file names leave this computer."
+                          ),
+                        },
+                        {
+                          mode: "structure_only",
+                          active: shareDraft.cloud_sync_mode === "structure_only" || (shareDraft.cloud_sync_opt_in && !shareDraft.cloud_sync_mode),
+                          icon: <ClipboardList size={15} />,
+                          title: tr("Csak fájllista (struktúra)", "File List Only (Structure)"),
+                          desc: tr(
+                            "A mappák és fájlnevek láthatók más gépekről és mobilról, a fájlok maradnak itt.",
+                            "Folders & names are searchable across machines & mobile; file contents stay here."
+                          ),
+                        },
+                        {
+                          mode: "backup",
+                          active: shareDraft.cloud_sync_mode === "backup" || shareDraft.cloud_sync_mode === "backup_3x",
+                          icon: <Cloud size={15} />,
+                          title: tr("Teljes mentés felhőbe", "Full Cloud Backup"),
+                          desc: tr(
+                            "Titkosított (E2E) biztonsági másolat a SkillPass.space felhőbe.",
+                            "End-to-end encrypted full backup to SkillPass.space cloud."
+                          ),
+                        },
+                      ] as const
+                    ).map((card) => (
+                      <button
+                        key={card.mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={card.active}
+                        disabled={busy}
+                        className={`dp-mode-card ${card.active ? "active" : ""}`}
+                        onClick={async () => {
+                          setBusy(true);
+                          setErr(null);
+                          setMsg(null);
+                          try {
+                            const nextPol: DriveSharePolicy = {
+                              ...shareDraft,
+                              cloud_sync_mode: card.mode,
+                              cloud_sync_opt_in: card.mode !== "off",
+                            };
+                            setShareDraft(nextPol);
+                            const saved = await api.driveUpdateSharing(detail.summary.id, nextPol);
+                            setShareDraft(saved);
+                            await loadDrives();
+                            setMsg(
+                              card.mode === "off"
+                                ? tr("Mód mentve: Csak ezen a gépen tárolva.", "Saved: Stored on this machine only.")
+                                : card.mode === "structure_only"
+                                  ? tr("Mód mentve: Csak a fájllista szinkronizálva.", "Saved: File list & structure synced.")
+                                  : tr("Mód mentve: Teljes E2E felhő mentés engedélyezve.", "Saved: Full E2E cloud backup enabled.")
+                            );
+                          } catch (e) {
+                            setErr(e instanceof Error ? e.message : String(e));
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        <div className="dp-mode-card-head">
+                          {card.icon}
+                          <span>{card.title}</span>
+                          {card.active && <Check size={13} style={{ marginLeft: "auto" }} />}
+                        </div>
+                        <span className="muted-sm">{card.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="settings-tabs">
                 <button

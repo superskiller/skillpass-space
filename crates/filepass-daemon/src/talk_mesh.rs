@@ -130,6 +130,10 @@ pub struct TalkSyncStatusDto {
     pub sync_dir: String,
     pub lan_ip: String,
     pub last_checked_ms: u64,
+    #[serde(default)]
+    pub cloud_sync_enabled: bool,
+    #[serde(default)]
+    pub cloud_synced: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -161,6 +165,8 @@ pub struct TalkSyncResultDto {
     pub pushed_channels: usize,
     pub peers_contacted: usize,
     pub sync_dir_active: bool,
+    #[serde(default)]
+    pub cloud_synced: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -608,6 +614,15 @@ pub async fn broadcast_talk_channel(state: AppState, ch: TalkChannelDto) {
     for h in handles {
         let _ = h.await;
     }
+
+    let state_cloud = state.clone();
+    tokio::spawn(async move {
+        let _ = tokio::time::timeout(
+            Duration::from_secs(6),
+            crate::sync_talk_via_space_cloud(&state_cloud, true, false),
+        )
+        .await;
+    });
 }
 
 pub async fn broadcast_talk_message(state: AppState, mut msg: TalkMessageDto) -> TalkMessageDto {
@@ -676,10 +691,21 @@ pub async fn broadcast_talk_message(state: AppState, mut msg: TalkMessageDto) ->
         }
     }
 
+    let cloud_ok = matches!(
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            crate::sync_talk_via_space_cloud(&state, true, false),
+        )
+        .await,
+        Ok((true, _, _))
+    );
+
     let final_status = if !delivered_peers.is_empty() {
         "p2p_delivered".to_string()
     } else if wrote_mesh {
         "mesh_synced".to_string()
+    } else if cloud_ok {
+        "cloud_synced".to_string()
     } else {
         "local".to_string()
     };
@@ -883,6 +909,33 @@ pub async fn sync_talk_mesh_once(state: &AppState) -> TalkSyncResultDto {
                     }
                 }
             }
+        }
+    }
+
+    if let Ok((cloud_ok, cloud_chs, cloud_msgs)) = tokio::time::timeout(
+        Duration::from_secs(10),
+        crate::sync_talk_via_space_cloud(state, true, true),
+    )
+    .await
+    {
+        res.cloud_synced = cloud_ok;
+        for ch in cloud_chs {
+            res.pulled_channels += 1;
+            emit_local_talk_event(
+                state,
+                &format!("talk:{}", ch.id),
+                "talk_channel_updated",
+                serde_json::to_value(&ch).unwrap_or_default(),
+            );
+        }
+        for m in cloud_msgs {
+            res.pulled_messages += 1;
+            emit_local_talk_event(
+                state,
+                &format!("talk:{}", m.channel_id),
+                "talk_message",
+                serde_json::to_value(&m).unwrap_or_default(),
+            );
         }
     }
 
@@ -1265,6 +1318,7 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
         .as_ref()
         .map(|p| p.display().to_string())
         .unwrap_or_default();
+    let (cloud_sync_enabled, cloud_synced) = crate::is_talk_cloud_sync_ready(state).await;
 
     TalkDirectoryDto {
         sync_status: TalkSyncStatusDto {
@@ -1275,6 +1329,8 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
             sync_dir: sync_dir_str,
             lan_ip: detect_lan_ipv4(),
             last_checked_ms: now_unix_ms(),
+            cloud_sync_enabled,
+            cloud_synced,
         },
         self_identity: self_id,
         machines,

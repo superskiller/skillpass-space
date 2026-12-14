@@ -36,6 +36,25 @@ fn now_unix_ms_remote() -> u64 {
         .unwrap_or(0)
 }
 
+fn detect_local_lan_ipv4s() -> Vec<String> {
+    let mut out = Vec::new();
+    for probe in ["8.8.8.8:80", "192.168.0.1:80", "10.0.0.1:80", "172.16.0.1:80"] {
+        if let Ok(sock) = UdpSocket::bind("0.0.0.0:0")
+            && sock.connect(probe).is_ok()
+            && let Ok(addr) = sock.local_addr()
+            && let std::net::IpAddr::V4(v4) = addr.ip()
+            && !v4.is_loopback()
+            && !v4.is_unspecified()
+        {
+            let ip_s = v4.to_string();
+            if !out.contains(&ip_s) {
+                out.push(ip_s);
+            }
+        }
+    }
+    out
+}
+
 pub fn sha256_hex(raw: &str) -> String {
     let mut h = Sha256::new();
     h.update(raw.as_bytes());
@@ -187,6 +206,10 @@ struct LanBeaconPacket {
     device_name: String,
     os: String,
     display_count: u32,
+    #[serde(default)]
+    iroh_port: u16,
+    #[serde(default)]
+    lan_ips: Vec<String>,
     #[serde(default)]
     account_tag: String,
     #[serde(default)]
@@ -1566,11 +1589,42 @@ impl RemoteP2pNode {
                 if *listen_stop.borrow() {
                     break;
                 }
-                if let Ok((len, _addr)) = sock.recv_from(&mut buf)
+                if let Ok((len, src_addr)) = sock.recv_from(&mut buf)
                     && let Ok(pkt) = serde_json::from_slice::<LanBeaconPacket>(&buf[..len])
                     && pkt.node_id != listen_node.node_id
                     && !pkt.node_id.is_empty()
                 {
+                    if pkt.iroh_port > 0
+                        && let Ok(remote_id) = EndpointId::from_str(pkt.node_id.trim())
+                    {
+                        let mut addrs: Vec<iroh::TransportAddr> = Vec::new();
+                        if !src_addr.ip().is_unspecified() && !src_addr.ip().is_loopback() {
+                            addrs.push(iroh::TransportAddr::Ip(SocketAddr::new(
+                                src_addr.ip(),
+                                pkt.iroh_port,
+                            )));
+                        }
+                        for ip_str in &pkt.lan_ips {
+                            if let Ok(ip) = ip_str.trim().parse::<std::net::IpAddr>()
+                                && !ip.is_unspecified()
+                                && !ip.is_loopback()
+                            {
+                                let candidate = iroh::TransportAddr::Ip(SocketAddr::new(
+                                    ip,
+                                    pkt.iroh_port,
+                                ));
+                                if !addrs.contains(&candidate) {
+                                    addrs.push(candidate);
+                                }
+                            }
+                        }
+                        if !addrs.is_empty() {
+                            let ep_addr = EndpointAddr::from_parts(remote_id, addrs);
+                            if let Ok(mut sa_guard) = listen_node.static_addrs.try_write() {
+                                sa_guard.insert(pkt.node_id.clone(), ep_addr);
+                            }
+                        }
+                    }
                     let peer = DiscoveredRemotePeer {
                         short_id: pkt.node_id.chars().take(12).collect(),
                         node_id: pkt.node_id.clone(),
@@ -1611,6 +1665,31 @@ impl RemoteP2pNode {
                 }
                 _ = ticker.tick() => {
                     if let Some(ref s) = send_sock {
+                        let iroh_port = self
+                            .endpoint
+                            .as_ref()
+                            .and_then(|ep| {
+                                ep.bound_sockets()
+                                    .into_iter()
+                                    .find(|sa| sa.is_ipv4())
+                                    .or_else(|| ep.bound_sockets().into_iter().next())
+                                    .map(|sa| sa.port())
+                            })
+                            .unwrap_or(0);
+                        let mut lan_ips = detect_local_lan_ipv4s();
+                        if let Some(ref ep) = self.endpoint {
+                            for sa in ep.bound_sockets() {
+                                if let std::net::IpAddr::V4(v4) = sa.ip()
+                                    && !v4.is_unspecified()
+                                    && !v4.is_loopback()
+                                {
+                                    let ip_s = v4.to_string();
+                                    if !lan_ips.contains(&ip_s) {
+                                        lan_ips.push(ip_s);
+                                    }
+                                }
+                            }
+                        }
                         let id = self.identity.read().await;
                         let now = now_unix_ms_remote();
                         let pkt = LanBeaconPacket {
@@ -1619,6 +1698,8 @@ impl RemoteP2pNode {
                             device_name: id.device_name.clone(),
                             os: id.os.clone(),
                             display_count: id.display_count,
+                            iroh_port,
+                            lan_ips: lan_ips.clone(),
                             account_tag: lan_discovery_account_tag(&id.account_hash),
                             sync_key_tag: lan_discovery_sync_tag(&id.sync_key_hash),
                             user_name: id.user_name.clone(),
@@ -1633,6 +1714,18 @@ impl RemoteP2pNode {
                         drop(id);
                         if let Ok(raw) = serde_json::to_vec(&pkt) {
                             let _ = s.send_to(&raw, bcast_target);
+                            for ip_s in &lan_ips {
+                                if let Ok(v4) = ip_s.parse::<std::net::Ipv4Addr>() {
+                                    let octets = v4.octets();
+                                    let subnet_bcast = SocketAddr::new(
+                                        std::net::IpAddr::V4(std::net::Ipv4Addr::new(
+                                            octets[0], octets[1], octets[2], 255,
+                                        )),
+                                        LAN_BEACON_PORT,
+                                    );
+                                    let _ = s.send_to(&raw, subnet_bcast);
+                                }
+                            }
                         }
                     }
                 }
@@ -1666,7 +1759,10 @@ impl RemoteP2pNode {
 
         let connect_fut = async {
             if let Some(addr) = direct_addr {
-                ep.connect(addr, REMOTE_ALPN).await
+                match ep.connect(addr, REMOTE_ALPN).await {
+                    Ok(conn) => Ok(conn),
+                    Err(_) => ep.connect(remote_id, REMOTE_ALPN).await,
+                }
             } else {
                 ep.connect(remote_id, REMOTE_ALPN).await
             }
@@ -2043,6 +2139,8 @@ mod tests {
             device_name: "Studio".to_string(),
             os: "macos".to_string(),
             display_count: 1,
+            iroh_port: 49210,
+            lan_ips: vec!["192.168.28.70".to_string()],
             account_tag: lan_discovery_account_tag(&acct_hash),
             sync_key_tag: lan_discovery_sync_tag(&sync_hash),
             user_name: "Istvan".to_string(),
@@ -2050,6 +2148,8 @@ mod tests {
             share_code_hashes: vec![],
         };
         let serialized = serde_json::to_string(&pkt).unwrap();
+        assert!(serialized.contains("\"iroh_port\":49210"));
+        assert!(serialized.contains("192.168.28.70"));
         assert!(!serialized.contains(&acct_hash));
         assert!(!serialized.contains(&sync_hash));
         assert!(!serialized.contains("account_hash"));

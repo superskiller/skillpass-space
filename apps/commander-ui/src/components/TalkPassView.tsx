@@ -1314,12 +1314,18 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
             <strong className="truncate">TalkPass</strong>
             {syncStatus && (
               <span
-                className={`talk-v2-mesh-dot ${syncStatus.authorized_peers > 0 ? "online" : "idle"}`}
+                className={`talk-v2-mesh-dot ${
+                  syncStatus.authorized_peers > 0 || syncStatus.cloud_synced ? "online" : "idle"
+                }`}
                 style={{ flexShrink: 0 }}
                 title={
-                  syncStatus.authorized_peers > 0
-                    ? trf("{0} gép online P2P hálózaton", "{0} peers online on P2P mesh", [syncStatus.authorized_peers])
-                    : tr("Várakozás más gépekre P2P-n", "Waiting for other peers on P2P")
+                  syncStatus.authorized_peers > 0 && syncStatus.cloud_synced
+                    ? trf("{0} gép online P2P + Felhő szinkron aktív", "{0} peers online P2P + Cloud sync active", [syncStatus.authorized_peers])
+                    : syncStatus.authorized_peers > 0
+                      ? trf("{0} gép online P2P hálózaton", "{0} peers online on P2P mesh", [syncStatus.authorized_peers])
+                      : syncStatus.cloud_synced
+                        ? tr("SkillPass.space titkosított felhőszinkron aktív", "SkillPass.space encrypted cloud sync active")
+                        : tr("Várakozás más gépekre P2P-n", "Waiting for other peers on P2P")
                 }
               />
             )}
@@ -1364,11 +1370,19 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
               </span>
             )}
             <span
-              className={`talk-v2-net-pill ${(syncStatus?.authorized_peers ?? 0) > 0 ? "online" : ""}`}
+              className={`talk-v2-net-pill ${(syncStatus?.authorized_peers ?? 0) > 0 || syncStatus?.cloud_synced ? "online" : ""}`}
             >
-              {(syncStatus?.authorized_peers ?? 0) > 0 ? (
+              {(syncStatus?.authorized_peers ?? 0) > 0 && syncStatus?.cloud_synced ? (
+                <>
+                  <Wifi size={11} /> {syncStatus?.authorized_peers} {tr("P2P + Felhő", "P2P + Cloud")}
+                </>
+              ) : (syncStatus?.authorized_peers ?? 0) > 0 ? (
                 <>
                   <Wifi size={11} /> {syncStatus?.authorized_peers} {tr("gép P2P", "peers P2P")}
+                </>
+              ) : syncStatus?.cloud_synced ? (
+                <>
+                  <Wifi size={11} /> {tr("Felhő szinkron", "Cloud sync")}
                 </>
               ) : (
                 <>

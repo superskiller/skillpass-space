@@ -1155,6 +1155,230 @@ impl VaultManager {
         serde_json::from_slice(&pt).context("Corrupt decrypted ZK JSON payload")
     }
 
+    fn cloud_sync_key_path(&self) -> PathBuf {
+        self.vault_dir.join("cloud_sync_key.bin")
+    }
+
+    /// Returns `"custom_zk_passphrase"` if a custom Zero-Knowledge sync passphrase key is configured,
+    /// or `"auto_e2e"` when seamless multi-device E2E encryption is active.
+    pub fn cloud_sync_key_mode(&self) -> &'static str {
+        if let Ok(bytes) = fs::read(self.cloud_sync_key_path())
+            && bytes.len() == 32
+        {
+            "custom_zk_passphrase"
+        } else {
+            "auto_e2e"
+        }
+    }
+
+    fn read_custom_cloud_sync_key(&self) -> Option<Zeroizing<[u8; 32]>> {
+        let bytes = fs::read(self.cloud_sync_key_path()).ok()?;
+        if bytes.len() != 32 {
+            return None;
+        }
+        let mut out = Zeroizing::new([0u8; 32]);
+        out.copy_from_slice(&bytes);
+        Some(out)
+    }
+
+    fn derive_auto_e2e_cloud_key(account_sub: &str) -> Zeroizing<[u8; 32]> {
+        let norm = account_sub.trim().to_ascii_lowercase();
+        let identity = if norm.is_empty() {
+            "local-default".to_string()
+        } else {
+            norm
+        };
+        let key_material = blake3::hash(format!("skillpass-e2e-acct-v2:{identity}").as_bytes());
+        Zeroizing::new(blake3::derive_key(
+            "skillpass-space-auto-e2e-v2-2026",
+            key_material.as_bytes(),
+        ))
+    }
+
+    /// Configures or clears the optional custom Zero-Knowledge Sync Passphrase for cloud sync.
+    /// Empty passphrase clears the custom key and restores automatic multi-device E2E mode.
+    pub fn set_cloud_sync_passphrase(&self, account_sub: &str, passphrase: &str) -> Result<String> {
+        let p_trim = passphrase.trim();
+        let path = self.cloud_sync_key_path();
+        if p_trim.is_empty() {
+            if path.exists() {
+                let _ = fs::remove_file(&path);
+            }
+            return Ok("auto_e2e".to_string());
+        }
+        let norm = account_sub.trim().to_ascii_lowercase();
+        let salt_hash = blake3::hash(format!("skillpass-zk-sync-v2:{norm}").as_bytes());
+        let kek = derive_kek(p_trim, &salt_hash.as_bytes()[..16])?;
+        let tmp = path.with_extension("bin.tmp");
+        fs::write(&tmp, kek.as_slice())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+        }
+        fs::rename(&tmp, &path)?;
+        Ok("custom_zk_passphrase".to_string())
+    }
+
+    fn primary_cloud_key_for_account(&self, account_sub: &str) -> Result<Zeroizing<[u8; 32]>> {
+        if let Some(custom) = self.read_custom_cloud_sync_key() {
+            return Ok(custom);
+        }
+        if !account_sub.trim().is_empty() {
+            return Ok(Self::derive_auto_e2e_cloud_key(account_sub));
+        }
+        if let Ok(dek) = self.current_dek() {
+            return Ok(dek);
+        }
+        bail!(
+            "Zero-Knowledge kulcs nem elérhető: lépj be SkillPass.ID-vel, adj meg egyedi Szinkron jelmondatot, vagy oldd fel a Vaultot."
+        )
+    }
+
+    fn candidate_cloud_keys_for_account(&self, account_sub: &str) -> Vec<Zeroizing<[u8; 32]>> {
+        let mut keys = Vec::with_capacity(3);
+        if let Some(custom) = self.read_custom_cloud_sync_key() {
+            keys.push(custom);
+        }
+        if let Ok(dek) = self.current_dek() {
+            keys.push(dek);
+        }
+        if !account_sub.trim().is_empty() {
+            keys.push(Self::derive_auto_e2e_cloud_key(account_sub));
+        }
+        keys
+    }
+
+    /// Encrypts cloud payload bytes client-side (`SPZK1\0` ChaCha20-Poly1305) using custom ZK sync key
+    /// if configured, or automatic account-scoped E2E encryption so locked local Vaults never block sync.
+    pub fn seal_cloud_blob_for_account(
+        &self,
+        account_sub: &str,
+        aad_path: &str,
+        plaintext: &[u8],
+    ) -> Result<Vec<u8>> {
+        let key = self.primary_cloud_key_for_account(account_sub)?;
+        let subkey = Zeroizing::new(blake3::derive_key(ZK_CLOUD_BLOB_CONTEXT, &*key));
+        let mut nonce = [0u8; 12];
+        rand::rng().fill_bytes(&mut nonce);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&*subkey));
+        let ct = cipher
+            .encrypt(
+                Nonce::from_slice(&nonce),
+                Payload {
+                    msg: plaintext,
+                    aad: aad_path.as_bytes(),
+                },
+            )
+            .map_err(|e| anyhow::anyhow!("Cloud E2E blob encryption failed: {e}"))?;
+        let mut out = Vec::with_capacity(ZK_CLOUD_BLOB_MAGIC.len() + nonce.len() + ct.len());
+        out.extend_from_slice(ZK_CLOUD_BLOB_MAGIC);
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&ct);
+        Ok(out)
+    }
+
+    /// Decrypts a `SPZK1\0` cloud blob using custom ZK sync key, unlocked Vault DEK, or auto E2E key.
+    pub fn open_cloud_blob_for_account(
+        &self,
+        account_sub: &str,
+        aad_path: &str,
+        data: &[u8],
+    ) -> Result<Vec<u8>> {
+        const MIN_LEN: usize = 6 + 12 + 16;
+        if data.len() < MIN_LEN || !data.starts_with(ZK_CLOUD_BLOB_MAGIC) {
+            bail!("Invalid Zero-Knowledge cloud blob header or truncated ciphertext");
+        }
+        let nonce = &data[6..18];
+        let ct = &data[18..];
+        for key in self.candidate_cloud_keys_for_account(account_sub) {
+            let subkey = Zeroizing::new(blake3::derive_key(ZK_CLOUD_BLOB_CONTEXT, &*key));
+            let cipher = ChaCha20Poly1305::new(Key::from_slice(&*subkey));
+            if let Ok(pt) = cipher.decrypt(
+                Nonce::from_slice(nonce),
+                Payload {
+                    msg: ct,
+                    aad: aad_path.as_bytes(),
+                },
+            ) {
+                return Ok(pt);
+            }
+        }
+        bail!(
+            "Ezt a felhő fájlt egyedi Zero-Knowledge szinkron-jelszó védi. Add meg ugyanazt a szinkron-jelszót a Beállításokban!"
+        )
+    }
+
+    /// Serializes & encrypts JSON into a `ZkCloudEnvelope` using account-scoped E2E or custom ZK key.
+    pub fn seal_cloud_json_for_account<T: Serialize>(
+        &self,
+        account_sub: &str,
+        aad: &str,
+        value: &T,
+    ) -> Result<ZkCloudEnvelope> {
+        let key = self.primary_cloud_key_for_account(account_sub)?;
+        let subkey = Zeroizing::new(blake3::derive_key(ZK_CLOUD_JSON_CONTEXT, &*key));
+        let raw = Zeroizing::new(serde_json::to_vec(value)?);
+        let mut nonce = [0u8; 12];
+        rand::rng().fill_bytes(&mut nonce);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&*subkey));
+        let ct = cipher
+            .encrypt(
+                Nonce::from_slice(&nonce),
+                Payload {
+                    msg: raw.as_slice(),
+                    aad: aad.as_bytes(),
+                },
+            )
+            .map_err(|e| anyhow::anyhow!("Cloud E2E JSON encryption failed: {e}"))?;
+        Ok(ZkCloudEnvelope {
+            version: 1,
+            alg: "chacha20poly1305-blake3".to_string(),
+            aad: aad.to_string(),
+            nonce_hex: hex::encode(nonce),
+            ciphertext_hex: hex::encode(ct),
+        })
+    }
+
+    /// Decrypts a `ZkCloudEnvelope` using custom ZK sync key, unlocked Vault DEK, or auto E2E key.
+    pub fn open_cloud_json_for_account<T: for<'de> Deserialize<'de>>(
+        &self,
+        account_sub: &str,
+        expected_aad: &str,
+        env: &ZkCloudEnvelope,
+    ) -> Result<T> {
+        if env.version != 1 {
+            bail!("Unsupported Zero-Knowledge envelope version: {}", env.version);
+        }
+        if env.aad != expected_aad {
+            bail!(
+                "Zero-Knowledge envelope AAD mismatch (expected '{expected_aad}', got '{}')",
+                env.aad
+            );
+        }
+        let nonce_bytes = hex::decode(&env.nonce_hex).context("Corrupt ZK envelope nonce")?;
+        if nonce_bytes.len() != 12 {
+            bail!("Invalid ZK envelope nonce length");
+        }
+        let ct_bytes = hex::decode(&env.ciphertext_hex).context("Corrupt ZK envelope ciphertext")?;
+        for key in self.candidate_cloud_keys_for_account(account_sub) {
+            let subkey = Zeroizing::new(blake3::derive_key(ZK_CLOUD_JSON_CONTEXT, &*key));
+            let cipher = ChaCha20Poly1305::new(Key::from_slice(&*subkey));
+            if let Ok(pt) = cipher.decrypt(
+                Nonce::from_slice(&nonce_bytes),
+                Payload {
+                    msg: ct_bytes.as_slice(),
+                    aad: expected_aad.as_bytes(),
+                },
+            ) {
+                return serde_json::from_slice(&pt).context("Corrupt decrypted ZK JSON payload");
+            }
+        }
+        bail!(
+            "A felhő-pillanatkép egyedi Zero-Knowledge szinkron-jelszóval van védve. Add meg ugyanazt a szinkron-jelszót a Beállításokban!"
+        )
+    }
+
     pub fn device_x25519_keypair(&self) -> Result<(Zeroizing<[u8; 32]>, X25519KeypairDto)> {
         let dek = self.current_dek()?;
         let sk = Zeroizing::new(blake3::derive_key("skillpass-zk/v1/device-x25519-sk", &*dek));
@@ -4623,6 +4847,55 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn account_cloud_sync_works_across_two_locked_vaults_and_custom_passphrase() {
+        let base = std::env::temp_dir().join(format!("skillpass_acct_e2e_{}", Uuid::new_v4()));
+        let vm_mac1 = VaultManager::open(base.join("mac1")).unwrap();
+        let vm_mac2 = VaultManager::open(base.join("mac2")).unwrap();
+        let sub = "sub_istvan_123";
+
+        // Both Vaults are locked/uninitialized, yet Auto-E2E encrypts & decrypts seamlessly
+        assert_eq!(vm_mac1.cloud_sync_key_mode(), "auto_e2e");
+        let pt = b"DrivePass backup payload across machines";
+        let sealed = vm_mac1
+            .seal_cloud_blob_for_account(sub, "DrivePass/USB/file.txt", pt)
+            .unwrap();
+        assert!(is_zk_cloud_blob(&sealed));
+        assert!(!sealed.windows(pt.len()).any(|w| w == pt));
+        let opened = vm_mac2
+            .open_cloud_blob_for_account(sub, "DrivePass/USB/file.txt", &sealed)
+            .unwrap();
+        assert_eq!(opened, pt);
+
+        // Wrong account fails closed
+        assert!(
+            vm_mac2
+                .open_cloud_blob_for_account("sub_other_user", "DrivePass/USB/file.txt", &sealed)
+                .is_err()
+        );
+
+        // Custom Zero-Knowledge Sync Passphrase isolates payloads until entered on Mac 2
+        assert_eq!(
+            vm_mac1.set_cloud_sync_passphrase(sub, "Titanium-2026!").unwrap(),
+            "custom_zk_passphrase"
+        );
+        let zk_env = vm_mac1
+            .seal_cloud_json_for_account(sub, "skillpass-zk/v1/profile-sections", &"Titkos jegyzet")
+            .unwrap();
+        assert!(
+            vm_mac2
+                .open_cloud_json_for_account::<String>(sub, "skillpass-zk/v1/profile-sections", &zk_env)
+                .is_err()
+        );
+        vm_mac2.set_cloud_sync_passphrase(sub, "Titanium-2026!").unwrap();
+        let dec: String = vm_mac2
+            .open_cloud_json_for_account(sub, "skillpass-zk/v1/profile-sections", &zk_env)
+            .unwrap();
+        assert_eq!(dec, "Titkos jegyzet");
+
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

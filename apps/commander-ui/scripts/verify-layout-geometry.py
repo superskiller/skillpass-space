@@ -514,6 +514,14 @@ def install_mock_daemon_routes(page) -> None:
                 "mlkem768_ek_hex": "00" * 32,
                 "x25519_pk_hex": "00" * 32,
             }
+        elif ep == "/api/vault/cloud-sync-key":
+            data = {
+                "mode": "auto_e2e",
+                "custom_passphrase_set": False,
+                "auto_e2e_ready": True,
+                "account_sub_present": True,
+                "vault_unlocked": False,
+            }
         elif ep == "/api/sync/dashboard":
             data = {
                 "p2p_active": True,

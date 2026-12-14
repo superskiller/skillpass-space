@@ -54,6 +54,7 @@ import type {
   AppSettingsBundle,
   ClientDiagnosticsSnapshot,
   CloudPushConflictDto,
+  CloudSyncKeyStatusDto,
   ConflictPolicy,
   DiagnosticsPayload,
   DriveFileEntryDto,
@@ -413,6 +414,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [sovErr, setSovErr] = useState<string | null>(null);
   const [sovShowAdvanced, setSovShowAdvanced] = useState(false);
   const [egressAudit, setEgressAudit] = useState<NetworkEgressAuditDto | null>(null);
+  const [cloudSyncKey, setCloudSyncKey] = useState<CloudSyncKeyStatusDto | null>(null);
+  const [syncPassInput, setSyncPassInput] = useState("");
+  const [syncPassOpen, setSyncPassOpen] = useState(false);
+  const [syncPassBusy, setSyncPassBusy] = useState(false);
+  const [syncPassMsg, setSyncPassMsg] = useState<string | null>(null);
+  const [syncPassErr, setSyncPassErr] = useState<string | null>(null);
   const [meshStatus, setMeshStatus] = useState<NetworkMeshStatusDto | null>(null);
   const [meshUriInput, setMeshUriInput] = useState("");
   const [meshBusy, setMeshBusy] = useState(false);
@@ -459,6 +466,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       .getNetworkEgressAudit()
       .then((res) => {
         if (active) setEgressAudit(res);
+      })
+      .catch(() => {});
+    api
+      .getCloudSyncKeyStatus()
+      .then((res) => {
+        if (active) setCloudSyncKey(res);
       })
       .catch(() => {});
     api
@@ -1119,7 +1132,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       title: t("settings.tab.updates"),
       sub: updateStatus?.update_available
         ? trf("Új: {0}", "New: {0}", [updateStatus.latest_version || ""])
-        : `v${updateStatus?.current_version || "2.19.0"}`,
+        : `v${updateStatus?.current_version || "2.19.1"}`,
     },
     {
       id: "support",
@@ -1337,18 +1350,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   [
                     {
                       id: "eu_cosmos",
-                      title: tr("EU Cosmos (Alapértelmezett)", "EU Cosmos (Default)"),
-                      desc: tr("0 Big-Tech · EU Relay, Pkarr, TURN, Signal & Whisper tükör", "Zero Big-Tech · EU Relay, Pkarr, TURN, Signal & Whisper mirror"),
+                      title: tr("EU Cosmos Felhő + P2P (Alapértelmezett)", "EU Cosmos Cloud + P2P (Default)"),
+                      desc: tr("0 Big-Tech · Szinkron gépek és mobil között, titkosított EU szerverrel", "Zero Big-Tech · Sync across computers & mobile with encrypted EU server"),
                     },
                     {
                       id: "custom_self_hosted",
                       title: tr("Saját / Vállalati szerver (BYO)", "Own / Enterprise Server (BYO)"),
-                      desc: tr("Tetszőleges saját relay, DNS, TURN, signal vagy registry URL", "Any custom relay, DNS, TURN, signal, updates or registry URL"),
+                      desc: tr("A céged saját szervere végzi a szinkront (saját relay, DNS, registry URL)", "Your organization's own server handles sync (custom relay, DNS, registry)"),
                     },
                     {
                       id: "local_only",
-                      title: tr("Csak helyi hálózat / Offline", "Local LAN Only / Air-gapped"),
-                      desc: tr("Semmilyen külső kimenő forgalom, kizárólag mDNS és helyi Wi-Fi", "Zero external traffic; mDNS and local Wi-Fi only"),
+                      title: tr("Csak ezen a gépen / Helyi hálózat", "This Machine / Local Network Only"),
+                      desc: tr("0 internet · Semmi nem hagyja el az irodát, csak helyi Wi-Fi / LAN P2P", "Zero internet · Nothing leaves your office, only local Wi-Fi / LAN P2P"),
                     },
                     {
                       id: "standard",
@@ -1798,20 +1811,110 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               </div>
 
-              <div className="sov-zk-badge" style={{ marginTop: 8 }}>
-                <ShieldCheck size={13} style={{ flexShrink: 0 }} />
-                <span>
-                  {egressAudit && !egressAudit.vault_unlocked
-                    ? tr(
-                        "Zero-Knowledge AEAD (SPZK1): A Vault jelenleg zárva van — a felhő feltöltés előtt oldd fel a Vaultot!",
-                        "Zero-Knowledge AEAD (SPZK1): Vault is currently locked — unlock your Vault before cloud uploads!"
-                      )
-                    : tr(
-                        "Zero-Knowledge AEAD (SPZK1 · ChaCha20-Poly1305) aktív: minden felhőbe küldött adat a gépeden titkosítva indul el.",
-                        "Zero-Knowledge AEAD (SPZK1 · ChaCha20-Poly1305) active: all cloud payloads are encrypted client-side before leaving your device."
-                      )}
-                </span>
+              <div className="sov-zk-badge" style={{ marginTop: 8, justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <ShieldCheck size={13} style={{ flexShrink: 0 }} />
+                  <span>
+                    {cloudSyncKey?.custom_passphrase_set
+                      ? tr(
+                          "Saját Zero-Knowledge Szinkron Jelmondat aktív (ChaCha20-Poly1305) — automatikus felhőszinkron minden gépen.",
+                          "Custom Zero-Knowledge Sync Passphrase active (ChaCha20-Poly1305) — automatic cloud sync across devices."
+                        )
+                      : cloudSyncKey?.auto_e2e_ready || authAuthenticated
+                        ? tr(
+                            "Automatikus E2E titkosítás aktív (ChaCha20-Poly1305) — a jegyzetek, TalkPass és mentések a Vault külön nyitása nélkül is szinkronizálnak.",
+                            "Automatic E2E encryption active (ChaCha20-Poly1305) — NotesPass, TalkPass & backups sync seamlessly without unlocking your local Vault."
+                          )
+                        : tr(
+                            "Lépj be SkillPass.ID-vel (vagy adj meg egyedi Szinkron jelmondatot) az automatikus E2E felhőtitkosításhoz.",
+                            "Sign in with SkillPass.ID (or set a custom Sync passphrase) for automatic E2E cloud encryption."
+                          )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn-xs"
+                  onClick={() => {
+                    setSyncPassOpen((v) => !v);
+                    setSyncPassMsg(null);
+                    setSyncPassErr(null);
+                  }}
+                >
+                  {syncPassOpen
+                    ? tr("Bezárás", "Close")
+                    : tr("Saját jelmondat (opcionális)", "Custom passphrase (optional)")}
+                </button>
               </div>
+              {syncPassOpen && (
+                <div className="sp-zk-custom-box">
+                  <div className="muted-sm">
+                    {tr(
+                      "Alapértelmezetten a SkillPass.ID fiókod automatikus E2E kulcsát használjuk. Ha teljes szervertől független Zero-Knowledge védelmet szeretnél, adj meg saját szinkron jelmondatot (minden gépeden ugyanazt):",
+                      "By default your SkillPass.ID automatic E2E key is used. For zero-server-knowledge across devices, optionally set the same custom passphrase on each machine:"
+                    )}
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <input
+                      type="password"
+                      value={syncPassInput}
+                      onChange={(e) => setSyncPassInput(e.target.value)}
+                      placeholder={tr("Legalább 6 karakteres saját jelmondat…", "At least 6-character custom passphrase…")}
+                      style={{ flex: 1, minWidth: 200 }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-xs primary"
+                      disabled={syncPassBusy || syncPassInput.trim().length < 6}
+                      onClick={async () => {
+                        setSyncPassBusy(true);
+                        setSyncPassErr(null);
+                        setSyncPassMsg(null);
+                        try {
+                          const st = await api.setCloudSyncPassphrase(syncPassInput.trim());
+                          setCloudSyncKey(st);
+                          setSyncPassInput("");
+                          setSyncPassMsg(
+                            tr("Saját Zero-Knowledge szinkron jelmondat aktiválva.", "Custom Zero-Knowledge sync passphrase activated.")
+                          );
+                        } catch (e) {
+                          setSyncPassErr(e instanceof Error ? e.message : String(e));
+                        } finally {
+                          setSyncPassBusy(false);
+                        }
+                      }}
+                    >
+                      {tr("Aktiválás", "Enable")}
+                    </button>
+                    {cloudSyncKey?.custom_passphrase_set && (
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        disabled={syncPassBusy}
+                        onClick={async () => {
+                          setSyncPassBusy(true);
+                          setSyncPassErr(null);
+                          setSyncPassMsg(null);
+                          try {
+                            const st = await api.setCloudSyncPassphrase("");
+                            setCloudSyncKey(st);
+                            setSyncPassMsg(
+                              tr("Visszaállítva automatikus SkillPass.ID E2E kulcsra.", "Reset to automatic SkillPass.ID E2E key.")
+                            );
+                          } catch (e) {
+                            setSyncPassErr(e instanceof Error ? e.message : String(e));
+                          } finally {
+                            setSyncPassBusy(false);
+                          }
+                        }}
+                      >
+                        {tr("Visszaállítás automatikusra", "Reset to Auto E2E")}
+                      </button>
+                    )}
+                  </div>
+                  {syncPassMsg && <div className="sov-feedback ok">{syncPassMsg}</div>}
+                  {syncPassErr && <div className="sov-feedback err">{syncPassErr}</div>}
+                </div>
+              )}
               {sovDraft.mode === "local_only" && (
                 <div className="sov-feedback err" style={{ marginTop: 6 }}>
                   {tr(
@@ -3509,7 +3612,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="ws-card">
               <div>
                 <strong>
-                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.19.0"}
+                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.19.1"}
                 </strong>
                 <div className="dict-ref" style={{ marginTop: 3 }}>
                   {updateStatus?.last_error

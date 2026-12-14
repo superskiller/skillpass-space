@@ -920,6 +920,10 @@ fn build_router_and_state(
         .route("/api/vault/containers/{id}/open", post(vault_containers_open_handler))
         .route("/api/vault/containers/{id}", axum::routing::delete(vault_containers_delete_handler))
         .route("/api/vault/skillpass", get(vault_get_skillpass_handler).put(vault_set_skillpass_handler))
+        .route(
+            "/api/vault/cloud-sync-key",
+            get(vault_cloud_sync_key_get_handler).post(vault_cloud_sync_key_post_handler),
+        )
         .route("/api/catalog/volumes", get(catalog_volumes_handler))
         .route("/api/catalog/scan", post(catalog_scan_handler))
         .route("/api/catalog/search", get(catalog_search_handler))
@@ -2367,9 +2371,10 @@ impl Default for SpaceProfileConfig {
 
 fn seal_profile_for_cloud(
     vault: &filepass_vault::VaultManager,
+    account_sub: &str,
     mut cfg: SpaceProfileConfig,
 ) -> Result<SpaceProfileConfig> {
-    let env = vault.seal_cloud_json(CLOUD_PROFILE_SECTIONS_AAD, &cfg.sections)?;
+    let env = vault.seal_cloud_json_for_account(account_sub, CLOUD_PROFILE_SECTIONS_AAD, &cfg.sections)?;
     cfg.zk_sections_envelope = Some(env);
     cfg.sections = SpaceProfileSections::default();
     Ok(cfg)
@@ -2377,10 +2382,12 @@ fn seal_profile_for_cloud(
 
 fn open_profile_from_cloud(
     vault: &filepass_vault::VaultManager,
+    account_sub: &str,
     mut cfg: SpaceProfileConfig,
 ) -> Result<SpaceProfileConfig> {
     if let Some(env) = cfg.zk_sections_envelope.take() {
-        cfg.sections = vault.open_cloud_json(CLOUD_PROFILE_SECTIONS_AAD, &env)?;
+        cfg.sections =
+            vault.open_cloud_json_for_account(account_sub, CLOUD_PROFILE_SECTIONS_AAD, &env)?;
     }
     Ok(cfg)
 }
@@ -3932,6 +3939,7 @@ async fn profile_cloud_push_handler(
         std::time::Duration::from_secs(25),
     );
     let active_sub_pre = resolve_active_profile_sub(&state).await;
+    let account_sub = active_sub_pre.as_deref().unwrap_or("");
     let prof_path_pre = profile_file_path_for(&state, active_sub_pre.as_deref());
 
     // Pre-flight check against existing cloud snapshot to archive a cloud backup and block accidental overwrite
@@ -3957,13 +3965,13 @@ async fn profile_cloud_push_handler(
             && let Ok(mut remote_cfg) = serde_json::from_slice::<SpaceProfileConfig>(&rbytes)
         {
             if remote_cfg.zk_sections_envelope.is_some() {
-                remote_cfg = match open_profile_from_cloud(&state.vault, remote_cfg) {
+                remote_cfg = match open_profile_from_cloud(&state.vault, account_sub, remote_cfg) {
                     Ok(opened) => opened,
                     Err(e) => {
                         return api_err(
                             StatusCode::LOCKED,
                             format!(
-                                "Zero-Knowledge védelem: a felhőben tárolt pillanatkép visszafejtéséhez oldd fel a Vaultot ({e:#})"
+                                "Zero-Knowledge védelem: nem sikerült visszafejteni a felhőben tárolt pillanatképet — ellenőrizd a Szinkron jelmondatod vagy oldd fel a Vaultot ({e:#})"
                             ),
                         );
                     }
@@ -4025,13 +4033,13 @@ async fn profile_cloud_push_handler(
         }
     }
 
-    let sealed_payload = match seal_profile_for_cloud(&state.vault, payload.clone()) {
+    let sealed_payload = match seal_profile_for_cloud(&state.vault, account_sub, payload.clone()) {
         Ok(s) => s,
         Err(e) => {
             return api_err(
                 StatusCode::LOCKED,
                 format!(
-                    "Zero-Knowledge védelem: oldd fel (vagy inicializáld) a helyi Vaultot a SkillPass.space felhőszinkron előtt — nyílt szövegű feltöltés letiltva! ({e:#})"
+                    "Zero-Knowledge titkosítás nem érhető el — lépj be SkillPass.ID-vel vagy oldd fel a Vaultot! ({e:#})"
                 ),
             );
         }
@@ -4275,14 +4283,16 @@ async fn profile_cloud_pull_handler(State(state): State<AppState>) -> Response {
         Ok(r) => r,
         Err(e) => return api_err(StatusCode::BAD_GATEWAY, format!("Érvénytelen profil JSON: {e:#}")),
     };
+    let active_sub = resolve_active_profile_sub(&state).await;
+    let account_sub = active_sub.as_deref().unwrap_or("");
     if remote.zk_sections_envelope.is_some() {
-        remote = match open_profile_from_cloud(&state.vault, remote) {
+        remote = match open_profile_from_cloud(&state.vault, account_sub, remote) {
             Ok(opened) => opened,
             Err(e) => {
                 return api_err(
                     StatusCode::LOCKED,
                     format!(
-                        "Zero-Knowledge védelem: oldd fel a Vaultot a megfelelő kulccsal a felhő-pillanatkép visszafejtéséhez ({e:#})"
+                        "Zero-Knowledge védelem: nem sikerült visszafejteni a felhő-pillanatképet — ha saját szinkron jelmondatot állítottál be egy másik gépen, add meg itt a Beállítások → SkillPass.space Szinkron fülön ({e:#})"
                     ),
                 );
             }
@@ -4295,7 +4305,6 @@ async fn profile_cloud_pull_handler(State(state): State<AppState>) -> Response {
 
     let ws_dir = state.workspaces_dir.clone();
     let loc_dir = state.locales_dir.clone();
-    let active_sub = resolve_active_profile_sub(&state).await;
     let prof_path = profile_file_path_for(&state, active_sub.as_deref());
     if let Ok(before_snap) = export_full_profile_with_superapp(&state).await {
         let hp = prof_path.clone();
@@ -6097,6 +6106,81 @@ async fn vault_lock_handler(State(state): State<AppState>) -> impl IntoResponse 
     Json(serde_json::json!({ "ok": true }))
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CloudSyncKeyStatusDto {
+    mode: String,
+    custom_passphrase_set: bool,
+    auto_e2e_ready: bool,
+    account_sub_present: bool,
+    vault_unlocked: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CloudSyncKeySetReq {
+    #[serde(default)]
+    passphrase: Option<String>,
+}
+
+async fn vault_cloud_sync_key_get_handler(State(state): State<AppState>) -> Response {
+    let active_sub = resolve_active_profile_sub(&state).await.unwrap_or_default();
+    let account_sub_present = !active_sub.trim().is_empty();
+    let vault = state.vault.clone();
+    let status = tokio::task::spawn_blocking(move || {
+        let mode = vault.cloud_sync_key_mode().to_string();
+        let vault_unlocked = vault.is_unlocked();
+        CloudSyncKeyStatusDto {
+            custom_passphrase_set: mode == "custom_zk_passphrase",
+            auto_e2e_ready: account_sub_present || mode == "custom_zk_passphrase" || vault_unlocked,
+            mode,
+            account_sub_present,
+            vault_unlocked,
+        }
+    })
+    .await;
+    match status {
+        Ok(dto) => Json(dto).into_response(),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn vault_cloud_sync_key_post_handler(
+    State(state): State<AppState>,
+    Json(req): Json<CloudSyncKeySetReq>,
+) -> Response {
+    let active_sub = resolve_active_profile_sub(&state).await.unwrap_or_default();
+    let account_sub_present = !active_sub.trim().is_empty();
+    let vault = state.vault.clone();
+    let pass = req.passphrase.unwrap_or_default();
+    let sub_c = active_sub.clone();
+    let res = tokio::task::spawn_blocking(move || -> anyhow::Result<CloudSyncKeyStatusDto> {
+        vault.set_cloud_sync_passphrase(&sub_c, &pass)?;
+        let mode = vault.cloud_sync_key_mode().to_string();
+        let vault_unlocked = vault.is_unlocked();
+        Ok(CloudSyncKeyStatusDto {
+            custom_passphrase_set: mode == "custom_zk_passphrase",
+            auto_e2e_ready: account_sub_present || mode == "custom_zk_passphrase" || vault_unlocked,
+            mode,
+            account_sub_present,
+            vault_unlocked,
+        })
+    })
+    .await;
+    match res {
+        Ok(Ok(dto)) => {
+            record_audit_event(
+                &state,
+                "cloud_sync_key_updated",
+                "cloud-sync-key.bin",
+                serde_json::json!({ "mode": dto.mode }),
+            )
+            .await;
+            Json(dto).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 async fn vault_list_secrets_handler(State(state): State<AppState>) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.list_secrets()).await {
@@ -7311,6 +7395,7 @@ fn rule_mode_for_remote_tier(tier: Option<&str>) -> &'static str {
 
 async fn upload_drive_file_bytes_to_space(
     vault: &filepass_vault::VaultManager,
+    account_sub: &str,
     client: &reqwest::Client,
     access_token: &str,
     drive_folder: &str,
@@ -7320,10 +7405,10 @@ async fn upload_drive_file_bytes_to_space(
 ) -> anyhow::Result<u64> {
     let remote_key = format!("DrivePass/{drive_folder}/{clean_rel}");
     let sealed_bytes = vault
-        .seal_cloud_blob(&remote_key, &bytes)
+        .seal_cloud_blob_for_account(account_sub, &remote_key, &bytes)
         .map_err(|e| {
             anyhow::anyhow!(
-                "Zero-Knowledge védelem: oldd fel (vagy inicializáld) a Vaultot a felhős fájltitkosításhoz ({e:#})"
+                "Zero-Knowledge fájltitkosítás nem érhető el — lépj be SkillPass.ID-vel vagy oldd fel a Vaultot ({e:#})"
             )
         })?;
     let encoded_key = encode_query_value(&remote_key);
@@ -7372,8 +7457,10 @@ async fn upload_single_drive_file_to_space_cloud(
     }
     let bytes = tokio::fs::read(&disk_path).await?;
     let drive_folder = drive_cloud_folder_name(&drive.label, &drive.id);
+    let (_, sub, _, _, _) = resolve_drive_identity(state).await;
     upload_drive_file_bytes_to_space(
         &state.vault,
+        &sub,
         client,
         access_token,
         &drive_folder,
@@ -7394,8 +7481,9 @@ async fn backup_drive_files_to_space_cloud(
     let vault = state.vault.clone();
     let did = drive_id.to_string();
     let (dev, sub, lbl, _, _) = resolve_drive_identity(state).await;
+    let list_sub = sub.clone();
     let (drive_opt, files) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-        let all = vault.list_drives(&dev, &sub, &lbl)?;
+        let all = vault.list_drives(&dev, &list_sub, &lbl)?;
         let d = all.into_iter().find(|x| x.id == did);
         let f = if d.is_some() {
             vault.list_drive_files(&did, None, 10000)?
@@ -7449,6 +7537,7 @@ async fn backup_drive_files_to_space_cloud(
         let tier = security_tier_for_rule_mode(&entry.effective_mode);
         match upload_drive_file_bytes_to_space(
             &state.vault,
+            &sub,
             client,
             access_token,
             &drive_folder,
@@ -8692,7 +8781,8 @@ async fn drive_cloud_sync_handler(
         {
             payload.sections.superapp_snapshot = Some(snap);
         }
-        if let Ok(sealed_payload) = seal_profile_for_cloud(&state.vault, payload)
+        let active_sub = resolve_active_profile_sub(&state).await.unwrap_or_default();
+        if let Ok(sealed_payload) = seal_profile_for_cloud(&state.vault, &active_sub, payload)
             && let Ok(body) = serde_json::to_vec(&sealed_payload)
         {
             let endpoint = validate_cloud_endpoint(&cfg.cloud_endpoint_url)
@@ -8883,7 +8973,8 @@ async fn drive_cloud_restore_handler(
             }
         };
         let plain_bytes: Vec<u8> = if filepass_vault::is_zk_cloud_blob(&bytes) {
-            match state.vault.open_cloud_blob(&key, &bytes) {
+            let restore_sub = resolve_active_profile_sub(&state).await.unwrap_or_default();
+            match state.vault.open_cloud_blob_for_account(&restore_sub, &key, &bytes) {
                 Ok(pt) => pt,
                 Err(e) => {
                     errors.push(format!("{clean_rel}: {e:#}"));
@@ -10164,6 +10255,7 @@ async fn push_transfer_profile_updates_to_cloud(
     // Safe read-merge-write so backing up a transfer job never overwrites remote settings
     let mut remote_base = cfg.clone();
     let mut put_etag = cfg.etag.clone();
+    let active_sub = resolve_active_profile_sub(&state).await.unwrap_or_default();
     if let Ok(get_resp) = client
         .get(&endpoint)
         .bearer_auth(access_token.as_str())
@@ -10180,13 +10272,13 @@ async fn push_transfer_profile_updates_to_cloud(
             && let Ok(parsed) = serde_json::from_slice::<SpaceProfileConfig>(&bytes)
         {
             let opened = if parsed.zk_sections_envelope.is_some() {
-                match open_profile_from_cloud(&state.vault, parsed) {
+                match open_profile_from_cloud(&state.vault, &active_sub, parsed) {
                     Ok(p) => p,
                     Err(e) => {
                         return Ok((
                             false,
                             Some(format!(
-                                "Zero-Knowledge védelem: oldd fel a Vaultot a felhős átviteli előzmény visszafejtéséhez ({e:#})"
+                                "Zero-Knowledge védelem: nem sikerült visszafejteni a felhős átviteli előzményt ({e:#})"
                             )),
                         ));
                     }
@@ -10208,13 +10300,13 @@ async fn push_transfer_profile_updates_to_cloud(
     }
     remote_base.updated_at_ms = now_unix_ms();
 
-    let sealed_remote_base = match seal_profile_for_cloud(&state.vault, remote_base) {
+    let sealed_remote_base = match seal_profile_for_cloud(&state.vault, &active_sub, remote_base) {
         Ok(s) => s,
         Err(e) => {
             return Ok((
                 false,
                 Some(format!(
-                    "Zero-Knowledge védelem: oldd fel a Vaultot a felhős mentéshez ({e:#})"
+                    "Zero-Knowledge titkosítás nem érhető el a felhős mentéshez ({e:#})"
                 )),
             ));
         }
@@ -10267,6 +10359,243 @@ async fn save_transfer_state_and_maybe_sync_cloud(
 ) -> Result<(bool, Option<String>)> {
     let audit_tail = state.transfers.list_audit_log(30).await;
     push_transfer_profile_updates_to_cloud(state, &[snap], &audit_tail).await
+}
+
+fn merge_talk_channels_for_cloud(
+    existing: &[filepass_vault::TalkChannelDto],
+    local: &[filepass_vault::TalkChannelDto],
+) -> Vec<filepass_vault::TalkChannelDto> {
+    let mut by_id: std::collections::BTreeMap<String, filepass_vault::TalkChannelDto> =
+        std::collections::BTreeMap::new();
+    for ch in existing {
+        if !ch.id.trim().is_empty() {
+            by_id.insert(ch.id.clone(), ch.clone());
+        }
+    }
+    for ch in local {
+        if ch.id.trim().is_empty() {
+            continue;
+        }
+        match by_id.get(&ch.id) {
+            Some(prev) if prev.updated_at_ms > ch.updated_at_ms => {}
+            _ => {
+                by_id.insert(ch.id.clone(), ch.clone());
+            }
+        }
+    }
+    let mut out: Vec<filepass_vault::TalkChannelDto> = by_id.into_values().collect();
+    out.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+    out
+}
+
+fn merge_talk_messages_for_cloud(
+    existing: &[filepass_vault::TalkMessageDto],
+    local: &[filepass_vault::TalkMessageDto],
+    max_items: usize,
+) -> Vec<filepass_vault::TalkMessageDto> {
+    let mut by_id: std::collections::BTreeMap<String, filepass_vault::TalkMessageDto> =
+        std::collections::BTreeMap::new();
+    for m in existing {
+        if !m.id.trim().is_empty() {
+            by_id.insert(m.id.clone(), m.clone());
+        }
+    }
+    for m in local {
+        if !m.id.trim().is_empty() {
+            by_id.insert(m.id.clone(), m.clone());
+        }
+    }
+    let mut out: Vec<filepass_vault::TalkMessageDto> = by_id.into_values().collect();
+    out.sort_by(|a, b| a.created_at_ms.cmp(&b.created_at_ms).then_with(|| a.id.cmp(&b.id)));
+    if out.len() > max_items {
+        let drop_n = out.len() - max_items;
+        out.drain(0..drop_n);
+    }
+    out
+}
+
+pub(crate) async fn is_talk_cloud_sync_ready(state: &AppState) -> (bool, bool) {
+    let Ok(cfg) = load_enriched_profile(state).await else {
+        return (false, false);
+    };
+    let enabled = cfg.sync_mask.cloud_sync_enabled;
+    if !enabled {
+        return (false, false);
+    }
+    let Ok(endpoint) = validate_cloud_endpoint(&cfg.cloud_endpoint_url) else {
+        return (true, false);
+    };
+    let base_dir = updater_base_dir(state);
+    let sov = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    if sov.mode == filepass_sync::NetworkSovereigntyMode::LocalOnly
+        && !is_private_or_vpn_host(&extract_host_for_egress(&endpoint))
+    {
+        return (true, false);
+    }
+    let ready = state.auth.access_token().await.is_ok();
+    (true, ready)
+}
+
+pub(crate) async fn sync_talk_via_space_cloud(
+    state: &AppState,
+    push: bool,
+    pull: bool,
+) -> (
+    bool,
+    Vec<filepass_vault::TalkChannelDto>,
+    Vec<filepass_vault::TalkMessageDto>,
+) {
+    let Ok(cfg) = load_enriched_profile(state).await else {
+        return (false, Vec::new(), Vec::new());
+    };
+    if !cfg.sync_mask.cloud_sync_enabled {
+        return (false, Vec::new(), Vec::new());
+    }
+    let Ok(endpoint) = validate_cloud_endpoint(&cfg.cloud_endpoint_url) else {
+        return (false, Vec::new(), Vec::new());
+    };
+    let base_dir = updater_base_dir(state);
+    let sov = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    if sov.mode == filepass_sync::NetworkSovereigntyMode::LocalOnly
+        && !is_private_or_vpn_host(&extract_host_for_egress(&endpoint))
+    {
+        return (false, Vec::new(), Vec::new());
+    }
+    if enforce_outbound_egress(state, "talkpass_cloud_sync", &endpoint).is_err() {
+        return (false, Vec::new(), Vec::new());
+    }
+    let Ok(access_token) = state.auth.access_token().await else {
+        return (false, Vec::new(), Vec::new());
+    };
+    let active_sub = resolve_active_profile_sub(state).await.unwrap_or_default();
+    let client = filepass_auth::net::build_http_client(
+        Some(&format!("SkillPass/{CURRENT_VERSION}")),
+        std::time::Duration::from_secs(12),
+    );
+
+    let mut remote_base = cfg.clone();
+    let mut put_etag = cfg.etag.clone();
+    let mut get_ok = false;
+
+    if let Ok(get_resp) = client
+        .get(&endpoint)
+        .bearer_auth(access_token.as_str())
+        .send()
+        .await
+    {
+        let st = get_resp.status();
+        if st.is_success() {
+            get_ok = true;
+            let h_etag = get_resp
+                .headers()
+                .get("etag")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            if let Ok(bytes) = get_resp.bytes().await
+                && let Ok(parsed) = serde_json::from_slice::<SpaceProfileConfig>(&bytes)
+            {
+                let opened = if parsed.zk_sections_envelope.is_some() {
+                    match open_profile_from_cloud(&state.vault, &active_sub, parsed) {
+                        Ok(p) => p,
+                        Err(_) => return (false, Vec::new(), Vec::new()),
+                    }
+                } else {
+                    parsed
+                };
+                put_etag = h_etag.or(opened.etag.clone());
+                remote_base = opened;
+            }
+        } else if st == reqwest::StatusCode::NOT_FOUND {
+            get_ok = true;
+            put_etag = None;
+        }
+    }
+
+    if !get_ok {
+        return (false, Vec::new(), Vec::new());
+    }
+
+    let mut pulled_channels = Vec::new();
+    let mut pulled_messages = Vec::new();
+    if pull
+        && let Some(ref snap) = remote_base.sections.superapp_snapshot
+    {
+        let remote_chs = snap.talk_channels.clone().unwrap_or_default();
+        let remote_msgs = snap.talk_messages.clone().unwrap_or_default();
+        if !remote_chs.is_empty() || !remote_msgs.is_empty() {
+            let vault = state.vault.clone();
+            if let Ok((chs_out, msgs_out)) = tokio::task::spawn_blocking(move || {
+                let mut chs_added = Vec::new();
+                let mut msgs_added = Vec::new();
+                for ch in remote_chs {
+                    if let Ok(true) = vault.upsert_talk_channel_synced(&ch) {
+                        chs_added.push(ch);
+                    }
+                }
+                for mut m in remote_msgs {
+                    if m.delivery_status == "local" || m.delivery_status.is_empty() {
+                        m.delivery_status = "cloud_synced".to_string();
+                    }
+                    if let Ok(true) = vault.upsert_talk_message_synced(&m) {
+                        msgs_added.push(m);
+                    }
+                }
+                (chs_added, msgs_added)
+            })
+            .await
+            {
+                pulled_channels = chs_out;
+                pulled_messages = msgs_out;
+            }
+        }
+    }
+
+    if !push {
+        return (true, pulled_channels, pulled_messages);
+    }
+
+    let vault = state.vault.clone();
+    let Ok((local_chs, local_msgs)) = tokio::task::spawn_blocking(move || {
+        let chs = vault.list_talk_channels().unwrap_or_default();
+        let msgs = vault.list_talk_messages_since(0, 300).unwrap_or_default();
+        (chs, msgs)
+    })
+    .await
+    else {
+        return (false, pulled_channels, pulled_messages);
+    };
+
+    let mut snap = remote_base
+        .sections
+        .superapp_snapshot
+        .take()
+        .unwrap_or_default();
+    let existing_chs = snap.talk_channels.take().unwrap_or_default();
+    let existing_msgs = snap.talk_messages.take().unwrap_or_default();
+    snap.talk_channels = Some(merge_talk_channels_for_cloud(&existing_chs, &local_chs));
+    snap.talk_messages = Some(merge_talk_messages_for_cloud(&existing_msgs, &local_msgs, 400));
+    remote_base.sections.superapp_snapshot = Some(snap);
+    remote_base.updated_at_ms = now_unix_ms();
+
+    let Ok(sealed_remote) = seal_profile_for_cloud(&state.vault, &active_sub, remote_base) else {
+        return (false, pulled_channels, pulled_messages);
+    };
+    let Ok(body) = serde_json::to_vec(&sealed_remote) else {
+        return (false, pulled_channels, pulled_messages);
+    };
+
+    let mut req_b = client
+        .put(&endpoint)
+        .bearer_auth(access_token.as_str())
+        .header("Content-Type", "application/json")
+        .header(HEADER_ZK_AEAD, HEADER_ZK_AEAD_VAL);
+    if let Some(ref etag) = put_etag
+        && !etag.trim().is_empty()
+    {
+        req_b = req_b.header("If-Match", etag.trim());
+    }
+    let pushed_ok = matches!(req_b.body(body).send().await, Ok(r) if r.status().is_success());
+    (pushed_ok, pulled_channels, pulled_messages)
 }
 
 async fn transfer_cloud_backup_handler(
@@ -11993,11 +12322,17 @@ mod tests {
             updated_at_ms: 1,
         });
 
-        // Must fail closed while Vault is uninitialized/locked
-        assert!(seal_profile_for_cloud(&vault, cfg.clone()).is_err());
+        // Must fail closed while Vault is uninitialized/locked and no account_sub is present
+        assert!(seal_profile_for_cloud(&vault, "", cfg.clone()).is_err());
+
+        // Must succeed automatically when SkillPass.ID sub is present even if local Vault is locked
+        let auto_sealed = seal_profile_for_cloud(&vault, "sp-sub-demo", cfg.clone()).unwrap();
+        assert!(auto_sealed.zk_sections_envelope.is_some());
+        let auto_reopened = open_profile_from_cloud(&vault, "sp-sub-demo", auto_sealed).unwrap();
+        assert_eq!(auto_reopened.sections.workspaces[0].name, "Bizalmas Munkaterület");
 
         vault.init("vault-profile-pass").unwrap();
-        let sealed = seal_profile_for_cloud(&vault, cfg.clone()).unwrap();
+        let sealed = seal_profile_for_cloud(&vault, "", cfg.clone()).unwrap();
         assert!(sealed.zk_sections_envelope.is_some());
         assert!(sealed.sections.workspaces.is_empty());
 
@@ -12005,7 +12340,7 @@ mod tests {
         assert!(!wire_json.contains("Bizalmas Munkaterület"));
         assert!(!wire_json.contains("ugyfel_szerzodesek"));
 
-        let reopened = open_profile_from_cloud(&vault, sealed).unwrap();
+        let reopened = open_profile_from_cloud(&vault, "", sealed).unwrap();
         assert!(reopened.zk_sections_envelope.is_none());
         assert_eq!(reopened.sections.workspaces.len(), 1);
         assert_eq!(reopened.sections.workspaces[0].name, "Bizalmas Munkaterület");
@@ -12778,6 +13113,63 @@ mod tests {
         assert!(act_resp.contains("monitorpass"), "act={act_resp}");
 
         srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn talk_cloud_sync_envelope_merges_and_roundtrips_with_locked_vaults() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_talk_cloud_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let va = filepass_vault::VaultManager::open(tmp.join("a")).unwrap();
+        let vb = filepass_vault::VaultManager::open(tmp.join("b")).unwrap();
+        let sub = "sp-sub-talk-sync";
+
+        let ch_remote = filepass_vault::TalkChannelDto {
+            id: "ch-1".to_string(),
+            name: "Csapat".to_string(),
+            topic: "Alap".to_string(),
+            updated_at_ms: 100,
+            ..Default::default()
+        };
+        let ch_local = filepass_vault::TalkChannelDto {
+            id: "ch-2".to_string(),
+            name: "Menedzsment".to_string(),
+            topic: "Új".to_string(),
+            updated_at_ms: 200,
+            ..Default::default()
+        };
+        let merged_chs = merge_talk_channels_for_cloud(&[ch_remote], &[ch_local]);
+        assert_eq!(merged_chs.len(), 2);
+
+        let m1 = filepass_vault::TalkMessageDto {
+            id: "m-1".to_string(),
+            channel_id: "ch-1".to_string(),
+            sender: "Mac A".to_string(),
+            body: "Szia másik gép!".to_string(),
+            created_at_ms: 150,
+            ..Default::default()
+        };
+        let merged_msgs = merge_talk_messages_for_cloud(&[], &[m1.clone()], 400);
+        assert_eq!(merged_msgs.len(), 1);
+
+        let mut cfg = SpaceProfileConfig::default();
+        cfg.sections.superapp_snapshot = Some(filepass_vault::SuperAppSnapshotDto {
+            talk_channels: Some(merged_chs),
+            talk_messages: Some(merged_msgs),
+            ..Default::default()
+        });
+
+        let sealed = seal_profile_for_cloud(&va, sub, cfg).unwrap();
+        let wire = serde_json::to_string(&sealed).unwrap();
+        assert!(!wire.contains("Szia másik gép!"));
+
+        let opened = open_profile_from_cloud(&vb, sub, sealed).unwrap();
+        let snap = opened.sections.superapp_snapshot.unwrap();
+        assert_eq!(snap.talk_channels.unwrap().len(), 2);
+        assert_eq!(snap.talk_messages.unwrap()[0].body, "Szia másik gép!");
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }
