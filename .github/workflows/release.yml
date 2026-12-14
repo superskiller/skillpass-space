@@ -121,9 +121,13 @@ jobs:
           2. Nyisd meg az Alkalmazások (Applications) mappából — a csomag Developer ID aláírt és Apple által notarizált.
           TXT
 
+          df -h . || true
+          STAGE_MB=$(du -sm dmg-stage | awk '{print $1}')
+          DMG_SIZE_MB=$((STAGE_MB + 128))
+          echo "Staging dmg-stage (${STAGE_MB} MB), allocating ${DMG_SIZE_MB}m HFS+ virtual volume..."
           for attempt in 1 2 3; do
             hdiutil detach "/Volumes/SkillPass Space" -force 2>/dev/null || true
-            if hdiutil create -volname "SkillPass Space" -srcfolder dmg-stage -ov -format UDZO -imagekey zlib-level=9 "out/${{ matrix.asset_name }}"; then
+            if hdiutil create -volname "SkillPass Space" -srcfolder dmg-stage -size "${DMG_SIZE_MB}m" -fs HFS+ -ov -format UDZO -imagekey zlib-level=9 "out/${{ matrix.asset_name }}"; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
