@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { consumeAndroidCopyPassPayload } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { estimateTransferEtaSeconds, formatTransferEta } from "../utils/transferEta";
 import {
   type AutoFitStrategy,
   CapacityPlannerList,
@@ -1322,6 +1323,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                   job.status === "running" ||
                   job.status === "queued" ||
                   job.status === "paused";
+                const jobEta = formatTransferEta(estimateTransferEtaSeconds(job), tr, trf);
                 return (
                   <div key={job.id} className="copypass-card">
                     <div
@@ -1348,6 +1350,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                           {pending > 0 &&
                             ` · ${pending.toLocaleString(bcp47)} ${tr("függőben", "pending")}`}
                           {job.speed_bps > 0 && ` · ${fmtBytes(job.speed_bps)}/s`}
+                          {jobEta && ` · ${trf("{0} hátra", "{0} left", [jobEta])}`}
                         </div>
                         {job.dest_dir && (
                           <div className="muted-sm">

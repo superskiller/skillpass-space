@@ -31,6 +31,7 @@ import type {
   VolumeInfo,
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
+import { estimateTransferEtaSeconds, formatTransferEta } from "../utils/transferEta";
 
 interface TransferBarProps {
   jobs: TransferJob[];
@@ -184,6 +185,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
     latest.status === "paused";
   const hasRemainingOrFailed = failedCount > 0 || pendingCount > 0;
   const localVolumes = volumes.filter((v) => v.uri.startsWith("local://"));
+  const etaLabel = formatTransferEta(estimateTransferEtaSeconds(latest), tr, trf);
+  const inspectorEtaLabel = inspectorJob
+    ? formatTransferEta(estimateTransferEtaSeconds(inspectorJob), tr, trf)
+    : null;
 
   const statusLineText = latest.pause_reason
     ? latest.pause_reason
@@ -212,6 +217,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
             <span className="transfer-meta">
               {pct}% · {latest.completed_files.toLocaleString(bcp47)}/
               {latest.total_files.toLocaleString(bcp47)} {t("transfer.files")}
+              {etaLabel ? ` · ${etaLabel}` : ""}
               {jobs.length > 1 ? ` · 1/${jobs.length}` : ""}
             </span>
           </div>
@@ -282,6 +288,13 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                 {latest.total_files.toLocaleString(bcp47)} {t("transfer.files")} ·{" "}
                 {fmtBytes(latest.bytes_done)} / {fmtBytes(latest.total_bytes)} ({pct}%)
                 {latest.speed_bps > 0 ? ` · ${fmtBytes(latest.speed_bps)}/s` : ""}
+                {etaLabel
+                  ? ` · ${trf("{0} hátra", "{0} left", [etaLabel])}`
+                  : latest.status === "running" &&
+                      latest.total_bytes > 0 &&
+                      latest.bytes_done < latest.total_bytes
+                    ? ` · ${tr("Idő becslése…", "Estimating time…")}`
+                    : ""}
               </span>
             </div>
 
@@ -496,6 +509,14 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                     {fmtBytes(inspectorJob.total_bytes)}
                   </strong>
                 </div>
+                {(inspectorJob.status === "running" || inspectorJob.status === "queued") && (
+                  <div className="transfer-stat-chip">
+                    <span>{tr("Becsült idő", "Est. Time Left")}</span>
+                    <strong>
+                      {inspectorEtaLabel || tr("Számítás…", "Calculating…")}
+                    </strong>
+                  </div>
+                )}
               </div>
 
               {inspectorJob.pause_reason && (

@@ -1132,7 +1132,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       title: t("settings.tab.updates"),
       sub: updateStatus?.update_available
         ? trf("Új: {0}", "New: {0}", [updateStatus.latest_version || ""])
-        : `v${updateStatus?.current_version || "2.19.1"}`,
+        : `v${updateStatus?.current_version || "2.19.2"}`,
     },
     {
       id: "support",
@@ -3612,7 +3612,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="ws-card">
               <div>
                 <strong>
-                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.19.1"}
+                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.19.2"}
                 </strong>
                 <div className="dict-ref" style={{ marginTop: 3 }}>
                   {updateStatus?.last_error

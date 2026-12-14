@@ -11,6 +11,7 @@ const UI_ROOT = path.resolve(import.meta.dirname, "..");
 
 let keyboard;
 let paneHelpers;
+let transferEta;
 let tmpDir;
 
 before(async () => {
@@ -20,6 +21,7 @@ before(async () => {
     entryPoints: [
       path.join(UI_ROOT, "src/utils/keyboard.ts"),
       path.join(UI_ROOT, "src/utils/paneHelpers.ts"),
+      path.join(UI_ROOT, "src/utils/transferEta.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -30,6 +32,7 @@ before(async () => {
   });
   keyboard = await import(pathToFileURL(path.join(tmpDir, "keyboard.js")).href);
   paneHelpers = await import(pathToFileURL(path.join(tmpDir, "paneHelpers.js")).href);
+  transferEta = await import(pathToFileURL(path.join(tmpDir, "transferEta.js")).href);
 });
 
 after(() => {
@@ -83,6 +86,68 @@ describe("Pane Helpers", () => {
     assert.equal(paneHelpers.isArchiveUriOrName("local:///a/backup.ZIP"), true);
     assert.equal(paneHelpers.isArchiveUriOrName("local:///a/dist.tar.gz"), true);
     assert.equal(paneHelpers.isArchiveUriOrName("local:///a/notes.md"), false);
+  });
+});
+
+describe("Transfer ETA Helpers", () => {
+  const trEn = (_hu, en) => en;
+  const trHu = (hu, _en) => hu;
+  const fmtEn = (_hu, en, args) => en.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? ""));
+  const fmtHu = (hu, _en, args) => hu.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? ""));
+
+  test("returns null for finished, paused, or zero-throughput jobs", () => {
+    assert.equal(
+      transferEta.estimateTransferEtaSeconds({
+        status: "completed",
+        total_bytes: 1000,
+        bytes_done: 1000,
+        speed_bps: 500,
+      }),
+      null
+    );
+    assert.equal(
+      transferEta.estimateTransferEtaSeconds({
+        status: "paused",
+        total_bytes: 1000,
+        bytes_done: 200,
+        speed_bps: 500,
+      }),
+      null
+    );
+    assert.equal(
+      transferEta.estimateTransferEtaSeconds({
+        status: "running",
+        total_bytes: 1000,
+        bytes_done: 0,
+        speed_bps: 0,
+      }),
+      null
+    );
+  });
+
+  test("blends instantaneous speed and elapsed average for running jobs", () => {
+    const eta = transferEta.estimateTransferEtaSeconds(
+      {
+        status: "running",
+        total_bytes: 123.5 * 1024 ** 3,
+        bytes_done: 21.72 * 1024 ** 3,
+        speed_bps: 641.2 * 1024 ** 2,
+        created_at_ms: 1_000_000,
+      },
+      1_035_000
+    );
+    assert.ok(eta !== null && eta > 140 && eta < 180, `Expected ~160s ETA, got ${eta}`);
+  });
+
+  test("formats seconds, minutes+seconds, and hours across HU and EN", () => {
+    assert.equal(transferEta.formatTransferEta(3, trHu, fmtHu), "< 5 mp");
+    assert.equal(transferEta.formatTransferEta(3, trEn, fmtEn), "< 5s");
+    assert.equal(transferEta.formatTransferEta(42, trHu, fmtHu), "~42 mp");
+    assert.equal(transferEta.formatTransferEta(159, trHu, fmtHu), "~2 p 39 mp");
+    assert.equal(transferEta.formatTransferEta(159, trEn, fmtEn), "~2m 39s");
+    assert.equal(transferEta.formatTransferEta(720, trHu, fmtHu), "~12 perc");
+    assert.equal(transferEta.formatTransferEta(3900, trHu, fmtHu), "~1 ó 5 p");
+    assert.equal(transferEta.formatTransferEta(7200, trEn, fmtEn), "~2h");
   });
 });
 

@@ -359,6 +359,10 @@
     "{0} ez a jelenlegi géped.",
     "TalkPass & AI"
   ],
+  "{0} left": [
+    "{0} hátra",
+    "CopyPass"
+  ],
   "{0} MB / {1} MB downloaded": [
     "{0} MB / {1} MB letöltve",
     "Settings & Auth"
@@ -771,6 +775,10 @@
     "+ Átvitel neve",
     "AutoPass"
   ],
+  "< 5s": [
+    "< 5 mp",
+    "Core UI"
+  ],
   "<DIR>": [
     "<MAPPA>",
     "Core UI"
@@ -778,6 +786,26 @@
   "| Column 1 | Column 2 |": [
     "| Oszlop 1 | Oszlop 2 |",
     "EditPass"
+  ],
+  "~{0} min": [
+    "~{0} perc",
+    "Core UI"
+  ],
+  "~{0}h": [
+    "~{0} óra",
+    "Core UI"
+  ],
+  "~{0}h {1}m": [
+    "~{0} ó {1} p",
+    "Core UI"
+  ],
+  "~{0}m {1}s": [
+    "~{0} p {1} mp",
+    "Core UI"
+  ],
+  "~{0}s": [
+    "~{0} mp",
+    "Core UI"
   ],
   "~{0}s left": [
     "~{0} mp hátra",
@@ -3178,6 +3206,10 @@
   "calculating…": [
     "számítás…",
     "Settings & Auth"
+  ],
+  "Calculating…": [
+    "Számítás…",
+    "Core UI"
   ],
   "Call": [
     "Hívás",
@@ -6415,9 +6447,17 @@
     "Letét: {0} SPC",
     "QueuePass"
   ],
+  "Est. Time Left": [
+    "Becsült idő",
+    "Core UI"
+  ],
   "Estimated:": [
     "Becsült:",
     "SpaceDeck & Store"
+  ],
+  "Estimating time…": [
+    "Idő becslése…",
+    "Core UI"
   ],
   "Ethernet": [
     "Kábel / Ethernet",
