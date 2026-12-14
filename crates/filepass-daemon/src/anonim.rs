@@ -68,7 +68,10 @@ pub struct AnonimCapabilitiesDto {
 
 #[derive(Debug, Deserialize)]
 pub struct AnonimScanReq {
+    #[serde(default)]
     pub path: String,
+    #[serde(default)]
+    pub paths: Vec<String>,
     #[serde(default = "default_true")]
     pub include_subfolders: bool,
     #[serde(default)]
@@ -105,6 +108,7 @@ pub struct AnonimScanResultDto {
 #[serde(default)]
 pub struct AnonimProcessReq {
     pub path: String,
+    pub paths: Vec<String>,
     pub include_subfolders: bool,
     pub max_files: Option<usize>,
     pub output_dir: String,
@@ -522,20 +526,73 @@ fn collect_scan_files(
     (files, truncated)
 }
 
+fn resolve_target_paths_multi(primary: &str, extra: &[String]) -> anyhow::Result<Vec<PathBuf>> {
+    let mut roots = Vec::new();
+    for raw in extra {
+        if let Ok(p) = resolve_target_path(raw)
+            && !roots.contains(&p)
+        {
+            roots.push(p);
+        }
+    }
+    if !primary.trim().is_empty()
+        && let Ok(p) = resolve_target_path(primary)
+        && !roots.contains(&p)
+    {
+        roots.push(p);
+    }
+    if roots.is_empty() {
+        return resolve_target_path(primary).map(|p| vec![p]);
+    }
+    Ok(roots)
+}
+
+fn collect_scan_files_multi(
+    roots: &[PathBuf],
+    include_subfolders: bool,
+    max_files: usize,
+) -> (Vec<AnonimScanFileDto>, bool) {
+    let cap = max_files.clamp(1, 500);
+    let mut files = Vec::new();
+    let mut seen = HashSet::<String>::new();
+    let mut truncated = false;
+    for root in roots {
+        if files.len() >= cap {
+            truncated = true;
+            break;
+        }
+        let (part, part_trunc) = collect_scan_files(root, include_subfolders, cap - files.len());
+        if part_trunc {
+            truncated = true;
+        }
+        for f in part {
+            if seen.insert(f.path.clone()) {
+                files.push(f);
+            }
+        }
+    }
+    (files, truncated)
+}
+
 pub async fn anonim_scan_handler(Json(req): Json<AnonimScanReq>) -> Response {
-    let target = match resolve_target_path(&req.path) {
+    let targets = match resolve_target_paths_multi(&req.path, &req.paths) {
         Ok(p) => p,
         Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     };
     let max_files = req.max_files.unwrap_or(250);
     let include_subfolders = req.include_subfolders;
-    let is_single_file = target.is_file();
-    let root_str = target.to_string_lossy().to_string();
+    let is_single_file = targets.len() == 1 && targets[0].is_file();
+    let root_str = if targets.len() == 1 {
+        targets[0].to_string_lossy().to_string()
+    } else {
+        format!("{} kijelölt elem", targets.len())
+    };
 
-    let (files, truncated) =
-        tokio::task::spawn_blocking(move || collect_scan_files(&target, include_subfolders, max_files))
-            .await
-            .unwrap_or_default();
+    let (files, truncated) = tokio::task::spawn_blocking(move || {
+        collect_scan_files_multi(&targets, include_subfolders, max_files)
+    })
+    .await
+    .unwrap_or_default();
 
     let docs_count = files.iter().filter(|f| f.media_kind == "document").count();
     let images_count = files.iter().filter(|f| f.media_kind == "image").count();
@@ -1211,10 +1268,11 @@ pub async fn anonim_process_handler(
     State(state): State<AppState>,
     Json(req): Json<AnonimProcessReq>,
 ) -> Response {
-    let target = match resolve_target_path(&req.path) {
+    let targets = match resolve_target_paths_multi(&req.path, &req.paths) {
         Ok(p) => p,
         Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     };
+    let target = targets[0].clone();
 
     let vault = state.vault.clone();
     let machine = local_machine_label();
@@ -1244,11 +1302,12 @@ pub async fn anonim_process_handler(
 
     let max_files = req.max_files.unwrap_or(100);
     let include_subfolders = req.include_subfolders;
-    let target_c = target.clone();
-    let (scanned_files, _) =
-        tokio::task::spawn_blocking(move || collect_scan_files(&target_c, include_subfolders, max_files))
-            .await
-            .unwrap_or_default();
+    let targets_c = targets.clone();
+    let (scanned_files, _) = tokio::task::spawn_blocking(move || {
+        collect_scan_files_multi(&targets_c, include_subfolders, max_files)
+    })
+    .await
+    .unwrap_or_default();
 
     let supported_files: Vec<AnonimScanFileDto> =
         scanned_files.into_iter().filter(|f| f.supported).collect();

@@ -1422,11 +1422,18 @@ fn build_router_and_state(
             get(suite::queue_jobs_list_handler).post(suite::queue_jobs_create_handler),
         )
         .route(
+            "/api/queue/jobs/clear-completed",
+            post(suite::queue_jobs_clear_completed_handler),
+        )
+        .route(
             "/api/queue/jobs/{id}",
             axum::routing::delete(suite::queue_jobs_delete_handler),
         )
         .route("/api/queue/jobs/{id}/dispatch", post(suite::queue_jobs_dispatch_handler))
         .route("/api/queue/jobs/{id}/execute", post(suite::queue_jobs_execute_handler))
+        .route("/api/queue/jobs/{id}/pause", post(suite::queue_jobs_pause_handler))
+        .route("/api/queue/jobs/{id}/resume", post(suite::queue_jobs_resume_handler))
+        .route("/api/queue/jobs/{id}/retry", post(suite::queue_jobs_retry_handler))
         .route(
             "/api/queue/jobs/{id}/shards/{shard_id}/complete",
             post(suite::queue_shard_complete_handler),

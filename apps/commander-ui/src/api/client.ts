@@ -2234,6 +2234,7 @@ export const api = {
     output_folder_uri?: string;
     model_id?: string;
     shard_count?: number;
+    shard_inputs?: string[];
     reward_per_shard?: number;
   }) =>
     apiFetch<QueueJobDto>("/api/queue/jobs", {
@@ -2242,6 +2243,26 @@ export const api = {
     }),
   deleteQueueJob: (id: string) =>
     apiFetch<{ ok: boolean }>(`/api/queue/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  pauseQueueJob: (id: string) =>
+    apiFetch<QueueJobDto>(`/api/queue/jobs/${encodeURIComponent(id)}/pause`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  resumeQueueJob: (id: string) =>
+    apiFetch<QueueJobDto>(`/api/queue/jobs/${encodeURIComponent(id)}/resume`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  retryQueueJob: (id: string) =>
+    apiFetch<QueueJobDto>(`/api/queue/jobs/${encodeURIComponent(id)}/retry`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  clearCompletedQueueJobs: () =>
+    apiFetch<{ ok: boolean; removed: number }>("/api/queue/jobs/clear-completed", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
   dispatchQueueJob: (id: string) =>
     apiFetch<QueueJobDto>(`/api/queue/jobs/${encodeURIComponent(id)}/dispatch`, {
       method: "POST",
@@ -2648,6 +2669,7 @@ export const api = {
     }),
   ingestBrainFolder: (req: {
     path: string;
+    paths?: string[];
     sensitivity: string;
     allowed_role_ids?: string[];
     allowed_agent_ids?: string[];
@@ -2673,6 +2695,7 @@ export const api = {
     }),
   ingestBrainQueue: (req: {
     path: string;
+    paths?: string[];
     distribution_mode?: "own_machines" | "space_network";
     title?: string;
     sensitivity?: string;
@@ -2727,7 +2750,7 @@ export const api = {
     apiFetch<BrainComplianceReportDto>("/api/brain/compliance-report"),
   anonimCapabilities: () =>
     apiFetch<AnonimCapabilitiesDto>("/api/anonim/capabilities"),
-  anonimScan: (req: { path: string; include_subfolders?: boolean; max_files?: number }) =>
+  anonimScan: (req: { path: string; paths?: string[]; include_subfolders?: boolean; max_files?: number }) =>
     apiFetch<AnonimScanResultDto>("/api/anonim/scan", {
       method: "POST",
       body: JSON.stringify(req),

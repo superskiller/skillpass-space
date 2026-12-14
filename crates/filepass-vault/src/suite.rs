@@ -3594,6 +3594,92 @@ impl VaultManager {
         Ok(conn.execute("DELETE FROM queue_jobs WHERE id=?1", params![id])? > 0)
     }
 
+    pub fn set_queue_job_status(&self, job_id: &str, new_status: &str) -> Result<QueueJobDto> {
+        let clean_status = match new_status.trim() {
+            "paused" => "paused",
+            "queued" => "queued",
+            other => bail!("Nem támogatott feladat-sor állapot: {other}"),
+        };
+        let now = now_unix_ms() as i64;
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let exists: Option<String> = conn
+            .query_row("SELECT status FROM queue_jobs WHERE id=?1", params![job_id], |r| r.get(0))
+            .optional()?;
+        if exists.is_none() {
+            bail!("Queue job not found");
+        }
+        conn.execute(
+            "UPDATE queue_jobs SET status=?1, updated_at_ms=?2 WHERE id=?3",
+            params![clean_status, now, job_id],
+        )?;
+        if clean_status == "paused" {
+            conn.execute(
+                "UPDATE queue_shards SET status='paused', updated_at_ms=?1
+                 WHERE job_id=?2 AND status IN ('pending', 'dispatched', 'running')",
+                params![now, job_id],
+            )?;
+        } else {
+            conn.execute(
+                "UPDATE queue_shards SET status='pending', updated_at_ms=?1
+                 WHERE job_id=?2 AND status='paused'",
+                params![now, job_id],
+            )?;
+        }
+        self.read_queue_job_by_id(&conn, job_id)?
+            .context("Updated queue job missing")
+    }
+
+    pub fn retry_queue_job(&self, job_id: &str) -> Result<QueueJobDto> {
+        let now = now_unix_ms() as i64;
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let exists: Option<String> = conn
+            .query_row("SELECT id FROM queue_jobs WHERE id=?1", params![job_id], |r| r.get(0))
+            .optional()?;
+        if exists.is_none() {
+            bail!("Queue job not found");
+        }
+        conn.execute(
+            "UPDATE queue_shards SET status='pending', result_summary='', updated_at_ms=?1
+             WHERE job_id=?2 AND status != 'completed'",
+            params![now, job_id],
+        )?;
+        let completed: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM queue_shards WHERE job_id=?1 AND status='completed'",
+            params![job_id],
+            |r| r.get(0),
+        )?;
+        let total: i64 = conn.query_row(
+            "SELECT total_shards FROM queue_jobs WHERE id=?1",
+            params![job_id],
+            |r| r.get(0),
+        )?;
+        let status = if completed >= total && total > 0 { "completed" } else { "queued" };
+        conn.execute(
+            "UPDATE queue_jobs SET completed_shards=?1, status=?2, updated_at_ms=?3 WHERE id=?4",
+            params![completed, status, now, job_id],
+        )?;
+        self.read_queue_job_by_id(&conn, job_id)?
+            .context("Retried queue job missing")
+    }
+
+    pub fn clear_completed_queue_jobs(&self) -> Result<usize> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id FROM queue_jobs WHERE status IN ('completed', 'cancelled') OR (total_shards > 0 AND completed_shards >= total_shards)",
+        )?;
+        let ids: Vec<String> = stmt
+            .query_map([], |r| r.get(0))?
+            .filter_map(Result::ok)
+            .collect();
+        drop(stmt);
+        let mut removed = 0usize;
+        for jid in ids {
+            conn.execute("DELETE FROM queue_shards WHERE job_id=?1", params![&jid])?;
+            removed += conn.execute("DELETE FROM queue_jobs WHERE id=?1", params![&jid])?;
+        }
+        Ok(removed)
+    }
+
     pub fn get_space_credit_summary(&self) -> Result<SpaceCreditSummaryDto> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut stmt = conn.prepare(
@@ -4119,10 +4205,20 @@ mod tests {
         assert!((summary_hold.escrow_held - 15.0).abs() < 0.01);
         assert!((summary_hold.balance - 235.0).abs() < 0.01);
         let first_shard_id = job.shards[0].id.clone();
+        let paused_job = vm.set_queue_job_status(&job.id, "paused").unwrap();
+        assert_eq!(paused_job.status, "paused");
+        let resumed_job = vm.set_queue_job_status(&job.id, "queued").unwrap();
+        assert_eq!(resumed_job.status, "queued");
+        let retried_job = vm.retry_queue_job(&job.id).unwrap();
+        assert_eq!(retried_job.status, "queued");
         let done_job = vm
             .complete_queue_shard(&job.id, &first_shard_id, "Processed blind", false)
             .unwrap();
         assert_eq!(done_job.completed_shards, 1);
+        for sh in done_job.shards.iter().skip(1) {
+            let _ = vm.complete_queue_shard(&job.id, &sh.id, "Processed blind", false).unwrap();
+        }
+        assert_eq!(vm.clear_completed_queue_jobs().unwrap(), 1);
 
         // 6. ModellPass catalog
         let models = vm.list_model_catalog().unwrap();

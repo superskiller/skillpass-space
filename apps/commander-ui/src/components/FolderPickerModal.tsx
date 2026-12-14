@@ -2,16 +2,20 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowUp,
   Check,
+  CheckSquare,
   ChevronRight,
   Eye,
   EyeOff,
   FileText,
+  Film,
   Folder,
   FolderOpen,
   FolderPlus,
   HardDrive,
+  Image as ImageIcon,
   RefreshCw,
   Search,
+  Square,
   Usb,
   X,
 } from "lucide-react";
@@ -38,6 +42,33 @@ export function uriToOsPath(uri: string): string {
   return withoutScheme || "/";
 }
 
+function parentDirUri(uri: string): string {
+  const clean = uri.replace(/\/+$/, "");
+  const slashIdx = clean.lastIndexOf("/");
+  if (slashIdx <= "local://".length) return "local:///";
+  return clean.slice(0, slashIdx) || "local:///";
+}
+
+function fmtSizeShort(bytes?: number | null): string {
+  if (bytes == null || bytes < 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+function entryIcon(entry: FileEntry): React.ReactNode {
+  if (entry.is_dir) return <Folder size={15} color="#2563eb" />;
+  const ext = (entry.extension || entry.name.split(".").pop() || "").toLowerCase();
+  if (["png", "jpg", "jpeg", "webp", "heic", "gif", "bmp", "svg", "tiff"].includes(ext)) {
+    return <ImageIcon size={15} color="#0284c7" />;
+  }
+  if (["mp4", "mov", "mkv", "webm", "avi", "m4v"].includes(ext)) {
+    return <Film size={15} color="#7c3aed" />;
+  }
+  return <FileText size={15} color="#0f766e" />;
+}
+
 interface FolderPickerModalProps {
   title?: string;
   initialUri?: string;
@@ -59,7 +90,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
   onSelectMultiple,
   onClose,
 }) => {
-  const { t, tr } = useI18n();
+  const { t, tr, trf } = useI18n();
 
   const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
   const [currentDir, setCurrentDir] = useState<string>(() =>
@@ -73,11 +104,29 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
+  const [showFiles, setShowFiles] = useState<boolean>(allowFiles);
   const [filterText, setFilterText] = useState("");
   const [selectedEntryUri, setSelectedEntryUri] = useState<string | null>(null);
   const [checkedUris, setCheckedUris] = useState<Record<string, boolean>>({});
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
+
+  // Guaranteed Escape-key close without selecting anything
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (newFolderOpen) {
+          setNewFolderOpen(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [newFolderOpen, onClose]);
 
   useEffect(() => {
     api
@@ -93,14 +142,14 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
   }, [initialUri]);
 
   const loadDir = useCallback(
-    async (dirUri: string) => {
+    async (dirUri: string, canFallbackToParent = true) => {
       const target = normalizeToLocalUri(dirUri);
       setLoading(true);
       setErr(null);
       try {
         const res = await api.listDir(target, showHidden);
         const sorted = [...res.entries]
-          .filter((e) => (allowFiles ? true : e.is_dir))
+          .filter((e) => (showFiles ? true : e.is_dir))
           .sort((a, b) => {
             if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
             return a.name.localeCompare(b.name);
@@ -109,13 +158,39 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
         setParentUri(res.parent_uri ?? null);
         setSelectedEntryUri(null);
       } catch (e) {
+        // Auto-handle initialUri pointing directly to a file: open its parent folder & pre-select it
+        const pUri = parentDirUri(target);
+        if (canFallbackToParent && pUri !== target && target !== "local:///") {
+          try {
+            const pRes = await api.listDir(pUri, showHidden);
+            const sorted = [...pRes.entries]
+              .filter((item) => (showFiles ? true : item.is_dir))
+              .sort((a, b) => {
+                if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+                return a.name.localeCompare(b.name);
+              });
+            setCurrentDir(pUri);
+            setPathDraft(pUri);
+            setEntries(sorted);
+            setParentUri(pRes.parent_uri ?? null);
+            const matched = sorted.find((item) => item.uri === target);
+            setSelectedEntryUri(matched ? matched.uri : null);
+            if (matched && multiple) {
+              setCheckedUris((prev) => ({ ...prev, [matched.uri]: true }));
+            }
+            setLoading(false);
+            return;
+          } catch {
+            // fall through to display error
+          }
+        }
         setErr(e instanceof Error ? e.message : String(e));
         setEntries([]);
       } finally {
         setLoading(false);
       }
     },
-    [allowFiles, showHidden]
+    [multiple, showFiles, showHidden]
   );
 
   useEffect(() => {
@@ -139,6 +214,18 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
     [checkedUris]
   );
 
+  const breadcrumbs = useMemo(() => {
+    const osPath = uriToOsPath(currentDir);
+    const parts = osPath.split("/").filter(Boolean);
+    const crumbs: Array<{ label: string; uri: string }> = [{ label: "/", uri: "local:///" }];
+    let acc = "";
+    for (const part of parts) {
+      acc += `/${part}`;
+      crumbs.push({ label: part, uri: `local://${acc}` });
+    }
+    return crumbs;
+  }, [currentDir]);
+
   const targetUri = selectedEntryUri || currentDir;
   const modalTitle =
     title ||
@@ -159,6 +246,27 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
     onClose();
   };
 
+  const toggleSelectAllVisible = () => {
+    if (visibleEntries.length === 0) return;
+    const allChecked = visibleEntries.every((e) => Boolean(checkedUris[e.uri]));
+    setCheckedUris((prev) => {
+      const next = { ...prev };
+      for (const e of visibleEntries) {
+        if (allChecked) {
+          delete next[e.uri];
+        } else {
+          next[e.uri] = true;
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleClearSelection = () => {
+    setCheckedUris({});
+    setSelectedEntryUri(null);
+  };
+
   const handleCreateSubfolder = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newFolderName.trim();
@@ -167,11 +275,18 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
       await api.mkdir(currentDir, clean);
       setNewFolderName("");
       setNewFolderOpen(false);
-      await loadDir(currentDir);
+      await loadDir(currentDir, false);
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : String(e2));
     }
   };
+
+  const confirmLabel =
+    multiple && checkedList.length > 0
+      ? `${t("picker.select_checked")} (${checkedList.length})`
+      : selectedEntryUri
+        ? tr("Kijelölt elem választása", "Select Highlighted")
+        : t("picker.select_current");
 
   return (
     <div
@@ -181,15 +296,21 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
     >
       <div
         className="modal-box"
-        style={{ width: "min(680px, 94vw)", maxHeight: "86dvh", display: "flex", flexDirection: "column" }}
+        style={{ width: "min(720px, 96vw)", maxHeight: "90dvh", display: "flex", flexDirection: "column" }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
             <FolderOpen size={18} color="var(--accent)" />
-            <h3 style={{ margin: 0 }}>{modalTitle}</h3>
+            <h3 style={{ margin: 0 }} className="truncate">{modalTitle}</h3>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label={t("modal.cancel")}
+            title={t("modal.cancel")}
+          >
             <X size={16} />
           </button>
         </div>
@@ -212,9 +333,25 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
           </div>
         )}
 
+        {/* Clickable Breadcrumbs */}
+        <div className="picker-breadcrumbs">
+          {breadcrumbs.map((b, idx) => (
+            <React.Fragment key={b.uri}>
+              {idx > 0 && <ChevronRight size={12} style={{ opacity: 0.45, flexShrink: 0 }} />}
+              <button
+                type="button"
+                className={`picker-crumb-btn ${b.uri === currentDir ? "active" : ""}`}
+                onClick={() => setCurrentDir(b.uri)}
+              >
+                {b.label}
+              </button>
+            </React.Fragment>
+          ))}
+        </div>
+
         {/* Navigation toolbar */}
         <form
-          style={{ display: "flex", gap: 6, marginBottom: 8, alignItems: "center" }}
+          style={{ display: "flex", gap: 6, marginBottom: 8, alignItems: "center", flexWrap: "wrap" }}
           onSubmit={(e) => {
             e.preventDefault();
             setCurrentDir(normalizeToLocalUri(pathDraft));
@@ -231,11 +368,22 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
           </button>
           <input
             className="path-input"
-            style={{ flex: 1, minWidth: 0 }}
+            style={{ flex: "1 1 180px", minWidth: 0 }}
             value={pathDraft}
             onChange={(e) => setPathDraft(e.target.value)}
             placeholder={tr("local:///Users/... vagy C:\\...", "local:///Users/... or C:\\...")}
           />
+          {allowFiles && (
+            <button
+              type="button"
+              className={`btn-sm ${showFiles ? "primary" : ""}`}
+              onClick={() => setShowFiles((v) => !v)}
+              title={tr("Fájlok mutatása / csak mappák", "Show files / folders only")}
+            >
+              <FileText size={13} />
+              <span>{showFiles ? tr("Fájlok+Mappák", "Files+Folders") : tr("Csak mappák", "Folders")}</span>
+            </button>
+          )}
           <button
             type="button"
             className="btn-sm"
@@ -255,7 +403,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
           <button
             type="button"
             className="btn-sm"
-            onClick={() => void loadDir(currentDir)}
+            onClick={() => void loadDir(currentDir, false)}
             title={t("pane.refresh")}
           >
             <RefreshCw size={14} className={loading ? "spin" : ""} />
@@ -270,7 +418,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
             <input
               autoFocus
               className="path-input"
-              style={{ flex: 1 }}
+              style={{ flex: 1, minWidth: 0 }}
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
               placeholder={t("modal.mkdir_placeholder")}
@@ -279,18 +427,43 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
               {t("modal.mkdir_create")}
             </button>
             <button type="button" className="btn-sm" onClick={() => setNewFolderOpen(false)}>
-              ✕
+              <X size={13} />
             </button>
           </form>
         )}
 
-        <div className="explorer-filter-row" style={{ marginBottom: 8 }}>
-          <Search size={13} />
-          <input
-            value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
-            placeholder={t("picker.filter")}
-          />
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8, flexWrap: "wrap" }}>
+          <div className="explorer-filter-row" style={{ flex: "1 1 180px", minWidth: 0, marginBottom: 0 }}>
+            <Search size={13} />
+            <input
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder={t("picker.filter")}
+            />
+          </div>
+          {multiple && (
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={toggleSelectAllVisible}
+              disabled={visibleEntries.length === 0}
+            >
+              {visibleEntries.length > 0 && visibleEntries.every((e) => checkedUris[e.uri]) ? (
+                <>
+                  <Square size={12} /> <span>{tr("Mindet törli", "Deselect All")}</span>
+                </>
+              ) : (
+                <>
+                  <CheckSquare size={12} /> <span>{trf("Mind ({0})", "All ({0})", [visibleEntries.length])}</span>
+                </>
+              )}
+            </button>
+          )}
+          {(checkedList.length > 0 || selectedEntryUri !== null) && (
+            <button type="button" className="btn-xs" onClick={handleClearSelection}>
+              <X size={12} /> <span>{tr("Kijelölés törlése", "Clear Selection")}</span>
+            </button>
+          )}
         </div>
 
         {err && (
@@ -299,7 +472,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
           </div>
         )}
 
-        {/* Directory list */}
+        {/* Directory & File list */}
         <div
           style={{
             flex: 1,
@@ -319,18 +492,20 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
             visibleEntries.map((entry) => {
               const isSelected = selectedEntryUri === entry.uri;
               const isChecked = Boolean(checkedUris[entry.uri]);
+              const showCheckbox = multiple && (allowFiles || entry.is_dir);
               return (
                 <div
                   key={entry.uri}
-                  className={`explorer-row ${isSelected ? "active" : ""}`}
+                  className={`explorer-row ${isSelected || isChecked ? "active" : ""}`}
                   style={{
                     justifyContent: "space-between",
-                    padding: "6px 10px",
+                    padding: "7px 10px",
                     borderBottom: "1px solid color-mix(in srgb, var(--border) 50%, transparent)",
                   }}
                   onClick={() => {
-                    if (multiple && entry.is_dir) {
+                    if (showCheckbox) {
                       setCheckedUris((prev) => ({ ...prev, [entry.uri]: !prev[entry.uri] }));
+                      setSelectedEntryUri(entry.uri);
                     } else {
                       setSelectedEntryUri((cur) => (cur === entry.uri ? null : entry.uri));
                     }
@@ -339,13 +514,17 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
                     if (entry.is_dir) {
                       setCurrentDir(entry.uri);
                     } else if (allowFiles) {
-                      onSelect(formatOutput(entry.uri));
+                      if (multiple && onSelectMultiple) {
+                        onSelectMultiple([formatOutput(entry.uri)]);
+                      } else {
+                        onSelect(formatOutput(entry.uri));
+                      }
                       onClose();
                     }
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1 }}>
-                    {multiple && entry.is_dir && (
+                    {showCheckbox && (
                       <input
                         type="checkbox"
                         checked={isChecked}
@@ -355,26 +534,28 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
                         }
                       />
                     )}
-                    {entry.is_dir ? (
-                      <Folder size={15} color="#2563eb" />
-                    ) : (
-                      <FileText size={15} />
-                    )}
+                    {entryIcon(entry)}
                     <span className="truncate">{entry.name}</span>
                   </div>
-                  {entry.is_dir && (
-                    <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCurrentDir(entry.uri);
-                      }}
-                      title={entry.uri}
-                    >
-                      <ChevronRight size={13} />
-                    </button>
-                  )}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                    {!entry.is_dir && entry.size != null && (
+                      <span className="muted-sm">{fmtSizeShort(entry.size)}</span>
+                    )}
+                    {entry.is_dir && (
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCurrentDir(entry.uri);
+                        }}
+                        title={tr("Mappa megnyitása", "Open folder")}
+                      >
+                        <span>{tr("Belépés", "Open")}</span>
+                        <ChevronRight size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })
@@ -392,20 +573,16 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
             marginTop: 12,
           }}
         >
-          <div className="muted-sm truncate" style={{ maxWidth: 360 }} title={formatOutput(targetUri)}>
+          <div className="muted-sm truncate" style={{ maxWidth: "min(360px, 100%)" }} title={formatOutput(targetUri)}>
             {t("picker.selected_path")} <code>{formatOutput(targetUri)}</code>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginLeft: "auto" }}>
             <button type="button" className="btn-sm" onClick={onClose}>
-              {t("modal.cancel")}
+              <X size={13} /> <span>{t("modal.cancel")}</span>
             </button>
             <button type="button" className="btn-primary" onClick={handleConfirm}>
               <Check size={14} />
-              <span>
-                {multiple && checkedList.length > 0
-                  ? `${t("picker.select_checked")} (${checkedList.length})`
-                  : t("picker.select_current")}
-              </span>
+              <span>{confirmLabel}</span>
             </button>
           </div>
         </div>

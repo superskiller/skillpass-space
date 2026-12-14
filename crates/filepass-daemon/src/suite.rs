@@ -2331,10 +2331,79 @@ pub async fn queue_jobs_list_handler(State(state): State<AppState>) -> Response 
     }
 }
 
+fn resolve_queue_source_files(raw_uri: &str, cap: usize) -> Vec<String> {
+    let trimmed = raw_uri.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let path_str = if let Ok(parsed) = filepass_core::VfsUri::parse(trimmed) {
+        parsed.path
+    } else {
+        trimmed.to_string()
+    };
+    let pb = std::path::PathBuf::from(&path_str);
+    if !pb.exists() {
+        return Vec::new();
+    }
+    if pb.is_file() {
+        let norm = pb.to_string_lossy().replace('\\', "/");
+        return vec![if norm.starts_with('/') {
+            format!("local://{norm}")
+        } else {
+            format!("local:///{norm}")
+        }];
+    }
+    let mut out = Vec::new();
+    for entry in walkdir::WalkDir::new(&pb)
+        .follow_links(false)
+        .max_depth(4)
+        .into_iter()
+        .filter_entry(|e| {
+            let name = e.file_name().to_string_lossy();
+            name != ".git" && name != "node_modules" && name != "target" && !name.starts_with(".DS_Store")
+        })
+        .flatten()
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let norm = entry.path().to_string_lossy().replace('\\', "/");
+        out.push(if norm.starts_with('/') {
+            format!("local://{norm}")
+        } else {
+            format!("local:///{norm}")
+        });
+        if out.len() >= cap.clamp(1, 32) {
+            break;
+        }
+    }
+    out
+}
+
 pub async fn queue_jobs_create_handler(
     State(state): State<AppState>,
-    Json(req): Json<CreateQueueJobReq>,
+    Json(mut req): Json<CreateQueueJobReq>,
 ) -> Response {
+    if req.shard_inputs.is_empty() && !req.source_folder_uri.trim().is_empty() {
+        let src = req.source_folder_uri.clone();
+        let explicit_count = req.shard_count;
+        let cap = if explicit_count == 0 { 16 } else { explicit_count as usize };
+        if let Ok(discovered) = tokio::task::spawn_blocking(move || resolve_queue_source_files(&src, cap)).await
+            && !discovered.is_empty()
+        {
+            if explicit_count == 0 {
+                req.shard_count = discovered.len() as u32;
+                req.shard_inputs = discovered;
+            } else {
+                let target = explicit_count as usize;
+                let mut inputs = Vec::with_capacity(target);
+                for idx in 0..target {
+                    inputs.push(discovered[idx % discovered.len()].clone());
+                }
+                req.shard_inputs = inputs;
+            }
+        }
+    }
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.create_queue_job(req)).await {
         Ok(Ok(job)) => {
@@ -2364,6 +2433,78 @@ pub async fn queue_jobs_delete_handler(
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_queue_job(&id)).await {
         Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn queue_jobs_pause_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.set_queue_job_status(&id, "paused")).await {
+        Ok(Ok(job)) => {
+            crate::record_audit_event(
+                &state,
+                "queue_job_paused",
+                &job.id,
+                serde_json::json!({ "status": job.status }),
+            )
+            .await;
+            Json(job).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn queue_jobs_resume_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.set_queue_job_status(&id, "queued")).await {
+        Ok(Ok(job)) => {
+            crate::record_audit_event(
+                &state,
+                "queue_job_resumed",
+                &job.id,
+                serde_json::json!({ "status": job.status }),
+            )
+            .await;
+            Json(job).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn queue_jobs_retry_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.retry_queue_job(&id)).await {
+        Ok(Ok(job)) => {
+            crate::record_audit_event(
+                &state,
+                "queue_job_retried",
+                &job.id,
+                serde_json::json!({ "status": job.status }),
+            )
+            .await;
+            Json(job).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn queue_jobs_clear_completed_handler(State(state): State<AppState>) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.clear_completed_queue_jobs()).await {
+        Ok(Ok(removed)) => Json(serde_json::json!({ "ok": true, "removed": removed })).into_response(),
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }

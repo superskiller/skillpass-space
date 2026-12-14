@@ -37,6 +37,7 @@ import type {
   RoleDefinitionDto,
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
+import { FolderPickerModal } from "./FolderPickerModal";
 
 interface BrainPassViewProps {
   isMobile?: boolean;
@@ -104,6 +105,8 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
 
   // Ingestion tab state
   const [folderPath, setFolderPath] = useState(defaultFolderPath);
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+  const [pickerTarget, setPickerTarget] = useState<"ingest" | "watcher" | null>(null);
   const [folderSens, setFolderSens] = useState<SensitivityLevel>("internal");
   const [ingestingFolder, setIngestingFolder] = useState(false);
   const [incNotes, setIncNotes] = useState(true);
@@ -234,11 +237,12 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
 
   const handleIngestFolder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!folderPath.trim()) return;
+    if (!folderPath.trim() && selectedPaths.length === 0) return;
     setIngestingFolder(true);
     try {
       const res = await api.ingestBrainFolder({
-        path: folderPath.trim(),
+        path: (selectedPaths[0] || folderPath).trim(),
+        paths: selectedPaths.length > 0 ? selectedPaths : undefined,
         sensitivity: folderSens,
       });
       onShowToast?.(
@@ -285,14 +289,15 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
   };
 
   const handleQueueFolder = async () => {
-    if (!folderPath.trim()) {
+    if (!folderPath.trim() && selectedPaths.length === 0) {
       onShowToast?.(tr("Add meg a forrás mappát a QueuePass indításához.", "Enter a folder path first."));
       return;
     }
     setQueueingFolder(true);
     try {
       const res = await api.ingestBrainQueue({
-        path: folderPath.trim(),
+        path: (selectedPaths[0] || folderPath).trim(),
+        paths: selectedPaths.length > 0 ? selectedPaths : undefined,
         distribution_mode: "own_machines",
         sensitivity: folderSens,
         execute_now: true,
@@ -634,14 +639,24 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
               </div>
               <div className="mp-modal-2col">
                 <label className="modal-field">
-                  <span>{tr("Mappa útvonala vagy local:// URI", "Folder path or local:// URI")}</span>
-                  <input
-                    className="path-input"
-                    value={folderPath}
-                    onChange={(e) => setFolderPath(e.target.value)}
-                    placeholder={"/Users/me/Documents/Contracts"}
-                    required
-                  />
+                  <span>{tr("Mappa vagy fájl(ok) útvonala", "Folder or file path(s)")}</span>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <input
+                      className="path-input"
+                      style={{ flex: "1 1 220px", minWidth: 0 }}
+                      value={folderPath}
+                      onChange={(e) => setFolderPath(e.target.value)}
+                      placeholder={"/Users/me/Documents/Contracts"}
+                      required={selectedPaths.length === 0}
+                    />
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => setPickerTarget("ingest")}
+                    >
+                      <FolderOpen size={13} /> <span>{tr("Tallózás (Fájl / Mappa)", "Browse (File / Folder)")}</span>
+                    </button>
+                  </div>
                 </label>
                 <label className="modal-field">
                   <span>{tr("Titkossági szint", "Sensitivity Level")}</span>
@@ -657,6 +672,28 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
                   </select>
                 </label>
               </div>
+              {selectedPaths.length > 0 && (
+                <div className="picker-chip-list">
+                  <span className="muted-sm">{trf("Kijelölt elemek ({0}):", "Selected items ({0}):", [selectedPaths.length])}</span>
+                  {selectedPaths.map((p) => (
+                    <span key={p} className="pill-badge" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                      <span className="truncate" style={{ maxWidth: 220 }}>{p.split("/").pop() || p}</span>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        style={{ padding: 0 }}
+                        onClick={() => setSelectedPaths((prev) => prev.filter((x) => x !== p))}
+                        aria-label={tr("Eltávolítás", "Remove")}
+                      >
+                        <X size={11} />
+                      </button>
+                    </span>
+                  ))}
+                  <button type="button" className="btn-xs" onClick={() => setSelectedPaths([])}>
+                    {tr("Mind törlése", "Clear all")}
+                  </button>
+                </div>
+              )}
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button type="submit" className="btn-sm primary" disabled={ingestingFolder || queueingFolder}>
                   <FolderOpen size={13} />
@@ -912,12 +949,18 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
                 {watchKind === "folder" && (
                   <label className="modal-field">
                     <span>{tr("Figyelt mappa útvonala", "Watched Folder Path")}</span>
-                    <input
-                      className="path-input"
-                      value={watchPath}
-                      onChange={(e) => setWatchPath(e.target.value)}
-                      placeholder={"/Users/me/Documents/Contracts"}
-                    />
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <input
+                        className="path-input"
+                        style={{ flex: "1 1 180px", minWidth: 0 }}
+                        value={watchPath}
+                        onChange={(e) => setWatchPath(e.target.value)}
+                        placeholder={"/Users/me/Documents/Contracts"}
+                      />
+                      <button type="button" className="btn-sm" onClick={() => setPickerTarget("watcher")}>
+                        <FolderOpen size={13} /> <span>{tr("Tallózás", "Browse")}</span>
+                      </button>
+                    </div>
                   </label>
                 )}
                 <label className="modal-field">
@@ -1280,6 +1323,34 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
             </form>
           </div>
         </div>
+      )}
+
+      {pickerTarget !== null && (
+        <FolderPickerModal
+          title={
+            pickerTarget === "watcher"
+              ? tr("Figyelt mappa kiválasztása", "Select Watched Folder")
+              : tr("Fájlok és mappák kiválasztása BrainPass-ba", "Select Files & Folders for BrainPass")
+          }
+          initialUri={pickerTarget === "watcher" ? watchPath || defaultFolderPath : folderPath || defaultFolderPath}
+          allowFiles={pickerTarget === "ingest"}
+          multiple={pickerTarget === "ingest"}
+          onSelect={(uri) => {
+            if (pickerTarget === "watcher") {
+              setWatchPath(uri);
+            } else {
+              setFolderPath(uri);
+              setSelectedPaths([]);
+            }
+          }}
+          onSelectMultiple={(uris) => {
+            if (uris.length > 0) {
+              setSelectedPaths(uris);
+              setFolderPath(uris[0]);
+            }
+          }}
+          onClose={() => setPickerTarget(null)}
+        />
       )}
     </div>
   );

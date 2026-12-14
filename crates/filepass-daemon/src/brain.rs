@@ -64,7 +64,10 @@ fn default_internal_sens() -> String {
 
 #[derive(Debug, Deserialize)]
 pub struct BrainIngestFolderReq {
+    #[serde(default)]
     pub path: String,
+    #[serde(default)]
+    pub paths: Vec<String>,
     #[serde(default = "default_internal_sens")]
     pub sensitivity: String,
     #[serde(default)]
@@ -97,7 +100,10 @@ pub struct BrainIngestSourcesReq {
 
 #[derive(Debug, Deserialize)]
 pub struct BrainIngestQueueReq {
+    #[serde(default)]
     pub path: String,
+    #[serde(default)]
+    pub paths: Vec<String>,
     #[serde(default = "default_queue_dist")]
     pub distribution_mode: String,
     #[serde(default)]
@@ -583,10 +589,10 @@ pub async fn brain_ingest_manual_handler(
     }
 }
 
-fn run_folder_ingest_blocking(
+fn run_paths_ingest_blocking(
     vault: &VaultManager,
     machine: &str,
-    root: &Path,
+    roots: &[PathBuf],
     sens: &str,
     roles: &[String],
     agents: &[String],
@@ -599,77 +605,138 @@ fn run_folder_ingest_blocking(
     let mut pii_total = 0usize;
     let mut secrets_total = 0usize;
     let mut errors = Vec::new();
+    let mut seen_files = std::collections::HashSet::<PathBuf>::new();
 
-    for entry in walkdir::WalkDir::new(root)
-        .follow_links(false)
-        .max_depth(8)
-        .into_iter()
-        .filter_entry(|e| {
-            let name = e.file_name().to_string_lossy();
-            name != ".git" && name != "node_modules" && name != "target" && !name.starts_with(".DS_Store")
-        })
-        .flatten()
-    {
-        if !entry.file_type().is_file() {
-            continue;
-        }
+    for root in roots {
         if ingested >= max_files {
             break;
         }
-        let p = entry.path();
-        match extract_file_to_markdown(p) {
-            Ok((md, mut file_tags)) => {
-                for t in base_tags {
-                    if !file_tags.contains(t) {
-                        file_tags.push(t.clone());
-                    }
-                }
-                let title = p
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("Document")
-                    .to_string();
-                let ext = p
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                let size = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-                let uri = format!("local://{}", p.display());
-                match vault.ingest_brain_document(&IngestBrainDocReq {
-                    source_kind: "local_file".into(),
-                    source_uri: uri,
-                    source_machine: machine.to_string(),
-                    title,
-                    mime_or_ext: ext,
-                    raw_markdown: md,
-                    sensitivity: sens.to_string(),
-                    allowed_role_ids: roles.to_vec(),
-                    allowed_agent_ids: agents.to_vec(),
-                    tags: file_tags,
-                    byte_size: size,
-                    force_reindex,
-                }) {
-                    Ok(doc) => {
-                        ingested += 1;
-                        pii_total += doc.pii_tokens_count;
-                        secrets_total += doc.secrets_redacted_count;
-                    }
-                    Err(e) => errors.push(format!("{}: {e:#}", p.display())),
-                }
+        let entries: Vec<PathBuf> = if root.is_file() {
+            vec![root.clone()]
+        } else {
+            walkdir::WalkDir::new(root)
+                .follow_links(false)
+                .max_depth(8)
+                .into_iter()
+                .filter_entry(|e| {
+                    let name = e.file_name().to_string_lossy();
+                    name != ".git"
+                        && name != "node_modules"
+                        && name != "target"
+                        && !name.starts_with(".DS_Store")
+                })
+                .flatten()
+                .filter(|e| e.file_type().is_file())
+                .map(|e| e.into_path())
+                .collect()
+        };
+
+        for p in entries {
+            if ingested >= max_files {
+                break;
             }
-            Err(_) => skipped += 1,
+            if !seen_files.insert(p.clone()) {
+                continue;
+            }
+            match extract_file_to_markdown(&p) {
+                Ok((md, mut file_tags)) => {
+                    for t in base_tags {
+                        if !file_tags.contains(t) {
+                            file_tags.push(t.clone());
+                        }
+                    }
+                    let title = p
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Document")
+                        .to_string();
+                    let ext = p
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                    let uri = format!("local://{}", p.display());
+                    match vault.ingest_brain_document(&IngestBrainDocReq {
+                        source_kind: "local_file".into(),
+                        source_uri: uri,
+                        source_machine: machine.to_string(),
+                        title,
+                        mime_or_ext: ext,
+                        raw_markdown: md,
+                        sensitivity: sens.to_string(),
+                        allowed_role_ids: roles.to_vec(),
+                        allowed_agent_ids: agents.to_vec(),
+                        tags: file_tags,
+                        byte_size: size,
+                        force_reindex,
+                    }) {
+                        Ok(doc) => {
+                            ingested += 1;
+                            pii_total += doc.pii_tokens_count;
+                            secrets_total += doc.secrets_redacted_count;
+                        }
+                        Err(e) => errors.push(format!("{}: {e:#}", p.display())),
+                    }
+                }
+                Err(_) => skipped += 1,
+            }
         }
     }
     (ingested, skipped, pii_total, secrets_total, errors)
+}
+
+fn run_folder_ingest_blocking(
+    vault: &VaultManager,
+    machine: &str,
+    root: &Path,
+    sens: &str,
+    roles: &[String],
+    agents: &[String],
+    base_tags: &[String],
+    max_files: usize,
+    force_reindex: bool,
+) -> (usize, usize, usize, usize, Vec<String>) {
+    run_paths_ingest_blocking(
+        vault,
+        machine,
+        &[root.to_path_buf()],
+        sens,
+        roles,
+        agents,
+        base_tags,
+        max_files,
+        force_reindex,
+    )
+}
+
+fn resolve_multi_roots(primary: &str, extra: &[String]) -> anyhow::Result<Vec<PathBuf>> {
+    let mut roots = Vec::new();
+    for raw in extra {
+        if let Ok(p) = resolve_folder_path(raw)
+            && !roots.contains(&p)
+        {
+            roots.push(p);
+        }
+    }
+    if !primary.trim().is_empty()
+        && let Ok(p) = resolve_folder_path(primary)
+        && !roots.contains(&p)
+    {
+        roots.push(p);
+    }
+    if roots.is_empty() {
+        return resolve_folder_path(primary).map(|p| vec![p]);
+    }
+    Ok(roots)
 }
 
 pub async fn brain_ingest_folder_handler(
     State(state): State<AppState>,
     Json(req): Json<BrainIngestFolderReq>,
 ) -> Response {
-    let root = match resolve_folder_path(&req.path) {
-        Ok(p) => p,
+    let roots = match resolve_multi_roots(&req.path, &req.paths) {
+        Ok(r) => r,
         Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     };
     let vault = state.vault.clone();
@@ -682,10 +749,10 @@ pub async fn brain_ingest_folder_handler(
     let force_reindex = req.force_reindex;
 
     let res = tokio::task::spawn_blocking(move || {
-        run_folder_ingest_blocking(
+        run_paths_ingest_blocking(
             &vault,
             &machine,
-            &root,
+            &roots,
             &sens,
             &roles,
             &agents,
@@ -1003,46 +1070,66 @@ pub async fn brain_ingest_queue_handler(
     State(state): State<AppState>,
     Json(req): Json<BrainIngestQueueReq>,
 ) -> Response {
-    let dir = match resolve_folder_path(&req.path) {
-        Ok(d) => d,
+    let roots = match resolve_multi_roots(&req.path, &req.paths) {
+        Ok(r) => r,
         Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     };
     let max_files = req.max_files.unwrap_or(24).clamp(1, 32);
     let mut shard_inputs = Vec::new();
-    for entry in walkdir::WalkDir::new(&dir)
-        .follow_links(false)
-        .max_depth(4)
-        .into_iter()
-        .filter_entry(|e| {
-            let name = e.file_name().to_string_lossy();
-            name != ".git" && name != "node_modules" && name != "target" && !name.starts_with(".DS_Store")
-        })
-        .flatten()
-    {
-        if !entry.file_type().is_file() {
+    for dir in &roots {
+        if shard_inputs.len() >= max_files {
+            break;
+        }
+        if dir.is_file() {
+            if extract_file_to_markdown(dir).is_ok() {
+                let norm = dir.to_string_lossy().replace('\\', "/");
+                let uri = format!("local://{norm}");
+                if !shard_inputs.contains(&uri) {
+                    shard_inputs.push(uri);
+                }
+            }
             continue;
         }
-        let fp = entry.path();
-        if extract_file_to_markdown(fp).is_ok() {
-            let norm = fp.to_string_lossy().replace('\\', "/");
-            shard_inputs.push(format!("local://{norm}"));
-            if shard_inputs.len() >= max_files {
-                break;
+        for entry in walkdir::WalkDir::new(dir)
+            .follow_links(false)
+            .max_depth(4)
+            .into_iter()
+            .filter_entry(|e| {
+                let name = e.file_name().to_string_lossy();
+                name != ".git" && name != "node_modules" && name != "target" && !name.starts_with(".DS_Store")
+            })
+            .flatten()
+        {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let fp = entry.path();
+            if extract_file_to_markdown(fp).is_ok() {
+                let norm = fp.to_string_lossy().replace('\\', "/");
+                let uri = format!("local://{norm}");
+                if !shard_inputs.contains(&uri) {
+                    shard_inputs.push(uri);
+                }
+                if shard_inputs.len() >= max_files {
+                    break;
+                }
             }
         }
     }
     if shard_inputs.is_empty() {
         return api_err(
             StatusCode::BAD_REQUEST,
-            "Nem található indexelhető fájl a megadott mappában.".to_string(),
+            "Nem található indexelhető fájl a megadott helyen.".to_string(),
         );
     }
 
     let file_count = shard_inputs.len();
+    let first_dir = &roots[0];
     let title = if req.title.trim().is_empty() {
         format!(
             "BrainPass PII & Markdown Index ({})",
-            dir.file_name()
+            first_dir
+                .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("Folder")
         )

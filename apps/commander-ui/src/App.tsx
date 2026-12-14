@@ -3806,8 +3806,11 @@ export const App: React.FC = () => {
 
               {activeApp === "queuepass" && (
                 <QueuePassView
+                  isMobile={isMobile}
+                  activeLocalUri={leftUri}
                   onShowToast={showToast}
                   onOpenBrainPass={() => setActiveApp("brainpass")}
+                  onOpenAnonimPass={() => setActiveApp("anonimpass")}
                 />
               )}
 

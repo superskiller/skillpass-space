@@ -3414,6 +3414,7 @@ export interface AnonimScanResultDto {
 
 export interface AnonimProcessReq {
   path: string;
+  paths?: string[];
   include_subfolders: boolean;
   max_files?: number;
   output_dir?: string;

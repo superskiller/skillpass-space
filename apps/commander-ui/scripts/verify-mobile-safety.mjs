@@ -98,7 +98,7 @@ const checks = [
     ),
   },
   {
-    name: "App.tsx passes isMobile to DrivesView, ProjectPassView, TalkPassView, RemotePassView, ScreenPassView, AutoPassView & AnonimPassView",
+    name: "App.tsx passes isMobile to DrivesView, ProjectPassView, TalkPassView, RemotePassView, ScreenPassView, AutoPassView, AnonimPassView & QueuePassView",
     ok:
       /<DrivesView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<ProjectPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
@@ -106,7 +106,8 @@ const checks = [
       /<RemotePassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<ScreenPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<AutoPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
-      /<AnonimPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx),
+      /<AnonimPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
+      /<QueuePassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx),
   },
   {
     name: "Mobile Workspace switcher present in Topbar & Drawer",

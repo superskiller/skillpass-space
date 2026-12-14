@@ -351,6 +351,10 @@
     "{0} ms",
     "QueuePass"
   ],
+  "{0} own · {1} Space": [
+    "{0} saját · {1} Space",
+    "QueuePass"
+  ],
   "{0} paused.": [
     "{0} szüneteltetve.",
     "AutoPass"
@@ -614,6 +618,10 @@
   "+ Create and link project: \"{0}\"": [
     "+ Új projekt létrehozása és csatolása: \"{0}\"",
     "TalkPass & AI"
+  ],
+  "+ Create Job": [
+    "+ Új feladat-köteg",
+    "QueuePass"
   ],
   "+ Create new note": [
     "+ Új jegyzet létrehozása",
@@ -2147,6 +2155,10 @@
     "AnonimPass kész: {0} fájl feldolgozva és anonimizálva!",
     "Core UI"
   ],
+  "AnonimPass PII & .md Batch": [
+    "AnonimPass PII & .md köteg",
+    "QueuePass"
+  ],
   "Anonymize & .md Export (AnonimPass)…": [
     "Anonimizálás & MD átírás (AnonimPass)…",
     "Core UI"
@@ -2667,14 +2679,6 @@
     "Elérhető ingyenes / router modellek (kattints a választáshoz):",
     "AgentPass"
   ],
-  "Available Space Credits": [
-    "Elérhető Space Kredit",
-    "QueuePass"
-  ],
-  "Available Workers": [
-    "Elérhető gépek",
-    "QueuePass"
-  ],
   "AWS S3 or S3-compatible MinIO / Wasabi": [
     "AWS S3 vagy S3-kompatibilis MinIO / Wasabi",
     "CloudPass"
@@ -2819,6 +2823,10 @@
     "Üres rajztábla létrehozva!",
     "ScreenPass"
   ],
+  "Blind shard execution": [
+    "Zéró nyers-adat szivárgás",
+    "QueuePass"
+  ],
   "Block:": [
     "Méret:",
     "Core UI"
@@ -2962,6 +2970,14 @@
   "Browse (catalog://)": [
     "Böngészés (catalog://)",
     "Core UI"
+  ],
+  "Browse (File / Folder)": [
+    "Tallózás (Fájl / Mappa)",
+    "Core UI"
+  ],
+  "Browse (Files / Folders)": [
+    "Tallózás (Fájl / Mappa)",
+    "QueuePass"
   ],
   "Browsed folder:": [
     "Böngészett mappa:",
@@ -3319,9 +3335,17 @@
     "Törlés",
     "TalkPass & AI"
   ],
+  "Clear all": [
+    "Mind törlése",
+    "QueuePass"
+  ],
   "Clear all filters": [
     "Összes szűrő törlése",
     "ContactsPass"
+  ],
+  "Clear Completed": [
+    "Kész törlése",
+    "QueuePass"
   ],
   "Clear filters": [
     "Szűrők törlése",
@@ -3330,6 +3354,14 @@
   "Clear search": [
     "Keresés törlése",
     "ContactsPass"
+  ],
+  "Clear Selection": [
+    "Kijelölés törlése",
+    "Core UI"
+  ],
+  "Cleared {0} completed jobs.": [
+    "{0} kész feladat törölve a sorból.",
+    "QueuePass"
   ],
   "CLI / Desktop Agent": [
     "CLI / Desktop Agent",
@@ -3856,7 +3888,7 @@
     "Core UI"
   ],
   "Complete (+Credit)": [
-    "Kész (+Kredit jóváírás)",
+    "Kész (+Kredit)",
     "QueuePass"
   ],
   "Completed": [
@@ -4427,6 +4459,10 @@
     "Létrehozás / Műveletek",
     "Core UI"
   ],
+  "Create & Queue Job": [
+    "Köteg létrehozása & indítása",
+    "QueuePass"
+  ],
   "Create a concise summary of the current project statuses and upcoming deadlines!": [
     "Készíts rövid, lényegretörő összefoglalót a projektek aktuális állapotáról és a közelgő határidőkről!",
     "AutoPass"
@@ -4434,6 +4470,10 @@
   "Create a new app registration, then add the Files.ReadWrite.All permission under API Permissions.": [
     "Hozd létre az új regisztrációt, majd az API Permissions alatt add hozzá a Files.ReadWrite.All jogosultságot.",
     "CloudPass"
+  ],
+  "Create a new job batch by selecting files or folders!": [
+    "Hozz létre új feladat-köteget fájlok vagy mappák kiválasztásával!",
+    "QueuePass"
   ],
   "Create a project first!": [
     "Előbb hozz létre egy projektet!",
@@ -4459,8 +4499,8 @@
     "Mentési pont készítése most",
     "Settings & Auth"
   ],
-  "Create Distributed Queue Job": [
-    "Új gépközi feladat-köteg kiadása",
+  "Create Distributed Queue Job (Files & Folders)": [
+    "Új gépközi feladat-köteg kiadása (Fájlok & Mappák)",
     "QueuePass"
   ],
   "Create External File Share (shr.skillpass.space + local LAN link)": [
@@ -4486,10 +4526,6 @@
   "Create in 1 Click": [
     "Létrehozás 1 kattintással",
     "TalkPass & AI"
-  ],
-  "Create Job": [
-    "Köteg létrehozása",
-    "QueuePass"
   ],
   "Create Link": [
     "Link létrehozása",
@@ -5075,6 +5111,10 @@
     "Leírás / Megjegyzés",
     "DrivePass"
   ],
+  "Deselect All": [
+    "Mindet törli",
+    "Core UI"
+  ],
   "Design Scenarios (AutoPass)": [
     "Folyamatok tervezése (AutoPass)",
     "Core UI"
@@ -5319,10 +5359,6 @@
     "Kiosztás + TalkPass rögzítés",
     "AgentPass"
   ],
-  "Dispatch Shards": [
-    "Kiosztás gépekre",
-    "QueuePass"
-  ],
   "Dispatch Task / Prompt to Agent": [
     "Feladat / Prompt kiosztása Agentnek",
     "AgentPass"
@@ -5340,7 +5376,7 @@
     "AgentPass"
   ],
   "Dispatched shards!": [
-    "Szeletek szétosztva a csomópontokra!",
+    "Szeletek szétosztva!",
     "QueuePass"
   ],
   "Dispatched!": [
@@ -5387,8 +5423,8 @@
     "Gépközi elosztott AI feladat-sorok és Space Kredit",
     "Core UI"
   ],
-  "Distributed cross-machine AI queues across your devices & PQ-blind Space Network.": [
-    "Gépközi AI feladat-elosztás saját gépek és a kvantum-titkosított SkillPass Space Kredit hálózat között.",
+  "Distributed P2P & PQ-blind AI job queue for files, folders, BrainPass & AnonimPass batches": [
+    "Elosztott P2P & kvantumbiztos AI feladat-sor fájlokra, mappákra és AnonimPass/BrainPass kötegekre",
     "QueuePass"
   ],
   "Distribution Mode": [
@@ -5450,6 +5486,10 @@
   "Done": [
     "Kész",
     "AutoPass"
+  ],
+  "Done ({0})": [
+    "Kész ({0})",
+    "QueuePass"
   ],
   "Double click to edit": [
     "Dupla kattintás a szerkesztéshez",
@@ -5631,10 +5671,6 @@
     "pl. 2026 Ügyvédi Megbízási Szerződés",
     "Core UI"
   ],
-  "e.g. 400 Photos AI upscale": [
-    "Pl. 400 fotó AI felskálázás & címkézés",
-    "QueuePass"
-  ],
   "e.g. 40h / $3,000": [
     "pl. 40 óra / 1.2M Ft",
     "ProjectPass"
@@ -5674,6 +5710,10 @@
   "e.g. CEO / CTO": [
     "pl. Ügyvezető / CTO",
     "ContactsPass"
+  ],
+  "e.g. Contracts PII Anonymize": [
+    "Pl. Szerződések anonimizálása .md-be",
+    "QueuePass"
   ],
   "e.g. EU-Frankfurt TDX Node": [
     "pl. EU-Frankfurt TDX Enklávé",
@@ -6175,8 +6215,8 @@
     "Eszkalálás embernek (HITL)",
     "AgentPass"
   ],
-  "Escrow: {0}": [
-    "Letétben (Escrow): {0} SPC",
+  "Escrow: {0} SPC": [
+    "Letét: {0} SPC",
     "QueuePass"
   ],
   "Estimated:": [
@@ -6283,8 +6323,12 @@
     "Tiltva",
     "Settings & Auth"
   ],
-  "Execute on Mesh": [
-    "Futtatás (P2P / Helyi)",
+  "Execute immediately after creating job": [
+    "Létrehozás után azonnali futtatás a hálózaton",
+    "QueuePass"
+  ],
+  "Executed {0} queue jobs!": [
+    "{0} feladat-köteg lefuttatva!",
     "QueuePass"
   ],
   "Executing…": [
@@ -6659,6 +6703,10 @@
     "fájl feltöltve",
     "Settings & Auth"
   ],
+  "Files+Folders": [
+    "Fájlok+Mappák",
+    "Core UI"
+  ],
   "Filter by file or folder name…": [
     "Keresés fájl vagy mappa nevére…",
     "DrivePass"
@@ -6811,8 +6859,8 @@
     "Mappa neve...",
     "NotesPass"
   ],
-  "Folder path or local:// URI": [
-    "Mappa útvonala vagy local:// URI",
+  "Folder or file path(s)": [
+    "Mappa vagy fájl(ok) útvonala",
     "Core UI"
   ],
   "Folder size alert (> 500 MB)": [
@@ -8051,12 +8099,24 @@
     "elem",
     "AgentPass"
   ],
-  "Job Title*": [
-    "Feladat neve*",
+  "Job paused.": [
+    "Feladat szüneteltetve.",
+    "QueuePass"
+  ],
+  "Job resumed.": [
+    "Feladat folytatva.",
+    "QueuePass"
+  ],
+  "Job Title *": [
+    "Feladat neve *",
     "QueuePass"
   ],
   "Job Type": [
     "Munkatípus",
+    "QueuePass"
+  ],
+  "Jobs ({0})": [
+    "Feladat-sor ({0})",
     "QueuePass"
   ],
   "Join Partner Folder": [
@@ -9775,6 +9835,10 @@
     "Új elem / Prompt",
     "ClipPass"
   ],
+  "New Job": [
+    "Új köteg",
+    "QueuePass"
+  ],
   "New list": [
     "Új feladatlista",
     "NotesPass"
@@ -9887,16 +9951,12 @@
     "Nextcloud / WebDAV beállítás",
     "CloudPass"
   ],
-  "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 blind sharding — worker cannot inspect raw files": [
-    "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés — a távoli gép nem látja a fájlokat, csak a számítási borítékot dolgozza fel",
+  "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 blind sharding": [
+    "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés — a távoli gép nem látja a fájlokat",
     "QueuePass"
   ],
   "NIST ML-KEM-768 + X25519 isolated compute nodes with zero raw plaintext retention": [
     "ML-KEM-768 + X25519 hardveresen izolált számítási csomópontok nulla nyers-adat hozzáféréssel",
-    "QueuePass"
-  ],
-  "NIST Post-Quantum Enclave": [
-    "NIST Kvantumbiztos boríték",
     "QueuePass"
   ],
   "No": [
@@ -10115,6 +10175,10 @@
     "Nincs találat a beállított szűrőkkel.",
     "ModelPass"
   ],
+  "No matching queue jobs": [
+    "Nincs megjeleníthető feladat a sorban",
+    "QueuePass"
+  ],
   "No messages in this channel yet.": [
     "Nincs még üzenet ezen a csatornán.",
     "Core UI"
@@ -10138,6 +10202,10 @@
   "No peer devices yet. Copy the FilePass key above to your other machine!": [
     "Még nincs társgép. Másold át a fenti FilePass kulcsot a másik gépedre!",
     "Core UI"
+  ],
+  "No pending jobs to run.": [
+    "Nincs indítható várakozó feladat.",
+    "QueuePass"
   ],
   "No pending web commands in SkillPass.space queue.": [
     "Nincs függő webes parancs a SkillPass.space várólistán.",
@@ -10587,6 +10655,10 @@
     "Csak online meghajtók",
     "DrivePass"
   ],
+  "Online Workers": [
+    "Aktív munkások",
+    "QueuePass"
+  ],
   "Only A → B": [
     "Csak A → B (új/friss)",
     "Core UI"
@@ -10702,10 +10774,6 @@
   "Open in AgentPass": [
     "Megnyitás AgentPass-ban",
     "ContactsPass"
-  ],
-  "Open in BrainPass": [
-    "Megnyitás BrainPass-ban",
-    "QueuePass"
   ],
   "Open in ContactsPass": [
     "Megnyitás ContactsPass-ban",
@@ -11027,10 +11095,6 @@
     "Felülírás elleni védelem: a feltöltés automatikusan megállítva",
     "Settings & Auth"
   ],
-  "own": [
-    "saját",
-    "QueuePass"
-  ],
   "Own": [
     "Saját gép",
     "Core UI"
@@ -11271,6 +11335,10 @@
     "Szünetel",
     "AutoPass"
   ],
+  "Paused ({0})": [
+    "Szünetel ({0})",
+    "QueuePass"
+  ],
   "Payload Format": [
     "Payload formátum",
     "Core UI"
@@ -11310,6 +11378,10 @@
   "Pending Approval": [
     "Jóváhagyásra vár",
     "Core UI"
+  ],
+  "Pending shards reset.": [
+    "Várakozó szeletek visszaállítva.",
+    "QueuePass"
   ],
   "People": [
     "Emberek",
@@ -11385,6 +11457,10 @@
   ],
   "Photo AI Batch": [
     "Fotók feldolgozása Local AI-val",
+    "QueuePass"
+  ],
+  "Photo AI Tagging & Face Scan": [
+    "Fotó AI címkézés & arc-index",
     "QueuePass"
   ],
   "Photo Face Redactor": [
@@ -11570,6 +11646,10 @@
   "Pop out window": [
     "Külön ablak",
     "Core UI"
+  ],
+  "Post-Quantum Enclave": [
+    "Kvantumbiztos boríték",
+    "QueuePass"
   ],
   "Power Automate Workflow / Incoming Webhook (Recommended)": [
     "Power Automate Workflow / Incoming Webhook (Ajánlott)",
@@ -11951,9 +12031,17 @@
     "Feladat-sor létrehozva ({0} PQ-védett szelet).",
     "QueuePass"
   ],
+  "Queue job created & executed ({0}/{1} shards).": [
+    "Feladat-sor létrehozva és elindítva ({0}/{1} szelet kész).",
+    "QueuePass"
+  ],
   "Queued": [
     "Ütemezve",
     "Core UI"
+  ],
+  "Queued ({0})": [
+    "Várakozik ({0})",
+    "QueuePass"
   ],
   "QueuePass — Distributed cross-machine & post-quantum AI queues & Space Credits": [
     "QueuePass — Gépközi elosztott + poszt-kvantum AI sorok & Space Kredit",
@@ -12649,7 +12737,7 @@
   ],
   "Resume": [
     "Folytatás",
-    "RemotePass"
+    "QueuePass"
   ],
   "Resumed": [
     "Folytatva",
@@ -12657,7 +12745,7 @@
   ],
   "Retry": [
     "Újrapróbálás",
-    "Core UI"
+    "QueuePass"
   ],
   "Return to FilePass": [
     "Vissza a FilePass-ba",
@@ -12831,6 +12919,10 @@
     "Indíts egy gyors BLAKE3 leltárszkennelést: azonnal látod, mely fájlok vannak veszélyben (1 példány), hol van már 2 mentésed, és mely fájlok védettek teljes 3-2-1 szabály szerint — offline meghajtókon is kereshetően.",
     "Core UI"
   ],
+  "Run All Queued": [
+    "Összes indítása",
+    "QueuePass"
+  ],
   "Run Anonymize & .md Export": [
     "Anonimizálás & .md átírás indítása",
     "Core UI"
@@ -12867,9 +12959,17 @@
     "Fut · {0} modell",
     "AgentPass"
   ],
+  "Running ({0})": [
+    "Fut ({0})",
+    "QueuePass"
+  ],
   "Running first": [
     "Futók elöl",
     "Core UI"
+  ],
+  "Running…": [
+    "Futtatás…",
+    "QueuePass"
   ],
   "Runs an AgentPass agent for '/ai <prompt>' messages and sends the AI answer back to Telegram.": [
     "A /ai <kérdés> üzenetre az AgentPass elemzi a kérést, majd a választ elküldi Telegramra.",
@@ -13367,6 +13467,10 @@
     "Fájlnév vagy útvonal keresése minden online és offline lemezen…",
     "Core UI"
   ],
+  "Search jobs or paths...": [
+    "Keresés feladatban vagy útvonalon...",
+    "QueuePass"
+  ],
   "Search machine, group, owner or IP…": [
     "Gép, csoport, tulajdonos vagy IP keresése…",
     "Core UI"
@@ -13539,6 +13643,14 @@
     "Kijelző választása",
     "ScreenPass"
   ],
+  "Select Files & Folders for BrainPass": [
+    "Fájlok és mappák kiválasztása BrainPass-ba",
+    "Core UI"
+  ],
+  "Select files or folder to scan": [
+    "Szkennelendő fájlok vagy mappa választása",
+    "Core UI"
+  ],
   "Select files/folders and press Alt+F5 (or click Pack ZIP) to compress into the opposite pane. Select any .zip / .tar.gz / .tgz file and press Alt+F9 (or click Unpack) to extract safely.": [
     "Jelöld ki a fájlokat (vagy állj rá a kurzorral), majd nyomd meg az Alt+F5 gombot (vagy kattints lent a Becsomagol gombra) ZIP létrehozásához. Kicsomagoláshoz válassz ki egy .zip / .tar.gz / .tgz fájlt és nyomd meg az Alt+F9 (Kicsomagol) gombot!",
     "Core UI"
@@ -13547,8 +13659,8 @@
     "Mappa kiválasztása AutoPass figyeléshez",
     "AutoPass"
   ],
-  "Select folder to scan": [
-    "Szkennelendő mappa választása",
+  "Select Highlighted": [
+    "Kijelölt elem választása",
     "Core UI"
   ],
   "Select multiple folders for \"{0}\":": [
@@ -13563,6 +13675,10 @@
     "Maradék ({0}) kijelölése új célhoz",
     "Core UI"
   ],
+  "Select Source Files or Folder for QueuePass": [
+    "Forrás fájlok vagy mappa kiválasztása QueuePass-ba",
+    "QueuePass"
+  ],
   "Select Squad Members:": [
     "Csapattagok kiválasztása:",
     "AgentPass"
@@ -13570,6 +13686,10 @@
   "Select Target Project": [
     "Cél projekt kiválasztása",
     "NotesPass"
+  ],
+  "Select Watched Folder": [
+    "Figyelt mappa kiválasztása",
+    "Core UI"
   ],
   "selected": [
     "kiválasztott",
@@ -13582,6 +13702,18 @@
   "Selected apps only": [
     "Csak kijelölt appok",
     "Settings & Auth"
+  ],
+  "Selected files/folders ({0}):": [
+    "Kijelölt fájlok/mappák ({0}):",
+    "Core UI"
+  ],
+  "Selected items ({0}):": [
+    "Kijelölt elemek ({0}):",
+    "Core UI"
+  ],
+  "Selected shard sources ({0}):": [
+    "Kijelölt szelet-források ({0}):",
+    "QueuePass"
   ],
   "Selected:": [
     "Kijelölve:",
@@ -13763,8 +13895,12 @@
     "SFTP / SSH szerver kapcsolat beállítása",
     "CloudPass"
   ],
-  "Shard Count": [
-    "Szeletek száma (Shards)",
+  "Shard Count (max 32)": [
+    "Szeletek száma (max. 32)",
+    "QueuePass"
+  ],
+  "Shards ({0})": [
+    "Szeletek ({0})",
     "QueuePass"
   ],
   "Share": [
@@ -13894,6 +14030,10 @@
   "Show Explorer": [
     "Projekt Fájlfa megnyitása",
     "EditPass"
+  ],
+  "Show files / folders only": [
+    "Fájlok mutatása / csak mappák",
+    "Core UI"
   ],
   "Show hidden (.) files": [
     "Rejtett (.) fájlok mutatása",
@@ -14331,8 +14471,8 @@
     "Honnan → Hova",
     "CopyPass"
   ],
-  "Source Folder": [
-    "Forrás mappa",
+  "Source Folder or Selected Files": [
+    "Forrás mappa vagy kijelölt fájlok",
     "QueuePass"
   ],
   "Source Type": [
@@ -14358,6 +14498,10 @@
   "Space & Security": [
     "Space & Védelem",
     "SpaceHub"
+  ],
+  "Space Credits": [
+    "Space Kredit",
+    "QueuePass"
   ],
   "Space Hub (Share · Contacts · Tickets · News)": [
     "Space Hub (Megosztás · Kapcsolat · Ticketek · Hírek)",
@@ -16183,6 +16327,10 @@
     "Videó",
     "ModelPass"
   ],
+  "Video / Audio Whisper": [
+    "Videó / Hangátírás (Whisper)",
+    "QueuePass"
+  ],
   "Video Indexer (FFmpeg + Whisper)": [
     "Videó átírás (FFmpeg + Whisper)",
     "Core UI"
@@ -16579,8 +16727,8 @@
     "Munka",
     "EditPass"
   ],
-  "Worker never sees raw file contents": [
-    "Nyers fájl rejtve marad a munkás gépén",
+  "Workers & Enclaves ({0})": [
+    "Gépek & Enklávék ({0})",
     "QueuePass"
   ],
   "Workflow name (e.g. PR Audit & Release)": [

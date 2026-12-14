@@ -102,6 +102,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
   const [targetPath, setTargetPath] = useState(
     () => initialTargetPath || defaultPath?.replace(/^local:\/\//, "") || ""
   );
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [outputDir, setOutputDir] = useState("");
   const [showPickerFor, setShowPickerFor] = useState<"target" | "output" | null>(null);
   const [includeSubfolders, setIncludeSubfolders] = useState(true);
@@ -194,9 +195,10 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
   }, [loadAll]);
 
   const handleScan = useCallback(
-    async (overridePath?: string) => {
-      const p = (overridePath ?? targetPath).trim();
-      if (!p) {
+    async (overridePath?: string, overridePaths?: string[]) => {
+      const multi = overridePaths ?? selectedPaths;
+      const p = (overridePath ?? (multi[0] || targetPath)).trim();
+      if (!p && multi.length === 0) {
         onShowToast(
           tr("Válassz ki egy fájlt vagy mappát a szkenneléshez.", "Select a file or folder to scan.")
         );
@@ -204,7 +206,11 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
       }
       setScanning(true);
       try {
-        const res = await api.anonimScan({ path: p, include_subfolders: includeSubfolders });
+        const res = await api.anonimScan({
+          path: p,
+          paths: multi.length > 0 ? multi : undefined,
+          include_subfolders: includeSubfolders,
+        });
         setScanResult(res);
       } catch (e) {
         onShowToast(String(e));
@@ -212,7 +218,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
         setScanning(false);
       }
     },
-    [includeSubfolders, onShowToast, targetPath, tr]
+    [includeSubfolders, onShowToast, selectedPaths, targetPath, tr]
   );
 
   // Auto-load target path when opened from FilePass right-click context menu
@@ -220,14 +226,15 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
     if (!initialTargetPath) return;
     const cleaned = initialTargetPath.replace(/^local:\/\//, "");
     setTargetPath(cleaned);
+    setSelectedPaths([]);
     setTab("scan");
-    void handleScan(cleaned);
+    void handleScan(cleaned, []);
     onClearInitialTarget?.();
   }, [handleScan, initialTargetPath, onClearInitialTarget]);
 
   const handleProcess = async () => {
-    const p = targetPath.trim();
-    if (!p) {
+    const p = (selectedPaths[0] || targetPath).trim();
+    if (!p && selectedPaths.length === 0) {
       onShowToast(tr("Adj meg egy fájl vagy mappa útvonalat!", "Specify a file or folder path!"));
       return;
     }
@@ -239,6 +246,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
         .filter((s) => s.length >= 3);
       const res = await api.anonimProcess({
         path: p,
+        paths: selectedPaths.length > 0 ? selectedPaths : undefined,
         include_subfolders: includeSubfolders,
         output_dir: outputDir.trim(),
         write_md_files: writeMdFiles,
@@ -726,7 +734,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
                 )}
               />
               <button type="button" className="btn-sm" onClick={() => setShowPickerFor("target")}>
-                <FolderOpen size={14} /> {tr("Tallózás", "Browse")}
+                <FolderOpen size={14} /> {tr("Tallózás (Fájl / Mappa)", "Browse (File / Folder)")}
               </button>
               <button type="button" className="btn-sm" disabled={scanning} onClick={() => void handleScan()}>
                 {scanning ? <Loader2 size={14} className="spin" /> : <ScanSearch size={14} />}{" "}
@@ -737,6 +745,30 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
                 {tr("Anonimizálás & .md átírás indítása", "Run Anonymize & .md Export")}
               </button>
             </div>
+
+            {selectedPaths.length > 0 && (
+              <div className="picker-chip-list">
+                <span className="muted-sm">{trf("Kijelölt fájlok/mappák ({0}):", "Selected files/folders ({0}):", [selectedPaths.length])}</span>
+                {selectedPaths.map((sp) => (
+                  <span key={sp} className="pill-badge" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <span className="truncate" style={{ maxWidth: 220 }}>{sp.split("/").pop() || sp}</span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ padding: 0 }}
+                      onClick={() => setSelectedPaths((prev) => prev.filter((x) => x !== sp))}
+                      aria-label={tr("Eltávolítás", "Remove")}
+                    >
+                      <Layers size={10} style={{ display: "none" }} />
+                      {"×"}
+                    </button>
+                  </span>
+                ))}
+                <button type="button" className="btn-xs" onClick={() => setSelectedPaths([])}>
+                  {tr("Kijelölés törlése", "Clear Selection")}
+                </button>
+              </div>
+            )}
 
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               <label className={`anonim-toggle-pill ${includeSubfolders ? "active" : ""}`}>
@@ -1377,16 +1409,27 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
           title={
             showPickerFor === "output"
               ? tr("Kimeneti .anon.md mappa választása", "Choose .anon.md output folder")
-              : tr("Szkennelendő mappa választása", "Select folder to scan")
+              : tr("Szkennelendő fájlok vagy mappa választása", "Select files or folder to scan")
           }
-          initialUri={targetPath || undefined}
+          initialUri={(showPickerFor === "output" ? outputDir : targetPath) || undefined}
           returnFormat="path"
+          allowFiles={showPickerFor === "target"}
+          multiple={showPickerFor === "target"}
           onSelect={(chosen) => {
             if (showPickerFor === "output") {
               setOutputDir(chosen);
             } else {
+              setSelectedPaths([]);
               setTargetPath(chosen);
-              void handleScan(chosen);
+              void handleScan(chosen, []);
+            }
+            setShowPickerFor(null);
+          }}
+          onSelectMultiple={(chosenList) => {
+            if (showPickerFor === "target" && chosenList.length > 0) {
+              setSelectedPaths(chosenList);
+              setTargetPath(chosenList[0]);
+              void handleScan(chosenList[0], chosenList);
             }
             setShowPickerFor(null);
           }}

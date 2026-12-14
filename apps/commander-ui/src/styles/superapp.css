@@ -10108,6 +10108,75 @@
   color: #5eead4;
 }
 
+/* Universal File/Folder Picker Breadcrumbs & Chips + QueuePass Studio */
+.picker-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface, var(--bg, #ffffff));
+}
+
+.picker-breadcrumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.picker-crumb-btn {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, var(--muted));
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.picker-crumb-btn:hover,
+.picker-crumb-btn.active {
+  color: var(--text);
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.picker-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px dashed rgba(37, 99, 235, 0.35);
+  background: rgba(37, 99, 235, 0.05);
+}
+
+.queue-badge-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #7c3aed, #2563eb);
+  color: #ffffff;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.28);
+}
+
+.queue-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 767px) {
   .anonim-library-split {
     grid-template-columns: 1fr;
@@ -10118,6 +10187,9 @@
   }
   .anonim-item-list {
     max-height: none;
+  }
+  .queue-filter-bar {
+    align-items: stretch;
   }
 }
 
