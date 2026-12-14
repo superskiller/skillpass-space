@@ -164,6 +164,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     remotepass: "SkillPass · RemotePass & NodePass",
     agentpass: "SkillPass · AgentPass & MCP",
     contactspass: tr("SkillPass · ContactsPass & Cégek", "SkillPass · ContactsPass & Companies"),
+    organigrampass: "SkillPass · OrganigramPass",
     queuepass: "SkillPass · QueuePass Mesh",
     modelpass: tr("SkillPass · ModellPass", "SkillPass · ModelPass"),
     monitorpass: "SkillPass · MonitorPass",
@@ -309,6 +310,15 @@ export const AppRail: React.FC<AppRailProps> = ({
       ),
       icon: <Users size={18} />,
       onClick: () => onSelectApp("contactspass"),
+    },
+    organigrampass: {
+      label: tr("Szervezet", "Organigram"),
+      title: tr(
+        "OrganigramPass (Munkatársak, Beszállítók, Gépek & RolePass)",
+        "OrganigramPass (Employees, Suppliers, Devices & RolePass)"
+      ),
+      icon: <SuiteNetworkIcon size={18} />,
+      onClick: () => onSelectApp("organigrampass"),
     },
     queuepass: {
       label: "Queue",

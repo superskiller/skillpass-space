@@ -319,9 +319,13 @@ pub fn init_suite_schema(conn: &Connection) -> Result<()> {
         ("organization_ids_json", "TEXT NOT NULL DEFAULT '[]'"),
         ("tags_json", "TEXT NOT NULL DEFAULT '[]'"),
         ("groups_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("department", "TEXT NOT NULL DEFAULT ''"),
+        ("manager_contact_id", "TEXT NOT NULL DEFAULT ''"),
+        ("org_position", "TEXT NOT NULL DEFAULT ''"),
     ] {
         ensure_column(conn, "contacts", col, def)?;
     }
+    ensure_column(conn, "companies", "org_department", "TEXT NOT NULL DEFAULT ''")?;
 
     for (col, def) in [
         ("folder", "TEXT NOT NULL DEFAULT ''"),
@@ -1383,6 +1387,8 @@ pub struct CompanyDto {
     pub bank_iban: String,
     pub skillpass_org_id: String,
     pub skillpass_org_name: String,
+    #[serde(default)]
+    pub org_department: String,
     pub tags: Vec<String>,
     pub groups: Vec<String>,
     pub notes: String,
@@ -1420,6 +1426,8 @@ pub struct UpsertCompanyReq {
     pub skillpass_org_id: String,
     #[serde(default)]
     pub skillpass_org_name: String,
+    #[serde(default)]
+    pub org_department: String,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
@@ -1485,6 +1493,12 @@ pub struct PersonDirectoryDto {
     pub tags: Vec<String>,
     #[serde(default)]
     pub groups: Vec<String>,
+    #[serde(default)]
+    pub department: String,
+    #[serde(default)]
+    pub manager_contact_id: String,
+    #[serde(default)]
+    pub org_position: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1513,6 +1527,135 @@ pub struct UpsertPersonDirectoryReq {
     pub tags: Vec<String>,
     #[serde(default)]
     pub groups: Vec<String>,
+    #[serde(default)]
+    pub department: String,
+    #[serde(default)]
+    pub manager_contact_id: String,
+    #[serde(default)]
+    pub org_position: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactRoleAssignmentSummaryDto {
+    pub assignment_id: String,
+    pub role_id: String,
+    pub role_name: String,
+    pub role_color: String,
+    pub subject_type: String,
+    pub machine_access_level: String,
+    pub storage_scope_kind: String,
+    pub storage_targets: Vec<String>,
+    pub storage_actions: Vec<String>,
+    pub ai_model_allowed: bool,
+    pub ai_allowed_models: Vec<String>,
+    pub ai_daily_token_limit: u64,
+    pub ai_monthly_token_limit: u64,
+    pub channel_perms: crate::RoleChannelPermsDto,
+    pub allowed_modules: Vec<String>,
+    pub machine_ids: Vec<String>,
+    pub workspace_ids: Vec<String>,
+    pub channel_ids: Vec<String>,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactAnonimDocDto {
+    pub item_id: String,
+    pub file_name: String,
+    pub source_path: String,
+    pub output_md_path: String,
+    pub media_kind: String,
+    pub brain_doc_id: String,
+    pub anon_tokens: Vec<String>,
+    pub pii_tokens_count: u64,
+    pub secrets_redacted_count: u64,
+    pub created_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactBrainDocDto {
+    pub id: String,
+    pub title: String,
+    pub source_kind: String,
+    pub source_uri: String,
+    pub sensitivity: String,
+    pub pii_tokens_count: usize,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactConversationItemDto {
+    pub source_app: String,
+    pub channel_id: String,
+    pub channel_name: String,
+    pub provider: String,
+    pub sender: String,
+    pub preview: String,
+    pub created_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactProjectItemDto {
+    pub project_id: String,
+    pub project_name: String,
+    pub status: String,
+    pub role_hint: String,
+    pub task_id: String,
+    pub task_title: String,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactNoteItemDto {
+    pub id: String,
+    pub title: String,
+    pub preview: String,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactShareLinkItemDto {
+    pub id: String,
+    pub target_name: String,
+    pub permission: String,
+    pub download_count: u64,
+    pub revoked: bool,
+    pub created_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactAuditItemDto {
+    pub seq: u64,
+    pub ts_ms: u64,
+    pub actor: String,
+    pub action: String,
+    pub target: String,
+    pub detail_json: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactAppBadgeDto {
+    pub app_id: String,
+    pub label: String,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ContactActivityDto {
+    pub entity_kind: String,
+    pub entity_id: String,
+    pub display_name: String,
+    pub devices: Vec<crate::DeviceDirectoryDto>,
+    pub roles: Vec<ContactRoleAssignmentSummaryDto>,
+    pub allowed_programs: Vec<String>,
+    pub anonymized_docs: Vec<ContactAnonimDocDto>,
+    pub brain_docs: Vec<ContactBrainDocDto>,
+    pub conversations: Vec<ContactConversationItemDto>,
+    pub projects: Vec<ContactProjectItemDto>,
+    pub notes: Vec<ContactNoteItemDto>,
+    pub share_links: Vec<ContactShareLinkItemDto>,
+    pub audit_history: Vec<ContactAuditItemDto>,
+    pub touched_apps: Vec<ContactAppBadgeDto>,
 }
 
 fn default_person_role() -> String {
@@ -3050,6 +3193,7 @@ impl VaultManager {
             notes: r.get(17)?,
             created_at_ms: r.get::<_, i64>(18)? as u64,
             updated_at_ms: r.get::<_, i64>(19)? as u64,
+            org_department: r.get::<_, String>(20).unwrap_or_default(),
         })
     }
 
@@ -3059,7 +3203,7 @@ impl VaultManager {
             "SELECT id, name, company_type, parent_company_id, tax_number, registration_number,
                     industry, website, email, phone, address, billing_address, bank_iban,
                     skillpass_org_id, skillpass_org_name, tags_json, groups_json, notes,
-                    created_at_ms, updated_at_ms
+                    created_at_ms, updated_at_ms, org_department
              FROM companies ORDER BY name ASC",
         )?;
         let rows = stmt.query_map([], Self::row_to_company)?;
@@ -3088,8 +3232,8 @@ impl VaultManager {
                 id, name, company_type, parent_company_id, tax_number, registration_number,
                 industry, website, email, phone, address, billing_address, bank_iban,
                 skillpass_org_id, skillpass_org_name, tags_json, groups_json, notes,
-                created_at_ms, updated_at_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+                created_at_ms, updated_at_ms, org_department
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
             params![
                 &id,
                 &name,
@@ -3111,13 +3255,14 @@ impl VaultManager {
                 req.notes,
                 created_ms as i64,
                 now as i64,
+                req.org_department.trim(),
             ],
         )?;
         conn.query_row(
             "SELECT id, name, company_type, parent_company_id, tax_number, registration_number,
                     industry, website, email, phone, address, billing_address, bank_iban,
                     skillpass_org_id, skillpass_org_name, tags_json, groups_json, notes,
-                    created_at_ms, updated_at_ms
+                    created_at_ms, updated_at_ms, org_department
              FROM companies WHERE id=?1",
             params![&id],
             Self::row_to_company,
@@ -3185,10 +3330,14 @@ impl VaultManager {
     pub fn list_people_directory(&self) -> Result<Vec<PersonDirectoryDto>> {
         let base = self.list_contacts()?;
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
-        let mut meta_map: std::collections::HashMap<String, (String, String, Vec<String>, Vec<String>, Vec<String>)> =
-            std::collections::HashMap::new();
+        let mut meta_map: std::collections::HashMap<
+            String,
+            (String, String, Vec<String>, Vec<String>, Vec<String>, String, String, String),
+        > = std::collections::HashMap::new();
         let mut stmt = conn.prepare(
-            "SELECT id, title, company_id, organization_ids_json, tags_json, groups_json FROM contacts",
+            "SELECT id, title, company_id, organization_ids_json, tags_json, groups_json,
+                    department, manager_contact_id, org_position
+             FROM contacts",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((
@@ -3198,15 +3347,18 @@ impl VaultManager {
                 json_vec::<String>(&r.get::<_, String>(3).unwrap_or_else(|_| "[]".to_string())),
                 json_vec::<String>(&r.get::<_, String>(4).unwrap_or_else(|_| "[]".to_string())),
                 json_vec::<String>(&r.get::<_, String>(5).unwrap_or_else(|_| "[]".to_string())),
+                r.get::<_, String>(6).unwrap_or_default(),
+                r.get::<_, String>(7).unwrap_or_default(),
+                r.get::<_, String>(8).unwrap_or_default(),
             ))
         })?;
         for row in rows.flatten() {
-            meta_map.insert(row.0, (row.1, row.2, row.3, row.4, row.5));
+            meta_map.insert(row.0, (row.1, row.2, row.3, row.4, row.5, row.6, row.7, row.8));
         }
         Ok(base
             .into_iter()
             .map(|c| {
-                let (title, company_id, org_ids, tags, groups) =
+                let (title, company_id, org_ids, tags, groups, department, manager_contact_id, org_position) =
                     meta_map.remove(&c.id).unwrap_or_default();
                 PersonDirectoryDto {
                     id: c.id,
@@ -3224,6 +3376,9 @@ impl VaultManager {
                     organization_ids: org_ids,
                     tags,
                     groups,
+                    department,
+                    manager_contact_id,
+                    org_position,
                 }
             })
             .collect())
@@ -3238,11 +3393,16 @@ impl VaultManager {
             .id
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| format!("cnt_{}", Uuid::new_v4().simple()));
+        let manager_id = if req.manager_contact_id.trim() == id {
+            String::new()
+        } else {
+            req.manager_contact_id.trim().to_string()
+        };
         let now = now_unix_ms();
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         conn.execute(
-            "INSERT INTO contacts (id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms, title, company_id, organization_ids_json, tags_json, groups_json)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'manual', ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+            "INSERT INTO contacts (id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms, title, company_id, organization_ids_json, tags_json, groups_json, department, manager_contact_id, org_position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'manual', ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
              ON CONFLICT(id) DO UPDATE SET
                name=excluded.name,
                email=excluded.email,
@@ -3255,7 +3415,10 @@ impl VaultManager {
                company_id=excluded.company_id,
                organization_ids_json=excluded.organization_ids_json,
                tags_json=excluded.tags_json,
-               groups_json=excluded.groups_json",
+               groups_json=excluded.groups_json,
+               department=excluded.department,
+               manager_contact_id=excluded.manager_contact_id,
+               org_position=excluded.org_position",
             params![
                 &id,
                 &name,
@@ -3271,6 +3434,9 @@ impl VaultManager {
                 serde_json::to_string(&req.organization_ids)?,
                 serde_json::to_string(&req.tags)?,
                 serde_json::to_string(&req.groups)?,
+                req.department.trim(),
+                &manager_id,
+                req.org_position.trim(),
             ],
         )?;
         Ok(PersonDirectoryDto {
@@ -3289,6 +3455,597 @@ impl VaultManager {
             organization_ids: req.organization_ids,
             tags: req.tags,
             groups: req.groups,
+            department: req.department,
+            manager_contact_id: manager_id,
+            org_position: req.org_position,
+        })
+    }
+
+    pub fn set_person_organigram_seat(
+        &self,
+        person_id: &str,
+        manager_contact_id: &str,
+        department: &str,
+        org_position: &str,
+        company_id: Option<&str>,
+        role_tag: Option<&str>,
+    ) -> Result<PersonDirectoryDto> {
+        let people = self.list_people_directory()?;
+        let mut person = people
+            .into_iter()
+            .find(|p| p.id == person_id)
+            .ok_or_else(|| anyhow::anyhow!("Contact not found: {person_id}"))?;
+        let mgr = if manager_contact_id.trim() == person_id {
+            String::new()
+        } else {
+            manager_contact_id.trim().to_string()
+        };
+        let next_company_id = company_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| person.company_id.clone());
+        let next_role_tag = role_tag
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| person.role_tag.clone());
+        {
+            let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+            conn.execute(
+                "UPDATE contacts SET manager_contact_id=?1, department=?2, org_position=?3, company_id=?4, role_tag=?5 WHERE id=?6",
+                params![&mgr, department.trim(), org_position.trim(), &next_company_id, &next_role_tag, person_id],
+            )?;
+        }
+        person.manager_contact_id = mgr;
+        person.department = department.trim().to_string();
+        person.org_position = org_position.trim().to_string();
+        person.company_id = next_company_id;
+        person.role_tag = next_role_tag;
+        Ok(person)
+    }
+
+    pub fn get_contact_activity(&self, kind: &str, id: &str) -> Result<ContactActivityDto> {
+        let norm_kind = kind.trim().to_ascii_lowercase();
+        let target_id = id.trim().to_string();
+        let companies = self.list_companies().unwrap_or_default();
+        let people = self.list_people_directory().unwrap_or_default();
+        let all_devices = self.list_devices().unwrap_or_default();
+        let roles = self.list_roles().unwrap_or_default();
+        let assignments = self.list_role_assignments().unwrap_or_default();
+        let agents = self.list_agents().unwrap_or_default();
+
+        let mut display_name = String::new();
+        let mut match_tokens: Vec<String> = vec![target_id.clone()];
+        let mut company_people_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+        match norm_kind.as_str() {
+            "company" => {
+                if let Some(co) = companies.iter().find(|c| c.id == target_id) {
+                    display_name = co.name.clone();
+                    for cand in [&co.name, &co.email, &co.skillpass_org_id, &co.tax_number] {
+                        let t = cand.trim();
+                        if !t.is_empty() {
+                            match_tokens.push(t.to_string());
+                        }
+                    }
+                }
+                for p in people.iter().filter(|p| p.company_id == target_id) {
+                    company_people_ids.insert(p.id.clone());
+                    for cand in [&p.name, &p.email, &p.skillpass_id] {
+                        let t = cand.trim();
+                        if !t.is_empty() {
+                            match_tokens.push(t.to_string());
+                        }
+                    }
+                }
+            }
+            "agent" => {
+                if let Some(ag) = agents.iter().find(|a| a.id == target_id) {
+                    display_name = ag.name.clone();
+                    for cand in [&ag.name, &ag.provider, &ag.model_name] {
+                        let t = cand.trim();
+                        if !t.is_empty() {
+                            match_tokens.push(t.to_string());
+                        }
+                    }
+                }
+            }
+            _ => {
+                if let Some(p) = people.iter().find(|p| p.id == target_id) {
+                    display_name = p.name.clone();
+                    for cand in [&p.name, &p.email, &p.skillpass_id] {
+                        let t = cand.trim();
+                        if !t.is_empty() {
+                            match_tokens.push(t.to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        let lower_tokens: Vec<String> = match_tokens
+            .iter()
+            .map(|t| t.trim().to_ascii_lowercase())
+            .filter(|t| t.len() >= 2)
+            .collect();
+        let exact_contains = |hay: &str| -> bool {
+            let hl = hay.trim().to_ascii_lowercase();
+            if hl.is_empty() {
+                return false;
+            }
+            lower_tokens.iter().any(|tok| hl.contains(tok.as_str()))
+        };
+        let exact_eq = |val: &str| -> bool {
+            let vl = val.trim().to_ascii_lowercase();
+            !vl.is_empty() && lower_tokens.iter().any(|tok| vl == *tok)
+        };
+
+        // 1. Linked Devices
+        let devices: Vec<crate::DeviceDirectoryDto> = all_devices
+            .into_iter()
+            .filter(|d| {
+                d.owner_contact_id == target_id
+                    || d.owner_company_id == target_id
+                    || d.allowed_contact_ids.iter().any(|cid| cid == &target_id || company_people_ids.contains(cid))
+                    || company_people_ids.contains(&d.owner_contact_id)
+                    || exact_eq(&d.owner_email)
+                    || exact_eq(&d.owner_sub)
+                    || exact_eq(&d.owner_name)
+                    || d.logged_in_users.iter().any(|u| exact_eq(&u.user_email) || exact_eq(&u.user_sub))
+            })
+            .collect();
+
+        // 2. RolePass Assignments + Allowed Programs
+        let role_map: std::collections::HashMap<String, crate::RoleDefinitionDto> =
+            roles.into_iter().map(|r| (r.id.clone(), r)).collect();
+        let mut matched_roles: Vec<ContactRoleAssignmentSummaryDto> = Vec::new();
+        let mut allowed_programs_set: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for a in assignments {
+            let is_match = a.subject_id == target_id
+                || company_people_ids.contains(&a.subject_id)
+                || exact_eq(&a.subject_id)
+                || exact_eq(&a.subject_label);
+            if !is_match {
+                continue;
+            }
+            if let Some(def) = role_map.get(&a.role_id) {
+                for m in &def.allowed_modules {
+                    if !m.trim().is_empty() {
+                        allowed_programs_set.insert(m.clone());
+                    }
+                }
+                matched_roles.push(ContactRoleAssignmentSummaryDto {
+                    assignment_id: a.id,
+                    role_id: def.id.clone(),
+                    role_name: def.name.clone(),
+                    role_color: def.color.clone(),
+                    subject_type: a.subject_type,
+                    machine_access_level: def.machine_access_level.clone(),
+                    storage_scope_kind: def.storage_scope_kind.clone(),
+                    storage_targets: def.storage_targets.clone(),
+                    storage_actions: def.storage_actions.clone(),
+                    ai_model_allowed: def.ai_model_allowed,
+                    ai_allowed_models: def.ai_allowed_models.clone(),
+                    ai_daily_token_limit: def.ai_daily_token_limit,
+                    ai_monthly_token_limit: def.ai_monthly_token_limit,
+                    channel_perms: def.channel_perms.clone(),
+                    allowed_modules: def.allowed_modules.clone(),
+                    machine_ids: a.machine_ids,
+                    workspace_ids: a.workspace_ids,
+                    channel_ids: a.channel_ids,
+                    notes: a.notes,
+                });
+            }
+        }
+        let allowed_programs: Vec<String> = allowed_programs_set.into_iter().collect();
+
+        // 3. Single SQLite lock for AnonimPass, BrainPass, TalkPass, ConnectPass, Projects, Notes, ShareLinks, AuditChain
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+
+        // 3A. AnonimPass documents + tokens
+        let mut anon_tokens_by_item: std::collections::HashMap<String, Vec<String>> =
+            std::collections::HashMap::new();
+        let mut linked_item_ids: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT source_item_id, anon_token, contact_id, company_id FROM anonim_entity_links",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        }) {
+            for row in rows.flatten() {
+                if row.2 == target_id
+                    || row.3 == target_id
+                    || company_people_ids.contains(&row.2)
+                {
+                    linked_item_ids.insert(row.0.clone());
+                    let entry = anon_tokens_by_item.entry(row.0).or_default();
+                    if !entry.contains(&row.1) {
+                        entry.push(row.1);
+                    }
+                }
+            }
+        }
+
+        let mut anonymized_docs: Vec<ContactAnonimDocDto> = Vec::new();
+        let mut linked_brain_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, file_name, source_path, output_md_path, media_kind, brain_doc_id,
+                    pii_tokens_count, secrets_redacted_count, linked_contact_ids_json, created_at_ms
+             FROM anonim_items ORDER BY updated_at_ms DESC LIMIT 200",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, i64>(6).unwrap_or(0) as u64,
+                r.get::<_, i64>(7).unwrap_or(0) as u64,
+                r.get::<_, String>(8).unwrap_or_else(|_| "[]".into()),
+                r.get::<_, i64>(9).unwrap_or(0) as u64,
+            ))
+        }) {
+            for r in rows.flatten() {
+                let lc_ids = json_vec::<String>(&r.8);
+                let in_lc = lc_ids.iter().any(|cid| cid == &target_id || company_people_ids.contains(cid));
+                if linked_item_ids.contains(&r.0) || in_lc {
+                    if !r.5.trim().is_empty() {
+                        linked_brain_ids.insert(r.5.clone());
+                    }
+                    anonymized_docs.push(ContactAnonimDocDto {
+                        item_id: r.0.clone(),
+                        file_name: r.1,
+                        source_path: r.2,
+                        output_md_path: r.3,
+                        media_kind: r.4,
+                        brain_doc_id: r.5,
+                        anon_tokens: anon_tokens_by_item.remove(&r.0).unwrap_or_default(),
+                        pii_tokens_count: r.6,
+                        secrets_redacted_count: r.7,
+                        created_at_ms: r.9,
+                    });
+                }
+            }
+        }
+
+        // 3B. BrainPass documents
+        let mut brain_docs: Vec<ContactBrainDocDto> = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, title, source_kind, source_uri, sensitivity, pii_tokens_count, updated_at_ms
+             FROM brain_docs ORDER BY updated_at_ms DESC LIMIT 200",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok(ContactBrainDocDto {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                source_kind: r.get(2)?,
+                source_uri: r.get(3)?,
+                sensitivity: r.get(4)?,
+                pii_tokens_count: r.get::<_, i64>(5).unwrap_or(0) as usize,
+                updated_at_ms: r.get::<_, i64>(6).unwrap_or(0) as u64,
+            })
+        }) {
+            for doc in rows.flatten() {
+                if linked_brain_ids.contains(&doc.id)
+                    || exact_contains(&doc.title)
+                    || exact_contains(&doc.source_uri)
+                {
+                    brain_docs.push(doc);
+                    if brain_docs.len() >= 25 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 3C. TalkPass + ConnectPass Conversations
+        let mut conversations: Vec<ContactConversationItemDto> = Vec::new();
+        let mut matched_talk_channel_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut talk_channel_names: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, name, target_id, target_label, participants_json FROM talk_channels",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2).unwrap_or_default(),
+                r.get::<_, String>(3).unwrap_or_default(),
+                r.get::<_, String>(4).unwrap_or_else(|_| "[]".into()),
+            ))
+        }) {
+            for (cid, cname, tid, tlabel, parts_json) in rows.flatten() {
+                talk_channel_names.insert(cid.clone(), cname.clone());
+                if tid == target_id
+                    || company_people_ids.contains(&tid)
+                    || exact_contains(&cname)
+                    || exact_contains(&tlabel)
+                    || exact_contains(&parts_json)
+                {
+                    matched_talk_channel_ids.insert(cid);
+                }
+            }
+        }
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT channel_id, sender, body, sender_skillpass_id, sender_email, sender_agent_id, created_at_ms
+             FROM talk_messages ORDER BY created_at_ms DESC LIMIT 250",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3).unwrap_or_default(),
+                r.get::<_, String>(4).unwrap_or_default(),
+                r.get::<_, String>(5).unwrap_or_default(),
+                r.get::<_, i64>(6).unwrap_or(0) as u64,
+            ))
+        }) {
+            for (cid, sender, body, sp_id, email, ag_id, ts) in rows.flatten() {
+                if matched_talk_channel_ids.contains(&cid)
+                    || ag_id == target_id
+                    || exact_eq(&sender)
+                    || exact_eq(&email)
+                    || exact_eq(&sp_id)
+                    || exact_contains(&body)
+                {
+                    conversations.push(ContactConversationItemDto {
+                        source_app: "talkpass".to_string(),
+                        channel_id: cid.clone(),
+                        channel_name: talk_channel_names.get(&cid).cloned().unwrap_or_else(|| cid.clone()),
+                        provider: "iroh_p2p".to_string(),
+                        sender,
+                        preview: body.chars().take(160).collect(),
+                        created_at_ms: ts,
+                    });
+                }
+            }
+        }
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT m.channel_id, COALESCE(c.name, m.channel_id), COALESCE(c.provider, 'webhook'),
+                    m.sender_label, m.subject, m.body, m.created_at_ms
+             FROM connect_messages m
+             LEFT JOIN connect_channels c ON c.id = m.channel_id
+             ORDER BY m.created_at_ms DESC LIMIT 200",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3).unwrap_or_default(),
+                r.get::<_, String>(4).unwrap_or_default(),
+                r.get::<_, String>(5).unwrap_or_default(),
+                r.get::<_, i64>(6).unwrap_or(0) as u64,
+            ))
+        }) {
+            for (cid, cname, provider, sender, subj, body, ts) in rows.flatten() {
+                if exact_contains(&sender) || exact_contains(&subj) || exact_contains(&body) {
+                    let combined = if subj.trim().is_empty() {
+                        body
+                    } else {
+                        format!("{subj}: {body}")
+                    };
+                    conversations.push(ContactConversationItemDto {
+                        source_app: "connectpass".to_string(),
+                        channel_id: cid,
+                        channel_name: cname,
+                        provider,
+                        sender,
+                        preview: combined.chars().take(160).collect(),
+                        created_at_ms: ts,
+                    });
+                }
+            }
+        }
+        conversations.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms));
+        conversations.truncate(40);
+
+        // 3D. ProjectPass projects + tasks
+        let mut projects: Vec<ContactProjectItemDto> = Vec::new();
+        let mut proj_names: std::collections::HashMap<String, (String, String)> =
+            std::collections::HashMap::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, name, status, client_name, owner_name, owner_email, members_json, updated_at_ms
+             FROM projects ORDER BY updated_at_ms DESC LIMIT 120",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3).unwrap_or_default(),
+                r.get::<_, String>(4).unwrap_or_default(),
+                r.get::<_, String>(5).unwrap_or_default(),
+                r.get::<_, String>(6).unwrap_or_else(|_| "[]".into()),
+                r.get::<_, i64>(7).unwrap_or(0) as u64,
+            ))
+        }) {
+            for (pid, pname, status, client, owner_n, owner_e, members_json, ts) in rows.flatten() {
+                proj_names.insert(pid.clone(), (pname.clone(), status.clone()));
+                if exact_contains(&client)
+                    || exact_contains(&owner_n)
+                    || exact_eq(&owner_e)
+                    || exact_contains(&members_json)
+                {
+                    let role_hint = if exact_contains(&owner_n) || exact_eq(&owner_e) {
+                        "owner"
+                    } else if exact_contains(&client) {
+                        "client"
+                    } else {
+                        "member"
+                    };
+                    projects.push(ContactProjectItemDto {
+                        project_id: pid,
+                        project_name: pname,
+                        status,
+                        role_hint: role_hint.to_string(),
+                        task_id: String::new(),
+                        task_title: String::new(),
+                        updated_at_ms: ts,
+                    });
+                }
+            }
+        }
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, project_id, title, status, assignee, updated_at_ms
+             FROM project_tasks ORDER BY updated_at_ms DESC LIMIT 200",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4).unwrap_or_default(),
+                r.get::<_, i64>(5).unwrap_or(0) as u64,
+            ))
+        }) {
+            for (tid, pid, ttitle, tstatus, assignee, ts) in rows.flatten() {
+                if exact_contains(&assignee) {
+                    let (pname, _) = proj_names.get(&pid).cloned().unwrap_or_else(|| (pid.clone(), tstatus.clone()));
+                    projects.push(ContactProjectItemDto {
+                        project_id: pid,
+                        project_name: pname,
+                        status: tstatus,
+                        role_hint: "assignee".to_string(),
+                        task_id: tid,
+                        task_title: ttitle,
+                        updated_at_ms: ts,
+                    });
+                }
+            }
+        }
+        projects.truncate(30);
+
+        // 3E. NotesPass notes
+        let mut notes: Vec<ContactNoteItemDto> = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, title, body, updated_at_ms FROM notes WHERE archived=0 ORDER BY updated_at_ms DESC LIMIT 150",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3).unwrap_or(0) as u64,
+            ))
+        }) {
+            for (nid, title, body, ts) in rows.flatten() {
+                if exact_contains(&title) || exact_contains(&body) {
+                    notes.push(ContactNoteItemDto {
+                        id: nid,
+                        title,
+                        preview: body.chars().take(140).collect(),
+                        updated_at_ms: ts,
+                    });
+                    if notes.len() >= 20 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 3F. SharePass links
+        let mut share_links: Vec<ContactShareLinkItemDto> = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, target_name, permission, download_count, revoked, created_by, created_at_ms
+             FROM share_links ORDER BY created_at_ms DESC LIMIT 100",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3).unwrap_or(0) as u64,
+                r.get::<_, i64>(4).unwrap_or(0) != 0,
+                r.get::<_, String>(5).unwrap_or_default(),
+                r.get::<_, i64>(6).unwrap_or(0) as u64,
+            ))
+        }) {
+            for (sid, tname, perm, cnt, rev, cby, ts) in rows.flatten() {
+                if exact_contains(&cby) || exact_contains(&tname) {
+                    share_links.push(ContactShareLinkItemDto {
+                        id: sid,
+                        target_name: tname,
+                        permission: perm,
+                        download_count: cnt,
+                        revoked: rev,
+                        created_at_ms: ts,
+                    });
+                    if share_links.len() >= 20 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 3G. BLAKE3 Audit Trail
+        let mut audit_history: Vec<ContactAuditItemDto> = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT seq, ts_ms, actor, action, target, detail_json
+             FROM audit_chain ORDER BY seq DESC LIMIT 250",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok(ContactAuditItemDto {
+                seq: r.get::<_, i64>(0).unwrap_or(0) as u64,
+                ts_ms: r.get::<_, i64>(1).unwrap_or(0) as u64,
+                actor: r.get(2)?,
+                action: r.get(3)?,
+                target: r.get(4)?,
+                detail_json: r.get(5)?,
+            })
+        }) {
+            for item in rows.flatten() {
+                if exact_contains(&item.target)
+                    || exact_contains(&item.actor)
+                    || exact_contains(&item.detail_json)
+                {
+                    audit_history.push(item);
+                    if audit_history.len() >= 30 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        let talk_cnt = conversations.iter().filter(|c| c.source_app == "talkpass").count();
+        let conn_cnt = conversations.iter().filter(|c| c.source_app == "connectpass").count();
+        let mut touched_apps: Vec<ContactAppBadgeDto> = Vec::new();
+        let push_badge = |vec: &mut Vec<ContactAppBadgeDto>, app_id: &str, label: &str, count: usize| {
+            if count > 0 {
+                vec.push(ContactAppBadgeDto {
+                    app_id: app_id.to_string(),
+                    label: label.to_string(),
+                    count,
+                });
+            }
+        };
+        push_badge(&mut touched_apps, "monitorpass", "MonitorPass", devices.len());
+        push_badge(&mut touched_apps, "rolepass", "RolePass", matched_roles.len());
+        push_badge(&mut touched_apps, "anonimpass", "AnonimPass", anonymized_docs.len());
+        push_badge(&mut touched_apps, "brainpass", "BrainPass", brain_docs.len());
+        push_badge(&mut touched_apps, "talkpass", "TalkPass", talk_cnt);
+        push_badge(&mut touched_apps, "connectpass", "ConnectPass", conn_cnt);
+        push_badge(&mut touched_apps, "projectpass", "ProjectPass", projects.len());
+        push_badge(&mut touched_apps, "notespass", "NotesPass", notes.len());
+        push_badge(&mut touched_apps, "hub", "SharePass Hub", share_links.len());
+        if norm_kind == "agent" {
+            push_badge(&mut touched_apps, "agentpass", "AgentPass", 1);
+        }
+
+        Ok(ContactActivityDto {
+            entity_kind: if norm_kind.is_empty() { "person".to_string() } else { norm_kind },
+            entity_id: target_id,
+            display_name,
+            devices,
+            roles: matched_roles,
+            allowed_programs,
+            anonymized_docs,
+            brain_docs,
+            conversations,
+            projects,
+            notes,
+            share_links,
+            audit_history,
+            touched_apps,
         })
     }
 
@@ -4167,11 +4924,23 @@ mod tests {
                 organization_ids: vec!["org_superskiller".into()],
                 tags: vec!["VIP".into()],
                 groups: vec!["Sales".into()],
+                department: "Sales".into(),
+                org_position: "Account Lead".into(),
                 ..Default::default()
             })
             .unwrap();
         assert_eq!(person.company_id, sub_co.id);
+        assert_eq!(person.department, "Sales");
+        let seated = vm
+            .set_person_organigram_seat(&person.id, &person.id, "IT & Sales", "VP Sales", None, Some("owner"))
+            .unwrap();
+        assert!(seated.manager_contact_id.is_empty());
+        assert_eq!(seated.org_position, "VP Sales");
+        assert_eq!(seated.role_tag, "owner");
         assert!(vm.list_people_directory().unwrap().iter().any(|p| p.id == person.id));
+        let act = vm.get_contact_activity("person", &person.id).unwrap();
+        assert_eq!(act.entity_id, person.id);
+        assert_eq!(act.display_name, "Nagy Anna");
         let ag_meta = vm
             .upsert_agent_contact_meta(
                 "agt_codex",

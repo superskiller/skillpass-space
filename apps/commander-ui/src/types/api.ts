@@ -1402,6 +1402,7 @@ export type SpaceAppId =
   | "remotepass"
   | "agentpass"
   | "contactspass"
+  | "organigrampass"
   | "cloudpass"
   | "queuepass"
   | "modelpass"
@@ -2412,6 +2413,7 @@ export interface CompanyDto {
   bank_iban: string;
   skillpass_org_id: string;
   skillpass_org_name: string;
+  org_department?: string;
   tags: string[];
   groups: string[];
   notes: string;
@@ -2435,6 +2437,7 @@ export interface UpsertCompanyReq {
   bank_iban?: string;
   skillpass_org_id?: string;
   skillpass_org_name?: string;
+  org_department?: string;
   tags?: string[];
   groups?: string[];
   notes?: string;
@@ -2456,6 +2459,9 @@ export interface PersonDirectoryDto {
   organization_ids: string[];
   tags: string[];
   groups: string[];
+  department?: string;
+  manager_contact_id?: string;
+  org_position?: string;
 }
 
 export interface UpsertPersonDirectoryReq {
@@ -2472,6 +2478,9 @@ export interface UpsertPersonDirectoryReq {
   organization_ids?: string[];
   tags?: string[];
   groups?: string[];
+  department?: string;
+  manager_contact_id?: string;
+  org_position?: string;
 }
 
 export interface AgentDirectoryEntryDto {
@@ -2505,6 +2514,149 @@ export interface ContactsDirectoryDto {
   agents: AgentDirectoryEntryDto[];
   all_tags: string[];
   all_groups: string[];
+}
+
+export interface ContactRoleAssignmentSummaryDto {
+  assignment_id: string;
+  role_id: string;
+  role_name: string;
+  role_color: string;
+  subject_type: string;
+  machine_access_level: string;
+  storage_scope_kind: string;
+  storage_targets: string[];
+  storage_actions: string[];
+  ai_model_allowed: boolean;
+  ai_allowed_models: string[];
+  ai_daily_token_limit: number;
+  ai_monthly_token_limit: number;
+  channel_perms: RoleChannelPermsDto;
+  allowed_modules: string[];
+  machine_ids: string[];
+  workspace_ids: string[];
+  channel_ids: string[];
+  notes: string;
+}
+
+export interface ContactAnonimDocDto {
+  item_id: string;
+  file_name: string;
+  source_path: string;
+  output_md_path: string;
+  media_kind: string;
+  brain_doc_id: string;
+  anon_tokens: string[];
+  pii_tokens_count: number;
+  secrets_redacted_count: number;
+  created_at_ms: number;
+}
+
+export interface ContactBrainDocDto {
+  id: string;
+  title: string;
+  source_kind: string;
+  source_uri: string;
+  sensitivity: string;
+  pii_tokens_count: number;
+  updated_at_ms: number;
+}
+
+export interface ContactConversationItemDto {
+  source_app: "talkpass" | "connectpass" | string;
+  channel_id: string;
+  channel_name: string;
+  provider: string;
+  sender: string;
+  preview: string;
+  created_at_ms: number;
+}
+
+export interface ContactProjectItemDto {
+  project_id: string;
+  project_name: string;
+  status: string;
+  role_hint: string;
+  task_id: string;
+  task_title: string;
+  updated_at_ms: number;
+}
+
+export interface ContactNoteItemDto {
+  id: string;
+  title: string;
+  preview: string;
+  updated_at_ms: number;
+}
+
+export interface ContactShareLinkItemDto {
+  id: string;
+  target_name: string;
+  permission: string;
+  download_count: number;
+  revoked: boolean;
+  created_at_ms: number;
+}
+
+export interface ContactAuditItemDto {
+  seq: number;
+  ts_ms: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail_json: string;
+}
+
+export interface ContactAppBadgeDto {
+  app_id: string;
+  label: string;
+  count: number;
+}
+
+export interface ContactActivityDto {
+  entity_kind: "company" | "person" | "agent" | string;
+  entity_id: string;
+  display_name: string;
+  devices: DeviceDirectoryDto[];
+  roles: ContactRoleAssignmentSummaryDto[];
+  allowed_programs: string[];
+  anonymized_docs: ContactAnonimDocDto[];
+  brain_docs: ContactBrainDocDto[];
+  conversations: ContactConversationItemDto[];
+  projects: ContactProjectItemDto[];
+  notes: ContactNoteItemDto[];
+  share_links: ContactShareLinkItemDto[];
+  audit_history: ContactAuditItemDto[];
+  touched_apps: ContactAppBadgeDto[];
+}
+
+export interface OrganigramSnapshotDto {
+  companies: CompanyDto[];
+  people: PersonDirectoryDto[];
+  devices: DeviceDirectoryDto[];
+  roles: RoleDefinitionDto[];
+  assignments: RoleAssignmentDto[];
+  departments: string[];
+  unassigned_devices_count: number;
+}
+
+export interface OrganigramAssignDeviceReq {
+  id?: string;
+  device_name?: string;
+  owner_contact_id: string;
+  owner_company_id: string;
+  owner_name?: string;
+  allowed_contact_ids?: string[];
+  group_name?: string;
+  physical_location?: string;
+}
+
+export interface OrganigramSetManagerReq {
+  person_id: string;
+  manager_contact_id: string;
+  department: string;
+  org_position: string;
+  company_id?: string;
+  role_tag?: string;
 }
 
 export interface SkillPassOrgRefDto {

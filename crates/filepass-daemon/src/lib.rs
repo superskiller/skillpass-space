@@ -1075,6 +1075,10 @@ fn build_router_and_state(
         )
         // ContactsPass Standalone Directory, Companies & Agent Meta
         .route("/api/contacts/directory", get(suite::contacts_directory_handler))
+        .route("/api/contacts/activity", get(suite::contacts_activity_handler))
+        .route("/api/organigram", get(suite::organigram_snapshot_handler))
+        .route("/api/organigram/assign-device", post(suite::organigram_assign_device_handler))
+        .route("/api/organigram/set-manager", post(suite::organigram_set_manager_handler))
         .route(
             "/api/contacts/person",
             post(suite::contacts_person_upsert_handler),
@@ -12666,6 +12670,112 @@ mod tests {
         assert!(chain.contains("agent_policy_updated"), "chain={chain}");
         assert!(chain.contains("agent_approval_requested"), "chain={chain}");
         assert!(chain.contains("agent_approval_decided"), "chain={chain}");
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn contact_activity_and_organigram_endpoints_work() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_org_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "secret-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let sync = filepass_sync::SyncService::disabled();
+        let app = build_router_with_sync(&cfg, sync);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let send_http = |method: &str, path: &str, body_opt: Option<String>| {
+            let method = method.to_string();
+            let path = path.to_string();
+            async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+                let raw = if let Some(b) = body_opt {
+                    format!(
+                        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        b.len(),
+                        b
+                    )
+                } else {
+                    format!(
+                        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nConnection: close\r\n\r\n"
+                    )
+                };
+                stream.write_all(raw.as_bytes()).await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8_lossy(&buf).into_owned()
+            }
+        };
+
+        let cmp_resp = send_http(
+            "POST",
+            "/api/companies",
+            Some(serde_json::json!({ "name": "SuperSkiller Supply Kft.", "company_type": "supplier", "org_department": "IT" }).to_string()),
+        )
+        .await;
+        assert!(cmp_resp.contains("200 OK"), "cmp={cmp_resp}");
+        let cmp_json: serde_json::Value = serde_json::from_str(cmp_resp.split_once("\r\n\r\n").unwrap().1).unwrap();
+        let cmp_id = cmp_json["id"].as_str().unwrap().to_string();
+
+        let lead_resp = send_http(
+            "POST",
+            "/api/contacts/person",
+            Some(serde_json::json!({ "name": "Kovács Péter", "role_tag": "owner", "email": "peter@superskiller.com", "department": "Vezetés", "org_position": "CEO" }).to_string()),
+        )
+        .await;
+        assert!(lead_resp.contains("200 OK"), "lead={lead_resp}");
+        let lead_json: serde_json::Value = serde_json::from_str(lead_resp.split_once("\r\n\r\n").unwrap().1).unwrap();
+        let lead_id = lead_json["id"].as_str().unwrap().to_string();
+
+        let emp_resp = send_http(
+            "POST",
+            "/api/contacts/person",
+            Some(serde_json::json!({ "name": "Szabó Eszter", "role_tag": "colleague", "email": "eszter@superskiller.com", "company_id": cmp_id }).to_string()),
+        )
+        .await;
+        let emp_json: serde_json::Value = serde_json::from_str(emp_resp.split_once("\r\n\r\n").unwrap().1).unwrap();
+        let emp_id = emp_json["id"].as_str().unwrap().to_string();
+
+        let seat_resp = send_http(
+            "POST",
+            "/api/organigram/set-manager",
+            Some(serde_json::json!({ "person_id": emp_id, "manager_contact_id": lead_id, "department": "IT", "org_position": "DevOps Engineer" }).to_string()),
+        )
+        .await;
+        assert!(seat_resp.contains("200 OK"), "seat={seat_resp}");
+        assert!(seat_resp.contains("DevOps Engineer"), "seat={seat_resp}");
+
+        let dev_resp = send_http(
+            "POST",
+            "/api/organigram/assign-device",
+            Some(serde_json::json!({ "device_name": "mac-studio-it", "owner_contact_id": emp_id, "owner_company_id": cmp_id, "group_name": "IT" }).to_string()),
+        )
+        .await;
+        assert!(dev_resp.contains("200 OK"), "dev={dev_resp}");
+        assert!(dev_resp.contains("Szabó Eszter"), "dev={dev_resp}");
+
+        let org_resp = send_http("GET", "/api/organigram", None).await;
+        assert!(org_resp.contains("200 OK"), "org={org_resp}");
+        assert!(org_resp.contains("SuperSkiller Supply Kft."), "org={org_resp}");
+        assert!(org_resp.contains("mac-studio-it"), "org={org_resp}");
+
+        let act_resp = send_http("GET", &format!("/api/contacts/activity?kind=person&id={emp_id}"), None).await;
+        assert!(act_resp.contains("200 OK"), "act={act_resp}");
+        assert!(act_resp.contains("mac-studio-it"), "act={act_resp}");
+        assert!(act_resp.contains("monitorpass"), "act={act_resp}");
 
         srv.abort();
         let _ = fs::remove_dir_all(&tmp);

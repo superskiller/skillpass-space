@@ -331,6 +331,12 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         icon: <Users size={16} />,
       },
       {
+        app: "organigrampass",
+        label: "OrganigramPass",
+        keywords: tr("organigram szervezet munkatárs beszállító gép tulajdonos rolepass", "organigram org chart employee supplier device owner rolepass"),
+        icon: <SuiteNetworkIcon size={16} />,
+      },
+      {
         app: "queuepass",
         label: "QueuePass",
         keywords: tr("sor elosztott gépközi kredit kvantum feldolgozás", "queue distributed jobs credits compute"),

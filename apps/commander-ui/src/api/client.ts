@@ -55,6 +55,7 @@ import type {
   CopyPassOsIntegrationStatus,
   CopyPassPlanResponse,
   CopyPassPreset,
+  ContactActivityDto,
   ContactDto,
   ContactsDirectoryDto,
   ConvertTalkResultDto,
@@ -102,6 +103,9 @@ import type {
   MultiRenamePreview,
   MultiRenameRequest,
   NewsFeedResponseDto,
+  OrganigramAssignDeviceReq,
+  OrganigramSetManagerReq,
+  OrganigramSnapshotDto,
   NoteChecklistItemDto,
   NoteDto,
   PartnerAccessMode,
@@ -2094,6 +2098,21 @@ export const api = {
     }),
   // ContactsPass Standalone Directory & Companies
   getContactsDirectory: () => apiFetch<ContactsDirectoryDto>("/api/contacts/directory"),
+  getContactActivity: (kind: string, id: string) =>
+    apiFetch<ContactActivityDto>(
+      `/api/contacts/activity?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`
+    ),
+  getOrganigram: () => apiFetch<OrganigramSnapshotDto>("/api/organigram"),
+  organigramAssignDevice: (req: OrganigramAssignDeviceReq) =>
+    apiFetch<{ ok: boolean; device: DeviceDirectoryDto }>("/api/organigram/assign-device", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  organigramSetManager: (req: OrganigramSetManagerReq) =>
+    apiFetch<{ ok: boolean; person: PersonDirectoryDto }>("/api/organigram/set-manager", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
   upsertPersonDirectory: (req: UpsertPersonDirectoryReq) =>
     apiFetch<PersonDirectoryDto>(
       req.id ? `/api/contacts/person/${encodeURIComponent(req.id)}` : "/api/contacts/person",

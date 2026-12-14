@@ -163,6 +163,9 @@ const AnonimPassView = lazy(() =>
 const ContactsPassView = lazy(() =>
   import("./components/ContactsPassView").then((m) => ({ default: m.ContactsPassView }))
 );
+const OrganigramPassView = lazy(() =>
+  import("./components/OrganigramPassView").then((m) => ({ default: m.OrganigramPassView }))
+);
 const RemotePassView = lazy(() =>
   import("./components/RemotePassView").then((m) => ({ default: m.RemotePassView }))
 );
@@ -255,6 +258,10 @@ export const App: React.FC = () => {
   const [focusDriveDeviceKey, setFocusDriveDeviceKey] = useState<string | null>(null);
   const [focusDriveMountPath, setFocusDriveMountPath] = useState<string | null>(null);
   const [focusMonitorDeviceKey, setFocusMonitorDeviceKey] = useState<string | null>(null);
+  const [focusContactTarget, setFocusContactTarget] = useState<{
+    kind: "company" | "person" | "agent";
+    id: string;
+  } | null>(null);
   const [meshDrivesList, setMeshDrivesList] = useState<DriveSummaryDto[]>([]);
   const [meshDevicesDirectory, setMeshDevicesDirectory] = useState<DeviceDirectoryDto[]>([]);
   const [pendingShareUri, setPendingShareUri] = useState<string | null>(null);
@@ -2672,6 +2679,15 @@ export const App: React.FC = () => {
         run: () => setActiveApp("contactspass"),
       },
       {
+        id: "cmd-app-organigrampass",
+        title: tr(
+          "OrganigramPass — Szervezeti ábra, munkatársak, külső beszállítók, gépek & RolePass",
+          "OrganigramPass — Org chart, employees, external suppliers, devices & RolePass"
+        ),
+        category: "App",
+        run: () => setActiveApp("organigrampass"),
+      },
+      {
         id: "cmd-app-notespass",
         title: tr(
           "NotesPass — Google Keep jegyzetek, checklistek és ProjectPass átadás",
@@ -3798,9 +3814,38 @@ export const App: React.FC = () => {
 
               {activeApp === "contactspass" && (
                 <ContactsPassView
+                  isMobile={isMobile}
+                  focusTarget={focusContactTarget}
                   onOpenTalkPass={() => setActiveApp("talkpass")}
                   onOpenAgentPass={() => setActiveApp("agentpass")}
+                  onOpenRolePass={() => setActiveApp("rolepass")}
+                  onOpenOrganigramPass={() => setActiveApp("organigrampass")}
+                  onOpenMonitorPass={(devKey) => {
+                    setFocusMonitorDeviceKey(devKey || null);
+                    setActiveApp("monitorpass");
+                  }}
+                  onOpenAnonimPass={() => setActiveApp("anonimpass")}
+                  onOpenBrainPass={() => setActiveApp("brainpass")}
+                  onOpenConnectPass={() => setActiveApp("connectpass")}
+                  onOpenProjectPass={() => setActiveApp("projectpass")}
+                  onOpenNotesPass={() => setActiveApp("notespass")}
                   onShowToast={showToast}
+                />
+              )}
+
+              {activeApp === "organigrampass" && (
+                <OrganigramPassView
+                  isMobile={isMobile}
+                  onShowToast={showToast}
+                  onOpenContactsPass={(target) => {
+                    setFocusContactTarget(target ?? null);
+                    setActiveApp("contactspass");
+                  }}
+                  onOpenRolePass={() => setActiveApp("rolepass")}
+                  onOpenMonitorPass={(devKey) => {
+                    setFocusMonitorDeviceKey(devKey || null);
+                    setActiveApp("monitorpass");
+                  }}
                 />
               )}
 
@@ -4084,6 +4129,7 @@ export const App: React.FC = () => {
           remotepass: { label: "RemotePass", icon: <Monitor size={18} /> },
           agentpass: { label: "AgentPass", icon: <Bot size={18} /> },
           contactspass: { label: "Contacts", icon: <SuiteUsersIcon size={18} /> },
+          organigrampass: { label: "Organigram", icon: <SuiteNetworkIcon size={18} /> },
           cloudpass: { label: "CloudPass", icon: <SuiteCloudIcon size={18} /> },
           queuepass: { label: "QueuePass", icon: <SuiteNetworkIcon size={18} /> },
           modelpass: { label: "ModelPass", icon: <SuiteBoxIcon size={18} /> },
@@ -4344,6 +4390,17 @@ export const App: React.FC = () => {
               >
                 <SuiteUsersIcon size={16} />
                 <span>{tr("ContactsPass (Cégek & Agentek)", "ContactsPass (Companies & Agents)")}</span>
+              </button>
+              <button
+                data-mobile-app="organigrampass"
+                className={activeApp === "organigrampass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("organigrampass");
+                }}
+              >
+                <SuiteNetworkIcon size={16} />
+                <span>OrganigramPass</span>
               </button>
               <button
                 data-mobile-app="copypass"

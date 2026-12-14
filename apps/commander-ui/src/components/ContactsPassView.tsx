@@ -1,28 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Bot,
   Building2,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   Edit3,
   ExternalLink,
-  FolderOpen,
+  FileText,
+  Filter,
   Globe,
+  History,
+  KeyRound,
   Laptop,
-  LayoutGrid,
   LayoutList,
   Link2,
   Mail,
   MessageSquare,
   Network,
   Phone,
+  Plus,
   RefreshCw,
   Search,
-  ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Star,
-  Tag,
   Trash2,
   UserPlus,
   Users,
@@ -35,43 +40,118 @@ import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   AgentDirectoryEntryDto,
   CompanyDto,
+  ContactActivityDto,
   ContactsDirectoryDto,
   DeviceDirectoryDto,
   PersonDirectoryDto,
+  RoleAssignmentDto,
+  RoleDefinitionDto,
   SkillPassOrgRefDto,
 } from "../types/api";
 
 interface ContactsPassViewProps {
+  isMobile?: boolean;
+  focusTarget?: { kind: "company" | "person" | "agent"; id: string } | null;
   onOpenTalkPass?: () => void;
   onOpenAgentPass?: () => void;
+  onOpenRolePass?: () => void;
+  onOpenOrganigramPass?: () => void;
+  onOpenMonitorPass?: (deviceKey?: string) => void;
+  onOpenAnonimPass?: () => void;
+  onOpenBrainPass?: () => void;
+  onOpenConnectPass?: () => void;
+  onOpenProjectPass?: () => void;
+  onOpenNotesPass?: () => void;
   onShowToast: (msg: string) => void;
 }
 
 type EntityKind = "company" | "person" | "agent";
 type SelectedEntityRef = { kind: EntityKind; id: string } | null;
-type QuickView = "all" | "starred" | "companies" | "people" | "agents" | "orgs" | "devices";
-type DirectoryLayout = "list" | "cards" | "tree";
-type SortMode = "starred" | "alpha" | "kind";
+type PrimaryTab = "people" | "companies" | "agents" | "starred" | "devices" | "all";
+type DirectoryLayout = "list" | "tree";
+type SortMode = "alpha" | "starred" | "kind";
+type DossierTab = "overview" | "devices" | "permissions" | "anonim" | "history";
 
 const STARRED_STORAGE_KEY = "skillpass_contacts_starred_v1";
 
+const ALPHA_SCALE = [
+  "★",
+  "A",
+  "B",
+  "C",
+  "D",
+  "E",
+  "F",
+  "G",
+  "H",
+  "I",
+  "J",
+  "K",
+  "L",
+  "M",
+  "N",
+  "O",
+  "P",
+  "Q",
+  "R",
+  "S",
+  "T",
+  "U",
+  "V",
+  "W",
+  "X",
+  "Y",
+  "Z",
+  "#",
+] as const;
+
 const COMPANY_TYPE_LABELS: Record<string, { labelHu: string; labelEn: string }> = {
-  client: { labelHu: "Ügyfél", labelEn: "Client" },
-  supplier: { labelHu: "Beszállító", labelEn: "Supplier" },
-  group: { labelHu: "Cégcsoport / Holding", labelEn: "Group / Holding" },
-  partner: { labelHu: "Partner", labelEn: "Partner" },
   own: { labelHu: "Saját cég", labelEn: "Own Company" },
+  group: { labelHu: "Cégcsoport / Holding", labelEn: "Group / Holding" },
+  supplier: { labelHu: "Beszállító", labelEn: "Supplier" },
+  client: { labelHu: "Ügyfél", labelEn: "Client" },
+  partner: { labelHu: "Partner", labelEn: "Partner" },
 };
 
 const PERSON_ROLE_LABELS: Record<string, { labelHu: string; labelEn: string }> = {
+  owner: { labelHu: "Tulajdonos", labelEn: "Owner" },
   colleague: { labelHu: "Munkatárs", labelEn: "Colleague" },
+  supplier: { labelHu: "Beszállító", labelEn: "Supplier" },
   client: { labelHu: "Ügyfél", labelEn: "Client" },
   partner: { labelHu: "Partner", labelEn: "Partner" },
-  supplier: { labelHu: "Beszállító", labelEn: "Supplier" },
+};
+
+const MACHINE_ACCESS_SHORT: Record<string, { hu: string; en: string }> = {
+  full_remote: { hu: "Teljes irányítás bárhol", en: "Full Control Anywhere" },
+  full_lan_only: { hu: "Teljes LAN-on", en: "Full Control LAN" },
+  read_all: { hu: "Csak olvasás", en: "Read Only" },
+  presence_only: { hu: "Jelenlét", en: "Presence Only" },
+  hidden: { hu: "Rejtett", en: "Hidden" },
+};
+
+const STORAGE_SCOPE_SHORT: Record<string, { hu: string; en: string }> = {
+  all_drives: { hu: "Összes meghajtó", en: "All Drives" },
+  specific_drives: { hu: "Kijelölt meghajtók", en: "Specific Drives" },
+  single_folder: { hu: "Egy mappa", en: "Single Folder" },
+  multi_folder: { hu: "Több mappa", en: "Multiple Folders" },
+  single_file: { hu: "Egy fájl", en: "Single File" },
+  multi_file: { hu: "Kijelölt fájlok", en: "Multiple Files" },
+  none: { hu: "Nincs fájlelérés", en: "No File Access" },
 };
 
 function starKey(kind: EntityKind, id: string): string {
   return `${kind}:${id}`;
+}
+
+function alphaBucket(name: string): string {
+  const clean = name
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+  if (!clean) return "#";
+  const ch = clean[0];
+  return ch >= "A" && ch <= "Z" ? ch : "#";
 }
 
 function avatarInitials(name: string): string {
@@ -157,6 +237,9 @@ interface UnifiedRow {
   name: string;
   subtitle: string;
   companyId: string;
+  department: string;
+  orgPosition: string;
+  roleTag: string;
   orgIds: string[];
   tags: string[];
   groups: string[];
@@ -169,11 +252,22 @@ interface UnifiedRow {
 }
 
 export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
+  isMobile = false,
+  focusTarget = null,
   onOpenTalkPass,
   onOpenAgentPass,
+  onOpenRolePass,
+  onOpenOrganigramPass,
+  onOpenMonitorPass,
+  onOpenAnonimPass,
+  onOpenBrainPass,
+  onOpenConnectPass,
+  onOpenProjectPass,
+  onOpenNotesPass,
   onShowToast,
 }) => {
   const { tr, bcp47, trf } = useI18n();
+
   const companyTypeLabel = useCallback(
     (t: string) => {
       const m = COMPANY_TYPE_LABELS[t];
@@ -181,6 +275,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     },
     [tr]
   );
+
   const personRoleLabel = useCallback(
     (r: string) => {
       const m = PERSON_ROLE_LABELS[r];
@@ -195,45 +290,72 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         dir: ContactsDirectoryDto | null;
         skillpassOrgs: SkillPassOrgRefDto[];
         devices: DeviceDirectoryDto[];
-      }>("contactspass_v1"),
+        roles: RoleDefinitionDto[];
+        assignments: RoleAssignmentDto[];
+      }>("contactspass_v2"),
     []
   );
+
   const [dir, setDir] = useState<ContactsDirectoryDto | null>(() => initialCache?.dir ?? null);
   const [devices, setDevices] = useState<DeviceDirectoryDto[]>(() => initialCache?.devices ?? []);
-  const [editingDevice, setEditingDevice] = useState<DeviceDirectoryDto | null>(null);
-  const [devCustomName, setDevCustomName] = useState("");
-  const [devColor, setDevColor] = useState("#1d6fe0");
-  const [devNotes, setDevNotes] = useState("");
+  const [roles, setRoles] = useState<RoleDefinitionDto[]>(() => initialCache?.roles ?? []);
+  const [assignments, setAssignments] = useState<RoleAssignmentDto[]>(
+    () => initialCache?.assignments ?? []
+  );
   const [skillpassOrgs, setSkillpassOrgs] = useState<SkillPassOrgRefDto[]>(
     () => initialCache?.skillpassOrgs ?? []
   );
   const [loading, setLoading] = useState(!initialCache);
   const hasCacheRef = useRef<boolean>(Boolean(initialCache));
 
-  // Navigation, filters, sorting & 3-pane selection
-  const [quickView, setQuickView] = useState<QuickView>("all");
+  // Top Tabs, Collapsible Filter Drawer & Search
+  const [primaryTab, setPrimaryTab] = useState<PrimaryTab>("people");
+  const [personRoleFilter, setPersonRoleFilter] = useState<string>("all");
   const [companyTypeFilter, setCompanyTypeFilter] = useState<string>("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selectedCompanyFilter, setSelectedCompanyFilter] = useState<string>("all");
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>("all");
+  const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>("all");
   const [selectedTag, setSelectedTag] = useState<string>("all");
   const [selectedGroup, setSelectedGroup] = useState<string>("all");
-  const [selectedCompanyFilter, setSelectedCompanyFilter] = useState<string>("all");
+  const [onlyOrgLinked, setOnlyOrgLinked] = useState(false);
   const [search, setSearch] = useState("");
+  const [activeLetter, setActiveLetter] = useState<string | null>(null);
   const [layout, setLayout] = useState<DirectoryLayout>("list");
-  const [sortBy, setSortBy] = useState<SortMode>("starred");
-  const [selected, setSelected] = useState<SelectedEntityRef>(null);
+  const [sortBy, setSortBy] = useState<SortMode>("alpha");
+
+  // Selection, Mobile Detail Back & 360 Activity
+  const [selected, setSelected] = useState<SelectedEntityRef>(() => focusTarget ?? null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState<boolean>(Boolean(focusTarget));
+  const [dossierTab, setDossierTab] = useState<DossierTab>("overview");
+  const [activity, setActivity] = useState<ContactActivityDto | null>(null);
+  const [activityLoading, setActivityLoading] = useState(false);
   const [starred, setStarred] = useState<Set<string>>(() => loadStarredSet());
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Inline quick tag/group adder in Inspector
+  // Quick inline actions in Dossier
   const [inlineTagText, setInlineTagText] = useState("");
   const [inlineGroupText, setInlineGroupText] = useState("");
+  const [assignRoleId, setAssignRoleId] = useState("");
+  const [assignDeviceKey, setAssignDeviceKey] = useState("");
+  const [historyFilter, setHistoryFilter] = useState<
+    "all" | "conversations" | "projects" | "notes" | "shares" | "audit"
+  >("all");
 
-  // Company modal (grouped tabs for clean editing)
+  // Device customization modal
+  const [editingDevice, setEditingDevice] = useState<DeviceDirectoryDto | null>(null);
+  const [devCustomName, setDevCustomName] = useState("");
+  const [devColor, setDevColor] = useState("#1d6fe0");
+  const [devNotes, setDevNotes] = useState("");
+
+  // Company modal
   const [companyModalOpen, setCompanyModalOpen] = useState(false);
   const [companyModalTab, setCompanyModalTab] = useState<"basic" | "billing" | "org">("basic");
   const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null);
   const [coName, setCoName] = useState("");
   const [coType, setCoType] = useState("client");
   const [coParentId, setCoParentId] = useState("");
+  const [coOrgDept, setCoOrgDept] = useState("");
   const [coTax, setCoTax] = useState("");
   const [coReg, setCoReg] = useState("");
   const [coIndustry, setCoIndustry] = useState("");
@@ -257,6 +379,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   const [pEmail, setPEmail] = useState("");
   const [pPhone, setPPhone] = useState("");
   const [pRole, setPRole] = useState("colleague");
+  const [pDepartment, setPDepartment] = useState("");
+  const [pOrgPosition, setPOrgPosition] = useState("");
+  const [pManagerId, setPManagerId] = useState("");
   const [pSkillPassId, setPSkillPassId] = useState("");
   const [pCompanyId, setPCompanyId] = useState("");
   const [pOrgIds, setPOrgIds] = useState("");
@@ -272,19 +397,31 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   const [agGroups, setAgGroups] = useState("");
   const [agNotes, setAgNotes] = useState("");
 
+  const letterRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
   const loadAll = useCallback(async () => {
     if (!hasCacheRef.current) setLoading(true);
     try {
-      const [d, orgs, devs] = await Promise.all([
+      const [d, orgs, devs, rls, asgns] = await Promise.all([
         api.getContactsDirectory(),
         api.listSkillPassOrgs().catch(() => [] as SkillPassOrgRefDto[]),
         api.listDevices().catch(() => [] as DeviceDirectoryDto[]),
+        api.listRoles().catch(() => [] as RoleDefinitionDto[]),
+        api.listRoleAssignments().catch(() => [] as RoleAssignmentDto[]),
       ]);
       setDir(d);
       setSkillpassOrgs(orgs);
       setDevices(devs);
+      setRoles(rls);
+      setAssignments(asgns);
       hasCacheRef.current = true;
-      writeViewCache("contactspass_v1", { dir: d, skillpassOrgs: orgs, devices: devs });
+      writeViewCache("contactspass_v2", {
+        dir: d,
+        skillpassOrgs: orgs,
+        devices: devs,
+        roles: rls,
+        assignments: asgns,
+      });
     } catch (e) {
       onShowToast(String(e));
     } finally {
@@ -295,6 +432,16 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    setSelected(focusTarget);
+    if (focusTarget.kind === "company") setPrimaryTab("companies");
+    else if (focusTarget.kind === "agent") setPrimaryTab("agents");
+    else setPrimaryTab("people");
+    setActiveLetter(null);
+    setMobileDetailOpen(true);
+  }, [focusTarget]);
 
   const companies = useMemo(() => dir?.companies ?? [], [dir]);
   const people = useMemo(() => dir?.people ?? [], [dir]);
@@ -307,6 +454,63 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     for (const c of companies) map.set(c.id, c);
     return map;
   }, [companies]);
+
+  const personById = useMemo(() => {
+    const map = new Map<string, PersonDirectoryDto>();
+    for (const p of people) map.set(p.id, p);
+    return map;
+  }, [people]);
+
+  const allDepartments = useMemo(() => {
+    const s = new Set<string>();
+    for (const p of people) {
+      if (p.department?.trim()) s.add(p.department.trim());
+    }
+    for (const c of companies) {
+      if (c.org_department?.trim()) s.add(c.org_department.trim());
+    }
+    return Array.from(s).sort((a, b) => a.localeCompare(b, bcp47));
+  }, [people, companies, bcp47]);
+
+  const subjectRoleMap = useMemo(() => {
+    const bySubject = new Map<string, Set<string>>();
+    for (const a of assignments) {
+      const keys = [a.subject_id, a.subject_label]
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean);
+      for (const k of keys) {
+        let s = bySubject.get(k);
+        if (!s) {
+          s = new Set<string>();
+          bySubject.set(k, s);
+        }
+        s.add(a.role_id);
+      }
+    }
+    return bySubject;
+  }, [assignments]);
+
+  const loadActivity = useCallback(async (sel: SelectedEntityRef) => {
+    if (!sel) {
+      setActivity(null);
+      return;
+    }
+    setActivityLoading(true);
+    try {
+      const res = await api.getContactActivity(sel.kind, sel.id);
+      setActivity(res);
+    } catch {
+      setActivity(null);
+    } finally {
+      setActivityLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setInlineTagText("");
+    setInlineGroupText("");
+    void loadActivity(selected);
+  }, [selected, loadActivity]);
 
   const toggleStar = (kind: EntityKind, id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -338,7 +542,6 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     }
   };
 
-  // Unified items for scanning & KPI math
   const allUnified = useMemo<UnifiedRow[]>(() => {
     const list: UnifiedRow[] = [];
     for (const c of companies) {
@@ -347,10 +550,13 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         id: c.id,
         name: c.name,
         subtitle:
-          [companyTypeLabel(c.company_type), c.industry]
+          [companyTypeLabel(c.company_type), c.org_department || c.industry]
             .filter(Boolean)
             .join(" · ") || tr("Cégprofil", "Company Profile"),
         companyId: c.id,
+        department: c.org_department || "",
+        orgPosition: "",
+        roleTag: c.company_type,
         orgIds: c.skillpass_org_id ? [c.skillpass_org_id] : [],
         tags: c.tags,
         groups: c.groups,
@@ -367,10 +573,13 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         id: p.id,
         name: p.name,
         subtitle:
-          [p.title || personRoleLabel(p.role_tag), coName]
+          [p.org_position || p.title || personRoleLabel(p.role_tag), coName || p.department]
             .filter(Boolean)
             .join(" · ") || p.email,
         companyId: p.company_id,
+        department: p.department || "",
+        orgPosition: p.org_position || p.title || "",
+        roleTag: p.role_tag,
         orgIds: p.organization_ids,
         tags: p.tags,
         groups: p.groups,
@@ -390,6 +599,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
             .filter(Boolean)
             .join(" · ") || "AgentPass AI",
         companyId: a.company_id,
+        department: "",
+        orgPosition: "",
+        roleTag: "agent",
         orgIds: a.organization_ids,
         tags: a.tags,
         groups: a.groups,
@@ -399,63 +611,53 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     return list;
   }, [companies, people, agents, companyById, companyTypeLabel, personRoleLabel, tr]);
 
-  const kpiCounts = useMemo(() => {
+  const tabCounts = useMemo(() => {
     const starredCount = allUnified.filter((u) => starred.has(starKey(u.kind, u.id))).length;
-    const clientsCount = companies.filter((c) => c.company_type === "client").length;
-    const suppliersCount = companies.filter((c) => c.company_type === "supplier").length;
-    const orgLinkedCount = allUnified.filter((u) => u.orgIds.length > 0).length;
     return {
-      total: allUnified.length,
-      starredCount,
-      companiesCount: companies.length,
-      clientsCount,
-      suppliersCount,
-      peopleCount: people.length,
-      agentsCount: agents.length,
-      orgLinkedCount,
+      people: people.length,
+      companies: companies.length,
+      agents: agents.length,
+      starred: starredCount,
+      devices: devices.length,
+      all: allUnified.length,
     };
-  }, [allUnified, starred, companies, people.length, agents.length]);
+  }, [allUnified, people.length, companies.length, agents.length, devices.length, starred]);
 
-  const tagCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const u of allUnified) {
-      for (const t of u.tags) m.set(t, (m.get(t) || 0) + 1);
-    }
-    return m;
-  }, [allUnified]);
-
-  const groupCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const u of allUnified) {
-      for (const g of u.groups) m.set(g, (m.get(g) || 0) + 1);
-    }
-    return m;
-  }, [allUnified]);
-
-  const filteredRows = useMemo(() => {
+  // Base filtered rows BEFORE single-letter isolation (so A–Z scale knows every available letter!)
+  const preLetterRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const out = allUnified.filter((u) => {
-      if (quickView === "companies" && u.kind !== "company") return false;
-      if (quickView === "people" && u.kind !== "person") return false;
-      if (quickView === "agents" && u.kind !== "agent") return false;
-      if (quickView === "starred" && !starred.has(starKey(u.kind, u.id))) return false;
-      if (quickView === "orgs" && u.orgIds.length === 0) return false;
+    return allUnified.filter((u) => {
+      if (primaryTab === "people" && u.kind !== "person") return false;
+      if (primaryTab === "companies" && u.kind !== "company") return false;
+      if (primaryTab === "agents" && u.kind !== "agent") return false;
+      if (primaryTab === "starred" && !starred.has(starKey(u.kind, u.id))) return false;
 
-      if (companyTypeFilter !== "all") {
+      if (primaryTab === "people" && personRoleFilter !== "all") {
+        if (u.kind !== "person" || u.roleTag !== personRoleFilter) return false;
+      }
+      if (primaryTab === "companies" && companyTypeFilter !== "all") {
         if (u.kind !== "company" || u.companyType !== companyTypeFilter) return false;
       }
+      if (selectedCompanyFilter !== "all" && u.companyId !== selectedCompanyFilter) return false;
+      if (selectedDeptFilter !== "all" && u.department !== selectedDeptFilter) return false;
       if (selectedTag !== "all" && !u.tags.includes(selectedTag)) return false;
       if (selectedGroup !== "all" && !u.groups.includes(selectedGroup)) return false;
-      if (selectedCompanyFilter !== "all") {
-        const matchesCo =
-          u.companyId === selectedCompanyFilter || u.orgIds.includes(selectedCompanyFilter);
-        if (!matchesCo) return false;
-      }
-      if (!q) return true;
+      if (onlyOrgLinked && u.orgIds.length === 0) return false;
 
+      if (selectedRoleFilter !== "all") {
+        const candidateKeys = [u.id, u.email || "", u.name, u.person?.skillpass_id || ""]
+          .map((x) => x.trim().toLowerCase())
+          .filter(Boolean);
+        const matchesRole = candidateKeys.some((k) => subjectRoleMap.get(k)?.has(selectedRoleFilter));
+        if (!matchesRole) return false;
+      }
+
+      if (!q) return true;
       const haystack = [
         u.name,
         u.subtitle,
+        u.department,
+        u.orgPosition,
         u.email || "",
         u.phone || "",
         u.tags.join(" "),
@@ -472,6 +674,38 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         .toLowerCase();
       return haystack.includes(q);
     });
+  }, [
+    allUnified,
+    primaryTab,
+    personRoleFilter,
+    companyTypeFilter,
+    selectedCompanyFilter,
+    selectedDeptFilter,
+    selectedTag,
+    selectedGroup,
+    onlyOrgLinked,
+    selectedRoleFilter,
+    subjectRoleMap,
+    starred,
+    search,
+  ]);
+
+  const availableLetters = useMemo(() => {
+    const s = new Set<string>();
+    for (const r of preLetterRows) {
+      if (starred.has(starKey(r.kind, r.id))) s.add("★");
+      s.add(alphaBucket(r.name));
+    }
+    return s;
+  }, [preLetterRows, starred]);
+
+  const filteredRows = useMemo(() => {
+    let out = [...preLetterRows];
+    if (activeLetter === "★") {
+      out = out.filter((u) => starred.has(starKey(u.kind, u.id)));
+    } else if (activeLetter) {
+      out = out.filter((u) => alphaBucket(u.name) === activeLetter);
+    }
 
     out.sort((a, b) => {
       if (sortBy === "starred") {
@@ -479,42 +713,46 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         const sb = starred.has(starKey(b.kind, b.id)) ? 0 : 1;
         if (sa !== sb) return sa - sb;
       } else if (sortBy === "kind") {
-        const order: Record<EntityKind, number> = { company: 0, person: 1, agent: 2 };
+        const order: Record<EntityKind, number> = { person: 0, company: 1, agent: 2 };
         if (order[a.kind] !== order[b.kind]) return order[a.kind] - order[b.kind];
       }
       return a.name.localeCompare(b.name, bcp47);
     });
-
     return out;
-  }, [
-    allUnified,
-    quickView,
-    starred,
-    companyTypeFilter,
-    selectedTag,
-    selectedGroup,
-    selectedCompanyFilter,
-    search,
-    sortBy,
-    bcp47,
-  ]);
+  }, [preLetterRows, activeLetter, sortBy, starred, bcp47]);
 
-  // Keep inspector selection valid & responsive when directory reloads
-  useEffect(() => {
-    if (filteredRows.length === 0) {
-      return;
+  // Group sorted rows by initial letter for phone-book section dividers
+  const letterGroups = useMemo(() => {
+    const groups: Array<{ letter: string; rows: UnifiedRow[] }> = [];
+    const byLetter = new Map<string, UnifiedRow[]>();
+    for (const r of filteredRows) {
+      const b = alphaBucket(r.name);
+      const arr = byLetter.get(b);
+      if (arr) arr.push(r);
+      else {
+        const next = [r];
+        byLetter.set(b, next);
+        groups.push({ letter: b, rows: next });
+      }
     }
+    if (sortBy === "alpha") {
+      groups.sort((a, b) => {
+        if (a.letter === "#") return 1;
+        if (b.letter === "#") return -1;
+        return a.letter.localeCompare(b.letter, "en");
+      });
+    }
+    return groups;
+  }, [filteredRows, sortBy]);
+
+  useEffect(() => {
+    if (filteredRows.length === 0) return;
     const stillVisible =
       selected && filteredRows.some((r) => r.kind === selected.kind && r.id === selected.id);
-    if (!stillVisible) {
+    if (!stillVisible && !isMobile) {
       setSelected({ kind: filteredRows[0].kind, id: filteredRows[0].id });
     }
-  }, [filteredRows, selected]);
-
-  useEffect(() => {
-    setInlineTagText("");
-    setInlineGroupText("");
-  }, [selected]);
+  }, [filteredRows, selected, isMobile]);
 
   const activeCompany = useMemo(
     () => (selected?.kind === "company" ? companies.find((c) => c.id === selected.id) || null : null),
@@ -529,6 +767,55 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     [selected, agents]
   );
 
+  const selectEntity = (kind: EntityKind, id: string) => {
+    setSelected({ kind, id });
+    setMobileDetailOpen(true);
+  };
+
+  const handleScaleClick = (letter: string) => {
+    if (activeLetter === letter) {
+      setActiveLetter(null);
+      return;
+    }
+    if (!availableLetters.has(letter)) return;
+    setActiveLetter(letter);
+    const node = letterRefs.current[letter];
+    if (node) node.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const activeAdvancedFilterCount = useMemo(() => {
+    let n = 0;
+    if (selectedCompanyFilter !== "all") n += 1;
+    if (selectedDeptFilter !== "all") n += 1;
+    if (selectedRoleFilter !== "all") n += 1;
+    if (selectedTag !== "all") n += 1;
+    if (selectedGroup !== "all") n += 1;
+    if (onlyOrgLinked) n += 1;
+    if (activeLetter) n += 1;
+    return n;
+  }, [
+    selectedCompanyFilter,
+    selectedDeptFilter,
+    selectedRoleFilter,
+    selectedTag,
+    selectedGroup,
+    onlyOrgLinked,
+    activeLetter,
+  ]);
+
+  const resetAllFilters = () => {
+    setPersonRoleFilter("all");
+    setCompanyTypeFilter("all");
+    setSelectedCompanyFilter("all");
+    setSelectedDeptFilter("all");
+    setSelectedRoleFilter("all");
+    setSelectedTag("all");
+    setSelectedGroup("all");
+    setOnlyOrgLinked(false);
+    setActiveLetter(null);
+    setSearch("");
+  };
+
   // Modals openers & save handlers
   const openCompanyEditor = (c?: CompanyDto) => {
     setEditingCompanyId(c?.id || null);
@@ -536,6 +823,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     setCoName(c?.name || "");
     setCoType(c?.company_type || "client");
     setCoParentId(c?.parent_company_id || "");
+    setCoOrgDept(c?.org_department || "");
     setCoTax(c?.tax_number || "");
     setCoReg(c?.registration_number || "");
     setCoIndustry(c?.industry || "");
@@ -562,6 +850,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         name: coName.trim(),
         company_type: coType,
         parent_company_id: coParentId,
+        org_department: coOrgDept.trim(),
         tax_number: coTax.trim(),
         registration_number: coReg.trim(),
         industry: coIndustry.trim(),
@@ -579,7 +868,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       });
       setCompanyModalOpen(false);
       await loadAll();
-      setSelected({ kind: "company", id: saved.id });
+      selectEntity("company", saved.id);
       onShowToast(
         editingCompanyId
           ? tr("Cégprofil frissítve.", "Company profile updated.")
@@ -590,13 +879,20 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     }
   };
 
-  const openPersonEditor = (p?: PersonDirectoryDto, prefillCompanyId?: string) => {
+  const openPersonEditor = (
+    p?: PersonDirectoryDto,
+    prefillCompanyId?: string,
+    prefillManagerId?: string
+  ) => {
     setEditingPersonId(p?.id || null);
     setPName(p?.name || "");
     setPTitle(p?.title || "");
     setPEmail(p?.email || "");
     setPPhone(p?.phone || "");
     setPRole(p?.role_tag || "colleague");
+    setPDepartment(p?.department || "");
+    setPOrgPosition(p?.org_position || p?.title || "");
+    setPManagerId(p?.manager_contact_id || prefillManagerId || "");
     setPSkillPassId(p?.skillpass_id || "");
     setPCompanyId(p?.company_id || prefillCompanyId || "");
     setPOrgIds((p?.organization_ids || []).join(", "));
@@ -613,10 +909,13 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       const saved = await api.upsertPersonDirectory({
         id: editingPersonId || undefined,
         name: pName.trim(),
-        title: pTitle.trim(),
+        title: (pTitle || pOrgPosition).trim(),
         email: pEmail.trim(),
         phone: pPhone.trim(),
         role_tag: pRole,
+        department: pDepartment.trim(),
+        org_position: pOrgPosition.trim(),
+        manager_contact_id: pManagerId,
         skillpass_id: pSkillPassId.trim(),
         company_id: pCompanyId,
         company: companyById.get(pCompanyId)?.name || "",
@@ -627,7 +926,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       });
       setPersonModalOpen(false);
       await loadAll();
-      setSelected({ kind: "person", id: saved.id });
+      selectEntity("person", saved.id);
       onShowToast(
         editingPersonId
           ? tr("Kapcsolat frissítve.", "Contact updated.")
@@ -661,7 +960,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       const agentId = editingAgent.id;
       setEditingAgent(null);
       await loadAll();
-      setSelected({ kind: "agent", id: agentId });
+      selectEntity("agent", agentId);
       onShowToast(
         tr(
           "Agent címkék és szervezeti hozzárendelés mentve.",
@@ -673,7 +972,6 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     }
   };
 
-  // Inline quick tag/group persistence right inside the 360 Inspector
   const mutateEntityTagsGroups = async (
     mode: "tags" | "groups",
     action: "add" | "remove",
@@ -696,6 +994,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
           name: activeCompany.name,
           company_type: activeCompany.company_type,
           parent_company_id: activeCompany.parent_company_id,
+          org_department: activeCompany.org_department,
           tax_number: activeCompany.tax_number,
           registration_number: activeCompany.registration_number,
           industry: activeCompany.industry,
@@ -726,6 +1025,9 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
           phone: activePerson.phone,
           company: activePerson.company,
           role_tag: activePerson.role_tag,
+          department: activePerson.department,
+          org_position: activePerson.org_position,
+          manager_contact_id: activePerson.manager_contact_id,
           skillpass_id: activePerson.skillpass_id,
           notes: activePerson.notes,
           title: activePerson.title,
@@ -758,26 +1060,94 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     }
   };
 
+  const handleAssignRoleToSelected = async () => {
+    if (!selected || !assignRoleId) return;
+    const roleDef = roles.find((r) => r.id === assignRoleId);
+    const subjectLabel =
+      activePerson?.name || activeCompany?.name || activeAgent?.name || selected.id;
+    const subjectType =
+      selected.kind === "agent"
+        ? "ai_agent"
+        : selected.kind === "company"
+          ? activeCompany?.company_type === "supplier"
+            ? "supplier"
+            : activeCompany?.company_type === "own"
+              ? "owner_company"
+              : "client"
+          : activePerson?.role_tag === "owner"
+            ? "owner_user"
+            : activePerson?.role_tag === "supplier"
+              ? "supplier"
+              : activePerson?.role_tag === "client"
+                ? "client"
+                : "employee";
+    try {
+      await api.saveRoleAssignment({
+        role_id: assignRoleId,
+        subject_type: roleDef?.subject_type || subjectType,
+        subject_id: selected.id,
+        subject_label: subjectLabel,
+        machine_ids: [],
+        workspace_ids: [],
+        channel_ids: [],
+      });
+      setAssignRoleId("");
+      await Promise.all([loadAll(), loadActivity(selected)]);
+      onShowToast(tr("RolePass szerepkör hozzárendelve.", "RolePass role assigned."));
+    } catch (err) {
+      onShowToast(String(err));
+    }
+  };
+
+  const handleAssignDeviceToSelected = async () => {
+    if (!selected || !assignDeviceKey) return;
+    const dev = devices.find(
+      (d) => d.id === assignDeviceKey || d.device_name === assignDeviceKey
+    );
+    if (!dev) return;
+    try {
+      await api.organigramAssignDevice({
+        id: dev.id,
+        device_name: dev.device_name,
+        owner_contact_id: selected.kind === "person" ? selected.id : "",
+        owner_company_id:
+          selected.kind === "company"
+            ? selected.id
+            : activePerson?.company_id || "",
+        owner_name: activePerson?.name || activeCompany?.name || dev.owner_name,
+      });
+      setAssignDeviceKey("");
+      await Promise.all([loadAll(), loadActivity(selected)]);
+      onShowToast(
+        trf("Gép hozzárendelve: {0}", "Device assigned: {0}", [
+          dev.custom_name || dev.device_name,
+        ])
+      );
+    } catch (err) {
+      onShowToast(String(err));
+    }
+  };
+
   // Export utilities (CSV & vCard)
   const exportFilteredCsv = () => {
     const header = [
       tr("Típus", "Type"),
       tr("Név", "Name"),
-      tr("Alcím / Szerep", "Subtitle / Role"),
+      tr("Pozíció / Szerep", "Position / Role"),
+      tr("Osztály", "Department"),
       tr("E-mail", "Email"),
       tr("Telefon", "Phone"),
       tr("Címkék", "Tags"),
-      tr("Csoportok", "Groups"),
     ].join(",");
     const lines = filteredRows.map((r) =>
       [
         buildCsvCell(r.kind),
         buildCsvCell(r.name),
         buildCsvCell(r.subtitle),
+        buildCsvCell(r.department),
         buildCsvCell(r.email || ""),
         buildCsvCell(r.phone || ""),
         buildCsvCell(r.tags.join("; ")),
-        buildCsvCell(r.groups.join("; ")),
       ].join(",")
     );
     const blob = new Blob(["\uFEFF" + [header, ...lines].join("\n")], {
@@ -801,7 +1171,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       "VERSION:3.0",
       `FN:${p.name}`,
       coName ? `ORG:${coName}` : "",
-      p.title ? `TITLE:${p.title}` : "",
+      p.org_position || p.title ? `TITLE:${p.org_position || p.title}` : "",
       p.email ? `EMAIL;TYPE=INTERNET:${p.email}` : "",
       p.phone ? `TEL;TYPE=CELL:${p.phone}` : "",
       p.notes ? `NOTE:${p.notes.replace(/\r?\n/g, "\\n")}` : "",
@@ -818,23 +1188,6 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     URL.revokeObjectURL(url);
     onShowToast(trf("vCard (.vcf) letöltve: {0}", "vCard (.vcf) downloaded: {0}", [p.name]));
   };
-
-  const resetAllFilters = () => {
-    setQuickView("all");
-    setCompanyTypeFilter("all");
-    setSelectedTag("all");
-    setSelectedGroup("all");
-    setSelectedCompanyFilter("all");
-    setSearch("");
-  };
-
-  const hasActiveFilter =
-    quickView !== "all" ||
-    companyTypeFilter !== "all" ||
-    selectedTag !== "all" ||
-    selectedGroup !== "all" ||
-    selectedCompanyFilter !== "all" ||
-    search.trim() !== "";
 
   // Hierarchical tree roots for "Cégfa" layout
   const treeRoots = useMemo(() => {
@@ -855,28 +1208,22 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   const renderCompanyTreeNode = (c: CompanyDto, depth = 0): React.ReactNode => {
     const children = treeRoots.childMap.get(c.id) || [];
     const linkedPeople = people.filter((p) => p.company_id === c.id).length;
-    const linkedAgents = agents.filter((a) => a.company_id === c.id).length;
     const isSel = selected?.kind === "company" && selected.id === c.id;
     return (
-      <div key={c.id} className="crm-tree-branch" style={{ marginLeft: depth > 0 ? 18 : 0 }}>
+      <div key={c.id} className="crm-tree-branch" style={{ marginLeft: depth > 0 ? 14 : 0 }}>
         <button
           type="button"
           className={`crm-tree-node ${isSel ? "selected" : ""}`}
-          onClick={() => setSelected({ kind: "company", id: c.id })}
+          onClick={() => selectEntity("company", c.id)}
         >
-          <span className="crm-avatar" style={{ background: avatarGradient("company", c.name) }}>
+          <span className="crm-avatar sm" style={{ background: avatarGradient("company", c.name) }}>
             {avatarInitials(c.name)}
           </span>
           <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
             <div className="crm-row-title">{c.name}</div>
             <div className="crm-row-sub">
-              {companyTypeLabel(c.company_type)}
-              {c.skillpass_org_id ? ` · 🔗 ${c.skillpass_org_name || c.skillpass_org_id}` : ""}
+              {companyTypeLabel(c.company_type)} · {linkedPeople}
             </div>
-          </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <span className="pill-badge">👤 {linkedPeople}</span>
-            <span className="pill-badge">🤖 {linkedAgents}</span>
           </div>
         </button>
         {children.length > 0 && (
@@ -888,32 +1235,64 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     );
   };
 
+  const formatTs = (ms: number) =>
+    ms > 0 ? new Date(ms).toLocaleString(bcp47, { dateStyle: "short", timeStyle: "short" }) : "—";
+
+  const showDirectoryPane = !isMobile || !mobileDetailOpen;
+  const showDossierPane = !isMobile || mobileDetailOpen;
+
+  const activeName =
+    activeCompany?.name || activePerson?.name || activeAgent?.name || "";
+  const activeManager =
+    activePerson?.manager_contact_id ? personById.get(activePerson.manager_contact_id) : undefined;
+  const activeSubordinates = useMemo(
+    () =>
+      activePerson ? people.filter((p) => p.manager_contact_id === activePerson.id) : [],
+    [activePerson, people]
+  );
+
+  const openAppForId = (appId: string) => {
+    if (appId === "monitorpass") onOpenMonitorPass?.();
+    else if (appId === "rolepass") onOpenRolePass?.();
+    else if (appId === "anonimpass") onOpenAnonimPass?.();
+    else if (appId === "brainpass") onOpenBrainPass?.();
+    else if (appId === "talkpass") onOpenTalkPass?.();
+    else if (appId === "connectpass") onOpenConnectPass?.();
+    else if (appId === "projectpass") onOpenProjectPass?.();
+    else if (appId === "notespass") onOpenNotesPass?.();
+    else if (appId === "agentpass") onOpenAgentPass?.();
+    else if (appId === "organigrampass") onOpenOrganigramPass?.();
+  };
+
   return (
     <div className="suite-page">
-      {/* Header + Search + Primary Creation Actions */}
-      <div className="suite-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div className="crm-brand-icon">
-            <Users size={20} color="#fff" />
+      {/* Unified Header + Top Search + Collapsible Filter Trigger */}
+      <div className="sp-mod-header">
+        <div className="sp-mod-title-group">
+          <div
+            className="sp-mod-icon"
+            style={{ background: "linear-gradient(135deg, #2563eb, #4f46e5)" }}
+          >
+            <Users size={18} color="#fff" />
           </div>
           <div>
-            <h2 style={{ margin: 0 }}>ContactsPass CRM</h2>
-            <div className="muted-sm">
+            <h2>ContactsPass</h2>
+            <p className="muted-sm">
               {tr(
-                "Egységes cég-, személy- és AI agent címtár · 360°-os profil, cégfa, gyors címkézés és SkillPass.id szervezet kapcsolat",
-                "Unified company, person, and AI agent directory · 360° profile, company tree, quick tagging, and SkillPass.id organization links"
+                "A–Z telefonkönyv, 360°-os partner/munkatárs adatlap, RolePass jogosultságok, gépek, anonimizált szerződések és app-előzmények",
+                "A–Z directory, 360° people & company dossier, RolePass permissions, devices, anonymized contracts & app history"
               )}
-            </div>
+            </p>
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <div className="superapp-search" style={{ minWidth: 230 }}>
+        <div className="sp-mod-actions">
+          <div className="superapp-search" style={{ minWidth: isMobile ? 160 : 210 }}>
             <Search size={14} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={tr("Keresés (név, adószám, IBAN, #címke)...", "Search (name, tax ID, IBAN, #tag)...")}
+              placeholder={tr("Keresés név, cég, pozíció...", "Search name, company, position...")}
             />
             {search && (
               <button
@@ -926,17 +1305,33 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
               </button>
             )}
           </div>
-          <button type="button" className="btn-sm primary" onClick={() => openCompanyEditor()}>
-            <Building2 size={14} /> {tr("+ Új cég", "+ New Company")}
+          <button
+            type="button"
+            className={`btn-sm ${filtersOpen || activeAdvancedFilterCount > 0 ? "primary" : ""}`}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            <Filter size={13} /> {tr("Szűrők", "Filters")}
+            {activeAdvancedFilterCount > 0 && (
+              <span className="pill-badge">{activeAdvancedFilterCount}</span>
+            )}
+            {filtersOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
           <button type="button" className="btn-sm primary" onClick={() => openPersonEditor()}>
-            <UserPlus size={14} /> {tr("+ Új személy", "+ New Person")}
+            <UserPlus size={14} /> {tr("+ Személy", "+ Person")}
           </button>
+          <button type="button" className="btn-sm" onClick={() => openCompanyEditor()}>
+            <Building2 size={14} /> {tr("+ Cég", "+ Company")}
+          </button>
+          {onOpenOrganigramPass && (
+            <button type="button" className="btn-sm" onClick={onOpenOrganigramPass}>
+              <Network size={14} /> OrganigramPass
+            </button>
+          )}
           <button
             type="button"
             className="btn-sm"
             onClick={exportFilteredCsv}
-            title={tr("Szűrt névjegyek exportálása CSV-be", "Export filtered contacts to CSV")}
+            title={tr("Exportálás CSV-be", "Export CSV")}
           >
             <Download size={13} /> CSV
           </button>
@@ -951,1355 +1346,1567 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         </div>
       </div>
 
-      {/* Clickable Smart KPI Filter Strip */}
-      <div className="crm-kpi-strip">
-        <button
-          type="button"
-          className={`crm-kpi-pill ${quickView === "all" && companyTypeFilter === "all" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("all");
-            setCompanyTypeFilter("all");
-          }}
-        >
-          <span>{tr("Összes kapcsolat", "All Contacts")}</span>
-          <strong>{kpiCounts.total}</strong>
-        </button>
-        <button
-          type="button"
-          className={`crm-kpi-pill ${quickView === "starred" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("starred");
-            setCompanyTypeFilter("all");
-          }}
-        >
-          <span>{tr("⭐ Kedvencek", "⭐ Starred")}</span>
-          <strong>{kpiCounts.starredCount}</strong>
-        </button>
-        <button
-          type="button"
-          className={`crm-kpi-pill ${quickView === "companies" && companyTypeFilter === "all" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("companies");
-            setCompanyTypeFilter("all");
-          }}
-        >
-          <span>{tr("🏢 Cégek", "🏢 Companies")}</span>
-          <strong>{kpiCounts.companiesCount}</strong>
-        </button>
-        <button
-          type="button"
-          className={`crm-kpi-pill ${companyTypeFilter === "client" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("companies");
-            setCompanyTypeFilter(companyTypeFilter === "client" ? "all" : "client");
-          }}
-        >
-          <span>{tr("🤝 Ügyfelek", "🤝 Clients")}</span>
-          <strong>{kpiCounts.clientsCount}</strong>
-        </button>
-        <button
-          type="button"
-          className={`crm-kpi-pill ${companyTypeFilter === "supplier" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("companies");
-            setCompanyTypeFilter(companyTypeFilter === "supplier" ? "all" : "supplier");
-          }}
-        >
-          <span>{tr("🚚 Beszállítók", "🚚 Suppliers")}</span>
-          <strong>{kpiCounts.suppliersCount}</strong>
-        </button>
-        <button
-          type="button"
-          className={`crm-kpi-pill ${quickView === "people" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("people");
-            setCompanyTypeFilter("all");
-          }}
-        >
-          <span>{tr("👤 Emberek", "👤 People")}</span>
-          <strong>{kpiCounts.peopleCount}</strong>
-        </button>
-        <button
-          type="button"
-          className={`crm-kpi-pill ${quickView === "agents" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("agents");
-            setCompanyTypeFilter("all");
-          }}
-        >
-          <span>{tr("🤖 AI Agentek", "🤖 AI Agents")}</span>
-          <strong>{kpiCounts.agentsCount}</strong>
-        </button>
-        <button
-          type="button"
-          className={`crm-kpi-pill ${quickView === "orgs" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("orgs");
-            setCompanyTypeFilter("all");
-          }}
-        >
-          <span>🔗 SkillPass.id Org</span>
-          <strong>{kpiCounts.orgLinkedCount}</strong>
-        </button>
-        <button
-          type="button"
-          className={`crm-kpi-pill ${quickView === "devices" ? "active" : ""}`}
-          onClick={() => {
-            setQuickView("devices");
-            setCompanyTypeFilter("all");
-          }}
-        >
-          <span>{tr("💻 SkillPass.ID Gépek", "💻 SkillPass.ID Devices")}</span>
-          <strong>{devices.length}</strong>
-        </button>
-      </div>
+      {/* Top Entity Tabs + Sub-Filter Role/Company Chips */}
+      <div className="crm-top-tabs-row">
+        <div className="sp-pill-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primaryTab === "people"}
+            className={`sp-pill-tab ${primaryTab === "people" ? "active" : ""}`}
+            onClick={() => {
+              setPrimaryTab("people");
+              setActiveLetter(null);
+            }}
+          >
+            <Users size={14} /> {tr("Személyek", "People")}{" "}
+            <span className="sp-pill-count">{tabCounts.people}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primaryTab === "companies"}
+            className={`sp-pill-tab ${primaryTab === "companies" ? "active" : ""}`}
+            onClick={() => {
+              setPrimaryTab("companies");
+              setActiveLetter(null);
+            }}
+          >
+            <Building2 size={14} /> {tr("Cégek", "Companies")}{" "}
+            <span className="sp-pill-count">{tabCounts.companies}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primaryTab === "agents"}
+            className={`sp-pill-tab ${primaryTab === "agents" ? "active" : ""}`}
+            onClick={() => {
+              setPrimaryTab("agents");
+              setActiveLetter(null);
+            }}
+          >
+            <Bot size={14} /> {tr("AI Agentek", "AI Agents")}{" "}
+            <span className="sp-pill-count">{tabCounts.agents}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primaryTab === "starred"}
+            className={`sp-pill-tab ${primaryTab === "starred" ? "active" : ""}`}
+            onClick={() => {
+              setPrimaryTab("starred");
+              setActiveLetter(null);
+            }}
+          >
+            <Star size={14} /> {tr("Kedvencek", "Starred")}{" "}
+            <span className="sp-pill-count">{tabCounts.starred}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primaryTab === "devices"}
+            className={`sp-pill-tab ${primaryTab === "devices" ? "active" : ""}`}
+            onClick={() => setPrimaryTab("devices")}
+          >
+            <Laptop size={14} /> {tr("Gépek", "Devices")}{" "}
+            <span className="sp-pill-count">{tabCounts.devices}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primaryTab === "all"}
+            className={`sp-pill-tab ${primaryTab === "all" ? "active" : ""}`}
+            onClick={() => {
+              setPrimaryTab("all");
+              setActiveLetter(null);
+            }}
+          >
+            {tr("Mind", "All")} <span className="sp-pill-count">{tabCounts.all}</span>
+          </button>
+        </div>
 
-      {/* 3-Pane CRM Workspace: Navigation | Directory | 360 Inspector */}
-      <div className="crm-workspace">
-        {/* LEFT PANE: Smart Navigation, Companies, Groups & Tags */}
-        <aside className="crm-nav-pane">
-          <div className="crm-nav-section">
-            <div className="crm-nav-label">{tr("CÉGEK GYORSSZŰRŐ", "COMPANY QUICK FILTER")}</div>
-            <button
-              type="button"
-              className={`crm-nav-btn ${selectedCompanyFilter === "all" ? "active" : ""}`}
-              onClick={() => setSelectedCompanyFilter("all")}
-            >
-              <span>{tr("Minden cég & szervezet", "All companies & organizations")}</span>
-              <span className="pill-badge">{companies.length}</span>
-            </button>
-            {companies.map((c) => (
+        {/* Instant Role / Company-Type Pills */}
+        {primaryTab === "people" && (
+          <div className="crm-subrole-chips">
+            {[
+              { id: "all", hu: "Minden szerep", en: "All roles" },
+              { id: "owner", hu: "Tulajdonos", en: "Owner" },
+              { id: "colleague", hu: "Munkatárs", en: "Colleague" },
+              { id: "supplier", hu: "Beszállító", en: "Supplier" },
+              { id: "client", hu: "Ügyfél", en: "Client" },
+              { id: "partner", hu: "Partner", en: "Partner" },
+            ].map((chip) => (
               <button
-                key={c.id}
+                key={chip.id}
                 type="button"
-                className={`crm-nav-btn ${selectedCompanyFilter === c.id ? "active" : ""}`}
+                className={`prj-preset-chip ${personRoleFilter === chip.id ? "active" : ""}`}
                 onClick={() =>
-                  setSelectedCompanyFilter(selectedCompanyFilter === c.id ? "all" : c.id)
+                  setPersonRoleFilter(
+                    chip.id === "all" || personRoleFilter === chip.id ? "all" : chip.id
+                  )
                 }
               >
-                <span className="truncate">{c.name}</span>
-                <span className="pill-badge">
-                  {companyTypeLabel(c.company_type).split(" ")[0]}
-                </span>
+                {tr(chip.hu, chip.en)}
               </button>
             ))}
           </div>
+        )}
 
-          <div className="crm-nav-section">
-            <div className="crm-nav-label">{tr("CSOPORTOK", "GROUPS")}</div>
-            <div className="crm-chip-cloud">
+        {primaryTab === "companies" && (
+          <div className="crm-subrole-chips">
+            {[
+              { id: "all", hu: "Minden típus", en: "All types" },
+              { id: "own", hu: "Saját cég", en: "Own" },
+              { id: "group", hu: "Cégcsoport", en: "Group" },
+              { id: "supplier", hu: "Beszállító", en: "Supplier" },
+              { id: "client", hu: "Ügyfél", en: "Client" },
+              { id: "partner", hu: "Partner", en: "Partner" },
+            ].map((chip) => (
               <button
+                key={chip.id}
                 type="button"
-                className={`prj-preset-chip ${selectedGroup === "all" ? "active" : ""}`}
-                onClick={() => setSelectedGroup("all")}
+                className={`prj-preset-chip ${companyTypeFilter === chip.id ? "active" : ""}`}
+                onClick={() =>
+                  setCompanyTypeFilter(
+                    chip.id === "all" || companyTypeFilter === chip.id ? "all" : chip.id
+                  )
+                }
               >
-                {tr("Mind", "All")}
+                {tr(chip.hu, chip.en)}
               </button>
-              {allGroups.map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  className={`prj-preset-chip ${selectedGroup === g ? "active" : ""}`}
-                  onClick={() => setSelectedGroup(selectedGroup === g ? "all" : g)}
-                >
-                  👥 {g} ({groupCounts.get(g) || 0})
-                </button>
-              ))}
-            </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Collapsible Top Filter Drawer */}
+      {filtersOpen && (
+        <div className="crm-filter-drawer sp-surface-card">
+          <div className="crm-filter-grid">
+            <label className="task-modal-field">
+              <span>{tr("Cég szerinti szűrés", "Filter by Company")}</span>
+              <select
+                value={selectedCompanyFilter}
+                onChange={(e) => setSelectedCompanyFilter(e.target.value)}
+              >
+                <option value="all">{tr("Minden cég", "All companies")}</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="task-modal-field">
+              <span>{tr("Organigram osztály", "Organigram Department")}</span>
+              <select
+                value={selectedDeptFilter}
+                onChange={(e) => setSelectedDeptFilter(e.target.value)}
+              >
+                <option value="all">{tr("Minden osztály", "All departments")}</option>
+                {allDepartments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="task-modal-field">
+              <span>{tr("RolePass szerepkör", "RolePass Role")}</span>
+              <select
+                value={selectedRoleFilter}
+                onChange={(e) => setSelectedRoleFilter(e.target.value)}
+              >
+                <option value="all">{tr("Minden szerepkör", "All roles")}</option>
+                {roles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="task-modal-field">
+              <span>{tr("Rendezés", "Sort by")}</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortMode)}
+              >
+                <option value="alpha">{tr("Név (A–Z skála)", "Name (A–Z scale)")}</option>
+                <option value="starred">{tr("Kedvencek elöl", "Starred first")}</option>
+                <option value="kind">{tr("Típus szerint", "By type")}</option>
+              </select>
+            </label>
           </div>
 
-          <div className="crm-nav-section">
-            <div className="crm-nav-label">{tr("CÍMKÉK", "TAGS")}</div>
-            <div className="crm-chip-cloud">
-              <button
-                type="button"
-                className={`prj-preset-chip ${selectedTag === "all" ? "active" : ""}`}
-                onClick={() => setSelectedTag("all")}
-              >
-                {tr("Mind", "All")}
-              </button>
-              {allTags.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`prj-preset-chip ${selectedTag === t ? "active" : ""}`}
-                  onClick={() => setSelectedTag(selectedTag === t ? "all" : t)}
-                >
-                  #{t} ({tagCounts.get(t) || 0})
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {hasActiveFilter && (
+          <div className="crm-filter-chips-row">
+            {allGroups.length > 0 && (
+              <div className="crm-chip-cloud">
+                <span className="muted-sm">{tr("Csoportok:", "Groups:")}</span>
+                {allGroups.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    className={`prj-preset-chip ${selectedGroup === g ? "active" : ""}`}
+                    onClick={() => setSelectedGroup(selectedGroup === g ? "all" : g)}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+            )}
+            {allTags.length > 0 && (
+              <div className="crm-chip-cloud">
+                <span className="muted-sm">{tr("Címkék:", "Tags:")}</span>
+                {allTags.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className={`prj-preset-chip ${selectedTag === t ? "active" : ""}`}
+                    onClick={() => setSelectedTag(selectedTag === t ? "all" : t)}
+                  >
+                    #{t}
+                  </button>
+                ))}
+              </div>
+            )}
+            <label className="crm-org-toggle">
+              <input
+                type="checkbox"
+                checked={onlyOrgLinked}
+                onChange={(e) => setOnlyOrgLinked(e.target.checked)}
+              />
+              <span>{tr("Csak SkillPass.id Org", "Only SkillPass.id Org")}</span>
+            </label>
             <button type="button" className="btn-xs danger" onClick={resetAllFilters}>
               <X size={12} /> {tr("Összes szűrő törlése", "Clear all filters")}
             </button>
-          )}
-        </aside>
+          </div>
+        </div>
+      )}
 
-        {/* CENTER PANE: Scannable Directory (List / Cards / Tree) */}
-        <section className="crm-list-pane">
-          <div className="crm-list-toolbar">
-            <span className="muted-sm">
-              <strong>{filteredRows.length}</strong> {tr("találat", "results")}
-            </span>
-            <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-              <select
-                className="lang-select"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortMode)}
-                title={tr("Rendezés", "Sort by")}
-              >
-                <option value="starred">{tr("Kedvencek elöl", "Starred first")}</option>
-                <option value="alpha">{tr("Név (A–Z)", "Name (A–Z)")}</option>
-                <option value="kind">{tr("Típus szerint", "By type")}</option>
-              </select>
-              <div className="seg-group">
-                <button
-                  type="button"
-                  className={`seg-btn ${layout === "list" ? "active" : ""}`}
-                  onClick={() => setLayout("list")}
-                  title={tr("Lista nézet", "List view")}
-                >
-                  <LayoutList size={13} /> {tr("Lista", "List")}
+      {/* Devices Standalone View when primaryTab === "devices" */}
+      {primaryTab === "devices" ? (
+        <div className="sp-surface-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+            <h3 style={{ margin: 0 }}>
+              {tr("Regisztrált SkillPass.ID gépek és tulajdonosok", "Registered SkillPass.ID Devices & Owners")} ({devices.length})
+            </h3>
+            <div style={{ display: "flex", gap: 8 }}>
+              {onOpenOrganigramPass && (
+                <button type="button" className="btn-sm primary" onClick={onOpenOrganigramPass}>
+                  <Network size={13} /> {tr("Kiosztás OrganigramPass-ban", "Assign in OrganigramPass")}
                 </button>
-                <button
-                  type="button"
-                  className={`seg-btn ${layout === "cards" ? "active" : ""}`}
-                  onClick={() => setLayout("cards")}
-                  title={tr("Kártya nézet", "Cards view")}
-                >
-                  <LayoutGrid size={13} /> {tr("Kártyák", "Cards")}
+              )}
+              {onOpenMonitorPass && (
+                <button type="button" className="btn-sm" onClick={() => onOpenMonitorPass()}>
+                  MonitorPass ↗
                 </button>
-                <button
-                  type="button"
-                  className={`seg-btn ${layout === "tree" ? "active" : ""}`}
-                  onClick={() => setLayout("tree")}
-                  title={tr("Cégcsoport hierarchia", "Company group hierarchy")}
-                >
-                  <Network size={13} /> {tr("Cégfa", "Org Tree")}
-                </button>
-              </div>
+              )}
             </div>
           </div>
-
-          {loading && !dir ? (
-            <ModuleSkeleton variant="list" />
-          ) : quickView === "devices" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: "4px 0" }}>
-              {devices.length === 0 ? (
-                <div className="superapp-empty">
-                  {tr(
-                    "Még nincs regisztrált SkillPass.ID gép ebben a címtárban. Lépj be SkillPass.ID-vel a felső sávban!",
-                    "No SkillPass.ID devices registered in this directory yet. Sign in with SkillPass.ID in the top bar!"
-                  )}
-                </div>
-              ) : (
-                Object.entries(
-                  devices.reduce<Record<string, { title: string; subtitle: string; items: DeviceDirectoryDto[] }>>(
-                    (acc, dev) => {
-                      const groupKey = dev.owner_sub || dev.owner_email || "skillpass-owner";
-                      if (!acc[groupKey]) {
-                        acc[groupKey] = {
-                          title: dev.owner_name || dev.owner_email || tr("SkillPass.ID fiók", "SkillPass.ID Account"),
-                          subtitle: dev.owner_email && dev.owner_name ? dev.owner_email : dev.owner_sub,
-                          items: [],
-                        };
-                      }
-                      acc[groupKey].items.push(dev);
-                      return acc;
-                    },
-                    {}
-                  )
-                ).map(([groupKey, group]) => (
+          {devices.length === 0 ? (
+            <div className="superapp-empty">
+              {tr(
+                "Még nincs regisztrált SkillPass.ID gép ebben a címtárban.",
+                "No SkillPass.ID devices registered in this directory yet."
+              )}
+            </div>
+          ) : (
+            <div className="crm-devices-grid">
+              {devices.map((dev) => {
+                const ownerPerson = dev.owner_contact_id
+                  ? personById.get(dev.owner_contact_id)
+                  : undefined;
+                const ownerCo = dev.owner_company_id
+                  ? companyById.get(dev.owner_company_id)
+                  : undefined;
+                const isMobileOs =
+                  dev.os.toLowerCase().includes("android") || dev.os.toLowerCase().includes("ios");
+                const isEditing = editingDevice?.id === dev.id;
+                return (
                   <div
-                    key={groupKey}
-                    style={{
-                      border: "1px solid var(--border)",
-                      borderRadius: 10,
-                      padding: 12,
-                      background: "var(--surface)",
-                    }}
+                    key={dev.id}
+                    className="sp-surface-card"
+                    style={{ borderLeft: `4px solid ${dev.color || "#1d6fe0"}` }}
                   >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                      <div>
-                        <strong>🔑 {group.title}</strong>
-                        {group.subtitle && <div className="muted-sm">{group.subtitle}</div>}
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        {isMobileOs ? <Smartphone size={17} /> : <Laptop size={17} />}
+                        <div>
+                          <div style={{ fontWeight: 700 }}>{dev.custom_name || dev.device_name}</div>
+                          <div className="muted-sm">
+                            {dev.device_name} · {dev.os || "OS"}
+                          </div>
+                        </div>
                       </div>
-                      <span className="pill-badge ok">
-                        {group.items.length}{" "}
-                        {group.items.length === 1 ? tr("gép", "device") : tr("gép", "devices")}
-                      </span>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => {
+                          if (isEditing) {
+                            setEditingDevice(null);
+                          } else {
+                            setEditingDevice(dev);
+                            setDevCustomName(dev.custom_name);
+                            setDevColor(dev.color || "#1d6fe0");
+                            setDevNotes(dev.notes || "");
+                          }
+                        }}
+                      >
+                        <Edit3 size={12} /> {tr("Szerkesztés", "Edit")}
+                      </button>
                     </div>
-
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingLeft: 12 }}>
-                      {group.items.map((dev) => {
-                        const distinctSubs = Array.from(
-                          new Set(dev.logged_in_users.map((u) => u.user_sub).filter(Boolean))
-                        );
-                        const hasOtherLogin =
-                          distinctSubs.length > 1 ||
-                          dev.logged_in_users.some(
-                            (u) => dev.owner_sub && u.user_sub && u.user_sub !== dev.owner_sub
-                          );
-                        const isMobileOs = dev.os.toLowerCase().includes("android") || dev.os.toLowerCase().includes("ios");
-                        const isEditing = editingDevice?.id === dev.id;
-                        return (
-                          <div
-                            key={dev.id}
-                            style={{
-                              border: "1px solid var(--border)",
-                              borderLeft: `4px solid ${dev.color || "#1d6fe0"}`,
-                              borderRadius: 8,
-                              padding: 10,
-                              background: "var(--panel)",
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {ownerPerson && (
+                        <button
+                          type="button"
+                          className="prj-preset-chip active"
+                          onClick={() => {
+                            setPrimaryTab("people");
+                            selectEntity("person", ownerPerson.id);
+                          }}
+                        >
+                          👤 {ownerPerson.name}
+                        </button>
+                      )}
+                      {ownerCo && (
+                        <button
+                          type="button"
+                          className="prj-preset-chip"
+                          onClick={() => {
+                            setPrimaryTab("companies");
+                            selectEntity("company", ownerCo.id);
+                          }}
+                        >
+                          🏢 {ownerCo.name}
+                        </button>
+                      )}
+                      {!ownerPerson && !ownerCo && (
+                        <span className="pill-badge">
+                          {dev.owner_name || dev.owner_email || tr("Nincs kijelölt tulajdonos", "No owner assigned")}
+                        </span>
+                      )}
+                    </div>
+                    {isEditing && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <input
+                          value={devCustomName}
+                          onChange={(e) => setDevCustomName(e.target.value)}
+                          placeholder={tr("Gép neve", "Device name")}
+                        />
+                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                          <input
+                            type="color"
+                            value={devColor}
+                            onChange={(e) => setDevColor(e.target.value)}
+                            style={{ width: 40, height: 30, padding: 2 }}
+                          />
+                          <input
+                            value={devNotes}
+                            onChange={(e) => setDevNotes(e.target.value)}
+                            placeholder={tr("Megjegyzés...", "Notes...")}
+                            style={{ flex: 1 }}
+                          />
+                          <button
+                            type="button"
+                            className="btn-xs primary"
+                            onClick={async () => {
+                              await api.saveDevice({
+                                id: dev.id,
+                                device_name: dev.device_name,
+                                custom_name: devCustomName,
+                                color: devColor,
+                                notes: devNotes,
+                              });
+                              setEditingDevice(null);
+                              await loadAll();
+                              onShowToast(tr("Gép adatai mentve.", "Device updated."));
                             }}
                           >
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
-                              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                                <span style={{ color: dev.color || "#1d6fe0", display: "inline-flex" }}>
-                                  {isMobileOs ? <Smartphone size={18} /> : <Laptop size={18} />}
-                                </span>
-                                <div>
-                                  <div style={{ fontWeight: 600 }}>
-                                    {dev.custom_name?.trim() ? dev.custom_name : dev.device_name}
-                                  </div>
-                                  <div className="muted-sm">
-                                    {dev.device_name} · {dev.os || tr("ismeretlen OS", "unknown OS")}
-                                  </div>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                className="btn-xs"
-                                onClick={() => {
-                                  if (isEditing) {
-                                    setEditingDevice(null);
-                                  } else {
-                                    setEditingDevice(dev);
-                                    setDevCustomName(dev.custom_name || "");
-                                    setDevColor(dev.color || "#1d6fe0");
-                                    setDevNotes(dev.notes || "");
+                            {tr("Mentés", "Save")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Main 2-Pane Split: Left Phone-Book (A–Z Rail + Narrow List) | Right Strong Wide 360° Dossier */
+        <div className={`crm-v2-workspace ${isMobile ? "is-mobile" : ""}`}>
+          {showDirectoryPane && (
+            <section className="crm-v2-directory-wrap">
+              {/* Vertical Phone-Style A–Z Scale on Left */}
+              <nav
+                className="crm-abc-rail"
+                aria-label={tr("A–Z gyorsugró skála", "A–Z quick index")}
+              >
+                {ALPHA_SCALE.map((letter) => {
+                  const has = availableLetters.has(letter);
+                  const active = activeLetter === letter;
+                  return (
+                    <button
+                      key={letter}
+                      type="button"
+                      disabled={!has}
+                      className={`crm-abc-btn ${active ? "active" : ""} ${!has ? "empty" : ""}`}
+                      onClick={() => handleScaleClick(letter)}
+                      title={letter}
+                    >
+                      {letter}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              {/* Narrow Scrollable List */}
+              <div className="crm-v2-list-col">
+                <div className="crm-list-toolbar">
+                  <span className="muted-sm">
+                    <strong>{filteredRows.length}</strong> {tr("találat", "results")}
+                    {activeLetter ? ` · ${activeLetter}` : ""}
+                  </span>
+                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                    {activeLetter && (
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => setActiveLetter(null)}
+                      >
+                        {tr("Mind", "All")}
+                      </button>
+                    )}
+                    <div className="seg-group">
+                      <button
+                        type="button"
+                        className={`seg-btn ${layout === "list" ? "active" : ""}`}
+                        onClick={() => setLayout("list")}
+                        title={tr("Lista nézet", "List view")}
+                      >
+                        <LayoutList size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`seg-btn ${layout === "tree" ? "active" : ""}`}
+                        onClick={() => setLayout("tree")}
+                        title={tr("Cégfa", "Org Tree")}
+                      >
+                        <Network size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {loading && !dir ? (
+                  <ModuleSkeleton variant="list" />
+                ) : layout === "tree" ? (
+                  <div className="crm-tree-wrap">
+                    {treeRoots.roots.length === 0 ? (
+                      <div className="superapp-empty">
+                        {tr("Még nincs cég a hierarchiában.", "No companies in hierarchy yet.")}
+                      </div>
+                    ) : (
+                      treeRoots.roots.map((r) => renderCompanyTreeNode(r, 0))
+                    )}
+                  </div>
+                ) : filteredRows.length === 0 ? (
+                  <div className="superapp-empty">
+                    {tr("Nincs a szűrésnek megfelelő névjegy.", "No contacts match the active filters.")}
+                  </div>
+                ) : (
+                  <div className="crm-v2-scroll">
+                    {letterGroups.map((grp) => (
+                      <div
+                        key={grp.letter}
+                        ref={(el) => {
+                          letterRefs.current[grp.letter] = el;
+                        }}
+                      >
+                        <div className="crm-letter-divider">{grp.letter}</div>
+                        <div className="crm-list-rows">
+                          {grp.rows.map((r) => {
+                            const isSel = selected?.kind === r.kind && selected.id === r.id;
+                            const isStar = starred.has(starKey(r.kind, r.id));
+                            return (
+                              <div
+                                key={`${r.kind}:${r.id}`}
+                                role="button"
+                                tabIndex={0}
+                                className={`crm-v2-row ${isSel ? "selected" : ""}`}
+                                onClick={() => selectEntity(r.kind, r.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    selectEntity(r.kind, r.id);
                                   }
                                 }}
                               >
-                                <Edit3 size={12} />{" "}
-                                {isEditing ? tr("Bezárás", "Close") : tr("Név / Szín", "Name / Color")}
-                              </button>
-                            </div>
-
-                            {hasOtherLogin && (
-                              <div
-                                style={{
-                                  marginTop: 8,
-                                  padding: "6px 8px",
-                                  borderRadius: 6,
-                                  background: "rgba(245, 158, 11, 0.14)",
-                                  border: "1px solid rgba(245, 158, 11, 0.45)",
-                                  fontSize: 12,
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: 6,
-                                  flexWrap: "wrap",
-                                }}
-                              >
-                                <ShieldAlert size={14} style={{ color: "#d97706", flexShrink: 0 }} />
-                                <strong>
-                                  {tr(
-                                    "Más SkillPass.ID is belépett erre a gépre:",
-                                    "Another SkillPass.ID also signed in on this device:"
-                                  )}
-                                </strong>
-                                <span>
-                                  {dev.logged_in_users
-                                    .map((u) => u.user_email || u.user_name || u.user_sub)
-                                    .join(", ")}
+                                <span
+                                  className="crm-avatar sm"
+                                  style={{ background: avatarGradient(r.kind, r.name) }}
+                                >
+                                  {r.kind === "agent" ? <Bot size={13} /> : avatarInitials(r.name)}
                                 </span>
-                              </div>
-                            )}
-
-                            {isEditing && (
-                              <div
-                                style={{
-                                  marginTop: 10,
-                                  paddingTop: 10,
-                                  borderTop: "1px solid var(--border)",
-                                  display: "flex",
-                                  flexDirection: "column",
-                                  gap: 8,
-                                }}
-                              >
-                                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                                  <input
-                                    type="text"
-                                    className="filter-input"
-                                    style={{ flex: 1, minWidth: 160 }}
-                                    value={devCustomName}
-                                    onChange={(e) => setDevCustomName(e.target.value)}
-                                    placeholder={tr("Egyéni gépnév (pl. Fő Stúdió)", "Custom device name (e.g. Main Studio)")}
-                                  />
-                                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                                    {["#1d6fe0", "#0d9488", "#059669", "#7c3aed", "#ea580c", "#dc2626"].map((c) => (
-                                      <button
-                                        key={c}
-                                        type="button"
-                                        onClick={() => setDevColor(c)}
-                                        style={{
-                                          width: 18,
-                                          height: 18,
-                                          borderRadius: "999px",
-                                          background: c,
-                                          border: devColor === c ? "2px solid var(--text)" : "1px solid var(--border)",
-                                          cursor: "pointer",
-                                        }}
-                                        title={c}
-                                      />
-                                    ))}
-                                    <input
-                                      type="color"
-                                      value={devColor}
-                                      onChange={(e) => setDevColor(e.target.value)}
-                                      style={{ width: 26, height: 22, padding: 0, border: "none", background: "transparent" }}
-                                    />
+                                <div className="crm-v2-row-body">
+                                  <div className="crm-v2-row-top">
+                                    <span className="crm-row-title">{r.name}</span>
+                                    {r.roleTag === "owner" && (
+                                      <span className="crm-mini-role owner">
+                                        {tr("Tulaj", "Owner")}
+                                      </span>
+                                    )}
                                   </div>
+                                  <div className="crm-row-sub">{r.subtitle}</div>
                                 </div>
-                                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                                  <input
-                                    type="text"
-                                    className="filter-input"
-                                    style={{ flex: 1 }}
-                                    value={devNotes}
-                                    onChange={(e) => setDevNotes(e.target.value)}
-                                    placeholder={tr("Megjegyzés (opcionális)", "Notes (optional)")}
-                                  />
-                                  <button
-                                    type="button"
-                                    className="btn-sm primary"
-                                    onClick={async () => {
-                                      try {
-                                        await api.saveDevice({
-                                          id: dev.id,
-                                          device_name: dev.device_name,
-                                          custom_name: devCustomName,
-                                          color: devColor,
-                                          notes: devNotes,
-                                        });
-                                        setEditingDevice(null);
-                                        await loadAll();
-                                        onShowToast(tr("Gép név és szín elmentve.", "Device name and color saved."));
-                                      } catch (err) {
-                                        onShowToast(String(err));
-                                      }
-                                    }}
-                                  >
-                                    <Check size={13} /> {tr("Mentés", "Save")}
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  className={`crm-star-btn ${isStar ? "active" : ""}`}
+                                  onClick={(e) => toggleStar(r.kind, r.id, e)}
+                                  title={tr("Kedvenc", "Star")}
+                                >
+                                  <Star size={12} fill={isStar ? "#f59e0b" : "none"} />
+                                </button>
                               </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* RIGHT WIDE STRONG 360° DOSSIER */}
+          {showDossierPane && (
+            <aside className="crm-v2-dossier">
+              {isMobile && mobileDetailOpen && (
+                <button
+                  type="button"
+                  data-mobile-back="1"
+                  className="btn-sm"
+                  style={{ alignSelf: "flex-start" }}
+                  onClick={() => setMobileDetailOpen(false)}
+                >
+                  <ArrowLeft size={14} /> {tr("Vissza az A–Z listához", "Back to A–Z directory")}
+                </button>
               )}
-            </div>
-          ) : layout === "tree" ? (
-            <div className="crm-tree-list">
-              {treeRoots.roots.length === 0 ? (
+
+              {!selected || (!activeCompany && !activePerson && !activeAgent) ? (
                 <div className="superapp-empty">
                   {tr(
-                    "Még nincs cég felvéve a cégfához. Kattints a „+ Új cég” gombra!",
-                    "No companies added to the org tree yet. Click \"+ New Company\"!"
+                    "Válassz egy személyt, céget vagy AI agentet a bal oldali A–Z listából a teljes 360°-os adatlap megjelenítéséhez.",
+                    "Select any person, company, or AI agent from the left A–Z list to inspect their full 360° dossier."
                   )}
                 </div>
               ) : (
-                treeRoots.roots.map((r) => renderCompanyTreeNode(r, 0))
-              )}
-            </div>
-          ) : filteredRows.length === 0 ? (
-            <div className="superapp-empty">
-              {tr("Nincs találat a jelenlegi szűréssel.", "No results match the current filter.")}
-              {hasActiveFilter && (
-                <div style={{ marginTop: 10 }}>
-                  <button type="button" className="btn-sm" onClick={resetAllFilters}>
-                    {tr("Szűrők törlése", "Clear filters")}
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : layout === "list" ? (
-            <div className="crm-list-rows">
-              {filteredRows.map((row) => {
-                const isSel = selected?.kind === row.kind && selected.id === row.id;
-                const isFav = starred.has(starKey(row.kind, row.id));
-                return (
-                  <div
-                    key={`${row.kind}-${row.id}`}
-                    className={`crm-row ${isSel ? "selected" : ""}`}
-                    onClick={() => setSelected({ kind: row.kind, id: row.id })}
-                  >
+                <>
+                  {/* Hero Header */}
+                  <div className="crm-dossier-hero">
                     <div
-                      className="crm-avatar"
-                      style={{ background: avatarGradient(row.kind, row.name) }}
+                      className="crm-avatar lg"
+                      style={{
+                        background: avatarGradient(
+                          selected.kind,
+                          activeName
+                        ),
+                      }}
                     >
-                      {row.kind === "agent" ? <Bot size={15} /> : avatarInitials(row.name)}
+                      {selected.kind === "agent" ? <Bot size={22} /> : avatarInitials(activeName)}
                     </div>
+
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                        <span className="crm-row-title">{row.name}</span>
-                        <span className={`crm-kind-tag ${row.kind}`}>
-                          {row.kind === "company"
-                            ? tr("Cég", "Company")
-                            : row.kind === "person"
-                            ? tr("Személy", "Person")
-                            : "AI Agent"}
-                        </span>
-                        {row.orgIds.length > 0 && (
-                          <span className="pill-badge online">🔗 Org</span>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <h3 style={{ margin: 0, fontSize: 19 }}>{activeName}</h3>
+                        {activePerson && (
+                          <span className="pill-badge ok">
+                            {personRoleLabel(activePerson.role_tag)}
+                          </span>
+                        )}
+                        {activeCompany && (
+                          <span className="pill-badge ok">
+                            {companyTypeLabel(activeCompany.company_type)}
+                          </span>
+                        )}
+                        {activeAgent && (
+                          <span className="pill-badge">
+                            {activeAgent.provider} · {activeAgent.status}
+                          </span>
                         )}
                       </div>
-                      <div className="crm-row-sub truncate">{row.subtitle}</div>
+
+                      <div className="crm-dossier-submeta">
+                        {activePerson && (activePerson.org_position || activePerson.title) && (
+                          <span>
+                            💼 {activePerson.org_position || activePerson.title}
+                          </span>
+                        )}
+                        {activePerson?.department && (
+                          <span>🏛 {activePerson.department}</span>
+                        )}
+                        {activeCompany?.org_department && (
+                          <span>🏛 {activeCompany.org_department}</span>
+                        )}
+                        {activePerson && activePerson.company_id && companyById.get(activePerson.company_id) && (
+                          <button
+                            type="button"
+                            className="crm-link-btn"
+                            onClick={() => selectEntity("company", activePerson.company_id)}
+                          >
+                            🏢 {companyById.get(activePerson.company_id)?.name} →
+                          </button>
+                        )}
+                        {activeManager && (
+                          <button
+                            type="button"
+                            className="crm-link-btn"
+                            onClick={() => selectEntity("person", activeManager.id)}
+                          >
+                            ↑ {tr("Felettes:", "Manager:")} {activeManager.name} →
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="crm-row-actions">
-                      {row.email && (
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title={trf("E-mail másolása: {0}", "Copy email: {0}", [row.email])}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void copyText(row.email || "", tr("E-mail cím", "Email address"));
-                          }}
-                        >
-                          <Mail size={13} />
+
+                    <div className="crm-dossier-hero-btns">
+                      {onOpenTalkPass && (
+                        <button type="button" className="btn-xs primary" onClick={onOpenTalkPass}>
+                          <MessageSquare size={12} /> TalkPass
+                        </button>
+                      )}
+                      {onOpenOrganigramPass && (
+                        <button type="button" className="btn-xs" onClick={onOpenOrganigramPass}>
+                          <Network size={12} /> Organigram
+                        </button>
+                      )}
+                      {onOpenRolePass && (
+                        <button type="button" className="btn-xs" onClick={onOpenRolePass}>
+                          <ShieldCheck size={12} /> RolePass
                         </button>
                       )}
                       <button
                         type="button"
-                        className={`icon-btn ${isFav ? "crm-star-active" : ""}`}
-                        title={
-                          isFav
-                            ? tr("Eltávolítás a kedvencekből", "Remove from starred")
-                            : tr("Kedvencnek jelölés", "Add to starred")
-                        }
-                        onClick={(e) => toggleStar(row.kind, row.id, e)}
+                        className="icon-btn"
+                        onClick={() => {
+                          if (activeCompany) openCompanyEditor(activeCompany);
+                          else if (activePerson) openPersonEditor(activePerson);
+                          else if (activeAgent) openAgentMetaEditor(activeAgent);
+                        }}
+                        title={tr("Szerkesztés", "Edit")}
                       >
-                        <Star size={13} fill={isFav ? "#f59e0b" : "none"} />
+                        <Edit3 size={14} />
                       </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="crm-cards-grid">
-              {filteredRows.map((row) => {
-                const isSel = selected?.kind === row.kind && selected.id === row.id;
-                const isFav = starred.has(starKey(row.kind, row.id));
-                return (
-                  <article
-                    key={`${row.kind}-${row.id}`}
-                    className={`crm-card ${isSel ? "selected" : ""}`}
-                    onClick={() => setSelected({ kind: row.kind, id: row.id })}
-                  >
-                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                      <div
-                        className="crm-avatar"
-                        style={{ background: avatarGradient(row.kind, row.name) }}
-                      >
-                        {row.kind === "agent" ? <Bot size={15} /> : avatarInitials(row.name)}
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="crm-row-title truncate">{row.name}</div>
-                        <div className="crm-row-sub truncate">{row.subtitle}</div>
-                      </div>
                       <button
                         type="button"
-                        className={`icon-btn ${isFav ? "crm-star-active" : ""}`}
-                        onClick={(e) => toggleStar(row.kind, row.id, e)}
+                        className={`icon-btn ${
+                          starred.has(starKey(selected.kind, selected.id)) ? "crm-star-active" : ""
+                        }`}
+                        onClick={(e) => toggleStar(selected.kind, selected.id, e)}
                       >
-                        <Star size={13} fill={isFav ? "#f59e0b" : "none"} />
+                        <Star
+                          size={14}
+                          fill={starred.has(starKey(selected.kind, selected.id)) ? "#f59e0b" : "none"}
+                        />
                       </button>
-                    </div>
-                    {(row.groups.length > 0 || row.tags.length > 0) && (
-                      <div className="keep-labels">
-                        {row.groups.slice(0, 2).map((g) => (
-                          <span key={g} className="pill-badge">
-                            👥 {g}
-                          </span>
-                        ))}
-                        {row.tags.slice(0, 3).map((t) => (
-                          <span key={t} className="keep-chip">
-                            #{t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* RIGHT PANE: 360-Degree Inspector & Inline Tagging */}
-        <aside className="crm-inspector-pane">
-          {activeCompany ? (
-            <>
-              <div className="crm-inspector-hero">
-                <div
-                  className="crm-avatar lg"
-                  style={{ background: avatarGradient("company", activeCompany.name) }}
-                >
-                  {avatarInitials(activeCompany.name)}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <h3 style={{ margin: "0 0 4px" }}>{activeCompany.name}</h3>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <span className="pill-badge">
-                      {companyTypeLabel(activeCompany.company_type)}
-                    </span>
-                    {activeCompany.skillpass_org_id && (
-                      <button
-                        type="button"
-                        className="pill-badge online"
-                        style={{ cursor: "pointer" }}
-                        onClick={() =>
-                          openExternalBrowserUrl(
-                            `https://skillpass.id/${tr("hu", "en")}/account/dashboard`
-                          )
-                        }
-                        title={tr("SkillPass.id Szervezet megnyitása", "Open SkillPass.id Organization")}
-                      >
-                        🔗 {activeCompany.skillpass_org_name || activeCompany.skillpass_org_id}
-                      </button>
-                    )}
-                  </div>
-                  {activeCompany.parent_company_id &&
-                    companyById.get(activeCompany.parent_company_id) && (
-                      <button
-                        type="button"
-                        className="crm-link-btn"
-                        onClick={() =>
-                          setSelected({ kind: "company", id: activeCompany.parent_company_id })
-                        }
-                      >
-                        ↳ {tr("Cégcsoport:", "Parent group:")}{" "}
-                        {companyById.get(activeCompany.parent_company_id)?.name}
-                      </button>
-                    )}
-                </div>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button
-                    type="button"
-                    className={`icon-btn ${
-                      starred.has(starKey("company", activeCompany.id)) ? "crm-star-active" : ""
-                    }`}
-                    onClick={(e) => toggleStar("company", activeCompany.id, e)}
-                  >
-                    <Star
-                      size={14}
-                      fill={
-                        starred.has(starKey("company", activeCompany.id)) ? "#f59e0b" : "none"
-                      }
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => openCompanyEditor(activeCompany)}
-                    title={tr("Cégprofil szerkesztése", "Edit company profile")}
-                  >
-                    <Edit3 size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={async () => {
-                      await api.deleteCompany(activeCompany.id);
-                      setSelected(null);
-                      await loadAll();
-                      onShowToast(tr("Cég törölve.", "Company deleted."));
-                    }}
-                    title={tr("Törlés", "Delete")}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {/* 1-Click Company Actions */}
-              <div className="crm-inspector-actions">
-                <button
-                  type="button"
-                  className="btn-xs primary"
-                  onClick={() => openPersonEditor(undefined, activeCompany.id)}
-                >
-                  <UserPlus size={12} /> {tr("+ Személy ehhez a céghez", "+ Add Person to Company")}
-                </button>
-                <button
-                  type="button"
-                  className="btn-xs"
-                  onClick={() => {
-                    const block = [
-                      activeCompany.name,
-                      activeCompany.tax_number
-                        ? `${tr("Adószám", "Tax ID")}: ${activeCompany.tax_number}`
-                        : "",
-                      activeCompany.registration_number
-                        ? `${tr("Cgj.", "Reg. No.")}: ${activeCompany.registration_number}`
-                        : "",
-                      activeCompany.billing_address || activeCompany.address
-                        ? `${tr("Számlázási cím", "Billing address")}: ${
-                            activeCompany.billing_address || activeCompany.address
-                          }`
-                        : "",
-                      activeCompany.bank_iban ? `IBAN: ${activeCompany.bank_iban}` : "",
-                    ]
-                      .filter(Boolean)
-                      .join("\n");
-                    void copyText(block, tr("Számlázási adatok", "Billing details"), "billing");
-                  }}
-                >
-                  {copiedKey === "billing" ? <Check size={12} /> : <Copy size={12} />}{" "}
-                  {tr("Számlázási blokk", "Billing Block")}
-                </button>
-                {activeCompany.website && (
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={() => openExternalBrowserUrl(activeCompany.website)}
-                  >
-                    <Globe size={12} /> {tr("Weboldal", "Website")}
-                  </button>
-                )}
-              </div>
-
-              {/* Structured Info Grid with 1-Click Copy */}
-              <div className="crm-info-grid">
-                {[
-                  { label: tr("Adószám", "Tax ID"), value: activeCompany.tax_number, key: "tax" },
-                  {
-                    label: tr("Cégjegyzékszám", "Registration No."),
-                    value: activeCompany.registration_number,
-                    key: "reg",
-                  },
-                  { label: tr("Iparág", "Industry"), value: activeCompany.industry, key: "ind" },
-                  { label: tr("E-mail", "Email"), value: activeCompany.email, key: "mail" },
-                  { label: tr("Telefon", "Phone"), value: activeCompany.phone, key: "tel" },
-                  { label: "IBAN", value: activeCompany.bank_iban, key: "iban" },
-                  { label: tr("Székhely", "Address"), value: activeCompany.address, key: "addr" },
-                  {
-                    label: tr("Számlázási cím", "Billing Address"),
-                    value: activeCompany.billing_address,
-                    key: "bill",
-                  },
-                ]
-                  .filter((f) => f.value.trim() !== "")
-                  .map((field) => (
-                    <div key={field.key} className="crm-info-cell">
-                      <span className="crm-info-label">{field.label}</span>
-                      <div className="crm-info-val-row">
-                        <span className="truncate">{field.value}</span>
+                      {(activeCompany || (activePerson && activePerson.source === "manual")) && (
                         <button
                           type="button"
-                          className="crm-copy-btn"
-                          onClick={() => void copyText(field.value, field.label, field.key)}
-                          title={trf("{0} másolása", "Copy {0}", [field.label])}
+                          className="icon-btn"
+                          onClick={async () => {
+                            if (activeCompany) {
+                              await api.deleteCompany(activeCompany.id);
+                              onShowToast(tr("Cég törölve.", "Company deleted."));
+                            } else if (activePerson) {
+                              await api.deleteContact(activePerson.id);
+                              onShowToast(tr("Személy törölve.", "Person deleted."));
+                            }
+                            setSelected(null);
+                            setMobileDetailOpen(false);
+                            await loadAll();
+                          }}
+                          title={tr("Törlés", "Delete")}
                         >
-                          {copiedKey === field.key ? <Check size={11} /> : <Copy size={11} />}
+                          <Trash2 size={14} />
                         </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Touched Apps Strip (Minden app, amivel kapcsolatba került) */}
+                  <div className="crm-touched-apps-bar">
+                    <span className="crm-nav-label" style={{ marginBottom: 0 }}>
+                      {tr("ÉRINTETT SKILLPASS APPOK:", "CONNECTED SKILLPASS APPS:")}
+                    </span>
+                    {activityLoading && !activity ? (
+                      <span className="muted-sm">{tr("Elemzés...", "Scanning...")}</span>
+                    ) : !activity || activity.touched_apps.length === 0 ? (
+                      <span className="muted-sm">
+                        {tr("ContactsPass alapadatlap (még nincs más app-aktivitás)", "ContactsPass profile (no other app activity yet)")}
+                      </span>
+                    ) : (
+                      activity.touched_apps.map((app) => (
+                        <button
+                          key={app.app_id}
+                          type="button"
+                          className="prj-preset-chip active"
+                          onClick={() => openAppForId(app.app_id)}
+                          title={trf("{0} megnyitása", "Open {0}", [app.label])}
+                        >
+                          {app.label} <strong>({app.count})</strong> ↗
+                        </button>
+                      ))
+                    )}
+                  </div>
+
+                  {/* 5 Dossier Sub-Tabs */}
+                  <div className="sp-pill-tabs" role="tablist">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={dossierTab === "overview"}
+                      className={`sp-pill-tab ${dossierTab === "overview" ? "active" : ""}`}
+                      onClick={() => setDossierTab("overview")}
+                    >
+                      <Users size={13} /> {tr("Áttekintés", "Overview")}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={dossierTab === "devices"}
+                      className={`sp-pill-tab ${dossierTab === "devices" ? "active" : ""}`}
+                      onClick={() => setDossierTab("devices")}
+                    >
+                      <Laptop size={13} /> {tr("Gépek & Programok", "Devices & Programs")}{" "}
+                      <span className="sp-pill-count">
+                        {(activity?.devices.length || 0) + (activity?.allowed_programs.length || 0)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={dossierTab === "permissions"}
+                      className={`sp-pill-tab ${dossierTab === "permissions" ? "active" : ""}`}
+                      onClick={() => setDossierTab("permissions")}
+                    >
+                      <ShieldCheck size={13} /> {tr("Jogosultságok", "Permissions")}{" "}
+                      <span className="sp-pill-count">{activity?.roles.length || 0}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={dossierTab === "anonim"}
+                      className={`sp-pill-tab ${dossierTab === "anonim" ? "active" : ""}`}
+                      onClick={() => setDossierTab("anonim")}
+                    >
+                      <FileText size={13} /> {tr("Anonimizálás & Fájlok", "Anonymized & Files")}{" "}
+                      <span className="sp-pill-count">
+                        {(activity?.anonymized_docs.length || 0) + (activity?.brain_docs.length || 0)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={dossierTab === "history"}
+                      className={`sp-pill-tab ${dossierTab === "history" ? "active" : ""}`}
+                      onClick={() => setDossierTab("history")}
+                    >
+                      <History size={13} /> {tr("Előzmények", "History")}{" "}
+                      <span className="sp-pill-count">
+                        {(activity?.conversations.length || 0) +
+                          (activity?.projects.length || 0) +
+                          (activity?.notes.length || 0) +
+                          (activity?.audit_history.length || 0)}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* TAB 1: OVERVIEW */}
+                  {dossierTab === "overview" && (
+                    <div className="crm-dossier-tab-body">
+                      {/* Contact Fields */}
+                      <div className="crm-info-grid">
+                        {(activeCompany
+                          ? [
+                              { label: tr("Adószám", "Tax ID"), value: activeCompany.tax_number, key: "tax" },
+                              { label: tr("Cégjegyzékszám", "Registration No."), value: activeCompany.registration_number, key: "reg" },
+                              { label: tr("Iparág", "Industry"), value: activeCompany.industry, key: "ind" },
+                              { label: tr("E-mail", "Email"), value: activeCompany.email, key: "mail" },
+                              { label: tr("Telefon", "Phone"), value: activeCompany.phone, key: "tel" },
+                              { label: "IBAN", value: activeCompany.bank_iban, key: "iban" },
+                              { label: tr("Székhely", "Address"), value: activeCompany.address, key: "addr" },
+                              { label: tr("Számlázási cím", "Billing Address"), value: activeCompany.billing_address, key: "bill" },
+                              { label: tr("Weboldal", "Website"), value: activeCompany.website, key: "web" },
+                            ]
+                          : activePerson
+                            ? [
+                                { label: tr("E-mail", "Email"), value: activePerson.email, key: "email" },
+                                { label: tr("Telefon", "Phone"), value: activePerson.phone, key: "phone" },
+                                { label: tr("Osztály", "Department"), value: activePerson.department || "", key: "dept" },
+                                { label: tr("Pozíció", "Position"), value: activePerson.org_position || activePerson.title, key: "pos" },
+                                { label: "SkillPass.ID", value: activePerson.skillpass_id, key: "spid" },
+                              ]
+                            : activeAgent
+                              ? [
+                                  { label: tr("Szolgáltató", "Provider"), value: activeAgent.provider, key: "prov" },
+                                  { label: tr("Modell", "Model"), value: activeAgent.model_name, key: "mod" },
+                                  { label: tr("Típus", "Kind"), value: activeAgent.kind, key: "kind" },
+                                ]
+                              : []
+                        )
+                          .filter((f) => f.value && f.value.trim() !== "")
+                          .map((field) => (
+                            <div key={field.key} className="crm-info-cell">
+                              <span className="crm-info-label">{field.label}</span>
+                              <div className="crm-info-val-row">
+                                <span className="truncate">{field.value}</span>
+                                <button
+                                  type="button"
+                                  className="crm-copy-btn"
+                                  onClick={() => void copyText(field.value, field.label, field.key)}
+                                >
+                                  {copiedKey === field.key ? <Check size={11} /> : <Copy size={11} />}
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+
+                      {/* Quick Action Row */}
+                      <div className="crm-inspector-actions">
+                        {activePerson && (
+                          <>
+                            {activePerson.email && (
+                              <a href={`mailto:${activePerson.email}`} className="btn-xs">
+                                <Mail size={12} /> {tr("E-mail", "Email")}
+                              </a>
+                            )}
+                            {activePerson.phone && (
+                              <a href={`tel:${activePerson.phone}`} className="btn-xs">
+                                <Phone size={12} /> {tr("Hívás", "Call")}
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              onClick={() => exportPersonVcard(activePerson)}
+                            >
+                              <Download size={12} /> vCard
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              onClick={() => openPersonEditor(undefined, activePerson.company_id, activePerson.id)}
+                            >
+                              <UserPlus size={12} /> {tr("+ Beosztott felvétele", "+ Add Direct Report")}
+                            </button>
+                          </>
+                        )}
+                        {activeCompany && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-xs primary"
+                              onClick={() => openPersonEditor(undefined, activeCompany.id)}
+                            >
+                              <UserPlus size={12} /> {tr("+ Személy ehhez a céghez", "+ Add Person")}
+                            </button>
+                            {activeCompany.website && (
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                onClick={() => openExternalBrowserUrl(activeCompany.website)}
+                              >
+                                <Globe size={12} /> {tr("Weboldal", "Website")}
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {/* Organigram Reporting Line & Company Links */}
+                      {(activePerson || activeCompany) && (
+                        <div className="sp-surface-card">
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                            <strong style={{ fontSize: 13 }}>
+                              <Network size={14} style={{ verticalAlign: "middle" }} />{" "}
+                              {tr("Organigram pozíció & csapat", "Organigram Seat & Team")}
+                            </strong>
+                            {onOpenOrganigramPass && (
+                              <button type="button" className="btn-xs" onClick={onOpenOrganigramPass}>
+                                {tr("OrganigramPass megnyitása ↗", "Open in OrganigramPass ↗")}
+                              </button>
+                            )}
+                          </div>
+
+                          {activePerson && (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                              <div className="muted-sm">
+                                {tr("Szerep:", "Role:")}{" "}
+                                <strong>{personRoleLabel(activePerson.role_tag)}</strong> ·{" "}
+                                {tr("Osztály:", "Department:")}{" "}
+                                <strong>{activePerson.department || tr("Nincs megadva", "Unassigned")}</strong> ·{" "}
+                                {tr("Pozíció:", "Position:")}{" "}
+                                <strong>{activePerson.org_position || activePerson.title || "—"}</strong>
+                              </div>
+                              {activeSubordinates.length > 0 && (
+                                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                                  <span className="muted-sm">{tr("Beosztottak:", "Direct reports:")}</span>
+                                  {activeSubordinates.map((sub) => (
+                                    <button
+                                      key={sub.id}
+                                      type="button"
+                                      className="prj-preset-chip"
+                                      onClick={() => selectEntity("person", sub.id)}
+                                    >
+                                      {sub.name} {sub.org_position ? `(${sub.org_position})` : ""}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {activeCompany && (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                              <div className="muted-sm">
+                                {tr("Kapcsolódó emberek:", "Linked people:")}{" "}
+                                <strong>{people.filter((p) => p.company_id === activeCompany.id).length}</strong> ·{" "}
+                                {tr("Belső osztály:", "Internal department:")}{" "}
+                                <strong>{activeCompany.org_department || "—"}</strong>
+                              </div>
+                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                {people
+                                  .filter((p) => p.company_id === activeCompany.id)
+                                  .map((p) => (
+                                    <button
+                                      key={p.id}
+                                      type="button"
+                                      className="prj-preset-chip"
+                                      onClick={() => selectEntity("person", p.id)}
+                                    >
+                                      👤 {p.name} ({personRoleLabel(p.role_tag)})
+                                    </button>
+                                  ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Tags & Groups Quick Edit */}
+                      <div className="crm-rel-section">
+                        <div className="crm-nav-label">
+                          {tr("CSOPORTOK & CÍMKÉK (GYORSSZERKESZTÉS)", "GROUPS & TAGS (QUICK EDIT)")}
+                        </div>
+                        <div className="crm-inline-tagger">
+                          {(activeCompany?.groups || activePerson?.groups || activeAgent?.groups || []).map((g) => (
+                            <span key={g} className="crm-tag-pill group">
+                              👥 {g}
+                              <button
+                                type="button"
+                                className="crm-tag-remove"
+                                onClick={() => void mutateEntityTagsGroups("groups", "remove", g)}
+                              >
+                                <X size={10} />
+                              </button>
+                            </span>
+                          ))}
+                          {(activeCompany?.tags || activePerson?.tags || activeAgent?.tags || []).map((t) => (
+                            <span key={t} className="crm-tag-pill">
+                              #{t}
+                              <button
+                                type="button"
+                                className="crm-tag-remove"
+                                onClick={() => void mutateEntityTagsGroups("tags", "remove", t)}
+                              >
+                                <X size={10} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                        <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                          <input
+                            className="crm-quick-input"
+                            value={inlineTagText}
+                            onChange={(e) => setInlineTagText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                              if (e.key === "Enter" && inlineTagText.trim()) {
+                                e.preventDefault();
+                                void mutateEntityTagsGroups("tags", "add", inlineTagText);
+                              }
+                            }}
+                            placeholder={tr("+ #címke (Enter)", "+ #tag (Enter)")}
+                          />
+                          <input
+                            className="crm-quick-input"
+                            value={inlineGroupText}
+                            onChange={(e) => setInlineGroupText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                              if (e.key === "Enter" && inlineGroupText.trim()) {
+                                e.preventDefault();
+                                void mutateEntityTagsGroups("groups", "add", inlineGroupText);
+                              }
+                            }}
+                            placeholder={tr("+ csoport (Enter)", "+ group (Enter)")}
+                          />
+                        </div>
+                      </div>
+
+                      {(activeCompany?.notes || activePerson?.notes || activeAgent?.notes) && (
+                        <div className="crm-rel-section">
+                          <div className="crm-nav-label">{tr("MEGJEGYZÉS", "NOTES")}</div>
+                          <div className="crm-notes-box">
+                            {activeCompany?.notes || activePerson?.notes || activeAgent?.notes}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* TAB 2: DEVICES & ALLOWED PROGRAMS */}
+                  {dossierTab === "devices" && (
+                    <div className="crm-dossier-tab-body">
+                      <div className="sp-surface-card">
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <strong>
+                            <Laptop size={14} style={{ verticalAlign: "middle" }} />{" "}
+                            {tr("Hozzárendelt gépek", "Assigned Machines")} ({activity?.devices.length || 0})
+                          </strong>
+                          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                            <select
+                              value={assignDeviceKey}
+                              onChange={(e) => setAssignDeviceKey(e.target.value)}
+                              style={{ minWidth: 160 }}
+                            >
+                              <option value="">{tr("— Gép kiválasztása —", "— Select machine —")}</option>
+                              {devices.map((d) => (
+                                <option key={d.id} value={d.id || d.device_name}>
+                                  {d.custom_name || d.device_name} ({d.os || "OS"})
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="btn-xs primary"
+                              disabled={!assignDeviceKey}
+                              onClick={() => void handleAssignDeviceToSelected()}
+                            >
+                              <Plus size={12} /> {tr("Hozzárendelés", "Assign")}
+                            </button>
+                          </div>
+                        </div>
+
+                        {!activity || activity.devices.length === 0 ? (
+                          <div className="muted-sm">
+                            {tr(
+                              "Nincs még ehhez a kapcsolathoz rendelt gép.",
+                              "No machines assigned to this contact yet."
+                            )}
+                          </div>
+                        ) : (
+                          <div className="crm-devices-grid">
+                            {activity.devices.map((d) => (
+                              <div
+                                key={d.id}
+                                className="crm-rel-card"
+                                style={{ borderLeft: `4px solid ${d.color || "#2563eb"}` }}
+                              >
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                                  <strong>{d.custom_name || d.device_name}</strong>
+                                  {onOpenMonitorPass && (
+                                    <button
+                                      type="button"
+                                      className="btn-xs"
+                                      onClick={() => onOpenMonitorPass(d.device_name)}
+                                    >
+                                      MonitorPass ↗
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="muted-sm">
+                                  {d.os || "OS"} · {d.group_name || d.physical_location || tr("Helyi gép", "Host")}
+                                </div>
+                                <div className="muted-sm">
+                                  {tr("Tulajdonos:", "Owner:")} {d.owner_name || d.owner_email || "—"}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="sp-surface-card">
+                        <strong>
+                          {tr("Engedélyezett SkillPass programok (RolePass alapján)", "Allowed SkillPass Programs (via RolePass)")}
+                        </strong>
+                        {!activity || activity.allowed_programs.length === 0 ? (
+                          <div className="muted-sm">
+                            {tr(
+                              "Még nincs RolePass szerepkör rendelve ehhez a kapcsolathoz.",
+                              "No RolePass role assigned to this contact yet."
+                            )}
+                          </div>
+                        ) : (
+                          <div className="crm-chip-cloud">
+                            {activity.allowed_programs.map((prog) => (
+                              <button
+                                key={prog}
+                                type="button"
+                                className="prj-preset-chip active"
+                                onClick={() => openAppForId(prog)}
+                              >
+                                {prog} ↗
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
-                  ))}
-              </div>
+                  )}
 
-              {/* Inline Tag & Group Editor */}
-              <div className="crm-rel-section">
-                <div className="crm-nav-label">
-                  {tr("CSOPORTOK & CÍMKÉK (GYORSSZERKESZTÉS)", "GROUPS & TAGS (QUICK EDIT)")}
-                </div>
-                <div className="crm-inline-tagger">
-                  {activeCompany.groups.map((g) => (
-                    <span key={g} className="crm-tag-pill group">
-                      👥 {g}
-                      <button
-                        type="button"
-                        className="crm-tag-remove"
-                        onClick={() => void mutateEntityTagsGroups("groups", "remove", g)}
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  ))}
-                  {activeCompany.tags.map((t) => (
-                    <span key={t} className="crm-tag-pill">
-                      #{t}
-                      <button
-                        type="button"
-                        className="crm-tag-remove"
-                        onClick={() => void mutateEntityTagsGroups("tags", "remove", t)}
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  <input
-                    className="crm-quick-input"
-                    value={inlineTagText}
-                    onChange={(e) => setInlineTagText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && inlineTagText.trim()) {
-                        e.preventDefault();
-                        void mutateEntityTagsGroups("tags", "add", inlineTagText);
-                      }
-                    }}
-                    placeholder={tr("+ #címke (Enter)", "+ #tag (Enter)")}
-                  />
-                  <input
-                    className="crm-quick-input"
-                    value={inlineGroupText}
-                    onChange={(e) => setInlineGroupText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && inlineGroupText.trim()) {
-                        e.preventDefault();
-                        void mutateEntityTagsGroups("groups", "add", inlineGroupText);
-                      }
-                    }}
-                    placeholder={tr("+ csoport (Enter)", "+ group (Enter)")}
-                  />
-                </div>
-              </div>
+                  {/* TAB 3: ROLEPASS PERMISSIONS */}
+                  {dossierTab === "permissions" && (
+                    <div className="crm-dossier-tab-body">
+                      <div className="sp-surface-card">
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <strong>
+                            <KeyRound size={14} style={{ verticalAlign: "middle" }} />{" "}
+                            {tr("RolePass jogosultsági mátrix", "RolePass Permission Matrix")}
+                          </strong>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                            <select
+                              value={assignRoleId}
+                              onChange={(e) => setAssignRoleId(e.target.value)}
+                              style={{ minWidth: 165 }}
+                            >
+                              <option value="">{tr("— Szerepkör választása —", "— Pick RolePass role —")}</option>
+                              {roles.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="btn-xs primary"
+                              disabled={!assignRoleId}
+                              onClick={() => void handleAssignRoleToSelected()}
+                            >
+                              <Plus size={12} /> {tr("Kiosztás", "Assign")}
+                            </button>
+                            {onOpenRolePass && (
+                              <button type="button" className="btn-xs" onClick={onOpenRolePass}>
+                                RolePass ↗
+                              </button>
+                            )}
+                          </div>
+                        </div>
 
-              {/* Linked People & Agents */}
-              <div className="crm-rel-section">
-                <div className="crm-nav-label">
-                  {tr("CÉGHEZ TARTOZÓ EMBEREK", "PEOPLE AT THIS COMPANY")} (
-                  {people.filter((p) => p.company_id === activeCompany.id).length})
-                </div>
-                {people.filter((p) => p.company_id === activeCompany.id).length === 0 ? (
-                  <div className="muted-sm">
-                    {tr("Még nincs hozzárendelt személy.", "No people assigned yet.")}
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    {people
-                      .filter((p) => p.company_id === activeCompany.id)
-                      .map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          className="crm-rel-item"
-                          onClick={() => setSelected({ kind: "person", id: p.id })}
-                        >
-                          <span
-                            className="crm-avatar sm"
-                            style={{ background: avatarGradient("person", p.name) }}
+                        {!activity || activity.roles.length === 0 ? (
+                          <div className="muted-sm">
+                            {tr(
+                              "Nincs kiosztott RolePass szerepkör. Válassz fentről egy szerepkört a jogosultságok megadásához.",
+                              "No RolePass roles assigned yet. Pick a role above to grant permissions."
+                            )}
+                          </div>
+                        ) : (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                            {activity.roles.map((r) => {
+                              const machMeta = MACHINE_ACCESS_SHORT[r.machine_access_level];
+                              const storMeta = STORAGE_SCOPE_SHORT[r.storage_scope_kind];
+                              return (
+                                <div
+                                  key={r.assignment_id}
+                                  className="crm-rel-card"
+                                  style={{ borderLeft: `4px solid ${r.role_color || "#2563eb"}` }}
+                                >
+                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                                      <strong>{r.role_name}</strong>
+                                      <span className="pill-badge">{r.subject_type}</span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className="btn-xs danger"
+                                      onClick={async () => {
+                                        await api.deleteRoleAssignment(r.assignment_id);
+                                        if (selected) await Promise.all([loadAll(), loadActivity(selected)]);
+                                        onShowToast(tr("Jogosultság visszavonva.", "Role assignment revoked."));
+                                      }}
+                                    >
+                                      {tr("Visszavonás", "Revoke")}
+                                    </button>
+                                  </div>
+                                  <div className="crm-role-kv-grid">
+                                    <div>
+                                      <span className="muted-sm">{tr("Gép hozzáférés:", "Machine access:")}</span>{" "}
+                                      <strong>{machMeta ? tr(machMeta.hu, machMeta.en) : r.machine_access_level}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="muted-sm">{tr("Tárhely kör:", "Storage scope:")}</span>{" "}
+                                      <strong>{storMeta ? tr(storMeta.hu, storMeta.en) : r.storage_scope_kind}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="muted-sm">{tr("AI keret:", "AI quota:")}</span>{" "}
+                                      <strong>
+                                        {r.ai_model_allowed
+                                          ? `${r.ai_daily_token_limit.toLocaleString(bcp47)} ${tr("token/nap", "tok/day")}`
+                                          : tr("Tiltva", "Disabled")}
+                                      </strong>
+                                    </div>
+                                    <div>
+                                      <span className="muted-sm">{tr("Csatorna jogok:", "Channel perms:")}</span>{" "}
+                                      <strong>
+                                        {[
+                                          r.channel_perms.read ? tr("Olvas", "Read") : "",
+                                          r.channel_perms.draft ? tr("Piszkozat", "Draft") : "",
+                                          r.channel_perms.reply ? tr("Válasz", "Reply") : "",
+                                          r.channel_perms.edit ? tr("Szerkeszt", "Edit") : "",
+                                          r.channel_perms.delete ? tr("Töröl", "Delete") : "",
+                                        ]
+                                          .filter(Boolean)
+                                          .join(" · ") || "—"}
+                                      </strong>
+                                    </div>
+                                  </div>
+                                  {r.allowed_modules.length > 0 && (
+                                    <div className="crm-chip-cloud">
+                                      {r.allowed_modules.map((m) => (
+                                        <span key={m} className="crm-tag-pill">
+                                          {m}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 4: ANONIMIZED CONTRACTS & VAULT BRAIN FILES */}
+                  {dossierTab === "anonim" && (
+                    <div className="crm-dossier-tab-body">
+                      <div className="sp-surface-card">
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                          <strong>
+                            {tr("AnonimPass szerződések és fájlok", "AnonimPass Contracts & Files")} (
+                            {activity?.anonymized_docs.length || 0})
+                          </strong>
+                          {onOpenAnonimPass && (
+                            <button type="button" className="btn-xs" onClick={onOpenAnonimPass}>
+                              AnonimPass ↗
+                            </button>
+                          )}
+                        </div>
+                        {!activity || activity.anonymized_docs.length === 0 ? (
+                          <div className="muted-sm">
+                            {tr(
+                              "Ez a kapcsolat még nem szerepel anonimizált szerződésben vagy médiában.",
+                              "No anonymized contracts or media referencing this contact yet."
+                            )}
+                          </div>
+                        ) : (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                            {activity.anonymized_docs.map((doc) => (
+                              <div key={doc.item_id} className="crm-rel-card">
+                                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                                  <strong>📄 {doc.file_name}</strong>
+                                  <span className="pill-badge">
+                                    {doc.pii_tokens_count} PII · {doc.secrets_redacted_count} {tr("titok", "secret")}
+                                  </span>
+                                </div>
+                                <div className="muted-sm truncate" title={doc.source_path}>
+                                  {tr("Eredeti fájl:", "Source file:")} {doc.source_path}
+                                </div>
+                                {doc.output_md_path && (
+                                  <div className="muted-sm truncate" title={doc.output_md_path}>
+                                    {tr("Anonimizált .md:", "Anonymized .md:")} {doc.output_md_path}
+                                  </div>
+                                )}
+                                {doc.anon_tokens.length > 0 && (
+                                  <div className="crm-chip-cloud">
+                                    {doc.anon_tokens.map((tok) => (
+                                      <span key={tok} className="crm-tag-pill">
+                                        {tok}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="sp-surface-card">
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                          <strong>
+                            {tr("BrainPass tudásbázis dokumentumok", "BrainPass Knowledge Base Docs")} (
+                            {activity?.brain_docs.length || 0})
+                          </strong>
+                          {onOpenBrainPass && (
+                            <button type="button" className="btn-xs" onClick={onOpenBrainPass}>
+                              BrainPass ↗
+                            </button>
+                          )}
+                        </div>
+                        {!activity || activity.brain_docs.length === 0 ? (
+                          <div className="muted-sm">
+                            {tr(
+                              "Nincs BrainPass dokumentum hivatkozás.",
+                              "No BrainPass document references."
+                            )}
+                          </div>
+                        ) : (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                            {activity.brain_docs.map((bd) => (
+                              <div key={bd.id} className="crm-rel-card">
+                                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                  <strong>{bd.title}</strong>
+                                  <span className="pill-badge">{bd.sensitivity}</span>
+                                </div>
+                                <div className="muted-sm truncate">
+                                  {bd.source_kind} · {bd.source_uri}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 5: CROSS-APP HISTORY & CONVERSATIONS */}
+                  {dossierTab === "history" && (
+                    <div className="crm-dossier-tab-body">
+                      <div className="crm-subrole-chips">
+                        {[
+                          { id: "all", hu: "Minden előzmény", en: "All Activity" },
+                          { id: "conversations", hu: "Beszélgetések", en: "Conversations" },
+                          { id: "projects", hu: "Projektek", en: "Projects" },
+                          { id: "notes", hu: "Jegyzetek", en: "Notes" },
+                          { id: "shares", hu: "Megosztások", en: "Share Links" },
+                          { id: "audit", hu: "Audit napló", en: "Audit Log" },
+                        ].map((hf) => (
+                          <button
+                            key={hf.id}
+                            type="button"
+                            className={`prj-preset-chip ${historyFilter === hf.id ? "active" : ""}`}
+                            onClick={() => setHistoryFilter(hf.id as typeof historyFilter)}
                           >
-                            {avatarInitials(p.name)}
-                          </span>
-                          <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
-                            <div className="crm-row-title">{p.name}</div>
-                            <div className="crm-row-sub">
-                              {p.title || personRoleLabel(p.role_tag)}
+                            {tr(hf.hu, hf.en)}
+                          </button>
+                        ))}
+                      </div>
+
+                      {(historyFilter === "all" || historyFilter === "conversations") && (
+                        <div className="sp-surface-card">
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                            <strong>
+                              <MessageSquare size={14} style={{ verticalAlign: "middle" }} />{" "}
+                              {tr("TalkPass & ConnectPass beszélgetések", "TalkPass & ConnectPass Conversations")} (
+                              {activity?.conversations.length || 0})
+                            </strong>
+                            {onOpenConnectPass && (
+                              <button type="button" className="btn-xs" onClick={onOpenConnectPass}>
+                                ConnectPass ↗
+                              </button>
+                            )}
+                          </div>
+                          {!activity || activity.conversations.length === 0 ? (
+                            <div className="muted-sm">
+                              {tr("Nincs még rögzített üzenetváltás.", "No conversation history recorded yet.")}
+                            </div>
+                          ) : (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                              {activity.conversations.map((c, idx) => (
+                                <div key={`${c.channel_id}:${idx}`} className="crm-rel-card">
+                                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                    <strong>
+                                      {c.source_app === "connectpass" ? `ConnectPass (${c.provider})` : "TalkPass"} ·{" "}
+                                      {c.channel_name}
+                                    </strong>
+                                    <span className="muted-sm">{formatTs(c.created_at_ms)}</span>
+                                  </div>
+                                  <div className="muted-sm">
+                                    <strong>{c.sender}:</strong> {c.preview}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {(historyFilter === "all" || historyFilter === "projects") && (
+                        <div className="sp-surface-card">
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                            <strong>
+                              {tr("ProjectPass projektek & feladatok", "ProjectPass Projects & Tasks")} (
+                              {activity?.projects.length || 0})
+                            </strong>
+                            {onOpenProjectPass && (
+                              <button type="button" className="btn-xs" onClick={onOpenProjectPass}>
+                                ProjectPass ↗
+                              </button>
+                            )}
+                          </div>
+                          {!activity || activity.projects.length === 0 ? (
+                            <div className="muted-sm">
+                              {tr("Nincs kapcsolódó projekt vagy feladat.", "No linked projects or tasks.")}
+                            </div>
+                          ) : (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                              {activity.projects.map((p, idx) => (
+                                <div key={`${p.project_id}:${p.task_id}:${idx}`} className="crm-rel-card">
+                                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                    <strong>
+                                      {p.project_name}
+                                      {p.task_title ? ` — ${p.task_title}` : ""}
+                                    </strong>
+                                    <span className="pill-badge">{p.status}</span>
+                                  </div>
+                                  <div className="muted-sm">
+                                    {p.role_hint} · {formatTs(p.updated_at_ms)}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {(historyFilter === "all" || historyFilter === "notes") && (
+                        <div className="sp-surface-card">
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                            <strong>
+                              {tr("NotesPass jegyzetek", "NotesPass Notes")} ({activity?.notes.length || 0})
+                            </strong>
+                            {onOpenNotesPass && (
+                              <button type="button" className="btn-xs" onClick={onOpenNotesPass}>
+                                NotesPass ↗
+                              </button>
+                            )}
+                          </div>
+                          {!activity || activity.notes.length === 0 ? (
+                            <div className="muted-sm">
+                              {tr("Nincs említés NotesPass jegyzetekben.", "No NotesPass mentions.")}
+                            </div>
+                          ) : (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                              {activity.notes.map((n) => (
+                                <div key={n.id} className="crm-rel-card">
+                                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                    <strong>{n.title || tr("Cím nélküli jegyzet", "Untitled note")}</strong>
+                                    <span className="muted-sm">{formatTs(n.updated_at_ms)}</span>
+                                  </div>
+                                  <div className="muted-sm">{n.preview}</div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {(historyFilter === "all" || historyFilter === "shares") &&
+                        (activity?.share_links.length || 0) > 0 && (
+                          <div className="sp-surface-card">
+                            <strong>
+                              {tr("SharePass megosztási linkek", "SharePass Links")} (
+                              {activity?.share_links.length || 0})
+                            </strong>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                              {activity?.share_links.map((s) => (
+                                <div key={s.id} className="crm-rel-card">
+                                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                    <strong>🔗 {s.target_name}</strong>
+                                    <span className="pill-badge">
+                                      {s.permission} · {s.download_count}×
+                                    </span>
+                                  </div>
+                                </div>
+                              ))}
                             </div>
                           </div>
-                        </button>
-                      ))}
-                  </div>
-                )}
-              </div>
+                        )}
 
-              <div className="crm-rel-section">
-                <div className="crm-nav-label">
-                  {tr("AI AGENTEK ENNÉL A CÉGNÉL", "AI AGENTS AT THIS COMPANY")} (
-                  {agents.filter((a) => a.company_id === activeCompany.id).length})
-                </div>
-                {agents.filter((a) => a.company_id === activeCompany.id).length === 0 ? (
-                  <div className="muted-sm">
-                    {tr("Nincs hozzárendelt AgentPass agent.", "No AgentPass agents assigned.")}
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    {agents
-                      .filter((a) => a.company_id === activeCompany.id)
-                      .map((a) => (
-                        <button
-                          key={a.id}
-                          type="button"
-                          className="crm-rel-item"
-                          onClick={() => setSelected({ kind: "agent", id: a.id })}
-                        >
-                          <span
-                            className="crm-avatar sm"
-                            style={{ background: avatarGradient("agent", a.name) }}
-                          >
-                            <Bot size={12} />
-                          </span>
-                          <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
-                            <div className="crm-row-title">{a.name}</div>
-                            <div className="crm-row-sub">
-                              {a.provider} · {a.model_name || tr("alapmodell", "default model")}
+                      {(historyFilter === "all" || historyFilter === "audit") && (
+                        <div className="sp-surface-card">
+                          <strong>
+                            {tr("BLAKE3 Audit Napló", "BLAKE3 Audit Log")} (
+                            {activity?.audit_history.length || 0})
+                          </strong>
+                          {!activity || activity.audit_history.length === 0 ? (
+                            <div className="muted-sm">
+                              {tr("Még nincs audit bejegyzés ehhez a névjegyhez.", "No audit trail entries yet.")}
                             </div>
-                          </div>
-                        </button>
-                      ))}
-                  </div>
-                )}
-              </div>
-
-              {activeCompany.notes && (
-                <div className="crm-rel-section">
-                  <div className="crm-nav-label">{tr("MEGJEGYZÉS", "NOTES")}</div>
-                  <div className="crm-notes-box">{activeCompany.notes}</div>
-                </div>
-              )}
-            </>
-          ) : activePerson ? (
-            <>
-              <div className="crm-inspector-hero">
-                <div
-                  className="crm-avatar lg"
-                  style={{ background: avatarGradient("person", activePerson.name) }}
-                >
-                  {avatarInitials(activePerson.name)}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <h3 style={{ margin: "0 0 4px" }}>{activePerson.name}</h3>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <span className="pill-badge">
-                      {personRoleLabel(activePerson.role_tag)}
-                    </span>
-                    {activePerson.title && (
-                      <span className="muted-sm">{activePerson.title}</span>
-                    )}
-                  </div>
-                  {(activePerson.company_id && companyById.get(activePerson.company_id)) ? (
-                    <button
-                      type="button"
-                      className="crm-link-btn"
-                      onClick={() =>
-                        setSelected({ kind: "company", id: activePerson.company_id })
-                      }
-                    >
-                      🏢 {companyById.get(activePerson.company_id)?.name} →
-                    </button>
-                  ) : (
-                    activePerson.company && (
-                      <div className="muted-sm" style={{ marginTop: 3 }}>
-                        🏢 {activePerson.company}
-                      </div>
-                    )
-                  )}
-                </div>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button
-                    type="button"
-                    className={`icon-btn ${
-                      starred.has(starKey("person", activePerson.id)) ? "crm-star-active" : ""
-                    }`}
-                    onClick={(e) => toggleStar("person", activePerson.id, e)}
-                  >
-                    <Star
-                      size={14}
-                      fill={
-                        starred.has(starKey("person", activePerson.id)) ? "#f59e0b" : "none"
-                      }
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => openPersonEditor(activePerson)}
-                  >
-                    <Edit3 size={14} />
-                  </button>
-                  {activePerson.source === "manual" && (
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      onClick={async () => {
-                        await api.deleteContact(activePerson.id);
-                        setSelected(null);
-                        await loadAll();
-                        onShowToast(tr("Személy törölve.", "Person deleted."));
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="crm-inspector-actions">
-                {onOpenTalkPass && (
-                  <button type="button" className="btn-xs primary" onClick={onOpenTalkPass}>
-                    <MessageSquare size={12} /> {tr("Chat TalkPass-ban", "Chat in TalkPass")}
-                  </button>
-                )}
-                {activePerson.email && (
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={() => void copyText(activePerson.email, tr("E-mail", "Email"), "pmail")}
-                  >
-                    {copiedKey === "pmail" ? <Check size={12} /> : <Mail size={12} />}{" "}
-                    {tr("E-mail", "Email")}
-                  </button>
-                )}
-                {activePerson.phone && (
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={() => void copyText(activePerson.phone, tr("Telefon", "Phone"), "ptel")}
-                  >
-                    {copiedKey === "ptel" ? <Check size={12} /> : <Phone size={12} />}{" "}
-                    {tr("Telefon", "Phone")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn-xs"
-                  onClick={() => exportPersonVcard(activePerson)}
-                >
-                  <Download size={12} /> vCard (.vcf)
-                </button>
-              </div>
-
-              <div className="crm-info-grid">
-                {[
-                  { label: tr("E-mail", "Email"), value: activePerson.email, key: "email" },
-                  { label: tr("Telefon", "Phone"), value: activePerson.phone, key: "phone" },
-                  { label: "SkillPass.ID", value: activePerson.skillpass_id, key: "spid" },
-                  { label: tr("Forrás", "Source"), value: activePerson.source, key: "src" },
-                ]
-                  .filter((f) => f.value.trim() !== "")
-                  .map((field) => (
-                    <div key={field.key} className="crm-info-cell">
-                      <span className="crm-info-label">{field.label}</span>
-                      <div className="crm-info-val-row">
-                        <span className="truncate">{field.value}</span>
-                        <button
-                          type="button"
-                          className="crm-copy-btn"
-                          onClick={() => void copyText(field.value, field.label, field.key)}
-                        >
-                          {copiedKey === field.key ? <Check size={11} /> : <Copy size={11} />}
-                        </button>
-                      </div>
+                          ) : (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                              {activity.audit_history.map((a) => (
+                                <div key={a.seq} className="crm-rel-card">
+                                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                    <strong>
+                                      #{a.seq} · {a.action}
+                                    </strong>
+                                    <span className="muted-sm">{formatTs(a.ts_ms)}</span>
+                                  </div>
+                                  <div className="muted-sm">
+                                    {a.actor} → {a.target}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ))}
-              </div>
-
-              {activePerson.organization_ids.length > 0 && (
-                <div className="crm-rel-section">
-                  <div className="crm-nav-label">{tr("SZERVEZETEK", "ORGANIZATIONS")}</div>
-                  <div className="keep-labels">
-                    {activePerson.organization_ids.map((o) => (
-                      <span key={o} className="pill-badge online">
-                        🔗 {o}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="crm-rel-section">
-                <div className="crm-nav-label">{tr("CSOPORTOK & CÍMKÉK", "GROUPS & TAGS")}</div>
-                <div className="crm-inline-tagger">
-                  {activePerson.groups.map((g) => (
-                    <span key={g} className="crm-tag-pill group">
-                      👥 {g}
-                      <button
-                        type="button"
-                        className="crm-tag-remove"
-                        onClick={() => void mutateEntityTagsGroups("groups", "remove", g)}
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  ))}
-                  {activePerson.tags.map((t) => (
-                    <span key={t} className="crm-tag-pill">
-                      #{t}
-                      <button
-                        type="button"
-                        className="crm-tag-remove"
-                        onClick={() => void mutateEntityTagsGroups("tags", "remove", t)}
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  <input
-                    className="crm-quick-input"
-                    value={inlineTagText}
-                    onChange={(e) => setInlineTagText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && inlineTagText.trim()) {
-                        e.preventDefault();
-                        void mutateEntityTagsGroups("tags", "add", inlineTagText);
-                      }
-                    }}
-                    placeholder={tr("+ #címke (Enter)", "+ #tag (Enter)")}
-                  />
-                  <input
-                    className="crm-quick-input"
-                    value={inlineGroupText}
-                    onChange={(e) => setInlineGroupText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && inlineGroupText.trim()) {
-                        e.preventDefault();
-                        void mutateEntityTagsGroups("groups", "add", inlineGroupText);
-                      }
-                    }}
-                    placeholder={tr("+ csoport (Enter)", "+ group (Enter)")}
-                  />
-                </div>
-              </div>
-
-              {activePerson.notes && (
-                <div className="crm-rel-section">
-                  <div className="crm-nav-label">{tr("MEGJEGYZÉS", "NOTES")}</div>
-                  <div className="crm-notes-box">{activePerson.notes}</div>
-                </div>
-              )}
-            </>
-          ) : activeAgent ? (
-            <>
-              <div className="crm-inspector-hero">
-                <div
-                  className="crm-avatar lg"
-                  style={{ background: avatarGradient("agent", activeAgent.name) }}
-                >
-                  <Bot size={20} />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <h3 style={{ margin: "0 0 4px" }}>{activeAgent.name}</h3>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <span className="pill-badge">{activeAgent.provider}</span>
-                    <span
-                      className={`pill-badge ${
-                        activeAgent.status === "ready" || activeAgent.status === "detected"
-                          ? "online"
-                          : ""
-                      }`}
-                    >
-                      {activeAgent.status}
-                    </span>
-                  </div>
-                  {activeAgent.company_id && companyById.get(activeAgent.company_id) && (
-                    <button
-                      type="button"
-                      className="crm-link-btn"
-                      onClick={() =>
-                        setSelected({ kind: "company", id: activeAgent.company_id })
-                      }
-                    >
-                      🏢 {companyById.get(activeAgent.company_id)?.name} →
-                    </button>
                   )}
-                </div>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button
-                    type="button"
-                    className={`icon-btn ${
-                      starred.has(starKey("agent", activeAgent.id)) ? "crm-star-active" : ""
-                    }`}
-                    onClick={(e) => toggleStar("agent", activeAgent.id, e)}
-                  >
-                    <Star
-                      size={14}
-                      fill={
-                        starred.has(starKey("agent", activeAgent.id)) ? "#f59e0b" : "none"
-                      }
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => openAgentMetaEditor(activeAgent)}
-                  >
-                    <Edit3 size={14} />
-                  </button>
-                </div>
-              </div>
-
-              <div className="crm-inspector-actions">
-                {onOpenAgentPass && (
-                  <button type="button" className="btn-xs primary" onClick={onOpenAgentPass}>
-                    <FolderOpen size={12} /> {tr("Megnyitás AgentPass-ban", "Open in AgentPass")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn-xs"
-                  onClick={() => openAgentMetaEditor(activeAgent)}
-                >
-                  <Tag size={12} /> {tr("Cég / Szervezet hozzárendelése", "Assign Company / Org")}
-                </button>
-              </div>
-
-              <div className="crm-info-grid">
-                <div className="crm-info-cell">
-                  <span className="crm-info-label">{tr("Modell", "Model")}</span>
-                  <div className="crm-info-val-row">
-                    <span>{activeAgent.model_name || tr("Alapértelmezett", "Default")}</span>
-                  </div>
-                </div>
-                <div className="crm-info-cell">
-                  <span className="crm-info-label">{tr("Típus", "Type")}</span>
-                  <div className="crm-info-val-row">
-                    <span>{activeAgent.kind || "agent"}</span>
-                  </div>
-                </div>
-              </div>
-
-              {activeAgent.capabilities.length > 0 && (
-                <div className="crm-rel-section">
-                  <div className="crm-nav-label">{tr("KÉPESSÉGEK", "CAPABILITIES")}</div>
-                  <div className="keep-labels">
-                    {activeAgent.capabilities.map((cap) => (
-                      <span key={cap} className="keep-chip">
-                        {cap}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+                </>
               )}
-
-              <div className="crm-rel-section">
-                <div className="crm-nav-label">
-                  {tr("CSOPORTOK / SQUAD & CÍMKÉK", "GROUPS / SQUAD & TAGS")}
-                </div>
-                <div className="crm-inline-tagger">
-                  {activeAgent.groups.map((g) => (
-                    <span key={g} className="crm-tag-pill group">
-                      👥 {g}
-                      <button
-                        type="button"
-                        className="crm-tag-remove"
-                        onClick={() => void mutateEntityTagsGroups("groups", "remove", g)}
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  ))}
-                  {activeAgent.tags.map((t) => (
-                    <span key={t} className="crm-tag-pill">
-                      #{t}
-                      <button
-                        type="button"
-                        className="crm-tag-remove"
-                        onClick={() => void mutateEntityTagsGroups("tags", "remove", t)}
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  <input
-                    className="crm-quick-input"
-                    value={inlineTagText}
-                    onChange={(e) => setInlineTagText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && inlineTagText.trim()) {
-                        e.preventDefault();
-                        void mutateEntityTagsGroups("tags", "add", inlineTagText);
-                      }
-                    }}
-                    placeholder={tr("+ #címke (Enter)", "+ #tag (Enter)")}
-                  />
-                  <input
-                    className="crm-quick-input"
-                    value={inlineGroupText}
-                    onChange={(e) => setInlineGroupText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && inlineGroupText.trim()) {
-                        e.preventDefault();
-                        void mutateEntityTagsGroups("groups", "add", inlineGroupText);
-                      }
-                    }}
-                    placeholder={tr("+ squad / csoport (Enter)", "+ squad / group (Enter)")}
-                  />
-                </div>
-              </div>
-
-              {activeAgent.notes && (
-                <div className="crm-rel-section">
-                  <div className="crm-nav-label">{tr("MEGJEGYZÉS", "NOTES")}</div>
-                  <div className="crm-notes-box">{activeAgent.notes}</div>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="superapp-empty" style={{ padding: 28 }}>
-              <Users size={28} color="var(--muted)" />
-              <div style={{ fontWeight: 600, marginTop: 8 }}>
-                {tr("360°-os Névjegy Felügyelő", "360° Contact Inspector")}
-              </div>
-              <p className="muted-sm">
-                {tr(
-                  "Válassz ki balról egy céget, személyt vagy AI agentet a teljes profilhoz, gyors adat-másoláshoz és helyben címkézéshez.",
-                  "Select a company, person, or AI agent on the left for the full profile, quick data copy, and inline tagging."
-                )}
-              </p>
-              <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
-                <button type="button" className="btn-sm primary" onClick={() => openCompanyEditor()}>
-                  {tr("+ Új cég", "+ New Company")}
-                </button>
-                <button type="button" className="btn-sm" onClick={() => openPersonEditor()}>
-                  {tr("+ Új személy", "+ New Person")}
-                </button>
-              </div>
-            </div>
+            </aside>
           )}
-        </aside>
-      </div>
+        </div>
+      )}
 
-      {/* Company Full Profile Modal (Clean Tabbed Sections + Quick Chips) */}
+      {/* Company Modal */}
       {companyModalOpen && (
         <div className="modal-backdrop" onClick={() => setCompanyModalOpen(false)}>
-          <div className="modal-box" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-box" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
                 {editingCompanyId
                   ? tr("Cégprofil szerkesztése", "Edit Company Profile")
-                  : tr("Új cég / szervezet", "New Company / Organization")}
+                  : tr("Új cég / beszállító / cégcsoport", "New Company / Supplier / Group")}
               </h3>
               <button type="button" className="icon-btn" onClick={() => setCompanyModalOpen(false)}>
                 <X size={16} />
               </button>
             </div>
 
-            <div className="seg-group" style={{ marginBottom: 10 }}>
+            <div className="seg-group" style={{ marginBottom: 12 }}>
               <button
                 type="button"
                 className={`seg-btn ${companyModalTab === "basic" ? "active" : ""}`}
                 onClick={() => setCompanyModalTab("basic")}
               >
-                {tr("1. Alapadatok", "1. Basic Info")}
+                {tr("1. Alapadatok", "1. Basics")}
               </button>
               <button
                 type="button"
                 className={`seg-btn ${companyModalTab === "billing" ? "active" : ""}`}
                 onClick={() => setCompanyModalTab("billing")}
               >
-                {tr("2. Számlázás & Elérhetőség", "2. Billing & Contact")}
+                {tr("2. Számlázás", "2. Billing")}
               </button>
               <button
                 type="button"
@@ -2320,12 +2927,20 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   <label className="task-modal-field">
                     <span>{tr("Típus", "Type")}</span>
                     <select value={coType} onChange={(e) => setCoType(e.target.value)}>
-                      <option value="client">{tr("Ügyfél", "Client")}</option>
-                      <option value="supplier">{tr("Beszállító", "Supplier")}</option>
+                      <option value="own">{tr("Saját cég", "Own Company")}</option>
                       <option value="group">{tr("Cégcsoport / Holding", "Group / Holding")}</option>
+                      <option value="supplier">{tr("Beszállító", "Supplier")}</option>
+                      <option value="client">{tr("Ügyfél", "Client")}</option>
                       <option value="partner">{tr("Partner", "Partner")}</option>
-                      <option value="own">{tr("Saját vállalkozás", "Own Business")}</option>
                     </select>
+                  </label>
+                  <label className="task-modal-field">
+                    <span>{tr("Kapcsolódó belső osztály (Organigram)", "Connected Department (Organigram)")}</span>
+                    <input
+                      value={coOrgDept}
+                      onChange={(e) => setCoOrgDept(e.target.value)}
+                      placeholder={tr("pl. IT / Könyvelés / Marketing", "e.g. IT / Finance / Marketing")}
+                    />
                   </label>
                   <label className="task-modal-field">
                     <span>{tr("Szülő Cégcsoport (opcionális)", "Parent Group (optional)")}</span>
@@ -2356,7 +2971,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                       placeholder="https://..."
                     />
                   </label>
-                  <label className="task-modal-field">
+                  <label className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
                     <span>{tr("Megjegyzés", "Notes")}</span>
                     <input value={coNotes} onChange={(e) => setCoNotes(e.target.value)} />
                   </label>
@@ -2457,20 +3072,6 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         onChange={(e) => setCoTags(e.target.value)}
                         placeholder={tr("VIP, szerződött, B2B", "VIP, contracted, B2B")}
                       />
-                      {allTags.length > 0 && (
-                        <div className="prj-preset-chips">
-                          {allTags.map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              className={`prj-preset-chip ${splitCsv(coTags).includes(t) ? "active" : ""}`}
-                              onClick={() => setCoTags((prev) => toggleCsvToken(prev, t))}
-                            >
-                              #{t}
-                            </button>
-                          ))}
-                        </div>
-                      )}
                     </div>
                     <div className="task-modal-field">
                       <span>{tr("Csoportok (vesszővel)", "Groups (comma-separated)")}</span>
@@ -2479,20 +3080,6 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         onChange={(e) => setCoGroups(e.target.value)}
                         placeholder={tr("Beszállítók, Kiemelt Ügyfelek", "Suppliers, Key Clients")}
                       />
-                      {allGroups.length > 0 && (
-                        <div className="prj-preset-chips">
-                          {allGroups.map((g) => (
-                            <button
-                              key={g}
-                              type="button"
-                              className={`prj-preset-chip ${splitCsv(coGroups).includes(g) ? "active" : ""}`}
-                              onClick={() => setCoGroups((prev) => toggleCsvToken(prev, g))}
-                            >
-                              {g}
-                            </button>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   </div>
                 </>
@@ -2511,14 +3098,14 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         </div>
       )}
 
-      {/* Person Modal with Quick Tag/Group Chips */}
+      {/* Person Modal with Organigram Position, Department & Manager */}
       {personModalOpen && (
         <div className="modal-backdrop" onClick={() => setPersonModalOpen(false)}>
-          <div className="modal-box" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-box" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
                 {editingPersonId
-                  ? tr("Kapcsolat szerkesztése", "Edit Contact")
+                  ? tr("Kapcsolat & Organigram szerkesztése", "Edit Contact & Organigram Seat")
                   : tr("Új személy hozzáadása", "Add New Person")}
               </h3>
               <button type="button" className="icon-btn" onClick={() => setPersonModalOpen(false)}>
@@ -2532,12 +3119,57 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   <input required value={pName} onChange={(e) => setPName(e.target.value)} />
                 </label>
                 <label className="task-modal-field">
-                  <span>{tr("Beosztás", "Title / Position")}</span>
+                  <span>{tr("Szerepkör (Kapcsolat típus)", "Role Type")}</span>
+                  <select value={pRole} onChange={(e) => setPRole(e.target.value)}>
+                    <option value="owner">{tr("Tulajdonos", "Owner")}</option>
+                    <option value="colleague">{tr("Munkatárs", "Colleague")}</option>
+                    <option value="supplier">{tr("Beszállító", "Supplier")}</option>
+                    <option value="client">{tr("Ügyfél", "Client")}</option>
+                    <option value="partner">{tr("Partner", "Partner")}</option>
+                  </select>
+                </label>
+                <label className="task-modal-field">
+                  <span>{tr("Organigram pozíció", "Organigram Position")}</span>
                   <input
-                    value={pTitle}
-                    onChange={(e) => setPTitle(e.target.value)}
-                    placeholder={tr("pl. Ügyvezető / CTO", "e.g. CEO / CTO")}
+                    value={pOrgPosition}
+                    onChange={(e) => {
+                      setPOrgPosition(e.target.value);
+                      if (!pTitle) setPTitle(e.target.value);
+                    }}
+                    placeholder={tr("pl. Ügyvezető / Fejlesztési vezető", "e.g. CEO / Engineering Lead")}
                   />
+                </label>
+                <label className="task-modal-field">
+                  <span>{tr("Osztály (Organigram)", "Department (Organigram)")}</span>
+                  <input
+                    value={pDepartment}
+                    onChange={(e) => setPDepartment(e.target.value)}
+                    placeholder={tr("pl. Vezetés / IT / Pénzügy", "e.g. Executive / IT / Finance")}
+                  />
+                </label>
+                <label className="task-modal-field">
+                  <span>{tr("Közvetlen felettes (Organigram)", "Direct Manager (Organigram)")}</span>
+                  <select value={pManagerId} onChange={(e) => setPManagerId(e.target.value)}>
+                    <option value="">{tr("— Felső szint / Nincs felettes —", "— Top level / No manager —")}</option>
+                    {people
+                      .filter((x) => x.id !== editingPersonId)
+                      .map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name} {x.org_position ? `(${x.org_position})` : ""}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="task-modal-field">
+                  <span>{tr("Cég hozzárendelése", "Assign Company")}</span>
+                  <select value={pCompanyId} onChange={(e) => setPCompanyId(e.target.value)}>
+                    <option value="">{tr("— Nincs cég —", "— No company —")}</option>
+                    {companies.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({companyTypeLabel(c.company_type)})
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label className="task-modal-field">
                   <span>{tr("E-mail", "Email")}</span>
@@ -2548,26 +3180,6 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   <input value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
                 </label>
                 <label className="task-modal-field">
-                  <span>{tr("Cég hozzárendelése", "Assign Company")}</span>
-                  <select value={pCompanyId} onChange={(e) => setPCompanyId(e.target.value)}>
-                    <option value="">{tr("— Nincs cég —", "— No company —")}</option>
-                    {companies.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Szerepkör", "Role")}</span>
-                  <select value={pRole} onChange={(e) => setPRole(e.target.value)}>
-                    <option value="colleague">{tr("Munkatárs", "Colleague")}</option>
-                    <option value="client">{tr("Ügyfél", "Client")}</option>
-                    <option value="partner">{tr("Partner", "Partner")}</option>
-                    <option value="supplier">{tr("Beszállító", "Supplier")}</option>
-                  </select>
-                </label>
-                <label className="task-modal-field">
                   <span>SkillPass.ID</span>
                   <input value={pSkillPassId} onChange={(e) => setPSkillPassId(e.target.value)} placeholder="sub / email" />
                 </label>
@@ -2576,6 +3188,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   <input value={pOrgIds} onChange={(e) => setPOrgIds(e.target.value)} placeholder="org_..." />
                 </label>
               </div>
+
               <div className="task-meta-grid">
                 <div className="task-modal-field">
                   <span>{tr("Címkék", "Tags")}</span>
@@ -2586,7 +3199,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   />
                   {allTags.length > 0 && (
                     <div className="prj-preset-chips">
-                      {allTags.map((t) => (
+                      {allTags.slice(0, 8).map((t) => (
                         <button
                           key={t}
                           type="button"
@@ -2601,10 +3214,10 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                 </div>
                 <div className="task-modal-field">
                   <span>{tr("Csoportok", "Groups")}</span>
-                  <input value={pGroups} onChange={(e) => setPGroups(e.target.value)} placeholder="Sales, Marketing" />
+                  <input value={pGroups} onChange={(e) => setPGroups(e.target.value)} placeholder="Sales, IT" />
                   {allGroups.length > 0 && (
                     <div className="prj-preset-chips">
-                      {allGroups.map((g) => (
+                      {allGroups.slice(0, 8).map((g) => (
                         <button
                           key={g}
                           type="button"
@@ -2618,10 +3231,12 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   )}
                 </div>
               </div>
+
               <label className="task-modal-field">
                 <span>{tr("Megjegyzés", "Notes")}</span>
                 <textarea rows={2} value={pNotes} onChange={(e) => setPNotes(e.target.value)} />
               </label>
+
               <div className="modal-actions">
                 <button type="button" className="btn-sm" onClick={() => setPersonModalOpen(false)}>
                   {tr("Mégse", "Cancel")}
@@ -2635,7 +3250,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         </div>
       )}
 
-      {/* Agent Meta Tagging Modal with Quick Tag/Group Chips */}
+      {/* Agent Meta Modal */}
       {editingAgent && (
         <div className="modal-backdrop" onClick={() => setEditingAgent(null)}>
           <div className="modal-box" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
@@ -2661,46 +3276,14 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                 <span>{tr("Szervezet ID-k (vesszővel)", "Organization IDs (comma-separated)")}</span>
                 <input value={agOrgIds} onChange={(e) => setAgOrgIds(e.target.value)} placeholder="org_..." />
               </label>
-              <div className="task-modal-field">
+              <label className="task-modal-field">
                 <span>{tr("Címkék (vesszővel)", "Tags (comma-separated)")}</span>
-                <input value={agTags} onChange={(e) => setAgTags(e.target.value)} placeholder="rust, code-review, dev" />
-                {allTags.length > 0 && (
-                  <div className="prj-preset-chips">
-                    {allTags.map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        className={`prj-preset-chip ${splitCsv(agTags).includes(t) ? "active" : ""}`}
-                        onClick={() => setAgTags((prev) => toggleCsvToken(prev, t))}
-                      >
-                        #{t}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="task-modal-field">
-                <span>{tr("Csoportok / Squad (vesszővel)", "Groups / Squad (comma-separated)")}</span>
-                <input
-                  value={agGroups}
-                  onChange={(e) => setAgGroups(e.target.value)}
-                  placeholder={tr("Fejlesztés, Ügyfélszolgálat", "Engineering, Customer Support")}
-                />
-                {allGroups.length > 0 && (
-                  <div className="prj-preset-chips">
-                    {allGroups.map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        className={`prj-preset-chip ${splitCsv(agGroups).includes(g) ? "active" : ""}`}
-                        onClick={() => setAgGroups((prev) => toggleCsvToken(prev, g))}
-                      >
-                        {g}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                <input value={agTags} onChange={(e) => setAgTags(e.target.value)} />
+              </label>
+              <label className="task-modal-field">
+                <span>{tr("Csoportok (vesszővel)", "Groups (comma-separated)")}</span>
+                <input value={agGroups} onChange={(e) => setAgGroups(e.target.value)} />
+              </label>
               <label className="task-modal-field">
                 <span>{tr("Megjegyzés", "Notes")}</span>
                 <textarea rows={2} value={agNotes} onChange={(e) => setAgNotes(e.target.value)} />

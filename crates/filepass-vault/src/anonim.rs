@@ -833,6 +833,9 @@ impl VaultManager {
                     organization_ids: found.organization_ids.clone(),
                     tags: merged_tags,
                     groups: found.groups.clone(),
+                    department: found.department.clone(),
+                    manager_contact_id: found.manager_contact_id.clone(),
+                    org_position: if !found.org_position.is_empty() { found.org_position.clone() } else { clean_title.to_string() },
                 });
                 found.id.clone()
             } else {
@@ -857,6 +860,8 @@ impl VaultManager {
                     organization_ids: Vec::new(),
                     tags: vec!["anonimpass".into(), cid_anon.clone()],
                     groups: vec!["AnonimPass Vault".into()],
+                    org_position: clean_title.to_string(),
+                    ..Default::default()
                 })?;
                 created_count += 1;
                 saved.id

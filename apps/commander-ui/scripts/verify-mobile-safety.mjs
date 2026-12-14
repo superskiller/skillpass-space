@@ -31,6 +31,10 @@ const drivesTsx = fs.readFileSync(
   path.join(rootDir, "src/components/DrivesView.tsx"),
   "utf8"
 );
+const contactsPassTsx = fs.readFileSync(
+  path.join(rootDir, "src/components/ContactsPassView.tsx"),
+  "utf8"
+);
 const screenPassTsx = fs.readFileSync(
   path.join(rootDir, "src/components/ScreenPassView.tsx"),
   "utf8"
@@ -98,7 +102,7 @@ const checks = [
     ),
   },
   {
-    name: "App.tsx passes isMobile to DrivesView, ProjectPassView, TalkPassView, RemotePassView, ScreenPassView, AutoPassView, AnonimPassView & QueuePassView",
+    name: "App.tsx passes isMobile to DrivesView, ProjectPassView, TalkPassView, RemotePassView, ScreenPassView, AutoPassView, AnonimPassView, QueuePassView, ContactsPassView & OrganigramPassView",
     ok:
       /<DrivesView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<ProjectPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
@@ -107,7 +111,9 @@ const checks = [
       /<ScreenPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<AutoPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<AnonimPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
-      /<QueuePassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx),
+      /<QueuePassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
+      /<ContactsPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
+      /<OrganigramPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx),
   },
   {
     name: "Mobile Workspace switcher present in Topbar & Drawer",
@@ -116,11 +122,12 @@ const checks = [
       appTsx.includes("data-mobile-workspace-strip"),
   },
   {
-    name: "ProjectPass, TalkPass & DrivePass implement data-mobile-back Master->Detail",
+    name: "ProjectPass, TalkPass, DrivePass & ContactsPass implement data-mobile-back Master->Detail",
     ok:
       projectPassTsx.includes("data-mobile-back") &&
       talkPassTsx.includes("data-mobile-back") &&
-      drivesTsx.includes("data-mobile-back"),
+      drivesTsx.includes("data-mobile-back") &&
+      contactsPassTsx.includes("data-mobile-back"),
   },
   {
     name: "ScreenPass mobile uses gallery/camera/blank-canvas instead of desktop screen capture",

@@ -17,7 +17,7 @@ use filepass_vault::{
     PromoteNoteToTaskReq, UpdateClipboardItemReq, UpdateNoteReq, UpsertAgentBlueprintReq,
     UpsertAgentContactMetaReq, UpsertAgentProtocolReq, UpsertAgentReq, UpsertAgentSquadReq,
     UpsertAgentWorkflowReq, UpsertAutomationReq, UpsertCloudConnectionReq, UpsertCompanyReq,
-    UpsertModelCatalogReq, UpsertPersonDirectoryReq,
+    UpsertModelCatalogReq, UpsertPersonDirectoryReq, DeviceCustomizationReq,
 };
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -4521,6 +4521,238 @@ pub async fn contacts_directory_handler(State(state): State<AppState>) -> Respon
         "all_groups": all_groups,
     }))
     .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ContactActivityQuery {
+    #[serde(default = "default_person_kind")]
+    pub kind: String,
+    pub id: String,
+}
+
+fn default_person_kind() -> String {
+    "person".to_string()
+}
+
+pub async fn contacts_activity_handler(
+    State(state): State<AppState>,
+    Query(q): Query<ContactActivityQuery>,
+) -> Response {
+    if q.id.trim().is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "Contact/Company id is required.");
+    }
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.get_contact_activity(&q.kind, &q.id)).await {
+        Ok(Ok(act)) => Json(act).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn organigram_snapshot_handler(State(state): State<AppState>) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || {
+        let companies = vault.list_companies()?;
+        let people = vault.list_people_directory()?;
+        let devices = vault.list_devices()?;
+        let roles = vault.list_roles()?;
+        let assignments = vault.list_role_assignments()?;
+
+        let mut dept_set: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for p in &people {
+            if !p.department.trim().is_empty() {
+                dept_set.insert(p.department.trim().to_string());
+            }
+        }
+        for c in &companies {
+            if !c.org_department.trim().is_empty() {
+                dept_set.insert(c.org_department.trim().to_string());
+            }
+        }
+        let departments: Vec<String> = dept_set.into_iter().collect();
+        let unassigned_devices_count = devices
+            .iter()
+            .filter(|d| {
+                d.owner_contact_id.trim().is_empty()
+                    && d.owner_company_id.trim().is_empty()
+                    && d.owner_name.trim().is_empty()
+            })
+            .count();
+
+        Ok::<serde_json::Value, anyhow::Error>(serde_json::json!({
+            "companies": companies,
+            "people": people,
+            "devices": devices,
+            "roles": roles,
+            "assignments": assignments,
+            "departments": departments,
+            "unassigned_devices_count": unassigned_devices_count,
+        }))
+    })
+    .await
+    {
+        Ok(Ok(val)) => Json(val).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct OrganigramAssignDeviceReq {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub device_name: String,
+    #[serde(default)]
+    pub owner_contact_id: String,
+    #[serde(default)]
+    pub owner_company_id: String,
+    #[serde(default)]
+    pub owner_name: Option<String>,
+    #[serde(default)]
+    pub allowed_contact_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub group_name: Option<String>,
+    #[serde(default)]
+    pub physical_location: Option<String>,
+}
+
+pub async fn organigram_assign_device_handler(
+    State(state): State<AppState>,
+    Json(req): Json<OrganigramAssignDeviceReq>,
+) -> Response {
+    if req.id.trim().is_empty() && req.device_name.trim().is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "Device id or device_name is required.");
+    }
+    let vault = state.vault.clone();
+    let req_audit = serde_json::json!({
+        "id": req.id,
+        "device_name": req.device_name,
+        "owner_contact_id": req.owner_contact_id,
+        "owner_company_id": req.owner_company_id,
+        "how": "OrganigramPass",
+    });
+    match tokio::task::spawn_blocking(move || {
+        let existing_list = vault.list_devices()?;
+        let existing = existing_list.into_iter().find(|d| {
+            (!req.id.trim().is_empty() && d.id == req.id.trim())
+                || (!req.device_name.trim().is_empty() && d.device_name == req.device_name.trim())
+        });
+        let ex = existing.unwrap_or_default();
+
+        let mut derived_owner_name = req.owner_name.unwrap_or_else(|| ex.owner_name.clone());
+        if derived_owner_name.trim().is_empty() && !req.owner_contact_id.trim().is_empty() {
+            if let Ok(ppl) = vault.list_people_directory()
+                && let Some(p) = ppl.into_iter().find(|p| p.id == req.owner_contact_id.trim())
+            {
+                derived_owner_name = p.name;
+            }
+        } else if !req.owner_contact_id.trim().is_empty() {
+            if let Ok(ppl) = vault.list_people_directory()
+                && let Some(p) = ppl.into_iter().find(|p| p.id == req.owner_contact_id.trim())
+            {
+                derived_owner_name = p.name;
+            }
+        } else if !req.owner_company_id.trim().is_empty() && derived_owner_name.trim().is_empty() {
+            if let Ok(cos) = vault.list_companies()
+                && let Some(c) = cos.into_iter().find(|c| c.id == req.owner_company_id.trim())
+            {
+                derived_owner_name = c.name;
+            }
+        }
+
+        let dev_req = DeviceCustomizationReq {
+            id: if !req.id.trim().is_empty() { req.id.trim().to_string() } else { ex.id.clone() },
+            device_name: if !req.device_name.trim().is_empty() {
+                req.device_name.trim().to_string()
+            } else {
+                ex.device_name.clone()
+            },
+            custom_name: ex.custom_name,
+            color: ex.color,
+            notes: ex.notes,
+            description: ex.description,
+            physical_location: req.physical_location.unwrap_or(ex.physical_location),
+            group_name: req.group_name.unwrap_or(ex.group_name),
+            owner_contact_id: req.owner_contact_id.trim().to_string(),
+            owner_name: derived_owner_name,
+            owner_company_id: req.owner_company_id.trim().to_string(),
+            allowed_contact_ids: req.allowed_contact_ids.unwrap_or(ex.allowed_contact_ids),
+        };
+        vault.update_device_details(&dev_req)
+    })
+    .await
+    {
+        Ok(Ok(dev)) => {
+            crate::record_audit_event(
+                &state,
+                "organigram_device_assigned",
+                &dev.device_name,
+                req_audit,
+            )
+            .await;
+            Json(serde_json::json!({ "ok": true, "device": dev })).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct OrganigramSetManagerReq {
+    pub person_id: String,
+    #[serde(default)]
+    pub manager_contact_id: String,
+    #[serde(default)]
+    pub department: String,
+    #[serde(default)]
+    pub org_position: String,
+    #[serde(default)]
+    pub company_id: Option<String>,
+    #[serde(default)]
+    pub role_tag: Option<String>,
+}
+
+pub async fn organigram_set_manager_handler(
+    State(state): State<AppState>,
+    Json(req): Json<OrganigramSetManagerReq>,
+) -> Response {
+    if req.person_id.trim().is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "person_id is required.");
+    }
+    let vault = state.vault.clone();
+    let pid_audit = req.person_id.clone();
+    let detail_audit = serde_json::json!({
+        "manager_contact_id": req.manager_contact_id,
+        "department": req.department,
+        "org_position": req.org_position,
+        "how": "OrganigramPass",
+    });
+    match tokio::task::spawn_blocking(move || {
+        vault.set_person_organigram_seat(
+            req.person_id.trim(),
+            req.manager_contact_id.trim(),
+            req.department.trim(),
+            req.org_position.trim(),
+            req.company_id.as_deref(),
+            req.role_tag.as_deref(),
+        )
+    })
+    .await
+    {
+        Ok(Ok(person)) => {
+            crate::record_audit_event(
+                &state,
+                "organigram_seat_updated",
+                &pid_audit,
+                detail_audit,
+            )
+            .await;
+            Json(serde_json::json!({ "ok": true, "person": person })).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
 }
 
 // =========================================================================

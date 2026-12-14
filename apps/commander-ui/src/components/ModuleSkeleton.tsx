@@ -21,6 +21,7 @@ export function skeletonVariantForApp(appId: string): SkeletonVariant {
     case "agentpass":
     case "modelpass":
     case "remotepass":
+    case "organigrampass":
       return "cards";
     case "autopass":
     case "contactspass":

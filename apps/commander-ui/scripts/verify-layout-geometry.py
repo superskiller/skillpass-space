@@ -824,6 +824,174 @@ def install_mock_daemon_routes(page) -> None:
                     "created_at_ms": 1765560000000,
                 }
             ]
+        elif ep == "/api/contacts/directory":
+            data = {
+                "companies": [
+                    {
+                        "id": "cmp_1",
+                        "name": "SuperSkiller ZRt.",
+                        "company_type": "own",
+                        "parent_company_id": "",
+                        "tax_number": "12345678-2-41",
+                        "registration_number": "01-10-000001",
+                        "industry": "Software & AI",
+                        "website": "https://skillpass.space",
+                        "email": "hello@superskiller.com",
+                        "phone": "+36 1 555 0100",
+                        "address": "Budapest",
+                        "billing_address": "Budapest",
+                        "bank_iban": "",
+                        "skillpass_org_id": "org_1",
+                        "skillpass_org_name": "SuperSkiller",
+                        "org_department": "Vezetés",
+                        "tags": ["core"],
+                        "groups": ["Management"],
+                        "notes": "",
+                        "created_at_ms": 1765560000000,
+                        "updated_at_ms": 1765560000000,
+                    },
+                    {
+                        "id": "cmp_sup",
+                        "name": "CloudInfra Partner Kft.",
+                        "company_type": "supplier",
+                        "parent_company_id": "",
+                        "tax_number": "23456789-2-42",
+                        "registration_number": "",
+                        "industry": "Infra",
+                        "website": "",
+                        "email": "support@cloudinfra.example",
+                        "phone": "",
+                        "address": "",
+                        "billing_address": "",
+                        "bank_iban": "",
+                        "skillpass_org_id": "",
+                        "skillpass_org_name": "",
+                        "org_department": "IT",
+                        "tags": ["supplier"],
+                        "groups": [],
+                        "notes": "",
+                        "created_at_ms": 1765560000000,
+                        "updated_at_ms": 1765560000000,
+                    },
+                ],
+                "people": [
+                    {
+                        "id": "cnt_1",
+                        "name": "Kovács Péter",
+                        "email": "peter@superskiller.com",
+                        "phone": "+36 30 555 0101",
+                        "company": "SuperSkiller ZRt.",
+                        "role_tag": "owner",
+                        "skillpass_id": "sub_peter",
+                        "source": "manual",
+                        "notes": "",
+                        "created_at_ms": 1765560000000,
+                        "title": "CEO",
+                        "company_id": "cmp_1",
+                        "organization_ids": ["org_1"],
+                        "tags": ["VIP"],
+                        "groups": ["Management"],
+                        "department": "Vezetés",
+                        "manager_contact_id": "",
+                        "org_position": "CEO",
+                    },
+                    {
+                        "id": "cnt_2",
+                        "name": "Nagy Anna",
+                        "email": "anna@superskiller.com",
+                        "phone": "+36 30 555 0102",
+                        "company": "SuperSkiller ZRt.",
+                        "role_tag": "colleague",
+                        "skillpass_id": "",
+                        "source": "manual",
+                        "notes": "",
+                        "created_at_ms": 1765560000000,
+                        "title": "DevOps Lead",
+                        "company_id": "cmp_1",
+                        "organization_ids": [],
+                        "tags": ["devops"],
+                        "groups": ["IT"],
+                        "department": "IT",
+                        "manager_contact_id": "cnt_1",
+                        "org_position": "DevOps Lead",
+                    },
+                ],
+                "agents": [],
+                "all_tags": ["core", "supplier", "VIP", "devops"],
+                "all_groups": ["Management", "IT"],
+            }
+        elif ep == "/api/contacts/activity":
+            data = {
+                "entity_kind": "person",
+                "entity_id": "cnt_1",
+                "display_name": "Kovács Péter",
+                "devices": [],
+                "roles": [],
+                "allowed_programs": ["filepass", "notespass"],
+                "anonymized_docs": [],
+                "brain_docs": [],
+                "conversations": [],
+                "projects": [],
+                "notes": [],
+                "share_links": [],
+                "audit_history": [],
+                "touched_apps": [{"app_id": "organigrampass", "label": "OrganigramPass", "count": 1}],
+            }
+        elif ep == "/api/organigram":
+            data = {
+                "companies": [
+                    {
+                        "id": "cmp_sup",
+                        "name": "CloudInfra Partner Kft.",
+                        "company_type": "supplier",
+                        "parent_company_id": "",
+                        "tax_number": "23456789-2-42",
+                        "registration_number": "",
+                        "industry": "Infra",
+                        "website": "",
+                        "email": "support@cloudinfra.example",
+                        "phone": "",
+                        "address": "",
+                        "billing_address": "",
+                        "bank_iban": "",
+                        "skillpass_org_id": "",
+                        "skillpass_org_name": "",
+                        "org_department": "IT",
+                        "tags": [],
+                        "groups": [],
+                        "notes": "",
+                        "created_at_ms": 1765560000000,
+                        "updated_at_ms": 1765560000000,
+                    }
+                ],
+                "people": [
+                    {
+                        "id": "cnt_1",
+                        "name": "Kovács Péter",
+                        "email": "peter@superskiller.com",
+                        "phone": "",
+                        "company": "SuperSkiller ZRt.",
+                        "role_tag": "owner",
+                        "skillpass_id": "",
+                        "source": "manual",
+                        "notes": "",
+                        "created_at_ms": 1765560000000,
+                        "title": "CEO",
+                        "company_id": "cmp_1",
+                        "organization_ids": [],
+                        "tags": [],
+                        "groups": [],
+                        "department": "Vezetés",
+                        "manager_contact_id": "",
+                        "org_position": "CEO",
+                    }
+                ],
+                "devices": [],
+                "roles": [],
+                "assignments": [],
+                "departments": ["Vezetés", "IT"],
+                "unassigned_devices_count": 0,
+            }
         elif ep == "/api/partners/grants":
             data = {"local_node_id": "sp-node-mock-01", "grants": [], "incoming": []}
         elif ep == "/api/agents/governance":
@@ -927,6 +1095,8 @@ def main() -> int:
                     "connectpass",
                     "brainpass",
                     "anonimpass",
+                    "contactspass",
+                    "organigrampass",
                     "autopass",
                     "queuepass",
                     "cloudpass",
@@ -950,7 +1120,7 @@ def main() -> int:
                                 terms_version: "2026.05-alpha"
                             }}));
                             localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({{
-                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
+                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "contactspass", "organigrampass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
                             }}));
                             """
                         )
@@ -1088,7 +1258,7 @@ def main() -> int:
                             mpage.wait_for_timeout(180)
                             audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-canvas")
 
-                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "autopass", "queuepass"):
+                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "contactspass", "organigrampass", "autopass", "queuepass"):
                             mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
                             mpage.wait_for_timeout(120)
                             mpage.locator(f".mobile-drawer-list button[data-mobile-app='{extra_mod}']").first.click()

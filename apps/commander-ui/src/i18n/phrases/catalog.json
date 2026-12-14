@@ -107,6 +107,14 @@
     "— Nincs szerepkör szűrés —",
     "Core UI"
   ],
+  "— None —": [
+    "— Nincs cég —",
+    "OrganigramPass"
+  ],
+  "— None now —": [
+    "— Ne adjon most —",
+    "OrganigramPass"
+  ],
   "— Pick discovered chat —": [
     "— Válassz a felderítettekből —",
     "Core UI"
@@ -114,6 +122,10 @@
   "— Pick or enter Chat ID —": [
     "— Válassz vagy írj be Chat ID-t —",
     "Core UI"
+  ],
+  "— Pick RolePass role —": [
+    "— Szerepkör választása —",
+    "ContactsPass"
   ],
   "— Select channel —": [
     "— Válassz csatornát —",
@@ -131,6 +143,10 @@
     "— Válassz a ContactsPass listából —",
     "DrivePass"
   ],
+  "— Select machine —": [
+    "— Gép kiválasztása —",
+    "ContactsPass"
+  ],
   "— Select project —": [
     "— Válassz projektet —",
     "CloudPass"
@@ -142,6 +158,18 @@
   "— Standalone company —": [
     "— Önálló cég —",
     "ContactsPass"
+  ],
+  "— Top level / No manager —": [
+    "— Felső szint / Nincs felettes —",
+    "ContactsPass"
+  ],
+  "— Top level / None —": [
+    "— Felső vezetés / Nincs —",
+    "OrganigramPass"
+  ],
+  "— Unassigned —": [
+    "— Nincs kijelölt személy —",
+    "OrganigramPass"
   ],
   "— Unlinked —": [
     "— Nincs projekthez kötve —",
@@ -286,6 +314,10 @@
   "{0} deleted.": [
     "{0} eltávolítva.",
     "ModelPass"
+  ],
+  "{0} device(s) have no assigned owner yet!": [
+    "{0} géphez még nincs kijelölt felelős tulajdonos!",
+    "OrganigramPass"
   ],
   "{0} discovered chat(s)": [
     "{0} felderített chat/csoport",
@@ -559,6 +591,10 @@
     "+ Új alfeladat hozzáadása...",
     "Core UI"
   ],
+  "+ Add Direct Report": [
+    "+ Beosztott felvétele",
+    "ContactsPass"
+  ],
   "+ Add Folder…": [
     "+ Mappa hozzáadása…",
     "AgentPass"
@@ -571,7 +607,7 @@
     "+ Útvonal hozzáadása",
     "EditPass"
   ],
-  "+ Add Person to Company": [
+  "+ Add Person": [
     "+ Személy ehhez a céghez",
     "ContactsPass"
   ],
@@ -611,6 +647,10 @@
     "+ Parancs paraméter",
     "AutoPass"
   ],
+  "+ Company": [
+    "+ Cég",
+    "ContactsPass"
+  ],
   "+ CPU %": [
     "+ CPU %",
     "AutoPass"
@@ -630,6 +670,10 @@
   "+ Create new task: \"{0}\"": [
     "+ Új feladat létrehozása: \"{0}\"",
     "TalkPass & AI"
+  ],
+  "+ Employee": [
+    "+ Munkatárs",
+    "OrganigramPass"
   ],
   "+ File count": [
     "+ Fájlszám",
@@ -671,17 +715,13 @@
     "+ Új oszlop neve (pl. QA, Jóváhagyva)...",
     "Core UI"
   ],
-  "+ New Company": [
-    "+ Új cég",
-    "ContactsPass"
-  ],
-  "+ New Person": [
-    "+ Új személy",
-    "ContactsPass"
-  ],
   "+ Next Scroll Slice": [
     "+ Következő görgetett rész",
     "ScreenPass"
+  ],
+  "+ Person": [
+    "+ Személy",
+    "ContactsPass"
   ],
   "+ Pin": [
     "+ Kitűzés",
@@ -695,6 +735,10 @@
     "+ RAM %",
     "AutoPass"
   ],
+  "+ Report": [
+    "+ Beosztott",
+    "OrganigramPass"
+  ],
   "+ Sender": [
     "+ Küldő",
     "AutoPass"
@@ -703,9 +747,9 @@
     "+ Méret (MB)",
     "AutoPass"
   ],
-  "+ squad / group (Enter)": [
-    "+ squad / csoport (Enter)",
-    "ContactsPass"
+  "+ Supplier Co.": [
+    "+ Beszállító cég",
+    "OrganigramPass"
   ],
   "+ Tag...": [
     "+ Új címke...",
@@ -899,17 +943,9 @@
     "✨ Válassz egy kész receptet — egy kattintással testreszabhatod",
     "AutoPass"
   ],
-  "⭐ Starred": [
-    "⭐ Kedvencek",
-    "ContactsPass"
-  ],
   "🏠 This machine": [
     "🏠 Ez a gép",
     "RemotePass"
-  ],
-  "🏢 Companies": [
-    "🏢 Cégek",
-    "ContactsPass"
   ],
   "👁️ Watcher": [
     "👁️ Figyelő",
@@ -927,10 +963,6 @@
     "👆 Kézi indítás",
     "AutoPass"
   ],
-  "👤 People": [
-    "👤 Emberek",
-    "ContactsPass"
-  ],
   "💬 TalkPass": [
     "💬 TalkPass",
     "AutoPass"
@@ -938,10 +970,6 @@
   "💬 TalkPass Message": [
     "💬 TalkPass üzenet",
     "AutoPass"
-  ],
-  "💻 SkillPass.ID Devices": [
-    "💻 SkillPass.ID Gépek",
-    "ContactsPass"
   ],
   "💾 Virtual Drive": [
     "💾 Virtuális meghajtó",
@@ -1023,25 +1051,13 @@
     "🤖 AI Agent",
     "AutoPass"
   ],
-  "🤖 AI Agents": [
-    "🤖 AI Agentek",
-    "ContactsPass"
-  ],
   "🤖 Hi {{sender_name}}!\n{{monitor_summary}}": [
     "🤖 Szia {{sender_name}}!\n{{monitor_summary}}",
     "AutoPass"
   ],
-  "🤝 Clients": [
-    "🤝 Ügyfelek",
-    "ContactsPass"
-  ],
   "🚀 Connect to Machine": [
     "🚀 Csatlakozás a géphez",
     "RemotePass"
-  ],
-  "🚚 Suppliers": [
-    "🚚 Beszállítók",
-    "ContactsPass"
   ],
   "🛡️ Audit": [
     "🛡️ Audit",
@@ -1083,7 +1099,7 @@
     "1. @BotFather /newbot → 2. Küldj /start-ot a botodnak → 3. Kattints az ellenőrzésre",
     "Core UI"
   ],
-  "1. Basic Info": [
+  "1. Basics": [
     "1. Alapadatok",
     "ContactsPass"
   ],
@@ -1179,8 +1195,8 @@
     "2. Másik gép a hálózaton (P2P)",
     "DrivePass"
   ],
-  "2. Billing & Contact": [
-    "2. Számlázás & Elérhetőség",
+  "2. Billing": [
+    "2. Számlázás",
     "ContactsPass"
   ],
   "2. Conditions": [
@@ -1311,10 +1327,6 @@
     "30 perc",
     "AutoPass"
   ],
-  "360° Contact Inspector": [
-    "360°-os Névjegy Felügyelő",
-    "ContactsPass"
-  ],
   "3rd ref: None": [
     "3. referencia: Nincs",
     "Settings & Auth"
@@ -1374,6 +1386,18 @@
   "A file with this name already exists here — creating will overwrite it.": [
     "Ilyen nevű fájl már létezik ebben a mappában — mentéskor felül lesz írva.",
     "Core UI"
+  ],
+  "A–Z directory, 360° people & company dossier, devices, RolePass & history": [
+    "A–Z telefonkönyv, 360°-os partner/cég adatlap, gépek, RolePass & előzmények",
+    "Core UI"
+  ],
+  "A–Z directory, 360° people & company dossier, RolePass permissions, devices, anonymized contracts & app history": [
+    "A–Z telefonkönyv, 360°-os partner/munkatárs adatlap, RolePass jogosultságok, gépek, anonimizált szerződések és app-előzmények",
+    "ContactsPass"
+  ],
+  "A–Z quick index": [
+    "A–Z gyorsugró skála",
+    "ContactsPass"
   ],
   "Accept & Continue": [
     "Elfogadom és belépek",
@@ -1483,6 +1507,10 @@
     "Aktív feloldott végpontok",
     "Settings & Auth"
   ],
+  "Active roles:": [
+    "Aktív szerep:",
+    "OrganigramPass"
+  ],
   "active transfers": [
     "aktív átvitel",
     "Core UI"
@@ -1543,9 +1571,25 @@
     "Új egyéni agent vagy lokális modell felvétele",
     "AgentPass"
   ],
+  "Add direct report": [
+    "Beosztott hozzáadása",
+    "OrganigramPass"
+  ],
+  "Add Employee / Contact": [
+    "Új munkatárs / kapcsolat felvétele",
+    "OrganigramPass"
+  ],
   "Add Enclave": [
     "Új Enklávé felvétele",
     "QueuePass"
+  ],
+  "Add External Supplier": [
+    "Külső beszállító felvétele",
+    "OrganigramPass"
+  ],
+  "Add External Supplier / Company": [
+    "Külső beszállító / cég felvétele",
+    "OrganigramPass"
   ],
   "Add Host by Node ID": [
     "Gép felvétele Node ID-val",
@@ -1582,6 +1626,10 @@
   "Add peer": [
     "Gép hozzáadása",
     "Settings & Auth"
+  ],
+  "Add Person": [
+    "Személy hozzáadása",
+    "OrganigramPass"
   ],
   "Add Schedule": [
     "Ütemezés hozzáadása",
@@ -1622,10 +1670,6 @@
   "Add to Folders": [
     "Projekt mappákhoz ad",
     "ProjectPass"
-  ],
-  "Add to starred": [
-    "Kedvencnek jelölés",
-    "ContactsPass"
   ],
   "added": [
     "új",
@@ -1801,10 +1845,6 @@
   ],
   "AI Agents": [
     "AI Agentek",
-    "TalkPass & AI"
-  ],
-  "AI AGENTS AT THIS COMPANY": [
-    "AI AGENTEK ENNÉL A CÉGNÉL",
     "ContactsPass"
   ],
   "AI agents, squads and MCP tool integrations": [
@@ -1870,6 +1910,10 @@
   "AI Queue": [
     "AI Queue",
     "Core UI"
+  ],
+  "AI quota:": [
+    "AI keret:",
+    "ContactsPass"
   ],
   "AI Research & Protected Learning DB Workspace": [
     "AI Kutató & Tanuló Adatbázis Munkatér",
@@ -1939,6 +1983,10 @@
     "Összes aktív ConnectPass csatorna",
     "AutoPass"
   ],
+  "All Activity": [
+    "Minden előzmény",
+    "ContactsPass"
+  ],
   "All assignees": [
     "Minden felelős",
     "ProjectPass"
@@ -1947,12 +1995,12 @@
     "Minden kategória",
     "AgentPass"
   ],
-  "All companies & organizations": [
-    "Minden cég & szervezet",
+  "All companies": [
+    "Minden cég",
     "ContactsPass"
   ],
-  "All Contacts": [
-    "Összes kapcsolat",
+  "All departments": [
+    "Minden osztály",
     "ContactsPass"
   ],
   "All Displays": [
@@ -1961,7 +2009,7 @@
   ],
   "All Drives": [
     "Összes meghajtó",
-    "Core UI"
+    "ContactsPass"
   ],
   "All Events": [
     "Összes mozgás",
@@ -2007,6 +2055,10 @@
     "Összes gyártó ({0})",
     "Core UI"
   ],
+  "All roles": [
+    "Minden szerep",
+    "ContactsPass"
+  ],
   "All Runtimes": [
     "Minden runtime",
     "AgentPass"
@@ -2022,6 +2074,10 @@
   "All Telegram chats": [
     "Minden Telegram chat",
     "Core UI"
+  ],
+  "All types": [
+    "Minden típus",
+    "ContactsPass"
   ],
   "All types ({0})": [
     "Minden típus ({0})",
@@ -2066,6 +2122,10 @@
   "Allowed Roles": [
     "Engedélyezett RolePass szerepkörök",
     "Core UI"
+  ],
+  "Allowed SkillPass Programs (via RolePass)": [
+    "Engedélyezett SkillPass programok (RolePass alapján)",
+    "ContactsPass"
   ],
   "Allowed Widgets:": [
     "Engedélyezett widgetek:",
@@ -2155,6 +2215,10 @@
     "AnonimPass kész: {0} fájl feldolgozva és anonimizálva!",
     "Core UI"
   ],
+  "AnonimPass Contracts & Files": [
+    "AnonimPass szerződések és fájlok",
+    "ContactsPass"
+  ],
   "AnonimPass PII & .md Batch": [
     "AnonimPass PII & .md köteg",
     "QueuePass"
@@ -2170,6 +2234,14 @@
   "anonymize pii trade secret md docx xlsx ocr image video face blur contactspass": [
     "anonim pii titok md docx xlsx ocr kép videó arc kockázó contactspass",
     "Core UI"
+  ],
+  "Anonymized .md:": [
+    "Anonimizált .md:",
+    "ContactsPass"
+  ],
+  "Anonymized & Files": [
+    "Anonimizálás & Fájlok",
+    "ContactsPass"
   ],
   "Anonymized → ContactsPass Unique ID Map": [
     "Anonimizált → ContactsPass Egyedi Azonosító Térkép",
@@ -2190,10 +2262,6 @@
   "Anonymous Developer Telemetry (Opt-In)": [
     "Anonim fejlesztési telemetria (Opt-In)",
     "Settings & Auth"
-  ],
-  "Another SkillPass.ID also signed in on this device:": [
-    "Más SkillPass.ID is belépett erre a gépre:",
-    "ContactsPass"
   ],
   "Answer concisely to {{sender_name}}'s Telegram request: {{command_args}}": [
     "Válaszolj röviden és pontosan {{sender_name}} Telegram kérésére: {{command_args}}",
@@ -2391,6 +2459,10 @@
     "SafeCopy nagy másolások és szinkron műveletek teljes audit naplója.",
     "DrivePass"
   ],
+  "Assign": [
+    "Hozzárendelés",
+    "ContactsPass"
+  ],
   "Assign Agent: {0}": [
     "Agent besorolása: {0}",
     "ContactsPass"
@@ -2399,9 +2471,17 @@
     "Cég hozzárendelése",
     "ContactsPass"
   ],
-  "Assign Company / Org": [
-    "Cég / Szervezet hozzárendelése",
+  "Assign Device Owner: {0}": [
+    "Gép tulajdonosának kijelölése: {0}",
+    "OrganigramPass"
+  ],
+  "Assign in OrganigramPass": [
+    "Kiosztás OrganigramPass-ban",
     "ContactsPass"
+  ],
+  "Assign Machine (optional)": [
+    "Gép hozzárendelése (opcionális)",
+    "OrganigramPass"
   ],
   "Assign Role": [
     "Hozzárendelés mentése",
@@ -2410,6 +2490,10 @@
   "Assign Role to Subject / Machine": [
     "Alany hozzárendelése szerepkörhöz",
     "Core UI"
+  ],
+  "Assigned Machines": [
+    "Hozzárendelt gépek",
+    "ContactsPass"
   ],
   "Assignee": [
     "Felelős",
@@ -2530,6 +2614,10 @@
   "Audit Chain Integrity": [
     "Audit lánc integritás",
     "Core UI"
+  ],
+  "Audit Log": [
+    "Audit napló",
+    "ContactsPass"
   ],
   "Audit reads": [
     "Olvasási audit",
@@ -2687,6 +2775,10 @@
     "Vissza",
     "SpaceDeck & Store"
   ],
+  "Back to A–Z directory": [
+    "Vissza az A–Z listához",
+    "ContactsPass"
+  ],
   "Back to list": [
     "Vissza a listához",
     "Core UI"
@@ -2779,20 +2871,8 @@
     "Béta",
     "Settings & Auth"
   ],
-  "Billing address": [
-    "Számlázási cím",
-    "ContactsPass"
-  ],
   "Billing Address": [
     "Számlázási cím",
-    "ContactsPass"
-  ],
-  "Billing Block": [
-    "Számlázási blokk",
-    "ContactsPass"
-  ],
-  "Billing details": [
-    "Számlázási adatok",
     "ContactsPass"
   ],
   "Binary / App Path (optional)": [
@@ -2802,6 +2882,10 @@
   "BLAKE3 Audit Chain: {0} ({1} entries)": [
     "BLAKE3 Auditlánc: {0} ({1} bejegyzés)",
     "Core UI"
+  ],
+  "BLAKE3 Audit Log": [
+    "BLAKE3 Audit Napló",
+    "ContactsPass"
   ],
   "BLAKE3 bit-exact verification after copy": [
     "BLAKE3 bitpontos ellenőrzés másolás után",
@@ -2943,6 +3027,10 @@
     "BrainPass (Vállalati Vault Agy & PII Tudásbázis)",
     "Core UI"
   ],
+  "BrainPass Knowledge Base Docs": [
+    "BrainPass tudásbázis dokumentumok",
+    "ContactsPass"
+  ],
   "Branch #{0}": [
     "Ág #{0}",
     "AutoPass"
@@ -3043,6 +3131,10 @@
     "CPU szerint",
     "Core UI"
   ],
+  "By Department": [
+    "Osztályok szerint",
+    "OrganigramPass"
+  ],
   "By Name": [
     "Név szerint",
     "Core UI"
@@ -3074,6 +3166,10 @@
   "calculating…": [
     "számítás…",
     "Settings & Auth"
+  ],
+  "Call": [
+    "Hívás",
+    "ContactsPass"
   ],
   "Call & Chat": [
     "Hívás & Chat",
@@ -3127,10 +3223,6 @@
     "Képességek",
     "AgentPass"
   ],
-  "CAPABILITIES": [
-    "KÉPESSÉGEK",
-    "ContactsPass"
-  ],
   "Capture cancelled.": [
     "A felvétel megszakítva vagy üres.",
     "ScreenPass"
@@ -3162,14 +3254,6 @@
   "Card Accent Color": [
     "Kártya színe",
     "Core UI"
-  ],
-  "Cards": [
-    "Kártyák",
-    "ContactsPass"
-  ],
-  "Cards view": [
-    "Kártya nézet",
-    "ContactsPass"
   ],
   "Case": [
     "Kis/nagybetű",
@@ -3227,6 +3311,10 @@
     "Channel ID",
     "Core UI"
   ],
+  "Channel perms:": [
+    "Csatorna jogok:",
+    "ContactsPass"
+  ],
   "Channel saved cleanly": [
     "Csatorna elmentve a Vaultba",
     "Core UI"
@@ -3254,10 +3342,6 @@
   "Chat ID (empty = reply in same chat)": [
     "Chat ID (üres = válasz ugyanoda {{chat_id}})",
     "AutoPass"
-  ],
-  "Chat in TalkPass": [
-    "Chat TalkPass-ban",
-    "ContactsPass"
   ],
   "chat message channel dictation team voice video": [
     "chat üzenet csatorna diktálás csapat",
@@ -3346,10 +3430,6 @@
   "Clear Completed": [
     "Kész törlése",
     "QueuePass"
-  ],
-  "Clear filters": [
-    "Szűrők törlése",
-    "ContactsPass"
   ],
   "Clear search": [
     "Keresés törlése",
@@ -3823,21 +3903,25 @@
     "Kompakt lista",
     "Core UI"
   ],
-  "Companies, contacts and SkillPass.ID organizations": [
-    "Cégek, partnerek és SkillPass.ID szervezetek",
-    "Core UI"
+  "Companies": [
+    "Cégek",
+    "ContactsPass"
   ],
   "Company": [
     "Cég",
-    "ContactsPass"
+    "OrganigramPass"
+  ],
+  "Company / Supplier": [
+    "Cég / Beszállító",
+    "OrganigramPass"
   ],
   "Company deleted.": [
     "Cég törölve.",
     "ContactsPass"
   ],
-  "Company group hierarchy": [
-    "Cégcsoport hierarchia",
-    "ContactsPass"
+  "Company hierarchy, employees, external suppliers, device ownership mapping & RolePass permissions": [
+    "Szervezeti felépítés, munkatársak, külső beszállító cégek, gép-tulajdonos kiosztás és RolePass jogosultságok",
+    "OrganigramPass"
   ],
   "Company Name *": [
     "Cégnév *",
@@ -3859,9 +3943,9 @@
     "Cégprofil frissítve.",
     "ContactsPass"
   ],
-  "COMPANY QUICK FILTER": [
-    "CÉGEK GYORSSZŰRŐ",
-    "ContactsPass"
+  "Company:": [
+    "Cég:",
+    "OrganigramPass"
   ],
   "Compare": [
     "Összehasonlítás",
@@ -4031,6 +4115,18 @@
     "Hozzáféréseim",
     "Settings & Auth"
   ],
+  "Connected Department": [
+    "Kapcsolódó belső osztály",
+    "OrganigramPass"
+  ],
+  "Connected Department (Organigram)": [
+    "Kapcsolódó belső osztály (Organigram)",
+    "ContactsPass"
+  ],
+  "CONNECTED SKILLPASS APPS:": [
+    "ÉRINTETT SKILLPASS APPOK:",
+    "ContactsPass"
+  ],
   "Connected to partner machine: {0}": [
     "Csatlakozva a partner gépéhez: {0}",
     "RemotePass"
@@ -4096,8 +4192,8 @@
     "AutoPass"
   ],
   "Contact": [
-    "Névjegy",
-    "TalkPass & AI"
+    "Kapcsolattartó",
+    "OrganigramPass"
   ],
   "Contact updated.": [
     "Kapcsolat frissítve.",
@@ -4142,6 +4238,10 @@
   "ContactsPass IDs:": [
     "ContactsPass párosítások:",
     "Core UI"
+  ],
+  "ContactsPass profile (no other app activity yet)": [
+    "ContactsPass alapadatlap (még nincs más app-aktivitás)",
+    "ContactsPass"
   ],
   "contains": [
     "tartalmazza",
@@ -4223,6 +4323,10 @@
     "Vezérlőpult",
     "RemotePass"
   ],
+  "Conversations": [
+    "Beszélgetések",
+    "ContactsPass"
+  ],
   "Convert {0} checklist items into linked ProjectPass sub-tasks": [
     "A jegyzet {0} teendőjéből önálló ProjectPass alfeladatok létrehozása (saját adatlappal)",
     "NotesPass"
@@ -4271,10 +4375,6 @@
     "Másolás",
     "Settings & Auth"
   ],
-  "Copy {0}": [
-    "{0} másolása",
-    "ContactsPass"
-  ],
   "Copy AI Prompt": [
     "AI Prompt másolása",
     "Settings & Auth"
@@ -4286,10 +4386,6 @@
   "Copy Code": [
     "Kód másolása",
     "RemotePass"
-  ],
-  "Copy email: {0}": [
-    "E-mail másolása: {0}",
-    "ContactsPass"
   ],
   "Copy English source": [
     "Angol forrás másolása",
@@ -4731,10 +4827,6 @@
     "Egyéni részleg",
     "ProjectPass"
   ],
-  "Custom device name (e.g. Main Studio)": [
-    "Egyéni gépnév (pl. Fő Stúdió)",
-    "ContactsPass"
-  ],
   "Custom Display Name": [
     "Egyedi megjelenített név",
     "Core UI"
@@ -5092,12 +5184,24 @@
     "TalkPass & AI"
   ],
   "Department": [
-    "Terület / Részleg",
-    "ProjectPass"
+    "Osztály",
+    "ContactsPass"
   ],
   "Department (optional)": [
     "Terület / Részleg (opcionális)",
     "ProjectPass"
+  ],
+  "Department (Organigram)": [
+    "Osztály (Organigram)",
+    "ContactsPass"
+  ],
+  "Department:": [
+    "Osztály:",
+    "ContactsPass"
+  ],
+  "Departments": [
+    "Osztályok",
+    "OrganigramPass"
   ],
   "Dependencies": [
     "Függőségek (vesszővel)",
@@ -5191,10 +5295,6 @@
     "Fejlesztői nézet",
     "SpaceDeck & Store"
   ],
-  "device": [
-    "gép",
-    "ContactsPass"
-  ],
   "Device": [
     "Gép",
     "TalkPass & AI"
@@ -5203,33 +5303,49 @@
     "Gép / Fiók",
     "DrivePass"
   ],
+  "Device assigned: {0}": [
+    "Gép hozzárendelve: {0}",
+    "ContactsPass"
+  ],
   "Device name": [
-    "Eszköz neve (FILEPASS_DEVICE_NAME)",
-    "Core UI"
+    "Gép neve",
+    "ContactsPass"
   ],
   "Device name (e.g. Office Mac Studio)": [
     "Gép neve (pl. Irodai Mac Studio)",
     "RemotePass"
   ],
-  "Device name and color saved.": [
-    "Gép név és szín elmentve.",
+  "Device owner saved: {0}": [
+    "Gép tulajdonosa mentve: {0}",
+    "OrganigramPass"
+  ],
+  "Device updated.": [
+    "Gép adatai mentve.",
     "ContactsPass"
   ],
   "Device-Sealed": [
     "Eszközkulcs (titkosítva)",
     "Core UI"
   ],
-  "devices": [
-    "gép",
-    "ContactsPass"
-  ],
   "Devices": [
     "Gépek",
-    "TalkPass & AI"
+    "ContactsPass"
+  ],
+  "Devices (Unassigned)": [
+    "Gépek (kiosztatlan)",
+    "OrganigramPass"
   ],
   "Devices (Windows / Mac / Mobile)": [
     "Gépek (Windows / Mac / Mobil)",
     "TalkPass & AI"
+  ],
+  "Devices & Owners": [
+    "Gépek & Tulajdonosok",
+    "OrganigramPass"
+  ],
+  "Devices & Programs": [
+    "Gépek & Programok",
+    "ContactsPass"
   ],
   "Devices and workspaces only access data you explicitly enable.": [
     "A munkaterek és gépek csak a jóváhagyott adataidhoz férnek hozzá.",
@@ -5283,6 +5399,14 @@
     "Közvetlen helyi letöltő link másolva.",
     "SpaceHub"
   ],
+  "Direct Manager": [
+    "Közvetlen felettes",
+    "OrganigramPass"
+  ],
+  "Direct Manager (Organigram)": [
+    "Közvetlen felettes (Organigram)",
+    "ContactsPass"
+  ],
   "Direct mobile device alerts": [
     "Közvetlen telefonos értesítés",
     "Core UI"
@@ -5290,6 +5414,10 @@
   "Direct P2P machine connection · {0} ({1})": [
     "Közvetlen P2P gép kapcsolat · {0} ({1})",
     "TalkPass & AI"
+  ],
+  "Direct reports:": [
+    "Beosztottak:",
+    "ContactsPass"
   ],
   "Direct SDP Offer/Answer exchange without signaling server:": [
     "Közvetlen SDP Offer/Answer csere jelzőszerver nélkül:",
@@ -5308,8 +5436,8 @@
     "DrivePass"
   ],
   "Disabled": [
-    "Kikapcsolva",
-    "Settings & Auth"
+    "Tiltva",
+    "ContactsPass"
   ],
   "Disabled (Default)": [
     "Kikapcsolva (Alapértelmezett)",
@@ -5491,6 +5619,10 @@
     "Kész ({0})",
     "QueuePass"
   ],
+  "Dossier": [
+    "Adatlap",
+    "OrganigramPass"
+  ],
   "Double click to edit": [
     "Dupla kattintás a szerkesztéshez",
     "NotesPass"
@@ -5525,7 +5657,7 @@
   ],
   "Draft": [
     "Piszkozat",
-    "EditPass"
+    "ContactsPass"
   ],
   "Draft approved & sent.": [
     "Piszkozat jóváhagyva és elküldve.",
@@ -5707,9 +5839,13 @@
     "pl. Architektúra áttekintés & teendők",
     "AgentPass"
   ],
-  "e.g. CEO / CTO": [
-    "pl. Ügyvezető / CTO",
+  "e.g. CEO / Engineering Lead": [
+    "pl. Ügyvezető / Fejlesztési vezető",
     "ContactsPass"
+  ],
+  "e.g. CEO / SysAdmin": [
+    "pl. CEO / Rendszergazda",
+    "OrganigramPass"
   ],
   "e.g. Contracts PII Anonymize": [
     "Pl. Szerződések anonimizálása .md-be",
@@ -5719,9 +5855,17 @@
     "pl. EU-Frankfurt TDX Enklávé",
     "QueuePass"
   ],
+  "e.g. Executive / IT / Finance": [
+    "pl. Vezetés / IT / Pénzügy",
+    "ContactsPass"
+  ],
   "e.g. External CPA": [
     "pl. Könyvelő Partner",
     "Core UI"
+  ],
+  "e.g. Finance / IT": [
+    "pl. Könyvelés / IT",
+    "OrganigramPass"
   ],
   "e.g. Floor 2 Rack": [
     "pl. 2. emelet szerverszekrény",
@@ -5742,6 +5886,14 @@
   "e.g. Invoices-2026": [
     "pl. Szamlak-2026",
     "Core UI"
+  ],
+  "e.g. IT / Executive / Finance": [
+    "pl. IT / Vezetés / Pénzügy",
+    "OrganigramPass"
+  ],
+  "e.g. IT / Finance / Marketing": [
+    "pl. IT / Könyvelés / Marketing",
+    "ContactsPass"
   ],
   "e.g. Main Studio Workstation": [
     "pl. Fő Vágó Gép",
@@ -5819,9 +5971,9 @@
     "Oszlopok, nevek és színek szerkesztése",
     "ProjectPass"
   ],
-  "Edit company profile": [
-    "Cégprofil szerkesztése",
-    "ContactsPass"
+  "Edit Company": [
+    "Cég szerkesztése",
+    "OrganigramPass"
   ],
   "Edit Company Profile": [
     "Cégprofil szerkesztése",
@@ -5835,8 +5987,8 @@
     "Csatorna / MCP szerkesztése",
     "Core UI"
   ],
-  "Edit Contact": [
-    "Kapcsolat szerkesztése",
+  "Edit Contact & Organigram Seat": [
+    "Kapcsolat & Organigram szerkesztése",
     "ContactsPass"
   ],
   "Edit custom URLs": [
@@ -5859,9 +6011,17 @@
     "Üzenet / Piszkozat szerkesztése",
     "Core UI"
   ],
+  "Edit Organization Member": [
+    "Szervezeti tag szerkesztése",
+    "OrganigramPass"
+  ],
   "Edit Role 4D Matrix": [
     "Szerepkör 4D mátrix szerkesztése",
     "Core UI"
+  ],
+  "Edit RolePass Matrix ↗": [
+    "RolePass mátrix szerkesztése ↗",
+    "OrganigramPass"
   ],
   "Edit workspace": [
     "Munkatér szerkesztése",
@@ -5923,10 +6083,6 @@
     "E-mail / SkillPass.ID…",
     "Settings & Auth"
   ],
-  "Email address": [
-    "E-mail cím",
-    "ContactsPass"
-  ],
   "Email addresses": [
     "E-mail címek",
     "Core UI"
@@ -5948,8 +6104,12 @@
     "NotesPass"
   ],
   "Employee": [
-    "Munkavállaló",
-    "Core UI"
+    "Munkatárs",
+    "OrganigramPass"
+  ],
+  "Employee / Colleague": [
+    "Munkatárs",
+    "OrganigramPass"
   ],
   "Empty — pick on the right": [
     "Nincs elem — válassz jobbra!",
@@ -6118,10 +6278,6 @@
   "Engineering Subproject": [
     "Fejlesztési alprojekt",
     "Core UI"
-  ],
-  "Engineering, Customer Support": [
-    "Fejlesztés, Ügyfélszolgálat",
-    "ContactsPass"
   ],
   "english": [
     "hungarian",
@@ -6391,13 +6547,13 @@
     "Exportálás (.md)",
     "Core UI"
   ],
+  "Export CSV": [
+    "Exportálás CSV-be",
+    "ContactsPass"
+  ],
   "Export error: {0}": [
     "Export hiba: {0}",
     "SpaceDeck & Store"
-  ],
-  "Export filtered contacts to CSV": [
-    "Szűrt névjegyek exportálása CSV-be",
-    "ContactsPass"
   ],
   "Export-protected, AI-queryable corporate brand data source.": [
     "Külső letöltés ellen védett, AI-lekérdezhető céges arculati adatforrás.",
@@ -6414,6 +6570,10 @@
   "External browser": [
     "Külső böngészőben",
     "SpaceDeck & Store"
+  ],
+  "External company / supplier added.": [
+    "Külső cég / beszállító felvéve.",
+    "OrganigramPass"
   ],
   "External Designer (Restricted)": [
     "Külső Designer (Korlátozott)",
@@ -6435,6 +6595,10 @@
     "HTTPS külső webhely (0 natív jogosultság)",
     "SpaceDeck & Store"
   ],
+  "External Partner": [
+    "Külső partner",
+    "OrganigramPass"
+  ],
   "External partners only access the assigned folder and mode via an sp-partner:// invite — your internal FilePass key is NEVER shared, and a dedicated TalkPass partner channel is automatically provisioned.": [
     "A külső partner kizárólag a kijelölt mappához és jogosultsághoz fér hozzá sp-partner:// meghívóval — a céges FilePass kulcs SOHA nem kerül ki, és minden meghívóhoz külön TalkPass Partner szoba is létrejön.",
     "Core UI"
@@ -6454,6 +6618,22 @@
   "External sharing, tickets and updates hub": [
     "Külső megosztások, jegyek és hírközpont",
     "Core UI"
+  ],
+  "External Supplier": [
+    "Külső beszállító",
+    "OrganigramPass"
+  ],
+  "External Suppliers": [
+    "Külső beszállítók / partnerek",
+    "OrganigramPass"
+  ],
+  "External Suppliers & Clients": [
+    "Külső beszállítók & ügyfelek",
+    "OrganigramPass"
+  ],
+  "External Suppliers & Partners": [
+    "Külső beszállítók & Partnerek a szervezetben",
+    "OrganigramPass"
   ],
   "Extra Env Vars (JSON, optional)": [
     "Extra ENV változók (JSON, opcionális)",
@@ -6707,6 +6887,10 @@
     "Fájlok+Mappák",
     "Core UI"
   ],
+  "Filter by Company": [
+    "Cég szerinti szűrés",
+    "ContactsPass"
+  ],
   "Filter by file or folder name…": [
     "Keresés fájl vagy mappa nevére…",
     "DrivePass"
@@ -6746,6 +6930,10 @@
   "Filter to workspace favorites": [
     "Csak az aktív munkatér kedvenc appjainak mutatása",
     "Core UI"
+  ],
+  "Filters": [
+    "Szűrők",
+    "ContactsPass"
   ],
   "Finally, restart": [
     "Végül indítsd újra egyszer a",
@@ -7007,6 +7195,14 @@
     "Teljes vezérlés",
     "RemotePass"
   ],
+  "Full Control Anywhere": [
+    "Teljes irányítás bárhol",
+    "ContactsPass"
+  ],
+  "Full Control LAN": [
+    "Teljes LAN-on",
+    "ContactsPass"
+  ],
   "Full Display": [
     "Teljes képernyő",
     "ScreenPass"
@@ -7023,6 +7219,10 @@
     "Teljes JSON",
     "Settings & Auth"
   ],
+  "Full LAN Control": [
+    "Teljes LAN-on",
+    "OrganigramPass"
+  ],
   "Full local video transcription": [
     "Teljes lokális videó-átírás",
     "Core UI"
@@ -7038,6 +7238,10 @@
   "Full Offline mode is active: outbound cloud sync calls are automatically blocked by the local firewall.": [
     "Teljes Offline mód aktív: a felhőszinkron kéréseket a helyi tűzfal automatikusan blokkolja.",
     "Settings & Auth"
+  ],
+  "Full Remote Control": [
+    "Teljes irányítás bárhol",
+    "OrganigramPass"
   ],
   "Full Settings": [
     "Teljes beállítások",
@@ -7191,9 +7395,21 @@
     "Normál leállítás (SIGTERM — Tulajdonosi jog)",
     "Core UI"
   ],
+  "Grant": [
+    "Kiosztás",
+    "OrganigramPass"
+  ],
   "Grant Access": [
     "Jogosultság megnyitása",
     "Settings & Auth"
+  ],
+  "Grant Role": [
+    "Jogosultság",
+    "OrganigramPass"
+  ],
+  "Grant RolePass Role: {0}": [
+    "RolePass kiosztás: {0}",
+    "OrganigramPass"
   ],
   "Granted": [
     "Engedélyezve",
@@ -7228,12 +7444,20 @@
     "Core UI"
   ],
   "Group": [
-    "Csoport",
-    "DrivePass"
+    "Cégcsoport",
+    "ContactsPass"
+  ],
+  "Group / Department": [
+    "Osztály / Gépcsoport",
+    "OrganigramPass"
   ],
   "Group / Holding": [
     "Cégcsoport / Holding",
     "ContactsPass"
+  ],
+  "Group / Location:": [
+    "Csoport / Hely:",
+    "OrganigramPass"
   ],
   "Group / Owner": [
     "Csoport / Tulajdonos",
@@ -7255,28 +7479,16 @@
     "Csoportok",
     "ContactsPass"
   ],
-  "GROUPS": [
-    "CSOPORTOK",
-    "ContactsPass"
-  ],
   "Groups (comma-separated)": [
     "Csoportok (vesszővel)",
     "ContactsPass"
   ],
-  "Groups / Squad (comma-separated)": [
-    "Csoportok / Squad (vesszővel)",
-    "ContactsPass"
-  ],
-  "GROUPS / SQUAD & TAGS": [
-    "CSOPORTOK / SQUAD & CÍMKÉK",
-    "ContactsPass"
-  ],
-  "GROUPS & TAGS": [
-    "CSOPORTOK & CÍMKÉK",
-    "ContactsPass"
-  ],
   "GROUPS & TAGS (QUICK EDIT)": [
     "CSOPORTOK & CÍMKÉK (GYORSSZERKESZTÉS)",
+    "ContactsPass"
+  ],
+  "Groups:": [
+    "Csoportok:",
     "ContactsPass"
   ],
   "Guardrail": [
@@ -7359,6 +7571,10 @@
     "Hetzner 3× biztonság (dupla Space Token)",
     "DrivePass"
   ],
+  "Hidden": [
+    "Rejtett",
+    "ContactsPass"
+  ],
   "Hidden from Machine": [
     "A gépet sem látja",
     "Core UI"
@@ -7409,7 +7625,7 @@
   ],
   "History": [
     "Előzmények",
-    "Core UI"
+    "ContactsPass"
   ],
   "History & Cloud": [
     "Előzmények & Felhő",
@@ -7426,6 +7642,14 @@
   "HMAC Signature Header Name": [
     "HMAC Aláírás Fejléc neve",
     "Core UI"
+  ],
+  "Holding Group": [
+    "Cégcsoport",
+    "OrganigramPass"
+  ],
+  "Host": [
+    "Helyi gép",
+    "ContactsPass"
   ],
   "Host / User": [
     "Gép / Fiók",
@@ -7646,6 +7870,10 @@
   "IMAP Host (optional)": [
     "IMAP szerver (opcionális)",
     "Core UI"
+  ],
+  "Immediate RolePass Grant (optional)": [
+    "Azonnali RolePass szerepkör (opcionális)",
+    "OrganigramPass"
   ],
   "Import JSON / CSV": [
     "JSON / CSV Import",
@@ -7975,6 +8203,14 @@
     "Belső / Felhő források",
     "Core UI"
   ],
+  "Internal department:": [
+    "Belső osztály:",
+    "ContactsPass"
+  ],
+  "Internal Staff": [
+    "Belső munkatársak",
+    "OrganigramPass"
+  ],
   "Internal Storage": [
     "Belső tárhely",
     "Core UI"
@@ -8189,7 +8425,7 @@
   ],
   "Kind": [
     "Típus",
-    "Core UI"
+    "ContactsPass"
   ],
   "Kind filter": [
     "Típus szűrő",
@@ -8407,6 +8643,10 @@
     "Feladathoz kapcsolt mappa / meghajtó",
     "Core UI"
   ],
+  "Linked people:": [
+    "Kapcsolódó emberek:",
+    "ContactsPass"
+  ],
   "Linked Project & Folder": [
     "Meghívott Projekt & Mappa",
     "TalkPass & AI"
@@ -8421,7 +8661,7 @@
   ],
   "List": [
     "Lista",
-    "ContactsPass"
+    "ProjectPass"
   ],
   "List (- )": [
     "Lista (- )",
@@ -8983,6 +9223,10 @@
     "Gép hozzáférési szint",
     "Core UI"
   ],
+  "Machine access:": [
+    "Gép hozzáférés:",
+    "ContactsPass"
+  ],
   "Machine description...": [
     "Mire használjuk ezt a gépet...",
     "DrivePass"
@@ -9051,6 +9295,10 @@
     "Gépek és meghajtók",
     "Core UI"
   ],
+  "Machines:": [
+    "Gépek:",
+    "OrganigramPass"
+  ],
   "Machines: {0}": [
     "Gépek: {0}",
     "Core UI"
@@ -9090,6 +9338,10 @@
   "Manage SkillPass.ID": [
     "SkillPass.ID kezelése",
     "Settings & Auth"
+  ],
+  "Manager:": [
+    "Felettes:",
+    "ContactsPass"
   ],
   "Manual": [
     "Manuális",
@@ -9645,11 +9897,11 @@
   ],
   "Multiple Files": [
     "Kijelölt fájlok",
-    "Core UI"
+    "ContactsPass"
   ],
   "Multiple Folders": [
-    "Több kijelölt mappa",
-    "Core UI"
+    "Több mappa",
+    "ContactsPass"
   ],
   "Muted": [
     "Némítva",
@@ -9671,17 +9923,17 @@
     "Név",
     "ContactsPass"
   ],
+  "Name (A–Z scale)": [
+    "Név (A–Z skála)",
+    "ContactsPass"
+  ],
   "Name (A–Z)": [
     "Név (A–Z)",
-    "ContactsPass"
+    "ModelPass"
   ],
   "Name *": [
     "Név *",
     "AgentPass"
-  ],
-  "Name / Color": [
-    "Név / Szín",
-    "ContactsPass"
   ],
   "Name / role…": [
     "Név / szerep…",
@@ -9787,8 +10039,12 @@
     "Új ClipPass elem létrehozva.",
     "ClipPass"
   ],
-  "New Company / Organization": [
-    "Új cég / szervezet",
+  "New Company / Supplier": [
+    "Új cég / beszállító",
+    "OrganigramPass"
+  ],
+  "New Company / Supplier / Group": [
+    "Új cég / beszállító / cégcsoport",
     "ContactsPass"
   ],
   "New company created.": [
@@ -9850,6 +10106,10 @@
   "New Markdown File (.md) — F1": [
     "Új Markdown fájl (.md) — F1",
     "Core UI"
+  ],
+  "New member added to Organigram.": [
+    "Új tag felvéve az organigramba.",
+    "OrganigramPass"
   ],
   "New name": [
     "Új név",
@@ -9987,13 +10247,17 @@
     "Nincs függőben lévő agent írási kérelem. Ha egy agent „Emberi jóváhagyás szükséges” szabállyal MCP írást kér, itt jelenik meg jóváhagyásra.",
     "AgentPass"
   ],
-  "No AgentPass agents assigned.": [
-    "Nincs hozzárendelt AgentPass agent.",
-    "ContactsPass"
+  "No AI": [
+    "AI tiltva",
+    "OrganigramPass"
   ],
   "No AI agents registered in AgentPass yet.": [
     "Még nincs felvett AI agent az AgentPass-ban.",
     "TalkPass & AI"
+  ],
+  "No anonymized contracts or media referencing this contact yet.": [
+    "Ez a kapcsolat még nem szerepel anonimizált szerződésben vagy médiában.",
+    "ContactsPass"
   ],
   "No anonymized entity links yet. Run a document scan with ContactsPass sync enabled!": [
     "Még nem jött létre anonimizált személy- vagy cégkapcsolat. Futtass egy dokumentum-szkennelést a ContactsPass opcióval!",
@@ -10015,6 +10279,10 @@
     "Nincs megjeleníthető naplóbejegyzés.",
     "Core UI"
   ],
+  "No audit trail entries yet.": [
+    "Még nincs audit bejegyzés ehhez a névjegyhez.",
+    "ContactsPass"
+  ],
   "No Auth": [
     "Auth nélkül",
     "Core UI"
@@ -10026,6 +10294,10 @@
   "No Auth (Open / Local)": [
     "Hitelesítés nélkül (Nyitott / Helyi)",
     "Core UI"
+  ],
+  "No BrainPass document references.": [
+    "Nincs BrainPass dokumentum hivatkozás.",
+    "ContactsPass"
   ],
   "No by default. FilePass communicates with its local daemon on 127.0.0.1 using a per-session token. P2P Sync is end-to-end encrypted, and cloud inventory sync runs only if explicitly opted in.": [
     "Alapértelmezés szerint nem: a FilePass a saját gépeden futó helyi daemonnal kommunikál 127.0.0.1-en (egyszeri munkamenet-tokennel). A P2P Sync végponttól végpontig titkosított, és felhős leltármentést csak külön engedélyeddel végez.",
@@ -10047,9 +10319,13 @@
     "Még nincs felhőbe mentett átviteli állapot.",
     "CopyPass"
   ],
-  "No companies added to the org tree yet. Click \"+ New Company\"!": [
-    "Még nincs cég felvéve a cégfához. Kattints a „+ Új cég” gombra!",
+  "No companies in hierarchy yet.": [
+    "Még nincs cég a hierarchiában.",
     "ContactsPass"
+  ],
+  "No companies match filters.": [
+    "Nincs a szűrésnek megfelelő cég.",
+    "OrganigramPass"
   ],
   "No conditions set — executes immediately when triggered.": [
     "Nincs feltétel megadva — az indítás után rögtön fut.",
@@ -10059,6 +10335,18 @@
     "Még nincs bekötött csatorna. Kattints fent egy szolgáltatásra a Vault-védett csatlakoztatáshoz.",
     "Core UI"
   ],
+  "No contacts match the active filters.": [
+    "Nincs a szűrésnek megfelelő névjegy.",
+    "ContactsPass"
+  ],
+  "No conversation history recorded yet.": [
+    "Nincs még rögzített üzenetváltás.",
+    "ContactsPass"
+  ],
+  "No devices found.": [
+    "Nincs megjeleníthető gép.",
+    "OrganigramPass"
+  ],
   "No devices to show.": [
     "Nincs megjeleníthető gép.",
     "TalkPass & AI"
@@ -10066,6 +10354,14 @@
   "No due date": [
     "Határidő nélkül",
     "ProjectPass"
+  ],
+  "No employees or owners in the organigram yet. Add your first leader or employee with '+ Employee' above!": [
+    "Még nincs munkatárs vagy tulajdonos az organigramban. Vedd fel az első vezetőt vagy munkatársat a fenti '+ Munkatárs' gombbal!",
+    "OrganigramPass"
+  ],
+  "No external supplier companies registered yet.": [
+    "Még nincs felvett külső beszállító cég.",
+    "OrganigramPass"
   ],
   "No Extra Auth (Signed Workflow URL)": [
     "Hitelesítés nélkül (Aláírt Workflow URL)",
@@ -10082,6 +10378,10 @@
   "No ffmpeg": [
     "Nincs ffmpeg",
     "Core UI"
+  ],
+  "No File Access": [
+    "Nincs fájlelérés",
+    "ContactsPass"
   ],
   "No files match this filter yet — run Quick Index on your drives.": [
     "Nincs fájl ebben a kategóriában — futtass Gyors indexet vagy Bit-rot ellenőrzést a meghajtókon.",
@@ -10131,6 +10431,10 @@
     "Nincs találat a szűrőknek megfelelően. Kattints az „OS Vágólap beolvasása” vagy az „Új elem” gombra!",
     "ClipPass"
   ],
+  "No linked projects or tasks.": [
+    "Nincs kapcsolódó projekt vagy feladat.",
+    "ContactsPass"
+  ],
   "No local backups yet. Click Backup Current Version above or install an update.": [
     "Még nincs helyi mentés. Kattints a fenti gombra vagy telepíts egy frissítést az automatikus mentéshez.",
     "Settings & Auth"
@@ -10138,6 +10442,10 @@
   "No local volume detected": [
     "Nincs felismert helyi kötet",
     "SpaceDeck & Store"
+  ],
+  "No machines assigned to this contact yet.": [
+    "Nincs még ehhez a kapcsolathoz rendelt gép.",
+    "ContactsPass"
   ],
   "No Markdown headings": [
     "Nincs Markdown címsor",
@@ -10187,13 +10495,25 @@
     "Itt jelennek meg a NotesPass jegyzeteid. Kattints felülre az íráshoz!",
     "NotesPass"
   ],
+  "No NotesPass mentions.": [
+    "Nincs említés NotesPass jegyzetekben.",
+    "ContactsPass"
+  ],
   "No notifications yet. Drive mounts and profile switches appear here.": [
     "Nincs új értesítés. A meghajtó-csatlakozások és profilváltások itt jelennek meg.",
     "Settings & Auth"
   ],
+  "No organization members to display.": [
+    "Nincs szereplő a listában.",
+    "OrganigramPass"
+  ],
   "No outbound partner grants created yet.": [
     "Még nincs kiadott külső partner hozzáférés.",
     "Core UI"
+  ],
+  "No owner assigned": [
+    "Nincs kijelölt tulajdonos",
+    "ContactsPass"
   ],
   "No pages to export.": [
     "Nincs exportálható oldal.",
@@ -10211,13 +10531,13 @@
     "Nincs függő webes parancs a SkillPass.space várólistán.",
     "DrivePass"
   ],
-  "No people assigned yet.": [
-    "Még nincs hozzárendelt személy.",
-    "ContactsPass"
-  ],
   "No persona set": [
     "Nincs persona megadva",
     "AgentPass"
+  ],
+  "No position set": [
+    "Munkakör nincs megadva",
+    "OrganigramPass"
   ],
   "No project linked": [
     "Nincs projekt társítva",
@@ -10247,8 +10567,16 @@
     "Nincs a szűrőnek megfelelő távoli gép. Csatlakoztass egy második gépet P2P-vel vagy böngészd a saját fiókod eszközeit.",
     "Core UI"
   ],
-  "No results match the current filter.": [
-    "Nincs találat a jelenlegi szűréssel.",
+  "No RolePass role assigned to this contact yet.": [
+    "Még nincs RolePass szerepkör rendelve ehhez a kapcsolathoz.",
+    "ContactsPass"
+  ],
+  "No RolePass role granted yet.": [
+    "Még nincs RolePass szerepkör kiosztva.",
+    "OrganigramPass"
+  ],
+  "No RolePass roles assigned yet. Pick a role above to grant permissions.": [
+    "Nincs kiosztott RolePass szerepkör. Válassz fentről egy szerepkört a jogosultságok megadásához.",
     "ContactsPass"
   ],
   "No rules in this view. Click \"+ New Automation\" above or pick a template!": [
@@ -10295,8 +10623,8 @@
     "Nincs megosztott kötet",
     "Core UI"
   ],
-  "No SkillPass.ID devices registered in this directory yet. Sign in with SkillPass.ID in the top bar!": [
-    "Még nincs regisztrált SkillPass.ID gép ebben a címtárban. Lépj be SkillPass.ID-vel a felső sávban!",
+  "No SkillPass.ID devices registered in this directory yet.": [
+    "Még nincs regisztrált SkillPass.ID gép ebben a címtárban.",
     "ContactsPass"
   ],
   "No snapshots yet — create a checkpoint or push to cloud to start version history.": [
@@ -10345,7 +10673,7 @@
   ],
   "none": [
     "nincs",
-    "Core UI"
+    "OrganigramPass"
   ],
   "None": [
     "Nincs",
@@ -10419,10 +10747,6 @@
     "MEGJEGYZÉS",
     "ContactsPass"
   ],
-  "Notes (optional)": [
-    "Megjegyzés (opcionális)",
-    "ContactsPass"
-  ],
   "Notes & Transcript": [
     "Jegyzet & Átirat",
     "TalkPass & AI"
@@ -10442,6 +10766,10 @@
   "Notes, tag studio & live ProjectPass task links": [
     "Jegyzetek, címkestúdió és közvetlen ProjectPass feladat-kapcsolat",
     "NotesPass"
+  ],
+  "Notes...": [
+    "Megjegyzés...",
+    "ContactsPass"
   ],
   "NotesPass — Keep notes, checklists & ProjectPass handoff": [
     "NotesPass — Google Keep jegyzetek, checklistek és ProjectPass átadás",
@@ -10474,6 +10802,10 @@
   "NotesPass notes": [
     "NotesPass jegyzetek",
     "SpaceDeck & Store"
+  ],
+  "NotesPass Notes": [
+    "NotesPass jegyzetek",
+    "ContactsPass"
   ],
   "Notifications": [
     "Értesítések",
@@ -10667,6 +10999,10 @@
     "Csak B → A (új/friss)",
     "Core UI"
   ],
+  "Only SkillPass.id Org": [
+    "Csak SkillPass.id Org",
+    "ContactsPass"
+  ],
   "Open": [
     "Olvasás",
     "ProjectPass"
@@ -10674,6 +11010,10 @@
   "Open .PSD / Image": [
     ".PSD / Kép",
     "ScreenPass"
+  ],
+  "Open {0}": [
+    "{0} megnyitása",
+    "ContactsPass"
   ],
   "Open {0} Web Console": [
     "{0} webes konzol megnyitása",
@@ -10771,10 +11111,6 @@
     "Kép / Képernyőkép megnyitása",
     "ScreenPass"
   ],
-  "Open in AgentPass": [
-    "Megnyitás AgentPass-ban",
-    "ContactsPass"
-  ],
   "Open in ContactsPass": [
     "Megnyitás ContactsPass-ban",
     "Core UI"
@@ -10802,6 +11138,10 @@
   "Open in MonitorPass": [
     "Megnyitás MonitorPass-ban",
     "DrivePass"
+  ],
+  "Open in OrganigramPass ↗": [
+    "OrganigramPass megnyitása ↗",
+    "ContactsPass"
   ],
   "Open in Project ↗": [
     "Megnyitás projektben ↗",
@@ -10882,10 +11222,6 @@
   "Open SkillPass Space menu above to star apps!": [
     "Kattints a bal felső SkillPass Space gombra appok csillagozásához!",
     "Core UI"
-  ],
-  "Open SkillPass.id Organization": [
-    "SkillPass.id Szervezet megnyitása",
-    "ContactsPass"
   ],
   "Open Space Hub": [
     "Space Hub megnyitása",
@@ -11031,12 +11367,52 @@
     "Rendelés, komissiózás, csomagolás, úton, kézbesítve",
     "Core UI"
   ],
+  "Org Chart": [
+    "Szervezeti ábra",
+    "OrganigramPass"
+  ],
   "Org Tree": [
     "Cégfa",
     "ContactsPass"
   ],
+  "Organigram": [
+    "Szervezet",
+    "Core UI"
+  ],
+  "Organigram Department": [
+    "Organigram osztály",
+    "ContactsPass"
+  ],
+  "Organigram member updated.": [
+    "Organigram tag frissítve.",
+    "OrganigramPass"
+  ],
+  "organigram org chart employee supplier device owner rolepass": [
+    "organigram szervezet munkatárs beszállító gép tulajdonos rolepass",
+    "Core UI"
+  ],
+  "Organigram Position": [
+    "Organigram pozíció",
+    "ContactsPass"
+  ],
+  "Organigram Seat & Team": [
+    "Organigram pozíció & csapat",
+    "ContactsPass"
+  ],
+  "OrganigramPass — Org chart, employees, external suppliers, devices & RolePass": [
+    "OrganigramPass — Szervezeti ábra, munkatársak, külső beszállítók, gépek & RolePass",
+    "Core UI"
+  ],
+  "OrganigramPass (Employees, Suppliers, Devices & RolePass)": [
+    "OrganigramPass (Munkatársak, Beszállítók, Gépek & RolePass)",
+    "Core UI"
+  ],
   "Organization": [
     "Cég / Szervezet",
+    "Core UI"
+  ],
+  "Organization chart, staff, external suppliers, machine ownership & RolePass matrix": [
+    "Szervezeti ábra, munkatársak, külső beszállítók, gépek és RolePass mátrix",
     "Core UI"
   ],
   "Organization IDs (comma-separated)": [
@@ -11054,10 +11430,6 @@
   "Organizations": [
     "Szervezetek (Organization IDs)",
     "DrivePass"
-  ],
-  "ORGANIZATIONS": [
-    "SZERVEZETEK",
-    "ContactsPass"
   ],
   "Original Name": [
     "Eredeti név",
@@ -11087,6 +11459,10 @@
     "Túllépés: {0}-tal több van kijelölve, mint amennyi elfér ({1}). Kattints az „Automatikus kitöltés (ami belefér)” vagy „Csak a beleférők” gombra!",
     "CopyPass"
   ],
+  "Overview": [
+    "Áttekintés",
+    "ContactsPass"
+  ],
   "Overview & Fleet ({0})": [
     "Áttekintés & Gépek ({0})",
     "Core UI"
@@ -11096,16 +11472,16 @@
     "Settings & Auth"
   ],
   "Own": [
-    "Saját gép",
-    "Core UI"
+    "Saját cég",
+    "ContactsPass"
   ],
   "Own / Enterprise Server (BYO)": [
     "Saját / Vállalati szerver (BYO)",
     "Settings & Auth"
   ],
-  "Own Business": [
-    "Saját vállalkozás",
-    "ContactsPass"
+  "Own & Holding": [
+    "Saját cégek & csoport",
+    "OrganigramPass"
   ],
   "Own Company": [
     "Saját cég",
@@ -11116,8 +11492,8 @@
     "QueuePass"
   ],
   "Owner": [
-    "Tulajdonos (Céglistából / Kapcsolatokból)",
-    "DrivePass"
+    "Tulajdonos",
+    "ContactsPass"
   ],
   "Owner Company": [
     "Tulajdonos cég (ContactsPass)",
@@ -11131,9 +11507,21 @@
     "Projektvezető neve",
     "ProjectPass"
   ],
+  "Owner Person": [
+    "Felelős személy (ContactsPass / Organigram)",
+    "OrganigramPass"
+  ],
+  "Owner person:": [
+    "Felelős személy:",
+    "OrganigramPass"
+  ],
   "Owner User": [
     "Tulajdonos személy",
     "Core UI"
+  ],
+  "Owner:": [
+    "Tulajdonos:",
+    "ContactsPass"
   ],
   "P2P & Sync": [
     "P2P & Szinkron",
@@ -11201,10 +11589,6 @@
   ],
   "Parent Group (optional)": [
     "Szülő Cégcsoport (opcionális)",
-    "ContactsPass"
-  ],
-  "Parent group:": [
-    "Cégcsoport:",
     "ContactsPass"
   ],
   "Parent note:": [
@@ -11384,16 +11768,12 @@
     "QueuePass"
   ],
   "People": [
-    "Emberek",
-    "TalkPass & AI"
+    "Személyek",
+    "ContactsPass"
   ],
   "People & Devices": [
     "Emberek & Gépek",
     "TalkPass & AI"
-  ],
-  "PEOPLE AT THIS COMPANY": [
-    "CÉGHEZ TARTOZÓ EMBEREK",
-    "ContactsPass"
   ],
   "Per-application incoming firewall blocking unauthorized ports and unexpected remote network connections.": [
     "Bejövő hálózati kapcsolatok alkalmazásonkénti szűrése a nem kívánt portok és távoli hozzáférések blokkolására.",
@@ -11411,13 +11791,13 @@
     "engedélye",
     "RemotePass"
   ],
+  "Permissions": [
+    "Jogosultságok",
+    "ContactsPass"
+  ],
   "Permitted roots:": [
     "Engedélyezett gyökerek:",
     "AgentPass"
-  ],
-  "Person": [
-    "Személy",
-    "ContactsPass"
   ],
   "Person deleted.": [
     "Személy törölve.",
@@ -11647,6 +12027,18 @@
     "Külön ablak",
     "Core UI"
   ],
+  "Position": [
+    "Pozíció",
+    "ContactsPass"
+  ],
+  "Position / Role": [
+    "Pozíció / Szerep",
+    "ContactsPass"
+  ],
+  "Position:": [
+    "Pozíció:",
+    "ContactsPass"
+  ],
   "Post-Quantum Enclave": [
     "Kvantumbiztos boríték",
     "QueuePass"
@@ -11690,6 +12082,10 @@
   "Preload": [
     "Előtöltés",
     "Core UI"
+  ],
+  "Presence Only": [
+    "Jelenlét",
+    "ContactsPass"
   ],
   "Preserve timestamps": [
     "Időbélyegek megőrzése",
@@ -11883,13 +12279,17 @@
     "ProjectPass Projektek",
     "EditPass"
   ],
+  "ProjectPass Projects & Tasks": [
+    "ProjectPass projektek & feladatok",
+    "ContactsPass"
+  ],
   "projects": [
     "projekt",
     "Settings & Auth"
   ],
   "Projects": [
     "Projektek",
-    "ProjectPass"
+    "ContactsPass"
   ],
   "Projects & tasks": [
     "ProjectPass projektek & feladatok",
@@ -12181,7 +12581,7 @@
   ],
   "Read": [
     "Olvas",
-    "Core UI"
+    "ContactsPass"
   ],
   "Read / Write:": [
     "Olvasás / Írás:",
@@ -12339,10 +12739,6 @@
     "Telemetria frissítése",
     "Core UI"
   ],
-  "Reg. No.": [
-    "Cgj.",
-    "ContactsPass"
-  ],
   "Region": [
     "Régió",
     "CloudPass"
@@ -12361,6 +12757,10 @@
   ],
   "Registered Address": [
     "Székhely cím",
+    "ContactsPass"
+  ],
+  "Registered SkillPass.ID Devices & Owners": [
+    "Regisztrált SkillPass.ID gépek és tulajdonosok",
     "ContactsPass"
   ],
   "Registration No.": [
@@ -12483,10 +12883,6 @@
     "Eltávolítás a bal oldali sáv kedvenceiből",
     "Core UI"
   ],
-  "Remove from starred": [
-    "Eltávolítás a kedvencekből",
-    "ContactsPass"
-  ],
   "Remove label": [
     "Címke eltávolítása",
     "NotesPass"
@@ -12585,7 +12981,7 @@
   ],
   "Reply": [
     "Válasz",
-    "Core UI"
+    "ContactsPass"
   ],
   "Replying to: {0}": [
     "Válasz erre: {0}",
@@ -12610,6 +13006,10 @@
   "Reported, triaged, fixing, resolved": [
     "Bejelentve, kivizsgálás, javítás, visszaigazolva",
     "Core UI"
+  ],
+  "Reporting Hierarchy": [
+    "Vezetői hierarchia",
+    "OrganigramPass"
   ],
   "Requests a summary from the selected AgentPass agent every 12 hours.": [
     "12 óránként összefoglalót kér a választott AgentPass agenttől.",
@@ -12781,7 +13181,7 @@
   ],
   "Revoke": [
     "Visszavonás",
-    "SpaceHub"
+    "ContactsPass"
   ],
   "Revoked": [
     "Visszavonva",
@@ -12817,6 +13217,10 @@
   ],
   "Role": [
     "Szerepkör",
+    "Core UI"
+  ],
+  "Role assignment revoked.": [
+    "Jogosultság visszavonva.",
     "ContactsPass"
   ],
   "Role assignment saved": [
@@ -12839,9 +13243,17 @@
     "szerepkör jogosultság mátrix munkatér audit ai token limit",
     "Core UI"
   ],
+  "Role revoked.": [
+    "Jogosultság visszavonva.",
+    "OrganigramPass"
+  ],
   "Role saved": [
     "Szerepkör elmentve",
     "Core UI"
+  ],
+  "Role Type": [
+    "Szerepkör (Kapcsolat típus)",
+    "ContactsPass"
   ],
   "Role Workspaces": [
     "Munkatér Sablonok",
@@ -12859,6 +13271,10 @@
     "Szerepkör, context ablak...",
     "AgentPass"
   ],
+  "Role:": [
+    "Szerep:",
+    "ContactsPass"
+  ],
   "RolePass — Role permission matrix, custom workspaces & audit log": [
     "RolePass — Szerepkör mátrix, egyedi munkaterek & teljes audit napló",
     "Core UI"
@@ -12871,9 +13287,37 @@
     "RolePass <-> ConnectPass Csatorna Jogosultságok",
     "Core UI"
   ],
+  "RolePass Grants": [
+    "RolePass kiosztások",
+    "OrganigramPass"
+  ],
+  "RolePass Permission Matrix": [
+    "RolePass jogosultsági mátrix",
+    "ContactsPass"
+  ],
   "RolePass Permissions": [
     "RolePass jogosultságok",
-    "Core UI"
+    "OrganigramPass"
+  ],
+  "RolePass Permissions Across Organization": [
+    "RolePass Jogosultsági Összesítő az Organigramban",
+    "OrganigramPass"
+  ],
+  "RolePass Role": [
+    "RolePass szerepkör",
+    "ContactsPass"
+  ],
+  "RolePass role assigned.": [
+    "RolePass szerepkör hozzárendelve.",
+    "ContactsPass"
+  ],
+  "RolePass role granted.": [
+    "RolePass szerepkör kiosztva.",
+    "OrganigramPass"
+  ],
+  "RolePass:": [
+    "RolePass:",
+    "OrganigramPass"
   ],
   "Roll back to this version": [
     "Visszaállás erre a verzióra",
@@ -13300,8 +13744,8 @@
     "Core UI"
   ],
   "Scanning...": [
-    "Ellenőrzés folyamatban...",
-    "EditPass"
+    "Elemzés...",
+    "ContactsPass"
   ],
   "Scanning…": [
     "Szkennelés…",
@@ -13439,10 +13883,6 @@
     "Keresés (codex, claude, qwen...)",
     "AgentPass"
   ],
-  "Search (name, tax ID, IBAN, #tag)...": [
-    "Keresés (név, adószám, IBAN, #címke)...",
-    "ContactsPass"
-  ],
   "Search app, publisher…": [
     "Szoftver, kiadó vagy kategória…",
     "Core UI"
@@ -13487,9 +13927,17 @@
     "Keresés a Marketplace-ben…",
     "SpaceDeck & Store"
   ],
+  "Search member, device, supplier...": [
+    "Keresés név, gép, beszállító...",
+    "OrganigramPass"
+  ],
   "Search models...": [
     "Modell, formátum, függőség...",
     "ModelPass"
+  ],
+  "Search name, company, position...": [
+    "Keresés név, cég, pozíció...",
+    "ContactsPass"
   ],
   "Search notes...": [
     "Keresés a jegyzeteidben...",
@@ -13522,6 +13970,10 @@
   "Searchable Library ({0})": [
     "Kereshető Tároló ({0})",
     "Core UI"
+  ],
+  "secret": [
+    "titok",
+    "ContactsPass"
   ],
   "Secret Env Variable Name": [
     "Titkos ENV változó neve",
@@ -13603,10 +14055,6 @@
     "Fájl / mappa kijelölése és lépés lefelé",
     "Core UI"
   ],
-  "Select a company, person, or AI agent on the left for the full profile, quick data copy, and inline tagging.": [
-    "Válassz ki balról egy céget, személyt vagy AI agentet a teljes profilhoz, gyors adat-másoláshoz és helyben címkézéshez.",
-    "ContactsPass"
-  ],
   "Select a drive to inspect inventory and sharing.": [
     "Válassz egy meghajtót a részletes statisztikákhoz és műveletekhez.",
     "DrivePass"
@@ -13630,6 +14078,10 @@
   "Select an item on the left to edit, configure sharing rules, or send it to another app.": [
     "Válassz ki egy elemet bal oldalon a szerkesztéshez, megosztási szabályok beállításához vagy azonnali továbbításhoz.",
     "ClipPass"
+  ],
+  "Select any person, company, or AI agent from the left A–Z list to inspect their full 360° dossier.": [
+    "Válassz egy személyt, céget vagy AI agentet a bal oldali A–Z listából a teljes 360°-os adatlap megjelenítéséhez.",
+    "ContactsPass"
   ],
   "Select at least 1 file or folder to transfer.": [
     "Jelölj ki legalább 1 beleférő fájlt vagy mappát!",
@@ -13923,6 +14375,10 @@
     "megosztás link fájl küldés",
     "Core UI"
   ],
+  "Share Links": [
+    "Megosztások",
+    "ContactsPass"
+  ],
   "Share links & Vault": [
     "Megosztási linkek & Vault",
     "SpaceDeck & Store"
@@ -13966,6 +14422,10 @@
   "SharePass & TicketsPass (shares & tickets)": [
     "SharePass & TicketsPass (megosztások és jegyek)",
     "Settings & Auth"
+  ],
+  "SharePass Links": [
+    "SharePass megosztási linkek",
+    "ContactsPass"
   ],
   "Sharing & Cloud": [
     "Megosztás & 100 MB Felhő",
@@ -14144,12 +14604,12 @@
     "Core UI"
   ],
   "Single File": [
-    "Csak egy adott fájl",
-    "Core UI"
+    "Egy fájl",
+    "ContactsPass"
   ],
   "Single Folder": [
-    "Csak egy adott mappa",
-    "Core UI"
+    "Egy mappa",
+    "ContactsPass"
   ],
   "SIP Extension": [
     "SIP Mellék / Extension",
@@ -14465,11 +14925,15 @@
   ],
   "Source": [
     "Forrás",
-    "ContactsPass"
+    "Core UI"
   ],
   "Source → Dest": [
     "Honnan → Hova",
     "CopyPass"
+  ],
+  "Source file:": [
+    "Eredeti fájl:",
+    "ContactsPass"
   ],
   "Source Folder or Selected Files": [
     "Forrás mappa vagy kijelölt fájlok",
@@ -14514,6 +14978,10 @@
   "Specific Drive(s)": [
     "Kiválasztott meghajtó(k)",
     "Core UI"
+  ],
+  "Specific Drives": [
+    "Kijelölt meghajtók",
+    "ContactsPass"
   ],
   "Specify a file or folder path!": [
     "Adj meg egy fájl vagy mappa útvonalat!",
@@ -14570,6 +15038,14 @@
   "Standard Kanban": [
     "Általános Kanban",
     "Core UI"
+  ],
+  "Star": [
+    "Kedvenc",
+    "ContactsPass"
+  ],
+  "Starred": [
+    "Kedvencek",
+    "ContactsPass"
   ],
   "Starred first": [
     "Kedvencek elöl",
@@ -14747,6 +15223,10 @@
     "Tárhely hatókör",
     "Core UI"
   ],
+  "Storage scope:": [
+    "Tárhely kör:",
+    "ContactsPass"
+  ],
   "Storage, Sync & Deck": [
     "Tárhely, Szinkron & Space Deck",
     "Core UI"
@@ -14911,10 +15391,6 @@
     "Alprojektek",
     "ProjectPass"
   ],
-  "Subtitle / Role": [
-    "Alcím / Szerep",
-    "ContactsPass"
-  ],
   "succeeded": [
     "sikeres",
     "CopyPass"
@@ -14950,6 +15426,10 @@
   "Suppliers": [
     "Beszállítók",
     "SpaceHub"
+  ],
+  "Suppliers & Companies": [
+    "Beszállítók & Cégek",
+    "OrganigramPass"
   ],
   "Suppliers, Key Clients": [
     "Beszállítók, Kiemelt Ügyfelek",
@@ -15183,10 +15663,6 @@
     "Címkék",
     "ContactsPass"
   ],
-  "TAGS": [
-    "CÍMKÉK",
-    "ContactsPass"
-  ],
   "Tags (comma-separated)": [
     "Címkék (vesszővel)",
     "ContactsPass"
@@ -15198,6 +15674,10 @@
   "Tags separated by commas…": [
     "Címkék vesszővel elválasztva…",
     "ClipPass"
+  ],
+  "Tags:": [
+    "Címkék:",
+    "ContactsPass"
   ],
   "Take a note...": [
     "Jegyzet írása...",
@@ -15218,6 +15698,10 @@
   "TalkPass (P2P) internal Iroh channels are end-to-end encrypted by default and need no external API key.": [
     "A TalkPass (P2P) belső Iroh csatorna alapból kvantumtitkosított és hálózatfüggetlen, nem igényel külső API kulcsot.",
     "Core UI"
+  ],
+  "TalkPass & ConnectPass Conversations": [
+    "TalkPass & ConnectPass beszélgetések",
+    "ContactsPass"
   ],
   "TalkPass Communication": [
     "TalkPass Kommunikáció",
@@ -15671,10 +16155,6 @@
     "Cím (pl. React Audit SKILL.md vagy Production Guardrail)…",
     "ClipPass"
   ],
-  "Title / Position": [
-    "Beosztás",
-    "ContactsPass"
-  ],
   "Title Case": [
     "Címsor (Title)",
     "Core UI"
@@ -15750,6 +16230,10 @@
   "Toggle visibility": [
     "Mutat/Rejt",
     "Core UI"
+  ],
+  "tok/day": [
+    "token/nap",
+    "ContactsPass"
   ],
   "Token Missing": [
     "Hiányzik a token",
@@ -15960,8 +16444,12 @@
     "NotesPass"
   ],
   "Unassigned": [
-    "Kiosztásra vár",
-    "QueuePass"
+    "Nincs megadva",
+    "ContactsPass"
+  ],
+  "Unassigned Department": [
+    "Osztály nélküli",
+    "OrganigramPass"
   ],
   "unchanged": [
     "változatlan",
@@ -15991,21 +16479,17 @@
     "Mappa nélkül",
     "NotesPass"
   ],
-  "Unified company, person, and AI agent directory · 360° profile, company tree, quick tagging, and SkillPass.id organization links": [
-    "Egységes cég-, személy- és AI agent címtár · 360°-os profil, cégfa, gyors címkézés és SkillPass.id szervezet kapcsolat",
-    "ContactsPass"
-  ],
   "Unified Internal & Channel Sync": [
     "Csatlakoztatott modulok egygombos adatgyűjtése",
     "Core UI"
   ],
+  "Unified view of machine, storage, AI quota & module permissions per member or supplier.": [
+    "Minden munkatárs, tulajdonos és külső beszállító gép-, tárhely-, AI- és moduljogosultsága egy helyen.",
+    "OrganigramPass"
+  ],
   "Unknown": [
     "Ismeretlen",
     "TalkPass & AI"
-  ],
-  "unknown OS": [
-    "ismeretlen OS",
-    "ContactsPass"
   ],
   "Unlimited": [
     "Korlátlan",
@@ -16084,8 +16568,8 @@
     "ClipPass"
   ],
   "Untitled note": [
-    "Névtelen jegyzet",
-    "NotesPass"
+    "Cím nélküli jegyzet",
+    "ContactsPass"
   ],
   "Untitled sub-note": [
     "Névtelen aljegyzet",
