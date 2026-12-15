@@ -164,7 +164,10 @@ import type {
   TalkDirectoryDto,
   TalkIceServersResponseDto,
   TalkMessageDto,
+  TalkNotificationPrefsDto,
+  TalkOverlayCapabilitiesDto,
   TalkSyncResultDto,
+  TalkUnreadSummaryDto,
   TermsAcceptanceRecord,
   TermsStatusDto,
   TaskAttachmentDto,
@@ -212,6 +215,12 @@ declare global {
       isPlayStoreInstall?: () => boolean;
       consumePendingAuthCallback?: () => string;
       consumePendingCopyPass?: () => string;
+      requestNotificationPermission?: () => boolean;
+      getNotificationPermissionStatus?: () => string;
+      openBubbleSettings?: () => boolean;
+      registerDaemonForTalkPush?: (daemonUrl: string, token: string, bgEnabled: boolean) => boolean;
+      showTalkNotification?: (payloadJson: string) => boolean;
+      consumePendingTalkChannel?: () => string;
     };
   }
 }
@@ -338,6 +347,97 @@ export function getAndroidDeviceDiagnostics(): AndroidDeviceDiagnostics | null {
       if (raw) {
         return JSON.parse(raw) as AndroidDeviceDiagnostics;
       }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export interface AndroidNotificationStatus {
+  supported: boolean;
+  granted: boolean;
+  bubbles_enabled: boolean;
+  bg_service_active: boolean;
+  sdk_int: number;
+}
+
+export function requestAndroidNotificationPermission(): boolean {
+  if (typeof window !== "undefined" && window.SkillPassAndroid?.requestNotificationPermission) {
+    try {
+      return Boolean(window.SkillPassAndroid.requestNotificationPermission());
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export function getAndroidNotificationStatus(): AndroidNotificationStatus | null {
+  if (typeof window !== "undefined" && window.SkillPassAndroid?.getNotificationPermissionStatus) {
+    try {
+      const raw = window.SkillPassAndroid.getNotificationPermissionStatus();
+      if (raw) {
+        return JSON.parse(raw) as AndroidNotificationStatus;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function openAndroidBubbleSettings(): boolean {
+  if (typeof window !== "undefined" && window.SkillPassAndroid?.openBubbleSettings) {
+    try {
+      return Boolean(window.SkillPassAndroid.openBubbleSettings());
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export function registerAndroidDaemonForTalkPush(
+  daemonUrl: string,
+  token: string,
+  bgEnabled: boolean
+): boolean {
+  if (typeof window !== "undefined" && window.SkillPassAndroid?.registerDaemonForTalkPush) {
+    try {
+      return Boolean(window.SkillPassAndroid.registerDaemonForTalkPush(daemonUrl, token, bgEnabled));
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export function showAndroidTalkNotification(payload: {
+  channelId: string;
+  channelName: string;
+  senderName: string;
+  body: string;
+  messageId?: string;
+  bubbleEnabled?: boolean;
+  soundEnabled?: boolean;
+  isDirect?: boolean;
+}): boolean {
+  if (typeof window !== "undefined" && window.SkillPassAndroid?.showTalkNotification) {
+    try {
+      return Boolean(window.SkillPassAndroid.showTalkNotification(JSON.stringify(payload)));
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export function consumePendingAndroidTalkChannel(): string | null {
+  if (typeof window !== "undefined" && window.SkillPassAndroid?.consumePendingTalkChannel) {
+    try {
+      const val = window.SkillPassAndroid.consumePendingTalkChannel();
+      return val && val.trim().length > 0 ? val.trim() : null;
     } catch {
       return null;
     }
@@ -1482,6 +1582,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(req),
     }),
+  talkNotificationPrefsGet: () =>
+    apiFetch<TalkNotificationPrefsDto>("/api/talk/notification-prefs"),
+  talkNotificationPrefsSet: (prefs: TalkNotificationPrefsDto) =>
+    apiFetch<TalkNotificationPrefsDto>("/api/talk/notification-prefs", {
+      method: "PUT",
+      body: JSON.stringify(prefs),
+    }),
+  talkUnreadSummary: (sinceMs = 0) =>
+    apiFetch<TalkUnreadSummaryDto>(`/api/talk/unread-summary?since_ms=${encodeURIComponent(String(sinceMs))}`),
   // RemotePass / NodePass
   listRemoteHosts: () => apiFetch<RemoteHostDto[]>("/api/remote/hosts"),
   upsertRemoteHost: (req: {
@@ -2992,6 +3101,107 @@ export async function focusMainWindow(): Promise<void> {
     } catch {
       // best effort
     }
+  }
+}
+
+export async function getTalkOverlayCapabilities(): Promise<TalkOverlayCapabilitiesDto | null> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__) {
+    if (typeof window !== "undefined" && window.SkillPassAndroid) {
+      return {
+        platform: "android",
+        supports_floating_bubble: true,
+        supports_native_push: true,
+        wayland_limited: false,
+        macos_floating_dock: false,
+      };
+    }
+    return {
+      platform: "web",
+      supports_floating_bubble: false,
+      supports_native_push: typeof Notification !== "undefined",
+      wayland_limited: false,
+      macos_floating_dock: false,
+    };
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<TalkOverlayCapabilitiesDto>("get_talk_overlay_capabilities");
+  } catch {
+    return null;
+  }
+}
+
+export async function showTalkBubble(): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("show_talk_bubble");
+  }
+}
+
+export async function hideTalkBubble(): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("hide_talk_bubble");
+  }
+}
+
+export async function moveTalkBubbleBy(dx: number, dy: number): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("move_talk_bubble_by", { dx, dy });
+  }
+}
+
+export async function snapTalkBubbleToEdge(): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("snap_talk_bubble_to_edge");
+  }
+}
+
+export async function toggleTalkPopover(channelId?: string | null): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("toggle_talk_popover", { channelId: channelId ?? null });
+  }
+}
+
+export async function openTalkChannelInMain(channelId?: string | null): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_talk_channel_in_main", { channelId: channelId ?? null });
+  }
+}
+
+export async function sendTalkNativeNotification(payload: {
+  title: string;
+  body: string;
+  channelId?: string | null;
+  sound?: boolean;
+}): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    if (window.SkillPassAndroid) {
+      showAndroidTalkNotification({
+        channelId: payload.channelId || "chn_general",
+        channelName: "TalkPass",
+        senderName: payload.title,
+        body: payload.body,
+        soundEnabled: payload.sound ?? true,
+        bubbleEnabled: true,
+      });
+      return;
+    }
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("send_talk_native_notification", {
+      title: payload.title,
+      body: payload.body,
+      channelId: payload.channelId ?? null,
+      sound: payload.sound ?? true,
+    });
+    return;
+  }
+  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+    new Notification(payload.title, { body: payload.body });
   }
 }
 

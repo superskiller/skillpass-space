@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capability for FilePass 2.0 Commander",
-  "windows": ["main", "app-*", "note-*"],
+  "windows": ["main", "app-*", "note-*", "talk-bubble", "talk-popover"],
   "permissions": ["core:default"]
 }

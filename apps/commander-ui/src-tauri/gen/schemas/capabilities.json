@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capability for FilePass 2.0 Commander","local":true,"windows":["main","app-*","note-*"],"permissions":["core:default"]}}
+{"default":{"identifier":"default","description":"Default capability for FilePass 2.0 Commander","local":true,"windows":["main","app-*","note-*","talk-bubble","talk-popover"],"permissions":["core:default"]}}

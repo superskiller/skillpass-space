@@ -948,6 +948,13 @@ export interface TalkPassAppSettings {
   default_lang: string;
   auto_translate: boolean;
   record_agent_sessions: boolean;
+  notify_enabled?: boolean;
+  bubble_enabled?: boolean;
+  notify_scope?: TalkNotifyScope;
+  notify_preview?: TalkNotifyPreview;
+  notify_sound?: boolean;
+  notify_dnd?: boolean;
+  android_bg_service?: boolean;
 }
 
 export interface DrivePassAppSettings {
@@ -1646,6 +1653,36 @@ export interface TalkSyncResultDto {
   peers_contacted: number;
   sync_dir_active: boolean;
   cloud_synced?: boolean;
+}
+
+export type TalkNotifyScope = "all" | "direct_mentions" | "none";
+export type TalkNotifyPreview = "sender_and_body" | "sender_only" | "hidden";
+
+export interface TalkNotificationPrefsDto {
+  notify_enabled: boolean;
+  bubble_enabled: boolean;
+  notify_scope: TalkNotifyScope;
+  notify_preview: TalkNotifyPreview;
+  notify_sound: boolean;
+  notify_dnd: boolean;
+  android_bg_service: boolean;
+}
+
+export interface TalkOverlayCapabilitiesDto {
+  platform: string;
+  supports_floating_bubble: boolean;
+  supports_native_push: boolean;
+  wayland_limited: boolean;
+  macos_floating_dock: boolean;
+}
+
+export interface TalkUnreadSummaryDto {
+  local_node_id: string;
+  self_display_name: string;
+  prefs: TalkNotificationPrefsDto;
+  server_time_ms: number;
+  channels: TalkChannelDto[];
+  recent_messages: TalkMessageDto[];
 }
 
 export interface ConvertTalkResultDto {

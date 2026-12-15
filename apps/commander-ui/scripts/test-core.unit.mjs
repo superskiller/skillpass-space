@@ -12,6 +12,7 @@ const UI_ROOT = path.resolve(import.meta.dirname, "..");
 let keyboard;
 let paneHelpers;
 let transferEta;
+let talkNotifications;
 let tmpDir;
 
 before(async () => {
@@ -22,6 +23,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/keyboard.ts"),
       path.join(UI_ROOT, "src/utils/paneHelpers.ts"),
       path.join(UI_ROOT, "src/utils/transferEta.ts"),
+      path.join(UI_ROOT, "src/utils/talkNotifications.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -33,6 +35,7 @@ before(async () => {
   keyboard = await import(pathToFileURL(path.join(tmpDir, "keyboard.js")).href);
   paneHelpers = await import(pathToFileURL(path.join(tmpDir, "paneHelpers.js")).href);
   transferEta = await import(pathToFileURL(path.join(tmpDir, "transferEta.js")).href);
+  talkNotifications = await import(pathToFileURL(path.join(tmpDir, "talkNotifications.js")).href);
 });
 
 after(() => {
@@ -148,6 +151,159 @@ describe("Transfer ETA Helpers", () => {
     assert.equal(transferEta.formatTransferEta(720, trHu, fmtHu), "~12 perc");
     assert.equal(transferEta.formatTransferEta(3900, trHu, fmtHu), "~1 ó 5 p");
     assert.equal(transferEta.formatTransferEta(7200, trEn, fmtEn), "~2h");
+  });
+});
+
+describe("TalkPass Notification & Bubble Helpers", () => {
+  const trEn = (_hu, en) => en;
+  const trHu = (hu, _en) => hu;
+
+  test("normalizes notification prefs safely", () => {
+    const p = talkNotifications.normalizeTalkNotificationPrefs({
+      notify_scope: "MENTIONS",
+      notify_preview: "zk",
+      bubble_enabled: true,
+    });
+    assert.equal(p.notify_enabled, true);
+    assert.equal(p.bubble_enabled, true);
+    assert.equal(p.notify_scope, "direct_mentions");
+    assert.equal(p.notify_preview, "hidden");
+    assert.equal(p.android_bg_service, true);
+  });
+
+  test("filters own messages, DND, duplicates, focused channel, and mention scopes", () => {
+    const channelsById = new Map([
+      ["chn_general", { id: "chn_general", name: "Általános", kind: "channel", target_type: "room" }],
+      ["chn_dm", { id: "chn_dm", name: "Katalin", kind: "direct", target_type: "dm_user" }],
+    ]);
+    const incomingMsg = {
+      id: "m1",
+      channel_id: "chn_general",
+      sender: "Katalin",
+      kind: "text",
+      body: "Szia @istvan.kerek, megjött a fájl!",
+      translated_body: "",
+      lang: "hu",
+      attachment_uri: "",
+      attachment_name: "",
+      sender_device_id: "node_remote",
+      delivery_status: "received_p2p",
+      created_at_ms: 1000,
+    };
+    const seen = new Set();
+
+    // Suppress own device
+    assert.equal(
+      talkNotifications.shouldNotifyIncomingTalkMessage(incomingMsg, null, {
+        localDeviceId: "node_remote",
+        channelsById,
+      }),
+      false
+    );
+    // Suppress when main window focused on same channel
+    assert.equal(
+      talkNotifications.shouldNotifyIncomingTalkMessage(incomingMsg, null, {
+        localDeviceId: "node_local",
+        mainWindowFocused: true,
+        activeApp: "talkpass",
+        activeChannelId: "chn_general",
+        channelsById,
+      }),
+      false
+    );
+    // Suppress when DND active
+    assert.equal(
+      talkNotifications.shouldNotifyIncomingTalkMessage(
+        incomingMsg,
+        { notify_dnd: true },
+        { localDeviceId: "node_local", channelsById }
+      ),
+      false
+    );
+    // direct_mentions matches @mention
+    assert.equal(
+      talkNotifications.shouldNotifyIncomingTalkMessage(
+        incomingMsg,
+        { notify_scope: "direct_mentions" },
+        { localDeviceId: "node_local", selfIdentityName: "istvan.kerek", channelsById }
+      ),
+      true
+    );
+    // direct_mentions blocks unrelated room messages without mention
+    assert.equal(
+      talkNotifications.shouldNotifyIncomingTalkMessage(
+        { ...incomingMsg, id: "m2", body: "Általános státusz frissítés" },
+        { notify_scope: "direct_mentions" },
+        { localDeviceId: "node_local", selfIdentityName: "istvan.kerek", channelsById }
+      ),
+      false
+    );
+    // direct_mentions allows DM channel even without @mention
+    assert.equal(
+      talkNotifications.shouldNotifyIncomingTalkMessage(
+        { ...incomingMsg, id: "m3", channel_id: "chn_dm", body: "Szia!" },
+        { notify_scope: "direct_mentions" },
+        { localDeviceId: "node_local", channelsById }
+      ),
+      true
+    );
+    // Deduplicates seen messages
+    seen.add("m1");
+    assert.equal(
+      talkNotifications.shouldNotifyIncomingTalkMessage(incomingMsg, null, {
+        localDeviceId: "node_local",
+        seenMessageIds: seen,
+        channelsById,
+      }),
+      false
+    );
+  });
+
+  test("formats Zero-Knowledge privacy preview levels accurately", () => {
+    const msg = {
+      id: "m10",
+      channel_id: "c1",
+      sender: "István",
+      kind: "text",
+      body: "Titkos szerződés aláírva a Vaultban.",
+      translated_body: "",
+      lang: "hu",
+      attachment_uri: "",
+      attachment_name: "",
+      created_at_ms: 100,
+    };
+    const full = talkNotifications.formatTalkNotificationContent(msg, "Általános", "sender_and_body", trHu);
+    assert.equal(full.title, "István · #Általános");
+    assert.equal(full.body, "Titkos szerződés aláírva a Vaultban.");
+
+    const senderOnly = talkNotifications.formatTalkNotificationContent(msg, "Általános", "sender_only", trEn);
+    assert.equal(senderOnly.title, "István · #Általános");
+    assert.equal(senderOnly.body, "New message in room");
+
+    const hidden = talkNotifications.formatTalkNotificationContent(msg, "Általános", "hidden", trHu);
+    assert.equal(hidden.title, "SkillPass TalkPass");
+    assert.equal(hidden.body, "Új titkosított üzenet érkezett");
+  });
+
+  test("buildBubbleHeads orders unread heads first and caps count", () => {
+    const channels = [
+      { id: "c1", name: "Általános", kind: "channel", updated_at_ms: 500 },
+      { id: "c2", name: "Katalin", kind: "direct", target_type: "dm_user", updated_at_ms: 200 },
+      { id: "c3", name: "Fejlesztők", kind: "channel", updated_at_ms: 400 },
+    ];
+    const heads = talkNotifications.buildBubbleHeads(
+      { c2: 3 },
+      channels,
+      {
+        c2: { id: "m2", channel_id: "c2", sender: "Katalin", body: "Küldtem linket", created_at_ms: 900 },
+      },
+      2
+    );
+    assert.equal(heads.length, 2);
+    assert.equal(heads[0].channelId, "c2");
+    assert.equal(heads[0].unreadCount, 3);
+    assert.equal(heads[0].isDirect, true);
+    assert.equal(heads[1].channelId, "c1");
   });
 });
 

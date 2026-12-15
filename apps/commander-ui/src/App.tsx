@@ -48,15 +48,24 @@ import {
   api,
   consumeAndroidAuthCallback,
   consumeAndroidCopyPassPayload,
+  consumePendingAndroidTalkChannel,
   fetchRawText,
   focusMainWindow,
+  getDaemonConnection,
   isMobileStoreBuild,
   openExternalBrowserUrl,
   openWebPassWindow,
+  registerAndroidDaemonForTalkPush,
+  showAndroidTalkNotification,
   startSkillPassLogin,
   subscribeTransferEvents,
   syncAndroidTheme,
 } from "./api/client";
+import {
+  formatTalkNotificationContent,
+  normalizeTalkNotificationPrefs,
+  shouldNotifyIncomingTalkMessage,
+} from "./utils/talkNotifications";
 import { AppRail } from "./components/AppRail";
 import { AppTopbar } from "./components/AppTopbar";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
@@ -178,6 +187,12 @@ const SyncView = lazy(() =>
 const TalkPassView = lazy(() =>
   import("./components/TalkPassView").then((m) => ({ default: m.TalkPassView }))
 );
+const TalkBubbleOverlay = lazy(() =>
+  import("./components/TalkBubbleOverlay").then((m) => ({ default: m.TalkBubbleOverlay }))
+);
+const TalkMiniPopover = lazy(() =>
+  import("./components/TalkMiniPopover").then((m) => ({ default: m.TalkMiniPopover }))
+);
 const VaultView = lazy(() =>
   import("./components/VaultView").then((m) => ({ default: m.VaultView }))
 );
@@ -218,6 +233,9 @@ import type {
   SpaceAppId,
   SpaceProfileConfig,
   SyncDashboardDto,
+  TalkChannelDto,
+  TalkMessageDto,
+  TalkNotificationPrefsDto,
   TransferJob,
   TransferMode,
   UpdateStatusDto,
@@ -227,8 +245,11 @@ import type {
   WorkspaceMemberDto,
 } from "./types/api";
 
-export const App: React.FC = () => {
+const MainSpaceApp: React.FC = () => {
   const { lang, setLang, t, tr, reloadCustomLocales, trf } = useI18n();
+  const [focusTalkChannelId, setFocusTalkChannelId] = useState<string | null>(() =>
+    consumePendingAndroidTalkChannel()
+  );
   const popoutApp = useMemo<SpaceAppId | null>(() => {
     return resolvePopoutSpaceAppId(new URLSearchParams(window.location.search).get("app"));
   }, []);
@@ -993,11 +1014,16 @@ export const App: React.FC = () => {
           app?: SpaceAppId | "nodepass" | null;
           vaultTab?: "catalog" | "search" | "secrets" | "skillpass" | null;
           settingsTab?: SettingsTab | null;
+          channelId?: string | null;
         }>("tray-navigate", (ev) => {
           const p = ev.payload || {};
           if (p.app) setActiveApp(p.app === "nodepass" ? "remotepass" : p.app);
           if (p.vaultTab) setVaultTab(p.vaultTab);
           if (p.settingsTab) setSettingsTab(p.settingsTab);
+          if (p.channelId) {
+            setActiveApp("talkpass");
+            setFocusTalkChannelId(p.channelId);
+          }
         });
         if (cancelled) {
           fn();
@@ -1506,7 +1532,26 @@ export const App: React.FC = () => {
         void syncAuthNow(custom.detail.url);
       }
     };
+    const onOpenTalkChannel = (e: Event) => {
+      const chId = (e as CustomEvent<{ channelId?: string }>).detail?.channelId;
+      if (chId && chId.trim()) {
+        setFocusTalkChannelId(chId.trim());
+        setActiveApp("talkpass");
+      }
+    };
+    window.addEventListener("skillpass:open-talk-channel", onOpenTalkChannel);
+    const pendingTalk = consumePendingAndroidTalkChannel();
+    if (pendingTalk) {
+      setFocusTalkChannelId(pendingTalk);
+      setActiveApp("talkpass");
+    }
+
     const onResumed = () => {
+      const pendingTalkResume = consumePendingAndroidTalkChannel();
+      if (pendingTalkResume) {
+        setFocusTalkChannelId(pendingTalkResume);
+        setActiveApp("talkpass");
+      }
       const pending = consumeAndroidAuthCallback();
       if (pending) {
         void syncAuthNow(pending);
@@ -1594,6 +1639,7 @@ export const App: React.FC = () => {
       window.removeEventListener("skillpass:auth-callback", onCallback);
       window.removeEventListener("skillpass:auth-resumed", onResumed);
       window.removeEventListener("skillpass:copypass-incoming", onCopyPassIncoming);
+      window.removeEventListener("skillpass:open-talk-channel", onOpenTalkChannel);
       window.removeEventListener("focus", onResumed);
       document.removeEventListener("visibilitychange", onVis);
       unlistenAuthResumed?.();
@@ -1601,6 +1647,157 @@ export const App: React.FC = () => {
       unlistenPassIntent?.();
     };
   }, [applyImportedProfile, authStatus?.authenticated, authStatus?.login_in_progress, lang]);
+
+  // Global TalkPass push & Android Bubbles bridge (active regardless of which module is focused)
+  const activeAppRef = useRef<SpaceAppId>(activeApp);
+  activeAppRef.current = activeApp;
+  const focusTalkChRef = useRef<string | null>(focusTalkChannelId);
+  focusTalkChRef.current = focusTalkChannelId;
+  useEffect(() => {
+    if (popoutApp) return;
+    let closed = false;
+    let ws: WebSocket | null = null;
+    let retryTimer: number | undefined;
+    let prefsState: TalkNotificationPrefsDto = normalizeTalkNotificationPrefs(null);
+    let localNodeId = "";
+    let selfDisplayName = "";
+    const channelsById = new Map<string, TalkChannelDto>();
+    const seenIds = new Set<string>();
+    let daemonConnUrl = "";
+    let daemonConnToken = "";
+
+    const syncAndroidPush = () => {
+      if (window.SkillPassAndroid && daemonConnUrl && daemonConnToken) {
+        registerAndroidDaemonForTalkPush(
+          daemonConnUrl,
+          daemonConnToken,
+          Boolean(prefsState.notify_enabled && prefsState.android_bg_service && !prefsState.notify_dnd)
+        );
+      }
+    };
+
+    const connectPushBus = async () => {
+      try {
+        const [conn, summary] = await Promise.all([
+          getDaemonConnection(),
+          api.talkUnreadSummary(0).catch(() => null),
+        ]);
+        if (closed) return;
+        daemonConnUrl = conn.url;
+        daemonConnToken = conn.token;
+        if (summary) {
+          localNodeId = summary.local_node_id || "";
+          selfDisplayName = summary.self_display_name || "";
+          prefsState = normalizeTalkNotificationPrefs(summary.prefs);
+          for (const ch of summary.channels || []) {
+            channelsById.set(ch.id, ch);
+          }
+          for (const m of summary.recent_messages || []) {
+            seenIds.add(m.id);
+          }
+        }
+        syncAndroidPush();
+
+        const wsBase = conn.url.replace(/^http/, "ws");
+        ws = new WebSocket(`${wsBase}/ws/call?room=${encodeURIComponent("talk:__all__")}`);
+        ws.onmessage = (evt) => {
+          try {
+            const parsed = JSON.parse(evt.data) as {
+              type?: string;
+              incoming?: boolean;
+              channel_name?: string;
+              payload?: TalkMessageDto & TalkNotificationPrefsDto & TalkChannelDto;
+            };
+            if (parsed.type === "talk_notification_prefs_updated" && parsed.payload) {
+              prefsState = normalizeTalkNotificationPrefs(parsed.payload);
+              syncAndroidPush();
+              return;
+            }
+            if (parsed.type === "talk_channel_updated" && parsed.payload?.id) {
+              channelsById.set(parsed.payload.id, parsed.payload);
+              return;
+            }
+            if (parsed.type === "talk_message" && parsed.payload?.id && parsed.incoming) {
+              const msg = parsed.payload as TalkMessageDto;
+              const shouldPush = shouldNotifyIncomingTalkMessage(msg, prefsState, {
+                localDeviceId: localNodeId,
+                selfIdentityName: selfDisplayName,
+                seenMessageIds: seenIds,
+                mainWindowFocused: document.hasFocus(),
+                activeApp: activeAppRef.current,
+                activeChannelId: focusTalkChRef.current || undefined,
+                channelsById,
+              });
+              seenIds.add(msg.id);
+              if (seenIds.size > 2000) seenIds.clear();
+              if (!shouldPush) return;
+
+              const ch = channelsById.get(msg.channel_id);
+              const chName = parsed.channel_name || ch?.name || "TalkPass";
+              const formatted = formatTalkNotificationContent(
+                msg,
+                chName,
+                prefsState.notify_preview,
+                tr
+              );
+              const isDirect =
+                ch?.target_type === "dm_user" ||
+                ch?.target_type === "dm_device" ||
+                ch?.target_type === "dm_agent" ||
+                ch?.kind === "direct";
+
+              if (window.SkillPassAndroid) {
+                showAndroidTalkNotification({
+                  channelId: msg.channel_id,
+                  channelName: chName,
+                  senderName:
+                    prefsState.notify_preview === "hidden" ? "SkillPass TalkPass" : formatted.title,
+                  body: formatted.body,
+                  messageId: msg.id,
+                  bubbleEnabled: prefsState.bubble_enabled,
+                  soundEnabled: prefsState.notify_sound,
+                  isDirect,
+                });
+              } else if (
+                !window.__TAURI_INTERNALS__ &&
+                typeof Notification !== "undefined" &&
+                Notification.permission === "granted" &&
+                !document.hasFocus()
+              ) {
+                const n = new Notification(formatted.title, {
+                  body: formatted.body,
+                  tag: `talkpass-${msg.channel_id}`,
+                });
+                n.onclick = () => {
+                  window.focus();
+                  setFocusTalkChannelId(msg.channel_id);
+                  setActiveApp("talkpass");
+                };
+              }
+            }
+          } catch {
+            // ignore non-json frames
+          }
+        };
+        ws.onclose = () => {
+          if (!closed) {
+            retryTimer = window.setTimeout(() => void connectPushBus(), 2500);
+          }
+        };
+      } catch {
+        if (!closed) {
+          retryTimer = window.setTimeout(() => void connectPushBus(), 3000);
+        }
+      }
+    };
+    void connectPushBus();
+
+    return () => {
+      closed = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+      ws?.close();
+    };
+  }, [popoutApp, tr]);
 
   useEffect(() => {
     if (!authStatus?.login_in_progress) return;
@@ -3608,6 +3805,8 @@ export const App: React.FC = () => {
               {activeApp === "talkpass" && (
                 <TalkPassView
                   isMobile={isMobile}
+                  initialChannelId={focusTalkChannelId}
+                  onConsumeInitialChannel={() => setFocusTalkChannelId(null)}
                   currentUserLabel={
                     authStatus?.user?.name ||
                     authStatus?.user?.email ||
@@ -5653,4 +5852,27 @@ export const App: React.FC = () => {
       {toastMsg && <div className="toast-pill">{toastMsg}</div>}
     </div>
   );
+};
+
+export const App: React.FC = () => {
+  const overlayMode = useMemo(() => {
+    const m = new URLSearchParams(window.location.search).get("mode");
+    return m === "talk-bubble" || m === "talk-popover" ? m : null;
+  }, []);
+
+  if (overlayMode === "talk-bubble") {
+    return (
+      <Suspense fallback={null}>
+        <TalkBubbleOverlay />
+      </Suspense>
+    );
+  }
+  if (overlayMode === "talk-popover") {
+    return (
+      <Suspense fallback={null}>
+        <TalkMiniPopover />
+      </Suspense>
+    );
+  }
+  return <MainSpaceApp />;
 };

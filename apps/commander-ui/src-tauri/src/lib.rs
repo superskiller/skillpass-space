@@ -1,5 +1,6 @@
 #[cfg(not(mobile))]
 mod autostart;
+mod talk_overlay;
 
 #[cfg(not(mobile))]
 use std::path::Path;
@@ -33,6 +34,8 @@ struct TrayNavigatePayload {
     vault_tab: Option<String>,
     #[serde(rename = "settingsTab")]
     settings_tab: Option<String>,
+    #[serde(rename = "channelId")]
+    channel_id: Option<String>,
 }
 
 struct DaemonState {
@@ -109,7 +112,7 @@ fn focus_main_window(app: tauri::AppHandle) {
 fn focus_main_window(_app: tauri::AppHandle) {}
 
 #[cfg(not(mobile))]
-fn navigate_in_app(app: &tauri::AppHandle, payload: TrayNavigatePayload) {
+pub(crate) fn navigate_in_app(app: &tauri::AppHandle, payload: TrayNavigatePayload) {
     show_main_window(app);
     let _ = app.emit("tray-navigate", payload);
 }
@@ -205,6 +208,13 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let nav_talkpass = MenuItem::with_id(app, "nav_talkpass", "TalkPass", true, None::<&str>)?;
+    let toggle_talk_bubble = MenuItem::with_id(
+        app,
+        "toggle_talk_bubble",
+        "TalkPass — Lebegő buborék",
+        true,
+        None::<&str>,
+    )?;
     let nav_nodepass = MenuItem::with_id(app, "nav_nodepass", "NodePass", true, None::<&str>)?;
     let nav_screenpass = MenuItem::with_id(
         app,
@@ -260,6 +270,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
             &nav_drives,
             &nav_skillpass_id,
             &nav_talkpass,
+            &toggle_talk_bubble,
             &nav_nodepass,
             &nav_copypass,
             &nav_screenpass,
@@ -298,6 +309,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("filepass".to_string()),
                         vault_tab: None,
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "nav_sync" => navigate_in_app(
@@ -306,6 +318,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("sync".to_string()),
                         vault_tab: None,
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "sync_now" => {
@@ -343,6 +356,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("vault".to_string()),
                         vault_tab: Some("catalog".to_string()),
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "nav_drives" => navigate_in_app(
@@ -351,6 +365,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("drives".to_string()),
                         vault_tab: None,
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "nav_skillpass_id" => navigate_in_app(
@@ -359,6 +374,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("vault".to_string()),
                         vault_tab: Some("skillpass".to_string()),
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "nav_talkpass" => navigate_in_app(
@@ -367,14 +383,25 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("talkpass".to_string()),
                         vault_tab: None,
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
+                "toggle_talk_bubble" => {
+                    if let Some(bub) = app.get_webview_window("talk-bubble")
+                        && bub.is_visible().unwrap_or(false)
+                    {
+                        let _ = talk_overlay::hide_talk_bubble(app.clone());
+                    } else {
+                        let _ = talk_overlay::show_talk_bubble(app.clone());
+                    }
+                }
                 "nav_nodepass" => navigate_in_app(
                     app,
                     TrayNavigatePayload {
                         app: Some("nodepass".to_string()),
                         vault_tab: None,
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "nav_screenpass" => navigate_in_app(
@@ -383,6 +410,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("screenpass".to_string()),
                         vault_tab: None,
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "nav_copypass" => navigate_in_app(
@@ -391,6 +419,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("copypass".to_string()),
                         vault_tab: None,
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "nav_clippass" => navigate_in_app(
@@ -399,6 +428,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: Some("clippass".to_string()),
                         vault_tab: None,
                         settings_tab: None,
+                        channel_id: None,
                     },
                 ),
                 "open_settings" => navigate_in_app(
@@ -407,6 +437,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         app: None,
                         vault_tab: None,
                         settings_tab: Some("general".to_string()),
+                        channel_id: None,
                     },
                 ),
                 "quit" => {
@@ -693,6 +724,107 @@ pub fn run() {
                 token: handle.token.clone(),
             };
             let tray = handle.tray_control();
+            #[cfg(not(mobile))]
+            let mut talk_rx = handle.subscribe_talk_events();
+            #[cfg(not(mobile))]
+            let local_node_id = handle.local_node_id().to_string();
+            #[cfg(not(mobile))]
+            let talk_vault_dir = handle.vault_dir().to_path_buf();
+
+            #[cfg(not(mobile))]
+            {
+                let app_notify = app.handle().clone();
+                let init_prefs = filepass_daemon::load_talk_notification_prefs(&talk_vault_dir);
+                if init_prefs.bubble_enabled && !init_prefs.notify_dnd {
+                    let _ = talk_overlay::show_talk_bubble(app_notify.clone());
+                }
+                let node_id_bg = local_node_id;
+                let vdir_bg = talk_vault_dir;
+                rt.spawn(async move {
+                    let mut seen_ids = std::collections::HashSet::<String>::new();
+                    loop {
+                        match talk_rx.recv().await {
+                            Ok(raw) => {
+                                let Ok(ev) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                                    continue;
+                                };
+                                if ev.get("room").and_then(|v| v.as_str()) != Some("talk:__all__") {
+                                    continue;
+                                }
+                                let ev_type = ev.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                                if ev_type != "talk_message" {
+                                    continue;
+                                }
+                                let Some(payload) = ev.get("payload") else {
+                                    continue;
+                                };
+                                let incoming = ev.get("incoming").and_then(|v| v.as_bool()).unwrap_or(false);
+                                let sender_dev = payload
+                                    .get("sender_device_id")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .trim();
+                                let msg_id = payload
+                                    .get("id")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                if !incoming || (!node_id_bg.is_empty() && sender_dev == node_id_bg) {
+                                    continue;
+                                }
+                                if !msg_id.is_empty() && !seen_ids.insert(msg_id) {
+                                    continue;
+                                }
+                                if seen_ids.len() > 2000 {
+                                    seen_ids.clear();
+                                }
+                                let _ = app_notify.emit("talk-incoming-message", payload);
+                                let prefs = filepass_daemon::load_talk_notification_prefs(&vdir_bg);
+                                if prefs.notify_dnd {
+                                    continue;
+                                }
+                                let channel_id = payload
+                                    .get("channel_id")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let channel_name = ev
+                                    .get("channel_name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("");
+                                let main_focused = app_notify
+                                    .get_webview_window("main")
+                                    .and_then(|w| w.is_focused().ok())
+                                    .unwrap_or(false);
+                                if prefs.notify_enabled
+                                    && prefs.notify_scope != "none"
+                                    && !main_focused
+                                {
+                                    let (title, body) = talk_overlay::format_desktop_notification(
+                                        payload,
+                                        channel_name,
+                                        &prefs.notify_preview,
+                                    );
+                                    talk_overlay::dispatch_desktop_notification_direct(
+                                        title,
+                                        body,
+                                        Some(channel_id.clone()),
+                                        prefs.notify_sound,
+                                    );
+                                }
+                                if prefs.bubble_enabled {
+                                    let app_bub = app_notify.clone();
+                                    let _ = app_notify.run_on_main_thread(move || {
+                                        let _ = talk_overlay::show_talk_bubble(app_bub);
+                                    });
+                                }
+                            }
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                        }
+                    }
+                });
+            }
 
             app.manage(DaemonState {
                 conn,
@@ -724,6 +856,7 @@ pub fn run() {
                     };
                     let mut cp_dest: Option<String> = None;
                     let mut cp_sources: Vec<String> = Vec::new();
+                    let mut talk_channel_arg: Option<String> = None;
                     let mut expect_dest = false;
                     let mut expect_pass = false;
                     for a in args {
@@ -737,6 +870,15 @@ pub fn run() {
                             expect_dest = true;
                         } else if a == "--pass" {
                             expect_pass = true;
+                        } else if a.starts_with("space.skillpass.desktop://talkpass") {
+                            target_pass_app = Some("talkpass".to_string());
+                            if let Ok(parsed) = tauri::Url::parse(&a) {
+                                for (k, v) in parsed.query_pairs() {
+                                    if k == "channel" && !v.trim().is_empty() {
+                                        talk_channel_arg = Some(v.into_owned());
+                                    }
+                                }
+                            }
                         } else if a.starts_with("space.skillpass.desktop://auth") || a.starts_with("space.skillpass.desktop:/callback") {
                             continue;
                         } else if a.starts_with("--") {
@@ -745,7 +887,17 @@ pub fn run() {
                             cp_sources.push(a);
                         }
                     }
-                    if let Some(app_id) = target_pass_app {
+                    if target_pass_app.as_deref() == Some("talkpass") {
+                        navigate_in_app(
+                            app.handle(),
+                            TrayNavigatePayload {
+                                app: Some("talkpass".to_string()),
+                                vault_tab: None,
+                                settings_tab: None,
+                                channel_id: talk_channel_arg,
+                            },
+                        );
+                    } else if let Some(app_id) = target_pass_app {
                         dispatch_pass_intent(
                             app.handle(),
                             &app_id,
@@ -784,7 +936,15 @@ pub fn run() {
             open_webpass_window,
             focus_main_window,
             get_autostart_enabled,
-            set_autostart_enabled
+            set_autostart_enabled,
+            talk_overlay::get_talk_overlay_capabilities,
+            talk_overlay::show_talk_bubble,
+            talk_overlay::hide_talk_bubble,
+            talk_overlay::move_talk_bubble_by,
+            talk_overlay::snap_talk_bubble_to_edge,
+            talk_overlay::toggle_talk_popover,
+            talk_overlay::open_talk_channel_in_main,
+            talk_overlay::send_talk_native_notification
         ])
         .build(tauri::generate_context!())
         .expect("error while building SkillPass Space");
@@ -803,6 +963,7 @@ pub fn run() {
                 let mut target_app: Option<String> = None;
                 let mut cp_dest: Option<String> = None;
                 let mut cp_action: Option<String> = None;
+                let mut talk_channel: Option<String> = None;
                 let mut is_auth_cb = false;
                 for u in urls {
                     let scheme = u.scheme();
@@ -830,6 +991,9 @@ pub fn run() {
                                 "dest" if !v.trim().is_empty() => {
                                     cp_dest = Some(v.into_owned());
                                 }
+                                "channel" if !v.trim().is_empty() => {
+                                    talk_channel = Some(v.into_owned());
+                                }
                                 "mode" | "action" if !v.trim().is_empty() => {
                                     cp_action = Some(v.into_owned());
                                 }
@@ -850,6 +1014,16 @@ pub fn run() {
                 if is_auth_cb {
                     show_main_window(app_handle);
                     let _ = app_handle.emit("auth-resumed", ());
+                } else if target_app.as_deref() == Some("talkpass") {
+                    navigate_in_app(
+                        app_handle,
+                        TrayNavigatePayload {
+                            app: Some("talkpass".to_string()),
+                            vault_tab: None,
+                            settings_tab: None,
+                            channel_id: talk_channel,
+                        },
+                    );
                 } else if let Some(app_id) = target_app {
                     dispatch_pass_intent(
                         app_handle,

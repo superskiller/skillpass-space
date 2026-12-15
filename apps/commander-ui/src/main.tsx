@@ -7,6 +7,7 @@ import { getActiveUiLang, I18nProvider } from "./i18n/I18nContext";
 import "./styles.css";
 import "./styles/superapp.css";
 import "./styles/talkpass-v2.css";
+import "./styles/talk-bubble.css";
 import "./styles/space-deck.css";
 import "./styles/modern-web.css";
 

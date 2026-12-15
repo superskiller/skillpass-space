@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowLeft,
   AtSign,
+  Bell,
+  BellOff,
   Bot,
   Brain,
   Check,
@@ -19,6 +21,7 @@ import {
   Languages,
   Loader2,
   Lock,
+  MessageCircle,
   MessageSquare,
   Mic,
   Monitor,
@@ -41,7 +44,14 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { api, connectSignalSocket } from "../api/client";
+import {
+  api,
+  connectSignalSocket,
+  hideTalkBubble,
+  showTalkBubble,
+} from "../api/client";
+import { normalizeTalkNotificationPrefs } from "../utils/talkNotifications";
+import type { TalkNotificationPrefsDto } from "../types/api";
 import { isImeComposing } from "../utils/keyboard";
 import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type {
@@ -82,6 +92,7 @@ interface TalkPassViewProps {
   currentUserLabel?: string;
   activeLocalUri?: string;
   initialChannelId?: string | null;
+  onConsumeInitialChannel?: () => void;
 }
 
 function simpleTranslateSubtitle(text: string, targetLang: string): string {
@@ -224,6 +235,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   currentUserLabel,
   activeLocalUri,
   initialChannelId,
+  onConsumeInitialChannel,
 }) => {
   const { lang, tr, bcp47, t, trf } = useI18n();
   const isHu = lang === "hu";
@@ -264,6 +276,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const [dirSearch, setDirSearch] = useState("");
   const [msgFilter, setMsgFilter] = useState<"all" | "humans" | "agents" | "files">("all");
   const [syncingNow, setSyncingNow] = useState(false);
+  const [notifyPrefs, setNotifyPrefs] = useState<TalkNotificationPrefsDto>(() =>
+    normalizeTalkNotificationPrefs(null)
+  );
   const [mobileView, setMobileView] = useState<"list" | "chat">(
     initialChannelId ? "chat" : "list"
   );
@@ -595,6 +610,81 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     }, 260);
     return () => window.clearTimeout(tmr);
   }, [msgInput, linkedProject?.name, activeChannel?.participants]);
+
+  useEffect(() => {
+    if (!initialChannelId) return;
+    setSelectedId(initialChannelId);
+    if (isMobile) setMobileView("chat");
+    onConsumeInitialChannel?.();
+  }, [initialChannelId, isMobile, onConsumeInitialChannel]);
+
+  useEffect(() => {
+    api
+      .talkNotificationPrefsGet()
+      .then((p) => setNotifyPrefs(normalizeTalkNotificationPrefs(p)))
+      .catch(() => {});
+  }, []);
+
+  const handleToggleBubbleQuick = async () => {
+    const next = normalizeTalkNotificationPrefs({
+      ...notifyPrefs,
+      bubble_enabled: !notifyPrefs.bubble_enabled,
+    });
+    setNotifyPrefs(next);
+    try {
+      const saved = await api.talkNotificationPrefsSet(next);
+      setNotifyPrefs(saved);
+      if (window.SkillPassAndroid) {
+        if (saved.bubble_enabled) {
+          onShowToast(
+            tr(
+              "Android Chat Buborékok bekapcsolva. Szükség esetén engedélyezd a rendszerbeállításokban.",
+              "Android Chat Bubbles enabled. Allow bubbles in system settings if prompted."
+            )
+          );
+        } else {
+          onShowToast(tr("Chat Head buborék kikapcsolva.", "Floating Chat Head disabled."));
+        }
+        return;
+      }
+      if (saved.bubble_enabled && !saved.notify_dnd) {
+        await showTalkBubble();
+      } else {
+        await hideTalkBubble();
+      }
+      onShowToast(
+        saved.bubble_enabled
+          ? tr("Lebegő Chat Head buborék bekapcsolva.", "Floating Chat Head enabled.")
+          : tr("Lebegő Chat Head buborék elrejtve.", "Floating Chat Head hidden.")
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleDndQuick = async () => {
+    const next = normalizeTalkNotificationPrefs({
+      ...notifyPrefs,
+      notify_dnd: !notifyPrefs.notify_dnd,
+    });
+    setNotifyPrefs(next);
+    try {
+      const saved = await api.talkNotificationPrefsSet(next);
+      setNotifyPrefs(saved);
+      if (!window.SkillPassAndroid && saved.notify_dnd) {
+        await hideTalkBubble();
+      } else if (!window.SkillPassAndroid && saved.bubble_enabled && !saved.notify_dnd) {
+        await showTalkBubble();
+      }
+      onShowToast(
+        saved.notify_dnd
+          ? tr("TalkPass Ne zavarj (DND) mód aktív.", "TalkPass Do Not Disturb enabled.")
+          : tr("TalkPass értesítések újra aktívak.", "TalkPass notifications re-enabled.")
+      );
+    } catch {
+      // ignore
+    }
+  };
 
   const handleSyncNow = async () => {
     if (syncingNow) return;
@@ -1453,6 +1543,32 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
             )}
           </div>
           <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+            <button
+              type="button"
+              className={`btn-xs${notifyPrefs.bubble_enabled ? " primary" : ""}`}
+              onClick={() => void handleToggleBubbleQuick()}
+              title={
+                notifyPrefs.bubble_enabled
+                  ? tr("Chat Head buborék BE — kattints a kikapcsoláshoz", "Floating Chat Head ON — click to hide")
+                  : tr("Chat Head buborék KI — kattints a bekapcsoláshoz", "Floating Chat Head OFF — click to enable")
+              }
+              aria-label={tr("Lebegő Chat Head buborék", "Floating Chat Head bubble")}
+            >
+              <MessageCircle size={12} />
+            </button>
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={() => void handleToggleDndQuick()}
+              title={
+                notifyPrefs.notify_dnd
+                  ? tr("Ne zavarj (DND) aktív — kattints a feloldáshoz", "Do Not Disturb ON — click to unmute")
+                  : tr("Értesítések némítása (Ne zavarj)", "Mute notifications (Do Not Disturb)")
+              }
+              aria-label={tr("Ne zavarj (DND)", "Do Not Disturb")}
+            >
+              {notifyPrefs.notify_dnd ? <BellOff size={12} /> : <Bell size={12} />}
+            </button>
             <button
               type="button"
               className="btn-xs"

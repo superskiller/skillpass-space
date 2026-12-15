@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use axum::Json;
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use filepass_sync::{DiscoveredRemotePeer, TalkP2pEnvelope};
@@ -396,23 +396,241 @@ fn write_message_to_sync_dir(sync_dir: &Path, msg: &TalkMessageDto) -> bool {
     write_atomic_json(&path, msg)
 }
 
-fn emit_local_talk_event(state: &AppState, room: &str, msg_type: &str, payload: serde_json::Value) {
-    let env_room = serde_json::json!({
-        "room": room,
-        "type": msg_type,
-        "payload": &payload,
-    })
-    .to_string();
+fn emit_local_talk_event_with_meta(
+    state: &AppState,
+    room: &str,
+    msg_type: &str,
+    payload: serde_json::Value,
+    incoming: bool,
+    channel_name: Option<String>,
+) {
+    let mut obj = serde_json::Map::new();
+    obj.insert("room".to_string(), serde_json::json!(room));
+    obj.insert("type".to_string(), serde_json::json!(msg_type));
+    obj.insert("payload".to_string(), payload.clone());
+    obj.insert("incoming".to_string(), serde_json::json!(incoming));
+    if let Some(ref name) = channel_name {
+        obj.insert("channel_name".to_string(), serde_json::json!(name));
+    }
+    let env_room = serde_json::Value::Object(obj).to_string();
     let _ = state.signal_tx.send(env_room);
     if room != "talk:__all__" {
-        let env_all = serde_json::json!({
-            "room": "talk:__all__",
-            "target_room": room,
-            "type": msg_type,
-            "payload": payload,
+        let mut all_obj = serde_json::Map::new();
+        all_obj.insert("room".to_string(), serde_json::json!("talk:__all__"));
+        all_obj.insert("target_room".to_string(), serde_json::json!(room));
+        all_obj.insert("type".to_string(), serde_json::json!(msg_type));
+        all_obj.insert("payload".to_string(), payload);
+        all_obj.insert("incoming".to_string(), serde_json::json!(incoming));
+        if let Some(name) = channel_name {
+            all_obj.insert("channel_name".to_string(), serde_json::json!(name));
+        }
+        let _ = state.signal_tx.send(serde_json::Value::Object(all_obj).to_string());
+    }
+}
+
+fn emit_local_talk_event(state: &AppState, room: &str, msg_type: &str, payload: serde_json::Value) {
+    emit_local_talk_event_with_meta(state, room, msg_type, payload, false, None);
+}
+
+fn resolve_channel_name(state: &AppState, channel_id: &str) -> Option<String> {
+    let chs = state.vault.list_talk_channels().ok()?;
+    chs.into_iter().find(|c| c.id == channel_id).map(|c| c.name)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TalkNotificationPrefsDto {
+    #[serde(default = "default_prefs_true")]
+    pub notify_enabled: bool,
+    #[serde(default)]
+    pub bubble_enabled: bool,
+    #[serde(default = "default_prefs_scope")]
+    pub notify_scope: String, // "all" | "direct_mentions" | "none"
+    #[serde(default = "default_prefs_preview")]
+    pub notify_preview: String, // "sender_and_body" | "sender_only" | "hidden"
+    #[serde(default = "default_prefs_true")]
+    pub notify_sound: bool,
+    #[serde(default)]
+    pub notify_dnd: bool,
+    #[serde(default = "default_prefs_true")]
+    pub android_bg_service: bool,
+}
+
+fn default_prefs_true() -> bool {
+    true
+}
+fn default_prefs_scope() -> String {
+    "all".to_string()
+}
+fn default_prefs_preview() -> String {
+    "sender_and_body".to_string()
+}
+
+impl Default for TalkNotificationPrefsDto {
+    fn default() -> Self {
+        Self {
+            notify_enabled: true,
+            bubble_enabled: false,
+            notify_scope: default_prefs_scope(),
+            notify_preview: default_prefs_preview(),
+            notify_sound: true,
+            notify_dnd: false,
+            android_bg_service: true,
+        }
+    }
+}
+
+impl TalkNotificationPrefsDto {
+    pub fn normalized(mut self) -> Self {
+        self.notify_scope = match self.notify_scope.trim().to_ascii_lowercase().as_str() {
+            "direct_mentions" | "mentions" | "dm" => "direct_mentions".to_string(),
+            "none" | "off" => "none".to_string(),
+            _ => "all".to_string(),
+        };
+        self.notify_preview = match self.notify_preview.trim().to_ascii_lowercase().as_str() {
+            "sender_only" | "sender" => "sender_only".to_string(),
+            "hidden" | "private" | "zk" => "hidden".to_string(),
+            _ => "sender_and_body".to_string(),
+        };
+        self
+    }
+
+    pub fn from_talk_settings(s: &crate::TalkPassAppSettings) -> Self {
+        Self {
+            notify_enabled: s.notify_enabled,
+            bubble_enabled: s.bubble_enabled,
+            notify_scope: s.notify_scope.clone(),
+            notify_preview: s.notify_preview.clone(),
+            notify_sound: s.notify_sound,
+            notify_dnd: s.notify_dnd,
+            android_bg_service: s.android_bg_service,
+        }
+        .normalized()
+    }
+}
+
+pub fn talk_notify_prefs_path(vault_dir: &Path) -> PathBuf {
+    vault_dir.join("talk_notify_prefs.json")
+}
+
+pub fn load_talk_notification_prefs(vault_dir: &Path) -> TalkNotificationPrefsDto {
+    let path = talk_notify_prefs_path(vault_dir);
+    if let Ok(raw) = std::fs::read(&path)
+        && let Ok(parsed) = serde_json::from_slice::<TalkNotificationPrefsDto>(&raw)
+    {
+        return parsed.normalized();
+    }
+    TalkNotificationPrefsDto::default()
+}
+
+pub fn save_talk_notification_prefs(
+    vault_dir: &Path,
+    prefs: &TalkNotificationPrefsDto,
+) -> anyhow::Result<TalkNotificationPrefsDto> {
+    let clean = prefs.clone().normalized();
+    let path = talk_notify_prefs_path(vault_dir);
+    if !write_atomic_json(&path, &clean) {
+        anyhow::bail!("Failed to write talk notification prefs");
+    }
+    Ok(clean)
+}
+
+pub(crate) fn sync_talk_notify_prefs_from_settings(
+    state: &AppState,
+    ts: &crate::TalkPassAppSettings,
+) {
+    let dto = TalkNotificationPrefsDto::from_talk_settings(ts);
+    let _ = save_talk_notification_prefs(&state.vault_dir, &dto);
+    emit_local_talk_event(
+        state,
+        "talk:__all__",
+        "talk_notification_prefs_updated",
+        serde_json::to_value(&dto).unwrap_or_default(),
+    );
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct TalkUnreadSummaryQuery {
+    #[serde(default)]
+    pub since_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TalkUnreadSummaryDto {
+    pub local_node_id: String,
+    pub self_display_name: String,
+    pub prefs: TalkNotificationPrefsDto,
+    pub server_time_ms: u64,
+    pub channels: Vec<TalkChannelDto>,
+    pub recent_messages: Vec<TalkMessageDto>,
+}
+
+pub async fn talk_notification_prefs_get_handler(State(state): State<AppState>) -> Response {
+    let vault_dir = state.vault_dir.clone();
+    let prefs = tokio::task::spawn_blocking(move || load_talk_notification_prefs(&vault_dir))
+        .await
+        .unwrap_or_default();
+    Json(prefs).into_response()
+}
+
+pub async fn talk_notification_prefs_put_handler(
+    State(state): State<AppState>,
+    Json(req): Json<TalkNotificationPrefsDto>,
+) -> Response {
+    let vault_dir = state.vault_dir.clone();
+    let res = tokio::task::spawn_blocking(move || save_talk_notification_prefs(&vault_dir, &req)).await;
+    match res {
+        Ok(Ok(saved)) => {
+            emit_local_talk_event(
+                &state,
+                "talk:__all__",
+                "talk_notification_prefs_updated",
+                serde_json::to_value(&saved).unwrap_or_default(),
+            );
+            Json(saved).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn talk_unread_summary_handler(
+    State(state): State<AppState>,
+    Query(q): Query<TalkUnreadSummaryQuery>,
+) -> Response {
+    let id = resolve_local_identity(&state).await;
+    let vault = state.vault.clone();
+    let vault_dir = state.vault_dir.clone();
+    let since_ms = q.since_ms;
+    let id_clone = id.clone();
+    let out = tokio::task::spawn_blocking(move || -> anyhow::Result<TalkUnreadSummaryDto> {
+        let prefs = load_talk_notification_prefs(&vault_dir);
+        let all_channels = vault.list_talk_channels().unwrap_or_default();
+        let channels: Vec<TalkChannelDto> = all_channels
+            .into_iter()
+            .filter(|c| can_identity_view_channel(c, &id_clone))
+            .collect();
+        let visible_ids: std::collections::HashSet<String> =
+            channels.iter().map(|c| c.id.clone()).collect();
+        let recent_messages: Vec<TalkMessageDto> = vault
+            .list_talk_messages_since(since_ms, 80)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| visible_ids.contains(&m.channel_id))
+            .collect();
+        Ok(TalkUnreadSummaryDto {
+            local_node_id: id_clone.device_id,
+            self_display_name: id_clone.display_name,
+            prefs,
+            server_time_ms: now_unix_ms(),
+            channels,
+            recent_messages,
         })
-        .to_string();
-        let _ = state.signal_tx.send(env_all);
+    })
+    .await;
+    match out {
+        Ok(Ok(summary)) => Json(summary).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
@@ -498,11 +716,14 @@ async fn handle_incoming_talk_p2p(
                     .await??;
             if inserted {
                 let room = format!("talk:{}", msg.channel_id);
-                emit_local_talk_event(
+                let ch_name = resolve_channel_name(state, &msg.channel_id);
+                emit_local_talk_event_with_meta(
                     state,
                     &room,
                     "talk_message",
                     serde_json::to_value(&msg).unwrap_or_default(),
+                    true,
+                    ch_name,
                 );
             }
             Ok(serde_json::json!({ "ok": true, "inserted": inserted }).to_string())
@@ -797,11 +1018,14 @@ pub async fn sync_talk_mesh_once(state: &AppState) -> TalkSyncResultDto {
             for m in new_msgs {
                 res.pulled_messages += 1;
                 let room = format!("talk:{}", m.channel_id);
-                emit_local_talk_event(
+                let ch_name = resolve_channel_name(state, &m.channel_id);
+                emit_local_talk_event_with_meta(
                     state,
                     &room,
                     "talk_message",
                     serde_json::to_value(&m).unwrap_or_default(),
+                    true,
+                    ch_name,
                 );
             }
         }
@@ -900,11 +1124,14 @@ pub async fn sync_talk_mesh_once(state: &AppState) -> TalkSyncResultDto {
                     }
                     for m in added_msgs {
                         res.pulled_messages += 1;
-                        emit_local_talk_event(
+                        let ch_name = resolve_channel_name(state, &m.channel_id);
+                        emit_local_talk_event_with_meta(
                             state,
                             &format!("talk:{}", m.channel_id),
                             "talk_message",
                             serde_json::to_value(&m).unwrap_or_default(),
+                            true,
+                            ch_name,
                         );
                     }
                 }
@@ -930,11 +1157,14 @@ pub async fn sync_talk_mesh_once(state: &AppState) -> TalkSyncResultDto {
         }
         for m in cloud_msgs {
             res.pulled_messages += 1;
-            emit_local_talk_event(
+            let ch_name = resolve_channel_name(state, &m.channel_id);
+            emit_local_talk_event_with_meta(
                 state,
                 &format!("talk:{}", m.channel_id),
                 "talk_message",
                 serde_json::to_value(&m).unwrap_or_default(),
+                true,
+                ch_name,
             );
         }
     }
@@ -2087,5 +2317,37 @@ mod tests {
         };
         assert!(can_identity_view_channel(&private_room, &self_id));
         assert!(!can_identity_view_channel(&private_room, &outsider_id));
+    }
+
+    #[test]
+    fn talk_notification_prefs_defaults_normalize_and_roundtrip() {
+        let def = TalkNotificationPrefsDto::default();
+        assert!(def.notify_enabled);
+        assert!(!def.bubble_enabled);
+        assert_eq!(def.notify_scope, "all");
+        assert_eq!(def.notify_preview, "sender_and_body");
+        assert!(def.notify_sound);
+        assert!(!def.notify_dnd);
+        assert!(def.android_bg_service);
+
+        let dir = std::env::temp_dir().join(format!("fp_talk_prefs_{}", now_unix_ms()));
+        let _ = std::fs::create_dir_all(&dir);
+        let custom = TalkNotificationPrefsDto {
+            notify_enabled: true,
+            bubble_enabled: true,
+            notify_scope: "MENTIONS".to_string(),
+            notify_preview: "zk".to_string(),
+            notify_sound: false,
+            notify_dnd: false,
+            android_bg_service: true,
+        };
+        let saved = save_talk_notification_prefs(&dir, &custom).expect("save prefs");
+        assert_eq!(saved.notify_scope, "direct_mentions");
+        assert_eq!(saved.notify_preview, "hidden");
+
+        let loaded = load_talk_notification_prefs(&dir);
+        assert_eq!(loaded, saved);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -58,6 +58,8 @@ pub(crate) mod superapp;
 pub(crate) mod suite;
 pub(crate) mod talk_mesh;
 
+pub use talk_mesh::{TalkNotificationPrefsDto, load_talk_notification_prefs};
+
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone)]
@@ -169,11 +171,26 @@ pub struct DaemonHandle {
     pub url: String,
     pub token: String,
     pub sync_engine_mode: String,
+    vault_dir: PathBuf,
+    local_node_id: String,
+    signal_tx: tokio::sync::broadcast::Sender<String>,
     sync: SyncService,
     shutdown_tx: Option<oneshot::Sender<()>>,
 }
 
 impl DaemonHandle {
+    pub fn subscribe_talk_events(&self) -> tokio::sync::broadcast::Receiver<String> {
+        self.signal_tx.subscribe()
+    }
+
+    pub fn local_node_id(&self) -> &str {
+        &self.local_node_id
+    }
+
+    pub fn vault_dir(&self) -> &Path {
+        &self.vault_dir
+    }
+
     pub fn shutdown(&mut self) {
         let sync = self.sync.clone();
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
@@ -248,6 +265,7 @@ pub(crate) struct AppState {
     pub(crate) sync: SyncService,
     pub(crate) locales_dir: PathBuf,
     pub(crate) workspaces_dir: PathBuf,
+    pub(crate) vault_dir: PathBuf,
     pub(crate) snapshots_dir: PathBuf,
     pub(crate) update_repo: String,
     pub(crate) updates: Arc<RwLock<UpdateStatusDto>>,
@@ -794,6 +812,7 @@ fn build_router_and_state(
         sync,
         locales_dir: cfg.locales_dir.clone(),
         workspaces_dir: cfg.workspaces_dir.clone(),
+        vault_dir: cfg.vault_dir.clone(),
         snapshots_dir: cfg.snapshots_dir.clone(),
         update_repo: cfg.update_repo.clone(),
         updates: Arc::new(RwLock::new(UpdateStatusDto::initial(&cfg.update_repo))),
@@ -1027,6 +1046,12 @@ fn build_router_and_state(
         .route("/api/talk/directory", get(talk_mesh::talk_directory_handler))
         .route("/api/talk/direct", post(talk_mesh::talk_open_direct_handler))
         .route("/api/talk/sync", post(talk_mesh::talk_sync_now_handler))
+        .route(
+            "/api/talk/notification-prefs",
+            get(talk_mesh::talk_notification_prefs_get_handler)
+                .put(talk_mesh::talk_notification_prefs_put_handler),
+        )
+        .route("/api/talk/unread-summary", get(talk_mesh::talk_unread_summary_handler))
         .route(
             "/api/talk/channels/{id}/agent-reply",
             post(talk_mesh::talk_agent_reply_handler),
@@ -1602,6 +1627,9 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
         RemoteP2pNode::disabled()
     };
     let (app, bg_state) = build_router_and_state(&cfg, sync.clone(), remote_p2p);
+    let daemon_vault_dir = cfg.vault_dir.clone();
+    let daemon_node_id = bg_state.remote_p2p.node_id().to_string();
+    let daemon_signal_tx = bg_state.signal_tx.clone();
 
     if addr.port() == 47831
         && cfg.static_dir.as_ref().is_some_and(|d| d.is_dir())
@@ -1649,6 +1677,9 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
         url,
         token,
         sync_engine_mode,
+        vault_dir: daemon_vault_dir,
+        local_node_id: daemon_node_id,
+        signal_tx: daemon_signal_tx,
         sync,
         shutdown_tx: Some(shutdown_tx),
     })
@@ -2169,6 +2200,16 @@ impl Default for ProjectPassAppSettings {
     }
 }
 
+fn default_talk_notify_scope() -> String {
+    "all".to_string()
+}
+fn default_talk_notify_preview() -> String {
+    "sender_and_body".to_string()
+}
+fn default_talk_lang() -> String {
+    "hu".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TalkPassAppSettings {
     #[serde(default = "default_whisper_lang")]
@@ -2179,6 +2220,26 @@ pub struct TalkPassAppSettings {
     pub tfjs_intent_enabled: bool,
     #[serde(default)]
     pub auto_transcribe_calls: bool,
+    #[serde(default = "default_talk_lang")]
+    pub default_lang: String,
+    #[serde(default)]
+    pub auto_translate: bool,
+    #[serde(default = "default_true_bool")]
+    pub record_agent_sessions: bool,
+    #[serde(default = "default_true_bool")]
+    pub notify_enabled: bool,
+    #[serde(default)]
+    pub bubble_enabled: bool,
+    #[serde(default = "default_talk_notify_scope")]
+    pub notify_scope: String,
+    #[serde(default = "default_talk_notify_preview")]
+    pub notify_preview: String,
+    #[serde(default = "default_true_bool")]
+    pub notify_sound: bool,
+    #[serde(default)]
+    pub notify_dnd: bool,
+    #[serde(default = "default_true_bool")]
+    pub android_bg_service: bool,
 }
 impl Default for TalkPassAppSettings {
     fn default() -> Self {
@@ -2187,6 +2248,16 @@ impl Default for TalkPassAppSettings {
             whisper_model: default_whisper_model(),
             tfjs_intent_enabled: true,
             auto_transcribe_calls: false,
+            default_lang: default_talk_lang(),
+            auto_translate: false,
+            record_agent_sessions: true,
+            notify_enabled: true,
+            bubble_enabled: false,
+            notify_scope: default_talk_notify_scope(),
+            notify_preview: default_talk_notify_preview(),
+            notify_sound: true,
+            notify_dnd: false,
+            android_bg_service: true,
         }
     }
 }
@@ -3330,6 +3401,8 @@ async fn profile_put_handler(
     {
         snap_for_hist.sections.superapp_snapshot = Some(snap);
     }
+    let talk_settings = req.sections.app_settings.talkpass.clone();
+    talk_mesh::sync_talk_notify_prefs_from_settings(&state, &talk_settings);
     let saved_res = tokio::task::spawn_blocking(move || -> Result<SpaceProfileConfig> {
         save_profile_file(&path, &req)?;
         let _ = record_profile_history_snapshot(
@@ -4477,6 +4550,7 @@ impl StandaloneMcpServer {
             sync: SyncService::disabled(),
             locales_dir: cfg.locales_dir.clone(),
             workspaces_dir: cfg.workspaces_dir.clone(),
+            vault_dir: cfg.vault_dir.clone(),
             snapshots_dir: cfg.snapshots_dir.clone(),
             update_repo: cfg.update_repo.clone(),
             updates: Arc::new(RwLock::new(UpdateStatusDto::initial(&cfg.update_repo))),

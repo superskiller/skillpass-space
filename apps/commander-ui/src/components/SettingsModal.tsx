@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bell,
   Bot,
   Calendar,
   Check,
@@ -38,11 +39,21 @@ import {
 import {
   api,
   getAutostartEnabled,
+  getAndroidNotificationStatus,
   getClientDiagnosticsSnapshot,
+  getDaemonConnection,
+  getTalkOverlayCapabilities,
+  hideTalkBubble,
   isMobileStoreBuild,
+  openAndroidBubbleSettings,
   openExternalBrowserUrl,
+  registerAndroidDaemonForTalkPush,
+  requestAndroidNotificationPermission,
   requestAndroidStoragePermission,
+  sendTalkNativeNotification,
   setAutostartEnabled,
+  showTalkBubble,
+  type AndroidNotificationStatus,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { BUILTIN_LANGUAGE_META } from "../i18n/core";
@@ -67,6 +78,10 @@ import type {
   ProfileHistoryEntryDto,
   ProfileSyncMask,
   SpaceProfileConfig,
+  TalkNotificationPrefsDto,
+  TalkNotifyPreview,
+  TalkNotifyScope,
+  TalkOverlayCapabilitiesDto,
   TelemetryPrefsDto,
   UpdatePrefsDto,
   UpdateStatusDto,
@@ -83,6 +98,10 @@ import {
 } from "../utils/sovereignty";
 import { HelpTip } from "./HelpTip";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import {
+  DEFAULT_TALK_NOTIFICATION_PREFS,
+  normalizeTalkNotificationPrefs,
+} from "../utils/talkNotifications";
 
 function formatReleaseDate(iso: string, bcp47: string): string {
   if (!iso) return "";
@@ -293,6 +312,7 @@ function defaultAppSettings(): AppSettingsBundle {
       default_lang: "hu",
       auto_translate: false,
       record_agent_sessions: true,
+      ...DEFAULT_TALK_NOTIFICATION_PREFS,
     },
     drivepass: {
       auto_scan_on_mount: false,
@@ -436,6 +456,67 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [telPreview, setTelPreview] = useState<Record<string, unknown> | null>(null);
   const [telShowPreview, setTelShowPreview] = useState(false);
   const [telSaving, setTelSaving] = useState(false);
+
+  // TalkPass Push Notifications & Floating Chat Heads state
+  const [talkNotifyPrefs, setTalkNotifyPrefs] = useState<TalkNotificationPrefsDto>(
+    DEFAULT_TALK_NOTIFICATION_PREFS
+  );
+  const [talkCaps, setTalkCaps] = useState<TalkOverlayCapabilitiesDto | null>(null);
+  const [androidNotifStatus, setAndroidNotifStatus] = useState<AndroidNotificationStatus | null>(
+    null
+  );
+  const [talkTestStatus, setTalkTestStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (tab !== "apps") return;
+    let active = true;
+    api
+      .talkNotificationPrefsGet()
+      .then((p) => {
+        if (active) setTalkNotifyPrefs(normalizeTalkNotificationPrefs(p));
+      })
+      .catch(() => {});
+    getTalkOverlayCapabilities()
+      .then((c) => {
+        if (active) setTalkCaps(c);
+      })
+      .catch(() => {});
+    setAndroidNotifStatus(getAndroidNotificationStatus());
+    return () => {
+      active = false;
+    };
+  }, [tab]);
+
+  const updateTalkNotify = async (patch: Partial<TalkNotificationPrefsDto>) => {
+    const next = normalizeTalkNotificationPrefs({ ...talkNotifyPrefs, ...patch });
+    setTalkNotifyPrefs(next);
+    updateAppSection("talkpass", next);
+    try {
+      const saved = await api.talkNotificationPrefsSet(next);
+      setTalkNotifyPrefs(saved);
+      if (!window.SkillPassAndroid) {
+        if (patch.bubble_enabled !== undefined || patch.notify_dnd !== undefined) {
+          if (saved.bubble_enabled && !saved.notify_dnd) {
+            await showTalkBubble();
+          } else {
+            await hideTalkBubble();
+          }
+        }
+      } else {
+        const conn = await getDaemonConnection().catch(() => null);
+        if (conn) {
+          registerAndroidDaemonForTalkPush(
+            conn.url,
+            conn.token,
+            Boolean(saved.notify_enabled && saved.android_bg_service && !saved.notify_dnd)
+          );
+        }
+        setAndroidNotifStatus(getAndroidNotificationStatus());
+      }
+    } catch {
+      // keep optimistic UI state
+    }
+  };
 
   const loadSovAndAudit = () => {
     api
@@ -1132,7 +1213,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       title: t("settings.tab.updates"),
       sub: updateStatus?.update_available
         ? trf("Új: {0}", "New: {0}", [updateStatus.latest_version || ""])
-        : `v${updateStatus?.current_version || "2.20.0"}`,
+        : `v${updateStatus?.current_version || "2.21.0"}`,
     },
     {
       id: "support",
@@ -2905,6 +2986,232 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     )}
                   </span>
                 </label>
+
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: "1px solid var(--border)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <strong style={{ fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <Bell size={13} />
+                      {tr(
+                        "Push értesítések & Lebegő Chat Buborék (Messenger mód)",
+                        "Push Notifications & Floating Chat Bubble (Messenger Mode)"
+                      )}
+                    </strong>
+                    {talkCaps && (
+                      <span className="pill-badge" style={{ fontSize: 11 }}>
+                        {talkCaps.platform === "android"
+                          ? "Android Bubbles API (Play Safe)"
+                          : talkCaps.macos_floating_dock
+                            ? "macOS Floating Dock + Notification Center"
+                            : talkCaps.wayland_limited
+                              ? tr("Linux Wayland (Push + Tálca)", "Linux Wayland (Push + Tray)")
+                              : talkCaps.platform === "windows"
+                                ? "Windows Toast + Floating Chat Head"
+                                : "Desktop Overlay + Push"}
+                      </span>
+                    )}
+                  </div>
+
+                  <label className="modal-check">
+                    <input
+                      type="checkbox"
+                      checked={talkNotifyPrefs.notify_enabled}
+                      onChange={(e) => void updateTalkNotify({ notify_enabled: e.target.checked })}
+                    />
+                    <span>
+                      {tr(
+                        "Rendszer Push / legördülő értesítések engedélyezése",
+                        "Enable OS Push / Toast notifications"
+                      )}
+                    </span>
+                  </label>
+
+                  <label className="modal-check">
+                    <input
+                      type="checkbox"
+                      checked={talkNotifyPrefs.bubble_enabled}
+                      onChange={(e) => void updateTalkNotify({ bubble_enabled: e.target.checked })}
+                    />
+                    <span>
+                      {tr(
+                        "Lebegő Chat Head buborék más appok fölött (kattintásra Mini-Chat)",
+                        "Floating Chat Head bubble above all apps (click for Mini-Chat)"
+                      )}
+                    </span>
+                  </label>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <label className="modal-field" style={{ marginBottom: 0 }}>
+                      <span>{tr("Értesítési kör", "Notification scope")}</span>
+                      <select
+                        value={talkNotifyPrefs.notify_scope}
+                        onChange={(e) =>
+                          void updateTalkNotify({ notify_scope: e.target.value as TalkNotifyScope })
+                        }
+                      >
+                        <option value="all">
+                          {tr("Minden bejövő üzenet", "All incoming messages")}
+                        </option>
+                        <option value="direct_mentions">
+                          {tr("Csak privát (DM) & @említések", "Direct (DM) & @mentions only")}
+                        </option>
+                        <option value="none">
+                          {tr("Nincs felugró értesítés", "No popup notifications")}
+                        </option>
+                      </select>
+                    </label>
+                    <label className="modal-field" style={{ marginBottom: 0 }}>
+                      <span>{tr("Zero-Knowledge előnézet", "Zero-Knowledge preview")}</span>
+                      <select
+                        value={talkNotifyPrefs.notify_preview}
+                        onChange={(e) =>
+                          void updateTalkNotify({
+                            notify_preview: e.target.value as TalkNotifyPreview,
+                          })
+                        }
+                      >
+                        <option value="sender_and_body">
+                          {tr("Feladó + üzenet szövege", "Sender + message text")}
+                        </option>
+                        <option value="sender_only">
+                          {tr("Csak feladó és szoba", "Sender and room only")}
+                        </option>
+                        <option value="hidden">
+                          {tr("Teljes titoktartás (szöveg elrejtve)", "Strict privacy (hide text)")}
+                        </option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+                    <label className="modal-check">
+                      <input
+                        type="checkbox"
+                        checked={talkNotifyPrefs.notify_sound}
+                        onChange={(e) => void updateTalkNotify({ notify_sound: e.target.checked })}
+                      />
+                      <span>{tr("Hangjelzés", "Notification sound")}</span>
+                    </label>
+                    <label className="modal-check">
+                      <input
+                        type="checkbox"
+                        checked={talkNotifyPrefs.notify_dnd}
+                        onChange={(e) => void updateTalkNotify({ notify_dnd: e.target.checked })}
+                      />
+                      <span>{tr("Ne zavarj (DND)", "Do Not Disturb (DND)")}</span>
+                    </label>
+                  </div>
+
+                  {(talkCaps?.platform === "android" || Boolean(window.SkillPassAndroid)) && (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 6,
+                        padding: 8,
+                        borderRadius: 8,
+                        background: "var(--bg-elev)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <label className="modal-check">
+                        <input
+                          type="checkbox"
+                          checked={talkNotifyPrefs.android_bg_service}
+                          onChange={(e) =>
+                            void updateTalkNotify({ android_bg_service: e.target.checked })
+                          }
+                        />
+                        <span>
+                          {tr(
+                            "100% BigTech-mentes EU háttér-push (háttérben futó P2P & Vault szinkron)",
+                            "100% BigTech-free EU background push (P2P & Vault sync in background)"
+                          )}
+                        </span>
+                      </label>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => {
+                            requestAndroidNotificationPermission();
+                            window.setTimeout(
+                              () => setAndroidNotifStatus(getAndroidNotificationStatus()),
+                              800
+                            );
+                          }}
+                        >
+                          {androidNotifStatus?.granted
+                            ? tr("Értesítési engedély: OK", "Notification permission: Granted")
+                            : tr("Android értesítések engedélyezése", "Grant Android notifications")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => {
+                            openAndroidBubbleSettings();
+                          }}
+                        >
+                          {tr("Android Buborék beállítások", "Android Bubble settings")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                    <button
+                      type="button"
+                      className="btn-xs primary"
+                      onClick={async () => {
+                        setTalkTestStatus(null);
+                        try {
+                          if (!window.SkillPassAndroid && typeof Notification !== "undefined" && Notification.permission === "default") {
+                            await Notification.requestPermission().catch(() => {});
+                          }
+                          await sendTalkNativeNotification({
+                            title: "SkillPass TalkPass",
+                            body: tr(
+                              "Teszt értesítés: a Push & Chat Head rendszer aktív!",
+                              "Test notification: Push & Chat Head system is active!"
+                            ),
+                            channelId: "chn_general",
+                            sound: talkNotifyPrefs.notify_sound,
+                          });
+                          if (!window.SkillPassAndroid && talkNotifyPrefs.bubble_enabled) {
+                            await showTalkBubble();
+                          }
+                          setTalkTestStatus(
+                            tr(
+                              "Teszt értesítés elküldve!",
+                              "Test notification dispatched!"
+                            )
+                          );
+                        } catch (err) {
+                          setTalkTestStatus(err instanceof Error ? err.message : String(err));
+                        }
+                      }}
+                    >
+                      <Bell size={12} /> {tr("Teszt értesítés & buborék", "Test Notification & Bubble")}
+                    </button>
+                    {talkTestStatus && <span className="muted-sm">{talkTestStatus}</span>}
+                  </div>
+                </div>
               </div>
 
               {/* AgentPass & MCP */}
@@ -3612,7 +3919,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="ws-card">
               <div>
                 <strong>
-                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.20.0"}
+                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.21.0"}
                 </strong>
                 <div className="dict-ref" style={{ marginTop: 3 }}>
                   {updateStatus?.last_error

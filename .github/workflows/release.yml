@@ -1321,6 +1321,7 @@ jobs:
           }}
           ''', encoding="utf-8")
           PY
+          python3 ../../scripts/patch-android-talk-bubbles.py --android-dir src-tauri/gen/android
           npx tauri android build --apk --target aarch64
           npx tauri android build --aab --target aarch64
       - name: Zipalign, Sign & Stage APK + AAB

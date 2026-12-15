@@ -1191,6 +1191,10 @@
     "Teljesen anonim, Zero-PII gép- és sebességstatisztika a szoftver fejlesztéséhez. Soha nem küldünk hostnevet, IP-címet, felhasználónevet vagy fájlnevet.",
     "Settings & Auth"
   ],
+  "100% BigTech-free EU background push (P2P & Vault sync in background)": [
+    "100% BigTech-mentes EU háttér-push (háttérben futó P2P & Vault szinkron)",
+    "Settings & Auth"
+  ],
   "100% offline local coding and document synthesis profile for AgentPass.": [
     "100% offline, adatforrás-barát kódoló és dokumentumelemző helyi modell konfiguráció az AgentPass-hoz.",
     "SpaceDeck & Store"
@@ -2063,6 +2067,10 @@
     "Minden arc",
     "Core UI"
   ],
+  "All incoming messages": [
+    "Minden bejövő üzenet",
+    "Settings & Auth"
+  ],
   "All Internal Modules": [
     "Összes belső modul (Notes + Talk + Connect + Drive + Cloud)",
     "Core UI"
@@ -2234,6 +2242,14 @@
   "Android All-Files Permission Missing": [
     "Android fájlhozzáférés hiányzik",
     "Settings & Auth"
+  ],
+  "Android Bubble settings": [
+    "Android Buborék beállítások",
+    "Settings & Auth"
+  ],
+  "Android Chat Bubbles enabled. Allow bubbles in system settings if prompted.": [
+    "Android Chat Buborékok bekapcsolva. Szükség esetén engedélyezd a rendszerbeállításokban.",
+    "TalkPass & AI"
   ],
   "Annotate Screenshots, Photos & Canvas": [
     "Rajzolás & jelölés képen vagy fotón",
@@ -3701,6 +3717,10 @@
   ],
   "Close active modal or viewer": [
     "Aktív párbeszédablak / néző bezárása",
+    "Core UI"
+  ],
+  "Close Mini-Chat": [
+    "Mini-Chat bezárása",
     "Core UI"
   ],
   "Close window": [
@@ -5467,6 +5487,10 @@
     "Diff előnézet",
     "EditPass"
   ],
+  "Direct (DM) & @mentions only": [
+    "Csak privát (DM) & @említések",
+    "Settings & Auth"
+  ],
   "Direct device link": [
     "Közvetlen gép kapcsolat",
     "TalkPass & AI"
@@ -5643,6 +5667,18 @@
     "DNS Origin",
     "Settings & Auth"
   ],
+  "Do Not Disturb": [
+    "Ne zavarj (DND)",
+    "TalkPass & AI"
+  ],
+  "Do Not Disturb (DND)": [
+    "Ne zavarj (DND)",
+    "Settings & Auth"
+  ],
+  "Do Not Disturb ON — click to unmute": [
+    "Ne zavarj (DND) aktív — kattints a feloldáshoz",
+    "TalkPass & AI"
+  ],
   "Do not upload (Disabled)": [
     "Nem kerül fel (Kikapcsolva)",
     "Settings & Auth"
@@ -5749,6 +5785,10 @@
   ],
   "Drag to reorder live": [
     "Húzd a kívánt helyre — a bal oldali sáv élőben követi",
+    "Core UI"
+  ],
+  "Drag to snap to screen edge": [
+    "Húzd át a kívánt szélre",
     "Core UI"
   ],
   "Drive Color": [
@@ -6242,6 +6282,10 @@
   "Enable Opt-In S3 Cloud Sync (app.skillpass.space · 100 MB Free)": [
     "Opt-In S3 felhős szinkron engedélyezése (app.skillpass.space · 100 MB ingyenes)",
     "DrivePass"
+  ],
+  "Enable OS Push / Toast notifications": [
+    "Rendszer Push / legördülő értesítések engedélyezése",
+    "Settings & Auth"
   ],
   "Enable Sync & Push": [
     "Szinkron indítása",
@@ -7115,6 +7159,34 @@
     "Átkapcsolja a kijelölést a ki nem jelölt elemekre, hogy a következő meghajtóra tudd folytatni!",
     "Core UI"
   ],
+  "Floating Chat Head bubble": [
+    "Lebegő Chat Head buborék",
+    "TalkPass & AI"
+  ],
+  "Floating Chat Head bubble above all apps (click for Mini-Chat)": [
+    "Lebegő Chat Head buborék más appok fölött (kattintásra Mini-Chat)",
+    "Settings & Auth"
+  ],
+  "Floating Chat Head disabled.": [
+    "Chat Head buborék kikapcsolva.",
+    "TalkPass & AI"
+  ],
+  "Floating Chat Head enabled.": [
+    "Lebegő Chat Head buborék bekapcsolva.",
+    "TalkPass & AI"
+  ],
+  "Floating Chat Head hidden.": [
+    "Lebegő Chat Head buborék elrejtve.",
+    "TalkPass & AI"
+  ],
+  "Floating Chat Head OFF — click to enable": [
+    "Chat Head buborék KI — kattints a bekapcsoláshoz",
+    "TalkPass & AI"
+  ],
+  "Floating Chat Head ON — click to hide": [
+    "Chat Head buborék BE — kattints a kikapcsoláshoz",
+    "TalkPass & AI"
+  ],
   "Folder": [
     "Mappa",
     "AgentPass"
@@ -7523,6 +7595,10 @@
     "Jogosultság megnyitása",
     "Settings & Auth"
   ],
+  "Grant Android notifications": [
+    "Android értesítések engedélyezése",
+    "Settings & Auth"
+  ],
   "Grant Role": [
     "Jogosultság",
     "OrganigramPass"
@@ -7710,6 +7786,10 @@
   "Hide details": [
     "Részletek elrejtése",
     "Settings & Auth"
+  ],
+  "Hide floating bubble": [
+    "Buborék elrejtése",
+    "Core UI"
   ],
   "Hide Guide": [
     "Útmutató elrejtése",
@@ -8794,6 +8874,10 @@
   "Linked to project folders.": [
     "Mappa/útvonal csatolva.",
     "ProjectPass"
+  ],
+  "Linux Wayland (Push + Tray)": [
+    "Linux Wayland (Push + Tálca)",
+    "Settings & Auth"
   ],
   "List": [
     "Lista",
@@ -10039,6 +10123,10 @@
     "Több mappa",
     "ContactsPass"
   ],
+  "Mute notifications (Do Not Disturb)": [
+    "Értesítések némítása (Ne zavarj)",
+    "TalkPass & AI"
+  ],
   "Muted": [
     "Némítva",
     "Core UI"
@@ -10195,6 +10283,10 @@
     "Új ökoszisztéma lap",
     "SpaceDeck & Store"
   ],
+  "New encrypted message received": [
+    "Új titkosított üzenet érkezett",
+    "Core UI"
+  ],
   "New External Partner Grant": [
     "Új külső partner hozzáférés",
     "Core UI"
@@ -10246,6 +10338,14 @@
   "New member added to Organigram.": [
     "Új tag felvéve az organigramba.",
     "OrganigramPass"
+  ],
+  "New message": [
+    "Új üzenet",
+    "Core UI"
+  ],
+  "New message in room": [
+    "Új üzenet a szobában",
+    "Core UI"
   ],
   "New name": [
     "Új név",
@@ -10631,6 +10731,10 @@
     "Nincs még üzenet ezen a csatornán.",
     "Core UI"
   ],
+  "No messages in this room yet. Send a message below!": [
+    "Még nincs üzenet ebben a szobában. Írj egy üzenetet lent!",
+    "Core UI"
+  ],
   "No notes yet.": [
     "Itt jelennek meg a NotesPass jegyzeteid. Kattints felülre az íráshoz!",
     "NotesPass"
@@ -10674,6 +10778,10 @@
   "No persona set": [
     "Nincs persona megadva",
     "AgentPass"
+  ],
+  "No popup notifications": [
+    "Nincs felugró értesítés",
+    "Settings & Auth"
   ],
   "No position set": [
     "Munkakör nincs megadva",
@@ -10946,6 +11054,18 @@
   "NotesPass Notes": [
     "NotesPass jegyzetek",
     "ContactsPass"
+  ],
+  "Notification permission: Granted": [
+    "Értesítési engedély: OK",
+    "Settings & Auth"
+  ],
+  "Notification scope": [
+    "Értesítési kör",
+    "Settings & Auth"
+  ],
+  "Notification sound": [
+    "Hangjelzés",
+    "Settings & Auth"
   ],
   "Notifications": [
     "Értesítések",
@@ -11275,6 +11395,10 @@
     "Megnyitás külön izolált natív WebKit/Chromium ablakban (0 IPC)",
     "SpaceDeck & Store"
   ],
+  "Open in main window": [
+    "Megnyitás nagy ablakban",
+    "Core UI"
+  ],
   "Open in MonitorPass": [
     "Megnyitás MonitorPass-ban",
     "DrivePass"
@@ -11377,6 +11501,10 @@
   ],
   "Open TalkPass": [
     "TalkPass megnyitása",
+    "Core UI"
+  ],
+  "Open TalkPass Mini-Chat": [
+    "TalkPass Mini-Chat megnyitása",
     "Core UI"
   ],
   "Open tasks: {0} · Completed: {1}": [
@@ -12570,6 +12698,10 @@
   "Push Gateway URL": [
     "Push Gateway URL",
     "Core UI"
+  ],
+  "Push Notifications & Floating Chat Bubble (Messenger Mode)": [
+    "Push értesítések & Lebegő Chat Buborék (Messenger mód)",
+    "Settings & Auth"
   ],
   "Push Now": [
     "Mentés felhőbe",
@@ -14455,6 +14587,14 @@
     "Küldés Telegramra",
     "Core UI"
   ],
+  "Sender + message text": [
+    "Feladó + üzenet szövege",
+    "Settings & Auth"
+  ],
+  "Sender and room only": [
+    "Csak feladó és szoba",
+    "Settings & Auth"
+  ],
   "Sender Email Address": [
     "Feladó e-mail cím",
     "Core UI"
@@ -15463,6 +15603,10 @@
     "Csak ezen a gépen tárolva",
     "DrivePass"
   ],
+  "Strict privacy (hide text)": [
+    "Teljes titoktartás (szöveg elrejtve)",
+    "Settings & Auth"
+  ],
   "Strip accents": [
     "Ékezetek eltávolítása (á→a)",
     "Core UI"
@@ -15931,9 +16075,17 @@
     "TalkPass Kommunikáció",
     "Settings & Auth"
   ],
+  "TalkPass Do Not Disturb enabled.": [
+    "TalkPass Ne zavarj (DND) mód aktív.",
+    "TalkPass & AI"
+  ],
   "TalkPass messages": [
     "TalkPass szobák & üzenetek",
     "SpaceDeck & Store"
+  ],
+  "TalkPass notifications re-enabled.": [
+    "TalkPass értesítések újra aktívak.",
+    "TalkPass & AI"
   ],
   "TalkPass P2P Collaboration": [
     "TalkPass P2P Csapatmunka",
@@ -16214,6 +16366,18 @@
   "Test & Scan": [
     "Tesztelés & Szkennelés",
     "AgentPass"
+  ],
+  "Test Notification & Bubble": [
+    "Teszt értesítés & buborék",
+    "Settings & Auth"
+  ],
+  "Test notification dispatched!": [
+    "Teszt értesítés elküldve!",
+    "Settings & Auth"
+  ],
+  "Test notification: Push & Chat Head system is active!": [
+    "Teszt értesítés: a Push & Chat Head rendszer aktív!",
+    "Settings & Auth"
   ],
   "Testing...": [
     "Teszt...",
@@ -17579,6 +17743,10 @@
     "Készíts rövid technikai összefoglalót és - [ ] formátumú teszttervet.",
     "AgentPass"
   ],
+  "Write a message (Enter sends)…": [
+    "Üzenet írása (Enter küldi)…",
+    "Core UI"
+  ],
   "Write a note...": [
     "Írj egy jegyzetet, ötletet vagy emlékeztetőt...",
     "NotesPass"
@@ -17666,6 +17834,10 @@
   "Zero-Knowledge Encrypted Backup (AES-256-GCM)": [
     "Zero-Knowledge Titkosított Mentés (AES-256-GCM)",
     "SpaceDeck & Store"
+  ],
+  "Zero-Knowledge preview": [
+    "Zero-Knowledge előnézet",
+    "Settings & Auth"
   ],
   "Zero-server Iroh QUIC peer-to-peer mesh over WireGuard, Tailscale, or local LAN IPs.": [
     "Külső szerver nélküli Iroh QUIC gép-gép kapcsolat WireGuard, Tailscale vagy LAN IP-ken keresztül.",
