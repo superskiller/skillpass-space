@@ -1,3 +1,22 @@
+!macro NSIS_HOOK_PREINSTALL
+  ; OS compatibility gate: require Windows 10 (1809+) or Windows 11 (CurrentMajorVersionNumber >= 10)
+  ClearErrors
+  ReadRegDWORD $0 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentMajorVersionNumber"
+  IfErrors _sp_pre_legacy_os
+  IntCmp $0 10 _sp_pre_os_ok _sp_pre_legacy_os _sp_pre_os_ok
+  _sp_pre_legacy_os:
+    IfSilent +2
+      MessageBox MB_ICONSTOP|MB_OK "SkillPass Space requires Windows 10 (1809+) or Windows 11.$\r$\nFor Windows 7 / 8.1 PCs, open the SkillPass Web/LAN Client in Chrome/Firefox (https://skillpass.space)."
+    SetErrorLevel 2
+    Abort
+  _sp_pre_os_ok:
+  ; Stop running SkillPass Space instances before replacing binaries (prevents os error 32 & duplicate tray icons)
+  nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /T /F'
+  Pop $0
+  Pop $1
+  Sleep 400
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   Delete "$INSTDIR\filepass-commander-tauri.exe"
   ; Machine-wide URL protocol & CopyPass Explorer context menu registrations (HKLM for perMachine / Microsoft Store validation)

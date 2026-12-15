@@ -351,6 +351,22 @@ pub async fn talk_messages_create_handler(
 ) -> Response {
     let local_id = crate::talk_mesh::resolve_local_identity(&state).await;
     crate::talk_mesh::stamp_outgoing_message_req(&mut req, &local_id);
+    if !req.attachments.is_empty() {
+        if req.attachment_uri.trim().is_empty() {
+            let first = &req.attachments[0];
+            req.attachment_uri = if !first.source_uri.trim().is_empty() {
+                first.source_uri.clone()
+            } else {
+                first.download_url.clone()
+            };
+        }
+        if req.attachment_name.trim().is_empty() {
+            req.attachment_name = req.attachments[0].name.clone();
+        }
+        if req.kind.trim().is_empty() || req.kind == "text" {
+            req.kind = "file".to_string();
+        }
+    }
 
     let vault = state.vault.clone();
     let chn_id = id.clone();

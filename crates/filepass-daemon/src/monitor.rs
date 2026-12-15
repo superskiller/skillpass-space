@@ -2074,6 +2074,7 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
                                     sender_agent_id: String::new(),
                                     sender_agent_provider: String::new(),
                                     sender_agent_model: String::new(),
+                                    attachments: Vec::new(),
                                 },
                             );
                         }

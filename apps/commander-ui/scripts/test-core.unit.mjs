@@ -13,6 +13,8 @@ let keyboard;
 let paneHelpers;
 let transferEta;
 let talkNotifications;
+let pathSanitize;
+let browseUtils;
 let tmpDir;
 
 before(async () => {
@@ -24,6 +26,8 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/paneHelpers.ts"),
       path.join(UI_ROOT, "src/utils/transferEta.ts"),
       path.join(UI_ROOT, "src/utils/talkNotifications.ts"),
+      path.join(UI_ROOT, "src/utils/pathSanitize.ts"),
+      path.join(UI_ROOT, "src/utils/browseUtils.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -36,6 +40,8 @@ before(async () => {
   paneHelpers = await import(pathToFileURL(path.join(tmpDir, "paneHelpers.js")).href);
   transferEta = await import(pathToFileURL(path.join(tmpDir, "transferEta.js")).href);
   talkNotifications = await import(pathToFileURL(path.join(tmpDir, "talkNotifications.js")).href);
+  pathSanitize = await import(pathToFileURL(path.join(tmpDir, "pathSanitize.js")).href);
+  browseUtils = await import(pathToFileURL(path.join(tmpDir, "browseUtils.js")).href);
 });
 
 after(() => {
@@ -304,6 +310,67 @@ describe("TalkPass Notification & Bubble Helpers", () => {
     assert.equal(heads[0].unreadCount, 3);
     assert.equal(heads[0].isDirect, true);
     assert.equal(heads[1].channelId, "c1");
+  });
+});
+
+describe("Cross-OS Path Sanitization & BrowsePass Utilities", () => {
+  test("sanitizeSyncedLocalUriForHost prevents macOS/Windows cross-contamination", () => {
+    assert.equal(pathSanitize.detectHostIsWindows([{ uri: "local:///C:/Users/istvan" }]), true);
+    assert.equal(pathSanitize.detectHostIsWindows([{ uri: "local:///Users/everengine" }]), false);
+
+    assert.equal(
+      pathSanitize.sanitizeSyncedLocalUriForHost(
+        "local:///Users/everengine",
+        "local:///C:/Users/istvan",
+        "local:///C:/Users/istvan/FilePass",
+        true
+      ),
+      "local:///C:/Users/istvan"
+    );
+    assert.equal(
+      pathSanitize.sanitizeSyncedLocalUriForHost(
+        "local:///Users/everengine/FilePass",
+        "local:///C:/Users/istvan",
+        "local:///C:/Users/istvan/FilePass",
+        true
+      ),
+      "local:///C:/Users/istvan/FilePass"
+    );
+    assert.equal(
+      pathSanitize.sanitizeSyncedLocalUriForHost(
+        "local:///D:/Projects",
+        "local:///Users/everengine",
+        "local:///Users/everengine/FilePass",
+        false
+      ),
+      "local:///Users/everengine"
+    );
+    assert.equal(
+      pathSanitize.sanitizeSyncedLocalUriForHost(
+        "peer://node123/docs",
+        "local:///C:/Users/istvan",
+        "local:///C:/Users/istvan/FilePass",
+        true
+      ),
+      "peer://node123/docs"
+    );
+  });
+
+  test("normalizeToLocalUri, splitBreadcrumbs, formatEtaDuration & acceptExtensions work across OSes", () => {
+    assert.equal(browseUtils.normalizeToLocalUri("C:\\Users\\kerek\\Docs"), "local:///C:/Users/kerek/Docs");
+    assert.equal(browseUtils.normalizeToLocalUri("\\\\NAS01\\Share\\Inv"), "local:////NAS01/Share/Inv");
+    assert.equal(browseUtils.normalizeToLocalUri("/Users/everengine/Desktop"), "local:///Users/everengine/Desktop");
+    assert.equal(browseUtils.normalizeToLocalUri("/storage/emulated/0/Download"), "local:///storage/emulated/0/Download");
+
+    const winCrumbs = browseUtils.splitBreadcrumbs("local:///C:/Users/kerek");
+    assert.equal(winCrumbs[0].label, "C:");
+    assert.equal(winCrumbs[0].uri, "local:///C:");
+
+    assert.equal(browseUtils.formatEtaDuration(0), "< 1 s");
+    assert.equal(browseUtils.formatEtaDuration(125), "~2 min 5 s");
+    assert.equal(browseUtils.matchesAcceptExtensions("contract.pdf", false, [".pdf", ".docx"]), true);
+    assert.equal(browseUtils.matchesAcceptExtensions("image.png", false, [".pdf", ".docx"]), false);
+    assert.equal(browseUtils.matchesAcceptExtensions("subfolder", true, [".pdf"]), true);
   });
 });
 

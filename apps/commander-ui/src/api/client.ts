@@ -34,6 +34,9 @@ import type {
   BrainRehydrateResp,
   BrainStatsDto,
   BrainWatchRuleDto,
+  BrowseEstimateDto,
+  BrowseQuickPlacesDto,
+  BrowseSearchHitDto,
   ConfidentialEnclaveDto,
   EnclaveAttestationVerifyDto,
   CatalogSearchHit,
@@ -61,6 +64,7 @@ import type {
   ConvertTalkResultDto,
   CustomLocale,
   DaemonConnection,
+  DetectedBrowserDto,
   DeviceDirectoryDto,
   DiagnosticsPayload,
   NetworkEgressAuditDto,
@@ -86,9 +90,11 @@ import type {
   PassIntentPayload,
   GitStatusDto,
   HostHardwareProfileDto,
+  HostCompatibilityDto,
   HybridPqPublicKeyDto,
   IngestAgentTasksResultDto,
   KanbanBoardDto,
+  LanBridgeStatusDto,
   ListDirResponse,
   MachineAgentScanDto,
   McpConfigSnippetsDto,
@@ -160,6 +166,7 @@ import type {
   TelegramProbeResponseDto,
   SyncDashboardDto,
   SyncExecuteResponse,
+  TalkAttachmentDto,
   TalkChannelDto,
   TalkDirectoryDto,
   TalkIceServersResponseDto,
@@ -171,6 +178,7 @@ import type {
   TermsAcceptanceRecord,
   TermsStatusDto,
   TaskAttachmentDto,
+  UploadedTalkFileItem,
   WebPassProbeResult,
   TaskChecklistItemDto,
   TelemetryPrefsDto,
@@ -258,14 +266,18 @@ export function openAuthBrowserUrl(url: string): boolean {
   return openExternalBrowserUrl(url);
 }
 
-export async function startSkillPassLogin(loginHint?: string): Promise<{
+export async function startSkillPassLogin(
+  loginHint?: string,
+  browserId?: string
+): Promise<{
   start: SkillPassLoginStartResponse;
   status: SkillPassSessionStatusDto;
   opened: boolean;
 }> {
-  const start = await api.authStartLogin(loginHint);
+  const start = await api.authStartLogin(loginHint, browserId);
   let opened = !start.browser_warning;
   if (
+    browserId !== "copy_only" &&
     typeof window !== "undefined" &&
     (window.SkillPassAndroid || start.browser_warning)
   ) {
@@ -652,6 +664,11 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 export async function getRawFileUrl(uri: string): Promise<string> {
   const conn = await getDaemonConnection();
   return `${conn.url}/api/vfs/raw?uri=${encodeURIComponent(uri)}&token=${encodeURIComponent(conn.token)}`;
+}
+
+export async function getTalkAttachmentUrl(attId: string): Promise<string> {
+  const conn = await getDaemonConnection();
+  return `${conn.url}/api/talk/attachments/${encodeURIComponent(attId)}?token=${encodeURIComponent(conn.token)}`;
 }
 
 export async function fetchRawText(uri: string): Promise<string> {
@@ -1065,10 +1082,20 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(cfg),
     }),
-  authStartLogin: (loginHint?: string) =>
+  authListBrowsers: () =>
+    apiFetch<DetectedBrowserDto[]>("/api/auth/skillpass/browsers"),
+  authOpenPendingInBrowser: (browserId?: string) =>
+    apiFetch<{ ok: boolean; url: string }>("/api/auth/skillpass/open-browser", {
+      method: "POST",
+      body: JSON.stringify({ browser_id: browserId || null }),
+    }),
+  authStartLogin: (loginHint?: string, browserId?: string) =>
     apiFetch<SkillPassLoginStartResponse>("/api/auth/skillpass/login", {
       method: "POST",
-      body: JSON.stringify({ login_hint: loginHint || null }),
+      body: JSON.stringify({
+        login_hint: loginHint || null,
+        browser_id: browserId || null,
+      }),
     }),
   authCancelLogin: () =>
     apiFetch<SkillPassSessionStatusDto>("/api/auth/skillpass/login/cancel", {
@@ -1540,11 +1567,65 @@ export const api = {
       lang?: string;
       attachment_uri?: string;
       attachment_name?: string;
+      attachments?: TalkAttachmentDto[];
       sender_type?: string;
     }
   ) =>
     apiFetch<TalkMessageDto>(`/api/talk/channels/${encodeURIComponent(channelId)}/messages`, {
       method: "POST",
+      body: JSON.stringify(req),
+    }),
+  uploadTalkAttachments: (
+    channelId: string,
+    req: { uris?: string[]; uploaded_files?: UploadedTalkFileItem[] }
+  ) =>
+    apiFetch<TalkAttachmentDto[]>(
+      `/api/talk/channels/${encodeURIComponent(channelId)}/attachments`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          uris: req.uris || [],
+          uploaded_files: req.uploaded_files || [],
+        }),
+      }
+    ),
+  browseQuickPlaces: () =>
+    apiFetch<BrowseQuickPlacesDto>("/api/browse/quick-places"),
+  browseEstimate: (req: {
+    uris: string[];
+    target?: string;
+    peer_transport?: string;
+  }) =>
+    apiFetch<BrowseEstimateDto>("/api/browse/estimate", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  browseSearch: (params: {
+    q: string;
+    scope?: "folder" | "local" | "all";
+    dir?: string;
+    kind?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    qs.set("q", params.q || "");
+    if (params.scope) qs.set("scope", params.scope);
+    if (params.dir) qs.set("dir", params.dir);
+    if (params.kind) qs.set("kind", params.kind);
+    if (params.limit) qs.set("limit", String(params.limit));
+    return apiFetch<BrowseSearchHitDto[]>(`/api/browse/search?${qs.toString()}`);
+  },
+  getSystemCompatibility: () =>
+    apiFetch<HostCompatibilityDto>("/api/system/compatibility"),
+  getLanBridge: () =>
+    apiFetch<LanBridgeStatusDto>("/api/system/lan-bridge"),
+  updateLanBridge: (req: {
+    enabled?: boolean;
+    port?: number;
+    rotate_pin?: boolean;
+  }) =>
+    apiFetch<LanBridgeStatusDto>("/api/system/lan-bridge", {
+      method: "PUT",
       body: JSON.stringify(req),
     }),
   getTalkDirectory: () => apiFetch<TalkDirectoryDto>("/api/talk/directory"),

@@ -335,8 +335,16 @@
     "{0} bejegyzés",
     "Core UI"
   ],
+  "{0} exceeds 25 MB; pick it from local drives for P2P transfer.": [
+    "{0} nagyobb 25 MB-nál; tallózd ki helyből a P2P csomaghoz.",
+    "Core UI"
+  ],
   "{0} faces blurred": [
     "{0} arc kockázva",
+    "Core UI"
+  ],
+  "{0} file(s) · {1} folder(s)": [
+    "{0} fájl · {1} mappa",
     "Core UI"
   ],
   "{0} files · {1} PII tokens · {2} secrets · {3} ContactsPass created": [
@@ -1511,6 +1519,10 @@
     "Aktív",
     "AutoPass"
   ],
+  "Active (Disable)": [
+    "Aktív (Kikapcsolás)",
+    "Settings & Auth"
+  ],
   "Active (Live)": [
     "Aktív (Live)",
     "AgentPass"
@@ -1538,6 +1550,10 @@
   "Active folder attached to conversation.": [
     "Aktív mappa csatolva a beszélgetéshez.",
     "TalkPass & AI"
+  ],
+  "Active folder: {0}": [
+    "Aktív mappa: {0}",
+    "Core UI"
   ],
   "Active Mode": [
     "Aktív mód",
@@ -2091,6 +2107,10 @@
     "Minden normál",
     "Core UI"
   ],
+  "All Online Machines & Catalog": [
+    "Minden online gép & katalógus",
+    "Core UI"
+  ],
   "All priorities": [
     "Minden prioritás",
     "ProjectPass"
@@ -2130,6 +2150,10 @@
   "All types": [
     "Minden típus",
     "ContactsPass"
+  ],
+  "All Types": [
+    "Minden típus",
+    "Core UI"
   ],
   "All types ({0})": [
     "Minden típus ({0})",
@@ -2483,6 +2507,10 @@
     "A jelenlegi felhő állapotról helyi biztonsági másolat készült az Előzményekbe ({0}).",
     "Settings & Auth"
   ],
+  "Archives": [
+    "Archívumok",
+    "Core UI"
+  ],
   "Are you sure you want to disable “{0}”? This may reduce machine protection.": [
     "Biztosan ki szeretnéd kapcsolni a(z) „{0}” biztonsági modult? Ez csökkentheti a gép védelmét.",
     "Core UI"
@@ -2579,6 +2607,10 @@
     "Legalább 6 karakteres saját jelmondat…",
     "Settings & Auth"
   ],
+  "At most {0} item(s) may be selected.": [
+    "Legfeljebb {0} elem jelölhető ki.",
+    "Core UI"
+  ],
   "at risk": [
     "egypéldányos",
     "Core UI"
@@ -2591,9 +2623,9 @@
     "Csatolás",
     "NotesPass"
   ],
-  "Attach active FilePass folder": [
-    "Aktív FilePass mappa csatolása",
-    "TalkPass & AI"
+  "Attach / Select ({0})": [
+    "Csatolás / Kiválasztás ({0})",
+    "Core UI"
   ],
   "Attach active folder": [
     "Aktív FilePass mappa hozzáadása ehhez a projekthez",
@@ -2606,6 +2638,10 @@
   "Attach data source": [
     "Adatforrás csatolása",
     "Settings & Auth"
+  ],
+  "Attach files / folders (BrowsePass)": [
+    "Fájlok / mappák csatolása (BrowsePass)",
+    "TalkPass & AI"
   ],
   "Attach to project:": [
     "Csatolás projekthez:",
@@ -2625,10 +2661,6 @@
   ],
   "attached.": [
     "csatolva.",
-    "TalkPass & AI"
-  ],
-  "Attachment ready:": [
-    "Csatolmány készen:",
     "TalkPass & AI"
   ],
   "Attachments": [
@@ -2842,6 +2874,10 @@
   "Back to A–Z directory": [
     "Vissza az A–Z listához",
     "ContactsPass"
+  ],
+  "Back to Folder": [
+    "Vissza a mappához",
+    "Core UI"
   ],
   "Back to list": [
     "Vissza a listához",
@@ -3135,6 +3171,18 @@
     "Böngészett mappa:",
     "EditPass"
   ],
+  "BrowsePass — Attach Files & Folders": [
+    "BrowsePass — Fájlok & Mappák csatolása",
+    "Core UI"
+  ],
+  "BrowsePass — Select File(s)": [
+    "BrowsePass — Fájl kiválasztása",
+    "Core UI"
+  ],
+  "BrowsePass — Select Folder": [
+    "BrowsePass — Mappa kiválasztása",
+    "Core UI"
+  ],
   "Browser": [
     "Böngésző",
     "SpaceDeck & Store"
@@ -3227,6 +3275,10 @@
     "Byte-pontos",
     "Core UI"
   ],
+  "C:\\Users\\..., /Users/..., /storage/emulated/0/...": [
+    "C:\\Users\\..., /Users/..., /storage/emulated/0/...",
+    "Core UI"
+  ],
   "cached": [
     "gyorsítótárazva",
     "AgentPass"
@@ -3238,6 +3290,10 @@
   "Cached on Disk": [
     "Lemezre töltve",
     "AgentPass"
+  ],
+  "Calculating size…": [
+    "Méret számítása…",
+    "Core UI"
   ],
   "calculating…": [
     "számítás…",
@@ -3430,6 +3486,10 @@
   "Checking cloud…": [
     "Felhő ellenőrzés…",
     "DrivePass"
+  ],
+  "Checking host compatibility…": [
+    "Rendszer-kompatibilitás ellenőrzése…",
+    "Settings & Auth"
   ],
   "Checklist": [
     "Lista / Feladatok",
@@ -4519,9 +4579,17 @@
     "IP cím másolása",
     "Core UI"
   ],
+  "Copy LAN URL": [
+    "LAN URL másolása",
+    "Settings & Auth"
+  ],
   "Copy Left → Right": [
     "Másolás Bal → Jobb",
     "Core UI"
+  ],
+  "Copy Link Only (Manual)": [
+    "Csak link másolása (kézi megnyitás)",
+    "Settings & Auth"
   ],
   "Copy my sp-peer://": [
     "Saját sp-peer:// másolása",
@@ -4535,6 +4603,10 @@
     "Fájlnév + méret másolása{0}",
     "Core UI"
   ],
+  "Copy Original Login Link": [
+    "Eredeti belépési link másolása",
+    "Settings & Auth"
+  ],
   "Copy path": [
     "Útvonal másolása",
     "ModelPass"
@@ -4542,6 +4614,10 @@
   "Copy phrase": [
     "Szavak másolása",
     "Core UI"
+  ],
+  "Copy PIN": [
+    "PIN másolása",
+    "Settings & Auth"
   ],
   "Copy Report": [
     "Riport másolása",
@@ -4558,6 +4634,10 @@
   "Copy the FTP host (e.g. ftp.company.com), port (21), FTP username, and password.": [
     "Másold ki az FTP Host nevet (pl. ftp.ceged.hu), portot (21), FTP felhasználónevet és jelszót.",
     "CloudPass"
+  ],
+  "Copy the original OIDC start URL (creates a fresh CSRF cookie in any browser)": [
+    "Az eredeti OIDC kezdő URL másolása (új CSRF munkamenettel nyílik meg bármelyik böngészőben)",
+    "Settings & Auth"
   ],
   "Copy the R2 Endpoint host (<account_id>.r2.cloudflarestorage.com), Access Key, and Secret.": [
     "Másold ki az R2 Endpoint hostot (<account_id>.r2.cloudflarestorage.com), az Access Key-t és a Secretet.",
@@ -5323,10 +5403,6 @@
     "Leírás / Megjegyzés",
     "DrivePass"
   ],
-  "Deselect All": [
-    "Mindet törli",
-    "Core UI"
-  ],
   "Design Scenarios (AutoPass)": [
     "Folyamatok tervezése (AutoPass)",
     "Core UI"
@@ -5875,6 +5951,10 @@
     "Meghajtók (DrivePass)",
     "Core UI"
   ],
+  "Drives & Cloud": [
+    "Meghajtók",
+    "Core UI"
+  ],
   "Drives refreshed ({0})": [
     "Meghajtók frissítve ({0} db)",
     "Core UI"
@@ -6147,6 +6227,10 @@
     "Szervezeti tag szerkesztése",
     "OrganigramPass"
   ],
+  "Edit path manually (Win / Mac / Android / P2P)": [
+    "Útvonal kézi megadása (Win / Mac / Android / P2P)",
+    "Core UI"
+  ],
   "Edit Role 4D Matrix": [
     "Szerepkör 4D mátrix szerkesztése",
     "Core UI"
@@ -6251,6 +6335,10 @@
     "Üres = ~/SkillPassCloud/<név>",
     "CloudPass"
   ],
+  "Empty folder": [
+    "Üres mappa",
+    "Core UI"
+  ],
   "Empty folder.": [
     "Üres mappa.",
     "DrivePass"
@@ -6285,6 +6373,10 @@
   ],
   "Enable Offline Mode Now": [
     "Offline mód bekapcsolása azonnal",
+    "Settings & Auth"
+  ],
+  "Enable on LAN": [
+    "Bekapcsolás LAN-on",
     "Settings & Auth"
   ],
   "Enable Opt-In S3 Cloud Sync (app.skillpass.space · 100 MB Free)": [
@@ -6467,6 +6559,10 @@
     "Vállalati Tanuló Tudásgráf (SQLite + Vector)",
     "SpaceDeck & Store"
   ],
+  "Enterprise OS Compatibility & Legacy Hosts (Win 7 / Legacy Mac)": [
+    "Vállalati OS Kompatibilitás & Régi Gépek (Win 7 / régi Mac)",
+    "Settings & Auth"
+  ],
   "Entra ID Client Secret": [
     "Entra ID Client Secret",
     "Core UI"
@@ -6517,6 +6613,14 @@
   ],
   "Est. Time Left": [
     "Becsült idő",
+    "Core UI"
+  ],
+  "Estimated speed: ~{0} MB/s": [
+    "Becsült sebesség: ~{0} MB/s",
+    "Core UI"
+  ],
+  "Estimated time: {0}": [
+    "Becsült idő: {0}",
     "Core UI"
   ],
   "Estimated:": [
@@ -6609,6 +6713,10 @@
   ],
   "Everywhere": [
     "Mindenhol",
+    "Core UI"
+  ],
+  "Exceeds maximum total size ({0}).": [
+    "Túllépi a maximális méretet ({0}).",
     "Core UI"
   ],
   "Exceeds remaining free space": [
@@ -6983,6 +7091,10 @@
     "Fájltípus / sablon választása",
     "Core UI"
   ],
+  "File type filter": [
+    "Fájltípus szűrő",
+    "Core UI"
+  ],
   "File Types Breakdown": [
     "Fájltípus megoszlás",
     "DrivePass"
@@ -7038,10 +7150,6 @@
   "files uploaded": [
     "fájl feltöltve",
     "Settings & Auth"
-  ],
-  "Files+Folders": [
-    "Fájlok+Mappák",
-    "Core UI"
   ],
   "Filter by Company": [
     "Cég szerinti szűrés",
@@ -7199,6 +7307,10 @@
     "Mappa",
     "AgentPass"
   ],
+  "Folder (double-click to open)": [
+    "Mappa (dupla katt: megnyitás)",
+    "Core UI"
+  ],
   "Folder / Checklist": [
     "Mappa / Checklist",
     "ProjectPass"
@@ -7270,6 +7382,10 @@
   "folders attached.": [
     "mappa csatolva.",
     "ProjectPass"
+  ],
+  "Folders Only": [
+    "Csak mappák",
+    "Core UI"
   ],
   "Folders:": [
     "Mappák:",
@@ -7567,6 +7683,10 @@
     "Globális keresés",
     "Core UI"
   ],
+  "Go": [
+    "Ugrás",
+    "Core UI"
+  ],
   "Go to IAM -> Users -> Create Access Key.": [
     "Lépj az IAM -> Users menüpontba -> Create Access Key.",
     "CloudPass"
@@ -7642,6 +7762,10 @@
   "Grid": [
     "Rács",
     "RemotePass"
+  ],
+  "Grid / Icon View": [
+    "Rács / Ikon nézet",
+    "Core UI"
   ],
   "Grid & Thumbnails": [
     "Rács / Kép előnézet",
@@ -7791,6 +7915,10 @@
     "Haladó API szerver elrejtése",
     "Core UI"
   ],
+  "Hide Compatibility Matrix": [
+    "Kompatibilitási mátrix elrejtése",
+    "Settings & Auth"
+  ],
   "Hide details": [
     "Részletek elrejtése",
     "Settings & Auth"
@@ -7802,6 +7930,10 @@
   "Hide Guide": [
     "Útmutató elrejtése",
     "RemotePass"
+  ],
+  "Hide hidden files": [
+    "Rejtett fájlok elrejtése",
+    "Core UI"
   ],
   "Hide JSON Preview": [
     "Minta elrejtése",
@@ -8691,6 +8823,10 @@
     "Helyi LAN",
     "Core UI"
   ],
+  "LAN Web-Bridge (Thin Client for Win 7 / macOS < 11)": [
+    "LAN Web-Híd (Thin-Client régi Win 7 / macOS < 11 gépeknek)",
+    "Settings & Auth"
+  ],
   "Language display name": [
     "Nyelv megjelenített neve",
     "Settings & Auth"
@@ -8851,6 +8987,10 @@
     "Link ([szöveg](url))",
     "NotesPass"
   ],
+  "Link Copied!": [
+    "Link kimásolva!",
+    "Settings & Auth"
+  ],
   "Link error": [
     "Kapcsolati hiba",
     "Settings & Auth"
@@ -8898,6 +9038,10 @@
   "List view": [
     "Lista nézet",
     "ContactsPass"
+  ],
+  "List View": [
+    "Lista nézet",
+    "Core UI"
   ],
   "list, also toggle": [
     "listában szintén kapcsold",
@@ -9362,10 +9506,6 @@
   "local:///path/to/file": [
     "local:///útvonal/a/fájlhoz",
     "SpaceHub"
-  ],
-  "local:///Users/... or C:\\...": [
-    "local:///Users/... vagy C:\\...",
-    "Core UI"
   ],
   "Locale pack imported and saved: {0} ({1} keys).": [
     "Nyelvi csomag importálva és mentve: {0} ({1} kulcs).",
@@ -9867,6 +10007,10 @@
     "Microsoft Teams csatlakozási mód",
     "Core UI"
   ],
+  "Miller Columns View": [
+    "Oszlopos Finder nézet",
+    "Core UI"
+  ],
   "Min free disk (%)": [
     "Minimum szabad lemez (%)",
     "Core UI"
@@ -9909,6 +10053,14 @@
   ],
   "Mobile Push Auth & Mode": [
     "Mobil Push hitelesítés & szolgáltató",
+    "Core UI"
+  ],
+  "Mode: Direct encrypted attachment": [
+    "Mód: Közvetlen titkosított csatolmány",
+    "Core UI"
+  ],
+  "Mode: Resumable CopyPass / P2P package": [
+    "Mód: Folytatható CopyPass / P2P csomag",
     "Core UI"
   ],
   "Model": [
@@ -10316,7 +10468,7 @@
     "NotesPass"
   ],
   "New Folder": [
-    "Új mappa",
+    "Új mappa létrehozása",
     "EditPass"
   ],
   "New folder name…": [
@@ -10366,6 +10518,10 @@
   "New person saved.": [
     "Új személy mentve.",
     "ContactsPass"
+  ],
+  "New PIN": [
+    "Új PIN",
+    "Settings & Auth"
   ],
   "New preset name...": [
     "Új sablon neve (pl. S22 -> Fotó SSD)...",
@@ -10635,6 +10791,10 @@
     "Semmilyen fájladat vagy fájlnév nem hagyja el a gépedet.",
     "DrivePass"
   ],
+  "No files selected yet": [
+    "Még nincs kiválasztott fájl",
+    "Core UI"
+  ],
   "No fit": [
     "Nem fut",
     "ModelPass"
@@ -10713,6 +10873,10 @@
   ],
   "No matching FAQ entries": [
     "Nincs találat a keresésre",
+    "Core UI"
+  ],
+  "No matching files found.": [
+    "Nincs találat.",
     "Core UI"
   ],
   "No matching files in this filter.": [
@@ -11124,12 +11288,16 @@
     "Core UI"
   ],
   "Off": [
-    "Ki",
+    "Off",
     "Settings & Auth"
   ],
   "Off (not synced)": [
     "Kikapcsolva (nem kerül fel)",
     "DrivePass"
+  ],
+  "OFF by default. When enabled, legacy PCs can connect over LAN browser via a 6-digit PIN.": [
+    "Alapértelmezetten KI. Ha bekapcsolod, régi böngészőből 6 jegyű PIN kóddal elérhető a TalkPass, BrowsePass és NotesPass.",
+    "Settings & Auth"
   ],
   "OFF then back ON": [
     "KI majd vissza BE",
@@ -11251,6 +11419,10 @@
     "Online / Ismert gép",
     "Core UI"
   ],
+  "Online Machines & P2P": [
+    "Online gépek & P2P",
+    "Core UI"
+  ],
   "Online only": [
     "Csak online meghajtók",
     "DrivePass"
@@ -11265,6 +11437,10 @@
   ],
   "Only B → A": [
     "Csak B → A (új/friss)",
+    "Core UI"
+  ],
+  "Only folders can be selected.": [
+    "Csak mappa választható ki.",
     "Core UI"
   ],
   "Only SkillPass.id Org": [
@@ -11423,6 +11599,10 @@
     "Megnyitás ProjectPass-ban",
     "TalkPass & AI"
   ],
+  "Open in Selected Browser": [
+    "Megnyitás választott böngészőben",
+    "Settings & Auth"
+  ],
   "Open in separate window": [
     "Megnyitás külön ablakban",
     "NotesPass"
@@ -11438,10 +11618,6 @@
   "Open inside WebPass ({0})": [
     "Megnyitás beágyazott WebPass keretben ({0})",
     "SpaceDeck & Store"
-  ],
-  "Open Login in Browser": [
-    "Belépési oldal megnyitása böngészőben",
-    "Settings & Auth"
   ],
   "Open Native Window": [
     "Megnyitás natív WebPass ablakban",
@@ -11707,6 +11883,10 @@
     "Szervezetek (Organization IDs)",
     "DrivePass"
   ],
+  "Original login URL copied — paste into your chosen browser!": [
+    "Eredeti belépési link kimásolva — illeszd be a kívánt böngészőbe!",
+    "Settings & Auth"
+  ],
   "Original Name": [
     "Eredeti név",
     "Core UI"
@@ -11839,6 +12019,10 @@
     "Becsomagolás ZIP archívumba",
     "Core UI"
   ],
+  "Package": [
+    "Csomag",
+    "Settings & Auth"
+  ],
   "Pad:": [
     "Hossz:",
     "Core UI"
@@ -11866,6 +12050,10 @@
   "Parent folder": [
     "Szülő mappa",
     "EditPass"
+  ],
+  "Parent Folder": [
+    "Szülőmappa",
+    "Core UI"
   ],
   "Parent Group (optional)": [
     "Szülő Cégcsoport (opcionális)",
@@ -12279,6 +12467,10 @@
     "Tervezett tétel",
     "Core UI"
   ],
+  "Platform": [
+    "Platform",
+    "Settings & Auth"
+  ],
   "Please allow 'All files access' for SkillPass Space in Android Settings, or switch to the SkillPass Mappa drive above.": [
     "A mappa olvasásához engedélyezd a telefon Beállításokban a „Minden fájl kezelése” jogosultságot a SkillPass Space számára, vagy nyisd meg fent a SkillPass Mappa kötetet.",
     "Core UI"
@@ -12390,6 +12582,10 @@
   "Preview": [
     "Megtekintés",
     "EditPass"
+  ],
+  "Preview & Transfer": [
+    "Előnézet & Átvitel",
+    "Core UI"
   ],
   "Preview Anonymized Payload": [
     "Küldendő JSON minta megtekintése",
@@ -12786,6 +12982,10 @@
   "Quick Launcher": [
     "Gyorsvezérlő",
     "ClipPass"
+  ],
+  "Quick Places": [
+    "Gyorshelyek",
+    "Core UI"
   ],
   "Quick Scan": [
     "Gyors index",
@@ -14251,6 +14451,10 @@
     "Keresés kulcs, magyar, angol, referencia vagy fordítás alapján…",
     "Settings & Auth"
   ],
+  "Search by name in current folder or across online machines…": [
+    "Keresés névre az aktív mappában vagy az online gépeken…",
+    "Core UI"
+  ],
   "Search everywhere (Vault)": [
     "Keresés mindenhol (Vault)",
     "Core UI"
@@ -14311,6 +14515,10 @@
     "Keresés a szabályok közt...",
     "AutoPass"
   ],
+  "Search scope": [
+    "Keresés hatóköre",
+    "Core UI"
+  ],
   "Search title, prompt, tag…": [
     "Keresés címre, promptra, címkére…",
     "ClipPass"
@@ -14321,6 +14529,10 @@
   ],
   "Searchable Library ({0})": [
     "Kereshető Tároló ({0})",
+    "Core UI"
+  ],
+  "Searching…": [
+    "Keresés…",
     "Core UI"
   ],
   "secret": [
@@ -14411,6 +14623,10 @@
     "Válassz egy meghajtót a részletes statisztikákhoz és műveletekhez.",
     "DrivePass"
   ],
+  "Select a file or folder to calculate ETA.": [
+    "Válassz fájlt vagy mappát az ETA számításhoz.",
+    "Core UI"
+  ],
   "Select a file or folder to scan.": [
     "Válassz ki egy fájlt vagy mappát a szkenneléshez.",
     "Core UI"
@@ -14418,6 +14634,10 @@
   "Select a room, machine, SkillPass.ID user, or AI agent.": [
     "Válassz egy szobát, gépet, SkillPass.ID felhasználót vagy AI agentet.",
     "TalkPass & AI"
+  ],
+  "Select Active Folder": [
+    "Aktív mappa kiválasztása",
+    "Core UI"
   ],
   "Select Agent Permitted Folder": [
     "Agent engedélyezett mappa kiválasztása",
@@ -14447,6 +14667,10 @@
     "Kijelző választása",
     "ScreenPass"
   ],
+  "Select file(s) or drag & drop from explorer/Finder.": [
+    "Jelölj ki egy fájlt vagy húzz be elemet bárhonnan.",
+    "Core UI"
+  ],
   "Select Files & Folders for BrainPass": [
     "Fájlok és mappák kiválasztása BrainPass-ba",
     "Core UI"
@@ -14463,10 +14687,6 @@
     "Mappa kiválasztása AutoPass figyeléshez",
     "AutoPass"
   ],
-  "Select Highlighted": [
-    "Kijelölt elem választása",
-    "Core UI"
-  ],
   "Select multiple folders for \"{0}\":": [
     "Mappák kijelölése a(z) \"{0}\" projekthez (több mappa is látható lesz bal oldalt):",
     "EditPass"
@@ -14478,6 +14698,10 @@
   "Select Remaining ({0})": [
     "Maradék ({0}) kijelölése új célhoz",
     "Core UI"
+  ],
+  "Select sign-in browser": [
+    "Belépési böngésző kiválasztása",
+    "Settings & Auth"
   ],
   "Select Source Files or Folder for QueuePass": [
     "Forrás fájlok vagy mappa kiválasztása QueuePass-ba",
@@ -14851,13 +15075,17 @@
     "Projekt Fájlfa megnyitása",
     "EditPass"
   ],
-  "Show files / folders only": [
-    "Fájlok mutatása / csak mappák",
-    "Core UI"
+  "Show Full Enterprise OS Compatibility Matrix": [
+    "Teljes vállalati OS kompatibilitási mátrix megnyitása",
+    "Settings & Auth"
   ],
   "Show hidden (.) files": [
     "Rejtett (.) fájlok mutatása",
     "Settings & Auth"
+  ],
+  "Show hidden files": [
+    "Rejtett fájlok mutatása",
+    "Core UI"
   ],
   "Show less": [
     "Kevesebb megjelenítése",
@@ -15355,6 +15583,10 @@
     "Adj meg egy fájl vagy mappa útvonalat!",
     "Core UI"
   ],
+  "Speed & Upload ETA": [
+    "Sebesség & Időbecslés",
+    "Core UI"
+  ],
   "Speed test finished": [
     "Sebességteszt befejezve",
     "Core UI"
@@ -15446,6 +15678,10 @@
   "Start Date": [
     "Kezdés dátuma",
     "ProjectPass"
+  ],
+  "Start Fresh Login in Selected Browser": [
+    "Új belépés indítása választott böngészővel",
+    "Settings & Auth"
   ],
   "Start in 100% Offline / Air-Gapped mode (zero internet traffic — local machine, LAN and own VPN only)": [
     "Indítás 100% Teljes Offline / Air-Gapped módban (0 internetes forgalom — csak helyi gép, LAN és saját VPN)",
@@ -15987,6 +16223,10 @@
     "Szinkron…",
     "SpaceDeck & Store"
   ],
+  "System / Gallery": [
+    "Rendszer / Galéria",
+    "Core UI"
+  ],
   "System clipboard history, screenshots, prompts, SKILL.md, guardrails and evals with an anywhere (⌘⇧V) Space quick controller.": [
     "Rendszerszintű vágólap-előzmények, képernyőfotók, promptok, SKILL.md, guardrail és eval sablonok bárhonnan elérhető (⌘⇧V) gyorsvezérlővel.",
     "SpaceDeck & Store"
@@ -15994,6 +16234,10 @@
   "System clipboard is currently empty.": [
     "A rendszer vágólapja jelenleg üres.",
     "ClipPass"
+  ],
+  "System Default Browser": [
+    "Rendszer alapértelmezett böngésző",
+    "Settings & Auth"
   ],
   "System Hostname": [
     "Host név (rendszer)",
@@ -16062,6 +16306,10 @@
   "Take Photo": [
     "Fotó készítése",
     "ScreenPass"
+  ],
+  "TalkPass — Attach Files & Folders": [
+    "TalkPass — Fájlok & Mappák csatolása",
+    "TalkPass & AI"
   ],
   "TalkPass · Chat, Transcript & Whiteboard": [
     "TalkPass · Chat, Hangátírás & Whiteboard",
@@ -16459,6 +16707,10 @@
     "Ez a gép",
     "DrivePass"
   ],
+  "This Folder": [
+    "Ez a mappa",
+    "Core UI"
+  ],
   "This folder is not a Git repository yet.": [
     "Ez a mappa még nem Git repository.",
     "EditPass"
@@ -16478,6 +16730,10 @@
   "This Machine / Local Network Only": [
     "Csak ezen a gépen / Helyi hálózat",
     "Settings & Auth"
+  ],
+  "This Machine & Drives": [
+    "Ez a gép & meghajtók",
+    "Core UI"
   ],
   "This machine is running an older version or has no RemotePass Node ID. Update SkillPass Space on the other machine, or join using an sp-rem:... invite!": [
     "Ez a gép még régebbi verzión fut, vagy nincs RemotePass Node ID-ja. Frissítsd a SkillPass Space-t a másik gépen, vagy csatlakozz sp-rem:... meghívóval!",
@@ -16527,6 +16783,10 @@
     "jegy támogatás support ticket",
     "Core UI"
   ],
+  "Tier": [
+    "Szint",
+    "Settings & Auth"
+  ],
   "Tight": [
     "Szűkös",
     "ModelPass"
@@ -16546,6 +16806,10 @@
   "Tip: send this file to ProjectPass as a task in 1 click from the header.": [
     "Tipp: 1 kattintással átküldheted a fájlt ProjectPass feladatnak a fejlécből.",
     "EditPass"
+  ],
+  "Tip: The browser is missing the CSRF session cookie (e.g., copying an already-redirected URL to another browser). Choose your target browser above — or 'Copy Link Only' — and start a fresh login.": [
+    "Tipp: A CSRF süti hiányzik ebből a böngészőből (pl. ha egy már átirányított URL-t vittél át másik böngészőbe). Válaszd ki feljebb a célböngészőt — vagy használd a „Csak link másolása” módot — és indíts új belépést!",
+    "Settings & Auth"
   ],
   "Title": [
     "Cím",
@@ -17035,6 +17299,10 @@
     "Feltöltés most",
     "Settings & Auth"
   ],
+  "Upload or mobile gallery / system file picker": [
+    "Feltöltés vagy mobil galéria / rendszerválasztó",
+    "Core UI"
+  ],
   "Upload Reference Face": [
     "Referencia fotó feltöltése",
     "Core UI"
@@ -17205,6 +17473,10 @@
   ],
   "versions": [
     "db",
+    "Settings & Auth"
+  ],
+  "Versions": [
+    "Verziók",
     "Settings & Auth"
   ],
   "Video": [
@@ -17471,6 +17743,14 @@
     "WebView médiaeszköz nem elérhető — hallgatói módban csatlakoztál.",
     "TalkPass & AI"
   ],
+  "WebView Needed": [
+    "WebView szükséges",
+    "Settings & Auth"
+  ],
+  "WebView OK": [
+    "WebView OK",
+    "Settings & Auth"
+  ],
   "Weekly": [
     "Hetente",
     "AutoPass"
@@ -17581,6 +17861,10 @@
   ],
   "Will change": [
     "Módosul",
+    "Core UI"
+  ],
+  "Win / Mac / Linux / Android paths · multi-view · speed & ETA estimate": [
+    "Win / Mac / Linux / Android útvonalak · több nézet · sebesség & időbecslés",
     "Core UI"
   ],
   "Window": [

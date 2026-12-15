@@ -18,6 +18,8 @@ import {
   HardDrive,
   HelpCircle,
   Info,
+  KeyRound,
+  Laptop,
   Layers,
   LifeBuoy,
   LogIn,
@@ -34,6 +36,7 @@ import {
   Trash2,
   Upload,
   UserCheck,
+  Wifi,
   X,
 } from "lucide-react";
 import {
@@ -70,6 +73,8 @@ import type {
   DiagnosticsPayload,
   DriveFileEntryDto,
   DriveSummaryDto,
+  HostCompatibilityDto,
+  LanBridgeStatusDto,
   LocalRollbackVersionDto,
   NetworkEgressAuditDto,
   NetworkMeshStatusDto,
@@ -969,6 +974,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const [diagLoading, setDiagLoading] = useState(false);
   const [ticketCopied, setTicketCopied] = useState(false);
+  const [compatInfo, setCompatInfo] = useState<HostCompatibilityDto | null>(null);
+  const [showCompatMatrix, setShowCompatMatrix] = useState(false);
+  const [lanBridge, setLanBridge] = useState<LanBridgeStatusDto | null>(null);
+  const [lanBridgeBusy, setLanBridgeBusy] = useState(false);
+  const [lanBridgeErr, setLanBridgeErr] = useState<string | null>(null);
 
   const loadDiagnostics = async () => {
     setDiagLoading(true);
@@ -984,6 +994,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setDiagClient(getClientDiagnosticsSnapshot());
       setDiagLoading(false);
     }
+    api
+      .getSystemCompatibility()
+      .then(setCompatInfo)
+      .catch(() => {});
+    api
+      .getLanBridge()
+      .then(setLanBridge)
+      .catch(() => {});
   };
 
   // Desktop autostart state (null on mobile/web)
@@ -4600,6 +4618,177 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
             )}
+
+            <div className="sp-surface-card" style={{ marginTop: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Laptop size={16} color="#2563eb" />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                      {tr(
+                        "Vállalati OS Kompatibilitás & Régi Gépek (Win 7 / régi Mac)",
+                        "Enterprise OS Compatibility & Legacy Hosts (Win 7 / Legacy Mac)"
+                      )}
+                    </div>
+                    <div className="muted-sm">
+                      {compatInfo
+                        ? `${compatInfo.host_os} ${compatInfo.os_version} (${compatInfo.host_arch}) · ${compatInfo.tier_label}`
+                        : tr("Rendszer-kompatibilitás ellenőrzése…", "Checking host compatibility…")}
+                    </div>
+                  </div>
+                </div>
+                {compatInfo && (
+                  <span className={`pill-badge ${compatInfo.webview_ok ? "ok" : ""}`}>
+                    {compatInfo.webview_ok ? tr("WebView OK", "WebView OK") : tr("WebView szükséges", "WebView Needed")}
+                  </span>
+                )}
+              </div>
+
+              {compatInfo && compatInfo.warnings.length > 0 && (
+                <div className="muted-sm" style={{ color: "#d97706" }}>
+                  {compatInfo.warnings.join(" ")}
+                </div>
+              )}
+
+              {/* Opt-in LAN Web-Bridge Thin Client Control */}
+              <div
+                style={{
+                  border: "1px solid var(--border)",
+                  borderRadius: 10,
+                  padding: "10px 12px",
+                  background: "var(--bg)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                    <Wifi size={15} color={lanBridge?.running ? "#16a34a" : "#64748b"} />
+                    <div>
+                      <strong style={{ fontSize: 12.5 }}>
+                        {tr(
+                          "LAN Web-Híd (Thin-Client régi Win 7 / macOS < 11 gépeknek)",
+                          "LAN Web-Bridge (Thin Client for Win 7 / macOS < 11)"
+                        )}
+                      </strong>
+                      <div className="muted-sm">
+                        {tr(
+                          "Alapértelmezetten KI. Ha bekapcsolod, régi böngészőből 6 jegyű PIN kóddal elérhető a TalkPass, BrowsePass és NotesPass.",
+                          "OFF by default. When enabled, legacy PCs can connect over LAN browser via a 6-digit PIN."
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn-sm${lanBridge?.enabled ? " primary" : ""}`}
+                    disabled={lanBridgeBusy}
+                    onClick={async () => {
+                      setLanBridgeBusy(true);
+                      setLanBridgeErr(null);
+                      try {
+                        const upd = await api.updateLanBridge({
+                          enabled: !lanBridge?.enabled,
+                        });
+                        setLanBridge(upd);
+                      } catch (ex) {
+                        setLanBridgeErr(ex instanceof Error ? ex.message : String(ex));
+                      } finally {
+                        setLanBridgeBusy(false);
+                      }
+                    }}
+                  >
+                    {lanBridge?.enabled ? tr("Aktív (Kikapcsolás)", "Active (Disable)") : tr("Bekapcsolás LAN-on", "Enable on LAN")}
+                  </button>
+                </div>
+
+                {lanBridgeErr && (
+                  <div style={{ color: "#dc2626", fontSize: 12 }}>{lanBridgeErr}</div>
+                )}
+
+                {lanBridge?.enabled && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                    {lanBridge.urls.map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => navigator.clipboard?.writeText(u)}
+                        title={tr("LAN URL másolása", "Copy LAN URL")}
+                      >
+                        <Copy size={11} /> <code>{u}</code>
+                      </button>
+                    ))}
+                    <span className="pill-badge">
+                      <KeyRound size={11} /> {"PIN:"} <strong>{lanBridge.pin}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() => navigator.clipboard?.writeText(lanBridge.pin)}
+                    >
+                      <Copy size={11} /> {tr("PIN másolása", "Copy PIN")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      disabled={lanBridgeBusy}
+                      onClick={async () => {
+                        setLanBridgeBusy(true);
+                        try {
+                          const upd = await api.updateLanBridge({ rotate_pin: true });
+                          setLanBridge(upd);
+                        } finally {
+                          setLanBridgeBusy(false);
+                        }
+                      }}
+                    >
+                      <RefreshCw size={11} /> {tr("Új PIN", "New PIN")}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  className="btn-xs"
+                  onClick={() => setShowCompatMatrix((v) => !v)}
+                >
+                  {showCompatMatrix
+                    ? tr("Kompatibilitási mátrix elrejtése", "Hide Compatibility Matrix")
+                    : tr("Teljes vállalati OS kompatibilitási mátrix megnyitása", "Show Full Enterprise OS Compatibility Matrix")}
+                </button>
+              </div>
+
+              {showCompatMatrix && compatInfo && (
+                <div style={{ overflowX: "auto", width: "100%" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
+                        <th style={{ padding: "6px 8px" }}>{tr("Platform", "Platform")}</th>
+                        <th style={{ padding: "6px 8px" }}>{tr("Verziók", "Versions")}</th>
+                        <th style={{ padding: "6px 8px" }}>{tr("Szint", "Tier")}</th>
+                        <th style={{ padding: "6px 8px" }}>{tr("Csomag", "Package")}</th>
+                        <th style={{ padding: "6px 8px" }}>{tr("Megjegyzés", "Notes")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {compatInfo.matrix.map((row) => (
+                        <tr key={row.platform} style={{ borderBottom: "1px solid var(--border)" }}>
+                          <td style={{ padding: "6px 8px", fontWeight: 600 }}>{row.platform}</td>
+                          <td style={{ padding: "6px 8px" }}>{row.versions}</td>
+                          <td style={{ padding: "6px 8px" }}>{row.support_label}</td>
+                          <td style={{ padding: "6px 8px" }}>{row.delivery}</td>
+                          <td style={{ padding: "6px 8px" }}>{row.notes}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
 
             <p className="modal-sub">{t("settings.support.desc")}</p>
             <textarea className="diag-textarea" readOnly value={diagText} />

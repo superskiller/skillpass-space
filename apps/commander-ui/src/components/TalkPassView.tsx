@@ -48,13 +48,15 @@ import {
   api,
   clearPendingTalkBubble,
   connectSignalSocket,
+  getTalkAttachmentUrl,
   hideTalkBubble,
   setTalkActiveView,
   showTalkBubble,
 } from "../api/client";
 import { normalizeTalkNotificationPrefs } from "../utils/talkNotifications";
-import type { TalkNotificationPrefsDto } from "../types/api";
+import type { TalkAttachmentDto, TalkNotificationPrefsDto } from "../types/api";
 import { isImeComposing } from "../utils/keyboard";
+import { formatBytesShort } from "../utils/browseUtils";
 import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type {
   ContactDto,
@@ -80,6 +82,7 @@ import {
   WhisperDictationController,
 } from "../utils/whisperDictation";
 import { FolderPickerModal } from "./FolderPickerModal";
+import { BrowsePassModal, type BrowsePassSelectedItem } from "./BrowsePassModal";
 import { TalkCallStage } from "./TalkCallStage";
 import { TalkDictationPanel } from "./TalkDictationPanel";
 import { TalkWhiteboard } from "./TalkWhiteboard";
@@ -310,6 +313,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const sendingRef = useRef(false);
   const [attachUri, setAttachUri] = useState("");
   const [attachName, setAttachName] = useState("");
+  const [pendingAttachments, setPendingAttachments] = useState<BrowsePassSelectedItem[]>([]);
+  const [attachBrowseOpen, setAttachBrowseOpen] = useState(false);
+  const [attUrlCache, setAttUrlCache] = useState<Record<string, string>>({});
   const [subtitleLang, setSubtitleLang] = useState("en");
   const [liveSubtitle, setLiveSubtitle] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -1063,7 +1069,8 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     const trimmed = bodyText.trim();
     const pendingAttachUri = attachUri.trim();
     const pendingAttachName = attachName.trim();
-    if (!trimmed && !pendingAttachUri) return;
+    const queuedItems = [...pendingAttachments];
+    if (!trimmed && !pendingAttachUri && queuedItems.length === 0) return;
 
     sendingRef.current = true;
     setSendingMsg(true);
@@ -1072,19 +1079,43 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     setMsgInput("");
     setAttachUri("");
     setAttachName("");
+    setPendingAttachments([]);
     setTriggerMatch(null);
+
+    const effKind =
+      queuedItems.length > 0 || pendingAttachUri
+        ? kind === "text"
+          ? "file"
+          : kind
+        : kind;
+    const fallbackSummary =
+      queuedItems.length > 0
+        ? queuedItems.map((q) => q.name).join(", ")
+        : pendingAttachName || pendingAttachUri;
 
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const optimisticMsg: TalkMessageDto = {
       id: tempId,
       channel_id: activeChannel.id,
       sender: effectiveSenderLabel,
-      kind,
-      body: trimmed || pendingAttachName || pendingAttachUri,
+      kind: effKind,
+      body: trimmed || fallbackSummary,
       translated_body: "",
       lang: tr("hu", "en"),
-      attachment_uri: pendingAttachUri,
-      attachment_name: pendingAttachName,
+      attachment_uri: pendingAttachUri || queuedItems[0]?.uri || "",
+      attachment_name: pendingAttachName || fallbackSummary,
+      attachments: queuedItems.map((q) => ({
+        id: q.uri,
+        name: q.name,
+        size_bytes: q.sizeBytes,
+        mime: q.uploadedFile?.mime || "application/octet-stream",
+        sha256: "",
+        is_dir: q.isDir,
+        file_count: q.isDir ? 1 : 1,
+        kind: q.isDir ? "p2p_package" : "inline_file",
+        source_uri: q.uploadedFile ? "" : q.uri,
+        download_url: "",
+      })),
       sender_type: "user",
       sender_verified: Boolean(directory?.self_identity?.verified),
       sender_device_name: directory?.self_identity?.device_name || "",
@@ -1097,6 +1128,18 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
 
     let resolvedProject = linkedProject;
     try {
+      let stagedAttachments: TalkAttachmentDto[] = [];
+      if (queuedItems.length > 0) {
+        const localUris = queuedItems.filter((q) => !q.uploadedFile).map((q) => q.uri);
+        const uploadedFiles = queuedItems
+          .filter((q) => Boolean(q.uploadedFile))
+          .map((q) => q.uploadedFile!);
+        stagedAttachments = await api.uploadTalkAttachments(activeChannel.id, {
+          uris: localUris,
+          uploaded_files: uploadedFiles,
+        });
+      }
+
       const parsedTokens = extractTalkTokens(trimmed);
       for (const person of parsedTokens.mentions) {
         const isAg = directory?.agents.some(
@@ -1123,12 +1166,21 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
 
       const msg = await api.createTalkMessage(activeChannel.id, {
         sender: effectiveSenderLabel,
-        kind,
-        body: trimmed || pendingAttachName || pendingAttachUri,
+        kind: effKind,
+        body: trimmed || fallbackSummary,
         translated_body: translated,
         lang: tr("hu", "en"),
-        attachment_uri: pendingAttachUri,
-        attachment_name: pendingAttachName,
+        attachment_uri:
+          pendingAttachUri ||
+          stagedAttachments[0]?.source_uri ||
+          stagedAttachments[0]?.download_url ||
+          "",
+        attachment_name:
+          pendingAttachName ||
+          (stagedAttachments.length > 0
+            ? stagedAttachments.map((a) => a.name).join(", ")
+            : ""),
+        attachments: stagedAttachments,
         sender_type: "user",
       });
       setMessages((prev) => {
@@ -1481,12 +1533,16 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       const cls = classifyMessageIdentity(m);
       if (msgFilter === "agents") return cls.role === "agent" || cls.role === "system";
       if (msgFilter === "humans") return cls.role === "user" || cls.role === "device";
-      if (msgFilter === "files") return Boolean(m.attachment_uri);
+      if (msgFilter === "files") {
+        return Boolean(m.attachment_uri) || Boolean(m.attachments && m.attachments.length > 0);
+      }
       return true;
     });
   }, [messages, msgFilter]);
 
-  const sharedFiles = messages.filter((m) => m.attachment_uri);
+  const sharedFiles = messages.filter(
+    (m) => Boolean(m.attachment_uri) || Boolean(m.attachments && m.attachments.length > 0)
+  );
   const syncStatus = directory?.sync_status;
   const activeAgentObj = useMemo(
     () => (directory?.agents || []).find((a) => a.id === selectedAgentId) || null,
@@ -2491,15 +2547,91 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                             {m.translated_body && (
                               <div className="talk-msg-tr">{m.translated_body}</div>
                             )}
-                            {m.attachment_uri && (
-                              <button
-                                type="button"
-                                className="btn-xs"
-                                style={{ marginTop: 4 }}
-                                onClick={() => onOpenUriInFilePass(m.attachment_uri)}
-                              >
-                                <Paperclip size={11} /> {m.attachment_name || m.attachment_uri}
-                              </button>
+                            {m.attachments && m.attachments.length > 0 ? (
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                                {m.attachments.map((att) => {
+                                  const isRasterImg = ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
+                                    (att.mime || "").toLowerCase()
+                                  );
+                                  const resolvedUrl = attUrlCache[att.id];
+                                  if (isRasterImg && att.download_url && !resolvedUrl) {
+                                    void getTalkAttachmentUrl(att.id)
+                                      .then((u) => setAttUrlCache((prev) => ({ ...prev, [att.id]: u })))
+                                      .catch(() => {});
+                                  }
+                                  return (
+                                    <div
+                                      key={att.id}
+                                      style={{
+                                        border: "1px solid var(--border)",
+                                        borderRadius: 9,
+                                        padding: "6px 8px",
+                                        background: "var(--panel-alt)",
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: 4,
+                                        maxWidth: 260,
+                                      }}
+                                    >
+                                      {isRasterImg && resolvedUrl && (
+                                        <img
+                                          src={resolvedUrl}
+                                          alt={att.name}
+                                          style={{
+                                            maxWidth: 220,
+                                            maxHeight: 140,
+                                            borderRadius: 6,
+                                            objectFit: "cover",
+                                          }}
+                                        />
+                                      )}
+                                      <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5 }}>
+                                        <Paperclip size={11} />
+                                        <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                          {att.name}
+                                        </strong>
+                                        {att.size_bytes > 0 && (
+                                          <span className="muted-sm">{formatBytesShort(att.size_bytes)}</span>
+                                        )}
+                                      </div>
+                                      <div style={{ display: "flex", gap: 6 }}>
+                                        {att.download_url && (
+                                          <button
+                                            type="button"
+                                            className="btn-xs"
+                                            onClick={async () => {
+                                              const u = resolvedUrl || (await getTalkAttachmentUrl(att.id));
+                                              window.open(u, "_blank", "noopener,noreferrer");
+                                            }}
+                                          >
+                                            <Download size={11} /> {tr("Letöltés", "Download")}
+                                          </button>
+                                        )}
+                                        {att.source_uri && (
+                                          <button
+                                            type="button"
+                                            className="btn-xs"
+                                            onClick={() => onOpenUriInFilePass(att.source_uri)}
+                                          >
+                                            <FolderOpen size={11} /> FilePass
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              m.attachment_uri && (
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  style={{ marginTop: 4 }}
+                                  onClick={() => onOpenUriInFilePass(m.attachment_uri)}
+                                >
+                                  <Paperclip size={11} /> {m.attachment_name || m.attachment_uri}
+                                </button>
+                              )
                             )}
                           </div>
                         </div>
@@ -2701,7 +2833,10 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                     className="talk-composer"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void sendTalkMessage(msgInput, attachUri ? "file" : "text");
+                      void sendTalkMessage(
+                        msgInput,
+                        attachUri || pendingAttachments.length > 0 ? "file" : "text"
+                      );
                     }}
                   >
                     <input
@@ -2748,19 +2883,19 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       }
                       style={{ flex: 1 }}
                     />
-                    {activeLocalUri && (
-                      <button
-                        type="button"
-                        className="btn-sm"
-                        onClick={() => {
-                          setAttachUri(activeLocalUri);
-                          setAttachName(activeLocalUri.split("/").pop() || tr("Mappa", "Folder"));
-                        }}
-                        title={tr("Aktív FilePass mappa csatolása", "Attach active FilePass folder")}
-                      >
-                        <Paperclip size={14} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => setAttachBrowseOpen(true)}
+                      title={tr("Fájlok / mappák csatolása (BrowsePass)", "Attach files / folders (BrowsePass)")}
+                    >
+                      <Paperclip size={14} />
+                      {pendingAttachments.length > 0 && (
+                        <span style={{ marginLeft: 4, fontSize: 11, fontWeight: 700 }}>
+                          {pendingAttachments.length}
+                        </span>
+                      )}
+                    </button>
                     <button
                       type="button"
                       className={`btn-sm dictation-rec-btn ${
@@ -2808,9 +2943,48 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                   </form>
                 </div>
 
-                {attachUri && (
-                  <div className="muted-sm" style={{ padding: "2px 4px" }}>
-                    {tr("Csatolmány készen:", "Attachment ready:")} <code>{attachUri}</code>
+                {(attachUri || pendingAttachments.length > 0) && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "4px 4px 0" }}>
+                    {pendingAttachments.map((item) => (
+                      <span
+                        key={item.uri}
+                        className="pill-badge"
+                        style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                      >
+                        <Paperclip size={11} />
+                        <span>{item.name}</span>
+                        {item.sizeBytes > 0 && (
+                          <span className="muted-sm">{formatBytesShort(item.sizeBytes)}</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingAttachments((prev) =>
+                              prev.filter((x) => x.uri !== item.uri)
+                            )
+                          }
+                          style={{ border: "none", background: "transparent", cursor: "pointer", padding: 0, display: "flex" }}
+                          aria-label={tr("Eltávolítás", "Remove")}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                    {attachUri && (
+                      <span className="pill-badge" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <Paperclip size={11} /> <code>{attachName || attachUri}</code>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttachUri("");
+                            setAttachName("");
+                          }}
+                          style={{ border: "none", background: "transparent", cursor: "pointer", padding: 0, display: "flex" }}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -3194,6 +3368,29 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {attachBrowseOpen && activeChannel && (
+        <BrowsePassModal
+          title={tr("TalkPass — Fájlok & Mappák csatolása", "TalkPass — Attach Files & Folders")}
+          initialUri={activeChannel.linked_folder_uri || activeLocalUri || "local:///"}
+          mode="both"
+          multiple
+          allowRemotePeers
+          transferTarget="talkpass"
+          onSelect={() => {
+            // Handled via onSelectDetailed for size + metadata fidelity
+          }}
+          onSelectDetailed={(items) => {
+            setPendingAttachments((prev) => {
+              const next = [...prev];
+              for (const it of items) {
+                if (!next.some((x) => x.uri === it.uri)) next.push(it);
+              }
+              return next;
+            });
+          }}
+          onClose={() => setAttachBrowseOpen(false)}
+        />
       )}
       {folderPickerOpen && activeChannel && (
         <FolderPickerModal

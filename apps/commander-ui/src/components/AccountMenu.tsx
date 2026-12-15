@@ -25,7 +25,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { api, openAuthBrowserUrl, openExternalBrowserUrl, startSkillPassLogin } from "../api/client";
+import { api, openExternalBrowserUrl, startSkillPassLogin } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   ProfileRegistryDto,
@@ -33,6 +33,12 @@ import type {
   SpaceProfileConfig,
   UpdateStatusDto,
 } from "../types/api";
+import {
+  AuthBrowserSelect,
+  AuthCsrfHint,
+  AuthPendingUrlActions,
+  useAuthBrowserSelection,
+} from "./AuthBrowserControls";
 import { SkillPassLogo } from "./SkillPassLogo";
 
 interface AccountMenuProps {
@@ -84,6 +90,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seenNotifCount, setSeenNotifCount] = useState(0);
+  const { browsers, selectedBrowser, setSelectedBrowser } = useAuthBrowserSelection();
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -133,8 +140,20 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const { start, status, opened } = await startSkillPassLogin(hint);
-      if (!opened && start.browser_warning) {
+      const { start, status, opened } = await startSkillPassLogin(hint, selectedBrowser);
+      if (selectedBrowser === "copy_only" && start.auth_url) {
+        try {
+          await navigator.clipboard.writeText(start.auth_url);
+          onShowToast(
+            tr(
+              "Eredeti belépési link kimásolva — illeszd be a kívánt böngészőbe!",
+              "Original login URL copied — paste into your chosen browser!"
+            )
+          );
+        } catch {
+          // ignore
+        }
+      } else if (!opened && start.browser_warning) {
         setError(start.browser_warning);
       }
       await onAuthChanged(status);
@@ -516,17 +535,18 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                     <RefreshCw size={12} className="spin" />{" "}
                     {tr("Belépés folyamatban a böngészőben…", "Waiting for browser…")}
                   </span>
+                  <AuthBrowserSelect
+                    browsers={browsers}
+                    value={selectedBrowser}
+                    onChange={setSelectedBrowser}
+                    compact
+                  />
                   {authStatus.pending_auth_url && (
-                    <button
-                      type="button"
-                      className="btn-sm primary"
-                      onClick={() => openAuthBrowserUrl(authStatus.pending_auth_url!)}
-                    >
-                      {tr(
-                        "Belépési oldal megnyitása böngészőben",
-                        "Open Login in Browser"
-                      )}
-                    </button>
+                    <AuthPendingUrlActions
+                      pendingUrl={authStatus.pending_auth_url}
+                      selectedBrowser={selectedBrowser}
+                      onNotify={onShowToast}
+                    />
                   )}
                   <div style={{ display: "flex", gap: 4 }}>
                     <input
@@ -572,21 +592,42 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className="sp-manage-btn"
-                  disabled={busy}
-                  onClick={() => startLogin()}
-                >
-                  <LogIn size={15} />
-                  <span>{tr("Belépés SkillPass.ID-vel", "Sign in with SkillPass.ID")}</span>
-                </button>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <AuthBrowserSelect
+                    browsers={browsers}
+                    value={selectedBrowser}
+                    onChange={setSelectedBrowser}
+                    compact
+                  />
+                  <button
+                    type="button"
+                    className="sp-manage-btn"
+                    disabled={busy}
+                    onClick={() => startLogin()}
+                  >
+                    <LogIn size={15} />
+                    <span>{tr("Belépés SkillPass.ID-vel", "Sign in with SkillPass.ID")}</span>
+                  </button>
+                </div>
               )}
             </div>
           )}
 
           {(error || authStatus?.last_error) && (
-            <div className="sp-auth-err">{error || authStatus?.last_error}</div>
+            <>
+              <div className="sp-auth-err">{error || authStatus?.last_error}</div>
+              <AuthCsrfHint
+                errorText={error || authStatus?.last_error}
+                onRetryFresh={async () => {
+                  try {
+                    await api.authCancelLogin();
+                  } catch {
+                    // ignore
+                  }
+                  await startLogin();
+                }}
+              />
+            </>
           )}
 
           {/* Data Location Section */}

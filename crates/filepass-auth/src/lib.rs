@@ -24,7 +24,7 @@ use tokio::sync::{Mutex, RwLock, oneshot};
 use url::Url;
 use zeroize::Zeroizing;
 
-pub use browser::{BrowserOpener, SystemBrowserOpener};
+pub use browser::{BrowserOpener, DetectedBrowserDto, SystemBrowserOpener, detect_installed_browsers};
 pub use jwt::{IdTokenClaims, Jwk, JwkSet, JwtVerificationError, verify_id_token};
 pub use store::{MemoryTokenStore, OsKeyringStore, TokenStore};
 
@@ -596,10 +596,18 @@ impl SkillPassAuthService {
     }
 
     pub async fn start_login(&self) -> Result<LoginStartResponse> {
-        self.start_login_with_hint(None).await
+        self.start_login_with_options(None, None).await
     }
 
     pub async fn start_login_with_hint(&self, login_hint: Option<String>) -> Result<LoginStartResponse> {
+        self.start_login_with_options(login_hint, None).await
+    }
+
+    pub async fn start_login_with_options(
+        &self,
+        login_hint: Option<String>,
+        browser_id: Option<String>,
+    ) -> Result<LoginStartResponse> {
         // Guard against accidental double-clicks killing the active 127.0.0.1 callback port,
         // but expire stale pending logins after 180s (especially after mobile background suspend).
         if login_hint.as_deref().map(str::trim).unwrap_or("").is_empty() {
@@ -616,7 +624,10 @@ impl SkillPassAuthService {
                 let url_copy = existing_url.clone();
                 let redir_copy = existing_redir.clone();
                 drop(rt);
-                let browser_warning = match self.browser.open(&url_copy) {
+                let browser_warning = match self
+                    .browser
+                    .open_with_browser(&url_copy, browser_id.as_deref())
+                {
                     Ok(()) => None,
                     Err(err) => Some(format!(
                         "Browser could not be opened automatically ({err}). Open the Auth URL manually."
@@ -708,7 +719,10 @@ impl SkillPassAuthService {
             .await;
         });
 
-        let browser_warning = match self.browser.open(&auth_url_str) {
+        let browser_warning = match self
+            .browser
+            .open_with_browser(&auth_url_str, browser_id.as_deref())
+        {
             Ok(()) => None,
             Err(err) => Some(format!(
                 "Browser could not be opened automatically ({err}). Open the Auth URL manually."
@@ -721,6 +735,18 @@ impl SkillPassAuthService {
             redirect_uri,
             browser_warning,
         })
+    }
+
+    pub async fn reopen_pending_login(&self, browser_id: Option<String>) -> Result<String> {
+        let rt = self.state.read().await;
+        let url = rt
+            .pending_auth_url
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("No pending login URL active"))?;
+        drop(rt);
+        self.browser
+            .open_with_browser(&url, browser_id.as_deref())?;
+        Ok(url)
     }
 
     pub async fn cancel_login(&self) {
@@ -2299,5 +2325,21 @@ mod tests {
         assert!(st.authenticated);
         assert!(!st.needs_reauth);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn browser_detection_includes_default_and_copy_only_without_launching() {
+        let list = detect_installed_browsers();
+        assert!(list.iter().any(|b| b.id == "default" && b.is_default));
+        assert!(list.iter().any(|b| b.id == "copy_only"));
+        let opener = SystemBrowserOpener;
+        opener
+            .open_with_browser("https://skillpass.id/oauth2/auth?client_id=test", Some("copy_only"))
+            .expect("copy_only should validate URL without spawning browser");
+        assert!(
+            opener
+                .open_with_browser("file:///etc/passwd", Some("copy_only"))
+                .is_err()
+        );
     }
 }

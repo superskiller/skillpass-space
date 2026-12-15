@@ -41,6 +41,8 @@ use tower_http::services::{ServeDir, ServeFile};
 pub(crate) mod agents;
 pub(crate) mod anonim;
 pub(crate) mod brain;
+pub(crate) mod browse_pass;
+pub(crate) mod compat_bridge;
 pub(crate) mod connect;
 pub mod diagnostics;
 pub(crate) mod mcp;
@@ -280,6 +282,9 @@ pub(crate) struct AppState {
     pub(crate) talk_peer_cache: Arc<RwLock<HashMap<String, talk_mesh::TalkPeerInfoDto>>>,
     pub(crate) egress_audit: Arc<std::sync::Mutex<EgressAuditLog>>,
     pub(crate) update_progress: Arc<std::sync::Mutex<UpdateProgressDto>>,
+    pub(crate) local_port: Arc<std::sync::atomic::AtomicU16>,
+    pub(crate) static_dir: Option<PathBuf>,
+    pub(crate) lan_bridge: Arc<tokio::sync::Mutex<compat_bridge::LanBridgeRuntime>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -827,6 +832,9 @@ fn build_router_and_state(
         talk_peer_cache: Arc::new(RwLock::new(HashMap::new())),
         egress_audit: Arc::new(std::sync::Mutex::new(EgressAuditLog::default())),
         update_progress: Arc::new(std::sync::Mutex::new(UpdateProgressDto::default())),
+        local_port: Arc::new(std::sync::atomic::AtomicU16::new(0)),
+        static_dir: cfg.static_dir.clone(),
+        lan_bridge: Arc::new(tokio::sync::Mutex::new(compat_bridge::LanBridgeRuntime::default())),
     };
     let state_for_bg = state.clone();
     if let Ok(rt) = tokio::runtime::Handle::try_current() {
@@ -891,6 +899,8 @@ fn build_router_and_state(
         )
         .route("/api/auth/skillpass/status", get(auth_skillpass_status_handler))
         .route("/api/auth/skillpass/config", axum::routing::put(auth_skillpass_config_handler))
+        .route("/api/auth/skillpass/browsers", get(auth_skillpass_browsers_handler))
+        .route("/api/auth/skillpass/open-browser", post(auth_skillpass_open_browser_handler))
         .route("/api/auth/skillpass/login", post(auth_skillpass_login_handler))
         .route("/api/auth/skillpass/login/cancel", post(auth_skillpass_login_cancel_handler))
         .route("/api/auth/skillpass/complete-callback", post(auth_skillpass_complete_callback_handler))
@@ -984,6 +994,14 @@ fn build_router_and_state(
             post(export_workspace_marketplace_handler),
         )
         .route("/api/volumes", get(volumes_handler))
+        .route("/api/browse/quick-places", get(browse_pass::browse_quick_places_handler))
+        .route("/api/browse/estimate", post(browse_pass::browse_estimate_handler))
+        .route("/api/browse/search", get(browse_pass::browse_search_handler))
+        .route("/api/system/compatibility", get(compat_bridge::system_compatibility_handler))
+        .route(
+            "/api/system/lan-bridge",
+            get(compat_bridge::lan_bridge_get_handler).put(compat_bridge::lan_bridge_put_handler),
+        )
         .route("/api/vfs/list", get(vfs_list_handler))
         .route("/api/vfs/preview", get(vfs_preview_handler))
         .route("/api/vfs/raw", get(vfs_raw_handler))
@@ -1038,6 +1056,14 @@ fn build_router_and_state(
         .route(
             "/api/talk/channels/{id}/messages",
             get(superapp::talk_messages_list_handler).post(superapp::talk_messages_create_handler),
+        )
+        .route(
+            "/api/talk/channels/{id}/attachments",
+            post(browse_pass::talk_upload_attachments_handler),
+        )
+        .route(
+            "/api/talk/attachments/{att_id}",
+            get(browse_pass::talk_get_attachment_handler),
         )
         .route(
             "/api/talk/channels/{id}/convert",
@@ -1627,6 +1653,9 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
         RemoteP2pNode::disabled()
     };
     let (app, bg_state) = build_router_and_state(&cfg, sync.clone(), remote_p2p);
+    bg_state
+        .local_port
+        .store(addr.port(), std::sync::atomic::Ordering::Relaxed);
     let daemon_vault_dir = cfg.vault_dir.clone();
     let daemon_node_id = bg_state.remote_p2p.node_id().to_string();
     let daemon_signal_tx = bg_state.signal_tx.clone();
@@ -4565,6 +4594,9 @@ impl StandaloneMcpServer {
             talk_peer_cache: Arc::new(RwLock::new(HashMap::new())),
             egress_audit: Arc::new(std::sync::Mutex::new(EgressAuditLog::default())),
             update_progress: Arc::new(std::sync::Mutex::new(UpdateProgressDto::default())),
+            local_port: Arc::new(std::sync::atomic::AtomicU16::new(0)),
+            static_dir: cfg.static_dir.clone(),
+            lan_bridge: Arc::new(tokio::sync::Mutex::new(compat_bridge::LanBridgeRuntime::default())),
         };
         Self { state }
     }
@@ -5325,6 +5357,15 @@ fn apply_downloaded_or_cached_package(
         use std::os::windows::process::CommandExt;
         use std::ptr;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const ASFW_ANY: u32 = 0xFFFF_FFFF;
+
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
+        }
+        unsafe {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+        }
 
         if silent && fname.ends_with(".exe") {
             let mut cmd = std::process::Command::new(dest_path);
@@ -5483,7 +5524,7 @@ async fn perform_update_download_and_install(
         });
         return Err((StatusCode::INTERNAL_SERVER_ERROR, msg));
     }
-    let dest_path = dest_dir.join(&final_name);
+    let mut dest_path = dest_dir.join(&final_name);
 
     let started_ms = now_unix_ms();
     set_update_progress(progress, |p| {
@@ -5636,7 +5677,8 @@ async fn perform_update_download_and_install(
             .await;
     }
 
-    if let Err(e) = tokio::fs::write(&dest_path, &bytes).await {
+    let part_path = dest_dir.join(format!("{final_name}.part.{}", std::process::id()));
+    if let Err(e) = tokio::fs::write(&part_path, &bytes).await {
         let msg = format!("Write failed: {e}");
         set_update_progress(progress, |p| {
             p.active = false;
@@ -5644,6 +5686,27 @@ async fn perform_update_download_and_install(
             p.error = Some(msg.clone());
         });
         return Err((StatusCode::INTERNAL_SERVER_ERROR, msg));
+    }
+    if tokio::fs::rename(&part_path, &dest_path).await.is_err() {
+        // Fallback when an existing Windows installer binary is locked (OS error 32):
+        // move atomically to a timestamped sibling installer path so update never aborts.
+        let stem = dest_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("SkillPass-Setup");
+        let ext = dest_path.extension().and_then(|s| s.to_str()).unwrap_or("bin");
+        let fallback_path = dest_dir.join(format!("{stem}-{}.{}", now_unix_ms(), ext));
+        if let Err(e) = tokio::fs::rename(&part_path, &fallback_path).await {
+            let _ = tokio::fs::remove_file(&part_path).await;
+            let msg = format!("Write failed: {e}");
+            set_update_progress(progress, |p| {
+                p.active = false;
+                p.phase = "error".into();
+                p.error = Some(msg.clone());
+            });
+            return Err((StatusCode::INTERNAL_SERVER_ERROR, msg));
+        }
+        dest_path = fallback_path;
     }
 
     let kind = if final_name.ends_with(".dmg") {
@@ -6541,6 +6604,8 @@ async fn auth_skillpass_status_handler(State(state): State<AppState>) -> impl In
 struct LoginStartReq {
     #[serde(default)]
     login_hint: Option<String>,
+    #[serde(default)]
+    browser_id: Option<String>,
 }
 
 async fn auth_skillpass_config_handler(
@@ -6553,6 +6618,27 @@ async fn auth_skillpass_config_handler(
     }
 }
 
+async fn auth_skillpass_browsers_handler() -> impl IntoResponse {
+    Json(filepass_auth::detect_installed_browsers())
+}
+
+#[derive(Deserialize, Default)]
+struct OpenBrowserReq {
+    #[serde(default)]
+    browser_id: Option<String>,
+}
+
+async fn auth_skillpass_open_browser_handler(
+    State(state): State<AppState>,
+    body: Option<Json<OpenBrowserReq>>,
+) -> Response {
+    let browser_id = body.and_then(|b| b.0.browser_id);
+    match state.auth.reopen_pending_login(browser_id).await {
+        Ok(url) => Json(serde_json::json!({ "ok": true, "url": url })).into_response(),
+        Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+    }
+}
+
 async fn auth_skillpass_login_handler(
     State(state): State<AppState>,
     body: Option<Json<LoginStartReq>>,
@@ -6560,8 +6646,11 @@ async fn auth_skillpass_login_handler(
     if let Err(resp) = enforce_outbound_egress(&state, "skillpass_id_oidc", "https://skillpass.id") {
         return resp;
     }
-    let hint = body.and_then(|b| b.0.login_hint);
-    match state.auth.start_login_with_hint(hint).await {
+    let (hint, browser_id) = match body {
+        Some(Json(req)) => (req.login_hint, req.browser_id),
+        None => (None, None),
+    };
+    match state.auth.start_login_with_options(hint, browser_id).await {
         Ok(res) => Json(res).into_response(),
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }

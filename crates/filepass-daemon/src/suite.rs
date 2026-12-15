@@ -2703,7 +2703,7 @@ pub async fn queue_enclaves_verify_handler(
     }
 }
 
-fn parse_local_uri_path(trimmed: &str) -> Option<PathBuf> {
+pub(crate) fn parse_local_uri_path(trimmed: &str) -> Option<PathBuf> {
     if let Some(rest) = trimmed.strip_prefix("local://") {
         let rest_bytes = rest.as_bytes();
         // Windows drive letter forms: local://C:\foo or local://C:/foo

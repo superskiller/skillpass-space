@@ -82,6 +82,10 @@ import {
   type PaneTab,
 } from "./components/FilePane";
 import { fmtShortcut } from "./utils/platform";
+import {
+  detectHostIsWindows,
+  sanitizeSyncedLocalUriForHost,
+} from "./utils/pathSanitize";
 import { writeCachedSovereignty } from "./utils/sovereignty";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { InspectorPane } from "./components/InspectorPane";
@@ -670,7 +674,12 @@ const MainSpaceApp: React.FC = () => {
   );
 
   const applyWorkspace = useCallback(
-    async (ws: WorkspaceDto, fallbackLeft: string, fallbackRight: string) => {
+    async (
+      ws: WorkspaceDto,
+      fallbackLeft: string,
+      fallbackRight: string,
+      hostWinOverride?: boolean
+    ) => {
       setActiveWorkspaceId(ws.id);
       setTheme(ws.theme === "dark" ? "dark" : "light");
       if (ws.language) setLang(ws.language);
@@ -680,14 +689,40 @@ const MainSpaceApp: React.FC = () => {
       setInstalledApps(ws.installed_apps ?? ["viewer-editor", "archive-manager"]);
       setPinnedWidgets(ws.pinned_widgets ?? ["storage-meter"]);
 
-      const targetL = ws.left_uri || fallbackLeft;
-      const targetR = ws.right_uri || fallbackRight;
+      const hostIsWin =
+        typeof hostWinOverride === "boolean"
+          ? hostWinOverride
+          : detectHostIsWindows(volumes);
+      const safeFallbackL = sanitizeSyncedLocalUriForHost(
+        fallbackLeft,
+        volumes[0]?.uri || "local:///",
+        volumes[1]?.uri || volumes[0]?.uri || "local:///",
+        hostIsWin
+      );
+      const safeFallbackR = sanitizeSyncedLocalUriForHost(
+        fallbackRight,
+        volumes[0]?.uri || "local:///",
+        volumes[1]?.uri || volumes[0]?.uri || "local:///",
+        hostIsWin
+      );
+      const targetL = sanitizeSyncedLocalUriForHost(
+        ws.left_uri || safeFallbackL,
+        safeFallbackL,
+        safeFallbackR,
+        hostIsWin
+      );
+      const targetR = sanitizeSyncedLocalUriForHost(
+        ws.right_uri || safeFallbackR,
+        safeFallbackL,
+        safeFallbackR,
+        hostIsWin
+      );
       await Promise.all([
         loadDir("left", targetL, Boolean(ws.show_hidden)),
         loadDir("right", targetR, Boolean(ws.show_hidden)),
       ]);
     },
-    [loadDir, setLang]
+    [loadDir, setLang, volumes]
   );
 
   const refreshVolumes = useCallback(
@@ -807,7 +842,12 @@ const MainSpaceApp: React.FC = () => {
           setWorkspaces(wsList);
           const initialWs =
             wsList.find((w) => w.id === "default") || wsList[0];
-          await applyWorkspace(initialWs, startUri, secondUri);
+          await applyWorkspace(
+            initialWs,
+            startUri,
+            secondUri,
+            detectHostIsWindows(vols)
+          );
         } else {
           await Promise.all([
             loadDir("left", startUri),

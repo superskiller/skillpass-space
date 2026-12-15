@@ -8,7 +8,6 @@ import {
   Copy,
   Database,
   Download,
-  ExternalLink,
   Eye,
   EyeOff,
   FileText,
@@ -28,7 +27,13 @@ import {
   Unlock,
   UserCheck,
 } from "lucide-react";
-import { api, focusMainWindow, openAuthBrowserUrl, startSkillPassLogin } from "../api/client";
+import { api, focusMainWindow, startSkillPassLogin } from "../api/client";
+import {
+  AuthBrowserSelect,
+  AuthCsrfHint,
+  AuthPendingUrlActions,
+  useAuthBrowserSelection,
+} from "./AuthBrowserControls";
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
@@ -121,6 +126,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [manualCbUrl, setManualCbUrl] = useState("");
+  const { browsers, selectedBrowser, setSelectedBrowser } = useAuthBrowserSelection();
 
   // Scan state
   const [scanUri, setScanUri] = useState(activeLocalUri);
@@ -1235,10 +1241,36 @@ export const VaultView: React.FC<VaultViewProps> = ({
             )}
 
             {(authError || sessionStatus?.last_error) && (
-              <div className="sp-auth-err">
-                <AlertTriangle size={14} />
-                <span>{authError || sessionStatus?.last_error}</span>
-              </div>
+              <>
+                <div className="sp-auth-err">
+                  <AlertTriangle size={14} />
+                  <span>{authError || sessionStatus?.last_error}</span>
+                </div>
+                <AuthCsrfHint
+                  errorText={authError || sessionStatus?.last_error}
+                  onRetryFresh={async () => {
+                    setAuthBusy(true);
+                    setAuthError(null);
+                    try {
+                      await api.authCancelLogin();
+                      await api.authUpdateConfig(authCfg);
+                      const { start, status, opened } = await startSkillPassLogin(
+                        undefined,
+                        selectedBrowser
+                      );
+                      if (!opened && start.browser_warning) {
+                        setAuthError(start.browser_warning);
+                      }
+                      setSessionStatus(status);
+                      onAuthChanged?.(status);
+                    } catch (e) {
+                      setAuthError(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setAuthBusy(false);
+                    }
+                  }}
+                />
+              </>
             )}
 
             <div className="sp-auth-session-card">
@@ -1337,7 +1369,12 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 </>
               ) : (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                  <div className="sp-auth-actions">
+                  <div className="sp-auth-actions" style={{ width: "100%" }}>
+                    <AuthBrowserSelect
+                      browsers={browsers}
+                      value={selectedBrowser}
+                      onChange={setSelectedBrowser}
+                    />
                     {!sessionStatus?.login_in_progress ? (
                       <button
                         className="btn-sm primary"
@@ -1347,8 +1384,17 @@ export const VaultView: React.FC<VaultViewProps> = ({
                           setAuthError(null);
                           try {
                             await api.authUpdateConfig(authCfg);
-                            const { start, status, opened } = await startSkillPassLogin();
-                            if (!opened && start.browser_warning) {
+                            const { start, status, opened } = await startSkillPassLogin(
+                              undefined,
+                              selectedBrowser
+                            );
+                            if (selectedBrowser === "copy_only" && start.auth_url) {
+                              try {
+                                await navigator.clipboard.writeText(start.auth_url);
+                              } catch {
+                                // ignore
+                              }
+                            } else if (!opened && start.browser_warning) {
                               setAuthError(start.browser_warning);
                             }
                             setSessionStatus(status);
@@ -1368,15 +1414,10 @@ export const VaultView: React.FC<VaultViewProps> = ({
                           <RefreshCw size={12} className="spin" /> {t("auth.signing_in")}
                         </span>
                         {sessionStatus.pending_auth_url && (
-                          <button
-                            type="button"
-                            className="btn-sm primary"
-                            onClick={() =>
-                              openAuthBrowserUrl(sessionStatus.pending_auth_url!)
-                            }
-                          >
-                            <ExternalLink size={13} /> {t("auth.reopen_browser")}
-                          </button>
+                          <AuthPendingUrlActions
+                            pendingUrl={sessionStatus.pending_auth_url}
+                            selectedBrowser={selectedBrowser}
+                          />
                         )}
                         <button
                           className="btn-sm"

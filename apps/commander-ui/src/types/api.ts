@@ -283,6 +283,13 @@ export interface DaemonConnection {
   token: string;
 }
 
+export interface DetectedBrowserDto {
+  id: string;
+  name: string;
+  available: boolean;
+  is_default: boolean;
+}
+
 export interface CustomLocale {
   code: string;
   name: string;
@@ -1551,6 +1558,19 @@ export interface TalkChannelDto {
   updated_at_ms: number;
 }
 
+export interface TalkAttachmentDto {
+  id: string;
+  name: string;
+  size_bytes: number;
+  mime: string;
+  sha256: string;
+  is_dir: boolean;
+  file_count: number;
+  kind: "inline_file" | "p2p_package" | "link" | string;
+  source_uri: string;
+  download_url: string;
+}
+
 export interface TalkMessageDto {
   id: string;
   channel_id: string;
@@ -1561,6 +1581,7 @@ export interface TalkMessageDto {
   lang: string;
   attachment_uri: string;
   attachment_name: string;
+  attachments?: TalkAttachmentDto[];
   sender_type?: "user" | "device" | "agent" | "system" | string;
   sender_skillpass_id?: string;
   sender_email?: string;
@@ -3720,4 +3741,94 @@ export interface AnonimSaveRedactedImageReq {
   face_count: number;
   faces_redacted_count: number;
   face_mode: "all_faces" | "target_person" | "manual" | string;
+}
+
+export interface BrowseQuickFolderDto {
+  id: string;
+  label: string;
+  uri: string;
+  os_path: string;
+  kind: string;
+}
+
+export interface BrowseMachineDto {
+  id: string;
+  node_id: string;
+  name: string;
+  os: string;
+  online: boolean;
+  is_self: boolean;
+  transport: string;
+  estimated_mbps: number;
+  browse_uri: string;
+}
+
+export interface BrowseQuickPlacesDto {
+  quick_folders: BrowseQuickFolderDto[];
+  volumes: VolumeInfo[];
+  machines: BrowseMachineDto[];
+  catalog_volumes: CatalogVolumeDto[];
+  host_os: string;
+  host_is_windows: boolean;
+}
+
+export interface BrowseEstimateDto {
+  file_count: number;
+  folder_count: number;
+  total_bytes: number;
+  truncated: boolean;
+  estimated_mbps: number;
+  eta_seconds: number;
+  recommended_mode: "inline_file" | "p2p_package" | string;
+}
+
+export interface BrowseSearchHitDto {
+  name: string;
+  uri: string;
+  local_uri: string;
+  is_dir: boolean;
+  size: number;
+  modified_ms: number;
+  extension: string;
+  source_label: string;
+  volume_id: string;
+  is_online: boolean;
+  transport: string;
+}
+
+export interface UploadedTalkFileItem {
+  name: string;
+  mime?: string;
+  data_base64: string;
+}
+
+export interface CompatibilityMatrixRowDto {
+  platform: string;
+  versions: string;
+  tier: string;
+  support_label: string;
+  delivery: string;
+  notes: string;
+}
+
+export interface HostCompatibilityDto {
+  host_os: string;
+  os_version: string;
+  host_arch: string;
+  tier: string;
+  tier_label: string;
+  webview_ok: boolean;
+  webview_note: string;
+  features: string[];
+  warnings: string[];
+  matrix: CompatibilityMatrixRowDto[];
+}
+
+export interface LanBridgeStatusDto {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  pin: string;
+  urls: string[];
+  note: string;
 }

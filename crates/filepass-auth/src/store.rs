@@ -60,7 +60,7 @@ impl TokenStore for MemoryTokenStore {
 }
 
 /// Shared config directory resolver for file-backed token storage.
-#[cfg(any(target_os = "macos", not(any(target_os = "macos", target_os = "windows", target_os = "linux"))))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 fn resolve_token_store_dir() -> std::path::PathBuf {
     for var in [
         "SKILLPASS_CONFIG_DIR",
@@ -393,49 +393,73 @@ mod win_cred {
     }
 }
 
-#[cfg(target_os = "windows")]
-static WIN_TOKEN_CACHE: std::sync::OnceLock<Mutex<HashMap<String, Option<Zeroizing<String>>>>> =
-    std::sync::OnceLock::new();
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn read_with_backup(
+    primary_res: Result<Option<Zeroizing<String>>>,
+    backup: &EncryptedFileTokenStore,
+    account: &str,
+    heal_primary: impl FnOnce(&str) -> Result<()>,
+) -> Result<Option<Zeroizing<String>>> {
+    if let Ok(Some(tok)) = primary_res {
+        return Ok(Some(tok));
+    }
+    if let Ok(Some(backup_tok)) = backup.get_refresh_token(account) {
+        let _ = heal_primary(&backup_tok);
+        return Ok(Some(backup_tok));
+    }
+    primary_res
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn write_with_backup(
+    primary_res: Result<()>,
+    backup: &EncryptedFileTokenStore,
+    account: &str,
+    token: &str,
+) -> Result<()> {
+    let backup_res = backup.set_refresh_token(account, token);
+    if primary_res.is_ok() || backup_res.is_ok() {
+        Ok(())
+    } else {
+        primary_res
+    }
+}
 
 #[cfg(target_os = "windows")]
-fn win_cache() -> &'static Mutex<HashMap<String, Option<Zeroizing<String>>>> {
-    WIN_TOKEN_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+impl OsKeyringStore {
+    fn win_file_backing() -> &'static EncryptedFileTokenStore {
+        static WIN_FILE_STORE: std::sync::OnceLock<EncryptedFileTokenStore> =
+            std::sync::OnceLock::new();
+        WIN_FILE_STORE.get_or_init(|| EncryptedFileTokenStore::new(resolve_token_store_dir()))
+    }
 }
 
 #[cfg(target_os = "windows")]
 impl TokenStore for OsKeyringStore {
     fn backend_name(&self) -> &'static str {
-        "Windows Credential Manager"
+        "Windows Credential Manager + Encrypted Local Mirror"
     }
 
     fn get_refresh_token(&self, account: &str) -> Result<Option<Zeroizing<String>>> {
-        if let Ok(guard) = win_cache().lock()
-            && let Some(cached) = guard.get(account)
-        {
-            return Ok(cached.clone());
-        }
-
-        let res = win_cred::read_secret(KEYRING_SERVICE, account)?.map(Zeroizing::new);
-        if let Ok(mut guard) = win_cache().lock() {
-            guard.insert(account.to_string(), res.clone());
-        }
-        Ok(res)
+        let primary = win_cred::read_secret(KEYRING_SERVICE, account).map(|opt| opt.map(Zeroizing::new));
+        read_with_backup(primary, Self::win_file_backing(), account, |tok| {
+            win_cred::write_secret(KEYRING_SERVICE, account, tok)
+        })
     }
 
     fn set_refresh_token(&self, account: &str, token: &str) -> Result<()> {
-        win_cred::write_secret(KEYRING_SERVICE, account, token)?;
-        if let Ok(mut guard) = win_cache().lock() {
-            guard.insert(account.to_string(), Some(Zeroizing::new(token.to_string())));
-        }
-        Ok(())
+        let primary = win_cred::write_secret(KEYRING_SERVICE, account, token);
+        write_with_backup(primary, Self::win_file_backing(), account, token)
     }
 
     fn delete_refresh_token(&self, account: &str) -> Result<()> {
-        win_cred::delete_secret(KEYRING_SERVICE, account)?;
-        if let Ok(mut guard) = win_cache().lock() {
-            guard.insert(account.to_string(), None);
+        let primary = win_cred::delete_secret(KEYRING_SERVICE, account);
+        let backup = Self::win_file_backing().delete_refresh_token(account);
+        if primary.is_ok() || backup.is_ok() {
+            Ok(())
+        } else {
+            primary
         }
-        Ok(())
     }
 }
 
@@ -637,6 +661,31 @@ mod tests {
         );
         store2.delete_refresh_token("sub1").unwrap();
         assert_eq!(store2.get_refresh_token("sub1").unwrap(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dual_layer_backup_recovers_and_heals_missing_primary() {
+        let dir = std::env::temp_dir().join(format!("skillpass_dual_store_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let backup = EncryptedFileTokenStore::new(dir.clone());
+        // Simulate Windows CredWrite failing while local encrypted mirror persists
+        write_with_backup(
+            Err(anyhow::anyhow!("cred manager unavailable in installer context")),
+            &backup,
+            "acct1",
+            "rt_mirrored_999",
+        )
+        .unwrap();
+
+        let mut healed: Option<String> = None;
+        let recovered = read_with_backup(Ok(None), &backup, "acct1", |tok| {
+            healed = Some(tok.to_string());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(recovered.as_deref().map(|z| z.as_str()), Some("rt_mirrored_999"));
+        assert_eq!(healed.as_deref(), Some("rt_mirrored_999"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
