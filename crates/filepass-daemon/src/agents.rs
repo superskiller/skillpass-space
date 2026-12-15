@@ -380,8 +380,10 @@ fn dir_regular_bytes(root: &Path, max_depth: usize) -> u64 {
 
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 fn detect_installed_desktop_apps(home: &Path) -> Vec<ScannedDesktopAppDto> {
+    #[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "linux")), allow(unused_mut))]
     let mut out = Vec::new();
-    let mut seen_paths = std::collections::HashSet::new();
+    #[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "linux")), allow(unused_mut, unused_variables))]
+    let mut seen_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     #[cfg(target_os = "macos")]
     {
