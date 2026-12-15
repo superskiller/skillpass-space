@@ -3147,6 +3147,14 @@
     "Böngészős Vendég Link",
     "Core UI"
   ],
+  "Bubble OFF": [
+    "Buborék KI",
+    "TalkPass & AI"
+  ],
+  "Bubble ON": [
+    "Buborék BE",
+    "TalkPass & AI"
+  ],
   "Budget / Hours": [
     "Költségkeret / Órakeret",
     "ProjectPass"
@@ -3708,7 +3716,7 @@
     "Settings & Auth"
   ],
   "Close": [
-    "Bezár",
+    "Bezárás",
     "ClipPass"
   ],
   "Close (autosaves)": [

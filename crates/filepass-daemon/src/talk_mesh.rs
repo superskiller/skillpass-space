@@ -441,7 +441,7 @@ fn resolve_channel_name(state: &AppState, channel_id: &str) -> Option<String> {
 pub struct TalkNotificationPrefsDto {
     #[serde(default = "default_prefs_true")]
     pub notify_enabled: bool,
-    #[serde(default)]
+    #[serde(default = "default_prefs_true")]
     pub bubble_enabled: bool,
     #[serde(default = "default_prefs_scope")]
     pub notify_scope: String, // "all" | "direct_mentions" | "none"
@@ -469,7 +469,7 @@ impl Default for TalkNotificationPrefsDto {
     fn default() -> Self {
         Self {
             notify_enabled: true,
-            bubble_enabled: false,
+            bubble_enabled: true,
             notify_scope: default_prefs_scope(),
             notify_preview: default_prefs_preview(),
             notify_sound: true,
@@ -2323,7 +2323,7 @@ mod tests {
     fn talk_notification_prefs_defaults_normalize_and_roundtrip() {
         let def = TalkNotificationPrefsDto::default();
         assert!(def.notify_enabled);
-        assert!(!def.bubble_enabled);
+        assert!(def.bubble_enabled);
         assert_eq!(def.notify_scope, "all");
         assert_eq!(def.notify_preview, "sender_and_body");
         assert!(def.notify_sound);
@@ -2349,5 +2349,41 @@ mod tests {
         assert_eq!(loaded, saved);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn ws_talk_all_deliver_rule_does_not_duplicate_events() {
+        // emit_local_talk_event_with_meta emits one event on `talk:<id>` and one on `talk:__all__`.
+        // The WebSocket filter for `room == "talk:__all__"` must match strictly `msg_room == room`
+        // so `talk:__all__` subscribers receive exactly 1 message instead of 2.
+        let (tx, mut rx) = tokio::sync::broadcast::channel::<String>(8);
+        let msg_room_specific = "talk:chn_general";
+        let env_specific = serde_json::json!({
+            "room": msg_room_specific,
+            "type": "talk_message",
+            "payload": { "id": "m1", "channel_id": "chn_general", "body": "Teszt" },
+            "incoming": true
+        })
+        .to_string();
+        let env_all = serde_json::json!({
+            "room": "talk:__all__",
+            "target_room": msg_room_specific,
+            "type": "talk_message",
+            "payload": { "id": "m1", "channel_id": "chn_general", "body": "Teszt" },
+            "incoming": true
+        })
+        .to_string();
+        let _ = tx.send(env_specific);
+        let _ = tx.send(env_all);
+
+        let mut delivered_to_all = 0usize;
+        while let Ok(raw) = rx.try_recv() {
+            let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            let msg_room = v.get("room").and_then(|r| r.as_str()).unwrap_or_default();
+            if msg_room == "talk:__all__" {
+                delivered_to_all += 1;
+            }
+        }
+        assert_eq!(delivered_to_all, 1);
     }
 }

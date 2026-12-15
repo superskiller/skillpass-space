@@ -1151,35 +1151,56 @@ impl SkillPassAuthService {
 
         let cfg = self.vault.get_skillpass_auth();
         let account_key = token_account_key(&cfg);
-        let refresh_tok = self
-            .store_get_refresh_token(account_key.clone())
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("No refresh token stored in OS keyring; login required"))?;
-
         let endpoints = self.discover_endpoints(&cfg).await?;
-        let body = url::form_urlencoded::Serializer::new(String::new())
-            .append_pair("grant_type", "refresh_token")
-            .append_pair("refresh_token", refresh_tok.as_str())
-            .append_pair("client_id", cfg.client_id.trim())
-            .finish();
 
-        let resp = self
-            .send_with_retry(&endpoints.token_endpoint, |cli| {
-                let u = endpoints.token_endpoint.clone();
-                let b = body.clone();
-                async move {
-                    cli.post(&u)
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .body(b)
-                        .send()
-                        .await
-                }
-            })
-            .await
-            .context("Failed to contact OAuth token endpoint for refresh")?;
+        let mut attempt = 0u8;
+        let (status, bytes) = loop {
+            let refresh_tok = self
+                .store_get_refresh_token(account_key.clone())
+                .await?
+                .ok_or_else(|| {
+                    anyhow::anyhow!("No refresh token stored in OS keyring; login required")
+                })?;
 
-        let status = resp.status();
-        let bytes = resp.bytes().await?;
+            let body = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("grant_type", "refresh_token")
+                .append_pair("refresh_token", refresh_tok.as_str())
+                .append_pair("client_id", cfg.client_id.trim())
+                .finish();
+
+            let resp = self
+                .send_with_retry(&endpoints.token_endpoint, |cli| {
+                    let u = endpoints.token_endpoint.clone();
+                    let b = body.clone();
+                    async move {
+                        cli.post(&u)
+                            .header("Content-Type", "application/x-www-form-urlencoded")
+                            .body(b)
+                            .send()
+                            .await
+                    }
+                })
+                .await
+                .context("Failed to contact OAuth token endpoint for refresh")?;
+
+            let status = resp.status();
+            let bytes = resp.bytes().await?;
+            if status.is_success() {
+                break (status, bytes);
+            }
+            if attempt == 0
+                && let Ok(oauth_err) = serde_json::from_slice::<OAuthErrorBody>(&bytes)
+                && oauth_err.error == "invalid_grant"
+                && let Ok(Some(reloaded_tok)) =
+                    self.store_get_refresh_token(account_key.clone()).await
+                && reloaded_tok.as_str() != refresh_tok.as_str()
+            {
+                // Another instance/process rotated the refresh token concurrently; retry with it once.
+                attempt = 1;
+                continue;
+            }
+            break (status, bytes);
+        };
         if !status.is_success() {
             if let Ok(oauth_err) = serde_json::from_slice::<OAuthErrorBody>(&bytes)
                 && oauth_err.error == "invalid_grant"
@@ -2215,5 +2236,68 @@ mod tests {
             macos_app_bundle_for_exe(std::path::Path::new("/tmp/target/debug/filepass-daemon")),
             None
         );
+    }
+
+    #[tokio::test]
+    async fn refresh_recovers_when_concurrent_rotation_updated_keyring() {
+        let (issuer, mock) = spawn_mock_oidc().await;
+        let tmp = std::env::temp_dir().join(format!("fp_auth_race_{}", now_unix_ms()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let cfg = SkillPassAuthConfig {
+            issuer_url: issuer,
+            client_id: "skillpass-space".to_string(),
+            allow_insecure_http_issuer: true,
+            ..SkillPassAuthConfig::default()
+        };
+        let acct = token_account_key(&cfg);
+        let store = Arc::new(MemoryTokenStore::new());
+        store.set_refresh_token(&acct, "fresh-rt-2").unwrap();
+
+        // Simulate a stale token on the first keyring read while MockOidc only accepts `fresh-rt-2`.
+        mock.revoked_refresh.lock().await.insert("stale-rt-1".to_string());
+        mock.active_refresh.lock().await.insert("fresh-rt-2".to_string());
+
+        struct RaceSwappingStore {
+            inner: Arc<MemoryTokenStore>,
+            reads: AtomicUsize,
+        }
+        impl TokenStore for RaceSwappingStore {
+            fn backend_name(&self) -> &'static str {
+                "race-mock"
+            }
+            fn get_refresh_token(&self, account: &str) -> Result<Option<Zeroizing<String>>> {
+                let n = self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if n == 0 {
+                    Ok(Some(Zeroizing::new("stale-rt-1".to_string())))
+                } else {
+                    self.inner.get_refresh_token(account)
+                }
+            }
+            fn set_refresh_token(&self, account: &str, token: &str) -> Result<()> {
+                self.inner.set_refresh_token(account, token)
+            }
+            fn delete_refresh_token(&self, account: &str) -> Result<()> {
+                self.inner.delete_refresh_token(account)
+            }
+        }
+        let race_store = Arc::new(RaceSwappingStore {
+            inner: store,
+            reads: AtomicUsize::new(0),
+        });
+        let vault2 = VaultManager::open(tmp.join("vault2")).unwrap();
+        let svc2 = SkillPassAuthService::with_dependencies(
+            vault2,
+            race_store,
+            Arc::new(MockBrowser::new()),
+        );
+        svc2.update_config(cfg).await.unwrap();
+
+        let st = svc2
+            .refresh_session(true)
+            .await
+            .expect("should recover with rotated token");
+        assert!(st.authenticated);
+        assert!(!st.needs_reauth);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

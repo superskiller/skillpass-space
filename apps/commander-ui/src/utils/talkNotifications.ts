@@ -8,7 +8,7 @@ import type {
 
 export const DEFAULT_TALK_NOTIFICATION_PREFS: TalkNotificationPrefsDto = {
   notify_enabled: true,
-  bubble_enabled: false,
+  bubble_enabled: true,
   notify_scope: "all",
   notify_preview: "sender_and_body",
   notify_sound: true,

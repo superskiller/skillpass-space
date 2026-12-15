@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { GripHorizontal, Maximize2, MessageCircle, X } from "lucide-react";
 import {
   api,
+  clearPendingTalkBubble,
   getDaemonConnection,
+  getPendingTalkBubbles,
   hideTalkBubble,
   moveTalkBubbleBy,
   openTalkChannelInMain,
@@ -29,9 +31,12 @@ export const TalkBubbleOverlay: React.FC = () => {
     moved: boolean;
   }>({ active: false, lastX: 0, lastY: 0, moved: false });
 
-  const loadSummary = useCallback(async () => {
+  const loadSummaryAndPending = useCallback(async () => {
     try {
-      const sum = await api.talkUnreadSummary(Date.now() - 48 * 3600 * 1000);
+      const [sum, pending] = await Promise.all([
+        api.talkUnreadSummary(Date.now() - 48 * 3600 * 1000),
+        getPendingTalkBubbles(),
+      ]);
       localNodeIdRef.current = sum.local_node_id || "";
       setChannels(sum.channels || []);
       const latestMap: Record<string, TalkMessageDto | undefined> = {};
@@ -42,6 +47,34 @@ export const TalkBubbleOverlay: React.FC = () => {
           latestMap[m.channel_id] = m;
         }
       }
+      if (pending.length > 0) {
+        const unreadAdd: Record<string, number> = {};
+        for (const p of pending) {
+          if (p.id && !seenIdsRef.current.has(p.id)) {
+            seenIdsRef.current.add(p.id);
+          }
+          unreadAdd[p.channel_id] = (unreadAdd[p.channel_id] || 0) + 1;
+          latestMap[p.channel_id] = {
+            id: p.id || `pend_${p.channel_id}`,
+            channel_id: p.channel_id,
+            sender: p.sender,
+            kind: "text",
+            body: p.body,
+            translated_body: "",
+            lang: "hu",
+            attachment_uri: "",
+            attachment_name: "",
+            created_at_ms: p.created_at_ms || Date.now(),
+          };
+        }
+        setUnreadMap((prev) => {
+          const next = { ...prev };
+          for (const [cid, count] of Object.entries(unreadAdd)) {
+            next[cid] = Math.max(next[cid] || 0, count);
+          }
+          return next;
+        });
+      }
       setLatestByChannel((prev) => ({ ...prev, ...latestMap }));
     } catch {
       // keep existing state when daemon is temporarily busy
@@ -49,10 +82,25 @@ export const TalkBubbleOverlay: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void loadSummary();
+    void loadSummaryAndPending();
     let closed = false;
     let ws: WebSocket | null = null;
     let retryTimer: number | undefined;
+
+    const handleIncomingMessage = (m: TalkMessageDto, incomingFlag?: boolean) => {
+      if (!m?.id || !m?.channel_id) return;
+      setLatestByChannel((prev) => ({ ...prev, [m.channel_id]: m }));
+      const isFromRemote =
+        (incomingFlag ?? true) &&
+        (!localNodeIdRef.current || m.sender_device_id !== localNodeIdRef.current);
+      if (isFromRemote && !seenIdsRef.current.has(m.id)) {
+        seenIdsRef.current.add(m.id);
+        setUnreadMap((prev) => ({
+          ...prev,
+          [m.channel_id]: (prev[m.channel_id] || 0) + 1,
+        }));
+      }
+    };
 
     const connectWs = async () => {
       try {
@@ -68,20 +116,9 @@ export const TalkBubbleOverlay: React.FC = () => {
               payload?: TalkMessageDto & TalkChannelDto;
             };
             if (parsed.type === "talk_message" && parsed.payload?.id && parsed.payload?.channel_id) {
-              const m = parsed.payload as TalkMessageDto;
-              setLatestByChannel((prev) => ({ ...prev, [m.channel_id]: m }));
-              const isFromRemote =
-                Boolean(parsed.incoming) &&
-                (!localNodeIdRef.current || m.sender_device_id !== localNodeIdRef.current);
-              if (isFromRemote && !seenIdsRef.current.has(m.id)) {
-                seenIdsRef.current.add(m.id);
-                setUnreadMap((prev) => ({
-                  ...prev,
-                  [m.channel_id]: (prev[m.channel_id] || 0) + 1,
-                }));
-              }
+              handleIncomingMessage(parsed.payload as TalkMessageDto, Boolean(parsed.incoming));
             } else if (parsed.type === "talk_channel_updated" && parsed.payload?.id) {
-              void loadSummary();
+              void loadSummaryAndPending();
             }
           } catch {
             // ignore non-json frames
@@ -101,18 +138,25 @@ export const TalkBubbleOverlay: React.FC = () => {
     void connectWs();
 
     let unlistenRead: (() => void) | undefined;
+    let unlistenIncoming: (() => void) | undefined;
     if (window.__TAURI_INTERNALS__) {
       import("@tauri-apps/api/event")
         .then(async ({ listen }) => {
           unlistenRead = await listen<{ channelId?: string }>("talk-popover-channel", (ev) => {
             const ch = ev.payload?.channelId;
             if (ch) {
+              void clearPendingTalkBubble(ch);
               setUnreadMap((prev) => {
                 if (!prev[ch]) return prev;
                 const copy = { ...prev };
                 delete copy[ch];
                 return copy;
               });
+            }
+          });
+          unlistenIncoming = await listen<TalkMessageDto>("talk-incoming-message", (ev) => {
+            if (ev.payload) {
+              handleIncomingMessage(ev.payload, true);
             }
           });
         })
@@ -124,15 +168,16 @@ export const TalkBubbleOverlay: React.FC = () => {
       if (retryTimer) window.clearTimeout(retryTimer);
       ws?.close();
       unlistenRead?.();
+      unlistenIncoming?.();
     };
-  }, [loadSummary]);
+  }, [loadSummaryAndPending]);
 
   const heads = useMemo(
     () => buildBubbleHeads(unreadMap, channels, latestByChannel, 4),
     [unreadMap, channels, latestByChannel]
   );
 
-  const onPointerDownHandle = (e: React.PointerEvent<HTMLDivElement>) => {
+  const onPointerDownHandle = (e: React.PointerEvent<HTMLElement>) => {
     dragStateRef.current = {
       active: true,
       lastX: e.screenX,
@@ -142,12 +187,12 @@ export const TalkBubbleOverlay: React.FC = () => {
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  const onPointerMoveHandle = (e: React.PointerEvent<HTMLDivElement>) => {
+  const onPointerMoveHandle = (e: React.PointerEvent<HTMLElement>) => {
     const st = dragStateRef.current;
     if (!st.active) return;
     const dx = e.screenX - st.lastX;
     const dy = e.screenY - st.lastY;
-    if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+    if (Math.abs(dx) >= 3 || Math.abs(dy) >= 3) {
       st.moved = true;
       st.lastX = e.screenX;
       st.lastY = e.screenY;
@@ -155,18 +200,26 @@ export const TalkBubbleOverlay: React.FC = () => {
     }
   };
 
-  const onPointerUpHandle = (e: React.PointerEvent<HTMLDivElement>) => {
+  const onPointerUpHandle = (e: React.PointerEvent<HTMLElement>) => {
     if (!dragStateRef.current.active) return;
+    const wasMoved = dragStateRef.current.moved;
     dragStateRef.current.active = false;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       // ignore
     }
-    void snapTalkBubbleToEdge();
+    if (wasMoved) {
+      void snapTalkBubbleToEdge();
+    }
   };
 
   const handleOpenHead = (channelId: string) => {
+    if (dragStateRef.current.moved) {
+      dragStateRef.current.moved = false;
+      return;
+    }
+    void clearPendingTalkBubble(channelId);
     setUnreadMap((prev) => {
       if (!prev[channelId]) return prev;
       const copy = { ...prev };
@@ -197,11 +250,19 @@ export const TalkBubbleOverlay: React.FC = () => {
         {heads.length === 0 ? (
           <button
             type="button"
-            className="talk-bubble-head-btn"
+            className={`talk-bubble-head-btn${totalUnread > 0 ? " has-unread" : ""}`}
             style={{ background: "#2563eb" }}
             title={tr("TalkPass Mini-Chat megnyitása", "Open TalkPass Mini-Chat")}
             aria-label={tr("TalkPass Mini-Chat megnyitása", "Open TalkPass Mini-Chat")}
-            onClick={() => void toggleTalkPopover(null)}
+            onPointerDown={onPointerDownHandle}
+            onPointerMove={onPointerMoveHandle}
+            onPointerUp={onPointerUpHandle}
+            onClick={() => {
+              if (!dragStateRef.current.moved) {
+                void toggleTalkPopover(null);
+              }
+              dragStateRef.current.moved = false;
+            }}
           >
             <MessageCircle size={22} />
             {totalUnread > 0 && (
@@ -213,12 +274,15 @@ export const TalkBubbleOverlay: React.FC = () => {
             <button
               key={h.channelId}
               type="button"
-              className="talk-bubble-head-btn"
+              className={`talk-bubble-head-btn${h.unreadCount > 0 ? " has-unread" : ""}`}
               style={{ background: h.avatarColor }}
               title={`${h.isDirect ? h.senderName : `#${h.channelName}`}${
                 h.latestBody ? ` — ${h.latestBody}` : ""
               }`}
               aria-label={h.channelName}
+              onPointerDown={onPointerDownHandle}
+              onPointerMove={onPointerMoveHandle}
+              onPointerUp={onPointerUpHandle}
               onClick={() => handleOpenHead(h.channelId)}
             >
               <span>{h.initials}</span>

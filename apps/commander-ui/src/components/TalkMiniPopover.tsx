@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Maximize2, MessageSquare, Send, X } from "lucide-react";
 import {
   api,
+  clearPendingTalkBubble,
   getDaemonConnection,
   openTalkChannelInMain,
   toggleTalkPopover,
@@ -50,6 +51,7 @@ export const TalkMiniPopover: React.FC = () => {
       setMessages([]);
       return;
     }
+    void clearPendingTalkBubble(chId);
     try {
       const list = await api.listTalkMessages(chId);
       setMessages(list || []);

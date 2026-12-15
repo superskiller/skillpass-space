@@ -1570,8 +1570,7 @@ async fn handle_signal_ws(mut socket: WebSocket, state: AppState, room: String, 
                             .ok()
                             .and_then(|v| v.get("room").and_then(|r| r.as_str()).map(str::to_string))
                             .unwrap_or_default();
-                        let deliver = msg_room == room
-                            || (room == "talk:__all__" && msg_room.starts_with("talk:"));
+                        let deliver = msg_room == room;
                         if deliver && socket.send(Message::Text(msg.into())).await.is_err() {
                             break;
                         }

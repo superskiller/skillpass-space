@@ -3166,6 +3166,55 @@ export async function toggleTalkPopover(channelId?: string | null): Promise<void
   }
 }
 
+export interface PendingBubbleMsgDto {
+  id: string;
+  channel_id: string;
+  channel_name: string;
+  sender: string;
+  body: string;
+  created_at_ms: number;
+}
+
+export async function getPendingTalkBubbles(): Promise<PendingBubbleMsgDto[]> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<PendingBubbleMsgDto[]>("get_pending_talk_bubbles");
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+export async function clearPendingTalkBubble(channelId?: string | null): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("clear_pending_talk_bubble", { channelId: channelId ?? null });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function setTalkActiveView(
+  active: boolean,
+  channelId?: string | null
+): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("set_talk_active_view", {
+        active,
+        channelId: channelId ?? null,
+      });
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export async function openTalkChannelInMain(channelId?: string | null): Promise<void> {
   if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
     const { invoke } = await import("@tauri-apps/api/core");

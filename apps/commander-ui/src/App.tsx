@@ -62,7 +62,9 @@ import {
   syncAndroidTheme,
 } from "./api/client";
 import {
+  avatarColorForKey,
   formatTalkNotificationContent,
+  initialsForLabel,
   normalizeTalkNotificationPrefs,
   shouldNotifyIncomingTalkMessage,
 } from "./utils/talkNotifications";
@@ -250,6 +252,15 @@ const MainSpaceApp: React.FC = () => {
   const [focusTalkChannelId, setFocusTalkChannelId] = useState<string | null>(() =>
     consumePendingAndroidTalkChannel()
   );
+  const activeTalkChannelRef = useRef<string | null>(null);
+  const [talkHeadToast, setTalkHeadToast] = useState<{
+    channelId: string;
+    title: string;
+    snippet: string;
+    initials: string;
+    color: string;
+  } | null>(null);
+  const talkHeadToastTimerRef = useRef<number | undefined>(undefined);
   const popoutApp = useMemo<SpaceAppId | null>(() => {
     return resolvePopoutSpaceAppId(new URLSearchParams(window.location.search).get("app"));
   }, []);
@@ -1719,13 +1730,17 @@ const MainSpaceApp: React.FC = () => {
             }
             if (parsed.type === "talk_message" && parsed.payload?.id && parsed.incoming) {
               const msg = parsed.payload as TalkMessageDto;
+              const viewedChannelId =
+                activeAppRef.current === "talkpass"
+                  ? activeTalkChannelRef.current || focusTalkChRef.current || undefined
+                  : undefined;
               const shouldPush = shouldNotifyIncomingTalkMessage(msg, prefsState, {
                 localDeviceId: localNodeId,
                 selfIdentityName: selfDisplayName,
                 seenMessageIds: seenIds,
                 mainWindowFocused: document.hasFocus(),
                 activeApp: activeAppRef.current,
-                activeChannelId: focusTalkChRef.current || undefined,
+                activeChannelId: viewedChannelId,
                 channelsById,
               });
               seenIds.add(msg.id);
@@ -1745,6 +1760,27 @@ const MainSpaceApp: React.FC = () => {
                 ch?.target_type === "dm_device" ||
                 ch?.target_type === "dm_agent" ||
                 ch?.kind === "direct";
+
+              // Show interactive Messenger-style Chat Head card inside the main window if on another room/app
+              if (
+                document.hasFocus() &&
+                (activeAppRef.current !== "talkpass" || viewedChannelId !== msg.channel_id)
+              ) {
+                const avatarLabel = isDirect ? msg.sender || chName : chName;
+                setTalkHeadToast({
+                  channelId: msg.channel_id,
+                  title: formatted.title,
+                  snippet: formatted.body,
+                  initials: initialsForLabel(avatarLabel),
+                  color: avatarColorForKey(msg.channel_id || avatarLabel),
+                });
+                if (talkHeadToastTimerRef.current) {
+                  window.clearTimeout(talkHeadToastTimerRef.current);
+                }
+                talkHeadToastTimerRef.current = window.setTimeout(() => {
+                  setTalkHeadToast(null);
+                }, 9000);
+              }
 
               if (window.SkillPassAndroid) {
                 showAndroidTalkNotification({
@@ -1795,6 +1831,7 @@ const MainSpaceApp: React.FC = () => {
     return () => {
       closed = true;
       if (retryTimer) window.clearTimeout(retryTimer);
+      if (talkHeadToastTimerRef.current) window.clearTimeout(talkHeadToastTimerRef.current);
       ws?.close();
     };
   }, [popoutApp, tr]);
@@ -3807,6 +3844,9 @@ const MainSpaceApp: React.FC = () => {
                   isMobile={isMobile}
                   initialChannelId={focusTalkChannelId}
                   onConsumeInitialChannel={() => setFocusTalkChannelId(null)}
+                  onActiveChannelChange={(cid) => {
+                    activeTalkChannelRef.current = cid;
+                  }}
                   currentUserLabel={
                     authStatus?.user?.name ||
                     authStatus?.user?.email ||
@@ -5847,6 +5887,47 @@ const MainSpaceApp: React.FC = () => {
           }}
           onOpenExternalUrl={(url) => openExternalBrowserUrl(url)}
         />
+      )}
+
+      {talkHeadToast && (
+        <div
+          className="talk-inapp-head-toast"
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            const targetCid = talkHeadToast.channelId;
+            setTalkHeadToast(null);
+            setFocusTalkChannelId(targetCid);
+            setActiveApp("talkpass");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              const targetCid = talkHeadToast.channelId;
+              setTalkHeadToast(null);
+              setFocusTalkChannelId(targetCid);
+              setActiveApp("talkpass");
+            }
+          }}
+        >
+          <div className="talk-inapp-head-avatar" style={{ background: talkHeadToast.color }}>
+            <span>{talkHeadToast.initials}</span>
+          </div>
+          <div className="talk-inapp-head-body">
+            <div className="talk-inapp-head-title">{talkHeadToast.title}</div>
+            <div className="talk-inapp-head-snippet">{talkHeadToast.snippet}</div>
+          </div>
+          <button
+            type="button"
+            className="talk-inapp-head-close"
+            aria-label={tr("Bezárás", "Close")}
+            onClick={(e) => {
+              e.stopPropagation();
+              setTalkHeadToast(null);
+            }}
+          >
+            <X size={12} />
+          </button>
+        </div>
       )}
 
       {toastMsg && <div className="toast-pill">{toastMsg}</div>}

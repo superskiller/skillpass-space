@@ -2228,7 +2228,7 @@ pub struct TalkPassAppSettings {
     pub record_agent_sessions: bool,
     #[serde(default = "default_true_bool")]
     pub notify_enabled: bool,
-    #[serde(default)]
+    #[serde(default = "default_true_bool")]
     pub bubble_enabled: bool,
     #[serde(default = "default_talk_notify_scope")]
     pub notify_scope: String,
@@ -2252,7 +2252,7 @@ impl Default for TalkPassAppSettings {
             auto_translate: false,
             record_agent_sessions: true,
             notify_enabled: true,
-            bubble_enabled: false,
+            bubble_enabled: true,
             notify_scope: default_talk_notify_scope(),
             notify_preview: default_talk_notify_preview(),
             notify_sound: true,
@@ -5331,9 +5331,15 @@ fn apply_downloaded_or_cached_package(
             cmd.arg("/S");
             cmd.creation_flags(CREATE_NO_WINDOW);
             if cmd.spawn().is_ok() {
+                if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                    rt.spawn(async {
+                        tokio::time::sleep(Duration::from_millis(1200)).await;
+                        std::process::exit(0);
+                    });
+                }
                 return Ok((
                     "silent_installer".to_string(),
-                    "Csendes Windows telepítő elindítva a háttérben (/S).".to_string(),
+                    "Csendes Windows telepítő elindítva a háttérben (/S). Az alkalmazás most leáll a frissítéshez.".to_string(),
                 ));
             }
         }
@@ -5365,9 +5371,15 @@ fn apply_downloaded_or_cached_package(
         if rc <= 32 {
             return Err(format!("ShellExecuteW failed (code {rc})"));
         }
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(async {
+                tokio::time::sleep(Duration::from_millis(1200)).await;
+                std::process::exit(0);
+            });
+        }
         return Ok((
             "interactive_installer".to_string(),
-            "Windows telepítő elindítva.".to_string(),
+            "Windows telepítő elindítva; az alkalmazás frissítéshez kilép.".to_string(),
         ));
     }
 

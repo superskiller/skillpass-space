@@ -46,8 +46,10 @@ import {
 } from "lucide-react";
 import {
   api,
+  clearPendingTalkBubble,
   connectSignalSocket,
   hideTalkBubble,
+  setTalkActiveView,
   showTalkBubble,
 } from "../api/client";
 import { normalizeTalkNotificationPrefs } from "../utils/talkNotifications";
@@ -93,6 +95,7 @@ interface TalkPassViewProps {
   activeLocalUri?: string;
   initialChannelId?: string | null;
   onConsumeInitialChannel?: () => void;
+  onActiveChannelChange?: (channelId: string | null) => void;
 }
 
 function simpleTranslateSubtitle(text: string, targetLang: string): string {
@@ -236,6 +239,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   activeLocalUri,
   initialChannelId,
   onConsumeInitialChannel,
+  onActiveChannelChange,
 }) => {
   const { lang, tr, bcp47, t, trf } = useI18n();
   const isHu = lang === "hu";
@@ -264,6 +268,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   selectedIdRef.current = selectedId;
 
   const [unreadMap, setUnreadMap] = useState<Record<string, number>>({});
+  const seenWsMsgIdsRef = useRef<Set<string>>(new Set());
+  const selfDeviceIdRef = useRef<string>("");
+  selfDeviceIdRef.current = directory?.self_identity?.device_id || "";
   const [messages, setMessages] = useState<TalkMessageDto[]>([]);
   const [projects, setProjects] = useState<ProjectDto[]>(() => initialCache?.projects ?? []);
   const [contacts, setContacts] = useState<ContactDto[]>(() => initialCache?.contacts ?? []);
@@ -471,15 +478,44 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       if (!active) return;
       if (env.type === "talk_message" && env.payload) {
         const incoming = env.payload as TalkMessageDto;
-        if (incoming.channel_id === selectedIdRef.current) {
-          setMessages((prev) =>
-            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
-          );
-        } else {
-          setUnreadMap((prev) => ({
-            ...prev,
-            [incoming.channel_id]: (prev[incoming.channel_id] || 0) + 1,
-          }));
+        if (incoming.id) {
+          const isNewWsId = !seenWsMsgIdsRef.current.has(incoming.id);
+          if (isNewWsId) {
+            seenWsMsgIdsRef.current.add(incoming.id);
+            if (seenWsMsgIdsRef.current.size > 2000) {
+              seenWsMsgIdsRef.current.clear();
+            }
+          }
+          if (incoming.channel_id === selectedIdRef.current) {
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === incoming.id)) return prev;
+              const optIdx = prev.findIndex(
+                (m) =>
+                  (m.id.startsWith("temp-") || m.id.startsWith("opt_")) &&
+                  m.body === incoming.body &&
+                  m.sender === incoming.sender
+              );
+              if (optIdx >= 0) {
+                const next = [...prev];
+                next[optIdx] = incoming;
+                return next;
+              }
+              return [...prev, incoming];
+            });
+          } else if (isNewWsId) {
+            const isOwnOutgoing =
+              Boolean(
+                selfDeviceIdRef.current &&
+                  incoming.sender_device_id &&
+                  incoming.sender_device_id === selfDeviceIdRef.current
+              ) || incoming.delivery_status === "local";
+            if (!isOwnOutgoing) {
+              setUnreadMap((prev) => ({
+                ...prev,
+                [incoming.channel_id]: (prev[incoming.channel_id] || 0) + 1,
+              }));
+            }
+          }
         }
         setChannels((prev) =>
           prev
@@ -542,7 +578,13 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
 
   // Active channel messages + whiteboard collaboration socket
   useEffect(() => {
-    if (!activeChannel) return;
+    if (!activeChannel) {
+      onActiveChannelChange?.(null);
+      return;
+    }
+    onActiveChannelChange?.(activeChannel.id);
+    void setTalkActiveView(true, activeChannel.id);
+    void clearPendingTalkBubble(activeChannel.id);
     setUnreadMap((prev) => {
       if (!prev[activeChannel.id]) return prev;
       const next = { ...prev };
@@ -617,6 +659,12 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     if (isMobile) setMobileView("chat");
     onConsumeInitialChannel?.();
   }, [initialChannelId, isMobile, onConsumeInitialChannel]);
+
+  useEffect(() => {
+    return () => {
+      void setTalkActiveView(false, null);
+    };
+  }, []);
 
   useEffect(() => {
     api
@@ -2193,6 +2241,21 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                   )}
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <button
+                    type="button"
+                    className={`btn-sm${notifyPrefs.bubble_enabled ? " primary" : ""}`}
+                    onClick={() => void handleToggleBubbleQuick()}
+                    title={
+                      notifyPrefs.bubble_enabled
+                        ? tr("Chat Head buborék BE — kattints a kikapcsoláshoz", "Floating Chat Head ON — click to hide")
+                        : tr("Chat Head buborék KI — kattints a bekapcsoláshoz", "Floating Chat Head OFF — click to enable")
+                    }
+                  >
+                    <MessageCircle size={13} />{" "}
+                    {notifyPrefs.bubble_enabled
+                      ? tr("Buborék BE", "Bubble ON")
+                      : tr("Buborék KI", "Bubble OFF")}
+                  </button>
                   <button
                     type="button"
                     className="btn-sm"

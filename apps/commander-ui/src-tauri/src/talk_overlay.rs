@@ -1,4 +1,93 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct PendingBubbleMsg {
+    pub id: String,
+    pub channel_id: String,
+    pub channel_name: String,
+    pub sender: String,
+    pub body: String,
+    pub created_at_ms: u64,
+}
+
+#[derive(Default)]
+pub struct PendingTalkBubblesState(pub Mutex<VecDeque<PendingBubbleMsg>>);
+
+#[derive(Default)]
+pub struct TalkActiveViewState(pub Mutex<(bool, Option<String>)>);
+
+#[tauri::command]
+pub fn get_pending_talk_bubbles(
+    state: tauri::State<'_, PendingTalkBubblesState>,
+) -> Vec<PendingBubbleMsg> {
+    state
+        .0
+        .lock()
+        .map(|g| g.iter().cloned().collect())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn clear_pending_talk_bubble(
+    state: tauri::State<'_, PendingTalkBubblesState>,
+    channel_id: Option<String>,
+) {
+    if let Ok(mut guard) = state.0.lock() {
+        match channel_id {
+            Some(ref cid) if !cid.trim().is_empty() => {
+                guard.retain(|m| m.channel_id != cid.trim());
+            }
+            _ => guard.clear(),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn set_talk_active_view(
+    state: tauri::State<'_, TalkActiveViewState>,
+    active: bool,
+    channel_id: Option<String>,
+) {
+    if let Ok(mut guard) = state.0.lock() {
+        *guard = (active, channel_id.filter(|s| !s.trim().is_empty()));
+    }
+}
+
+#[cfg(not(mobile))]
+pub fn push_pending_bubble_msg(app: &tauri::AppHandle, msg: PendingBubbleMsg) {
+    use tauri::Manager;
+    if let Some(st) = app.try_state::<PendingTalkBubblesState>()
+        && let Ok(mut guard) = st.0.lock()
+    {
+        if !msg.id.is_empty() && guard.iter().any(|x| x.id == msg.id) {
+            return;
+        }
+        guard.push_back(msg);
+        while guard.len() > 64 {
+            guard.pop_front();
+        }
+    }
+}
+
+#[cfg(not(mobile))]
+pub fn is_channel_actively_viewed(app: &tauri::AppHandle, channel_id: &str) -> bool {
+    use tauri::Manager;
+    let main_focused = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false);
+    if !main_focused {
+        return false;
+    }
+    if let Some(st) = app.try_state::<TalkActiveViewState>()
+        && let Ok(guard) = st.0.lock()
+    {
+        return guard.0 && guard.1.as_deref() == Some(channel_id);
+    }
+    false
+}
 
 #[derive(Clone, Serialize)]
 pub struct TalkOverlayCapabilitiesDto {

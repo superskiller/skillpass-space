@@ -128,6 +128,113 @@ fn open_folder_in_os(path: &Path) {
     let _ = std::process::Command::new("xdg-open").arg(path).spawn();
 }
 
+#[cfg(target_os = "windows")]
+fn is_windows_light_taskbar() -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = std::process::Command::new("reg");
+    cmd.args([
+        "query",
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        "/v",
+        "SystemUsesLightTheme",
+    ]);
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    if let Ok(out) = cmd.output()
+        && out.status.success()
+    {
+        let txt = String::from_utf8_lossy(&out.stdout);
+        return txt.contains("0x1");
+    }
+    // Windows 11 default is Light when not explicitly set to 0x0
+    !std::env::var("SYSTEM_THEME")
+        .map(|s| s.eq_ignore_ascii_case("dark"))
+        .unwrap_or(false)
+}
+
+#[cfg(all(not(mobile), not(target_os = "macos"), not(target_os = "windows")))]
+fn is_linux_light_panel() -> bool {
+    if let Ok(out) = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+        && out.status.success()
+    {
+        let s = String::from_utf8_lossy(&out.stdout).to_lowercase();
+        if s.contains("prefer-dark") {
+            return false;
+        }
+        if s.contains("prefer-light") || s.contains("default") {
+            return true;
+        }
+    }
+    !std::env::var("GTK_THEME")
+        .map(|t| t.to_ascii_lowercase().contains("dark"))
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "windows")]
+struct WinSingleInstanceGuard(*mut std::ffi::c_void);
+
+#[cfg(target_os = "windows")]
+impl Drop for WinSingleInstanceGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn CloseHandle(h_object: *mut std::ffi::c_void) -> i32;
+            }
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn acquire_windows_single_instance_or_focus() -> Option<WinSingleInstanceGuard> {
+    use std::ffi::c_void;
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+    const SW_RESTORE: i32 = 9;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateMutexW(lp_mutex_attributes: *const c_void, b_initial_owner: i32, lp_name: *const u16) -> *mut c_void;
+        fn GetLastError() -> u32;
+        fn CloseHandle(h_object: *mut c_void) -> i32;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
+        fn ShowWindow(h_wnd: *mut c_void, n_cmd_show: i32) -> i32;
+        fn SetForegroundWindow(h_wnd: *mut c_void) -> i32;
+    }
+    let name: Vec<u16> = "Local\\SkillPassSpaceSingleInstanceV1"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+    if handle.is_null() {
+        return Some(WinSingleInstanceGuard(std::ptr::null_mut()));
+    }
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        let title: Vec<u16> = "SkillPass Space"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+        if !hwnd.is_null() {
+            unsafe {
+                ShowWindow(hwnd, SW_RESTORE);
+                SetForegroundWindow(hwnd);
+            }
+        }
+        unsafe {
+            CloseHandle(handle);
+        }
+        return None;
+    }
+    Some(WinSingleInstanceGuard(handle))
+}
+
 #[cfg(not(mobile))]
 fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -286,10 +393,28 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
         let tray_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon.png"))?;
         TrayIconBuilder::with_id("skillpass-space-tray").icon_templated(tray_icon)
     };
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    let (tray_builder, initial_win_light) = {
+        let light = is_windows_light_taskbar();
+        let bytes: &[u8] = if light {
+            include_bytes!("../icons/tray-icon.png")
+        } else {
+            include_bytes!("../icons/tray-icon-white.png")
+        };
+        let tray_icon = tauri::image::Image::from_bytes(bytes)?;
+        (
+            TrayIconBuilder::with_id("skillpass-space-tray").icon(tray_icon),
+            light,
+        )
+    };
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     let tray_builder = {
-        let tray_icon =
-            tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon-white.png"))?;
+        let bytes: &[u8] = if is_linux_light_panel() {
+            include_bytes!("../icons/tray-icon.png")
+        } else {
+            include_bytes!("../icons/tray-icon-white.png")
+        };
+        let tray_icon = tauri::image::Image::from_bytes(bytes)?;
         TrayIconBuilder::with_id("skillpass-space-tray").icon(tray_icon)
     };
 
@@ -298,7 +423,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true);
 
-    tray_builder
+    let tray_handle = tray_builder
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
             match id {
@@ -453,6 +578,30 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+
+    #[cfg(target_os = "windows")]
+    {
+        std::thread::spawn(move || {
+            let mut last_light = initial_win_light;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                let cur_light = is_windows_light_taskbar();
+                if cur_light != last_light {
+                    last_light = cur_light;
+                    let bytes: &[u8] = if cur_light {
+                        include_bytes!("../icons/tray-icon.png")
+                    } else {
+                        include_bytes!("../icons/tray-icon-white.png")
+                    };
+                    if let Ok(img) = tauri::image::Image::from_bytes(bytes) {
+                        let _ = tray_handle.set_icon(Some(img));
+                    }
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = tray_handle;
 
     Ok(())
 }
@@ -675,6 +824,12 @@ fn set_autostart_enabled(_app: tauri::AppHandle, _enabled: bool) -> Result<bool,
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "windows")]
+    let _single_instance_guard = match acquire_windows_single_instance_or_focus() {
+        Some(g) => g,
+        None => return,
+    };
+
     let app = tauri::Builder::default()
         .setup(|app| {
             #[allow(unused_mut)]
@@ -731,6 +886,9 @@ pub fn run() {
             #[cfg(not(mobile))]
             let talk_vault_dir = handle.vault_dir().to_path_buf();
 
+            app.manage(talk_overlay::PendingTalkBubblesState::default());
+            app.manage(talk_overlay::TalkActiveViewState::default());
+
             #[cfg(not(mobile))]
             {
                 let app_notify = app.handle().clone();
@@ -772,16 +930,11 @@ pub fn run() {
                                 if !incoming || (!node_id_bg.is_empty() && sender_dev == node_id_bg) {
                                     continue;
                                 }
-                                if !msg_id.is_empty() && !seen_ids.insert(msg_id) {
+                                if !msg_id.is_empty() && !seen_ids.insert(msg_id.clone()) {
                                     continue;
                                 }
                                 if seen_ids.len() > 2000 {
                                     seen_ids.clear();
-                                }
-                                let _ = app_notify.emit("talk-incoming-message", payload);
-                                let prefs = filepass_daemon::load_talk_notification_prefs(&vdir_bg);
-                                if prefs.notify_dnd {
-                                    continue;
                                 }
                                 let channel_id = payload
                                     .get("channel_id")
@@ -791,18 +944,50 @@ pub fn run() {
                                 let channel_name = ev
                                     .get("channel_name")
                                     .and_then(|v| v.as_str())
-                                    .unwrap_or("");
-                                let main_focused = app_notify
-                                    .get_webview_window("main")
-                                    .and_then(|w| w.is_focused().ok())
-                                    .unwrap_or(false);
+                                    .unwrap_or("")
+                                    .to_string();
+                                let sender_name = payload
+                                    .get("sender")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("TalkPass")
+                                    .to_string();
+                                let body_text = payload
+                                    .get("translated_body")
+                                    .and_then(|v| v.as_str())
+                                    .filter(|s| !s.trim().is_empty())
+                                    .or_else(|| payload.get("body").and_then(|v| v.as_str()))
+                                    .unwrap_or("")
+                                    .to_string();
+                                let created_at_ms = payload
+                                    .get("created_at_ms")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0);
+
+                                talk_overlay::push_pending_bubble_msg(
+                                    &app_notify,
+                                    talk_overlay::PendingBubbleMsg {
+                                        id: msg_id,
+                                        channel_id: channel_id.clone(),
+                                        channel_name: channel_name.clone(),
+                                        sender: sender_name,
+                                        body: body_text,
+                                        created_at_ms,
+                                    },
+                                );
+                                let _ = app_notify.emit("talk-incoming-message", payload);
+                                let prefs = filepass_daemon::load_talk_notification_prefs(&vdir_bg);
+                                if prefs.notify_dnd {
+                                    continue;
+                                }
+                                let actively_viewed =
+                                    talk_overlay::is_channel_actively_viewed(&app_notify, &channel_id);
                                 if prefs.notify_enabled
                                     && prefs.notify_scope != "none"
-                                    && !main_focused
+                                    && !actively_viewed
                                 {
                                     let (title, body) = talk_overlay::format_desktop_notification(
                                         payload,
-                                        channel_name,
+                                        &channel_name,
                                         &prefs.notify_preview,
                                     );
                                     talk_overlay::dispatch_desktop_notification_direct(
@@ -812,7 +997,7 @@ pub fn run() {
                                         prefs.notify_sound,
                                     );
                                 }
-                                if prefs.bubble_enabled {
+                                if prefs.bubble_enabled && !actively_viewed {
                                     let app_bub = app_notify.clone();
                                     let _ = app_notify.run_on_main_thread(move || {
                                         let _ = talk_overlay::show_talk_bubble(app_bub);
@@ -944,7 +1129,10 @@ pub fn run() {
             talk_overlay::snap_talk_bubble_to_edge,
             talk_overlay::toggle_talk_popover,
             talk_overlay::open_talk_channel_in_main,
-            talk_overlay::send_talk_native_notification
+            talk_overlay::send_talk_native_notification,
+            talk_overlay::get_pending_talk_bubbles,
+            talk_overlay::clear_pending_talk_bubble,
+            talk_overlay::set_talk_active_view
         ])
         .build(tauri::generate_context!())
         .expect("error while building SkillPass Space");
