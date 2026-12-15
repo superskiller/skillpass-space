@@ -17,7 +17,7 @@ permissions:
 jobs:
   build-macos-dmg:
     name: macOS .dmg (Apple Silicon + Intel)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
