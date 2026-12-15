@@ -6532,12 +6532,19 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  overflow: hidden;
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1340px) {
   .sp-search-kbd {
     display: none;
+  }
+  .sp-sync-label {
+    display: none;
+  }
+  .sp-sync-pill {
+    padding: 0 9px;
   }
   .sp-search-pill {
     flex: 1 1 180px;
@@ -6716,7 +6723,7 @@
   justify-content: center;
 }
 
-@media (max-width: 1240px) {
+@media (max-width: 1360px) {
   .sp-storage-pill {
     display: none;
   }

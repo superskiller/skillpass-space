@@ -19,6 +19,7 @@ import {
   Package,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -116,6 +117,9 @@ interface AppTopbarProps {
   onOpenAbout: () => void;
   onOpenHelp: () => void;
   onOpenMobileMenu: () => void;
+  onQuickRestartUpdate?: () => void;
+  quickUpdateBusy?: boolean;
+  quickUpdatePercent?: number | null;
   onAuthChanged: (st: SkillPassSessionStatusDto) => void | Promise<void>;
   onRegistryChanged: (reg: ProfileRegistryDto) => void;
   onProfileLoaded: (cfg: SpaceProfileConfig) => Promise<void>;
@@ -198,6 +202,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   onOpenAbout,
   onOpenHelp,
   onOpenMobileMenu,
+  onQuickRestartUpdate,
+  quickUpdateBusy = false,
+  quickUpdatePercent = null,
   onAuthChanged,
   onRegistryChanged,
   onProfileLoaded,
@@ -297,6 +304,12 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
 
   const isTauri = typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
   const storeMobileRestricted = isMobileStoreBuild();
+  const isUpdateStaged = Boolean(
+    updateStatus?.update_available &&
+      updateStatus?.staged_version &&
+      updateStatus?.latest_version &&
+      updateStatus.staged_version === updateStatus.latest_version
+  );
   const capabilities: SpaceChromeCapabilities = {
     runtime: !isTauri ? "web" : isMobile ? "mobile" : "desktop",
     localDisk: Boolean(isTauri && primaryFreeVolume),
@@ -616,6 +629,57 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             <span className="sp-header-app-chip">{activeManifest?.passName || activeApp}</span>
             <ChevronDown size={13} className={`eco-brand-chev ${deckOpen ? "open" : ""}`} />
           </button>
+
+          {hasNewUpdate && !storeMobileRestricted && onQuickRestartUpdate && (
+            <button
+              type="button"
+              className={`sp-restart-update-pill${isUpdateStaged ? " ready" : ""}`}
+              disabled={quickUpdateBusy}
+              onClick={onQuickRestartUpdate}
+              title={
+                isUpdateStaged
+                  ? trf(
+                      "Az új verzió ({0}) előkészítve és SHA-256 ellenőrizve. Kattints az azonnali frissítéshez és újraindításhoz!",
+                      "Update ({0}) is staged & SHA-256 verified. Click for 1-click update & restart!",
+                      [updateStatus?.latest_version || ""]
+                    )
+                  : trf(
+                      "1 kattintásos frissítés és újraindítás ({0})",
+                      "1-click update & restart ({0})",
+                      [updateStatus?.latest_version || ""]
+                    )
+              }
+            >
+              {quickUpdateBusy ? (
+                <>
+                  <RefreshCw size={12} className="spin" />
+                  <span>
+                    {typeof quickUpdatePercent === "number" && quickUpdatePercent > 0
+                      ? `${Math.round(quickUpdatePercent)}%`
+                      : tr("Frissítés…", "Updating…")}
+                  </span>
+                </>
+              ) : isUpdateStaged ? (
+                <>
+                  <span className="sp-restart-label-full">
+                    {tr("Újraindítás a frissítéshez →", "Restart to Update →")}
+                  </span>
+                  <span className="sp-restart-label-short">
+                    {tr("Újraindítás →", "Update →")}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="sp-restart-label-full">
+                    {trf("Frissítés ({0}) →", "Update ({0}) →", [
+                      updateStatus?.latest_version || "",
+                    ])}
+                  </span>
+                  <span className="sp-restart-label-short">{tr("Frissítés →", "Update →")}</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Center Unified Search Bar */}

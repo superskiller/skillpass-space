@@ -1147,6 +1147,10 @@
     "1-Kattintásos Teljes Offline / Saját Hálózat Kapcsoló",
     "Settings & Auth"
   ],
+  "1-click update & restart ({0})": [
+    "1 kattintásos frissítés és újraindítás ({0})",
+    "Core UI"
+  ],
   "1. @BotFather /newbot → 2. Send /start to your bot → 3. Click Verify": [
     "1. @BotFather /newbot → 2. Küldj /start-ot a botodnak → 3. Kattints az ellenőrzésre",
     "Core UI"
@@ -13667,6 +13671,10 @@
     "Eredeti feladat újraindítása",
     "CopyPass"
   ],
+  "Restart to Update →": [
+    "Újraindítás a frissítéshez →",
+    "Core UI"
+  ],
   "Restarted": [
     "Újraindítva",
     "CopyPass"
@@ -17367,9 +17375,25 @@
     "Névtelen aljegyzet",
     "NotesPass"
   ],
+  "Update ({0}) →": [
+    "Frissítés ({0}) →",
+    "Core UI"
+  ],
+  "Update ({0}) is staged & SHA-256 verified. Click for 1-click update & restart!": [
+    "Az új verzió ({0}) előkészítve és SHA-256 ellenőrizve. Kattints az azonnali frissítéshez és újraindításhoz!",
+    "Core UI"
+  ],
+  "Update →": [
+    "Újraindítás →",
+    "Core UI"
+  ],
   "Update error: {0}": [
     "Frissítési hiba: {0}",
     "ClipPass"
+  ],
+  "Update failed: {0}": [
+    "Frissítési hiba: {0}",
+    "Core UI"
   ],
   "Update installed ({0}).": [
     "Frissítés telepítve ({0}).",
@@ -17416,7 +17440,7 @@
     "Core UI"
   ],
   "Updating…": [
-    "Állapot…",
+    "Frissítés…",
     "Core UI"
   ],
   "Upload complete: {0} structure entries, {1} files ({2}) uploaded to SkillPass.space.{3}": [

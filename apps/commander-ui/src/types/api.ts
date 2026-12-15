@@ -449,6 +449,8 @@ export interface UpdateStatusDto {
   repo: string;
   latest_version?: string | null;
   update_available: boolean;
+  staged_version?: string | null;
+  staged_asset_name?: string | null;
   last_checked_ms: number;
   last_error?: string | null;
   releases: ReleaseEntryDto[];
@@ -463,7 +465,16 @@ export interface UpdatePrefsDto {
 
 export interface UpdateProgressDto {
   active: boolean;
-  phase: "idle" | "downloading" | "verifying" | "backing_up" | "installing" | "done" | "error" | string;
+  phase:
+    | "idle"
+    | "downloading"
+    | "verifying"
+    | "backing_up"
+    | "ready"
+    | "installing"
+    | "done"
+    | "error"
+    | string;
   version: string;
   asset_name: string;
   downloaded_bytes: number;

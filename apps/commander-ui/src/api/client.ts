@@ -946,10 +946,15 @@ export const api = {
     asset_name?: string;
     tag?: string;
     silent?: boolean;
+    stage_only?: boolean;
   }) =>
     apiFetch<InstallUpdateResultDto>("/api/updates/install", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  applyStagedUpdate: () =>
+    apiFetch<InstallUpdateResultDto>("/api/updates/apply-staged", {
+      method: "POST",
     }),
   getUpdatePrefs: () => apiFetch<UpdatePrefsDto>("/api/updates/prefs"),
   saveUpdatePrefs: (prefs: UpdatePrefsDto) =>

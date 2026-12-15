@@ -380,6 +380,8 @@ const MainSpaceApp: React.FC = () => {
   ]);
   const [pinnedWidgets, setPinnedWidgets] = useState<string[]>(["storage-meter"]);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatusDto | null>(null);
+  const [quickUpdateBusy, setQuickUpdateBusy] = useState(false);
+  const [quickUpdatePercent, setQuickUpdatePercent] = useState<number | null>(null);
 
   // Modals, Phase A Operations & Viewer
   const [layoutMode, setLayoutMode] = useState<"dual" | "triple" | "focus">("dual");
@@ -2098,6 +2100,68 @@ const MainSpaceApp: React.FC = () => {
   }, []);
   showToastRef.current = showToast;
 
+  const handleQuickRestartUpdate = useCallback(async () => {
+    if (quickUpdateBusy) return;
+    setQuickUpdateBusy(true);
+    setQuickUpdatePercent(null);
+    let active = true;
+    const pollId = window.setInterval(() => {
+      if (!active) return;
+      api
+        .getUpdateProgress()
+        .then((p) => {
+          if (p.phase === "downloading" || p.phase === "verifying") {
+            setQuickUpdatePercent(p.percent ?? null);
+          }
+        })
+        .catch(() => {});
+    }, 350);
+    try {
+      const res = await api.applyStagedUpdate();
+      if (res.detail) showToast(res.detail);
+      const fresh = await api.updatesStatus().catch(() => null);
+      if (fresh) setUpdateStatus(fresh);
+    } catch (e) {
+      showToast(
+        trf("Frissítési hiba: {0}", "Update failed: {0}", [
+          e instanceof Error ? e.message : String(e),
+        ])
+      );
+    } finally {
+      active = false;
+      window.clearInterval(pollId);
+      setQuickUpdateBusy(false);
+      setQuickUpdatePercent(null);
+    }
+  }, [quickUpdateBusy, showToast, trf]);
+
+  // Periodically refresh staged update status while a newer desktop version is being staged in background
+  useEffect(() => {
+    if (popoutApp || isMobile || !updateStatus?.update_available) return;
+    if (
+      updateStatus.staged_version &&
+      updateStatus.latest_version &&
+      updateStatus.staged_version === updateStatus.latest_version
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      api
+        .updatesStatus()
+        .then((st) => {
+          setUpdateStatus(st);
+        })
+        .catch(() => {});
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [
+    popoutApp,
+    isMobile,
+    updateStatus?.update_available,
+    updateStatus?.staged_version,
+    updateStatus?.latest_version,
+  ]);
+
   const handleUpdateWorkspace = useCallback(
     async (
       wsId: string,
@@ -3236,6 +3300,9 @@ const MainSpaceApp: React.FC = () => {
         onOpenAbout={() => setAboutOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        onQuickRestartUpdate={handleQuickRestartUpdate}
+        quickUpdateBusy={quickUpdateBusy}
+        quickUpdatePercent={quickUpdatePercent}
         onAuthChanged={(st) => setAuthStatus(st)}
         onRegistryChanged={(reg) => setProfileRegistry(reg)}
         onProfileLoaded={applyImportedProfile}

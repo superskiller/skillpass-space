@@ -528,6 +528,10 @@ pub struct UpdateStatusDto {
     pub repo: String,
     pub latest_version: Option<String>,
     pub update_available: bool,
+    #[serde(default)]
+    pub staged_version: Option<String>,
+    #[serde(default)]
+    pub staged_asset_name: Option<String>,
     pub last_checked_ms: u64,
     pub last_error: Option<String>,
     pub releases: Vec<ReleaseEntryDto>,
@@ -615,6 +619,8 @@ impl UpdateStatusDto {
             repo: repo.to_string(),
             latest_version: None,
             update_available: false,
+            staged_version: None,
+            staged_asset_name: None,
             last_checked_ms: 0,
             last_error: None,
             releases: Vec::new(),
@@ -854,6 +860,7 @@ fn build_router_and_state(
         .route("/api/updates/status", get(updates_status_handler))
         .route("/api/updates/check", post(updates_check_handler))
         .route("/api/updates/install", post(updates_install_handler))
+        .route("/api/updates/apply-staged", post(updates_apply_staged_handler))
         .route("/api/updates/progress", get(updates_progress_handler))
         .route(
             "/api/updates/prefs",
@@ -4793,6 +4800,8 @@ async fn fetch_releases_from_json_url(
         repo: source_label.to_string(),
         latest_version,
         update_available,
+        staged_version: None,
+        staged_asset_name: None,
         last_checked_ms: now_unix_ms(),
         last_error: None,
         releases,
@@ -4823,6 +4832,8 @@ async fn fetch_sovereign_updates(
             repo: "local_only".to_string(),
             latest_version: None,
             update_available: false,
+            staged_version: None,
+            staged_asset_name: None,
             last_checked_ms: now_unix_ms(),
             last_error: Some("Offline / Local-only network mode active".to_string()),
             releases: Vec::new(),
@@ -4844,6 +4855,8 @@ async fn fetch_sovereign_updates(
                     repo: "custom_disabled".to_string(),
                     latest_version: None,
                     update_available: false,
+                    staged_version: None,
+                    staged_asset_name: None,
                     last_checked_ms: now_unix_ms(),
                     last_error: None,
                     releases: Vec::new(),
@@ -4871,21 +4884,153 @@ async fn fetch_sovereign_updates(
     }
 }
 
+static UPDATE_STAGING_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn find_staged_update_package(
+    base_dir: &Path,
+    latest_tag: &str,
+) -> Option<(PathBuf, String)> {
+    let ver_folder = sanitize_version_folder(latest_tag);
+    let meta_path = versions_archive_dir(base_dir).join(&ver_folder).join("meta.json");
+    let raw = fs::read_to_string(meta_path).ok()?;
+    let meta: LocalRollbackVersionDto = serde_json::from_str(&raw).ok()?;
+    let pkg_path = PathBuf::from(meta.path.trim());
+    if !pkg_path.exists() {
+        return None;
+    }
+    let meta_fs = fs::metadata(&pkg_path).ok()?;
+    if meta_fs.len() == 0 && !pkg_path.is_dir() {
+        return None;
+    }
+    Some((pkg_path, meta.asset_name))
+}
+
+fn annotate_staged_status(base_dir: &Path, status: &mut UpdateStatusDto) {
+    if !status.update_available {
+        status.staged_version = None;
+        status.staged_asset_name = None;
+        return;
+    }
+    let Some(latest) = status.latest_version.as_deref() else {
+        status.staged_version = None;
+        status.staged_asset_name = None;
+        return;
+    };
+    if let Some((_path, asset_name)) = find_staged_update_package(base_dir, latest) {
+        status.staged_version = Some(latest.to_string());
+        status.staged_asset_name = Some(asset_name);
+    } else {
+        status.staged_version = None;
+        status.staged_asset_name = None;
+    }
+}
+
+fn maybe_spawn_background_staging(state: AppState) {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return;
+    }
+    let base_dir = updater_base_dir(&state);
+    let prefs = load_update_prefs(&base_dir);
+    if prefs.mode == "manual" {
+        return;
+    }
+    let sov = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    if matches!(sov.mode, filepass_sync::NetworkSovereigntyMode::LocalOnly) {
+        return;
+    }
+    if UPDATE_STAGING_IN_FLIGHT
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        )
+        .is_err()
+    {
+        return;
+    }
+    tokio::spawn(async move {
+        struct ResetFlag;
+        impl Drop for ResetFlag {
+            fn drop(&mut self) {
+                UPDATE_STAGING_IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
+            }
+        }
+        let _guard = ResetFlag;
+
+        let snap = state.updates.read().await.clone();
+        if !snap.update_available {
+            return;
+        }
+        let Some(rel) = snap.releases.iter().find(|r| r.is_newer) else {
+            return;
+        };
+        if find_staged_update_package(&base_dir, &rel.tag).is_some() {
+            let mut upd = state.updates.write().await;
+            annotate_staged_status(&base_dir, &mut upd);
+            return;
+        }
+        let Some(url) = rel.recommended_download_url.as_deref() else {
+            return;
+        };
+        if enforce_outbound_egress(&state, "app_update_background_stage", url).is_err() {
+            return;
+        }
+        let expected_sha256 = rel
+            .assets
+            .iter()
+            .find(|a| {
+                a.download_url == url
+                    || rel
+                        .recommended_asset_name
+                        .as_deref()
+                        .is_some_and(|n| a.name == n)
+            })
+            .and_then(|a| a.sha256.as_deref());
+        let ok = perform_update_download_and_install(
+            &base_dir,
+            url,
+            rel.recommended_asset_name.as_deref(),
+            Some(&rel.tag),
+            expected_sha256,
+            true,
+            false,
+            Some(&state.update_progress),
+        )
+        .await
+        .is_ok();
+        if ok {
+            let mut upd = state.updates.write().await;
+            annotate_staged_status(&base_dir, &mut upd);
+        }
+    });
+}
+
 async fn updates_status_handler(State(state): State<AppState>) -> impl IntoResponse {
-    Json(state.updates.read().await.clone())
+    let base_dir = updater_base_dir(&state);
+    let mut snap = state.updates.read().await.clone();
+    annotate_staged_status(&base_dir, &mut snap);
+    Json(snap)
 }
 
 async fn updates_check_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let profile = filepass_sync::load_network_sovereignty_profile(&updater_base_dir(&state));
+    let base_dir = updater_base_dir(&state);
+    let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
     match fetch_sovereign_updates(&state.update_repo, &profile).await {
-        Ok(status) => {
+        Ok(mut status) => {
+            annotate_staged_status(&base_dir, &mut status);
             *state.updates.write().await = status.clone();
+            if status.update_available && status.staged_version.is_none() {
+                maybe_spawn_background_staging(state.clone());
+            }
             Json(status).into_response()
         }
         Err(e) => {
             let mut guard = state.updates.write().await;
             guard.last_checked_ms = now_unix_ms();
             guard.last_error = Some(format!("{e:#}"));
+            annotate_staged_status(&base_dir, &mut guard);
             Json(guard.clone()).into_response()
         }
     }
@@ -4900,6 +5045,8 @@ struct InstallUpdateReq {
     tag: Option<String>,
     #[serde(default)]
     silent: Option<bool>,
+    #[serde(default)]
+    stage_only: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -5368,20 +5515,41 @@ fn apply_downloaded_or_cached_package(
         }
 
         if silent && fname.ends_with(".exe") {
-            let mut cmd = std::process::Command::new(dest_path);
-            cmd.arg("/S");
+            let esc_ps = |s: &str| s.replace('\'', "''");
+            let setup_ps = esc_ps(&dest_path.to_string_lossy());
+            let cur_exe = std::env::current_exe()
+                .ok()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| r"C:\Program Files\SkillPass Space\SkillPass Space.exe".to_string());
+            let cur_exe_ps = esc_ps(&cur_exe);
+            let ps_script = format!(
+                "$p = Start-Process -FilePath '{setup_ps}' -ArgumentList '/S' -Verb RunAs -PassThru -Wait; \
+                 if ($p -and $p.ExitCode -eq 0) {{ \
+                   $exe = 'C:\\Program Files\\SkillPass Space\\SkillPass Space.exe'; \
+                   if (-not (Test-Path $exe)) {{ $exe = '{cur_exe_ps}' }}; \
+                   if (Test-Path $exe) {{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + $exe + '\"') }} \
+                 }}"
+            );
+            let mut cmd = std::process::Command::new("powershell");
+            cmd.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                &ps_script,
+            ]);
             cmd.creation_flags(CREATE_NO_WINDOW);
-            if cmd.spawn().is_ok() {
-                if let Ok(rt) = tokio::runtime::Handle::try_current() {
-                    rt.spawn(async {
-                        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
-                        std::process::exit(0);
-                    });
+            match cmd.spawn() {
+                Ok(_) => {
+                    return Ok((
+                        "silent_installer".to_string(),
+                        "Csendes Windows telepítő elindítva — fogadd el az UAC jóváhagyást, és az app automatikusan újraindul.".to_string(),
+                    ));
                 }
-                return Ok((
-                    "silent_installer".to_string(),
-                    "Csendes Windows telepítő elindítva a háttérben (/S). Az alkalmazás most leáll a frissítéshez.".to_string(),
-                ));
+                Err(e) => {
+                    return Err(format!("Windows silent updater launch failed: {e}"));
+                }
             }
         }
 
@@ -5465,6 +5633,7 @@ async fn perform_update_download_and_install(
     tag_opt: Option<&str>,
     expected_sha256: Option<&str>,
     silent: bool,
+    apply_now: bool,
     progress: Option<&std::sync::Mutex<UpdateProgressDto>>,
 ) -> std::result::Result<InstallUpdateRes, (StatusCode, String)> {
     let url = url.trim().to_string();
@@ -5515,6 +5684,81 @@ async fn perform_update_download_and_install(
         });
     let ver_folder = sanitize_version_folder(&inferred_tag);
     let dest_dir = versions_archive_dir(base_dir).join(&ver_folder);
+
+    if let Some((staged_path, staged_name)) = find_staged_update_package(base_dir, &inferred_tag) {
+        if !apply_now {
+            set_update_progress(progress, |p| {
+                p.active = false;
+                p.phase = "ready".into();
+                p.version = ver_folder.clone();
+                p.asset_name = staged_name.clone();
+                p.percent = 100.0;
+                p.step_index = 3;
+                p.total_steps = 4;
+                p.eta_secs = Some(0);
+                p.error = None;
+                p.message = format!("Újraindításra kész: {staged_name}");
+            });
+            return Ok(InstallUpdateRes {
+                ok: true,
+                path: staged_path.to_string_lossy().to_string(),
+                launched: false,
+                mode: "staged_ready".to_string(),
+                detail: "A frissítés már elő van készítve.".to_string(),
+            });
+        }
+        let prefs = load_update_prefs(base_dir);
+        if prefs.auto_backup_before_update {
+            let base_clone = base_dir.to_path_buf();
+            let _ = tokio::task::spawn_blocking(move || backup_current_version_locally(&base_clone))
+                .await;
+        }
+        set_update_progress(progress, |p| {
+            p.active = true;
+            p.phase = "installing".into();
+            p.version = ver_folder.clone();
+            p.asset_name = staged_name.clone();
+            p.percent = 100.0;
+            p.step_index = 4;
+            p.total_steps = 4;
+            p.message = "Előkészített frissítés telepítése és újraindítás…".into();
+        });
+        let staged_clone = staged_path.clone();
+        let apply_res = tokio::task::spawn_blocking(move || {
+            apply_downloaded_or_cached_package(&staged_clone, silent)
+        })
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+        .and_then(|r| r.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e)));
+        match apply_res {
+            Ok((mode, detail)) => {
+                set_update_progress(progress, |p| {
+                    p.active = false;
+                    p.phase = "done".into();
+                    p.step_index = 4;
+                    p.percent = 100.0;
+                    p.eta_secs = Some(0);
+                    p.message = detail.clone();
+                });
+                return Ok(InstallUpdateRes {
+                    ok: true,
+                    path: staged_path.to_string_lossy().to_string(),
+                    launched: true,
+                    mode,
+                    detail,
+                });
+            }
+            Err((code, msg)) => {
+                set_update_progress(progress, |p| {
+                    p.active = false;
+                    p.phase = "error".into();
+                    p.error = Some(msg.clone());
+                });
+                return Err((code, msg));
+            }
+        }
+    }
+
     if let Err(e) = tokio::fs::create_dir_all(&dest_dir).await {
         let msg = e.to_string();
         set_update_progress(progress, |p| {
@@ -5732,6 +5976,24 @@ async fn perform_update_download_and_install(
 
     prune_local_rollbacks(base_dir, prefs.keep_rollback_count);
 
+    if !apply_now {
+        set_update_progress(progress, |p| {
+            p.active = false;
+            p.phase = "ready".into();
+            p.step_index = 3;
+            p.percent = 100.0;
+            p.eta_secs = Some(0);
+            p.message = format!("Újraindításra kész: {final_name}");
+        });
+        return Ok(InstallUpdateRes {
+            ok: true,
+            path: dest_path.to_string_lossy().to_string(),
+            launched: false,
+            mode: "staged_ready".to_string(),
+            detail: "A frissítés letöltve és ellenőrizve — kattints az újraindításra!".to_string(),
+        });
+    }
+
     set_update_progress(progress, |p| {
         p.phase = "installing".into();
         p.step_index = 4;
@@ -5790,6 +6052,7 @@ async fn updates_install_handler(
     }
     let base_dir = updater_base_dir(&state);
     let silent = req.silent.unwrap_or(true);
+    let apply_now = !req.stage_only.unwrap_or(false);
     let expected_sha256: Option<String> = {
         let guard = state.updates.read().await;
         guard.releases.iter().find_map(|rel| {
@@ -5820,6 +6083,65 @@ async fn updates_install_handler(
         req.tag.as_deref(),
         expected_sha256.as_deref(),
         silent,
+        apply_now,
+        Some(&state.update_progress),
+    )
+    .await
+    {
+        Ok(res) => {
+            if !apply_now {
+                let mut upd = state.updates.write().await;
+                annotate_staged_status(&base_dir, &mut upd);
+            }
+            Json(res).into_response()
+        }
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+async fn updates_apply_staged_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    let mut snap = state.updates.read().await.clone();
+    if !snap.update_available || snap.releases.is_empty() {
+        let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+        if let Ok(mut fresh) = fetch_sovereign_updates(&state.update_repo, &profile).await {
+            annotate_staged_status(&base_dir, &mut fresh);
+            *state.updates.write().await = fresh.clone();
+            snap = fresh;
+        }
+    }
+    let Some(rel) = snap.releases.iter().find(|r| r.is_newer).cloned() else {
+        return api_err(StatusCode::NOT_FOUND, "Nincs újabb kiadás elérhető.");
+    };
+    let Some(url) = rel.recommended_download_url.clone() else {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "Ehhez a platformhoz nincs ajánlott telepítőcsomag.",
+        );
+    };
+    if let Err(resp) = enforce_outbound_egress(&state, "app_update_download", &url) {
+        return resp;
+    }
+    let expected_sha256 = rel
+        .assets
+        .iter()
+        .find(|a| {
+            a.download_url == url
+                || rel
+                    .recommended_asset_name
+                    .as_deref()
+                    .is_some_and(|n| a.name == n)
+        })
+        .and_then(|a| a.sha256.clone());
+
+    match perform_update_download_and_install(
+        &base_dir,
+        &url,
+        rel.recommended_asset_name.as_deref(),
+        Some(&rel.tag),
+        expected_sha256.as_deref(),
+        true,
+        true,
         Some(&state.update_progress),
     )
     .await
@@ -5955,15 +6277,18 @@ fn spawn_auto_update_loop(state: AppState, mut stop_rx: tokio::sync::watch::Rece
                 continue;
             }
             let sov_profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
-            if let Ok(status) = fetch_sovereign_updates(&state.update_repo, &sov_profile).await {
+            if let Ok(mut status) = fetch_sovereign_updates(&state.update_repo, &sov_profile).await {
+                annotate_staged_status(&base_dir, &mut status);
                 *state.updates.write().await = status.clone();
-                if cur_prefs.mode == "auto"
-                    && status.update_available
+                if status.update_available
                     && let Some(rel) = status.releases.iter().find(|r| r.is_newer)
                     && rel.tag != last_auto_tag
                     && let Some(url) = rel.recommended_download_url.as_deref()
                 {
-                    last_auto_tag = rel.tag.clone();
+                    let apply_now = cur_prefs.mode == "auto";
+                    if apply_now {
+                        last_auto_tag = rel.tag.clone();
+                    }
                     let expected_sha256 = rel
                         .assets
                         .iter()
@@ -5982,9 +6307,14 @@ fn spawn_auto_update_loop(state: AppState, mut stop_rx: tokio::sync::watch::Rece
                         Some(&rel.tag),
                         expected_sha256,
                         true,
+                        apply_now,
                         Some(&state.update_progress),
                     )
                     .await;
+                    if !apply_now {
+                        let mut upd = state.updates.write().await;
+                        annotate_staged_status(&base_dir, &mut upd);
+                    }
                 }
             }
         }
@@ -13344,6 +13674,37 @@ mod tests {
         let snap = opened.sections.superapp_snapshot.unwrap();
         assert_eq!(snap.talk_channels.unwrap().len(), 2);
         assert_eq!(snap.talk_messages.unwrap()[0].body, "Szia másik gép!");
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn staged_update_package_discovery_works_and_ignores_missing() {
+        let tmp = std::env::temp_dir().join(format!("skillpass_stage_test_{}", generate_session_token()));
+        let ver_dir = tmp.join("versions").join("v9.9.9");
+        let _ = fs::create_dir_all(&ver_dir);
+        let installer = ver_dir.join("SkillPass-Setup.exe");
+        fs::write(&installer, b"MZ-test-binary").unwrap();
+        let meta = LocalRollbackVersionDto {
+            version: "v9.9.9".to_string(),
+            saved_at_ms: 123,
+            size_bytes: 14,
+            kind: "installer_exe".to_string(),
+            path: installer.to_string_lossy().to_string(),
+            asset_name: "SkillPass-Setup.exe".to_string(),
+        };
+        fs::write(ver_dir.join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
+
+        let found = find_staged_update_package(&tmp, "9.9.9").expect("should find staged pkg");
+        assert_eq!(found.1, "SkillPass-Setup.exe");
+        assert!(find_staged_update_package(&tmp, "v9.9.8").is_none());
+
+        let mut st = UpdateStatusDto::initial("superskiller/skillpass-space");
+        st.update_available = true;
+        st.latest_version = Some("v9.9.9".to_string());
+        annotate_staged_status(&tmp, &mut st);
+        assert_eq!(st.staged_version.as_deref(), Some("v9.9.9"));
+        assert_eq!(st.staged_asset_name.as_deref(), Some("SkillPass-Setup.exe"));
 
         let _ = fs::remove_dir_all(&tmp);
     }
