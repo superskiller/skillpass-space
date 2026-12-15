@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -965,6 +965,430 @@ pub fn spawn_talk_mesh_sync_loop(
     });
 }
 
+pub(crate) fn normalize_machine_key(raw: &str) -> String {
+    let low = raw.trim().to_ascii_lowercase();
+    let stripped = low
+        .strip_suffix(".localdomain")
+        .or_else(|| low.strip_suffix(".local"))
+        .or_else(|| low.strip_suffix(".lan"))
+        .or_else(|| low.strip_suffix(".home"))
+        .unwrap_or(&low);
+    stripped.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn email_local_part(raw: &str) -> Option<&str> {
+    raw.trim()
+        .split_once('@')
+        .map(|(local, _)| local)
+        .filter(|s| !s.is_empty())
+}
+
+pub(crate) fn can_identity_view_channel(ch: &TalkChannelDto, id: &LocalTalkIdentity) -> bool {
+    let tt = ch.target_type.trim();
+    if tt != "room" && !tt.is_empty() {
+        return true;
+    }
+    let vis = ch.visibility.trim();
+    if vis != "private"
+        && !ch
+            .target_meta
+            .get("visibility")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("private"))
+    {
+        return true;
+    }
+    if ch.participants.is_empty()
+        && ch
+            .target_meta
+            .get("member_ids")
+            .and_then(|v| v.as_array())
+            .is_none_or(|a| a.is_empty())
+    {
+        return true;
+    }
+    let self_sub = id.skillpass_id.trim();
+    if !self_sub.is_empty() && ch.created_by_sub.trim().eq_ignore_ascii_case(self_sub) {
+        return true;
+    }
+    let self_dev = normalize_machine_key(&id.device_name);
+    if !self_dev.is_empty() && normalize_machine_key(&ch.created_by_device) == self_dev {
+        return true;
+    }
+    let self_tokens: Vec<String> = [
+        id.skillpass_id.trim(),
+        id.email.trim(),
+        id.display_name.trim(),
+        id.device_id.trim(),
+        id.device_name.trim(),
+        email_local_part(&id.email).unwrap_or(""),
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .map(|s| s.to_ascii_lowercase())
+    .collect();
+
+    for p in &ch.participants {
+        let p_low = p.trim().to_ascii_lowercase();
+        let p_norm = normalize_machine_key(p);
+        if self_tokens.iter().any(|t| t == &p_low || normalize_machine_key(t) == p_norm) {
+            return true;
+        }
+    }
+    if let Some(arr) = ch.target_meta.get("member_ids").and_then(|v| v.as_array()) {
+        for val in arr {
+            if let Some(m) = val.as_str() {
+                let m_low = m.trim().to_ascii_lowercase();
+                if self_tokens.iter().any(|t| t == &m_low || normalize_machine_key(t) == normalize_machine_key(m)) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn transport_rank(t: &str) -> u8 {
+    match t {
+        "local" => 5,
+        "lan" => 4,
+        "iroh" => 3,
+        "sync_mesh" => 2,
+        "vpn_static" => 2,
+        _ => 1,
+    }
+}
+
+pub(crate) fn merge_machine_entry(
+    machines: &mut Vec<TalkMachineEntryDto>,
+    candidate: TalkMachineEntryDto,
+) -> bool {
+    let cand_id = candidate.node_id.trim().to_ascii_lowercase();
+    let cand_name = normalize_machine_key(&candidate.name);
+    if let Some(existing) = machines.iter_mut().find(|m| {
+        (!cand_id.is_empty() && m.node_id.trim().to_ascii_lowercase() == cand_id)
+            || (!cand_name.is_empty() && normalize_machine_key(&m.name) == cand_name)
+    }) {
+        if candidate.online && !existing.online {
+            existing.online = true;
+        }
+        if candidate.authorized {
+            existing.authorized = true;
+        }
+        if transport_rank(&candidate.transport) > transport_rank(&existing.transport) {
+            existing.transport = candidate.transport;
+        }
+        if existing.node_id.trim().is_empty() && !candidate.node_id.trim().is_empty() {
+            existing.node_id = candidate.node_id;
+        }
+        if (existing.os.trim().is_empty() || existing.os == "sync-peer")
+            && !candidate.os.trim().is_empty()
+            && candidate.os != "sync-peer"
+        {
+            existing.os = candidate.os;
+        }
+        if existing.logged_in_user_name.trim().is_empty() && !candidate.logged_in_user_name.trim().is_empty() {
+            existing.logged_in_user_name = candidate.logged_in_user_name;
+        }
+        if existing.logged_in_email.trim().is_empty() && !candidate.logged_in_email.trim().is_empty() {
+            existing.logged_in_email = candidate.logged_in_email;
+        }
+        if existing.logged_in_skillpass_id.trim().is_empty()
+            && !candidate.logged_in_skillpass_id.trim().is_empty()
+        {
+            existing.logged_in_skillpass_id = candidate.logged_in_skillpass_id;
+        }
+        if candidate.logged_in_verified {
+            existing.logged_in_verified = true;
+        }
+        existing.last_seen_ms = existing.last_seen_ms.max(candidate.last_seen_ms);
+        return false;
+    }
+    machines.push(candidate);
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn merge_talk_user_entry(
+    users: &mut Vec<TalkUserEntryDto>,
+    display_name: &str,
+    email: &str,
+    sub: &str,
+    verified: bool,
+    is_self: bool,
+    online: bool,
+    source: &str,
+    role_tag: &str,
+    device_name: Option<&str>,
+) {
+    let raw_name = display_name.trim();
+    let mut clean_email = email.trim().to_string();
+    let clean_sub = sub.trim().to_string();
+    if clean_email.is_empty() && raw_name.contains('@') {
+        clean_email = raw_name.to_string();
+    }
+    if raw_name.is_empty() && clean_email.is_empty() && clean_sub.is_empty() {
+        return;
+    }
+    let display = if !raw_name.is_empty() {
+        raw_name.to_string()
+    } else {
+        clean_email.clone()
+    };
+
+    let cand_sub_low = clean_sub.to_ascii_lowercase();
+    let cand_email_low = clean_email.to_ascii_lowercase();
+    let cand_name_low = display.to_ascii_lowercase();
+    let cand_local_low = email_local_part(&clean_email)
+        .or_else(|| email_local_part(&display))
+        .unwrap_or(cand_name_low.as_str())
+        .to_ascii_lowercase();
+
+    let found_idx = users.iter().position(|u| {
+        let u_sub = u.skillpass_id.trim().to_ascii_lowercase();
+        let u_email = u.email.trim().to_ascii_lowercase();
+        let u_name = u.display_name.trim().to_ascii_lowercase();
+        let u_local = email_local_part(&u.email)
+            .or_else(|| email_local_part(&u.display_name))
+            .unwrap_or(u_name.as_str())
+            .to_ascii_lowercase();
+
+        if !cand_sub_low.is_empty() && !u_sub.is_empty() && cand_sub_low == u_sub {
+            return true;
+        }
+        if !cand_email_low.is_empty() && (!u_email.is_empty() || u_name.contains('@'))
+            && (cand_email_low == u_email || cand_email_low == u_name)
+        {
+            return true;
+        }
+        if !cand_name_low.is_empty() && (cand_name_low == u_name || cand_name_low == u_email) {
+            return true;
+        }
+        // Merge verified SkillPass.ID handle (e.g. `istvan.kerek`) with its email (`istvan.kerek@gmail.com`)
+        let same_local = !cand_local_low.is_empty() && cand_local_low == u_local;
+        let has_domain_pair = (!cand_email_low.is_empty() || !u_email.is_empty())
+            && (u.verified || verified || u.is_self || is_self);
+        same_local && has_domain_pair
+    });
+
+    if let Some(idx) = found_idx {
+        let entry = &mut users[idx];
+        if !raw_name.is_empty()
+            && !raw_name.contains('@')
+            && (entry.display_name.contains('@') || entry.display_name.trim().is_empty())
+        {
+            entry.display_name = raw_name.to_string();
+        }
+        if entry.email.trim().is_empty() && !clean_email.is_empty() {
+            entry.email = clean_email;
+        }
+        if entry.skillpass_id.trim().is_empty() && !clean_sub.is_empty() {
+            entry.skillpass_id = clean_sub;
+        }
+        if verified {
+            entry.verified = true;
+        }
+        if is_self {
+            entry.is_self = true;
+        }
+        if online {
+            entry.online = true;
+        }
+        if let Some(dev) = device_name {
+            let dev_clean = dev.trim();
+            let dev_key = normalize_machine_key(dev_clean);
+            if !dev_clean.is_empty()
+                && !entry
+                    .active_devices
+                    .iter()
+                    .any(|d| normalize_machine_key(d) == dev_key)
+            {
+                entry.active_devices.push(dev_clean.to_string());
+            }
+        }
+        return;
+    }
+
+    let mut active_devices = Vec::new();
+    if let Some(dev) = device_name {
+        let d = dev.trim();
+        if !d.is_empty() {
+            active_devices.push(d.to_string());
+        }
+    }
+    users.push(TalkUserEntryDto {
+        id: if !clean_sub.is_empty() {
+            clean_sub.clone()
+        } else if !clean_email.is_empty() {
+            clean_email.clone()
+        } else {
+            display.clone()
+        },
+        display_name: display,
+        email: clean_email,
+        skillpass_id: clean_sub,
+        verified,
+        is_self,
+        online,
+        source: source.to_string(),
+        role_tag: role_tag.to_string(),
+        active_devices,
+    });
+}
+
+fn is_local_llm_provider(provider: &str) -> bool {
+    matches!(
+        provider.trim().to_ascii_lowercase().as_str(),
+        "ollama" | "mlx" | "lmstudio" | "openai_compat" | "vllm" | "llamafile"
+    )
+}
+
+fn default_endpoint_for_provider(provider: &str, raw_endpoint: &str) -> String {
+    let trimmed = raw_endpoint.trim().trim_end_matches('/');
+    if !trimmed.is_empty() {
+        return trimmed.to_string();
+    }
+    match provider.trim().to_ascii_lowercase().as_str() {
+        "ollama" => "http://127.0.0.1:11434".to_string(),
+        "mlx" => "http://127.0.0.1:8080".to_string(),
+        "lmstudio" => "http://127.0.0.1:1234".to_string(),
+        _ => String::new(),
+    }
+}
+
+pub(crate) fn evaluate_talk_agent_live(
+    agent: &filepass_vault::AgentDto,
+    live_endpoints: &HashMap<String, (bool, Vec<String>)>,
+    device_name: &str,
+) -> Option<TalkAgentEntryDto> {
+    let prov_low = agent.provider.trim().to_ascii_lowercase();
+    let kind_low = agent.kind.trim().to_ascii_lowercase();
+    let status_low = agent.status.trim().to_ascii_lowercase();
+    let has_live_cap = agent
+        .capabilities
+        .iter()
+        .any(|c| c == "live_dispatch" || c == "chat");
+
+    if is_local_llm_provider(&prov_low) || kind_low == "local_llm" {
+        let ep = default_endpoint_for_provider(&prov_low, &agent.endpoint_url);
+        let (ep_online, live_models) = live_endpoints.get(&ep)?;
+        if !*ep_online {
+            return None;
+        }
+        let wanted = agent.model_name.trim().to_ascii_lowercase();
+        if !wanted.is_empty() && !live_models.is_empty() {
+            let wanted_base = wanted.split(':').next().unwrap_or(&wanted);
+            let matched = live_models.iter().any(|m| {
+                let m_low = m.trim().to_ascii_lowercase();
+                m_low == wanted || m_low.split(':').next().unwrap_or("") == wanted_base
+            });
+            if !matched {
+                return None;
+            }
+        }
+        return Some(TalkAgentEntryDto {
+            id: agent.id.clone(),
+            name: agent.name.clone(),
+            provider: agent.provider.clone(),
+            kind: agent.kind.clone(),
+            model_name: agent.model_name.clone(),
+            status: "online".to_string(),
+            machine_name: device_name.to_string(),
+        });
+    }
+
+    // Cloud/API/MCP agents are included only if explicitly online AND callable via URL/live_dispatch
+    let callable_kind = matches!(
+        kind_low.as_str(),
+        "cloud_llm" | "api" | "mcp" | "http" | "webhook"
+    ) || has_live_cap;
+    let is_online = status_low == "online" || status_low == "active";
+    if is_online && callable_kind && (!agent.endpoint_url.trim().is_empty() || !agent.binary_path.trim().is_empty()) {
+        return Some(TalkAgentEntryDto {
+            id: agent.id.clone(),
+            name: agent.name.clone(),
+            provider: agent.provider.clone(),
+            kind: agent.kind.clone(),
+            model_name: agent.model_name.clone(),
+            status: "online".to_string(),
+            machine_name: device_name.to_string(),
+        });
+    }
+    None
+}
+
+async fn probe_live_talk_agents(
+    agents: Vec<filepass_vault::AgentDto>,
+    device_name: &str,
+) -> Vec<TalkAgentEntryDto> {
+    let mut probe_targets: HashMap<String, String> = HashMap::new();
+    for a in &agents {
+        let prov_low = a.provider.trim().to_ascii_lowercase();
+        let kind_low = a.kind.trim().to_ascii_lowercase();
+        if is_local_llm_provider(&prov_low) || kind_low == "local_llm" {
+            let ep = default_endpoint_for_provider(&prov_low, &a.endpoint_url);
+            if !ep.is_empty() && !probe_targets.contains_key(&ep) {
+                probe_targets.insert(ep, prov_low);
+            }
+        }
+    }
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_millis(350))
+        .timeout(Duration::from_millis(500))
+        .build()
+        .unwrap_or_default();
+
+    let mut join_set = tokio::task::JoinSet::new();
+    for (ep, prov) in probe_targets {
+        let cli = client.clone();
+        join_set.spawn(async move {
+            let probe_url = if prov == "ollama" {
+                format!("{ep}/api/tags")
+            } else {
+                format!("{ep}/v1/models")
+            };
+            if let Ok(resp) = cli.get(&probe_url).send().await
+                && resp.status().is_success()
+            {
+                let mut models = Vec::new();
+                if let Ok(bytes) = resp.bytes().await
+                    && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&bytes)
+                {
+                    if let Some(arr) = val.get("models").and_then(|v| v.as_array()) {
+                        for item in arr {
+                            if let Some(n) = item.get("name").and_then(|v| v.as_str()) {
+                                models.push(n.to_string());
+                            }
+                        }
+                    }
+                    if let Some(arr) = val.get("data").and_then(|v| v.as_array()) {
+                        for item in arr {
+                            if let Some(n) = item.get("id").and_then(|v| v.as_str()) {
+                                models.push(n.to_string());
+                            }
+                        }
+                    }
+                }
+                return (ep, (true, models));
+            }
+            (ep, (false, Vec::new()))
+        });
+    }
+
+    let mut live_endpoints: HashMap<String, (bool, Vec<String>)> = HashMap::new();
+    while let Some(res) = join_set.join_next().await {
+        if let Ok((ep, st)) = res {
+            live_endpoints.insert(ep, st);
+        }
+    }
+
+    agents
+        .iter()
+        .filter_map(|a| evaluate_talk_agent_live(a, &live_endpoints, device_name))
+        .collect()
+}
+
 pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
     let self_id = resolve_local_identity(state).await;
     let vault = state.vault.clone();
@@ -985,8 +1409,8 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
     let peer_cache = state.talk_peer_cache.read().await.clone();
 
     let mut machines: Vec<TalkMachineEntryDto> = Vec::new();
-    let mut seen_machine_keys: HashSet<String> = HashSet::new();
-    let mut users_by_key: HashMap<String, TalkUserEntryDto> = HashMap::new();
+    let mut users: Vec<TalkUserEntryDto> = Vec::new();
+    let self_name_norm = normalize_machine_key(&self_id.device_name);
 
     // 1. Self Machine + Self SkillPass.ID User
     machines.push(TalkMachineEntryDto {
@@ -1004,112 +1428,25 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
         logged_in_verified: self_id.verified,
         last_seen_ms: now_unix_ms(),
     });
-    seen_machine_keys.insert(self_id.device_id.to_lowercase());
-    seen_machine_keys.insert(self_id.device_name.to_lowercase());
 
-    let self_user_key = if !self_id.skillpass_id.is_empty() {
-        format!("sub:{}", self_id.skillpass_id.to_lowercase())
-    } else if !self_id.email.is_empty() {
-        format!("email:{}", self_id.email.to_lowercase())
-    } else {
-        format!("local:{}", self_id.display_name.to_lowercase())
-    };
-    users_by_key.insert(
-        self_user_key,
-        TalkUserEntryDto {
-            id: if self_id.skillpass_id.is_empty() {
-                self_id.display_name.clone()
-            } else {
-                self_id.skillpass_id.clone()
-            },
-            display_name: self_id.display_name.clone(),
-            email: self_id.email.clone(),
-            skillpass_id: self_id.skillpass_id.clone(),
-            verified: self_id.verified,
-            is_self: true,
-            online: true,
-            source: if self_id.verified {
-                "skillpass_id".to_string()
-            } else {
-                "local".to_string()
-            },
-            role_tag: "Te".to_string(),
-            active_devices: vec![self_id.device_name.clone()],
-        },
+    merge_talk_user_entry(
+        &mut users,
+        &self_id.display_name,
+        &self_id.email,
+        &self_id.skillpass_id,
+        self_id.verified,
+        true,
+        true,
+        if self_id.verified { "skillpass_id" } else { "local" },
+        "Te",
+        Some(&self_id.device_name),
     );
 
-    let record_user_on_device =
-        |map: &mut HashMap<String, TalkUserEntryDto>,
-         display_name: &str,
-         email: &str,
-         sub: &str,
-         verified: bool,
-         online: bool,
-         source: &str,
-         role_tag: &str,
-         device_name: Option<&str>| {
-            let clean_name = display_name.trim();
-            let clean_email = email.trim();
-            let clean_sub = sub.trim();
-            if clean_name.is_empty() && clean_email.is_empty() && clean_sub.is_empty() {
-                return;
-            }
-            let key = if !clean_sub.is_empty() {
-                format!("sub:{}", clean_sub.to_lowercase())
-            } else if !clean_email.is_empty() {
-                format!("email:{}", clean_email.to_lowercase())
-            } else {
-                format!("name:{}", clean_name.to_lowercase())
-            };
-            let entry = map.entry(key).or_insert_with(|| TalkUserEntryDto {
-                id: if !clean_sub.is_empty() {
-                    clean_sub.to_string()
-                } else if !clean_email.is_empty() {
-                    clean_email.to_string()
-                } else {
-                    clean_name.to_string()
-                },
-                display_name: if clean_name.is_empty() {
-                    clean_email.to_string()
-                } else {
-                    clean_name.to_string()
-                },
-                email: clean_email.to_string(),
-                skillpass_id: clean_sub.to_string(),
-                verified,
-                is_self: false,
-                online,
-                source: source.to_string(),
-                role_tag: role_tag.to_string(),
-                active_devices: Vec::new(),
-            });
-            if verified {
-                entry.verified = true;
-            }
-            if online {
-                entry.online = true;
-            }
-            if let Some(dev) = device_name {
-                let d = dev.trim().to_string();
-                if !d.is_empty() && !entry.active_devices.contains(&d) {
-                    entry.active_devices.push(d);
-                }
-            }
-        };
-
     // 2. Live Discovered P2P Peers (LAN beacon + Iroh P2P + sync dir announcements)
-    let mut authorized_peers = 0usize;
-    let mut online_peers = 0usize;
     for peer in &p2p_peers {
         if peer.node_id == self_id.device_id {
             continue;
         }
-        let authorized = is_peer_authorized(peer, &self_id.account_hash, &self_id.sync_key_hash);
-        if authorized {
-            authorized_peers += 1;
-        }
-        online_peers += 1;
-
         let cached = peer_cache.get(&peer.node_id);
         let machine_name = cached
             .map(|c| c.device_name.as_str())
@@ -1121,6 +1458,11 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
         } else {
             machine_name
         };
+        if !self_name_norm.is_empty() && normalize_machine_key(&display_machine) == self_name_norm {
+            continue;
+        }
+
+        let authorized = is_peer_authorized(peer, &self_id.account_hash, &self_id.sync_key_hash);
         let os = cached
             .map(|c| c.device_os.as_str())
             .filter(|s| !s.trim().is_empty())
@@ -1136,38 +1478,35 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
             .map(|c| c.verified)
             .unwrap_or(peer.skillpass_verified);
 
-        seen_machine_keys.insert(peer.node_id.to_lowercase());
-        seen_machine_keys.insert(display_machine.to_lowercase());
-
-        machines.push(TalkMachineEntryDto {
-            id: peer.node_id.clone(),
-            node_id: peer.node_id.clone(),
-            name: display_machine.clone(),
-            os,
-            is_self: false,
-            online: true,
-            authorized,
-            transport: peer.transport.clone(),
-            logged_in_user_name: user_name.clone(),
-            logged_in_email: user_email.clone(),
-            logged_in_skillpass_id: user_sub.clone(),
-            logged_in_verified: user_verified,
-            last_seen_ms: peer.last_seen_ms,
-        });
+        merge_machine_entry(
+            &mut machines,
+            TalkMachineEntryDto {
+                id: peer.node_id.clone(),
+                node_id: peer.node_id.clone(),
+                name: display_machine.clone(),
+                os,
+                is_self: false,
+                online: true,
+                authorized,
+                transport: peer.transport.clone(),
+                logged_in_user_name: user_name.clone(),
+                logged_in_email: user_email.clone(),
+                logged_in_skillpass_id: user_sub.clone(),
+                logged_in_verified: user_verified,
+                last_seen_ms: peer.last_seen_ms,
+            },
+        );
 
         if authorized {
-            record_user_on_device(
-                &mut users_by_key,
+            merge_talk_user_entry(
+                &mut users,
                 &user_name,
                 &user_email,
                 &user_sub,
                 user_verified,
+                false,
                 true,
-                if user_verified {
-                    "skillpass_id"
-                } else {
-                    "p2p_peer"
-                },
+                if user_verified { "skillpass_id" } else { "p2p_peer" },
                 "Csatlakozott gép",
                 Some(&display_machine),
             );
@@ -1177,113 +1516,121 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
     // 3. FilePass Sync Peers (may be online even before UDP beacon)
     if let Some(ref d) = dash {
         for sp in &d.peers {
-            let name_key = sp.device_name.to_lowercase();
-            let id_key = sp.endpoint_id.to_lowercase();
-            if seen_machine_keys.contains(&name_key) || seen_machine_keys.contains(&id_key) {
+            if sp.endpoint_id == self_id.device_id
+                || (!self_name_norm.is_empty() && normalize_machine_key(&sp.device_name) == self_name_norm)
+            {
                 continue;
             }
-            seen_machine_keys.insert(name_key);
-            seen_machine_keys.insert(id_key);
-            let is_up = sp.online;
-            if is_up {
-                online_peers += 1;
-                authorized_peers += 1;
-            }
-            machines.push(TalkMachineEntryDto {
-                id: sp.endpoint_id.clone(),
-                node_id: sp.endpoint_id.clone(),
-                name: sp.device_name.clone(),
-                os: "sync-peer".to_string(),
-                is_self: false,
-                online: is_up,
-                authorized: true,
-                transport: "sync_mesh".to_string(),
-                logged_in_user_name: String::new(),
-                logged_in_email: String::new(),
-                logged_in_skillpass_id: String::new(),
-                logged_in_verified: false,
-                last_seen_ms: sp.last_seen_ms,
-            });
+            merge_machine_entry(
+                &mut machines,
+                TalkMachineEntryDto {
+                    id: sp.endpoint_id.clone(),
+                    node_id: sp.endpoint_id.clone(),
+                    name: sp.device_name.clone(),
+                    os: "sync-peer".to_string(),
+                    is_self: false,
+                    online: sp.online,
+                    authorized: true,
+                    transport: if sp.online { "sync_mesh" } else { "offline" }.to_string(),
+                    logged_in_user_name: String::new(),
+                    logged_in_email: String::new(),
+                    logged_in_skillpass_id: String::new(),
+                    logged_in_verified: false,
+                    last_seen_ms: sp.last_seen_ms,
+                },
+            );
         }
     }
 
-    // 4. Registered Devices from Vault DeviceDirectory (so offline / previously seen machines like Windows laptop remain listed!)
+    // 4. Registered Devices from Vault DeviceDirectory (offline / previously seen machines)
     for dev in devices {
         let label = if !dev.custom_name.trim().is_empty() {
             dev.custom_name.clone()
         } else {
             dev.device_name.clone()
         };
-        let key_name = dev.device_name.to_lowercase();
-        let key_peer = dev.peer_id.to_lowercase();
-        if seen_machine_keys.contains(&key_name)
-            || (!key_peer.is_empty() && seen_machine_keys.contains(&key_peer))
-        {
-            // Enrich user list from recorded logged_in_users
-            for rec in &dev.logged_in_users {
-                record_user_on_device(
-                    &mut users_by_key,
-                    &rec.user_name,
-                    &rec.user_email,
-                    &rec.user_sub,
-                    !rec.user_sub.trim().is_empty(),
-                    false,
-                    "skillpass_id",
-                    "Csapattárs",
-                    Some(&label),
-                );
-            }
+        let dev_norm = normalize_machine_key(&dev.device_name);
+        let lbl_norm = normalize_machine_key(&label);
+        if lbl_norm == "filepass-node" && dev.last_seen_ms == 0 {
             continue;
         }
-        seen_machine_keys.insert(key_name);
-        if !key_peer.is_empty() {
-            seen_machine_keys.insert(key_peer);
-        }
 
-        machines.push(TalkMachineEntryDto {
-            id: if dev.peer_id.trim().is_empty() {
-                dev.id.clone()
-            } else {
-                dev.peer_id.clone()
-            },
-            node_id: dev.peer_id.clone(),
-            name: label.clone(),
-            os: dev.os.clone(),
-            is_self: false,
-            online: false,
-            authorized: true,
-            transport: "offline".to_string(),
-            logged_in_user_name: dev.owner_name.clone(),
-            logged_in_email: dev.owner_email.clone(),
-            logged_in_skillpass_id: dev.owner_sub.clone(),
-            logged_in_verified: !dev.owner_sub.trim().is_empty(),
-            last_seen_ms: dev.last_seen_ms,
+        let dev_is_online = machines.iter().any(|m| {
+            m.online
+                && ((!dev.peer_id.trim().is_empty() && m.node_id.eq_ignore_ascii_case(&dev.peer_id))
+                    || normalize_machine_key(&m.name) == lbl_norm
+                    || normalize_machine_key(&m.name) == dev_norm)
         });
 
         for rec in &dev.logged_in_users {
-            record_user_on_device(
-                &mut users_by_key,
+            merge_talk_user_entry(
+                &mut users,
                 &rec.user_name,
                 &rec.user_email,
                 &rec.user_sub,
                 !rec.user_sub.trim().is_empty(),
                 false,
+                dev_is_online,
                 "skillpass_id",
                 "Csapattárs",
                 Some(&label),
             );
         }
+
+        if dev.peer_id == self_id.device_id
+            || (!self_name_norm.is_empty() && (lbl_norm == self_name_norm || dev_norm == self_name_norm))
+        {
+            continue;
+        }
+
+        merge_machine_entry(
+            &mut machines,
+            TalkMachineEntryDto {
+                id: if dev.peer_id.trim().is_empty() {
+                    dev.id.clone()
+                } else {
+                    dev.peer_id.clone()
+                },
+                node_id: dev.peer_id.clone(),
+                name: label.clone(),
+                os: dev.os.clone(),
+                is_self: false,
+                online: false,
+                authorized: true,
+                transport: "offline".to_string(),
+                logged_in_user_name: dev.owner_name.clone(),
+                logged_in_email: dev.owner_email.clone(),
+                logged_in_skillpass_id: dev.owner_sub.clone(),
+                logged_in_verified: !dev.owner_sub.trim().is_empty(),
+                last_seen_ms: dev.last_seen_ms,
+            },
+        );
     }
+
+    // Backfill owner/user onto machines cleanly if a device had logged_in_users/owner matched to a user
+    let online_peers = machines.iter().filter(|m| !m.is_self && m.online).count();
+    let authorized_peers = machines
+        .iter()
+        .filter(|m| !m.is_self && m.online && m.authorized)
+        .count();
+
+    machines.sort_by(|a, b| {
+        b.is_self
+            .cmp(&a.is_self)
+            .then(b.online.cmp(&a.online))
+            .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
 
     // 5. ContactsPass People
     for cnt in contacts {
         let verified = !cnt.skillpass_id.trim().is_empty();
-        record_user_on_device(
-            &mut users_by_key,
+        merge_talk_user_entry(
+            &mut users,
             &cnt.name,
             &cnt.email,
             &cnt.skillpass_id,
             verified,
+            false,
             false,
             if verified { "skillpass_id" } else { "contact" },
             &cnt.role_tag,
@@ -1291,7 +1638,6 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
         );
     }
 
-    let mut users: Vec<TalkUserEntryDto> = users_by_key.into_values().collect();
     users.sort_by(|a, b| {
         b.is_self
             .cmp(&a.is_self)
@@ -1300,18 +1646,8 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
             .then(a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
     });
 
-    let agent_entries: Vec<TalkAgentEntryDto> = agents
-        .into_iter()
-        .map(|a| TalkAgentEntryDto {
-            id: a.id,
-            name: a.name,
-            provider: a.provider,
-            kind: a.kind,
-            model_name: a.model_name,
-            status: a.status,
-            machine_name: self_id.device_name.clone(),
-        })
-        .collect();
+    // 6. ONLY Active, Live-Reachable AI Agents on this machine
+    let agent_entries = probe_live_talk_agents(agents, &self_id.device_name).await;
 
     let sync_dir_str = self_id
         .sync_dir
@@ -1578,5 +1914,178 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir_mac);
         let _ = std::fs::remove_dir_all(&dir_win);
         let _ = std::fs::remove_dir_all(&shared_sync);
+    }
+
+    #[test]
+    fn dedup_machines_and_users_collapses_self_and_email_aliases() {
+        let mut machines = vec![TalkMachineEntryDto {
+            id: "node-self".into(),
+            node_id: "node-self".into(),
+            name: "Kerek-MacBook-Pro.local".into(),
+            os: "macos".into(),
+            is_self: true,
+            online: true,
+            authorized: true,
+            transport: "local".into(),
+            logged_in_user_name: "istvan.kerek".into(),
+            logged_in_email: "istvan.kerek@gmail.com".into(),
+            logged_in_skillpass_id: "sub_istvan".into(),
+            logged_in_verified: true,
+            last_seen_ms: 100,
+        }];
+        let inserted_dup = merge_machine_entry(
+            &mut machines,
+            TalkMachineEntryDto {
+                id: "node-old".into(),
+                node_id: "node-old".into(),
+                name: "Kerek-MacBook-Pro".into(),
+                os: "sync-peer".into(),
+                is_self: false,
+                online: false,
+                authorized: true,
+                transport: "iroh".into(),
+                logged_in_user_name: String::new(),
+                logged_in_email: String::new(),
+                logged_in_skillpass_id: String::new(),
+                logged_in_verified: false,
+                last_seen_ms: 90,
+            },
+        );
+        assert!(!inserted_dup);
+        assert_eq!(machines.len(), 1);
+
+        let mut users = Vec::new();
+        merge_talk_user_entry(
+            &mut users,
+            "istvan.kerek",
+            "istvan.kerek@gmail.com",
+            "sub_istvan",
+            true,
+            true,
+            true,
+            "skillpass_id",
+            "Te",
+            Some("Kerek-MacBook-Pro"),
+        );
+        merge_talk_user_entry(
+            &mut users,
+            "istvan.kerek@gmail.com",
+            "",
+            "",
+            true,
+            false,
+            true,
+            "p2p_peer",
+            "Csatlakozott gép",
+            Some("DESKTOP-6JCC79P"),
+        );
+        assert_eq!(users.len(), 1);
+        assert_eq!(users[0].display_name, "istvan.kerek");
+        assert_eq!(users[0].active_devices.len(), 2);
+    }
+
+    #[test]
+    fn filter_active_talk_agents_excludes_offline_and_cached_stubs() {
+        let mut live_map = HashMap::new();
+        live_map.insert(
+            "http://127.0.0.1:11434".to_string(),
+            (true, vec!["llama3.2:latest".to_string()]),
+        );
+        live_map.insert("http://127.0.0.1:8080".to_string(), (false, Vec::new()));
+
+        let a_live = filepass_vault::AgentDto {
+            id: "a1".into(),
+            name: "Ollama · llama3.2".into(),
+            provider: "ollama".into(),
+            kind: "local_llm".into(),
+            endpoint_url: "http://127.0.0.1:11434".into(),
+            model_name: "llama3.2".into(),
+            binary_path: String::new(),
+            status: "cached".into(),
+            capabilities: vec!["live_dispatch".into()],
+            notes: String::new(),
+            created_at_ms: 1,
+            updated_at_ms: 1,
+        };
+        let a_offline_mlx = filepass_vault::AgentDto {
+            id: "a2".into(),
+            name: "MLX Qwen".into(),
+            provider: "mlx".into(),
+            kind: "local_llm".into(),
+            endpoint_url: "http://127.0.0.1:8080".into(),
+            model_name: "qwen2.5".into(),
+            binary_path: String::new(),
+            status: "online".into(),
+            capabilities: vec!["live_dispatch".into()],
+            notes: String::new(),
+            created_at_ms: 1,
+            updated_at_ms: 1,
+        };
+        let a_ide_stub = filepass_vault::AgentDto {
+            id: "a3".into(),
+            name: "VS Code".into(),
+            provider: "ide".into(),
+            kind: "ide".into(),
+            endpoint_url: String::new(),
+            model_name: String::new(),
+            binary_path: "/Applications/Visual Studio Code.app".into(),
+            status: "installed".into(),
+            capabilities: vec!["editor".into()],
+            notes: String::new(),
+            created_at_ms: 1,
+            updated_at_ms: 1,
+        };
+
+        assert!(evaluate_talk_agent_live(&a_live, &live_map, "Mac").is_some());
+        assert!(evaluate_talk_agent_live(&a_offline_mlx, &live_map, "Mac").is_none());
+        assert!(evaluate_talk_agent_live(&a_ide_stub, &live_map, "Mac").is_none());
+    }
+
+    #[test]
+    fn private_room_visibility_enforces_invited_members() {
+        let self_id = LocalTalkIdentity {
+            display_name: "István".into(),
+            skillpass_id: "sub_istvan".into(),
+            email: "istvan@skillpass.id".into(),
+            verified: true,
+            device_id: "dev_mac_1".into(),
+            device_name: "Kerek-MacBook-Pro".into(),
+            device_os: "macos".into(),
+            ..Default::default()
+        };
+        let outsider_id = LocalTalkIdentity {
+            display_name: "Valaki Más".into(),
+            skillpass_id: "sub_other".into(),
+            email: "other@example.com".into(),
+            verified: true,
+            device_id: "dev_win_2".into(),
+            device_name: "Other-PC".into(),
+            device_os: "windows".into(),
+            ..Default::default()
+        };
+
+        let public_room = TalkChannelDto {
+            id: "chn_pub".into(),
+            name: "Nyílt".into(),
+            target_type: "room".into(),
+            visibility: "public".into(),
+            participants: vec!["Katalin".into()],
+            ..Default::default()
+        };
+        assert!(can_identity_view_channel(&public_room, &self_id));
+        assert!(can_identity_view_channel(&public_room, &outsider_id));
+
+        let private_room = TalkChannelDto {
+            id: "chn_priv".into(),
+            name: "Vezetőség".into(),
+            target_type: "room".into(),
+            visibility: "private".into(),
+            participants: vec!["István".into()],
+            target_meta: serde_json::json!({ "visibility": "private", "member_ids": ["sub_istvan"] }),
+            created_by_sub: "sub_creator".into(),
+            ..Default::default()
+        };
+        assert!(can_identity_view_channel(&private_room, &self_id));
+        assert!(!can_identity_view_channel(&private_room, &outsider_id));
     }
 }

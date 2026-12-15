@@ -222,9 +222,16 @@ pub async fn projects_delete_task_handler(
 // =========================================================================
 
 pub async fn talk_channels_list_handler(State(state): State<AppState>) -> Response {
+    let id = crate::talk_mesh::resolve_local_identity(&state).await;
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.list_talk_channels()).await {
-        Ok(Ok(items)) => Json(items).into_response(),
+        Ok(Ok(items)) => {
+            let visible: Vec<filepass_vault::TalkChannelDto> = items
+                .into_iter()
+                .filter(|ch| crate::talk_mesh::can_identity_view_channel(ch, &id))
+                .collect();
+            Json(visible).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -241,8 +248,42 @@ pub async fn talk_channels_create_handler(
     if req.created_by_sub.trim().is_empty() {
         req.created_by_sub = id.skillpass_id.clone();
     }
-    if req.participants.is_empty() {
-        req.participants = vec![id.display_name];
+    let creator_label = if !id.display_name.trim().is_empty() {
+        id.display_name.clone()
+    } else {
+        id.device_name.clone()
+    };
+    if !creator_label.is_empty()
+        && !req
+            .participants
+            .iter()
+            .any(|p| p.eq_ignore_ascii_case(&creator_label))
+    {
+        req.participants.insert(0, creator_label);
+    }
+    if !req.target_meta.is_object() {
+        req.target_meta = serde_json::json!({});
+    }
+    if let Some(obj) = req.target_meta.as_object_mut() {
+        let mut member_ids: Vec<String> = obj
+            .get("member_ids")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for self_token in [&id.skillpass_id, &id.email, &id.device_id, &id.device_name] {
+            let clean = self_token.trim();
+            if !clean.is_empty() && !member_ids.iter().any(|m| m.eq_ignore_ascii_case(clean)) {
+                member_ids.push(clean.to_string());
+            }
+        }
+        obj.insert("member_ids".to_string(), serde_json::json!(member_ids));
+        if let Some(ref vis) = req.visibility {
+            obj.insert("visibility".to_string(), serde_json::json!(vis));
+        }
     }
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.create_talk_channel(req)).await {

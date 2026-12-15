@@ -1398,6 +1398,8 @@ export const api = {
     linked_folder_uri?: string;
     participants?: string[];
     meeting_notes?: string;
+    visibility?: "public" | "private";
+    target_meta?: Record<string, unknown>;
   }) =>
     apiFetch<TalkChannelDto>("/api/talk/channels", {
       method: "POST",
@@ -1414,6 +1416,8 @@ export const api = {
       participants: string[];
       meeting_notes: string;
       whiteboard_strokes: unknown[];
+      visibility: "public" | "private";
+      target_meta: Record<string, unknown>;
     }>
   ) =>
     apiFetch<TalkChannelDto>(`/api/talk/channels/${encodeURIComponent(id)}`, {

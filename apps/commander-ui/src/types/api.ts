@@ -1537,6 +1537,7 @@ export interface TalkChannelDto {
   target_id?: string;
   target_label?: string;
   target_meta?: Record<string, unknown>;
+  visibility?: "public" | "private" | string;
   created_by_device?: string;
   created_by_sub?: string;
   created_at_ms: number;

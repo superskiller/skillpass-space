@@ -420,7 +420,7 @@ def install_mock_daemon_routes(page) -> None:
         elif ep == "/api/talk/directory":
             data = {
                 "self_identity": {"display_name": "Istvan", "verified": False, "device_name": "localhost", "device_os": "android"},
-                "machines": [{"id": "m1", "name": "MacBook Pro", "os": "macOS", "online": True, "is_self": False, "transport": "iroh_p2p"}],
+                "machines": [{"id": "m1", "name": "MacBook Pro", "os": "macOS", "online": True, "is_self": False, "transport": "iroh_p2p", "logged_in_user_name": "Istvan"}],
                 "users": [], "agents": [],
                 "sync_status": {"p2p_active": True, "authorized_peers": 1, "sync_dir_active": True},
             }

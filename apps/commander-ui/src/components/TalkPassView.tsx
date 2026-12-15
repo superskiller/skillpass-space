@@ -13,14 +13,17 @@ import {
   FileText,
   FolderKanban,
   FolderOpen,
+  Globe,
   Hash,
   Laptop,
   Languages,
   Loader2,
+  Lock,
   MessageSquare,
   Mic,
   Monitor,
   Paperclip,
+  Phone,
   Plus,
   RefreshCw,
   Search,
@@ -31,12 +34,15 @@ import {
   Sparkles,
   Square,
   User,
+  UserPlus,
   Users,
+  Video,
   Wifi,
   WifiOff,
   X,
 } from "lucide-react";
 import { api, connectSignalSocket } from "../api/client";
+import { isImeComposing } from "../utils/keyboard";
 import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type {
   ContactDto,
@@ -267,9 +273,19 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const [showNewChannel, setShowNewChannel] = useState(false);
   const [newChnName, setNewChnName] = useState("");
   const [newChnTopic, setNewChnTopic] = useState("");
+  const [newChnVisibility, setNewChnVisibility] = useState<"public" | "private">("public");
+  const [newChnInvites, setNewChnInvites] = useState<string[]>([]);
+  const [newChnMemberIds, setNewChnMemberIds] = useState<string[]>([]);
+  const [showMembersModal, setShowMembersModal] = useState(false);
+  const [editRoomVis, setEditRoomVis] = useState<"public" | "private">("public");
+  const [editRoomParticipants, setEditRoomParticipants] = useState<string[]>([]);
+  const [editRoomMemberIds, setEditRoomMemberIds] = useState<string[]>([]);
+  const [savingMembers, setSavingMembers] = useState(false);
+  const [incomingCallBanner, setIncomingCallBanner] = useState<{ roomId: string; peer: string } | null>(null);
   const [msgInput, setMsgInput] = useState("");
   const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   const [sendingMsg, setSendingMsg] = useState(false);
+  const sendingRef = useRef(false);
   const [attachUri, setAttachUri] = useState("");
   const [attachName, setAttachName] = useState("");
   const [subtitleLang, setSubtitleLang] = useState("en");
@@ -478,6 +494,15 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                 : m
             )
           );
+        }
+      } else if (env.type === "talk_signal" && env.payload) {
+        const sig = env.payload as { room?: string; peer?: string; type?: string };
+        if (sig.type === "presence_join" && sig.room && sig.room.startsWith("call:")) {
+          const cid = sig.room.slice("call:".length);
+          const peerName = String(sig.peer || "").split(":")[0].replace(/_/g, " ") || tr("Partner", "Peer");
+          if (cid === selectedIdRef.current && callEngineRef.current?.getState().status === "idle") {
+            setIncomingCallBanner({ roomId: cid, peer: peerName });
+          }
         }
       } else if (env.type === "talk_channel_updated" && env.payload) {
         const ch = env.payload as TalkChannelDto;
@@ -896,12 +921,45 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     bodyText: string,
     kind: "text" | "transcript" | "file" = "text"
   ) => {
-    if (!activeChannel || sendingMsg) return;
-    if (!bodyText.trim() && !attachUri.trim()) return;
+    if (!activeChannel || sendingRef.current) return;
+    const trimmed = bodyText.trim();
+    const pendingAttachUri = attachUri.trim();
+    const pendingAttachName = attachName.trim();
+    if (!trimmed && !pendingAttachUri) return;
 
+    sendingRef.current = true;
     setSendingMsg(true);
+
+    // Immediately clear input & attachment bar before awaiting network/vault I/O
+    setMsgInput("");
+    setAttachUri("");
+    setAttachName("");
+    setTriggerMatch(null);
+
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimisticMsg: TalkMessageDto = {
+      id: tempId,
+      channel_id: activeChannel.id,
+      sender: effectiveSenderLabel,
+      kind,
+      body: trimmed || pendingAttachName || pendingAttachUri,
+      translated_body: "",
+      lang: tr("hu", "en"),
+      attachment_uri: pendingAttachUri,
+      attachment_name: pendingAttachName,
+      sender_type: "user",
+      sender_verified: Boolean(directory?.self_identity?.verified),
+      sender_device_name: directory?.self_identity?.device_name || "",
+      sender_device_os: directory?.self_identity?.device_os || "",
+      delivery_status: "local",
+      delivered_peers: [],
+      created_at_ms: Date.now(),
+    };
+    setMessages((prev) => [...prev, optimisticMsg]);
+
+    let resolvedProject = linkedProject;
     try {
-      const parsedTokens = extractTalkTokens(bodyText);
+      const parsedTokens = extractTalkTokens(trimmed);
       for (const person of parsedTokens.mentions) {
         const isAg = directory?.agents.some(
           (a) => a.name.toLowerCase() === person.toLowerCase()
@@ -910,7 +968,6 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           await invitePersonByName(person).catch(() => {});
         }
       }
-      let resolvedProject = linkedProject;
       for (const prjTok of parsedTokens.projects) {
         resolvedProject = await ensureAndLinkProject(prjTok, false).catch(() => resolvedProject);
       }
@@ -923,35 +980,39 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         ).catch(() => {});
       }
 
-      const translated = simpleTranslateSubtitle(bodyText, subtitleLang);
+      const translated = simpleTranslateSubtitle(trimmed, subtitleLang);
       if (translated) setLiveSubtitle(`${effectiveSenderLabel}: ${translated}`);
 
       const msg = await api.createTalkMessage(activeChannel.id, {
         sender: effectiveSenderLabel,
         kind,
-        body: bodyText.trim() || attachName || attachUri,
+        body: trimmed || pendingAttachName || pendingAttachUri,
         translated_body: translated,
         lang: tr("hu", "en"),
-        attachment_uri: attachUri.trim(),
-        attachment_name: attachName.trim(),
+        attachment_uri: pendingAttachUri,
+        attachment_name: pendingAttachName,
         sender_type: "user",
       });
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      setMessages((prev) => {
+        const replaced = prev.map((m) => (m.id === tempId ? msg : m));
+        // Deduplicate if SSE event arrived simultaneously
+        const seen = new Set<string>();
+        return replaced.filter((m) => {
+          if (seen.has(m.id)) return false;
+          seen.add(m.id);
+          return true;
+        });
+      });
 
       const targetAgent =
         selectedAgentId ||
         (activeChannel.target_type === "dm_agent" ? activeChannel.target_id || "" : "");
 
-      setMsgInput("");
-      setAttachUri("");
-      setAttachName("");
-      setTriggerMatch(null);
-
-      if (targetAgent && bodyText.trim()) {
+      if (targetAgent && trimmed) {
         api
           .sendTalkAgentReply(activeChannel.id, {
             agent_id: targetAgent,
-            prompt: bodyText.trim(),
+            prompt: trimmed,
             execute_live: true,
           })
           .then(() => api.listTalkMessages(activeChannel.id))
@@ -959,19 +1020,28 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           .catch((e) => onShowToast(String(e)));
       }
 
-      const pred = await analyzeTalkIntent(bodyText, {
+      // Non-blocking intent prediction after releasing send lock
+      void analyzeTalkIntent(trimmed, {
         currentProjectName: resolvedProject?.name || linkedProject?.name,
+      }).then((pred) => {
+        if (pred) {
+          setTfPrediction(pred);
+          setTfDraftProject(pred.projectName);
+          setTfDraftTask(pred.taskTitle);
+          setTfDraftAssignee(pred.people[0] || activeChannel.participants[0] || "");
+          setTfDraftDue(pred.dueDate);
+        }
       });
-      if (pred) {
-        setTfPrediction(pred);
-        setTfDraftProject(pred.projectName);
-        setTfDraftTask(pred.taskTitle);
-        setTfDraftAssignee(pred.people[0] || activeChannel.participants[0] || "");
-        setTfDraftDue(pred.dueDate);
-      }
     } catch (e) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setMsgInput(trimmed);
+      if (pendingAttachUri) {
+        setAttachUri(pendingAttachUri);
+        setAttachName(pendingAttachName);
+      }
       onShowToast(String(e));
     } finally {
+      sendingRef.current = false;
       setSendingMsg(false);
     }
   };
@@ -1237,9 +1307,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       (directory?.machines || []).filter(
         (m) =>
           !qLower ||
-          m.name.toLowerCase().includes(qLower) ||
-          m.os.toLowerCase().includes(qLower) ||
-          m.logged_in_user_name.toLowerCase().includes(qLower)
+          (m.name || "").toLowerCase().includes(qLower) ||
+          (m.os || "").toLowerCase().includes(qLower) ||
+          (m.logged_in_user_name || "").toLowerCase().includes(qLower)
       ),
     [directory?.machines, qLower]
   );
@@ -1300,8 +1370,60 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     if (activeChannel.target_type === "dm_agent") {
       return { cls: "agent", label: tr("AI Agent csatorna", "AI Agent channel") };
     }
-    return { cls: "room", label: tr("Csapat szoba", "Team room") };
+    const isPriv =
+      activeChannel.visibility === "private" ||
+      String((activeChannel.target_meta as Record<string, unknown> | undefined)?.visibility || "") === "private";
+    return {
+      cls: isPriv ? "private" : "room",
+      label: isPriv ? tr("Zárt szoba", "Private room") : tr("Nyílt szoba", "Public room"),
+    };
   }, [activeChannel, tr]);
+
+  const activeChannelTokens = useMemo(() => {
+    const set = new Set<string>();
+    if (!activeChannel) return set;
+    for (const p of activeChannel.participants || []) {
+      const c = p.trim().toLowerCase();
+      if (c) set.add(c);
+    }
+    const metaIds = (activeChannel.target_meta as Record<string, unknown> | undefined)?.member_ids;
+    if (Array.isArray(metaIds)) {
+      for (const m of metaIds) {
+        if (typeof m === "string" && m.trim()) set.add(m.trim().toLowerCase());
+      }
+    }
+    if (activeChannel.target_label) set.add(activeChannel.target_label.trim().toLowerCase());
+    if (activeChannel.target_id) set.add(activeChannel.target_id.trim().toLowerCase());
+    return set;
+  }, [activeChannel]);
+
+  const isMemberInActiveRoom = useCallback(
+    (tokens: Array<string | undefined | null>) => {
+      if (!activeChannel) return false;
+      const isPublicRoom =
+        (!activeChannel.target_type || activeChannel.target_type === "room") &&
+        activeChannel.visibility !== "private" &&
+        String((activeChannel.target_meta as Record<string, unknown> | undefined)?.visibility || "") !== "private";
+      for (const t of tokens) {
+        const clean = (t || "").trim().toLowerCase();
+        if (clean && activeChannelTokens.has(clean)) return true;
+      }
+      return isPublicRoom && activeChannel.participants.length === 0;
+    },
+    [activeChannel, activeChannelTokens]
+  );
+
+  const openRoomMembersEditor = () => {
+    if (!activeChannel) return;
+    const isPriv =
+      activeChannel.visibility === "private" ||
+      String((activeChannel.target_meta as Record<string, unknown> | undefined)?.visibility || "") === "private";
+    setEditRoomVis(isPriv ? "private" : "public");
+    setEditRoomParticipants([...(activeChannel.participants || [])]);
+    const mIds = (activeChannel.target_meta as Record<string, unknown> | undefined)?.member_ids;
+    setEditRoomMemberIds(Array.isArray(mIds) ? mIds.filter((x): x is string => typeof x === "string") : []);
+    setShowMembersModal(true);
+  };
 
   return (
     <div
@@ -1401,38 +1523,175 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         </div>
 
         {showNewChannel && (
-          <form
-            className="superapp-inline-form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!newChnName.trim()) return;
-              const ch = await api.createTalkChannel({
-                name: newChnName.trim(),
-                topic: newChnTopic.trim(),
-                participants: [effectiveSenderLabel],
-              });
-              setChannels((prev) => [ch, ...prev]);
-              setSelectedId(ch.id);
-              setNewChnName("");
-              setNewChnTopic("");
-              setShowNewChannel(false);
-            }}
-          >
-            <input
-              required
-              value={newChnName}
-              onChange={(e) => setNewChnName(e.target.value)}
-              placeholder={tr("Szoba / meeting neve...", "Channel / meeting name...")}
-            />
-            <input
-              value={newChnTopic}
-              onChange={(e) => setNewChnTopic(e.target.value)}
-              placeholder={tr("Téma...", "Topic...")}
-            />
-            <button type="submit" className="btn-sm primary">
-              {tr("Létrehozás", "Create")}
-            </button>
-          </form>
+          <div className="modal-backdrop" onClick={() => setShowNewChannel(false)}>
+            <div className="modal-box" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Plus size={17} />
+                  <strong>{tr("Új TalkPass szoba létrehozása", "Create New TalkPass Room")}</strong>
+                </div>
+                <button type="button" className="icon-btn" onClick={() => setShowNewChannel(false)}>
+                  <X size={16} />
+                </button>
+              </div>
+              <form
+                className="modal-body"
+                style={{ display: "flex", flexDirection: "column", gap: 10 }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newChnName.trim()) return;
+                  const parts = Array.from(new Set([effectiveSenderLabel, ...newChnInvites].filter(Boolean)));
+                  const ch = await api.createTalkChannel({
+                    name: newChnName.trim(),
+                    topic: newChnTopic.trim(),
+                    visibility: newChnVisibility,
+                    participants: parts,
+                    target_meta: {
+                      visibility: newChnVisibility,
+                      member_ids: newChnMemberIds,
+                    },
+                  });
+                  setChannels((prev) => [ch, ...prev]);
+                  setSelectedId(ch.id);
+                  setNewChnName("");
+                  setNewChnTopic("");
+                  setNewChnVisibility("public");
+                  setNewChnInvites([]);
+                  setNewChnMemberIds([]);
+                  setShowNewChannel(false);
+                  if (isMobile) setMobileView("chat");
+                }}
+              >
+                <input
+                  required
+                  value={newChnName}
+                  onChange={(e) => setNewChnName(e.target.value)}
+                  placeholder={tr("Szoba / meeting neve...", "Room / meeting name...")}
+                />
+                <input
+                  value={newChnTopic}
+                  onChange={(e) => setNewChnTopic(e.target.value)}
+                  placeholder={tr("Téma (opcionális)...", "Topic (optional)...")}
+                />
+                <div className="talk-v2-vis-grid" role="radiogroup" aria-label={tr("Szoba láthatósága", "Room visibility")}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={newChnVisibility === "public"}
+                    className={`talk-v2-vis-card ${newChnVisibility === "public" ? "active" : ""}`}
+                    onClick={() => setNewChnVisibility("public")}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 12.5 }}>
+                      <Globe size={14} color="#10b981" />
+                      <span>{tr("Nyílt szoba", "Public Room")}</span>
+                    </div>
+                    <span className="muted-sm">
+                      {tr("Minden csatlakoztatott gép és csapattárs látja és beléphet.", "Visible to all connected devices and team members.")}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={newChnVisibility === "private"}
+                    className={`talk-v2-vis-card ${newChnVisibility === "private" ? "active" : ""}`}
+                    onClick={() => setNewChnVisibility("private")}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 12.5 }}>
+                      <Lock size={14} color="#f59e0b" />
+                      <span>{tr("Zárt szoba", "Private Room")}</span>
+                    </div>
+                    <span className="muted-sm">
+                      {tr("Csak a lent kijelölt meghívott felhasználók és gépek látják.", "Visible only to invited people and devices below.")}
+                    </span>
+                  </button>
+                </div>
+                <div>
+                  <strong style={{ fontSize: 12 }}>
+                    {tr("Résztvevők / Gépek meghívása", "Invite People / Devices")}
+                  </strong>
+                  <div className="talk-v2-invite-grid">
+                    {(directory?.users || []).filter((u) => !u.is_self).map((u) => {
+                      const tok = u.skillpass_id || u.email || u.display_name;
+                      const sel = newChnInvites.includes(u.display_name);
+                      return (
+                        <button
+                          key={`inv-u-${u.id}`}
+                          type="button"
+                          className={`talk-v2-invite-chip ${sel ? "selected" : ""}`}
+                          onClick={() => {
+                            setNewChnInvites((prev) =>
+                              sel ? prev.filter((x) => x !== u.display_name) : [...prev, u.display_name]
+                            );
+                            if (tok) {
+                              setNewChnMemberIds((prev) =>
+                                sel ? prev.filter((x) => x !== tok) : [...prev, tok]
+                              );
+                            }
+                          }}
+                        >
+                          <User size={11} />
+                          <span>{u.display_name}</span>
+                          {sel && <Check size={11} />}
+                        </button>
+                      );
+                    })}
+                    {(directory?.machines || []).filter((m) => !m.is_self).map((m) => {
+                      const sel = newChnInvites.includes(m.name);
+                      return (
+                        <button
+                          key={`inv-m-${m.id}`}
+                          type="button"
+                          className={`talk-v2-invite-chip ${sel ? "selected" : ""}`}
+                          onClick={() => {
+                            setNewChnInvites((prev) =>
+                              sel ? prev.filter((x) => x !== m.name) : [...prev, m.name]
+                            );
+                            const mid = m.node_id || m.id;
+                            if (mid) {
+                              setNewChnMemberIds((prev) =>
+                                sel ? prev.filter((x) => x !== mid) : [...prev, mid]
+                              );
+                            }
+                          }}
+                        >
+                          <Monitor size={11} />
+                          <span>{m.name}</span>
+                          {sel && <Check size={11} />}
+                        </button>
+                      );
+                    })}
+                    {(directory?.agents || []).map((a) => {
+                      const sel = newChnInvites.includes(a.name);
+                      return (
+                        <button
+                          key={`inv-a-${a.id}`}
+                          type="button"
+                          className={`talk-v2-invite-chip ${sel ? "selected" : ""}`}
+                          onClick={() => {
+                            setNewChnInvites((prev) =>
+                              sel ? prev.filter((x) => x !== a.name) : [...prev, a.name]
+                            );
+                          }}
+                        >
+                          <Bot size={11} />
+                          <span>{a.name}</span>
+                          {sel && <Check size={11} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                  <button type="button" className="btn-sm" onClick={() => setShowNewChannel(false)}>
+                    {tr("Mégse", "Cancel")}
+                  </button>
+                  <button type="submit" className="btn-sm primary">
+                    {tr("Szoba létrehozása", "Create Room")}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
         )}
 
         {/* Search & Category Tabs */}
@@ -1462,7 +1721,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
               ["rooms", tr("Szobák", "Rooms")],
               ["machines", `${tr("Gépek", "Devices")} (${directory?.machines.length ?? 0})`],
               ["users", `${tr("Emberek", "People")} (${directory?.users.length ?? 0})`],
-              ["agents", `AI (${directory?.agents.length ?? 0})`],
+              ["agents", `${tr("Aktív AI", "Active AI")} (${directory?.agents.length ?? 0})`],
             ] as const
           ).map(([key, lbl]) => (
             <button
@@ -1490,6 +1749,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
               ) : (
                 roomChannels.map((ch) => {
                 const unread = unreadMap[ch.id] || 0;
+                const isPriv =
+                  ch.visibility === "private" ||
+                  String((ch.target_meta as Record<string, unknown> | undefined)?.visibility || "") === "private";
                 return (
                   <button
                     key={ch.id}
@@ -1501,11 +1763,15 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                     }}
                   >
                     <div className="talk-v2-item-icon room">
-                      <Hash size={13} />
+                      {isPriv ? <Lock size={13} color="#f59e0b" /> : <Hash size={13} />}
                     </div>
                     <div className="talk-v2-item-body">
                       <div className="talk-v2-item-top">
                         <strong className="truncate">{ch.name}</strong>
+                        <span className="talk-v2-mini-tag">
+                          {isPriv ? tr("Zárt", "Private") : tr("Nyílt", "Public")}
+                          {(ch.participants?.length ?? 0) > 0 ? ` · ${ch.participants.length}` : ""}
+                        </span>
                         {unread > 0 && <span className="talk-v2-unread">{unread}</span>}
                       </div>
                       {ch.topic && <span className="muted-sm truncate">{ch.topic}</span>}
@@ -1534,6 +1800,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                   const isActiveDm =
                     activeChannel?.target_type === "dm_device" &&
                     activeChannel?.target_label?.toLowerCase() === m.name.toLowerCase();
+                  const inCurrentRoom = isMemberInActiveRoom([m.name, m.node_id, m.id]);
                   const osShort = formatShortOs(m.os);
                   return (
                     <button
@@ -1551,9 +1818,14 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                           <strong className="truncate">
                             {m.name} {m.is_self ? `(${tr("Ez a gép", "This machine")})` : ""}
                           </strong>
-                          <span className={`talk-v2-mini-tag ${m.online ? "ok" : ""}`}>
-                            {formatTransportBadge(m.transport, m.online)}
-                          </span>
+                          <div style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
+                            {inCurrentRoom && (
+                              <span className="talk-v2-in-room-tag">{tr("Szobában", "In room")}</span>
+                            )}
+                            <span className={`talk-v2-mini-tag ${m.online ? "ok" : ""}`}>
+                              {formatTransportBadge(m.transport, m.online)}
+                            </span>
+                          </div>
                         </div>
                         <div className="talk-v2-item-sub">
                           {osShort && <span className="talk-v2-os-chip">{osShort}</span>}
@@ -1586,6 +1858,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                 const isActiveDm =
                   activeChannel?.target_type === "dm_user" &&
                   activeChannel?.target_label?.toLowerCase() === u.display_name.toLowerCase();
+                const inCurrentRoom = isMemberInActiveRoom([u.display_name, u.email, u.skillpass_id, u.id]);
                 return (
                   <button
                     key={u.id}
@@ -1602,11 +1875,16 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                         <strong className="truncate">
                           {u.display_name} {u.is_self ? `(${tr("Te", "You")})` : ""}
                         </strong>
-                        {u.verified ? (
-                          <span className="talk-v2-mini-tag verified">SkillPass.ID</span>
-                        ) : (
-                          <span className="talk-v2-mini-tag">{tr("Helyi", "Local")}</span>
-                        )}
+                        <div style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
+                          {inCurrentRoom && (
+                            <span className="talk-v2-in-room-tag">{tr("Szobában", "In room")}</span>
+                          )}
+                          {u.verified ? (
+                            <span className="talk-v2-mini-tag verified">SkillPass.ID</span>
+                          ) : (
+                            <span className="talk-v2-mini-tag">{tr("Helyi", "Local")}</span>
+                          )}
+                        </div>
                       </div>
                       <div className="talk-v2-item-sub truncate">
                         {u.active_devices.length > 0
@@ -1625,12 +1903,15 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
             <div className="talk-v2-section">
               <div className="talk-v2-section-title">
                 <Bot size={12} />
-                <span>{tr("AI Agentek", "AI Agents")}</span>
+                <span>{tr("Aktív AI Agentek", "Active AI Agents")}</span>
                 <span className="talk-v2-count">{filteredAgents.length}</span>
               </div>
               {filteredAgents.length === 0 ? (
                 <div className="muted-sm talk-v2-empty-hint">
-                  {tr("Még nincs felvett AI agent az AgentPass-ban.", "No AI agents registered in AgentPass yet.")}
+                  {tr(
+                    "Nincs aktív, válaszra kész AI agent ezen a gépen. Indítsd el az Ollama / MLX szervert vagy engedélyezz egy online API agentet az AgentPass-ban.",
+                    "No active callable AI agent running on this machine. Start Ollama / MLX or enable an online API agent in AgentPass."
+                  )}
                 </div>
               ) : (
                 filteredAgents.map((a) => {
@@ -1754,6 +2035,46 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       return rawTopic || tr("TalkPass P2P Csapatmunka", "TalkPass P2P Collaboration");
                     })()}
                   </div>
+                  {(!activeChannel.target_type || activeChannel.target_type === "room") && (
+                    <div className="talk-v2-members-strip">
+                      <span
+                        className={`talk-v2-vis-pill ${
+                          activeChannel.visibility === "private" ? "private" : "public"
+                        }`}
+                      >
+                        {activeChannel.visibility === "private" ? <Lock size={11} /> : <Globe size={11} />}
+                        {activeChannel.visibility === "private"
+                          ? tr("Zárt", "Private")
+                          : tr("Nyílt", "Public")}
+                      </span>
+                      {(activeChannel.participants || []).slice(0, 6).map((p) => {
+                        const matchedUser = directory?.users.find(
+                          (u) => u.display_name.toLowerCase() === p.toLowerCase()
+                        );
+                        const matchedMachine = directory?.machines.find(
+                          (m) => m.name.toLowerCase() === p.toLowerCase()
+                        );
+                        const isOnline = Boolean(matchedUser?.online || matchedMachine?.online);
+                        return (
+                          <span key={`mem-${p}`} className="talk-v2-member-chip">
+                            <span className={`talk-v2-member-dot ${isOnline ? "online" : ""}`} />
+                            <span>{p}</span>
+                          </span>
+                        );
+                      })}
+                      {(activeChannel.participants?.length ?? 0) > 6 && (
+                        <span className="muted-sm">+{(activeChannel.participants?.length ?? 0) - 6}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={openRoomMembersEditor}
+                        title={tr("Tagok meghívása és szoba láthatósága", "Invite members & room privacy")}
+                      >
+                        <UserPlus size={11} /> {tr("Tagok / Meghívás", "Members / Invite")}
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                   <button
@@ -1802,6 +2123,52 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
 
             {tab === "chat" && (
               <div className="talk-chat-layout">
+                {incomingCallBanner && incomingCallBanner.roomId === activeChannel.id && (
+                  <div className="talk-v2-incoming-call">
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <Video size={16} color="#10b981" />
+                      <strong>
+                        {trf(
+                          "{0} élő hívást indított ebben a szobában",
+                          "{0} started a live call in this room",
+                          [incomingCallBanner.peer]
+                        )}
+                      </strong>
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-sm primary"
+                        onClick={() => {
+                          setIncomingCallBanner(null);
+                          void callEngineRef.current?.join({
+                            roomId: activeChannel.id,
+                            displayName: effectiveSenderLabel,
+                            wantAudio: true,
+                            wantVideo: true,
+                          });
+                        }}
+                      >
+                        <Video size={13} /> {tr("Videóhívás", "Video")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        onClick={() => {
+                          setIncomingCallBanner(null);
+                          void callEngineRef.current?.join({
+                            roomId: activeChannel.id,
+                            displayName: effectiveSenderLabel,
+                            wantAudio: true,
+                            wantVideo: false,
+                          });
+                        }}
+                      >
+                        <Phone size={13} /> {tr("Hang", "Audio")}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {(!isMobile || mobileShowChatExtras) && (
                   <TalkCallStage
                     channelId={activeChannel.id}
@@ -2166,6 +2533,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                         detectTrigger(e.target.value, e.target.selectionStart);
                       }}
                       onKeyDown={(e) => {
+                        if (isImeComposing(e)) return;
                         if (triggerMatch && triggerSuggestions.length > 0) {
                           if (e.key === "ArrowDown") {
                             e.preventDefault();
@@ -2491,6 +2859,163 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           </>
         )}
       </section>
+      {showMembersModal && activeChannel && (
+        <div className="modal-backdrop" onClick={() => setShowMembersModal(false)}>
+          <div className="modal-box" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <UserPlus size={17} />
+                <strong>
+                  {trf("Szoba tagjai & hozzáférés · {0}", "Room Members & Access · {0}", [activeChannel.name])}
+                </strong>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setShowMembersModal(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="talk-v2-vis-grid">
+                <button
+                  type="button"
+                  className={`talk-v2-vis-card ${editRoomVis === "public" ? "active" : ""}`}
+                  onClick={() => setEditRoomVis("public")}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 12.5 }}>
+                    <Globe size={14} color="#10b981" />
+                    <span>{tr("Nyílt szoba", "Public Room")}</span>
+                  </div>
+                  <span className="muted-sm">
+                    {tr("Minden csatlakozott gép és felhasználó láthatja.", "Visible to all connected devices and users.")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`talk-v2-vis-card ${editRoomVis === "private" ? "active" : ""}`}
+                  onClick={() => setEditRoomVis("private")}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 12.5 }}>
+                    <Lock size={14} color="#f59e0b" />
+                    <span>{tr("Zárt szoba", "Private Room")}</span>
+                  </div>
+                  <span className="muted-sm">
+                    {tr("Csak a meghívott résztvevők láthatják.", "Restricted to invited participants only.")}
+                  </span>
+                </button>
+              </div>
+              <div>
+                <strong style={{ fontSize: 12 }}>
+                  {tr("Meghívott emberek, gépek és aktív AI agentek", "Invited People, Devices & Active AI Agents")}
+                </strong>
+                <div className="talk-v2-invite-grid">
+                  {(directory?.users || []).map((u) => {
+                    const tok = u.skillpass_id || u.email || u.display_name;
+                    const sel = editRoomParticipants.some((p) => p.toLowerCase() === u.display_name.toLowerCase());
+                    return (
+                      <button
+                        key={`edit-u-${u.id}`}
+                        type="button"
+                        className={`talk-v2-invite-chip ${sel ? "selected" : ""}`}
+                        onClick={() => {
+                          setEditRoomParticipants((prev) =>
+                            sel ? prev.filter((x) => x.toLowerCase() !== u.display_name.toLowerCase()) : [...prev, u.display_name]
+                          );
+                          if (tok) {
+                            setEditRoomMemberIds((prev) =>
+                              sel ? prev.filter((x) => x !== tok) : [...prev, tok]
+                            );
+                          }
+                        }}
+                      >
+                        <User size={11} />
+                        <span>{u.display_name}</span>
+                        {sel && <Check size={11} />}
+                      </button>
+                    );
+                  })}
+                  {(directory?.machines || []).map((m) => {
+                    const sel = editRoomParticipants.some((p) => p.toLowerCase() === m.name.toLowerCase());
+                    const mid = m.node_id || m.id;
+                    return (
+                      <button
+                        key={`edit-m-${m.id}`}
+                        type="button"
+                        className={`talk-v2-invite-chip ${sel ? "selected" : ""}`}
+                        onClick={() => {
+                          setEditRoomParticipants((prev) =>
+                            sel ? prev.filter((x) => x.toLowerCase() !== m.name.toLowerCase()) : [...prev, m.name]
+                          );
+                          if (mid) {
+                            setEditRoomMemberIds((prev) =>
+                              sel ? prev.filter((x) => x !== mid) : [...prev, mid]
+                            );
+                          }
+                        }}
+                      >
+                        <Monitor size={11} />
+                        <span>{m.name}</span>
+                        {sel && <Check size={11} />}
+                      </button>
+                    );
+                  })}
+                  {(directory?.agents || []).map((a) => {
+                    const sel = editRoomParticipants.some((p) => p.toLowerCase() === a.name.toLowerCase());
+                    return (
+                      <button
+                        key={`edit-a-${a.id}`}
+                        type="button"
+                        className={`talk-v2-invite-chip ${sel ? "selected" : ""}`}
+                        onClick={() => {
+                          setEditRoomParticipants((prev) =>
+                            sel ? prev.filter((x) => x.toLowerCase() !== a.name.toLowerCase()) : [...prev, a.name]
+                          );
+                        }}
+                      >
+                        <Bot size={11} />
+                        <span>{a.name}</span>
+                        {sel && <Check size={11} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button type="button" className="btn-sm" onClick={() => setShowMembersModal(false)}>
+                  {tr("Mégse", "Cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm primary"
+                  disabled={savingMembers}
+                  onClick={async () => {
+                    setSavingMembers(true);
+                    try {
+                      const nextMeta = {
+                        ...(activeChannel.target_meta || {}),
+                        visibility: editRoomVis,
+                        member_ids: Array.from(new Set(editRoomMemberIds)),
+                      };
+                      const upd = await api.updateTalkChannel(activeChannel.id, {
+                        visibility: editRoomVis,
+                        participants: Array.from(new Set([effectiveSenderLabel, ...editRoomParticipants].filter(Boolean))),
+                        target_meta: nextMeta,
+                      });
+                      setChannels((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                      setShowMembersModal(false);
+                      onShowToast(tr("Szoba jogosultságai és meghívásai mentve.", "Room permissions & invites saved."));
+                    } catch (e) {
+                      onShowToast(String(e));
+                    } finally {
+                      setSavingMembers(false);
+                    }
+                  }}
+                >
+                  {tr("Mentés", "Save")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {folderPickerOpen && activeChannel && (
         <FolderPickerModal
           initialUri={activeChannel.linked_folder_uri || activeLocalUri || "local:///"}

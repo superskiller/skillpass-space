@@ -662,6 +662,8 @@ pub struct TalkChannelDto {
     pub target_label: String,
     #[serde(default)]
     pub target_meta: serde_json::Value,
+    #[serde(default = "default_talk_visibility")]
+    pub visibility: String,
     #[serde(default)]
     pub created_by_device: String,
     #[serde(default)]
@@ -732,6 +734,8 @@ pub struct CreateTalkChannelReq {
     #[serde(default)]
     pub target_meta: serde_json::Value,
     #[serde(default)]
+    pub visibility: Option<String>,
+    #[serde(default)]
     pub created_by_device: String,
     #[serde(default)]
     pub created_by_sub: String,
@@ -751,6 +755,7 @@ pub struct UpdateTalkChannelReq {
     pub target_id: Option<String>,
     pub target_label: Option<String>,
     pub target_meta: Option<serde_json::Value>,
+    pub visibility: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1267,6 +1272,32 @@ pub struct SnapshotImportStats {
 
 fn default_agent_kind() -> String {
     "cli".to_string()
+}
+
+fn default_talk_visibility() -> String {
+    "public".to_string()
+}
+
+fn normalize_talk_visibility(raw: Option<&str>, target_type: &str, meta: &serde_json::Value) -> String {
+    if target_type != "room" && !target_type.is_empty() {
+        return "private".to_string();
+    }
+    if let Some(v) = raw.map(|s| s.trim().to_ascii_lowercase()) {
+        if v == "private" {
+            return "private".to_string();
+        }
+        if v == "public" {
+            return "public".to_string();
+        }
+    }
+    if meta
+        .get("visibility")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case("private"))
+    {
+        return "private".to_string();
+    }
+    "public".to_string()
 }
 
 fn default_agent_status() -> String {
@@ -1943,6 +1974,10 @@ impl VaultManager {
         let wb_raw: String = r.get(8)?;
         let meta_raw: String = r.get::<_, String>(14).unwrap_or_else(|_| "{}".to_string());
         let tt: String = r.get::<_, String>(11).unwrap_or_else(|_| "room".to_string());
+        let effective_tt = if tt.is_empty() { "room".to_string() } else { tt };
+        let meta_val: serde_json::Value =
+            serde_json::from_str(&meta_raw).unwrap_or_else(|_| serde_json::json!({}));
+        let vis = normalize_talk_visibility(None, &effective_tt, &meta_val);
         Ok(TalkChannelDto {
             id: r.get(0)?,
             name: r.get(1)?,
@@ -1955,10 +1990,11 @@ impl VaultManager {
             whiteboard_strokes: serde_json::from_str(&wb_raw).unwrap_or_default(),
             created_at_ms: r.get::<_, i64>(9)? as u64,
             updated_at_ms: r.get::<_, i64>(10)? as u64,
-            target_type: if tt.is_empty() { "room".to_string() } else { tt },
+            target_type: effective_tt,
             target_id: r.get::<_, String>(12).unwrap_or_default(),
             target_label: r.get::<_, String>(13).unwrap_or_default(),
-            target_meta: serde_json::from_str(&meta_raw).unwrap_or_else(|_| serde_json::json!({})),
+            target_meta: meta_val,
+            visibility: vis,
             created_by_device: r.get::<_, String>(15).unwrap_or_default(),
             created_by_sub: r.get::<_, String>(16).unwrap_or_default(),
         })
@@ -2051,11 +2087,16 @@ impl VaultManager {
         } else {
             req.target_type.trim().to_string()
         };
-        let target_meta_json = if req.target_meta.is_null() {
-            "{}".to_string()
+        let mut meta_val = if req.target_meta.is_null() {
+            serde_json::json!({})
         } else {
-            serde_json::to_string(&req.target_meta)?
+            req.target_meta.clone()
         };
+        let vis = normalize_talk_visibility(req.visibility.as_deref(), &target_type, &meta_val);
+        if let Some(obj) = meta_val.as_object_mut() {
+            obj.insert("visibility".to_string(), serde_json::json!(vis));
+        }
+        let target_meta_json = serde_json::to_string(&meta_val)?;
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         conn.execute(
             "INSERT INTO talk_channels (id, name, topic, kind, project_id, linked_folder_uri, participants_json, meeting_notes, whiteboard_json, created_at_ms, updated_at_ms, target_type, target_id, target_label, target_meta_json, created_by_device, created_by_sub)
@@ -2168,6 +2209,19 @@ impl VaultManager {
             .optional()?
             .with_context(|| format!("Talk channel {id} not found"))?;
         let now = now_unix_ms();
+        let next_target_type = req.target_type.unwrap_or(cur.target_type);
+        let mut next_meta = req.target_meta.unwrap_or(cur.target_meta);
+        if !next_meta.is_object() {
+            next_meta = serde_json::json!({});
+        }
+        let next_vis = normalize_talk_visibility(
+            req.visibility.as_deref().or(Some(cur.visibility.as_str())),
+            &next_target_type,
+            &next_meta,
+        );
+        if let Some(obj) = next_meta.as_object_mut() {
+            obj.insert("visibility".to_string(), serde_json::json!(next_vis));
+        }
         let updated = TalkChannelDto {
             id: cur.id,
             name: req
@@ -2182,10 +2236,11 @@ impl VaultManager {
             participants: req.participants.unwrap_or(cur.participants),
             meeting_notes: req.meeting_notes.unwrap_or(cur.meeting_notes),
             whiteboard_strokes: req.whiteboard_strokes.unwrap_or(cur.whiteboard_strokes),
-            target_type: req.target_type.unwrap_or(cur.target_type),
+            target_type: next_target_type,
             target_id: req.target_id.unwrap_or(cur.target_id),
             target_label: req.target_label.unwrap_or(cur.target_label),
-            target_meta: req.target_meta.unwrap_or(cur.target_meta),
+            target_meta: next_meta,
+            visibility: next_vis,
             created_by_device: cur.created_by_device,
             created_by_sub: cur.created_by_sub,
             created_at_ms: cur.created_at_ms,
@@ -2374,7 +2429,24 @@ impl VaultManager {
                     merged_parts.push(p.clone());
                 }
             }
-            let meta_json = serde_json::to_string(&ch.target_meta)?;
+            let effective_tt = if ch.target_type.trim().is_empty() {
+                &cur.target_type
+            } else {
+                &ch.target_type
+            };
+            let mut sync_meta = if ch.target_meta.is_null() {
+                cur.target_meta.clone()
+            } else {
+                ch.target_meta.clone()
+            };
+            if !sync_meta.is_object() {
+                sync_meta = serde_json::json!({});
+            }
+            let vis = normalize_talk_visibility(Some(ch.visibility.as_str()), effective_tt, &sync_meta);
+            if let Some(obj) = sync_meta.as_object_mut() {
+                obj.insert("visibility".to_string(), serde_json::json!(vis));
+            }
+            let meta_json = serde_json::to_string(&sync_meta)?;
             conn.execute(
                 "UPDATE talk_channels SET name=?1, topic=?2, kind=?3, project_id=?4, linked_folder_uri=?5, participants_json=?6, meeting_notes=?7, whiteboard_json=?8, updated_at_ms=?9, target_type=?10, target_id=?11, target_label=?12, target_meta_json=?13 WHERE id=?14",
                 params![
@@ -2407,7 +2479,23 @@ impl VaultManager {
 
         let parts_json = serde_json::to_string(&ch.participants)?;
         let wb_json = serde_json::to_string(&ch.whiteboard_strokes)?;
-        let meta_json = serde_json::to_string(&ch.target_meta)?;
+        let mut ins_meta = if ch.target_meta.is_null() {
+            serde_json::json!({})
+        } else {
+            ch.target_meta.clone()
+        };
+        if !ins_meta.is_object() {
+            ins_meta = serde_json::json!({});
+        }
+        let vis_ins = normalize_talk_visibility(
+            Some(ch.visibility.as_str()),
+            if ch.target_type.trim().is_empty() { "room" } else { ch.target_type.as_str() },
+            &ins_meta,
+        );
+        if let Some(obj) = ins_meta.as_object_mut() {
+            obj.insert("visibility".to_string(), serde_json::json!(vis_ins));
+        }
+        let meta_json = serde_json::to_string(&ins_meta)?;
         let tt = if ch.target_type.trim().is_empty() {
             "room"
         } else {

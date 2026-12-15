@@ -447,6 +447,10 @@
     "{0} előkészítve / letöltve ({1})",
     "ModelPass"
   ],
+  "{0} started a live call in this room": [
+    "{0} élő hívást indított ebben a szobában",
+    "TalkPass & AI"
+  ],
   "{0} started and docked to bottom bar!": [
     "{0} elindítva és letéve az alsó sávba!",
     "CopyPass"
@@ -1514,6 +1518,14 @@
   "Active & Past Shares": [
     "Aktív & korábbi megosztások",
     "SpaceHub"
+  ],
+  "Active AI": [
+    "Aktív AI",
+    "TalkPass & AI"
+  ],
+  "Active AI Agents": [
+    "Aktív AI Agentek",
+    "TalkPass & AI"
   ],
   "Active FilePass folder": [
     "Aktív FilePass mappa",
@@ -3339,10 +3351,6 @@
     "Csatorna (#név vagy C-ID)",
     "Core UI"
   ],
-  "Channel / meeting name...": [
-    "Szoba / meeting neve...",
-    "TalkPass & AI"
-  ],
   "Channel Actions": [
     "ConnectPass csatornák",
     "Core UI"
@@ -4699,6 +4707,10 @@
     "Új projekt létrehozása",
     "Core UI"
   ],
+  "Create New TalkPass Room": [
+    "Új TalkPass szoba létrehozása",
+    "TalkPass & AI"
+  ],
   "Create new task": [
     "Új feladat felvétele",
     "Core UI"
@@ -4718,6 +4730,10 @@
   "Create Role": [
     "Új szerepkör létrehozása",
     "Core UI"
+  ],
+  "Create Room": [
+    "Szoba létrehozása",
+    "TalkPass & AI"
   ],
   "Create Subproject inside \"{0}\"": [
     "Alprojekt létrehozása a(z) \"{0}\" projekten belül",
@@ -8027,6 +8043,10 @@
     "Projektbe: {0}",
     "TalkPass & AI"
   ],
+  "In room": [
+    "Szobában",
+    "TalkPass & AI"
+  ],
   "In Teams channel ⋯ → Workflows → 'Post to a channel when a webhook request is received' → paste URL (dispatches Adaptive Card v1.4).": [
     "Teams csatorna ⋯ → Workflows → „Post to a channel when a webhook request is received” → URL bemásolása (Adaptive Card v1.4 formátumban küldünk).",
     "Core UI"
@@ -8363,6 +8383,10 @@
     "Meghívás / P2P",
     "Core UI"
   ],
+  "Invite members & room privacy": [
+    "Tagok meghívása és szoba láthatósága",
+    "TalkPass & AI"
+  ],
   "Invite participant": [
     "Résztvevő meghívása",
     "Core UI"
@@ -8370,6 +8394,10 @@
   "Invite participant or browser guest": [
     "Résztvevő vagy böngészős vendég meghívása",
     "Core UI"
+  ],
+  "Invite People / Devices": [
+    "Résztvevők / Gépek meghívása",
+    "TalkPass & AI"
   ],
   "Invite Person or AI Agent (@)": [
     "Ember vagy AI Agent meghívása (@)",
@@ -8385,6 +8413,10 @@
   ],
   "Invited from TalkPass ({0})": [
     "Meghívva TalkPass-ból ({0})",
+    "TalkPass & AI"
+  ],
+  "Invited People, Devices & Active AI Agents": [
+    "Meghívott emberek, gépek és aktív AI agentek",
     "TalkPass & AI"
   ],
   "Invoicing / Payout": [
@@ -9631,6 +9663,10 @@
     "fő",
     "ProjectPass"
   ],
+  "Members / Invite": [
+    "Tagok / Meghívás",
+    "TalkPass & AI"
+  ],
   "Members & Permissions (RBAC)": [
     "Kollégák & Jogosultságok (RBAC)",
     "Settings & Auth"
@@ -10323,6 +10359,10 @@
     "Nem",
     "Core UI"
   ],
+  "No active callable AI agent running on this machine. Start Ollama / MLX or enable an online API agent in AgentPass.": [
+    "Nincs aktív, válaszra kész AI agent ezen a gépen. Indítsd el az Ollama / MLX szervert vagy engedélyezz egy online API agentet az AgentPass-ban.",
+    "TalkPass & AI"
+  ],
   "No active SkillPass.ID session": [
     "Nincs aktív SkillPass.ID munkamenet",
     "TalkPass & AI"
@@ -10350,10 +10390,6 @@
   "No AI": [
     "AI tiltva",
     "OrganigramPass"
-  ],
-  "No AI agents registered in AgentPass yet.": [
-    "Még nincs felvett AI agent az AgentPass-ban.",
-    "TalkPass & AI"
   ],
   "No anonymized contracts or media referencing this contact yet.": [
     "Ez a kapcsolat még nem szerepel anonimizált szerződésben vagy médiában.",
@@ -11843,6 +11879,10 @@
     "gép",
     "Core UI"
   ],
+  "Peer": [
+    "Partner",
+    "TalkPass & AI"
+  ],
   "Peer review": [
     "Keresztellenőrzés",
     "AgentPass"
@@ -12275,6 +12315,14 @@
     "Privát beszélgetés",
     "TalkPass & AI"
   ],
+  "Private room": [
+    "Zárt szoba",
+    "TalkPass & AI"
+  ],
+  "Private Room": [
+    "Zárt szoba",
+    "TalkPass & AI"
+  ],
   "Processor & GPU": [
     "Processzor & GPU",
     "Core UI"
@@ -12481,11 +12529,19 @@
   ],
   "Public": [
     "Nyilvános",
-    "Core UI"
+    "TalkPass & AI"
   ],
   "Public Interop (Opt-in)": [
     "Publikus átjárhatóság",
     "Settings & Auth"
+  ],
+  "Public room": [
+    "Nyílt szoba",
+    "TalkPass & AI"
+  ],
+  "Public Room": [
+    "Nyílt szoba",
+    "TalkPass & AI"
   ],
   "Publisher filter": [
     "Gyártó szűrő",
@@ -13251,6 +13307,10 @@
     "Szigorúan bizalmas",
     "Core UI"
   ],
+  "Restricted to invited participants only.": [
+    "Csak a meghívott résztvevők láthatják.",
+    "TalkPass & AI"
+  ],
   "results": [
     "találat",
     "ContactsPass"
@@ -13453,6 +13513,22 @@
   ],
   "Room": [
     "Szoba",
+    "TalkPass & AI"
+  ],
+  "Room / meeting name...": [
+    "Szoba / meeting neve...",
+    "TalkPass & AI"
+  ],
+  "Room Members & Access · {0}": [
+    "Szoba tagjai & hozzáférés · {0}",
+    "TalkPass & AI"
+  ],
+  "Room permissions & invites saved.": [
+    "Szoba jogosultságai és meghívásai mentve.",
+    "TalkPass & AI"
+  ],
+  "Room visibility": [
+    "Szoba láthatósága",
     "TalkPass & AI"
   ],
   "Rooms": [
@@ -16039,10 +16115,6 @@
     "Csapat értesítés",
     "AutoPass"
   ],
-  "Team room": [
-    "Csapat szoba",
-    "TalkPass & AI"
-  ],
   "Teams Workflow / Webhook URL": [
     "Teams Workflow / Webhook URL",
     "Core UI"
@@ -16427,13 +16499,13 @@
     "Főprojekt (legfelső szint)",
     "ProjectPass"
   ],
+  "Topic (optional)...": [
+    "Téma (opcionális)...",
+    "TalkPass & AI"
+  ],
   "Topic & Priority": [
     "Topic & Prioritás",
     "Core UI"
-  ],
-  "Topic...": [
-    "Téma...",
-    "TalkPass & AI"
   ],
   "Total": [
     "Összes",
@@ -17054,6 +17126,18 @@
   "Visible apps:": [
     "Látható appok:",
     "Settings & Auth"
+  ],
+  "Visible only to invited people and devices below.": [
+    "Csak a lent kijelölt meghívott felhasználók és gépek látják.",
+    "TalkPass & AI"
+  ],
+  "Visible to all connected devices and team members.": [
+    "Minden csatlakoztatott gép és csapattárs látja és beléphet.",
+    "TalkPass & AI"
+  ],
+  "Visible to all connected devices and users.": [
+    "Minden csatlakozott gép és felhasználó láthatja.",
+    "TalkPass & AI"
   ],
   "Visual File-System Explorer & Per-Item Backup": [
     "Egyedi fájlok & mappák böngészője",

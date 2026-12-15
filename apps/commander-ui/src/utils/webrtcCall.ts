@@ -152,12 +152,17 @@ export class TalkCallEngine {
 
   private listeners = new Set<(s: TalkCallState) => void>();
   private ws: WebSocket | null = null;
+  private secondaryWs: WebSocket | null = null;
   private pcs = new Map<string, RTCPeerConnection>();
   private peerStates = new Map<string, CallPeerMedia>();
+  private peerStreams = new Map<string, MediaStream>();
+  private pendingIce = new Map<string, RTCIceCandidateInit[]>();
   private makingOffer = new Map<string, boolean>();
+  private seenSignals = new Map<string, number>();
   private manualPc: RTCPeerConnection | null = null;
   private audioCtx: AudioContext | null = null;
   private levelTimer: number | null = null;
+  private syncTimer: number | null = null;
   private resolvedIceConfig: RTCConfiguration | null = null;
   private closedIntentional = false;
 
@@ -185,15 +190,26 @@ export class TalkCallEngine {
   }
 
   private sendSignal(type: string, extra: Record<string, unknown> = {}) {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    this.ws.send(
-      JSON.stringify({
-        room: `call:${this.state.roomId}`,
-        peer: this.state.selfPeer,
-        type,
-        ...extra,
-      })
-    );
+    const payload = JSON.stringify({
+      room: `call:${this.state.roomId}`,
+      peer: this.state.selfPeer,
+      type,
+      ...extra,
+    });
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(payload);
+      } catch {
+        // ignore send errors
+      }
+    }
+    if (this.secondaryWs && this.secondaryWs.readyState === WebSocket.OPEN) {
+      try {
+        this.secondaryWs.send(payload);
+      } catch {
+        // ignore secondary send errors
+      }
+    }
   }
 
   private setupAudioMeter(stream: MediaStream | null) {
@@ -327,150 +343,227 @@ export class TalkCallEngine {
     });
     this.setupAudioMeter(stream);
 
-    const wsUrl = await getPublicCallWsUrl(opts.roomId, selfPeer);
-    const fallbackWsUrl = await getPublicCallFallbackWsUrl(opts.roomId, selfPeer);
-    await this.connectWebSocket(wsUrl, fallbackWsUrl !== wsUrl ? fallbackWsUrl : undefined);
+    const localWsUrl = await getPublicCallFallbackWsUrl(opts.roomId, selfPeer);
+    const relayWsUrl = await getPublicCallWsUrl(opts.roomId, selfPeer);
+    await this.connectWebSocket(localWsUrl, relayWsUrl !== localWsUrl ? relayWsUrl : undefined);
   }
 
-  private connectWebSocket(wsUrl: string, fallbackWsUrl?: string): Promise<void> {
-    return new Promise((resolve) => {
-      let retriedFallback = false;
-      const openSocket = (targetUrl: string) => {
-        const ws = new WebSocket(targetUrl);
-        this.ws = ws;
-        let resolved = false;
-        let openedOnce = false;
+  private async handleIncomingSignal(rawData: string) {
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(rawData) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    const remotePeer = typeof msg.peer === "string" ? msg.peer : "";
+    if (!remotePeer || remotePeer === this.state.selfPeer) return;
+    if (typeof msg.to === "string" && msg.to !== this.state.selfPeer) return;
 
-        ws.onopen = () => {
-          openedOnce = true;
-          this.emit({ status: "connected" });
-          this.sendSignal("presence_hello", {
+    const kind = String(msg.type || "");
+    const now = Date.now();
+    // Deduplicate identical messages arriving over both local bridge & remote relay
+    if (kind === "webrtc_offer" || kind === "webrtc_answer" || kind === "webrtc_ice") {
+      const fp =
+        kind === "webrtc_ice"
+          ? `${remotePeer}:${kind}:${JSON.stringify(msg.candidate || "")}`
+          : `${remotePeer}:${kind}:${String((msg.sdp as { sdp?: string } | undefined)?.sdp || "").slice(0, 64)}`;
+      const prevTs = this.seenSignals.get(fp);
+      if (prevTs && now - prevTs < 3000) return;
+      this.seenSignals.set(fp, now);
+      if (this.seenSignals.size > 200) {
+        const firstKey = this.seenSignals.keys().next().value;
+        if (firstKey) this.seenSignals.delete(firstKey);
+      }
+    }
+
+    if (kind === "presence_join" || kind === "presence_hello") {
+      const existing = this.peerStates.get(remotePeer);
+      const isNewPeer = !existing;
+      this.peerStates.set(remotePeer, {
+        peerId: remotePeer,
+        label: peerDisplayLabel(remotePeer),
+        stream: existing?.stream || this.peerStreams.get(remotePeer) || null,
+        micMuted: typeof msg.micMuted === "boolean" ? msg.micMuted : (existing?.micMuted ?? false),
+        camOn: typeof msg.camOn === "boolean" ? msg.camOn : (existing?.camOn ?? false),
+        screenOn: typeof msg.screenOn === "boolean" ? msg.screenOn : (existing?.screenOn ?? false),
+        connectionState: existing?.connectionState || "connecting",
+      });
+      this.emit();
+
+      if (kind === "presence_join" || isNewPeer) {
+        this.sendSignal("presence_hello", {
+          to: remotePeer,
+          micMuted: !this.state.micOn,
+          camOn: this.state.camOn,
+          screenOn: this.state.screenOn,
+        });
+      }
+
+      const pc = this.getOrCreatePc(remotePeer);
+      if (this.state.selfPeer < remotePeer && pc.signalingState === "stable" && !pc.remoteDescription) {
+        await this.makeOffer(remotePeer, pc);
+      }
+    } else if (kind === "peer_media_state") {
+      const cur = this.peerStates.get(remotePeer);
+      if (cur) {
+        this.peerStates.set(remotePeer, {
+          ...cur,
+          micMuted: typeof msg.micMuted === "boolean" ? msg.micMuted : cur.micMuted,
+          camOn: typeof msg.camOn === "boolean" ? msg.camOn : cur.camOn,
+          screenOn: typeof msg.screenOn === "boolean" ? msg.screenOn : cur.screenOn,
+        });
+        this.emit();
+      }
+    } else if (kind === "presence_leave") {
+      this.removePeer(remotePeer);
+    } else if (kind === "webrtc_offer" && msg.sdp) {
+      const pc = this.getOrCreatePc(remotePeer);
+      const polite = this.state.selfPeer < remotePeer;
+      const collision =
+        Boolean(this.makingOffer.get(remotePeer)) || pc.signalingState !== "stable";
+      if (collision && !polite) return;
+      try {
+        await pc.setRemoteDescription(
+          new RTCSessionDescription(msg.sdp as RTCSessionDescriptionInit)
+        );
+        await this.flushPendingIce(remotePeer, pc);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        this.sendSignal("webrtc_answer", { to: remotePeer, sdp: pc.localDescription });
+      } catch (e) {
+        this.emit({
+          warning: translateTemplate(
+            getActiveUiLang(),
+            "WebRTC offer hiba: {0}",
+            "WebRTC offer error: {0}",
+            [String(e)]
+          ),
+        });
+      }
+    } else if (kind === "webrtc_answer" && msg.sdp) {
+      const pc = this.getOrCreatePc(remotePeer);
+      try {
+        if (pc.signalingState === "have-local-offer") {
+          await pc.setRemoteDescription(
+            new RTCSessionDescription(msg.sdp as RTCSessionDescriptionInit)
+          );
+          await this.flushPendingIce(remotePeer, pc);
+        }
+      } catch {
+        // ignore stale answer
+      }
+    } else if (kind === "webrtc_ice" && msg.candidate) {
+      const pc = this.getOrCreatePc(remotePeer);
+      const cand = msg.candidate as RTCIceCandidateInit;
+      if (!pc.remoteDescription || !pc.remoteDescription.type) {
+        const list = this.pendingIce.get(remotePeer) || [];
+        list.push(cand);
+        this.pendingIce.set(remotePeer, list);
+        return;
+      }
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch {
+        // ignore pre-SDP ICE race
+      }
+    }
+  }
+
+  private async flushPendingIce(remotePeer: string, pc: RTCPeerConnection) {
+    const queued = this.pendingIce.get(remotePeer);
+    if (!queued || queued.length === 0) return;
+    this.pendingIce.delete(remotePeer);
+    for (const cand of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch {
+        // ignore invalid/stale ICE candidate
+      }
+    }
+  }
+
+  private connectWebSocket(primaryLocalUrl: string, secondaryRelayUrl?: string): Promise<void> {
+    if (secondaryRelayUrl && secondaryRelayUrl !== primaryLocalUrl) {
+      try {
+        const sec = new WebSocket(secondaryRelayUrl);
+        this.secondaryWs = sec;
+        sec.onopen = () => {
+          this.sendSignal("presence_join", {
             micMuted: !this.state.micOn,
             camOn: this.state.camOn,
             screenOn: this.state.screenOn,
           });
-          if (!resolved) {
-            resolved = true;
-            resolve();
-          }
         };
+        sec.onmessage = (ev) => {
+          void this.handleIncomingSignal(String(ev.data));
+        };
+        sec.onerror = () => {
+          try {
+            sec.close();
+          } catch {
+            // ignore 404/blocked secondary relay cleanly
+          }
+          if (this.secondaryWs === sec) this.secondaryWs = null;
+        };
+        sec.onclose = () => {
+          if (this.secondaryWs === sec) this.secondaryWs = null;
+        };
+      } catch {
+        this.secondaryWs = null;
+      }
+    }
 
-        ws.onmessage = async (ev) => {
-        let msg: Record<string, unknown>;
-        try {
-          msg = JSON.parse(String(ev.data)) as Record<string, unknown>;
-        } catch {
-          return;
-        }
-        const remotePeer = typeof msg.peer === "string" ? msg.peer : "";
-        if (!remotePeer || remotePeer === this.state.selfPeer) return;
-        if (typeof msg.to === "string" && msg.to !== this.state.selfPeer) return;
+    return new Promise((resolve) => {
+      const ws = new WebSocket(primaryLocalUrl);
+      this.ws = ws;
+      let resolved = false;
 
-        const kind = String(msg.type || "");
-        if (kind === "presence_join" || kind === "presence_hello") {
-          const existing = this.peerStates.get(remotePeer);
-          this.peerStates.set(remotePeer, {
-            peerId: remotePeer,
-            label: peerDisplayLabel(remotePeer),
-            stream: existing?.stream || null,
-            micMuted: Boolean(msg.micMuted),
-            camOn: Boolean(msg.camOn),
-            screenOn: Boolean(msg.screenOn),
-            connectionState: existing?.connectionState || "connecting",
+      ws.onopen = () => {
+        this.emit({ status: "connected" });
+        const announce = () => {
+          this.sendSignal("presence_join", {
+            micMuted: !this.state.micOn,
+            camOn: this.state.camOn,
+            screenOn: this.state.screenOn,
           });
-          this.emit();
-
-          if (kind === "presence_join") {
-            this.sendSignal("presence_hello", {
-              to: remotePeer,
-              micMuted: !this.state.micOn,
-              camOn: this.state.camOn,
-              screenOn: this.state.screenOn,
-            });
+        };
+        announce();
+        if (this.syncTimer !== null) window.clearTimeout(this.syncTimer);
+        this.syncTimer = window.setTimeout(() => {
+          if (!this.closedIntentional && this.peerStates.size === 0) {
+            announce();
           }
-
-          const pc = this.getOrCreatePc(remotePeer);
-          if (this.state.selfPeer < remotePeer && pc.signalingState === "stable") {
-            await this.makeOffer(remotePeer, pc);
-          }
-        } else if (kind === "peer_media_state") {
-          const cur = this.peerStates.get(remotePeer);
-          if (cur) {
-            this.peerStates.set(remotePeer, {
-              ...cur,
-              micMuted: typeof msg.micMuted === "boolean" ? msg.micMuted : cur.micMuted,
-              camOn: typeof msg.camOn === "boolean" ? msg.camOn : cur.camOn,
-              screenOn: typeof msg.screenOn === "boolean" ? msg.screenOn : cur.screenOn,
-            });
-            this.emit();
-          }
-        } else if (kind === "presence_leave") {
-          this.removePeer(remotePeer);
-        } else if (kind === "webrtc_offer" && msg.sdp) {
-          const pc = this.getOrCreatePc(remotePeer);
-          const polite = this.state.selfPeer < remotePeer;
-          const collision =
-            Boolean(this.makingOffer.get(remotePeer)) || pc.signalingState !== "stable";
-          if (collision && !polite) return;
-          try {
-            await pc.setRemoteDescription(
-              new RTCSessionDescription(msg.sdp as RTCSessionDescriptionInit)
-            );
-            await pc.setLocalDescription();
-            this.sendSignal("webrtc_answer", { to: remotePeer, sdp: pc.localDescription });
-          } catch (e) {
-            this.emit({
-              warning: translateTemplate(getActiveUiLang(), "WebRTC offer hiba: {0}", "WebRTC offer error: {0}", [String(e)]),
-            });
-          }
-        } else if (kind === "webrtc_answer" && msg.sdp) {
-          const pc = this.getOrCreatePc(remotePeer);
-          try {
-            if (pc.signalingState === "have-local-offer") {
-              await pc.setRemoteDescription(
-                new RTCSessionDescription(msg.sdp as RTCSessionDescriptionInit)
-              );
-            }
-          } catch {
-            // ignore stale answer
-          }
-        } else if (kind === "webrtc_ice" && msg.candidate) {
-          const pc = this.getOrCreatePc(remotePeer);
-          try {
-            await pc.addIceCandidate(new RTCIceCandidate(msg.candidate as RTCIceCandidateInit));
-          } catch {
-            // ignore pre-SDP ICE race
-          }
+        }, 1200);
+        if (!resolved) {
+          resolved = true;
+          resolve();
         }
       };
 
+      ws.onmessage = (ev) => {
+        void this.handleIncomingSignal(String(ev.data));
+      };
+
       ws.onerror = () => {
-        if (!openedOnce && !retriedFallback && fallbackWsUrl) {
-          retriedFallback = true;
-          try {
-            ws.close();
-          } catch {
-            // ignore
-          }
-          openSocket(fallbackWsUrl);
-          return;
-        }
         if (!resolved) {
           resolved = true;
           this.emit({
-            status: "error",
-            warning: translatePair(
-              getActiveUiLang(),
-              "Nem sikerült csatlakozni a hívás-jelző szerverhez (/ws/call).",
-              "Failed to connect to call signaling server (/ws/call)."
-            ),
+            status: this.secondaryWs?.readyState === WebSocket.OPEN ? "connected" : "error",
+            warning:
+              this.secondaryWs?.readyState === WebSocket.OPEN
+                ? ""
+                : translatePair(
+                    getActiveUiLang(),
+                    "Nem sikerült csatlakozni a hívás-jelző szerverhez (/ws/call).",
+                    "Failed to connect to call signaling server (/ws/call)."
+                  ),
           });
           resolve();
         }
       };
 
       ws.onclose = () => {
-        if (!this.closedIntentional && this.state.status === "connected") {
+        if (!this.closedIntentional && this.state.status === "connected" && !this.secondaryWs) {
           this.emit({
             warning: translatePair(
               getActiveUiLang(),
@@ -480,19 +573,23 @@ export class TalkCallEngine {
           });
         }
       };
-      };
-      openSocket(wsUrl);
     });
   }
 
   private async makeOffer(remotePeer: string, pc: RTCPeerConnection) {
     try {
       this.makingOffer.set(remotePeer, true);
-      await pc.setLocalDescription();
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
       this.sendSignal("webrtc_offer", { to: remotePeer, sdp: pc.localDescription });
     } catch (e) {
       this.emit({
-        warning: translateTemplate(getActiveUiLang(), "Offer küldési hiba: {0}", "Offer send error: {0}", [String(e)]),
+        warning: translateTemplate(
+          getActiveUiLang(),
+          "Offer küldési hiba: {0}",
+          "Offer send error: {0}",
+          [String(e)]
+        ),
       });
     } finally {
       this.makingOffer.set(remotePeer, false);
@@ -533,10 +630,22 @@ export class TalkCallEngine {
 
     if (activeAudioTrack && this.state.localStream) {
       pc.addTrack(activeAudioTrack, this.state.localStream);
+    } else {
+      try {
+        pc.addTransceiver("audio", { direction: "recvonly" });
+      } catch {
+        // ignore if unsupported
+      }
     }
     if (activeVideoTrack) {
       const ownerStream = this.state.screenStream || this.state.localStream!;
       pc.addTrack(activeVideoTrack, ownerStream);
+    } else {
+      try {
+        pc.addTransceiver("video", { direction: "recvonly" });
+      } catch {
+        // ignore if unsupported
+      }
     }
 
     pc.onicecandidate = (ev) => {
@@ -546,8 +655,14 @@ export class TalkCallEngine {
     };
 
     pc.ontrack = (ev) => {
-      const stream =
-        ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+      let stream = this.peerStreams.get(remotePeer);
+      if (!stream) {
+        stream = new MediaStream();
+        this.peerStreams.set(remotePeer, stream);
+      }
+      if (!stream.getTracks().some((t) => t.id === ev.track.id)) {
+        stream.addTrack(ev.track);
+      }
       const prev = this.peerStates.get(remotePeer);
       this.peerStates.set(remotePeer, {
         peerId: remotePeer,
@@ -597,7 +712,10 @@ export class TalkCallEngine {
       }
       this.pcs.delete(remotePeer);
     }
+    this.pcs.delete(remotePeer);
     this.peerStates.delete(remotePeer);
+    this.peerStreams.delete(remotePeer);
+    this.pendingIce.delete(remotePeer);
     this.makingOffer.delete(remotePeer);
     this.emit();
   }
@@ -885,6 +1003,10 @@ export class TalkCallEngine {
   async leave(): Promise<void> {
     this.closedIntentional = true;
     this.stopAudioMeter();
+    if (this.syncTimer !== null) {
+      window.clearTimeout(this.syncTimer);
+      this.syncTimer = null;
+    }
     this.sendSignal("presence_leave");
     if (this.ws) {
       try {
@@ -893,6 +1015,14 @@ export class TalkCallEngine {
         // ignore
       }
       this.ws = null;
+    }
+    if (this.secondaryWs) {
+      try {
+        this.secondaryWs.close();
+      } catch {
+        // ignore
+      }
+      this.secondaryWs = null;
     }
     this.pcs.forEach((pc) => {
       try {
@@ -903,7 +1033,10 @@ export class TalkCallEngine {
     });
     this.pcs.clear();
     this.peerStates.clear();
+    this.peerStreams.clear();
+    this.pendingIce.clear();
     this.makingOffer.clear();
+    this.seenSignals.clear();
 
     if (this.manualPc) {
       try {

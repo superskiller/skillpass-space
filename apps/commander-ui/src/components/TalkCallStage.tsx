@@ -50,8 +50,11 @@ const StreamVideo: React.FC<{
 }> = ({ stream, muted, mirrored }) => {
   const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
-    if (ref.current) {
-      ref.current.srcObject = stream;
+    const el = ref.current;
+    if (!el) return;
+    el.srcObject = stream;
+    if (stream) {
+      el.play().catch(() => {});
     }
   }, [stream]);
   return (
@@ -63,6 +66,19 @@ const StreamVideo: React.FC<{
       className={mirrored ? "mirrored" : ""}
     />
   );
+};
+
+const StreamAudio: React.FC<{ stream: MediaStream | null }> = ({ stream }) => {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.srcObject = stream;
+    if (stream) {
+      el.play().catch(() => {});
+    }
+  }, [stream]);
+  return <audio ref={ref} autoPlay playsInline style={{ display: "none" }} />;
 };
 
 function formatElapsed(startedAtMs: number | null, nowMs: number): string {
@@ -318,7 +334,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
                   <div className="talk-avatar-badge">{p.label.slice(0, 2).toUpperCase()}</div>
                 )}
                 {p.stream && p.stream.getVideoTracks().length === 0 && (
-                  <StreamVideo stream={p.stream} />
+                  <StreamAudio stream={p.stream} />
                 )}
                 <div className="talk-tile-footer">
                   <span>
