@@ -1947,6 +1947,10 @@
     "AI letiltva",
     "Core UI"
   ],
+  "AI HAT Accelerator": [
+    "AI HAT gyorsító",
+    "Core UI"
+  ],
   "AI IDE": [
     "AI IDE",
     "AgentPass"
@@ -5687,6 +5691,10 @@
     "Felderített MCP eszközök: {0}",
     "Core UI"
   ],
+  "Discrete GPU": [
+    "Dedikált GPU",
+    "Core UI"
+  ],
   "Disk (GB)": [
     "Méret (GB)",
     "ModelPass"
@@ -8591,6 +8599,10 @@
     "Ép",
     "Core UI"
   ],
+  "Integrated GPU": [
+    "Integrált GPU",
+    "Core UI"
+  ],
   "Integrity: {0} · Entries: {1} · BLAKE3 head: {2}": [
     "Állapot: {0} · Bejegyzések: {1} · BLAKE3 fej: {2}",
     "Settings & Auth"
@@ -11322,6 +11334,10 @@
   "Notify TalkPass": [
     "TalkPass riasztás küldése",
     "AgentPass"
+  ],
+  "NPU Accelerator": [
+    "NPU gyorsító",
+    "Core UI"
   ],
   "ntfy (Basic Auth)": [
     "ntfy (Felhasználónév + Jelszó)",

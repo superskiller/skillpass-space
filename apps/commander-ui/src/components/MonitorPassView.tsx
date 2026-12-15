@@ -1005,6 +1005,59 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                 </div>
               </div>
 
+              {/* GPU / NPU / Raspberry Pi AI HAT & Mobile SoC Accelerators */}
+              {snapshot.accelerators && snapshot.accelerators.length > 0 && (
+                <div className="mp-spec-grid" data-testid="monitor-accelerators-grid">
+                  {snapshot.accelerators.map((acc, idx) => {
+                    const kindLabel =
+                      acc.kind === "ai_hat"
+                        ? tr("AI HAT gyorsító", "AI HAT Accelerator")
+                        : acc.kind === "npu"
+                        ? tr("NPU gyorsító", "NPU Accelerator")
+                        : acc.kind === "igpu"
+                        ? tr("Integrált GPU", "Integrated GPU")
+                        : tr("Dedikált GPU", "Discrete GPU");
+                    const vramUsedGb =
+                      acc.vram_used_mb != null ? (acc.vram_used_mb / 1024).toFixed(1) : null;
+                    const vramTotalGb =
+                      acc.vram_total_mb != null ? (acc.vram_total_mb / 1024).toFixed(1) : null;
+                    return (
+                      <div key={`${acc.name}-${idx}`} className="mp-spec-tile">
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 6,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span className="mp-spec-label">
+                            <Zap size={12} /> {acc.vendor} · {kindLabel}
+                          </span>
+                          <span className="pill-badge primary">{acc.backend}</span>
+                        </div>
+                        <strong className="mp-spec-val">{acc.name}</strong>
+                        <span className="muted-sm">
+                          {[
+                            vramTotalGb != null
+                              ? vramUsedGb != null
+                                ? `VRAM ${vramUsedGb} / ${vramTotalGb} GB`
+                                : `VRAM ${vramTotalGb} GB`
+                              : "",
+                            acc.utilization_pct != null ? `${acc.utilization_pct.toFixed(0)}%` : "",
+                            acc.temp_celsius != null ? `${acc.temp_celsius.toFixed(1)} °C` : "",
+                            acc.driver_or_fw || "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || acc.detail}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Clickable CPU / RAM / Thermal / Live Network Gauges */}
               <div className="mp-gauge-grid">
                 <button

@@ -238,9 +238,20 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
                   <span className="mp-hw-spec-chip">
                     🧠 {hardware.total_ram_gb.toFixed(0)} GB RAM
                   </span>
+                  {typeof hardware.total_vram_gb === "number" && hardware.total_vram_gb > 0 && (
+                    <span className="mp-hw-spec-chip">
+                      {`🎮 ${hardware.total_vram_gb.toFixed(1)} GB VRAM`}
+                    </span>
+                  )}
                   <span className="mp-hw-spec-chip">
                     💾 {hardware.free_disk_gb.toFixed(1)} GB {tr("szabad hely", "free")}
                   </span>
+                  {hardware.accelerators &&
+                    hardware.accelerators.slice(0, 2).map((acc, idx) => (
+                      <span key={`${acc.name}-${idx}`} className="mp-hw-spec-chip">
+                        {`⚡ ${acc.vendor} ${acc.kind === "ai_hat" ? "AI HAT" : acc.kind.toUpperCase()} · ${acc.backend}`}
+                      </span>
+                    ))}
                 </div>
               </div>
             </div>

@@ -325,8 +325,8 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         api.getAgentGovernance().catch(() => null),
       ]);
       let nextAgents: AgentDto[] = [];
-      if (gov) setGovernance(gov);
-      if (scanRes) {
+      if (gov && Array.isArray(gov.approvals)) setGovernance(gov);
+      if (scanRes && Array.isArray(scanRes.agents)) {
         nextAgents = scanRes.agents;
         setMachineScan(scanRes);
         setAgents(scanRes.agents);
@@ -338,9 +338,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         }
       } else {
         const ags = await api.listAgents().catch(() => [] as AgentDto[]);
-        nextAgents = ags;
-        setAgents(ags);
-        if (ags.length > 0) setDispatchAgentId((cur) => cur || ags[0].id);
+        const safeAgs = Array.isArray(ags) ? ags : [];
+        nextAgents = safeAgs;
+        setAgents(safeAgs);
+        if (safeAgs.length > 0) setDispatchAgentId((cur) => cur || safeAgs[0].id);
       }
       setSessions(sess);
       setProjects(prjs);
@@ -653,8 +654,8 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
             >
               <ShieldCheck size={14} />{" "}
               {tr("Jogosultság & Jóváhagyás", "Governance & Approvals")}
-              {(governance?.approvals.filter((a) => a.status === "pending").length ?? 0) > 0
-                ? ` (${governance!.approvals.filter((a) => a.status === "pending").length})`
+              {((governance?.approvals ?? []).filter((a) => a.status === "pending").length) > 0
+                ? ` (${(governance?.approvals ?? []).filter((a) => a.status === "pending").length})`
                 : ""}
             </button>
             <button

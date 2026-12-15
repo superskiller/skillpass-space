@@ -3139,6 +3139,26 @@ pub async fn queue_jobs_execute_handler(
 // 6. ModellPass Handlers (Hardware Profiler & SkillPass.space Model Registry)
 // =========================================================================
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MonitorAcceleratorDto {
+    pub name: String,
+    pub vendor: String,
+    pub kind: String, // "gpu" | "npu" | "ai_hat" | "igpu"
+    pub backend: String,
+    #[serde(default)]
+    pub vram_total_mb: Option<u64>,
+    #[serde(default)]
+    pub vram_used_mb: Option<u64>,
+    #[serde(default)]
+    pub utilization_pct: Option<f64>,
+    #[serde(default)]
+    pub temp_celsius: Option<f64>,
+    #[serde(default)]
+    pub driver_or_fw: Option<String>,
+    #[serde(default)]
+    pub detail: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct HostHardwareProfileDto {
     pub os: String,
@@ -3149,6 +3169,10 @@ pub struct HostHardwareProfileDto {
     pub free_disk_gb: f64,
     pub apple_silicon: bool,
     pub metal_or_gpu: String,
+    #[serde(default)]
+    pub total_vram_gb: f64,
+    #[serde(default)]
+    pub accelerators: Vec<MonitorAcceleratorDto>,
     pub runtimes: Vec<String>,
 }
 

@@ -2349,6 +2349,19 @@ export interface SpaceCreditSummaryDto {
 }
 
 // ModellPass
+export interface MonitorAcceleratorDto {
+  name: string;
+  vendor: string;
+  kind: "gpu" | "npu" | "ai_hat" | "igpu" | string;
+  backend: string;
+  vram_total_mb?: number | null;
+  vram_used_mb?: number | null;
+  utilization_pct?: number | null;
+  temp_celsius?: number | null;
+  driver_or_fw?: string | null;
+  detail: string;
+}
+
 export interface HostHardwareProfileDto {
   os: string;
   arch: string;
@@ -2358,6 +2371,8 @@ export interface HostHardwareProfileDto {
   free_disk_gb: number;
   apple_silicon: boolean;
   metal_or_gpu: string;
+  total_vram_gb?: number;
+  accelerators?: MonitorAcceleratorDto[];
   runtimes: string[];
 }
 
@@ -3143,6 +3158,8 @@ export interface MonitorSnapshotDto {
   swap_used_bytes: number;
   apple_silicon: boolean;
   metal_or_gpu: string;
+  total_vram_gb?: number;
+  accelerators?: MonitorAcceleratorDto[];
   runtimes: string[];
   disks: MonitorDiskDto[];
   networks: MonitorNetIfaceDto[];

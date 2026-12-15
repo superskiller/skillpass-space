@@ -22,7 +22,7 @@ use sysinfo::{Components, Disks, Networks, ProcessesToUpdate, System};
 
 use filepass_vault::{CreateTalkMessageReq, DeviceDirectoryDto};
 
-use crate::suite::HostHardwareProfileDto;
+use crate::suite::{HostHardwareProfileDto, MonitorAcceleratorDto};
 use crate::{AppState, api_err, local_machine_label, now_unix_ms, updater_base_dir};
 
 fn default_true() -> bool {
@@ -294,6 +294,10 @@ pub struct MonitorSnapshotDto {
     pub swap_used_bytes: u64,
     pub apple_silicon: bool,
     pub metal_or_gpu: String,
+    #[serde(default)]
+    pub total_vram_gb: f64,
+    #[serde(default)]
+    pub accelerators: Vec<MonitorAcceleratorDto>,
     pub runtimes: Vec<String>,
     pub disks: Vec<MonitorDiskDto>,
     pub networks: Vec<MonitorNetIfaceDto>,
@@ -335,6 +339,7 @@ static HW_PROFILE_CACHE: OnceLock<Mutex<(u64, HostHardwareProfileDto)>> = OnceLo
 static SEC_SENSOR_CACHE: OnceLock<Mutex<(u64, Vec<MonitorSecuritySensorDto>)>> = OnceLock::new();
 static LINK_MEDIA_CACHE: OnceLock<Mutex<(u64, LinkMediaInfo)>> = OnceLock::new();
 static THERMAL_CACHE: OnceLock<Mutex<(u64, (Option<f32>, String))>> = OnceLock::new();
+static ACCEL_CACHE: OnceLock<Mutex<(u64, Vec<MonitorAcceleratorDto>)>> = OnceLock::new();
 #[derive(Debug, Clone, Default)]
 struct ProcAggEntry {
     cpu: f64,
@@ -346,22 +351,155 @@ static PROC_CACHE: OnceLock<Mutex<(u64, MonitorProcessesResponseDto, HashMap<Str
     OnceLock::new();
 static PERSISTENT_SYS: OnceLock<Mutex<(u64, System)>> = OnceLock::new();
 
+#[cfg(target_os = "windows")]
+fn configure_hidden_command(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(target_os = "windows"))]
+fn configure_hidden_command(_cmd: &mut Command) {}
+
+pub(crate) fn resolve_command_path(bin: &str) -> Option<PathBuf> {
+    let trimmed = bin.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let direct = PathBuf::from(trimmed);
+    if direct.components().count() > 1 && direct.is_file() {
+        return Some(direct);
+    }
+
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
+    let mut candidate_names = vec![trimmed.to_string()];
+    #[cfg(target_os = "windows")]
+    {
+        let lower = trimmed.to_ascii_lowercase();
+        if !lower.ends_with(".exe") && !lower.ends_with(".cmd") && !lower.ends_with(".bat") {
+            candidate_names.push(format!("{trimmed}.exe"));
+            candidate_names.push(format!("{trimmed}.cmd"));
+            candidate_names.push(format!("{trimmed}.bat"));
+        }
+    }
+
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            for name in &candidate_names {
+                let p = dir.join(name);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+
+    let mut extra_dirs: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        for key in ["LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)", "SystemRoot", "USERPROFILE"] {
+            if let Some(val) = std::env::var_os(key) {
+                let base = PathBuf::from(val);
+                match key {
+                    "LOCALAPPDATA" => {
+                        extra_dirs.push(base.join("Programs").join("Ollama"));
+                        extra_dirs.push(base.join("Programs").join("LM Studio"));
+                        extra_dirs.push(base.join("Programs").join("cursor"));
+                        extra_dirs.push(base.join("Programs").join("Microsoft VS Code").join("bin"));
+                        extra_dirs.push(base.join("Programs").join("Antigravity"));
+                        extra_dirs.push(base.join("Programs").join("Windsurf"));
+                        extra_dirs.push(base.join("Microsoft").join("WindowsApps"));
+                        for minor in ["Python313", "Python312", "Python311", "Python310"] {
+                            extra_dirs.push(base.join("Programs").join("Python").join(minor));
+                        }
+                    }
+                    "APPDATA" => {
+                        extra_dirs.push(base.join("npm"));
+                    }
+                    "ProgramFiles" => {
+                        extra_dirs.push(base.join("Ollama"));
+                        extra_dirs.push(base.join("NVIDIA Corporation").join("NVSMI"));
+                        extra_dirs.push(base.join("Git").join("cmd"));
+                        extra_dirs.push(base.join("Docker").join("Docker").join("resources").join("bin"));
+                        extra_dirs.push(base.join("RedHat").join("Podman"));
+                        extra_dirs.push(base.join("ffmpeg").join("bin"));
+                    }
+                    "SystemRoot" => {
+                        extra_dirs.push(base.join("System32"));
+                        extra_dirs.push(base.clone());
+                    }
+                    "USERPROFILE" => {
+                        extra_dirs.push(base.join(".local").join("bin"));
+                        extra_dirs.push(base.join(".cargo").join("bin"));
+                        extra_dirs.push(base.join("scoop").join("shims"));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        extra_dirs.extend([
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/bin"),
+            PathBuf::from("/usr/local/cuda/bin"),
+        ]);
+        if let Some(home) = std::env::var_os("HOME") {
+            let h = PathBuf::from(home);
+            extra_dirs.push(h.join(".local").join("bin"));
+            extra_dirs.push(h.join(".cargo").join("bin"));
+            extra_dirs.push(h.join(".nvm").join("versions").join("node"));
+        }
+    }
+
+    for dir in extra_dirs {
+        for name in &candidate_names {
+            let p = dir.join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("where.exe");
+        cmd.arg(trimmed);
+        configure_hidden_command(&mut cmd);
+        if let Ok(out) = cmd.output()
+            && out.status.success()
+        {
+            if let Some(first) = String::from_utf8_lossy(&out.stdout).lines().next() {
+                let p = PathBuf::from(first.trim());
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+
+    None
+}
+
 pub(crate) fn cmd_exists(bin: &str) -> bool {
-    Command::new("which")
-        .arg(bin)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    resolve_command_path(bin).is_some()
 }
 
 pub(crate) fn python_module_exists(module: &str) -> bool {
-    for py in ["python3", "python"] {
-        if let Ok(out) = Command::new(py)
-            .args([
-                "-c",
-                &format!("import importlib.util,sys;sys.exit(0 if importlib.util.find_spec('{module}') else 1)"),
-            ])
-            .output()
+    for py in ["python3", "python", "py"] {
+        let Some(py_path) = resolve_command_path(py) else {
+            continue;
+        };
+        let mut cmd = Command::new(py_path);
+        cmd.args([
+            "-c",
+            &format!("import importlib.util,sys;sys.exit(0 if importlib.util.find_spec('{module}') else 1)"),
+        ]);
+        configure_hidden_command(&mut cmd);
+        if let Ok(out) = cmd.output()
             && out.status.success()
         {
             return true;
@@ -372,8 +510,28 @@ pub(crate) fn python_module_exists(module: &str) -> bool {
 
 fn detect_runtimes() -> Vec<String> {
     let mut runtimes = Vec::new();
-    for tool in ["ollama", "python3", "ffmpeg", "huggingface-cli", "git", "mlx_lm"] {
-        if cmd_exists(tool) {
+    for tool in [
+        "ollama",
+        "python3",
+        "ffmpeg",
+        "huggingface-cli",
+        "git",
+        "mlx_lm",
+        "llama-server",
+        "docker",
+        "podman",
+        "hailortcli",
+        "nvidia-smi",
+        "rocm-smi",
+    ] {
+        let found = if tool == "python3" {
+            cmd_exists("python3") || cmd_exists("python") || cmd_exists("py")
+        } else if tool == "llama-server" {
+            cmd_exists("llama-server") || cmd_exists("llama-cli")
+        } else {
+            cmd_exists(tool)
+        };
+        if found {
             runtimes.push(tool.to_string());
         }
     }
@@ -381,6 +539,597 @@ fn detect_runtimes() -> Vec<String> {
         runtimes.push("mlx_lm".to_string());
     }
     runtimes
+}
+
+#[allow(dead_code)]
+pub(crate) fn parse_nvidia_smi_csv(raw: &str) -> Vec<MonitorAcceleratorDto> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = trimmed.split(',').map(str::trim).collect();
+        if cols.is_empty() || cols[0].is_empty() {
+            continue;
+        }
+        let name = cols[0].to_string();
+        let vram_total_mb = cols.get(1).and_then(|s| s.parse::<u64>().ok());
+        let vram_used_mb = cols.get(2).and_then(|s| s.parse::<u64>().ok());
+        let utilization_pct = cols.get(3).and_then(|s| s.parse::<f64>().ok());
+        let temp_celsius = cols.get(4).and_then(|s| s.parse::<f64>().ok());
+        let driver_or_fw = cols
+            .get(5)
+            .map(|s| s.to_string())
+            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("N/A"));
+        let vram_label = vram_total_mb
+            .map(|mb| format!("{:.1} GB VRAM", mb as f64 / 1024.0))
+            .unwrap_or_else(|| "CUDA".to_string());
+        out.push(MonitorAcceleratorDto {
+            name,
+            vendor: "NVIDIA".to_string(),
+            kind: "gpu".to_string(),
+            backend: "CUDA".to_string(),
+            vram_total_mb,
+            vram_used_mb,
+            utilization_pct,
+            temp_celsius,
+            driver_or_fw: driver_or_fw.clone(),
+            detail: match driver_or_fw {
+                Some(drv) => format!("NVIDIA CUDA · {vram_label} · Driver {drv}"),
+                None => format!("NVIDIA CUDA · {vram_label}"),
+            },
+        });
+    }
+    out
+}
+
+#[allow(dead_code)]
+pub(crate) fn parse_hailo_identify(raw: &str, temp_c: Option<f64>) -> Option<MonitorAcceleratorDto> {
+    let mut arch: Option<String> = None;
+    let mut fw: Option<String> = None;
+    let mut board_name: Option<String> = None;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if let Some((_, val)) = trimmed.split_once(':') {
+            let v = val.trim();
+            if lower.contains("device architecture") {
+                arch = Some(v.to_string());
+            } else if lower.contains("firmware version") {
+                fw = Some(v.to_string());
+            } else if lower.contains("board name") {
+                board_name = Some(v.to_string());
+            }
+        }
+    }
+    let arch_str = arch.as_deref().unwrap_or("");
+    if arch_str.is_empty() && !raw.to_ascii_lowercase().contains("hailo") {
+        return None;
+    }
+    let is_8l = arch_str.to_ascii_uppercase().contains("8L");
+    let tops = if is_8l { "13 TOPS" } else { "26 TOPS" };
+    let model_name = if !arch_str.is_empty() {
+        format!("Raspberry Pi AI HAT ({arch_str})")
+    } else {
+        board_name.unwrap_or_else(|| "Raspberry Pi Hailo AI HAT".to_string())
+    };
+    Some(MonitorAcceleratorDto {
+        name: model_name,
+        vendor: "Hailo".to_string(),
+        kind: "ai_hat".to_string(),
+        backend: "HailoRT".to_string(),
+        vram_total_mb: None,
+        vram_used_mb: None,
+        utilization_pct: None,
+        temp_celsius: temp_c,
+        driver_or_fw: fw.clone(),
+        detail: match fw {
+            Some(f) => format!("Hailo-8 AI HAT · {tops} INT8 · FW {f}"),
+            None => format!("Hailo AI HAT · {tops} INT8"),
+        },
+    })
+}
+
+#[allow(dead_code)]
+pub(crate) fn parse_win32_video_controllers_json(raw: &str) -> Vec<MonitorAcceleratorDto> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+        return Vec::new();
+    };
+    let items: Vec<&serde_json::Value> = match &val {
+        serde_json::Value::Array(arr) => arr.iter().collect(),
+        obj @ serde_json::Value::Object(_) => vec![obj],
+        _ => Vec::new(),
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let name = item
+            .get("Name")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("");
+        if name.is_empty() {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        if lower.contains("microsoft basic display") || lower.contains("parsec virtual") {
+            continue;
+        }
+        let vendor = if lower.contains("nvidia") {
+            "NVIDIA"
+        } else if lower.contains("amd") || lower.contains("radeon") {
+            "AMD"
+        } else if lower.contains("intel") {
+            "Intel"
+        } else if lower.contains("qualcomm") || lower.contains("adreno") {
+            "Qualcomm"
+        } else {
+            "Other"
+        };
+        let adapter_ram_bytes = item.get("AdapterRAM").and_then(|v| v.as_u64()).unwrap_or(0);
+        let vram_total_mb = if adapter_ram_bytes >= 64 * 1024 * 1024 {
+            Some(adapter_ram_bytes / (1024 * 1024))
+        } else {
+            None
+        };
+        let drv = item
+            .get("DriverVersion")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let is_igpu = lower.contains("uhd")
+            || lower.contains("iris")
+            || (vendor == "AMD" && lower.contains("graphics") && vram_total_mb.unwrap_or(0) <= 2048);
+        let backend = if vendor == "NVIDIA" {
+            "CUDA / DirectML"
+        } else {
+            "DirectML / Vulkan"
+        };
+        out.push(MonitorAcceleratorDto {
+            name: name.to_string(),
+            vendor: vendor.to_string(),
+            kind: if is_igpu { "igpu" } else { "gpu" }.to_string(),
+            backend: backend.to_string(),
+            vram_total_mb,
+            vram_used_mb: None,
+            utilization_pct: None,
+            temp_celsius: None,
+            driver_or_fw: drv.clone(),
+            detail: match (vram_total_mb, drv) {
+                (Some(mb), Some(d)) => format!("{backend} · {:.1} GB · Driver {d}", mb as f64 / 1024.0),
+                (Some(mb), None) => format!("{backend} · {:.1} GB VRAM", mb as f64 / 1024.0),
+                (None, Some(d)) => format!("{backend} · Driver {d}"),
+                _ => backend.to_string(),
+            },
+        });
+    }
+    out
+}
+
+#[allow(dead_code)]
+pub(crate) fn parse_win32_npu_entities_json(raw: &str) -> Vec<MonitorAcceleratorDto> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+        return Vec::new();
+    };
+    let items: Vec<&serde_json::Value> = match &val {
+        serde_json::Value::Array(arr) => arr.iter().collect(),
+        obj @ serde_json::Value::Object(_) => vec![obj],
+        _ => Vec::new(),
+    };
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for item in items {
+        let name = item
+            .get("Name")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("");
+        if name.is_empty() || !seen.insert(name.to_ascii_lowercase()) {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        let vendor = if lower.contains("intel") {
+            "Intel"
+        } else if lower.contains("amd") || lower.contains("ryzen") {
+            "AMD"
+        } else if lower.contains("qualcomm") || lower.contains("hexagon") {
+            "Qualcomm"
+        } else {
+            "Other"
+        };
+        out.push(MonitorAcceleratorDto {
+            name: name.to_string(),
+            vendor: vendor.to_string(),
+            kind: "npu".to_string(),
+            backend: "DirectML NPU".to_string(),
+            vram_total_mb: None,
+            vram_used_mb: None,
+            utilization_pct: None,
+            temp_celsius: None,
+            driver_or_fw: None,
+            detail: format!("{vendor} NPU · DirectML / ONNX Runtime"),
+        });
+    }
+    out
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn probe_nvidia_smi() -> Vec<MonitorAcceleratorDto> {
+    let Some(smi_path) = resolve_command_path("nvidia-smi") else {
+        return Vec::new();
+    };
+    let mut cmd = Command::new(smi_path);
+    cmd.args([
+        "--query-gpu=name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version",
+        "--format=csv,noheader,nounits",
+    ]);
+    configure_hidden_command(&mut cmd);
+    let Ok(out) = cmd.output() else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    parse_nvidia_smi_csv(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto> {
+    let mut accels: Vec<MonitorAcceleratorDto> = Vec::new();
+
+    #[cfg(target_os = "macos")]
+    {
+        let apple_silicon = std::env::consts::ARCH == "aarch64";
+        let mut gpu_name = if apple_silicon {
+            "Apple Silicon GPU".to_string()
+        } else {
+            "macOS GPU".to_string()
+        };
+        let mut metal_ver: Option<String> = None;
+        let mut cores_label = String::new();
+        if let Ok(out) = Command::new("system_profiler").args(["SPDisplaysDataType"]).output()
+            && out.status.success()
+        {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            for line in txt.lines() {
+                let t = line.trim();
+                if let Some(v) = t.strip_prefix("Chipset Model:") {
+                    let c = v.trim();
+                    if !c.is_empty() {
+                        gpu_name = c.to_string();
+                    }
+                } else if let Some(v) = t.strip_prefix("Total Number of Cores:") {
+                    let c = v.trim();
+                    if !c.is_empty() {
+                        cores_label = format!("{c}-core ");
+                    }
+                } else if let Some(v) = t.strip_prefix("Metal Support:") {
+                    let c = v.trim();
+                    if !c.is_empty() {
+                        metal_ver = Some(c.to_string());
+                    }
+                }
+            }
+        }
+        let unified_vram_mb = if apple_silicon && total_ram_gb > 0.0 {
+            Some(((total_ram_gb * 0.75) * 1024.0).round() as u64)
+        } else {
+            None
+        };
+        accels.push(MonitorAcceleratorDto {
+            name: gpu_name.clone(),
+            vendor: if apple_silicon { "Apple" } else { "Other" }.to_string(),
+            kind: "gpu".to_string(),
+            backend: "Metal".to_string(),
+            vram_total_mb: unified_vram_mb,
+            vram_used_mb: None,
+            utilization_pct: None,
+            temp_celsius: None,
+            driver_or_fw: metal_ver.clone(),
+            detail: format!(
+                "{}{} · {:.0} GB Unified Memory",
+                cores_label,
+                metal_ver.as_deref().unwrap_or("Metal GPU"),
+                total_ram_gb
+            ),
+        });
+        if apple_silicon {
+            accels.push(MonitorAcceleratorDto {
+                name: "Apple Neural Engine (ANE)".to_string(),
+                vendor: "Apple".to_string(),
+                kind: "npu".to_string(),
+                backend: "ANE / MLX".to_string(),
+                vram_total_mb: None,
+                vram_used_mb: None,
+                utilization_pct: None,
+                temp_celsius: None,
+                driver_or_fw: Some("CoreML / MLX".to_string()),
+                detail: "Apple Neural Engine · CoreML & MLX accelerated inference".to_string(),
+            });
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = total_ram_gb;
+        let mut has_nvidia = false;
+        let nvidia = probe_nvidia_smi();
+        if !nvidia.is_empty() {
+            has_nvidia = true;
+            accels.extend(nvidia);
+        }
+
+        if let Some(ps) = resolve_command_path("powershell") {
+            let mut cmd = Command::new(&ps);
+            cmd.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,DriverVersion | ConvertTo-Json -Compress",
+            ]);
+            configure_hidden_command(&mut cmd);
+            if let Ok(out) = cmd.output()
+                && out.status.success()
+            {
+                let parsed = parse_win32_video_controllers_json(&String::from_utf8_lossy(&out.stdout));
+                for gpu in parsed {
+                    if has_nvidia && gpu.vendor == "NVIDIA" {
+                        continue;
+                    }
+                    accels.push(gpu);
+                }
+            }
+
+            let mut npu_cmd = Command::new(&ps);
+            npu_cmd.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match 'NPU|Neural|AI Boost|Ryzen AI|Copilot' } | Select-Object Name | ConvertTo-Json -Compress",
+            ]);
+            configure_hidden_command(&mut npu_cmd);
+            if let Ok(out) = npu_cmd.output()
+                && out.status.success()
+            {
+                accels.extend(parse_win32_npu_entities_json(&String::from_utf8_lossy(&out.stdout)));
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let _ = total_ram_gb;
+        let nvidia = probe_nvidia_smi();
+        let has_nvidia = !nvidia.is_empty();
+        accels.extend(nvidia);
+
+        // AMD ROCm / Intel DRM sysfs inspection
+        if let Ok(entries) = fs::read_dir("/sys/class/drm") {
+            for ent in entries.flatten() {
+                let fname = ent.file_name().to_string_lossy().to_string();
+                if !fname.starts_with("card") || fname.contains('-') {
+                    continue;
+                }
+                let dev_dir = ent.path().join("device");
+                let vendor_hex = fs::read_to_string(dev_dir.join("vendor"))
+                    .unwrap_or_default()
+                    .trim()
+                    .to_ascii_lowercase();
+                if vendor_hex == "0x10de" && has_nvidia {
+                    continue;
+                }
+                let (vendor, backend, default_name) = match vendor_hex.as_str() {
+                    "0x1002" => ("AMD", "ROCm / Vulkan", "AMD Radeon GPU"),
+                    "0x8086" => ("Intel", "oneAPI / Vulkan", "Intel Graphics GPU"),
+                    "0x10de" => ("NVIDIA", "CUDA", "NVIDIA GPU"),
+                    _ => continue,
+                };
+                let vram_total_mb = fs::read_to_string(dev_dir.join("mem_info_vram_total"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                    .map(|b| b / (1024 * 1024));
+                let vram_used_mb = fs::read_to_string(dev_dir.join("mem_info_vram_used"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                    .map(|b| b / (1024 * 1024));
+                let util_pct = fs::read_to_string(dev_dir.join("gpu_busy_percent"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<f64>().ok());
+                accels.push(MonitorAcceleratorDto {
+                    name: default_name.to_string(),
+                    vendor: vendor.to_string(),
+                    kind: if vendor == "Intel" && vram_total_mb.is_none() { "igpu" } else { "gpu" }.to_string(),
+                    backend: backend.to_string(),
+                    vram_total_mb,
+                    vram_used_mb,
+                    utilization_pct: util_pct,
+                    temp_celsius: None,
+                    driver_or_fw: None,
+                    detail: match vram_total_mb {
+                        Some(mb) => format!("{vendor} {backend} · {:.1} GB VRAM", mb as f64 / 1024.0),
+                        None => format!("{vendor} {backend}"),
+                    },
+                });
+            }
+        }
+
+        // Raspberry Pi Hailo AI HAT / AI HAT+ (/dev/hailo* + hailortcli + vcgencmd)
+        let hailo_dev_present = std::path::Path::new("/dev/hailo0").exists();
+        let mut hailo_temp = fs::read_to_string("/sys/class/hailo_chardev/hailo0/temp")
+            .ok()
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .map(|t| if t > 200.0 { round1(t / 1000.0) } else { round1(t) });
+        if hailo_temp.is_none()
+            && let Some(vc) = resolve_command_path("vcgencmd")
+            && let Ok(out) = Command::new(vc).args(["measure_temp"]).output()
+            && out.status.success()
+        {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            if let Some(num) = txt.trim().strip_prefix("temp=").and_then(|s| s.strip_suffix("'C")) {
+                hailo_temp = num.trim().parse::<f64>().ok().map(round1);
+            }
+        }
+        if let Some(hailo_cli) = resolve_command_path("hailortcli")
+            && let Ok(out) = Command::new(hailo_cli).args(["fw-control", "identify"]).output()
+            && out.status.success()
+            && let Some(dto) = parse_hailo_identify(&String::from_utf8_lossy(&out.stdout), hailo_temp)
+        {
+            accels.push(dto);
+        } else if hailo_dev_present {
+            accels.push(MonitorAcceleratorDto {
+                name: "Raspberry Pi Hailo AI HAT".to_string(),
+                vendor: "Hailo".to_string(),
+                kind: "ai_hat".to_string(),
+                backend: "HailoRT".to_string(),
+                vram_total_mb: None,
+                vram_used_mb: None,
+                utilization_pct: None,
+                temp_celsius: hailo_temp,
+                driver_or_fw: None,
+                detail: "Hailo AI HAT detected (/dev/hailo0)".to_string(),
+            });
+        }
+
+        if let Ok(dt_model) = fs::read_to_string("/proc/device-tree/model") {
+            let model_clean = dt_model.trim_end_matches('\0').trim();
+            if model_clean.contains("Raspberry Pi") {
+                accels.push(MonitorAcceleratorDto {
+                    name: format!("{model_clean} VideoCore GPU"),
+                    vendor: "ARM".to_string(),
+                    kind: "igpu".to_string(),
+                    backend: "Vulkan / OpenGL ES".to_string(),
+                    vram_total_mb: None,
+                    vram_used_mb: None,
+                    utilization_pct: None,
+                    temp_celsius: hailo_temp,
+                    driver_or_fw: None,
+                    detail: "Raspberry Pi SoC VideoCore GPU".to_string(),
+                });
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let _ = total_ram_gb;
+        let getprop = |key: &str| -> String {
+            Command::new("getprop")
+                .arg(key)
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default()
+        };
+        let chip = getprop("ro.soc.model");
+        let board = getprop("ro.board.platform");
+        let egl = getprop("ro.hardware.egl");
+        let hw = getprop("ro.hardware.chipname");
+        let combined = format!("{chip} {board} {egl} {hw}").to_ascii_lowercase();
+        let vendor = if combined.contains("adreno") || combined.contains("qcom") || combined.contains("qualcomm") {
+            "Qualcomm"
+        } else if combined.contains("tensor") || combined.contains("google") {
+            "Google"
+        } else if combined.contains("mali") || combined.contains("exynos") || combined.contains("mediatek") {
+            "ARM"
+        } else {
+            "Other"
+        };
+        let soc_label = [chip, board, egl]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let temp_c = std::fs::read_dir("/sys/class/thermal")
+            .ok()
+            .and_then(|rd| {
+                rd.flatten()
+                    .filter_map(|e| fs::read_to_string(e.path().join("temp")).ok())
+                    .filter_map(|s| s.trim().parse::<f64>().ok())
+                    .map(|raw| if raw > 200.0 { raw / 1000.0 } else { raw })
+                    .find(|&t| t > 10.0 && t < 115.0)
+                    .map(round1)
+            });
+        accels.push(MonitorAcceleratorDto {
+            name: if soc_label.is_empty() {
+                "Android Mobile GPU / NPU".to_string()
+            } else {
+                soc_label
+            },
+            vendor: vendor.to_string(),
+            kind: "gpu".to_string(),
+            backend: "Vulkan / NNAPI".to_string(),
+            vram_total_mb: None,
+            vram_used_mb: None,
+            utilization_pct: None,
+            temp_celsius: temp_c,
+            driver_or_fw: None,
+            detail: "Android GPU & NNAPI NPU accelerator".to_string(),
+        });
+    }
+
+    accels
+}
+
+pub fn detect_accelerators_cached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto> {
+    let now_ms = now_unix_ms();
+    let cache = ACCEL_CACHE.get_or_init(|| Mutex::new((0, Vec::new())));
+    if let Ok(guard) = cache.lock()
+        && guard.0 > 0
+        && now_ms.saturating_sub(guard.0) < 15_000
+    {
+        return guard.1.clone();
+    }
+    let fresh = detect_accelerators_uncached(total_ram_gb);
+    if let Ok(mut guard) = cache.lock() {
+        *guard = (now_ms, fresh.clone());
+    }
+    fresh
+}
+
+fn summarize_accelerators(
+    os: &str,
+    apple_silicon: bool,
+    total_ram_gb: f64,
+    accelerators: &[MonitorAcceleratorDto],
+) -> (String, f64) {
+    let total_vram_mb: u64 = accelerators
+        .iter()
+        .filter(|a| a.kind != "npu")
+        .filter_map(|a| a.vram_total_mb)
+        .sum();
+    let total_vram_gb = if total_vram_mb > 0 {
+        round1(total_vram_mb as f64 / 1024.0)
+    } else {
+        0.0
+    };
+    let summary = if !accelerators.is_empty() {
+        let parts: Vec<String> = accelerators
+            .iter()
+            .take(2)
+            .map(|a| match a.vram_total_mb {
+                Some(mb) => format!("{} ({:.1} GB {})", a.name, mb as f64 / 1024.0, a.backend),
+                None => format!("{} ({})", a.name, a.backend),
+            })
+            .collect();
+        parts.join(" + ")
+    } else if apple_silicon {
+        format!("Apple Silicon Unified Memory ({total_ram_gb:.0} GB Metal GPU)")
+    } else if os == "macos" {
+        "macOS x86_64 GPU".to_string()
+    } else if cmd_exists("nvidia-smi") {
+        "NVIDIA CUDA GPU".to_string()
+    } else {
+        "CPU / Integrated GPU".to_string()
+    };
+    (summary, total_vram_gb)
 }
 
 fn round1(v: f64) -> f64 {
@@ -403,6 +1152,8 @@ pub fn collect_host_hardware_profile() -> HostHardwareProfileDto {
         free_disk_gb: 0.0,
         apple_silicon: false,
         metal_or_gpu: String::new(),
+        total_vram_gb: 0.0,
+        accelerators: Vec::new(),
         runtimes: Vec::new(),
     })));
     if let Ok(guard) = cache.lock()
@@ -470,15 +1221,9 @@ pub fn collect_host_hardware_profile() -> HostHardwareProfileDto {
     }
 
     let apple_silicon = os == "macos" && arch == "aarch64";
-    let metal_or_gpu = if apple_silicon {
-        format!("Apple Silicon Unified Memory ({total_ram_gb:.0} GB Metal GPU)")
-    } else if os == "macos" {
-        "macOS x86_64 GPU".to_string()
-    } else if cmd_exists("nvidia-smi") {
-        "NVIDIA CUDA GPU".to_string()
-    } else {
-        "CPU / Integrated GPU".to_string()
-    };
+    let accelerators = detect_accelerators_cached(total_ram_gb);
+    let (metal_or_gpu, total_vram_gb) =
+        summarize_accelerators(&os, apple_silicon, total_ram_gb, &accelerators);
 
     let res = HostHardwareProfileDto {
         os,
@@ -489,6 +1234,8 @@ pub fn collect_host_hardware_profile() -> HostHardwareProfileDto {
         free_disk_gb,
         apple_silicon,
         metal_or_gpu,
+        total_vram_gb,
+        accelerators,
         runtimes: detect_runtimes(),
     };
     if let Ok(mut guard) = cache.lock() {
@@ -1662,6 +2409,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
             free_disk_gb: 0.0,
             apple_silicon: false,
             metal_or_gpu: "unknown".into(),
+            total_vram_gb: 0.0,
+            accelerators: Vec::new(),
             runtimes: Vec::new(),
         });
     let state_sec = state.clone();
@@ -2116,6 +2865,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         swap_used_bytes,
         apple_silicon: hw.apple_silicon,
         metal_or_gpu: hw.metal_or_gpu,
+        total_vram_gb: hw.total_vram_gb,
+        accelerators: detect_accelerators_cached(hw.total_ram_gb),
         runtimes: hw.runtimes,
         disks,
         networks,
@@ -2892,5 +3643,39 @@ mod tests {
 
         let (_temp, label) = detect_thermal_cached(true);
         assert!(!label.is_empty());
+    }
+
+    #[test]
+    fn accelerator_parsers_handle_nvidia_hailo_and_win32() {
+        let nvidia_csv = "NVIDIA GeForce RTX 4070, 12282, 1450, 12, 46, 560.94\n";
+        let gpus = parse_nvidia_smi_csv(nvidia_csv);
+        assert_eq!(gpus.len(), 1);
+        assert_eq!(gpus[0].vendor, "NVIDIA");
+        assert_eq!(gpus[0].backend, "CUDA");
+        assert_eq!(gpus[0].vram_total_mb, Some(12282));
+        assert_eq!(gpus[0].vram_used_mb, Some(1450));
+        assert_eq!(gpus[0].temp_celsius, Some(46.0));
+        assert_eq!(gpus[0].driver_or_fw.as_deref(), Some("560.94"));
+
+        let hailo_out = "Executing on device: 0000:01:00.0\nIdentifying board\nBoard Name: Hailo-8\nFirmware Version: 4.18.0 (release,app)\nDevice Architecture: HAILO8L\n";
+        let hat = parse_hailo_identify(hailo_out, Some(48.5)).expect("should parse hailo");
+        assert_eq!(hat.kind, "ai_hat");
+        assert_eq!(hat.vendor, "Hailo");
+        assert!(hat.detail.contains("13 TOPS"));
+        assert_eq!(hat.temp_celsius, Some(48.5));
+
+        let win_gpu_json = r#"[{"Name":"AMD Radeon RX 7800 XT","AdapterRAM":4293918720,"DriverVersion":"31.0.24002.92"},{"Name":"Intel(R) UHD Graphics 770","AdapterRAM":1073741824,"DriverVersion":"31.0.101.5186"}]"#;
+        let win_gpus = parse_win32_video_controllers_json(win_gpu_json);
+        assert_eq!(win_gpus.len(), 2);
+        assert_eq!(win_gpus[0].vendor, "AMD");
+        assert_eq!(win_gpus[1].kind, "igpu");
+
+        let win_npu_json = r#"{"Name":"Intel(R) AI Boost"}"#;
+        let win_npus = parse_win32_npu_entities_json(win_npu_json);
+        assert_eq!(win_npus.len(), 1);
+        assert_eq!(win_npus[0].kind, "npu");
+        assert_eq!(win_npus[0].vendor, "Intel");
+
+        assert!(!cmd_exists("definitely_missing_binary_xyz_12345"));
     }
 }
