@@ -5333,7 +5333,7 @@ fn apply_downloaded_or_cached_package(
             if cmd.spawn().is_ok() {
                 if let Ok(rt) = tokio::runtime::Handle::try_current() {
                     rt.spawn(async {
-                        tokio::time::sleep(Duration::from_millis(1200)).await;
+                        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
                         std::process::exit(0);
                     });
                 }
@@ -5373,7 +5373,7 @@ fn apply_downloaded_or_cached_package(
         }
         if let Ok(rt) = tokio::runtime::Handle::try_current() {
             rt.spawn(async {
-                tokio::time::sleep(Duration::from_millis(1200)).await;
+                tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
                 std::process::exit(0);
             });
         }
