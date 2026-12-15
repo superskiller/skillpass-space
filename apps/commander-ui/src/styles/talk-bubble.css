@@ -2,59 +2,69 @@
 .talk-popover-root {
   --tb-bg: #ffffff;
   --tb-bg-alt: #f3f6fb;
-  --tb-border: rgba(15, 23, 42, 0.14);
+  --tb-bg-card: #ffffff;
+  --tb-border: rgba(15, 23, 42, 0.12);
   --tb-text: #0f172a;
   --tb-muted: #64748b;
   --tb-accent: #2563eb;
-  --tb-accent-soft: rgba(37, 99, 235, 0.12);
-  --tb-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+  --tb-accent-2: #7c3aed;
+  --tb-accent-soft: rgba(37, 99, 235, 0.11);
+  --tb-success: #16a34a;
+  --tb-danger: #ef4444;
+  --tb-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: var(--tb-text);
 }
 
 [data-theme="dark"] .talk-bubble-root,
 [data-theme="dark"] .talk-popover-root {
-  --tb-bg: #0f172a;
+  --tb-bg: #111827;
   --tb-bg-alt: #1e293b;
-  --tb-border: rgba(148, 163, 184, 0.22);
+  --tb-bg-card: #0f172a;
+  --tb-border: rgba(148, 163, 184, 0.2);
   --tb-text: #f8fafc;
   --tb-muted: #94a3b8;
   --tb-accent: #3b82f6;
-  --tb-accent-soft: rgba(59, 130, 246, 0.2);
-  --tb-shadow: 0 14px 32px rgba(2, 6, 23, 0.55);
+  --tb-accent-2: #8b5cf6;
+  --tb-accent-soft: rgba(59, 130, 246, 0.22);
+  --tb-success: #22c55e;
+  --tb-danger: #ef4444;
+  --tb-shadow: 0 14px 34px rgba(2, 6, 23, 0.55);
 }
 
+/* Full-bleed sleek Space Pulse Dock (no outer dark rectangle artifacts) */
 .talk-bubble-root {
   width: 100vw;
   height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 8px 6px 10px;
+  justify-content: space-between;
+  padding: 6px;
   box-sizing: border-box;
-  background: transparent;
+  background: var(--tb-bg);
   user-select: none;
   overflow: hidden;
 }
 
 .talk-bubble-dock {
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 6px;
-  border-radius: 999px;
-  background: var(--tb-bg);
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 4px 7px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--tb-bg) 0%, var(--tb-bg-alt) 100%);
   border: 1px solid var(--tb-border);
-  box-shadow: var(--tb-shadow);
-  width: 100%;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 .talk-bubble-handle {
-  width: 34px;
+  width: 40px;
   height: 14px;
   border-radius: 999px;
   display: flex;
@@ -62,39 +72,154 @@
   justify-content: center;
   cursor: grab;
   color: var(--tb-muted);
-  background: var(--tb-bg-alt);
+  background: var(--tb-bg);
+  border: 1px solid var(--tb-border);
+  flex-shrink: 0;
 }
 
 .talk-bubble-handle:active {
   cursor: grabbing;
 }
 
+.talk-bubble-heads-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+}
+
 .talk-bubble-head-btn {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   border: 2px solid var(--tb-bg);
   color: #ffffff;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 13px;
   letter-spacing: 0.02em;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.25);
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
   flex-shrink: 0;
+  padding: 0;
 }
 
 .talk-bubble-head-btn:hover {
-  transform: scale(1.06);
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+  transform: scale(1.07);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
 }
 
 .talk-bubble-head-btn.has-unread {
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35), 0 8px 22px rgba(37, 99, 235, 0.42);
+  box-shadow: 0 0 0 2.5px var(--tb-accent), 0 6px 18px rgba(37, 99, 235, 0.38);
+}
+
+.talk-bubble-online-dot {
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--tb-success);
+  border: 2px solid var(--tb-bg);
+  box-sizing: border-box;
+}
+
+.talk-bubble-head-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--tb-danger);
+  color: #ffffff;
+  border: 2px solid var(--tb-bg);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.talk-bubble-divider {
+  width: 34px;
+  height: 1px;
+  background: var(--tb-border);
+  flex-shrink: 0;
+}
+
+.talk-bubble-quick-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.talk-bubble-tool-btn {
+  width: 36px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  padding: 0;
+}
+
+.talk-bubble-tool-btn:hover {
+  background: var(--tb-accent-soft);
+  color: var(--tb-accent);
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+.talk-bubble-tool-btn.rec {
+  color: #ef4444;
+}
+
+.talk-bubble-tool-btn.rec:hover {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.talk-bubble-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.talk-bubble-mini-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-bg);
+  color: var(--tb-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.talk-bubble-mini-icon-btn:hover {
+  background: var(--tb-accent-soft);
+  color: var(--tb-accent);
 }
 
 /* Interactive In-App Messenger Chat Head Toast */
@@ -181,50 +306,7 @@
   cursor: pointer;
 }
 
-.talk-bubble-head-badge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  min-width: 19px;
-  height: 19px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: #ef4444;
-  color: #ffffff;
-  border: 2px solid var(--tb-bg);
-  font-size: 11px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-}
-
-.talk-bubble-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.talk-bubble-mini-icon-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 1px solid var(--tb-border);
-  background: var(--tb-bg-alt);
-  color: var(--tb-text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.talk-bubble-mini-icon-btn:hover {
-  background: var(--tb-accent-soft);
-  color: var(--tb-accent);
-}
-
-/* Mini-Chat Popover */
+/* Rich Mini-Chat Popover (Messenger-ergonomic, Light & Dark theme synced) */
 .talk-popover-root {
   width: 100vw;
   height: 100vh;
@@ -234,6 +316,18 @@
   border: 1px solid var(--tb-border);
   box-sizing: border-box;
   overflow: hidden;
+  position: relative;
+}
+
+.talk-popover-root.drag-active::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 2px dashed var(--tb-accent);
+  border-radius: 14px;
+  background: var(--tb-accent-soft);
+  pointer-events: none;
+  z-index: 40;
 }
 
 .talk-popover-header {
@@ -241,30 +335,47 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 9px 11px;
   border-bottom: 1px solid var(--tb-border);
-  background: var(--tb-bg-alt);
+  background: var(--tb-bg);
+  flex-shrink: 0;
 }
 
 .talk-popover-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
-  font-weight: 700;
-  font-size: 14px;
+  flex: 1;
+}
+
+.talk-popover-title-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .talk-popover-title-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.2;
+}
+
+.talk-popover-subtitle {
+  font-size: 11px;
+  color: var(--tb-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .talk-popover-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -273,28 +384,65 @@
   height: 28px;
   border-radius: 8px;
   border: 1px solid var(--tb-border);
-  background: var(--tb-bg);
+  background: var(--tb-bg-alt);
   color: var(--tb-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  padding: 0;
 }
 
-.talk-popover-icon-btn:hover {
+.talk-popover-icon-btn:hover,
+.talk-popover-icon-btn.active {
   background: var(--tb-accent-soft);
   color: var(--tb-accent);
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+.talk-popover-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--tb-border);
+  background: var(--tb-bg-alt);
+  flex-shrink: 0;
+}
+
+.talk-popover-nav-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tb-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.talk-popover-nav-tab.active {
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  border-color: var(--tb-border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
 .talk-popover-rooms-strip {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--tb-border);
   overflow-x: auto;
   scrollbar-width: thin;
   flex-shrink: 0;
+  background: var(--tb-bg);
 }
 
 .talk-popover-room-pill {
@@ -306,10 +454,11 @@
   border: 1px solid var(--tb-border);
   background: var(--tb-bg-alt);
   color: var(--tb-text);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .talk-popover-room-pill.active {
@@ -323,7 +472,7 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background: #ef4444;
+  background: var(--tb-danger);
   color: #ffffff;
   font-size: 10px;
   font-weight: 700;
@@ -339,33 +488,60 @@
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
+  background: var(--tb-bg);
 }
 
 .talk-popover-empty {
   margin: auto;
   text-align: center;
   color: var(--tb-muted);
-  font-size: 13px;
+  font-size: 12.5px;
   padding: 18px;
+}
+
+.talk-popover-msg-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  max-width: 92%;
+  align-self: flex-start;
+}
+
+.talk-popover-msg-row.mine {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.talk-popover-msg-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .talk-popover-msg {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 12px;
+  gap: 4px;
+  padding: 8px 11px;
+  border-radius: 15px 15px 15px 4px;
   background: var(--tb-bg-alt);
   border: 1px solid var(--tb-border);
-  max-width: 90%;
-  align-self: flex-start;
+  min-width: 0;
 }
 
-.talk-popover-msg.mine {
-  align-self: flex-end;
-  background: var(--tb-accent-soft);
-  border-color: rgba(37, 99, 235, 0.28);
+.talk-popover-msg-row.mine .talk-popover-msg {
+  border-radius: 15px 15px 4px 15px;
+  background: var(--tb-accent);
+  border-color: var(--tb-accent);
+  color: #ffffff;
 }
 
 .talk-popover-msg-meta {
@@ -373,13 +549,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
-  color: var(--tb-muted);
+  font-size: 10.5px;
+  opacity: 0.78;
 }
 
 .talk-popover-msg-sender {
   font-weight: 700;
-  color: var(--tb-text);
 }
 
 .talk-popover-msg-body {
@@ -389,34 +564,140 @@
   word-break: break-word;
 }
 
-.talk-popover-composer {
+.talk-popover-att-list {
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 9px 10px;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.talk-popover-att-img {
+  max-width: 220px;
+  max-height: 150px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.talk-popover-att-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.1);
+  color: inherit;
+  text-decoration: none;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.talk-popover-msg-row.mine .talk-popover-att-file {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.talk-popover-pending-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 10px;
   border-top: 1px solid var(--tb-border);
   background: var(--tb-bg-alt);
   flex-shrink: 0;
 }
 
+.talk-popover-pending-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--tb-accent-soft);
+  color: var(--tb-accent);
+  font-size: 11px;
+  font-weight: 600;
+  max-width: 190px;
+}
+
+.talk-popover-pending-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-popover-pending-chip button {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+}
+
+.talk-popover-composer-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 9px;
+  border-top: 1px solid var(--tb-border);
+  background: var(--tb-bg-alt);
+  flex-shrink: 0;
+}
+
+.talk-popover-composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.talk-popover-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.talk-popover-tool-chip:hover {
+  border-color: var(--tb-accent);
+  color: var(--tb-accent);
+}
+
+.talk-popover-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+}
+
 .talk-popover-input {
   flex: 1;
-  min-height: 36px;
-  max-height: 92px;
+  min-width: 0;
   resize: none;
-  border-radius: 10px;
+  border-radius: 11px;
   border: 1px solid var(--tb-border);
   background: var(--tb-bg);
   color: var(--tb-text);
   padding: 8px 10px;
   font-size: 13px;
   font-family: inherit;
-  box-sizing: border-box;
+  max-height: 92px;
+  outline: none;
+}
+
+.talk-popover-input:focus {
+  border-color: var(--tb-accent);
 }
 
 .talk-popover-send-btn {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
   border: none;
   background: var(--tb-accent);
@@ -431,4 +712,94 @@
 .talk-popover-send-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* Rooms & ClipPass Sub-Panels inside Mini-Chat */
+.talk-popover-subpanel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--tb-bg);
+}
+
+.talk-popover-subpanel-top {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--tb-border);
+  background: var(--tb-bg);
+  flex-shrink: 0;
+}
+
+.talk-popover-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.talk-popover-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--tb-border);
+  border-radius: 9px;
+  background: var(--tb-bg-alt);
+  color: var(--tb-text);
+  padding: 6px 10px;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.talk-popover-sublist {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.talk-popover-list-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-bg-alt);
+  color: var(--tb-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.talk-popover-list-card:hover {
+  border-color: var(--tb-accent);
+}
+
+.talk-popover-list-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.talk-popover-list-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.talk-popover-list-sub {
+  font-size: 11px;
+  color: var(--tb-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

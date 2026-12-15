@@ -41,6 +41,7 @@ import { exportCanvasToMultiPagePdf } from "../utils/pdfExporter";
 
 interface ScreenPassViewProps {
   isMobile?: boolean;
+  quickAction?: { action: string; nonce: number } | null;
   onOpenProjectPass?: (projectId?: string) => void;
   onOpenNotesPass?: () => void;
   onOpenClipPass?: () => void;
@@ -123,6 +124,7 @@ function downloadBlob(bytes: BlobPart, filename: string, mime: string) {
 
 export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
   isMobile = false,
+  quickAction = null,
   onOpenProjectPass,
   onOpenNotesPass,
   onOpenClipPass,
@@ -555,6 +557,17 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       mediaRecorderRef.current.stop();
     }
   };
+
+  const lastQuickNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (!quickAction || quickAction.nonce === lastQuickNonceRef.current) return;
+    lastQuickNonceRef.current = quickAction.nonce;
+    if (quickAction.action === "record") {
+      void handleStartVideo();
+    } else if (quickAction.action === "capture") {
+      void handleCapture("region");
+    }
+  }, [quickAction]);
 
   const handleSaveVideoLocal = async () => {
     if (!recordedBlob) return;

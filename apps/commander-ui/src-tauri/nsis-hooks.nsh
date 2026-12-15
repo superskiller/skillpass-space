@@ -14,7 +14,7 @@
   nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /T /F'
   Pop $0
   Pop $1
-  Sleep 400
+  Sleep 500
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -32,6 +32,15 @@
   WriteRegStr HKLM "Software\Classes\Directory\Background\shell\SkillPassCopyPass" "" "CopyPass célmappa beállítása (SkillPass Space)"
   WriteRegStr HKLM "Software\Classes\Directory\Background\shell\SkillPassCopyPass" "Icon" "$INSTDIR\${MAINBINARYNAME}.exe"
   WriteRegStr HKLM "Software\Classes\Directory\Background\shell\SkillPassCopyPass\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" --copypass-dest "%V"'
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ; Stop SkillPass Space across all user sessions (requires elevated perMachine uninstaller)
+  ; Prevents Tauri's CheckIfAppIsRunning "Insufficient permissions to close" when Fast User Switching is active.
+  nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /T /F'
+  Pop $0
+  Pop $1
+  Sleep 500
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

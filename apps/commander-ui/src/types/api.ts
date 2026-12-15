@@ -3821,6 +3821,7 @@ export interface HostCompatibilityDto {
   webview_note: string;
   features: string[];
   warnings: string[];
+  other_active_os_users?: string[];
   matrix: CompatibilityMatrixRowDto[];
 }
 

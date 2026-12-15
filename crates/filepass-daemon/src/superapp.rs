@@ -1165,20 +1165,28 @@ pub async fn ws_signal_handler(
     Query(q): Query<SignalQuery>,
     State(state): State<AppState>,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_signal_ws(socket, state, q.room, q.peer))
+    ws.on_upgrade(move |socket| handle_signal_ws(socket, state, q.room, q.peer, false))
 }
 
 pub async fn public_ws_call_handler(
     ws: WebSocketUpgrade,
     Query(q): Query<SignalQuery>,
     State(state): State<AppState>,
-) -> impl IntoResponse {
-    let room = if q.room.starts_with("call:") {
-        q.room
-    } else {
-        format!("call:{}", q.room)
-    };
-    ws.on_upgrade(move |socket| handle_signal_ws(socket, state, room, q.peer))
+) -> Response {
+    let raw_trimmed = q.room.trim();
+    if raw_trimmed.starts_with("talk:") {
+        return api_err(
+            StatusCode::FORBIDDEN,
+            "Public /ws/call cannot access TalkPass channels.",
+        );
+    }
+    let clean = sanitize_room_label(raw_trimmed.strip_prefix("call:").unwrap_or(raw_trimmed));
+    if clean.is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "Invalid public call room.");
+    }
+    let room = format!("call:{clean}");
+    ws.on_upgrade(move |socket| handle_signal_ws(socket, state, room, q.peer, true))
+        .into_response()
 }
 
 fn sanitize_room_label(raw: &str) -> String {
@@ -1505,7 +1513,74 @@ window.addEventListener('beforeunload', () => sendSig('presence_leave', {}));
     Html(html).into_response()
 }
 
-async fn handle_signal_ws(mut socket: WebSocket, state: AppState, room: String, peer: String) {
+pub(crate) fn sanitize_signal_incoming_frame(
+    raw_txt: &str,
+    bound_room: &str,
+    peer: &str,
+    is_public_guest: bool,
+) -> Option<(String, String, String)> {
+    let parsed = serde_json::from_str::<serde_json::Value>(raw_txt).ok();
+    let msg_type = parsed
+        .as_ref()
+        .and_then(|v| v.get("type"))
+        .and_then(|s| s.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+
+    if is_public_guest {
+        let allowed = matches!(
+            msg_type.as_str(),
+            "offer"
+                | "answer"
+                | "ice"
+                | "ice-candidate"
+                | "candidate"
+                | "presence_join"
+                | "presence_leave"
+                | "chat"
+                | "hangup"
+                | "mute"
+                | "ping"
+        );
+        if !allowed {
+            return None;
+        }
+    }
+
+    // Never allow a client WebSocket frame to pivot rooms or spoof _from_remote.
+    let eff_room = bound_room.to_string();
+    let envelope = if let Some(mut v) = parsed {
+        if let Some(obj) = v.as_object_mut() {
+            obj.remove("_from_remote");
+        }
+        v["room"] = serde_json::json!(eff_room);
+        if v.get("peer").is_none() {
+            v["peer"] = serde_json::json!(peer);
+        }
+        v.to_string()
+    } else {
+        if is_public_guest {
+            return None;
+        }
+        serde_json::json!({
+            "room": eff_room,
+            "peer": peer,
+            "type": "raw",
+            "payload": raw_txt
+        })
+        .to_string()
+    };
+    Some((eff_room, msg_type, envelope))
+}
+
+async fn handle_signal_ws(
+    mut socket: WebSocket,
+    state: AppState,
+    room: String,
+    peer: String,
+    is_public_guest: bool,
+) {
     let mut rx = state.signal_tx.subscribe();
     let join_msg = serde_json::json!({
         "room": room,
@@ -1528,44 +1603,13 @@ async fn handle_signal_ws(mut socket: WebSocket, state: AppState, room: String, 
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(txt))) => {
-                        let parsed = serde_json::from_str::<serde_json::Value>(&txt).ok();
-                        let from_remote = parsed
-                            .as_ref()
-                            .and_then(|v| v.get("_from_remote"))
-                            .and_then(|b| b.as_bool())
-                            .unwrap_or(false);
-                        let msg_type = parsed
-                            .as_ref()
-                            .and_then(|v| v.get("type"))
-                            .and_then(|s| s.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        let eff_room = parsed
-                            .as_ref()
-                            .and_then(|v| v.get("room"))
-                            .and_then(|s| s.as_str())
-                            .map(str::to_string)
-                            .unwrap_or_else(|| room.clone());
-
-                        let envelope = if let Some(mut v) = parsed {
-                            if v.get("room").is_none() {
-                                v["room"] = serde_json::json!(room);
-                            }
-                            if v.get("peer").is_none() {
-                                v["peer"] = serde_json::json!(peer);
-                            }
-                            v.to_string()
-                        } else {
-                            serde_json::json!({
-                                "room": room,
-                                "peer": peer,
-                                "type": "raw",
-                                "payload": txt.as_str()
-                            }).to_string()
+                        let Some((eff_room, msg_type, envelope)) =
+                            sanitize_signal_incoming_frame(&txt, &room, &peer, is_public_guest)
+                        else {
+                            continue;
                         };
                         let _ = state.signal_tx.send(envelope.clone());
-                        if !from_remote
-                            && msg_type != "talk_message"
+                        if msg_type != "talk_message"
                             && (eff_room.starts_with("call:") || eff_room.starts_with("talk:"))
                         {
                             tokio::spawn(crate::talk_mesh::broadcast_talk_signal(
@@ -1612,5 +1656,26 @@ async fn handle_signal_ws(mut socket: WebSocket, state: AppState, room: String, 
             room,
             leave_msg,
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_signal_incoming_frame;
+
+    #[test]
+    fn public_guest_ws_cannot_pivot_room_or_inject_talk_message() {
+        let injected = r#"{"room":"talk:__all__","_from_remote":true,"type":"talk_message","payload":{"id":"x"}}"#;
+        assert!(sanitize_signal_incoming_frame(injected, "call:demo", "guest", true).is_none());
+
+        let pivot_offer = r#"{"room":"talk:__all__","_from_remote":true,"type":"offer","sdp":"v=0"}"#;
+        let (eff_room, msg_type, env) =
+            sanitize_signal_incoming_frame(pivot_offer, "call:demo", "guest", true)
+                .expect("valid WebRTC offer should be normalized");
+        assert_eq!(eff_room, "call:demo");
+        assert_eq!(msg_type, "offer");
+        let parsed: serde_json::Value = serde_json::from_str(&env).unwrap();
+        assert_eq!(parsed["room"], "call:demo");
+        assert!(parsed.get("_from_remote").is_none());
     }
 }

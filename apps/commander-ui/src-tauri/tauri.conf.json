@@ -41,8 +41,17 @@
       "allowDowngrades": true,
       "nsis": {
         "installMode": "perMachine",
-        "languages": ["English", "Hungarian"],
-        "displayLanguageSelector": false,
+        "languages": [
+          "English",
+          "Hungarian",
+          "German",
+          "Spanish",
+          "Turkish",
+          "Romanian",
+          "Slovak",
+          "SerbianLatin"
+        ],
+        "displayLanguageSelector": true,
         "compression": "lzma",
         "startMenuFolder": "SkillPass Space",
         "installerIcon": "icons/icon.ico",

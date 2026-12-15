@@ -339,6 +339,10 @@
     "{0} nagyobb 25 MB-nál; tallózd ki helyből a P2P csomaghoz.",
     "Core UI"
   ],
+  "{0} exceeds 32 MB; use BrowsePass.": [
+    "{0} túl nagy (>32 MB); használd a BrowsePass linket.",
+    "Core UI"
+  ],
   "{0} faces blurred": [
     "{0} arc kockázva",
     "Core UI"
@@ -658,6 +662,10 @@
   "+ Bot command": [
     "+ Bot parancs",
     "AutoPass"
+  ],
+  "+ Capture": [
+    "+ Vágólap",
+    "Core UI"
   ],
   "+ Chat ID": [
     "+ Chat ID",
@@ -2639,6 +2647,10 @@
     "Adatforrás csatolása",
     "Settings & Auth"
   ],
+  "Attach file or folder (BrowsePass)": [
+    "Fájl vagy mappa csatolása (BrowsePass)",
+    "Core UI"
+  ],
   "Attach files / folders (BrowsePass)": [
     "Fájlok / mappák csatolása (BrowsePass)",
     "TalkPass & AI"
@@ -3171,6 +3183,10 @@
     "Böngészett mappa:",
     "EditPass"
   ],
+  "BrowsePass": [
+    "BrowsePass",
+    "Core UI"
+  ],
   "BrowsePass — Attach Files & Folders": [
     "BrowsePass — Fájlok & Mappák csatolása",
     "Core UI"
@@ -3468,7 +3484,7 @@
     "EditPass"
   ],
   "Chat": [
-    "Beszélgetés",
+    "Chat",
     "Core UI"
   ],
   "Chat ID (empty = reply in same chat)": [
@@ -3703,6 +3719,10 @@
     "Ügyfelek",
     "SpaceHub"
   ],
+  "Clipboard captured": [
+    "Vágólap elmentve",
+    "Core UI"
+  ],
   "clipboard history prompt skill guardrail eval agent": [
     "vágólap clipboard prompt skill guardrail eval agent",
     "Core UI"
@@ -3718,6 +3738,10 @@
   "Clipboard sent to remote machine!": [
     "Vágólap elküldve a távoli gépnek!",
     "RemotePass"
+  ],
+  "ClipPass": [
+    "ClipPass",
+    "Core UI"
   ],
   "ClipPass — Smart clipboard, prompts, SKILL.md, guardrails & quick launcher (⌘⇧V)": [
     "ClipPass — Okos vágólap, promptok, SKILL.md, guardrail & gyorsvezérlő (⌘⇧V)",
@@ -3741,6 +3765,10 @@
   ],
   "ClipPass Note": [
     "ClipPass jegyzet",
+    "Core UI"
+  ],
+  "ClipPass Quick Clipboard": [
+    "ClipPass Gyors Vágólap",
     "Core UI"
   ],
   "ClipPass Quick Controller (⌘⇧V)": [
@@ -4815,6 +4843,10 @@
     "Új projekt létrehozása",
     "Core UI"
   ],
+  "Create new room": [
+    "Új szoba létrehozása",
+    "Core UI"
+  ],
   "Create New TalkPass Room": [
     "Új TalkPass szoba létrehozása",
     "TalkPass & AI"
@@ -5872,7 +5904,7 @@
     "Core UI"
   ],
   "Drag to snap to screen edge": [
-    "Húzd át a kívánt szélre",
+    "Húzd át a képernyő bármely szélére",
     "Core UI"
   ],
   "Drive Color": [
@@ -6449,6 +6481,10 @@
   ],
   "Encrypted P2P internal chat": [
     "Belső Iroh titkosított csevegés",
+    "Core UI"
+  ],
+  "Encrypted P2P quick chat": [
+    "Titkosított P2P gyorskommunikáció",
     "Core UI"
   ],
   "Encrypted SQLite": [
@@ -7923,8 +7959,12 @@
     "Részletek elrejtése",
     "Settings & Auth"
   ],
-  "Hide floating bubble": [
-    "Buborék elrejtése",
+  "Hide dock": [
+    "Dock elrejtése",
+    "Core UI"
+  ],
+  "Hide dock (restore: {0} or Tray)": [
+    "Dock elrejtése (visszahívás: {0} vagy Tálca)",
     "Core UI"
   ],
   "Hide Guide": [
@@ -8442,6 +8482,18 @@
   "Insert": [
     "Beszúrás",
     "EditPass"
+  ],
+  "Insert from ClipPass": [
+    "Szöveg / kód beillesztése ClipPass-ből",
+    "Core UI"
+  ],
+  "Insert into chat": [
+    "Beillesztés chat üzenetbe",
+    "Core UI"
+  ],
+  "Insert into Chat or copy to OS clipboard": [
+    "Kattints a Chatbe küldéshez vagy másoláshoz",
+    "Core UI"
   ],
   "Insert starter template": [
     "Kezdő sablon beszúrása",
@@ -10275,6 +10327,10 @@
     "Több lapos Markdown/Kód/CSV szerkesztő, Git verziótörténet visszaállítással, HTML/DOC/PDF exporttal és biztonsági ellenőrzővel.",
     "SpaceDeck & Store"
   ],
+  "Multiple active OS user sessions detected on this machine": [
+    "Több aktív OS-felhasználó észlelve ezen a gépen",
+    "Settings & Auth"
+  ],
   "Multiple Files": [
     "Kijelölt fájlok",
     "ContactsPass"
@@ -10537,6 +10593,10 @@
   ],
   "New Role": [
     "Új szerepkör",
+    "Core UI"
+  ],
+  "New Room": [
+    "Új szoba",
     "Core UI"
   ],
   "New SkillPass Space Update: v{0}": [
@@ -10899,12 +10959,12 @@
     "Nincs megjeleníthető feladat a sorban",
     "QueuePass"
   ],
-  "No messages in this channel yet.": [
-    "Nincs még üzenet ezen a csatornán.",
+  "No messages here yet. Write or drag & drop files below!": [
+    "Még nincs üzenet ebben a szobában. Írj vagy húzz ide fájlokat lent!",
     "Core UI"
   ],
-  "No messages in this room yet. Send a message below!": [
-    "Még nincs üzenet ebben a szobában. Írj egy üzenetet lent!",
+  "No messages in this channel yet.": [
+    "Nincs még üzenet ezen a csatornán.",
     "Core UI"
   ],
   "No notes yet.": [
@@ -11002,6 +11062,10 @@
   "No rules in this view. Click \"+ New Automation\" above or pick a template!": [
     "Nincs szabály ebben a nézetben. Kattints felül a „+ Új automatizmus” gombra vagy válassz egy sablont!",
     "AutoPass"
+  ],
+  "No saved ClipPass items yet.": [
+    "Még nincs mentett ClipPass elem.",
+    "Core UI"
   ],
   "No saved cloud transfer states yet.": [
     "Még nincs felhőbe mentett átviteli állapot. A Részletek ablakból vagy a másolási opcióknál kapcsolható be.",
@@ -11495,6 +11559,10 @@
     "Vállalati Vault Agy megnyitása",
     "ProjectPass"
   ],
+  "Open ClipPass": [
+    "Teljes ClipPass",
+    "Core UI"
+  ],
   "Open console.cloud.google.com/apis/credentials and select your project.": [
     "Nyisd meg a console.cloud.google.com/apis/credentials oldalt és válaszd ki a projekted.",
     "CloudPass"
@@ -11647,6 +11715,10 @@
     "RolePass megnyitása",
     "Core UI"
   ],
+  "Open room": [
+    "Nyílt szoba",
+    "Core UI"
+  ],
   "Open Screen Recording": [
     "Képernyőfelvétel megnyitása",
     "RemotePass"
@@ -11689,6 +11761,10 @@
   ],
   "Open TalkPass Mini-Chat": [
     "TalkPass Mini-Chat megnyitása",
+    "Core UI"
+  ],
+  "Open TalkPass Mini-Chat ({0})": [
+    "TalkPass Mini-Chat megnyitása ({0})",
     "Core UI"
   ],
   "Open tasks: {0} · Completed: {1}": [
@@ -12242,6 +12318,10 @@
   "People": [
     "Személyek",
     "ContactsPass"
+  ],
+  "People ({0})": [
+    "Emberek ({0})",
+    "Core UI"
   ],
   "People & Devices": [
     "Emberek & Gépek",
@@ -13863,6 +13943,10 @@
     "Szoba tagjai & hozzáférés · {0}",
     "TalkPass & AI"
   ],
+  "Room name…": [
+    "Szoba neve…",
+    "Core UI"
+  ],
   "Room permissions & invites saved.": [
     "Szoba jogosultságai és meghívásai mentve.",
     "TalkPass & AI"
@@ -13875,9 +13959,21 @@
     "Szobák",
     "TalkPass & AI"
   ],
+  "Rooms ({0})": [
+    "Szobák ({0})",
+    "Core UI"
+  ],
   "Rooms & Channels": [
     "Szobák & Csatornák",
     "TalkPass & AI"
+  ],
+  "Rooms & Devices": [
+    "Szobák & Gépek",
+    "Core UI"
+  ],
+  "Rooms & Machines": [
+    "Szobák & Gépek",
+    "Core UI"
   ],
   "rows": [
     "sor",
@@ -14367,6 +14463,10 @@
     "Képernyő, ablak, görgetett oldal & videó felvétel · Rajzoló stúdió · Réteges PSD & Többoldalas PDF",
     "ScreenPass"
   ],
+  "ScreenPass — Screen Recording / Capture": [
+    "ScreenPass — Képernyőfelvétel / Fotó",
+    "Core UI"
+  ],
   "ScreenPass — Screenshot, scrolling capture, video, drawing, PSD & PDF": [
     "ScreenPass — Képernyőkép, görgető rögzítés, videó, rajzolás, PSD & PDF",
     "Core UI"
@@ -14455,6 +14555,10 @@
     "Keresés névre az aktív mappában vagy az online gépeken…",
     "Core UI"
   ],
+  "Search ClipPass history…": [
+    "ClipPass előzmények keresése…",
+    "Core UI"
+  ],
   "Search everywhere (Vault)": [
     "Keresés mindenhol (Vault)",
     "Core UI"
@@ -14510,6 +14614,10 @@
   "Search rooms, machines, people...": [
     "Keresés szobák, gépek, emberek...",
     "TalkPass & AI"
+  ],
+  "Search rooms, machines, people…": [
+    "Szobák, gépek vagy kollégák keresése…",
+    "Core UI"
   ],
   "Search rules...": [
     "Keresés a szabályok közt...",
@@ -14786,6 +14894,10 @@
   "Send clipboard...": [
     "Vágólap küldése...",
     "RemotePass"
+  ],
+  "Send error": [
+    "Küldési hiba",
+    "Core UI"
   ],
   "Send to CopyPass Studio{0}": [
     "Küldés CopyPass-be (Tárhely-tervező){0}",
@@ -15303,6 +15415,10 @@
     "SkillPass Space Varázsló — Gyors bemutató",
     "Core UI"
   ],
+  "SkillPass Space is also running under another OS account ({0}). Close it from the tray (Quit) in the other session before updating to avoid file lock conflicts.": [
+    "Másik bejelentkezett felhasználónál is fut a SkillPass Space ({0}). Windowson az emelt jogú telepítő le tudja zárni, macOS/Linux alatt viszont zárd be a másik fiókban a Tálcáról (Kilépés), hogy ne sérüljön a csere.",
+    "Settings & Auth"
+  ],
   "SkillPass Space Marketplace · Quality Assurance (QA) & Zero-Trust Standard": [
     "SkillPass Space Marketplace · Minőségbiztosítási (QA) & Zero-Trust Standard",
     "SpaceDeck & Store"
@@ -15694,6 +15810,10 @@
   "Start P2P Copy via CopyPass": [
     "Teljes mentés indítása CopyPass-szal",
     "DrivePass"
+  ],
+  "Start ScreenPass recording or capture": [
+    "Képernyőfelvétel vagy fotó indítása (ScreenPass)",
+    "Core UI"
   ],
   "Start Video Call": [
     "Videóhívás indítása",
@@ -16308,7 +16428,7 @@
     "ScreenPass"
   ],
   "TalkPass — Attach Files & Folders": [
-    "TalkPass — Fájlok & Mappák csatolása",
+    "TalkPass — Fájl & Mappa csatolása",
     "TalkPass & AI"
   ],
   "TalkPass · Chat, Transcript & Whiteboard": [
@@ -16334,6 +16454,14 @@
   "TalkPass Do Not Disturb enabled.": [
     "TalkPass Ne zavarj (DND) mód aktív.",
     "TalkPass & AI"
+  ],
+  "TalkPass Floating Space Dock": [
+    "TalkPass Lebegő Space Dock",
+    "Core UI"
+  ],
+  "TalkPass Floating Space Dock & Mini-Chat ({0})": [
+    "TalkPass Lebegő Space Dock & Mini-Chat ({0})",
+    "Core UI"
   ],
   "TalkPass messages": [
     "TalkPass szobák & üzenetek",
@@ -17294,6 +17422,10 @@
   "Upload complete: {0} structure entries, {1} files ({2}) uploaded to SkillPass.space.{3}": [
     "Feltöltés kész: {0} struktúra elem, {1} fájl ({2}) feltöltve SkillPass.space-re.{3}",
     "DrivePass"
+  ],
+  "Upload files from device": [
+    "Fájl tallózása eszközről",
+    "Core UI"
   ],
   "Upload now": [
     "Feltöltés most",

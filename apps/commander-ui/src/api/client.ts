@@ -3247,6 +3247,50 @@ export async function toggleTalkPopover(channelId?: string | null): Promise<void
   }
 }
 
+export async function toggleTalkQuickHub(
+  tab?: "chat" | "rooms" | "clippass" | null
+): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("toggle_talk_quick_hub", { tab: tab ?? null });
+  }
+}
+
+export async function openPassAppInMain(
+  appId: string,
+  action?: string | null
+): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_pass_app_in_main", {
+      appId,
+      action: action ?? null,
+    });
+  }
+}
+
+export interface GlobalShortcutsDto {
+  talk_hub: string;
+  clippass: string;
+  screenpass: string;
+}
+
+export async function getGlobalShortcuts(): Promise<GlobalShortcutsDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<GlobalShortcutsDto>("get_global_shortcuts");
+    } catch {
+      // fall through to platform default hints
+    }
+  }
+  const isMac =
+    typeof navigator !== "undefined" && /mac|darwin/i.test(navigator.platform || navigator.userAgent);
+  return isMac
+    ? { talk_hub: "⌥⇧Space", clippass: "⌥⇧C", screenpass: "⌥⇧R" }
+    : { talk_hub: "Alt+Shift+Space", clippass: "Alt+Shift+C", screenpass: "Alt+Shift+R" };
+}
+
 export interface PendingBubbleMsgDto {
   id: string;
   channel_id: string;

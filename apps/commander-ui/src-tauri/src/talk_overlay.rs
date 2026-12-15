@@ -163,14 +163,20 @@ pub fn get_talk_overlay_capabilities() -> TalkOverlayCapabilitiesDto {
 
 #[cfg(not(mobile))]
 mod desktop {
-    use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+    use std::sync::Mutex;
+    use tauri::{
+        Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+        WebviewWindowBuilder,
+    };
 
     const BUBBLE_LABEL: &str = "talk-bubble";
     const POPOVER_LABEL: &str = "talk-popover";
-    const BUBBLE_W: f64 = 84.0;
-    const BUBBLE_H: f64 = 292.0;
-    const POPOVER_W: f64 = 380.0;
-    const POPOVER_H: f64 = 540.0;
+    const BUBBLE_W: f64 = 72.0;
+    const BUBBLE_H: f64 = 404.0;
+    const POPOVER_W: f64 = 440.0;
+    const POPOVER_H: f64 = 600.0;
+
+    static LAST_POPOVER_TAB: Mutex<String> = Mutex::new(String::new());
 
     fn sanitize_channel_id(raw: &str) -> String {
         raw.chars()
@@ -178,7 +184,45 @@ mod desktop {
             .collect()
     }
 
-    fn monitor_work_bounds(app: &tauri::AppHandle, near_win: Option<&WebviewWindow>) -> (f64, f64, f64, f64) {
+    fn sanitize_tab(raw: Option<&str>) -> String {
+        match raw.map(str::trim).unwrap_or("chat") {
+            "rooms" | "clippass" | "chat" => raw.unwrap_or("chat").trim().to_string(),
+            _ => "chat".to_string(),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn apply_win11_rounded_corners(win: &WebviewWindow) {
+        if let Ok(hwnd) = win.hwnd() {
+            #[link(name = "dwmapi")]
+            unsafe extern "system" {
+                fn DwmSetWindowAttribute(
+                    hwnd: isize,
+                    dw_attribute: u32,
+                    pv_attribute: *const u32,
+                    cb_attribute: u32,
+                ) -> i32;
+            }
+            const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+            const DWMWCP_ROUND: u32 = 2;
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    hwnd.0 as isize,
+                    DWMWA_WINDOW_CORNER_PREFERENCE,
+                    &DWMWCP_ROUND as *const u32,
+                    std::mem::size_of::<u32>() as u32,
+                );
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn apply_win11_rounded_corners(_win: &WebviewWindow) {}
+
+    fn monitor_work_bounds(
+        app: &tauri::AppHandle,
+        near_win: Option<&WebviewWindow>,
+    ) -> (f64, f64, f64, f64) {
         let monitor = near_win
             .and_then(|w| w.current_monitor().ok().flatten())
             .or_else(|| app.primary_monitor().ok().flatten());
@@ -208,8 +252,8 @@ mod desktop {
             .outer_size()
             .map(|s| s.to_logical(scale))
             .unwrap_or_else(|_| LogicalSize::new(POPOVER_W, POPOVER_H));
-        let pw = pop_size.width.max(320.0);
-        let ph = pop_size.height.max(400.0);
+        let pw = pop_size.width.max(360.0);
+        let ph = pop_size.height.max(460.0);
 
         let bubble_center_x = bx + BUBBLE_W * 0.5;
         let monitor_center_x = mx + mw * 0.5;
@@ -219,40 +263,43 @@ mod desktop {
             bx + BUBBLE_W + 12.0
         };
         let clamped_x = target_x.clamp(mx + 12.0, (mx + mw - pw - 12.0).max(mx + 12.0));
-        let clamped_y = by.clamp(my + 16.0, (my + mh - ph - 16.0).max(my + 16.0));
-        let _ = pop.set_position(tauri::Position::Logical(LogicalPosition::new(clamped_x, clamped_y)));
+        let clamped_y = (by + BUBBLE_H - ph)
+            .clamp(my + 16.0, (my + mh - ph - 16.0).max(my + 16.0));
+        let _ = pop.set_position(tauri::Position::Logical(LogicalPosition::new(
+            clamped_x, clamped_y,
+        )));
     }
 
     pub fn show_talk_bubble_impl(app: &tauri::AppHandle) -> Result<(), String> {
         if let Some(existing) = app.get_webview_window(BUBBLE_LABEL) {
+            apply_win11_rounded_corners(&existing);
             let _ = existing.show();
             let _ = existing.unminimize();
             return Ok(());
         }
 
         let (mx, my, mw, mh) = monitor_work_bounds(app, None);
-        let start_x = (mx + mw - BUBBLE_W - 18.0).max(mx + 16.0);
-        let start_y = (my + mh - BUBBLE_H - 44.0).max(my + 36.0);
+        let start_x = (mx + mw - BUBBLE_W - 14.0).max(mx + 16.0);
+        let start_y = (my + mh - BUBBLE_H - 36.0).max(my + 32.0);
         let url = WebviewUrl::App("index.html?mode=talk-bubble".into());
 
-        #[allow(unused_mut)]
-        let mut builder = WebviewWindowBuilder::new(app, BUBBLE_LABEL, url)
-            .title("TalkPass Chat")
+        // Create hidden first so positioning & Win11 rounded corners settle before .show()
+        // and NEVER set .transparent(true) on Windows (prevents WebView2 composition white freeze).
+        let bub = WebviewWindowBuilder::new(app, BUBBLE_LABEL, url)
+            .title("SkillPass Space Dock")
             .inner_size(BUBBLE_W, BUBBLE_H)
             .position(start_x, start_y)
+            .visible(false)
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)
             .resizable(false)
             .visible_on_all_workspaces(true)
-            .shadow(false);
-
-        #[cfg(not(target_os = "macos"))]
-        {
-            builder = builder.transparent(true);
-        }
-
-        builder.build().map_err(|e| e.to_string())?;
+            .shadow(true)
+            .build()
+            .map_err(|e| e.to_string())?;
+        apply_win11_rounded_corners(&bub);
+        let _ = bub.show();
         Ok(())
     }
 
@@ -313,18 +360,29 @@ mod desktop {
         Ok(())
     }
 
-    pub fn toggle_talk_popover_impl(app: &tauri::AppHandle, channel_id: Option<String>) -> Result<(), String> {
+    pub fn toggle_talk_popover_impl(
+        app: &tauri::AppHandle,
+        channel_id: Option<String>,
+        requested_tab: Option<String>,
+    ) -> Result<(), String> {
         let clean_ch = channel_id
             .as_deref()
             .map(sanitize_channel_id)
             .filter(|s| !s.is_empty());
+        let tab_opt = requested_tab.as_deref().map(|t| sanitize_tab(Some(t)));
 
         if let Some(pop) = app.get_webview_window(POPOVER_LABEL) {
             let visible = pop.is_visible().unwrap_or(false);
-            if visible && clean_ch.is_none() {
+            let same_tab = match (&tab_opt, LAST_POPOVER_TAB.lock()) {
+                (Some(req_t), Ok(prev)) => prev.as_str() == req_t.as_str(),
+                (None, _) => true,
+                _ => false,
+            };
+            if visible && clean_ch.is_none() && same_tab {
                 let _ = pop.hide();
                 return Ok(());
             }
+            apply_win11_rounded_corners(&pop);
             position_popover_next_to_bubble(app, &pop);
             let _ = pop.show();
             let _ = pop.unminimize();
@@ -334,27 +392,85 @@ mod desktop {
                     "talk-popover-channel",
                     serde_json::json!({ "channelId": ch }),
                 );
+                if let Ok(mut guard) = LAST_POPOVER_TAB.lock() {
+                    *guard = "chat".to_string();
+                }
+                let _ = app.emit(
+                    "talk-popover-tab",
+                    serde_json::json!({ "tab": "chat" }),
+                );
+            } else if let Some(ref t) = tab_opt {
+                if let Ok(mut guard) = LAST_POPOVER_TAB.lock() {
+                    *guard = t.clone();
+                }
+                let _ = app.emit("talk-popover-tab", serde_json::json!({ "tab": t }));
             }
             return Ok(());
         }
 
+        let eff_tab = tab_opt.unwrap_or_else(|| "chat".to_string());
+        if let Ok(mut guard) = LAST_POPOVER_TAB.lock() {
+            *guard = eff_tab.clone();
+        }
         let query = match clean_ch {
-            Some(ref ch) => format!("index.html?mode=talk-popover&channel={ch}"),
-            None => "index.html?mode=talk-popover".to_string(),
+            Some(ref ch) => format!("index.html?mode=talk-popover&channel={ch}&tab=chat"),
+            None => format!("index.html?mode=talk-popover&tab={eff_tab}"),
         };
         let url = WebviewUrl::App(query.into());
         let pop = WebviewWindowBuilder::new(app, POPOVER_LABEL, url)
             .title("TalkPass Mini-Chat")
             .inner_size(POPOVER_W, POPOVER_H)
-            .min_inner_size(320.0, 400.0)
+            .min_inner_size(360.0, 460.0)
+            .visible(false)
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)
             .resizable(true)
+            .shadow(true)
             .build()
             .map_err(|e| e.to_string())?;
+        apply_win11_rounded_corners(&pop);
         position_popover_next_to_bubble(app, &pop);
+        let _ = pop.show();
         let _ = pop.set_focus();
+        Ok(())
+    }
+
+    pub fn toggle_talk_quick_hub_impl(
+        app: &tauri::AppHandle,
+        tab: Option<String>,
+    ) -> Result<(), String> {
+        show_talk_bubble_impl(app)?;
+        toggle_talk_popover_impl(app, None, tab)
+    }
+
+    pub fn open_pass_app_in_main_impl(
+        app: &tauri::AppHandle,
+        app_id: String,
+        action: Option<String>,
+    ) -> Result<(), String> {
+        let clean_app = sanitize_channel_id(&app_id);
+        if clean_app.is_empty() {
+            return Err("Invalid app_id".into());
+        }
+        crate::navigate_in_app(
+            app,
+            crate::TrayNavigatePayload {
+                app: Some(clean_app.clone()),
+                vault_tab: None,
+                settings_tab: None,
+                channel_id: None,
+            },
+        );
+        if let Some(act) = action.filter(|s| !s.trim().is_empty()) {
+            let clean_act = sanitize_channel_id(act.trim());
+            if clean_app == "screenpass" {
+                let _ = app.emit(
+                    "screenpass-quick-action",
+                    serde_json::json!({ "action": clean_act }),
+                );
+            }
+        }
         Ok(())
     }
 
@@ -364,8 +480,15 @@ mod desktop {
         channel_id: Option<String>,
         sound: bool,
     ) {
-        let title_clean = title.replace(['\r', '\n'], " ").trim().to_string();
-        let body_clean = body.replace(['\r', '\n'], " ").trim().to_string();
+        let strip_ctrl = |s: &str| -> String {
+            s.chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .collect::<String>()
+                .trim()
+                .to_string()
+        };
+        let title_clean = strip_ctrl(&title);
+        let body_clean = strip_ctrl(&body);
         #[allow(unused_variables)]
         let chan = channel_id.map(|c| sanitize_channel_id(&c)).unwrap_or_default();
 
@@ -439,67 +562,114 @@ mod desktop {
 
 #[cfg(not(mobile))]
 #[tauri::command]
-pub fn show_talk_bubble(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn show_talk_bubble(app: tauri::AppHandle) -> Result<(), String> {
     desktop::show_talk_bubble_impl(&app)
 }
 
 #[cfg(mobile)]
 #[tauri::command]
-pub fn show_talk_bubble(_app: tauri::AppHandle) -> Result<(), String> {
+pub async fn show_talk_bubble(_app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
 #[cfg(not(mobile))]
 #[tauri::command]
-pub fn hide_talk_bubble(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn hide_talk_bubble(app: tauri::AppHandle) -> Result<(), String> {
     desktop::hide_talk_bubble_impl(&app)
 }
 
 #[cfg(mobile)]
 #[tauri::command]
-pub fn hide_talk_bubble(_app: tauri::AppHandle) -> Result<(), String> {
+pub async fn hide_talk_bubble(_app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
 #[cfg(not(mobile))]
 #[tauri::command]
-pub fn move_talk_bubble_by(app: tauri::AppHandle, dx: f64, dy: f64) -> Result<(), String> {
+pub async fn move_talk_bubble_by(app: tauri::AppHandle, dx: f64, dy: f64) -> Result<(), String> {
     desktop::move_talk_bubble_by_impl(&app, dx, dy)
 }
 
 #[cfg(mobile)]
 #[tauri::command]
-pub fn move_talk_bubble_by(_app: tauri::AppHandle, _dx: f64, _dy: f64) -> Result<(), String> {
+pub async fn move_talk_bubble_by(_app: tauri::AppHandle, _dx: f64, _dy: f64) -> Result<(), String> {
     Ok(())
 }
 
 #[cfg(not(mobile))]
 #[tauri::command]
-pub fn snap_talk_bubble_to_edge(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn snap_talk_bubble_to_edge(app: tauri::AppHandle) -> Result<(), String> {
     desktop::snap_talk_bubble_to_edge_impl(&app)
 }
 
 #[cfg(mobile)]
 #[tauri::command]
-pub fn snap_talk_bubble_to_edge(_app: tauri::AppHandle) -> Result<(), String> {
+pub async fn snap_talk_bubble_to_edge(_app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
 #[cfg(not(mobile))]
 #[tauri::command]
-pub fn toggle_talk_popover(app: tauri::AppHandle, channel_id: Option<String>) -> Result<(), String> {
-    desktop::toggle_talk_popover_impl(&app, channel_id)
+pub async fn toggle_talk_popover(
+    app: tauri::AppHandle,
+    channel_id: Option<String>,
+) -> Result<(), String> {
+    desktop::toggle_talk_popover_impl(&app, channel_id, None)
 }
 
 #[cfg(mobile)]
 #[tauri::command]
-pub fn toggle_talk_popover(_app: tauri::AppHandle, _channel_id: Option<String>) -> Result<(), String> {
+pub async fn toggle_talk_popover(
+    _app: tauri::AppHandle,
+    _channel_id: Option<String>,
+) -> Result<(), String> {
     Ok(())
 }
 
 #[cfg(not(mobile))]
 #[tauri::command]
-pub fn open_talk_channel_in_main(app: tauri::AppHandle, channel_id: Option<String>) -> Result<(), String> {
+pub async fn toggle_talk_quick_hub(
+    app: tauri::AppHandle,
+    tab: Option<String>,
+) -> Result<(), String> {
+    desktop::toggle_talk_quick_hub_impl(&app, tab)
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn toggle_talk_quick_hub(
+    _app: tauri::AppHandle,
+    _tab: Option<String>,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub async fn open_pass_app_in_main(
+    app: tauri::AppHandle,
+    app_id: String,
+    action: Option<String>,
+) -> Result<(), String> {
+    desktop::open_pass_app_in_main_impl(&app, app_id, action)
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn open_pass_app_in_main(
+    _app: tauri::AppHandle,
+    _app_id: String,
+    _action: Option<String>,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub async fn open_talk_channel_in_main(
+    app: tauri::AppHandle,
+    channel_id: Option<String>,
+) -> Result<(), String> {
     crate::navigate_in_app(
         &app,
         crate::TrayNavigatePayload {
@@ -514,7 +684,10 @@ pub fn open_talk_channel_in_main(app: tauri::AppHandle, channel_id: Option<Strin
 
 #[cfg(mobile)]
 #[tauri::command]
-pub fn open_talk_channel_in_main(_app: tauri::AppHandle, _channel_id: Option<String>) -> Result<(), String> {
+pub async fn open_talk_channel_in_main(
+    _app: tauri::AppHandle,
+    _channel_id: Option<String>,
+) -> Result<(), String> {
     Ok(())
 }
 

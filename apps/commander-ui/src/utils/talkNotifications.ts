@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type {
   TalkChannelDto,
   TalkMessageDto,
@@ -5,6 +6,61 @@ import type {
   TalkNotifyPreview,
   TalkNotifyScope,
 } from "../types/api";
+
+export function readStoredOverlayTheme(): "dark" | "light" {
+  try {
+    return window.localStorage.getItem("fp_theme") === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+export function useSyncedOverlayTheme(): "dark" | "light" {
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    const initial = readStoredOverlayTheme();
+    if (typeof document !== "undefined") {
+      document.documentElement.setAttribute("data-theme", initial);
+    }
+    return initial;
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const apply = (nextRaw?: string | null) => {
+      const next: "dark" | "light" = nextRaw === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      setTheme(next);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "fp_theme") {
+        apply(e.newValue);
+      }
+    };
+    window.addEventListener("storage", onStorage);
+
+    let unlisten: (() => void) | undefined;
+    if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+      import("@tauri-apps/api/event")
+        .then(async ({ listen }) => {
+          unlisten = await listen<{ theme?: string }>("theme-changed", (ev) => {
+            if (ev.payload?.theme) {
+              apply(ev.payload.theme);
+            }
+          });
+        })
+        .catch(() => {});
+    }
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      unlisten?.();
+    };
+  }, []);
+
+  return theme;
+}
 
 export const DEFAULT_TALK_NOTIFICATION_PREFS: TalkNotificationPrefsDto = {
   notify_enabled: true,

@@ -1,5 +1,7 @@
 #[cfg(not(mobile))]
 mod autostart;
+#[cfg(not(mobile))]
+mod global_hotkeys;
 mod talk_overlay;
 
 #[cfg(not(mobile))]
@@ -315,10 +317,14 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let nav_talkpass = MenuItem::with_id(app, "nav_talkpass", "TalkPass", true, None::<&str>)?;
+    #[cfg(target_os = "macos")]
+    let bubble_menu_label = "TalkPass — Lebegő Space Dock (⌥⇧Space)";
+    #[cfg(not(target_os = "macos"))]
+    let bubble_menu_label = "TalkPass — Lebegő Space Dock (Alt+Shift+Space)";
     let toggle_talk_bubble = MenuItem::with_id(
         app,
         "toggle_talk_bubble",
-        "TalkPass — Lebegő buborék",
+        bubble_menu_label,
         true,
         None::<&str>,
     )?;
@@ -512,13 +518,16 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                     },
                 ),
                 "toggle_talk_bubble" => {
-                    if let Some(bub) = app.get_webview_window("talk-bubble")
-                        && bub.is_visible().unwrap_or(false)
-                    {
-                        let _ = talk_overlay::hide_talk_bubble(app.clone());
-                    } else {
-                        let _ = talk_overlay::show_talk_bubble(app.clone());
-                    }
+                    let app_cl = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(bub) = app_cl.get_webview_window("talk-bubble")
+                            && bub.is_visible().unwrap_or(false)
+                        {
+                            let _ = talk_overlay::hide_talk_bubble(app_cl).await;
+                        } else {
+                            let _ = talk_overlay::toggle_talk_quick_hub(app_cl, None).await;
+                        }
+                    });
                 }
                 "nav_nodepass" => navigate_in_app(
                     app,
@@ -676,9 +685,36 @@ fn dispatch_pass_intent(
     }
 }
 
+#[derive(Clone, Serialize)]
+struct GlobalShortcutsDto {
+    talk_hub: String,
+    clippass: String,
+    screenpass: String,
+}
+
+#[tauri::command]
+fn get_global_shortcuts() -> GlobalShortcutsDto {
+    #[cfg(target_os = "macos")]
+    {
+        GlobalShortcutsDto {
+            talk_hub: "⌥⇧Space".to_string(),
+            clippass: "⌥⇧C".to_string(),
+            screenpass: "⌥⇧R".to_string(),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        GlobalShortcutsDto {
+            talk_hub: "Alt+Shift+Space".to_string(),
+            clippass: "Alt+Shift+C".to_string(),
+            screenpass: "Alt+Shift+R".to_string(),
+        }
+    }
+}
+
 #[cfg(not(mobile))]
 #[tauri::command]
-fn open_app_window(app: tauri::AppHandle, app_id: String, title: String) -> Result<(), String> {
+async fn open_app_window(app: tauri::AppHandle, app_id: String, title: String) -> Result<(), String> {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
     let clean_id: String = app_id
         .chars()
@@ -705,13 +741,13 @@ fn open_app_window(app: tauri::AppHandle, app_id: String, title: String) -> Resu
 
 #[cfg(mobile)]
 #[tauri::command]
-fn open_app_window(_app: tauri::AppHandle, _app_id: String, _title: String) -> Result<(), String> {
+async fn open_app_window(_app: tauri::AppHandle, _app_id: String, _title: String) -> Result<(), String> {
     Ok(())
 }
 
 #[cfg(not(mobile))]
 #[tauri::command]
-fn open_note_window(
+async fn open_note_window(
     app: tauri::AppHandle,
     note_id: String,
     title: String,
@@ -747,7 +783,7 @@ fn open_note_window(
 
 #[cfg(mobile)]
 #[tauri::command]
-fn open_note_window(
+async fn open_note_window(
     _app: tauri::AppHandle,
     _note_id: String,
     _title: String,
@@ -757,7 +793,7 @@ fn open_note_window(
 
 #[cfg(not(mobile))]
 #[tauri::command]
-fn open_webpass_window(
+async fn open_webpass_window(
     app: tauri::AppHandle,
     url: String,
     title: String,
@@ -794,7 +830,7 @@ fn open_webpass_window(
 
 #[cfg(mobile)]
 #[tauri::command]
-fn open_webpass_window(_app: tauri::AppHandle, _url: String, _title: String) -> Result<(), String> {
+async fn open_webpass_window(_app: tauri::AppHandle, _url: String, _title: String) -> Result<(), String> {
     Err("WebPass child windows are only supported on desktop; use system browser on mobile.".to_string())
 }
 
@@ -894,8 +930,13 @@ pub fn run() {
                 let app_notify = app.handle().clone();
                 let init_prefs = filepass_daemon::load_talk_notification_prefs(&talk_vault_dir);
                 if init_prefs.bubble_enabled && !init_prefs.notify_dnd {
-                    let _ = talk_overlay::show_talk_bubble(app_notify.clone());
+                    let app_boot_bub = app_notify.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+                        let _ = talk_overlay::show_talk_bubble(app_boot_bub).await;
+                    });
                 }
+                global_hotkeys::register_global_hotkeys(app.handle().clone());
                 let node_id_bg = local_node_id;
                 let vdir_bg = talk_vault_dir;
                 rt.spawn(async move {
@@ -999,8 +1040,8 @@ pub fn run() {
                                 }
                                 if prefs.bubble_enabled && !actively_viewed {
                                     let app_bub = app_notify.clone();
-                                    let _ = app_notify.run_on_main_thread(move || {
-                                        let _ = talk_overlay::show_talk_bubble(app_bub);
+                                    tauri::async_runtime::spawn(async move {
+                                        let _ = talk_overlay::show_talk_bubble(app_bub).await;
                                     });
                                 }
                             }
@@ -1106,7 +1147,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             #[cfg(not(mobile))]
-            if window.label() == "main"
+            if matches!(window.label(), "main" | "talk-bubble" | "talk-popover")
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
                 api.prevent_close();
@@ -1122,12 +1163,15 @@ pub fn run() {
             focus_main_window,
             get_autostart_enabled,
             set_autostart_enabled,
+            get_global_shortcuts,
             talk_overlay::get_talk_overlay_capabilities,
             talk_overlay::show_talk_bubble,
             talk_overlay::hide_talk_bubble,
             talk_overlay::move_talk_bubble_by,
             talk_overlay::snap_talk_bubble_to_edge,
             talk_overlay::toggle_talk_popover,
+            talk_overlay::toggle_talk_quick_hub,
+            talk_overlay::open_pass_app_in_main,
             talk_overlay::open_talk_channel_in_main,
             talk_overlay::send_talk_native_notification,
             talk_overlay::get_pending_talk_bubbles,

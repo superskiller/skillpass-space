@@ -14,6 +14,7 @@ import {
   Layers,
   LifeBuoy,
   Link2,
+  MessageCircle,
   Moon,
   Package,
   Pencil,
@@ -27,7 +28,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { api, isMobileStoreBuild, openExternalBrowserUrl, startSkillPassLogin } from "../api/client";
+import { api, getGlobalShortcuts, isMobileStoreBuild, openExternalBrowserUrl, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
 import {
@@ -234,6 +235,13 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     () => readCachedSovereignty().mode
   );
   const [egressAudit, setEgressAudit] = useState<NetworkEgressAuditDto | null>(null);
+  const [talkShortcutHint, setTalkShortcutHint] = useState<string>("Alt+Shift+Space");
+
+  useEffect(() => {
+    void getGlobalShortcuts()
+      .then((sc) => setTalkShortcutHint(sc.talk_hub))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const syncSov = () => {
@@ -765,6 +773,22 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             <span>{deckOpen ? (tr("Bezár", "Close")) : "Space Deck"}</span>
             {deckOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
+
+          {capabilities.runtime === "desktop" && (
+            <button
+              type="button"
+              className="icon-btn sp-header-icon-btn"
+              onClick={() => void toggleTalkQuickHub("chat")}
+              title={trf(
+                "TalkPass Lebegő Space Dock & Mini-Chat ({0})",
+                "TalkPass Floating Space Dock & Mini-Chat ({0})",
+                [talkShortcutHint]
+              )}
+              aria-label={tr("TalkPass Lebegő Space Dock", "TalkPass Floating Space Dock")}
+            >
+              <MessageCircle size={15} />
+            </button>
+          )}
 
           {capabilities.osClipboard && onOpenQuickClipPass && (
             <button

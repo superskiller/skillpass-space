@@ -1452,7 +1452,10 @@ impl RemoteP2pNode {
                 mesh_peers: Vec::new(),
                 queue_result: None,
             },
-            RemoteRpcOp::TalkExchange { envelope } => {
+            RemoteRpcOp::TalkExchange { mut envelope } => {
+                if !caller_node_id.is_empty() {
+                    envelope.sender_node_id = caller_node_id.to_string();
+                }
                 let handler_opt = self.talk_handler.read().await.clone();
                 if let Some(handler) = handler_opt {
                     match (handler)(envelope, req.auth.viewer_name.clone(), allow_control).await {
@@ -1579,9 +1582,20 @@ impl RemoteP2pNode {
             let bind_addr: SocketAddr = format!("0.0.0.0:{LAN_BEACON_PORT}")
                 .parse()
                 .unwrap();
-            let Ok(sock) = UdpSocket::bind(bind_addr) else {
+            let Ok(raw_sock) = socket2::Socket::new(
+                socket2::Domain::IPV4,
+                socket2::Type::DGRAM,
+                Some(socket2::Protocol::UDP),
+            ) else {
                 return;
             };
+            let _ = raw_sock.set_reuse_address(true);
+            #[cfg(unix)]
+            let _ = raw_sock.set_reuse_port(true);
+            if raw_sock.bind(&bind_addr.into()).is_err() {
+                return;
+            }
+            let sock: UdpSocket = raw_sock.into();
             let _ = sock.set_read_timeout(Some(Duration::from_millis(800)));
             let _ = sock.set_broadcast(true);
             let mut buf = [0u8; 4096];

@@ -38,6 +38,7 @@ pub struct HostCompatibilityDto {
     pub webview_note: String,
     pub features: Vec<String>,
     pub warnings: Vec<String>,
+    pub other_active_os_users: Vec<String>,
     pub matrix: Vec<CompatibilityMatrixRowDto>,
 }
 
@@ -170,6 +171,73 @@ fn probe_windows_webview2() -> (bool, String) {
     (true, msg.to_string())
 }
 
+pub fn detect_other_active_os_users() -> Vec<String> {
+    let current_user = std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let mut others: Vec<String> = Vec::new();
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = std::process::Command::new("tasklist");
+        cmd.args(["/V", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq SkillPass Space.exe"]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        if let Ok(out) = cmd.output()
+            && out.status.success()
+        {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            for line in txt.lines() {
+                let cols: Vec<&str> = line.split(',').map(|c| c.trim().trim_matches('"')).collect();
+                // Column 6 in tasklist /V /FO CSV is User Name (e.g., MACHINE\User or N/A)
+                if let Some(raw_user) = cols.get(6) {
+                    let clean = raw_user.rsplit('\\').next().unwrap_or(raw_user).trim();
+                    if !clean.is_empty()
+                        && !clean.eq_ignore_ascii_case("N/A")
+                        && (current_user.is_empty() || !clean.eq_ignore_ascii_case(&current_user))
+                        && !others.iter().any(|u| u.eq_ignore_ascii_case(clean))
+                    {
+                        others.push(clean.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(all(unix, not(target_os = "android")))]
+    {
+        if let Ok(out) = std::process::Command::new("ps")
+            .args(["-eo", "user=,comm="])
+            .output()
+            && out.status.success()
+        {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            for line in txt.lines() {
+                let mut parts = line.split_whitespace();
+                let Some(usr) = parts.next() else { continue };
+                let cmd_name = parts.collect::<Vec<_>>().join(" ").to_ascii_lowercase();
+                if (cmd_name.contains("skillpass") || cmd_name.contains("filepass-commander"))
+                    && !usr.is_empty()
+                    && (current_user.is_empty() || usr != current_user)
+                    && !others.iter().any(|u| u == usr)
+                {
+                    others.push(usr.to_string());
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let _ = current_user;
+    }
+
+    others
+}
+
 pub fn collect_host_compatibility() -> HostCompatibilityDto {
     let host_os = std::env::consts::OS.to_string();
     let host_arch = std::env::consts::ARCH.to_string();
@@ -211,6 +279,14 @@ pub fn collect_host_compatibility() -> HostCompatibilityDto {
         features.push("AppImage + Debian APT + Headless LAN Bridge".to_string());
     }
 
+    let other_active_os_users = detect_other_active_os_users();
+    if !other_active_os_users.is_empty() {
+        warnings.push(format!(
+            "Másik felhasználói fiókban is fut a SkillPass Space ezen a gépen ({}). Frissítés előtt érdemes ott is kilépni vagy rendszergazdai telepítővel frissíteni.",
+            other_active_os_users.join(", ")
+        ));
+    }
+
     let matrix = build_enterprise_matrix();
 
     HostCompatibilityDto {
@@ -223,6 +299,7 @@ pub fn collect_host_compatibility() -> HostCompatibilityDto {
         webview_note,
         features,
         warnings,
+        other_active_os_users,
         matrix,
     }
 }
@@ -349,6 +426,7 @@ pub async fn system_compatibility_handler() -> impl IntoResponse {
             webview_note: "OK".to_string(),
             features: Vec::new(),
             warnings: Vec::new(),
+            other_active_os_users: Vec::new(),
             matrix: build_enterprise_matrix(),
         });
     Json(dto)

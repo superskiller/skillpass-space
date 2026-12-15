@@ -1,27 +1,41 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GripHorizontal, Maximize2, MessageCircle, X } from "lucide-react";
+import {
+  Clipboard,
+  GripHorizontal,
+  Maximize2,
+  MessageCircle,
+  MessageSquare,
+  Video,
+  X,
+} from "lucide-react";
 import {
   api,
   clearPendingTalkBubble,
   getDaemonConnection,
+  getGlobalShortcuts,
   getPendingTalkBubbles,
   hideTalkBubble,
   moveTalkBubbleBy,
+  openPassAppInMain,
   openTalkChannelInMain,
   snapTalkBubbleToEdge,
   toggleTalkPopover,
+  toggleTalkQuickHub,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type { TalkChannelDto, TalkMessageDto } from "../types/api";
-import { buildBubbleHeads } from "../utils/talkNotifications";
+import { buildBubbleHeads, useSyncedOverlayTheme } from "../utils/talkNotifications";
 
 export const TalkBubbleOverlay: React.FC = () => {
-  const { tr } = useI18n();
+  const { tr, trf } = useI18n();
+  useSyncedOverlayTheme();
+
   const [channels, setChannels] = useState<TalkChannelDto[]>([]);
   const [unreadMap, setUnreadMap] = useState<Record<string, number>>({});
   const [latestByChannel, setLatestByChannel] = useState<
     Record<string, TalkMessageDto | undefined>
   >({});
+  const [shortcutHint, setShortcutHint] = useState<string>("⌥⇧Space");
   const localNodeIdRef = useRef<string>("");
   const seenIdsRef = useRef<Set<string>>(new Set());
   const dragStateRef = useRef<{
@@ -30,6 +44,12 @@ export const TalkBubbleOverlay: React.FC = () => {
     lastY: number;
     moved: boolean;
   }>({ active: false, lastX: 0, lastY: 0, moved: false });
+
+  useEffect(() => {
+    void getGlobalShortcuts()
+      .then((sc) => setShortcutHint(sc.talk_hub))
+      .catch(() => {});
+  }, []);
 
   const loadSummaryAndPending = useCallback(async () => {
     try {
@@ -107,7 +127,11 @@ export const TalkBubbleOverlay: React.FC = () => {
         const conn = await getDaemonConnection();
         if (closed) return;
         const wsBase = conn.url.replace(/^http/, "ws");
-        ws = new WebSocket(`${wsBase}/ws/call?room=${encodeURIComponent("talk:__all__")}`);
+        ws = new WebSocket(
+          `${wsBase}/ws/signal?room=${encodeURIComponent("talk:__all__")}&token=${encodeURIComponent(
+            conn.token
+          )}`
+        );
         ws.onmessage = (evt) => {
           try {
             const parsed = JSON.parse(evt.data) as {
@@ -239,7 +263,7 @@ export const TalkBubbleOverlay: React.FC = () => {
       <div className="talk-bubble-dock">
         <div
           className="talk-bubble-handle"
-          title={tr("Húzd át a kívánt szélre", "Drag to snap to screen edge")}
+          title={tr("Húzd át a képernyő bármely szélére", "Drag to snap to screen edge")}
           onPointerDown={onPointerDownHandle}
           onPointerMove={onPointerMoveHandle}
           onPointerUp={onPointerUpHandle}
@@ -247,53 +271,91 @@ export const TalkBubbleOverlay: React.FC = () => {
           <GripHorizontal size={13} />
         </div>
 
-        {heads.length === 0 ? (
-          <button
-            type="button"
-            className={`talk-bubble-head-btn${totalUnread > 0 ? " has-unread" : ""}`}
-            style={{ background: "#2563eb" }}
-            title={tr("TalkPass Mini-Chat megnyitása", "Open TalkPass Mini-Chat")}
-            aria-label={tr("TalkPass Mini-Chat megnyitása", "Open TalkPass Mini-Chat")}
-            onPointerDown={onPointerDownHandle}
-            onPointerMove={onPointerMoveHandle}
-            onPointerUp={onPointerUpHandle}
-            onClick={() => {
-              if (!dragStateRef.current.moved) {
-                void toggleTalkPopover(null);
-              }
-              dragStateRef.current.moved = false;
-            }}
-          >
-            <MessageCircle size={22} />
-            {totalUnread > 0 && (
-              <span className="talk-bubble-head-badge">{totalUnread > 99 ? "99+" : totalUnread}</span>
-            )}
-          </button>
-        ) : (
-          heads.map((h) => (
+        <div className="talk-bubble-heads-col">
+          {heads.length === 0 ? (
             <button
-              key={h.channelId}
               type="button"
-              className={`talk-bubble-head-btn${h.unreadCount > 0 ? " has-unread" : ""}`}
-              style={{ background: h.avatarColor }}
-              title={`${h.isDirect ? h.senderName : `#${h.channelName}`}${
-                h.latestBody ? ` — ${h.latestBody}` : ""
-              }`}
-              aria-label={h.channelName}
+              className={`talk-bubble-head-btn${totalUnread > 0 ? " has-unread" : ""}`}
+              style={{ background: "#2563eb" }}
+              title={trf("TalkPass Mini-Chat megnyitása ({0})", "Open TalkPass Mini-Chat ({0})", [
+                shortcutHint,
+              ])}
+              aria-label={tr("TalkPass Mini-Chat megnyitása", "Open TalkPass Mini-Chat")}
               onPointerDown={onPointerDownHandle}
               onPointerMove={onPointerMoveHandle}
               onPointerUp={onPointerUpHandle}
-              onClick={() => handleOpenHead(h.channelId)}
+              onClick={() => {
+                if (!dragStateRef.current.moved) {
+                  void toggleTalkQuickHub("chat");
+                }
+                dragStateRef.current.moved = false;
+              }}
             >
-              <span>{h.initials}</span>
-              {h.unreadCount > 0 && (
-                <span className="talk-bubble-head-badge">
-                  {h.unreadCount > 99 ? "99+" : h.unreadCount}
-                </span>
+              <MessageCircle size={19} />
+              <span className="talk-bubble-online-dot" aria-hidden="true" />
+              {totalUnread > 0 && (
+                <span className="talk-bubble-head-badge">{totalUnread > 99 ? "99+" : totalUnread}</span>
               )}
             </button>
-          ))
-        )}
+          ) : (
+            heads.map((h) => (
+              <button
+                key={h.channelId}
+                type="button"
+                className={`talk-bubble-head-btn${h.unreadCount > 0 ? " has-unread" : ""}`}
+                style={{ background: h.avatarColor }}
+                title={`${h.isDirect ? h.senderName : `#${h.channelName}`}${
+                  h.latestBody ? ` — ${h.latestBody}` : ""
+                }`}
+                aria-label={h.channelName}
+                onPointerDown={onPointerDownHandle}
+                onPointerMove={onPointerMoveHandle}
+                onPointerUp={onPointerUpHandle}
+                onClick={() => handleOpenHead(h.channelId)}
+              >
+                <span>{h.initials}</span>
+                <span className="talk-bubble-online-dot" aria-hidden="true" />
+                {h.unreadCount > 0 && (
+                  <span className="talk-bubble-head-badge">
+                    {h.unreadCount > 99 ? "99+" : h.unreadCount}
+                  </span>
+                )}
+              </button>
+            ))
+          )}
+        </div>
+
+        <div className="talk-bubble-divider" />
+
+        <div className="talk-bubble-quick-col">
+          <button
+            type="button"
+            className="talk-bubble-tool-btn"
+            title={tr("Szobák & Gépek", "Rooms & Machines")}
+            aria-label={tr("Szobák & Gépek", "Rooms & Machines")}
+            onClick={() => void toggleTalkQuickHub("rooms")}
+          >
+            <MessageSquare size={14} />
+          </button>
+          <button
+            type="button"
+            className="talk-bubble-tool-btn"
+            title={tr("ClipPass Gyors Vágólap", "ClipPass Quick Clipboard")}
+            aria-label={tr("ClipPass Gyors Vágólap", "ClipPass Quick Clipboard")}
+            onClick={() => void toggleTalkQuickHub("clippass")}
+          >
+            <Clipboard size={14} />
+          </button>
+          <button
+            type="button"
+            className="talk-bubble-tool-btn rec"
+            title={tr("ScreenPass — Képernyőfelvétel / Fotó", "ScreenPass — Screen Recording / Capture")}
+            aria-label={tr("ScreenPass — Képernyőfelvétel / Fotó", "ScreenPass — Screen Recording / Capture")}
+            onClick={() => void openPassAppInMain("screenpass", "record")}
+          >
+            <Video size={14} />
+          </button>
+        </div>
 
         <div className="talk-bubble-actions-row">
           <button
@@ -303,16 +365,18 @@ export const TalkBubbleOverlay: React.FC = () => {
             aria-label={tr("Megnyitás nagy ablakban", "Open in main window")}
             onClick={() => void openTalkChannelInMain(heads[0]?.channelId ?? null)}
           >
-            <Maximize2 size={12} />
+            <Maximize2 size={11} />
           </button>
           <button
             type="button"
             className="talk-bubble-mini-icon-btn"
-            title={tr("Buborék elrejtése", "Hide floating bubble")}
-            aria-label={tr("Buborék elrejtése", "Hide floating bubble")}
+            title={trf("Dock elrejtése (visszahívás: {0} vagy Tálca)", "Hide dock (restore: {0} or Tray)", [
+              shortcutHint,
+            ])}
+            aria-label={tr("Dock elrejtése", "Hide dock")}
             onClick={() => void hideTalkBubble()}
           >
-            <X size={12} />
+            <X size={11} />
           </button>
         </div>
       </div>

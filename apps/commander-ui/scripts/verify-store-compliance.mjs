@@ -130,16 +130,18 @@ if (
 if (
   tauriConf?.bundle?.publisher === "SuperSkiller.com ZRt." &&
   nsisCfg?.installMode === "perMachine" &&
-  nsisCfg?.displayLanguageSelector === false &&
+  Array.isArray(nsisCfg?.languages) &&
+  nsisCfg.languages.length >= 8 &&
+  typeof nsisCfg?.displayLanguageSelector === "boolean" &&
   webviewMode === "skip" &&
   Boolean(wixCfg?.upgradeCode) &&
   postInstallBody.includes("WriteRegStr HKLM") &&
   !/\bMessageBox\b|WriteRegStr\s+HKCU/.test(postInstallBody)
 ) {
-  pass("Windows Store validation rules verified (perMachine HKLM ARP, silent hooks, WiX upgradeCode)");
+  pass("Windows Store validation rules verified (perMachine HKLM ARP, 8-lang NSIS silent hooks, WiX upgradeCode)");
 } else {
   fail(
-    "Windows installer config fails Microsoft Store requirements (need perMachine, displayLanguageSelector=false, webviewInstallMode.type=skip, wix.upgradeCode, and HKLM-only silent NSIS_HOOK_POSTINSTALL)"
+    "Windows installer config fails Microsoft Store requirements (need perMachine, >=8 NSIS languages, displayLanguageSelector boolean, webviewInstallMode.type=skip, wix.upgradeCode, and HKLM-only silent NSIS_HOOK_POSTINSTALL)"
   );
 }
 

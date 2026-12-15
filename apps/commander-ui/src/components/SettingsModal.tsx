@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
   Bot,
   Calendar,
@@ -833,6 +834,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         .then((p) => {
           if (p.phase !== "idle") setUpdateProgress(p);
         })
+        .catch(() => {});
+      void api
+        .getSystemCompatibility()
+        .then(setCompatInfo)
         .catch(() => {});
     }
   }, [tab, mobileStoreBuild]);
@@ -4000,6 +4005,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {!mobileStoreBuild && (compatInfo?.other_active_os_users?.length ?? 0) > 0 && (
+              <div
+                className="ws-card"
+                style={{
+                  borderColor: "rgba(217, 119, 6, 0.45)",
+                  background: "rgba(245, 158, 11, 0.08)",
+                  marginBottom: 10,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                  <AlertTriangle size={16} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div>
+                    <strong style={{ fontSize: 12.5 }}>
+                      {tr(
+                        "Több aktív OS-felhasználó észlelve ezen a gépen",
+                        "Multiple active OS user sessions detected on this machine"
+                      )}
+                    </strong>
+                    <div className="muted-sm" style={{ marginTop: 3 }}>
+                      {trf(
+                        "Másik bejelentkezett felhasználónál is fut a SkillPass Space ({0}). Windowson az emelt jogú telepítő le tudja zárni, macOS/Linux alatt viszont zárd be a másik fiókban a Tálcáról (Kilépés), hogy ne sérüljön a csere.",
+                        "SkillPass Space is also running under another OS account ({0}). Close it from the tray (Quit) in the other session before updating to avoid file lock conflicts.",
+                        [(compatInfo?.other_active_os_users || []).join(", ")]
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {!mobileStoreBuild &&
               (installingTag !== null || (updateProgress && updateProgress.phase !== "idle")) && (() => {

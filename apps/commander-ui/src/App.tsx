@@ -60,6 +60,7 @@ import {
   startSkillPassLogin,
   subscribeTransferEvents,
   syncAndroidTheme,
+  toggleTalkQuickHub,
 } from "./api/client";
 import {
   avatarColorForKey,
@@ -301,6 +302,10 @@ const MainSpaceApp: React.FC = () => {
   const [meshDrivesList, setMeshDrivesList] = useState<DriveSummaryDto[]>([]);
   const [meshDevicesDirectory, setMeshDevicesDirectory] = useState<DeviceDirectoryDto[]>([]);
   const [pendingShareUri, setPendingShareUri] = useState<string | null>(null);
+  const [screenQuickAction, setScreenQuickAction] = useState<{
+    action: string;
+    nonce: number;
+  } | null>(null);
   const [copyPassCtx, setCopyPassCtx] = useState<{
     mode: TransferMode;
     tab?: "copy" | "move" | "queue" | "history";
@@ -1091,6 +1096,61 @@ const MainSpaceApp: React.FC = () => {
     };
   }, [popoutApp]);
 
+  useEffect(() => {
+    if (!window.__TAURI_INTERNALS__ || popoutApp) return;
+    let cancelled = false;
+    let unlistenScreen: (() => void) | null = null;
+    (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        const fn = await listen<{ action?: string }>("screenpass-quick-action", (ev) => {
+          const action = ev.payload?.action || "record";
+          setActiveApp("screenpass");
+          setScreenQuickAction({ action, nonce: Date.now() });
+        });
+        if (cancelled) {
+          fn();
+        } else {
+          unlistenScreen = fn;
+        }
+      } catch {
+        // ignore outside Tauri
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unlistenScreen?.();
+    };
+  }, [popoutApp]);
+
+  useEffect(() => {
+    if (popoutApp) return;
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (window.__TAURI_INTERNALS__) {
+          void toggleTalkQuickHub("chat");
+        } else {
+          setActiveApp("talkpass");
+        }
+      } else if (e.code === "KeyC") {
+        e.preventDefault();
+        if (window.__TAURI_INTERNALS__) {
+          void toggleTalkQuickHub("clippass");
+        } else {
+          setActiveApp("clippass");
+        }
+      } else if (e.code === "KeyR") {
+        e.preventDefault();
+        setActiveApp("screenpass");
+        setScreenQuickAction({ action: "record", nonce: Date.now() });
+      }
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, [popoutApp]);
+
   const handleToggleHidden = async (next: boolean) => {
     setShowHidden(next);
     await Promise.all([
@@ -1103,6 +1163,11 @@ const MainSpaceApp: React.FC = () => {
   const handleChangeTheme = (next: "dark" | "light") => {
     setTheme(next);
     persistWorkspace(activeWorkspaceId, { theme: next });
+    if (window.__TAURI_INTERNALS__) {
+      import("@tauri-apps/api/event")
+        .then(({ emit }) => emit("theme-changed", { theme: next }))
+        .catch(() => {});
+    }
   };
 
   const buildLiveProfile = useCallback(
@@ -4011,6 +4076,7 @@ const MainSpaceApp: React.FC = () => {
               {activeApp === "screenpass" && (
                 <ScreenPassView
                   isMobile={isMobile}
+                  quickAction={screenQuickAction}
                   onOpenProjectPass={(pid) => {
                     if (pid) setTargetProjectId(pid);
                     setActiveApp("projectpass");
