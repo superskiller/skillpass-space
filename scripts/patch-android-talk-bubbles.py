@@ -30,7 +30,7 @@ MANIFEST_COMPONENTS = """
             android:documentLaunchMode="always"
             android:exported="false"
             android:label="TalkPass Chat"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight.NoActionBar" />
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <receiver
             android:name=".TalkReplyReceiver"
             android:exported="false" />
