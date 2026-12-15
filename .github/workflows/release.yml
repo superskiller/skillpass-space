@@ -241,8 +241,19 @@ jobs:
           if ($procUnMsi.ExitCode -ne 0) { throw "MSI /qn uninstall failed with exit code $($procUnMsi.ExitCode)" }
           $leftMsi = @(Get-ArpEntries | Where-Object { $beforeMsi -notcontains $_.PSChildName })
           if ($leftMsi.Count -ne 0) { throw "MSI uninstall left ARP entries behind: $($leftMsi | ConvertTo-Json -Compress)" }
+      - name: Detect Windows signing credentials
+        id: win_sign_cfg
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+        run: |
+          $hasAzure = if ([string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_ID)) { "false" } else { "true" }
+          $hasPfx = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) { "false" } else { "true" }
+          "has_azure=$hasAzure" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "has_pfx=$hasPfx" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: Sign Windows installers (Azure Artifact Signing)
-        if: ${{ secrets.AZURE_CLIENT_ID != '' }}
+        if: steps.win_sign_cfg.outputs.has_azure == 'true'
         uses: azure/artifact-signing-action@v1
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -257,7 +268,7 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
       - name: Sign Windows installers (PFX fallback, requires WINDOWS_CERT_BASE64 secret)
-        if: ${{ secrets.AZURE_CLIENT_ID == '' && secrets.WINDOWS_CERT_BASE64 != '' }}
+        if: steps.win_sign_cfg.outputs.has_azure != 'true' && steps.win_sign_cfg.outputs.has_pfx == 'true'
         shell: pwsh
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
@@ -278,7 +289,7 @@ jobs:
             Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
           }
       - name: Verify Windows Authenticode signatures
-        if: ${{ secrets.AZURE_CLIENT_ID != '' || secrets.WINDOWS_CERT_BASE64 != '' }}
+        if: steps.win_sign_cfg.outputs.has_azure == 'true' || steps.win_sign_cfg.outputs.has_pfx == 'true'
         shell: pwsh
         run: |
           foreach ($bin in @("out/SkillPass-Space-Windows-x64-Setup.exe", "out/SkillPass-Space-Windows-x64.msi")) {
