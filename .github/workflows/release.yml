@@ -241,16 +241,28 @@ jobs:
           if ($procUnMsi.ExitCode -ne 0) { throw "MSI /qn uninstall failed with exit code $($procUnMsi.ExitCode)" }
           $leftMsi = @(Get-ArpEntries | Where-Object { $beforeMsi -notcontains $_.PSChildName })
           if ($leftMsi.Count -ne 0) { throw "MSI uninstall left ARP entries behind: $($leftMsi | ConvertTo-Json -Compress)" }
-      - name: Sign Windows installers (optional, requires WINDOWS_CERT_BASE64 secret)
+      - name: Sign Windows installers (Azure Artifact Signing)
+        if: ${{ secrets.AZURE_CLIENT_ID != '' }}
+        uses: azure/artifact-signing-action@v1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://neu.codesigning.azure.net/
+          signing-account-name: superskiller-signing
+          certificate-profile-name: superskiller-public
+          files-folder: ${{ github.workspace }}\out
+          files-folder-filter: exe,msi
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Sign Windows installers (PFX fallback, requires WINDOWS_CERT_BASE64 secret)
+        if: ${{ secrets.AZURE_CLIENT_ID == '' && secrets.WINDOWS_CERT_BASE64 != '' }}
         shell: pwsh
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) {
-            Write-Host "Skipping Authenticode signing: WINDOWS_CERT_BASE64 secret is not configured."
-            exit 0
-          }
           $pfxPath = Join-Path $env:RUNNER_TEMP "skillpass-codesign.pfx"
           try {
             [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
@@ -264,6 +276,17 @@ jobs:
             }
           } finally {
             Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+      - name: Verify Windows Authenticode signatures
+        if: ${{ secrets.AZURE_CLIENT_ID != '' || secrets.WINDOWS_CERT_BASE64 != '' }}
+        shell: pwsh
+        run: |
+          foreach ($bin in @("out/SkillPass-Space-Windows-x64-Setup.exe", "out/SkillPass-Space-Windows-x64.msi")) {
+            $sig = Get-AuthenticodeSignature -FilePath $bin
+            Write-Host "Signature check [$bin]: Status=$($sig.Status) Subject=$($sig.SignerCertificate.Subject) Timestamper=$($sig.TimeStamperCertificate.Subject)"
+            if ($sig.Status -ne "Valid") {
+              throw "Authenticode signature verification failed for $bin (Status=$($sig.Status): $($sig.StatusMessage))"
+            }
           }
       - uses: actions/upload-artifact@v4
         with:
