@@ -4427,6 +4427,10 @@
     "ContactsPass alapadatlap (még nincs más app-aktivitás)",
     "ContactsPass"
   ],
+  "Container Sandbox": [
+    "Konténer Sandbox",
+    "ModelPass"
+  ],
   "contains": [
     "tartalmazza",
     "AutoPass"
@@ -10167,6 +10171,14 @@
     "Modell rögzítve a SkillPass.space tárban.",
     "ModelPass"
   ],
+  "Model Sandbox Isolation:": [
+    "Modell Sandbox izoláció:",
+    "ModelPass"
+  ],
+  "Model sandbox policy updated.": [
+    "Modell Sandbox szabályzat frissítve.",
+    "ModelPass"
+  ],
   "ModelPass": [
     "ModellPass",
     "Core UI"
@@ -12475,6 +12487,10 @@
     "Összekészítés",
     "Core UI"
   ],
+  "Pickle Blocked": [
+    "Pickle blokkolva",
+    "ModelPass"
+  ],
   "PII Redacted": [
     "PII Védelem",
     "AgentPass"
@@ -14107,6 +14123,10 @@
     "Biztonságos 3+ ({0} · {1})",
     "DrivePass"
   ],
+  "Safe Weights Only (GGUF/ONNX/safetensors)": [
+    "Csak biztonságos súlyok (GGUF/ONNX/safetensors)",
+    "ModelPass"
+  ],
   "SafeCopy & BLAKE3 Status Widget": [
     "SafeCopy & BLAKE3 Állapot Widget",
     "SpaceDeck & Store"
@@ -14134,6 +14154,10 @@
   "Sample:": [
     "Példa:",
     "Core UI"
+  ],
+  "Sandbox Safe": [
+    "Sandbox OK",
+    "ModelPass"
   ],
   "Save": [
     "Workflow mentése",
@@ -16938,6 +16962,18 @@
   "Tier": [
     "Szint",
     "Settings & Auth"
+  ],
+  "Tier 0 · Direct Local Execution": [
+    "Tier 0 · Közvetlen helyi futtatás",
+    "ModelPass"
+  ],
+  "Tier 1 · OS Sandbox (Networkless, Native GPU)": [
+    "Tier 1 · OS Sandbox (Hálózatmentes, natív GPU)",
+    "ModelPass"
+  ],
+  "Tier 2 · Container (Podman/Docker --network=none)": [
+    "Tier 2 · Konténer (Podman/Docker --network=none)",
+    "ModelPass"
   ],
   "Tight": [
     "Szűkös",

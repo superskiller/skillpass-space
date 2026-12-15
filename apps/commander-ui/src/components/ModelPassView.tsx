@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Trash2,
   X,
   XCircle,
@@ -20,7 +21,12 @@ import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { ModuleSkeleton } from "./ModuleSkeleton";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
-import type { HostHardwareProfileDto, ModelCatalogViewDto } from "../types/api";
+import type {
+  HostHardwareProfileDto,
+  ModelCatalogViewDto,
+  ModelSandboxPolicyDto,
+  ModelSandboxStatusDto,
+} from "../types/api";
 
 interface ModelPassViewProps {
   onShowToast: (msg: string) => void;
@@ -44,6 +50,8 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
     () => initialCache?.hardware ?? null
   );
   const [models, setModels] = useState<ModelCatalogViewDto[]>(() => initialCache?.models ?? []);
+  const [sandboxStatus, setSandboxStatus] = useState<ModelSandboxStatusDto | null>(null);
+  const [savingSandbox, setSavingSandbox] = useState(false);
   const [loading, setLoading] = useState(!initialCache);
   const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const [category, setCategory] = useState<CategoryFilter>("all");
@@ -67,9 +75,14 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
   const loadAll = useCallback(async () => {
     if (!hasCacheRef.current) setLoading(true);
     try {
-      const [hw, cat] = await Promise.all([api.getModelHardware(), api.listModelCatalog()]);
+      const [hw, cat, sb] = await Promise.all([
+        api.getModelHardware(),
+        api.listModelCatalog(),
+        api.getModelSandbox().catch(() => null),
+      ]);
       setHardware(hw);
       setModels(cat);
+      if (sb && sb.policy) setSandboxStatus(sb);
       hasCacheRef.current = true;
       writeViewCache("modelpass_v1", { hardware: hw, models: cat });
     } catch (e) {
@@ -78,6 +91,25 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
       setLoading(false);
     }
   }, [onShowToast]);
+
+  const handleSaveSandboxPolicy = async (patch: Partial<ModelSandboxPolicyDto>) => {
+    if (!sandboxStatus?.policy) return;
+    setSavingSandbox(true);
+    try {
+      const next: ModelSandboxPolicyDto = { ...sandboxStatus.policy, ...patch };
+      const updated = await api.updateModelSandbox(next);
+      setSandboxStatus(updated);
+      const cat = await api.listModelCatalog();
+      setModels(cat);
+      onShowToast(
+        tr("Modell Sandbox szabályzat frissítve.", "Model sandbox policy updated.")
+      );
+    } catch (err) {
+      onShowToast(String(err));
+    } finally {
+      setSavingSandbox(false);
+    }
+  };
 
   useEffect(() => {
     void loadAll();
@@ -320,6 +352,57 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
               ))
             )}
           </div>
+
+          {sandboxStatus?.policy && (
+            <div
+              className="mp-hw-runtimes"
+              data-testid="model-sandbox-policy-bar"
+              style={{ borderTop: "1px solid var(--border)", paddingTop: 10, marginTop: 8 }}
+            >
+              <span className="muted-sm" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <ShieldCheck size={13} color="#10b981" />
+                {tr("Modell Sandbox izoláció:", "Model Sandbox Isolation:")}
+              </span>
+              <select
+                className="lang-select"
+                disabled={savingSandbox}
+                value={sandboxStatus.policy.tier}
+                onChange={(e) => void handleSaveSandboxPolicy({ tier: e.target.value })}
+                title={sandboxStatus.os_sandbox_mechanism}
+              >
+                <option value="os_sandbox">
+                  {tr("Tier 1 · OS Sandbox (Hálózatmentes, natív GPU)", "Tier 1 · OS Sandbox (Networkless, Native GPU)")}
+                </option>
+                <option value="container">
+                  {tr("Tier 2 · Konténer (Podman/Docker --network=none)", "Tier 2 · Container (Podman/Docker --network=none)")}
+                </option>
+                <option value="direct">
+                  {tr("Tier 0 · Közvetlen helyi futtatás", "Tier 0 · Direct Local Execution")}
+                </option>
+              </select>
+              <label
+                className="muted-sm"
+                style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer" }}
+              >
+                <input
+                  type="checkbox"
+                  disabled={savingSandbox}
+                  checked={sandboxStatus.policy.block_unsafe_pickle_weights}
+                  onChange={(e) =>
+                    void handleSaveSandboxPolicy({ block_unsafe_pickle_weights: e.target.checked })
+                  }
+                />
+                <span>{tr("Csak biztonságos súlyok (GGUF/ONNX/safetensors)", "Safe Weights Only (GGUF/ONNX/safetensors)")}</span>
+              </label>
+              <span className="pill-badge muted">
+                {sandboxStatus.podman_available
+                  ? "Podman"
+                  : sandboxStatus.docker_available
+                    ? "Docker"
+                    : sandboxStatus.os_sandbox_mechanism}
+              </span>
+            </div>
+          )}
         </section>
       )}
 
@@ -423,7 +506,25 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
+                  <div style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                    {m.sandbox_verdict && (
+                      <span
+                        className={`pill-badge ${
+                          m.sandbox_verdict === "blocked_pickle"
+                            ? "danger"
+                            : m.sandbox_verdict === "container_required"
+                              ? "warn"
+                              : "ok"
+                        }`}
+                        style={{ whiteSpace: "nowrap" }}
+                      >
+                        {m.sandbox_verdict === "blocked_pickle"
+                          ? tr("Pickle blokkolva", "Pickle Blocked")
+                          : m.sandbox_verdict === "container_required"
+                            ? tr("Konténer Sandbox", "Container Sandbox")
+                            : tr("Sandbox OK", "Sandbox Safe")}
+                      </span>
+                    )}
                     {m.installed && (
                       <span className="pill-badge online" style={{ whiteSpace: "nowrap" }}>
                         {tr("Telepítve", "Installed")}

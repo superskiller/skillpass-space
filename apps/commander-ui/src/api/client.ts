@@ -99,6 +99,8 @@ import type {
   MachineAgentScanDto,
   McpConfigSnippetsDto,
   ModelCatalogViewDto,
+  ModelSandboxPolicyDto,
+  ModelSandboxStatusDto,
   MonitorAlertRuleConfig,
   MonitorProcessesResponseDto,
   MonitorSecuritySensorDto,
@@ -2513,6 +2515,12 @@ export const api = {
   getSpaceCredits: () => apiFetch<SpaceCreditSummaryDto>("/api/queue/credits"),
   // ModellPass
   getModelHardware: () => apiFetch<HostHardwareProfileDto>("/api/models/hardware"),
+  getModelSandbox: () => apiFetch<ModelSandboxStatusDto>("/api/models/sandbox"),
+  updateModelSandbox: (policy: ModelSandboxPolicyDto) =>
+    apiFetch<ModelSandboxStatusDto>("/api/models/sandbox", {
+      method: "PUT",
+      body: JSON.stringify(policy),
+    }),
   listModelCatalog: () => apiFetch<ModelCatalogViewDto[]>("/api/models/catalog"),
   upsertModelCatalogItem: (req: {
     id?: string;

@@ -2376,6 +2376,27 @@ export interface HostHardwareProfileDto {
   runtimes: string[];
 }
 
+export interface ModelSandboxPolicyDto {
+  tier: "os_sandbox" | "container" | "direct" | string;
+  block_unsafe_pickle_weights: boolean;
+  allow_network_egress: boolean;
+  max_ram_pct: number;
+  max_vram_pct: number;
+}
+
+export interface ModelSandboxStatusDto {
+  policy: ModelSandboxPolicyDto;
+  os_sandbox_available: boolean;
+  os_sandbox_mechanism: string;
+  podman_available: boolean;
+  docker_available: boolean;
+  wsl2_detected: boolean;
+  recommended_tier: string;
+  safe_formats: string[];
+  blocked_extensions: string[];
+  container_command_preview: string;
+}
+
 export interface ModelCatalogViewDto {
   id: string;
   name: string;
@@ -2405,6 +2426,7 @@ export interface ModelCatalogViewDto {
   verdict: "optimal" | "tight" | "incompatible" | string;
   verdict_reason: string;
   missing_dependencies: string[];
+  sandbox_verdict?: "safe_tier1" | "container_required" | "blocked_pickle" | string;
 }
 
 // RemotePass Enhanced (1-Click P2P Devices, Multi-Monitor & 12-Digit Share Codes)

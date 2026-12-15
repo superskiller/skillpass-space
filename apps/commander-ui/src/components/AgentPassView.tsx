@@ -343,12 +343,14 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         setAgents(safeAgs);
         if (safeAgs.length > 0) setDispatchAgentId((cur) => cur || safeAgs[0].id);
       }
-      setSessions(sess);
-      setProjects(prjs);
-      if (prjs.length > 0) {
-        setDispatchProjectId((cur) => cur || prjs[0].id);
+      const safeSess = Array.isArray(sess) ? sess : [];
+      const safePrjs = Array.isArray(prjs) ? prjs : [];
+      setSessions(safeSess);
+      setProjects(safePrjs);
+      if (safePrjs.length > 0) {
+        setDispatchProjectId((cur) => cur || safePrjs[0].id);
       }
-      if (mcp) {
+      if (mcp && Array.isArray(mcp.clients)) {
         setMcpConfig(mcp);
         if (mcp.clients.length > 0 && !mcp.clients.some((c) => c.id === selectedClientId)) {
           setSelectedClientId(mcp.clients[0].id);
@@ -575,7 +577,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
   );
 
   const activeClient =
-    mcpConfig?.clients.find((c) => c.id === selectedClientId) || mcpConfig?.clients[0];
+    mcpConfig?.clients?.find((c) => c.id === selectedClientId) || mcpConfig?.clients?.[0];
 
   const projectNameById = (pid: string) =>
     projects.find((p) => p.id === pid)?.name || (pid ? pid : tr("Általános", "General"));

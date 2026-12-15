@@ -1507,6 +1507,10 @@ fn build_router_and_state(
         // ModellPass
         .route("/api/models/hardware", get(suite::models_hardware_handler))
         .route(
+            "/api/models/sandbox",
+            get(suite::models_sandbox_get_handler).put(suite::models_sandbox_put_handler),
+        )
+        .route(
             "/api/models/catalog",
             get(suite::models_catalog_list_handler).post(suite::models_catalog_upsert_handler),
         )

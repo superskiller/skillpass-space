@@ -193,19 +193,20 @@ fn user_home_dir() -> PathBuf {
 }
 
 fn find_binary(names: &[&str], extra_paths: &[&str]) -> Option<String> {
-    let home = user_home_dir();
-    let mut search_dirs: Vec<PathBuf> = Vec::new();
-    if let Some(path_var) = std::env::var_os("PATH") {
-        search_dirs.extend(std::env::split_paths(&path_var));
+    for name in names {
+        if let Some(p) = crate::monitor::resolve_command_path(name) {
+            return Some(p.to_string_lossy().to_string());
+        }
     }
-    search_dirs.extend([
+    let home = user_home_dir();
+    let mut search_dirs: Vec<PathBuf> = vec![
         home.join(".local/bin"),
         home.join(".cargo/bin"),
         home.join(".gemini/bin"),
         home.join("bin"),
         PathBuf::from("/opt/homebrew/bin"),
         PathBuf::from("/usr/local/bin"),
-    ]);
+    ];
     if let Ok(nvm_versions) = std::fs::read_dir(home.join(".nvm/versions/node")) {
         let mut bins: Vec<PathBuf> = nvm_versions
             .flatten()
@@ -223,17 +224,6 @@ fn find_binary(names: &[&str], extra_paths: &[&str]) -> Option<String> {
             let candidate = dir.join(name);
             if candidate.is_file() {
                 return Some(candidate.to_string_lossy().to_string());
-            }
-            #[cfg(windows)]
-            {
-                let exe = dir.join(format!("{name}.exe"));
-                if exe.is_file() {
-                    return Some(exe.to_string_lossy().to_string());
-                }
-                let cmd = dir.join(format!("{name}.cmd"));
-                if cmd.is_file() {
-                    return Some(cmd.to_string_lossy().to_string());
-                }
             }
         }
     }
@@ -388,47 +378,161 @@ fn dir_regular_bytes(root: &Path, max_depth: usize) -> u64 {
     total
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 fn detect_installed_desktop_apps(home: &Path) -> Vec<ScannedDesktopAppDto> {
-    let candidates = [
-        ("Antigravity IDE", "antigravity", "ai_ide", &["Antigravity.app", "Antigravity IDE.app"][..]),
-        ("Claude Desktop", "claude", "ai_chat", &["Claude.app"]),
-        ("ChatGPT / Codex", "codex", "ai_chat", &["ChatGPT.app", "ChatGPT Atlas.app", "ChatGPT Classic.app", "Codex.app"]),
-        ("Google Gemini", "gemini", "ai_chat", &["Gemini.app"]),
-        ("Pinokio AI Launcher", "pinokio", "local_hub", &["Pinokio.app"]),
-        ("Cursor", "cursor", "ai_ide", &["Cursor.app"]),
-        ("Windsurf", "windsurf", "ai_ide", &["Windsurf.app"]),
-        ("Ollama", "ollama", "local_llm", &["Ollama.app"]),
-        ("LM Studio", "lmstudio", "local_llm", &["LM Studio.app"]),
-        ("Perplexity", "perplexity", "ai_search", &["Perplexity.app"]),
-        ("Jan", "jan", "local_llm", &["Jan.app"]),
-        ("Visual Studio Code", "vscode", "ide", &["Visual Studio Code.app"]),
-    ];
-
-    let app_dirs = [PathBuf::from("/Applications"), home.join("Applications")];
     let mut out = Vec::new();
     let mut seen_paths = std::collections::HashSet::new();
 
-    for dir in &app_dirs {
-        if !dir.is_dir() {
-            continue;
-        }
-        for &(_label, provider, category, bundles) in &candidates {
-            for bundle in bundles {
-                let p = dir.join(bundle);
-                if p.exists() {
-                    let path_str = p.to_string_lossy().to_string();
-                    if seen_paths.insert(path_str.clone()) {
-                        out.push(ScannedDesktopAppDto {
-                            name: bundle.trim_end_matches(".app").to_string(),
-                            provider: provider.to_string(),
-                            path: path_str,
-                            category: category.to_string(),
-                        });
+    #[cfg(target_os = "macos")]
+    {
+        let candidates = [
+            ("Antigravity IDE", "antigravity", "ai_ide", &["Antigravity.app", "Antigravity IDE.app"][..]),
+            ("Claude Desktop", "claude", "ai_chat", &["Claude.app"]),
+            ("ChatGPT / Codex", "codex", "ai_chat", &["ChatGPT.app", "ChatGPT Atlas.app", "ChatGPT Classic.app", "Codex.app"]),
+            ("Google Gemini", "gemini", "ai_chat", &["Gemini.app"]),
+            ("Pinokio AI Launcher", "pinokio", "local_hub", &["Pinokio.app"]),
+            ("Cursor", "cursor", "ai_ide", &["Cursor.app"]),
+            ("Windsurf", "windsurf", "ai_ide", &["Windsurf.app"]),
+            ("Ollama", "ollama", "local_llm", &["Ollama.app"]),
+            ("LM Studio", "lmstudio", "local_llm", &["LM Studio.app"]),
+            ("Perplexity", "perplexity", "ai_search", &["Perplexity.app"]),
+            ("Jan", "jan", "local_llm", &["Jan.app"]),
+            ("Visual Studio Code", "vscode", "ide", &["Visual Studio Code.app"]),
+        ];
+
+        let app_dirs = [PathBuf::from("/Applications"), home.join("Applications")];
+        for dir in &app_dirs {
+            if !dir.is_dir() {
+                continue;
+            }
+            for &(_label, provider, category, bundles) in &candidates {
+                for bundle in bundles {
+                    let p = dir.join(bundle);
+                    if p.exists() {
+                        let path_str = p.to_string_lossy().to_string();
+                        if seen_paths.insert(path_str.clone()) {
+                            out.push(ScannedDesktopAppDto {
+                                name: bundle.trim_end_matches(".app").to_string(),
+                                provider: provider.to_string(),
+                                path: path_str,
+                                category: category.to_string(),
+                            });
+                        }
                     }
                 }
             }
         }
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        let win_specs: [(&str, &str, &str, &[&str]); 12] = [
+            ("Ollama", "ollama", "local_llm", &["Ollama\\ollama app.exe", "Ollama\\ollama.exe"]),
+            ("LM Studio", "lmstudio", "local_llm", &["LM Studio\\LM Studio.exe", "LM-Studio\\LM Studio.exe"]),
+            ("Cursor", "cursor", "ai_ide", &["cursor\\Cursor.exe", "Cursor\\Cursor.exe"]),
+            ("Claude Desktop", "claude", "ai_chat", &["Claude\\claude.exe", "AnthropicClaude\\Claude.exe"]),
+            ("Antigravity IDE", "antigravity", "ai_ide", &["Antigravity\\Antigravity.exe"]),
+            ("Visual Studio Code", "vscode", "ide", &["Microsoft VS Code\\Code.exe"]),
+            ("Windsurf", "windsurf", "ai_ide", &["Windsurf\\Windsurf.exe"]),
+            ("Jan", "jan", "local_llm", &["Jan\\Jan.exe"]),
+            ("Pinokio AI Launcher", "pinokio", "local_hub", &["Pinokio\\Pinokio.exe"]),
+            ("GPT4All", "gpt4all", "local_llm", &["GPT4All\\bin\\chat.exe"]),
+            ("Docker Desktop", "docker", "sandbox", &["Docker\\Docker\\Docker Desktop.exe"]),
+            ("Podman Desktop", "podman", "sandbox", &["RedHat\\Podman Desktop\\Podman Desktop.exe"]),
+        ];
+        let mut bases: Vec<PathBuf> = Vec::new();
+        for env_key in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
+            if let Some(val) = std::env::var_os(env_key) {
+                let b = PathBuf::from(val);
+                if env_key == "LOCALAPPDATA" {
+                    bases.push(b.join("Programs"));
+                }
+                bases.push(b);
+            }
+        }
+        bases.push(home.join("AppData").join("Local").join("Programs"));
+        for &(label, provider, category, rels) in &win_specs {
+            for base in &bases {
+                for rel in rels {
+                    let p = base.join(rel);
+                    if p.is_file() {
+                        let path_str = p.to_string_lossy().to_string();
+                        if seen_paths.insert(path_str.clone()) {
+                            out.push(ScannedDesktopAppDto {
+                                name: label.to_string(),
+                                provider: provider.to_string(),
+                                path: path_str,
+                                category: category.to_string(),
+                            });
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let linux_specs: [(&str, &str, &str, &[&str]); 10] = [
+            ("Ollama", "ollama", "local_llm", &["ollama"]),
+            ("LM Studio", "lmstudio", "local_llm", &["lm-studio", "lmstudio"]),
+            ("Cursor", "cursor", "ai_ide", &["cursor"]),
+            ("Antigravity IDE", "antigravity", "ai_ide", &["antigravity", "agy"]),
+            ("Visual Studio Code", "vscode", "ide", &["code"]),
+            ("Windsurf", "windsurf", "ai_ide", &["windsurf"]),
+            ("Jan", "jan", "local_llm", &["jan"]),
+            ("Pinokio AI Launcher", "pinokio", "local_hub", &["pinokio"]),
+            ("Docker", "docker", "sandbox", &["docker"]),
+            ("Podman", "podman", "sandbox", &["podman"]),
+        ];
+        let desktop_dirs = [
+            PathBuf::from("/usr/share/applications"),
+            home.join(".local/share/applications"),
+        ];
+        for &(label, provider, category, names) in &linux_specs {
+            let mut matched = false;
+            for name in names {
+                if let Some(bin_path) = crate::monitor::resolve_command_path(name) {
+                    let ps = bin_path.to_string_lossy().to_string();
+                    if seen_paths.insert(ps.clone()) {
+                        out.push(ScannedDesktopAppDto {
+                            name: label.to_string(),
+                            provider: provider.to_string(),
+                            path: ps,
+                            category: category.to_string(),
+                        });
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+            if !matched {
+                for ddir in &desktop_dirs {
+                    for name in names {
+                        let df = ddir.join(format!("{name}.desktop"));
+                        if df.is_file() {
+                            let ps = df.to_string_lossy().to_string();
+                            if seen_paths.insert(ps.clone()) {
+                                out.push(ScannedDesktopAppDto {
+                                    name: label.to_string(),
+                                    provider: provider.to_string(),
+                                    path: ps,
+                                    category: category.to_string(),
+                                });
+                                matched = true;
+                                break;
+                            }
+                        }
+                    }
+                    if matched {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     out
 }
 
@@ -497,81 +601,109 @@ fn scan_local_models_on_disk(
         }
     }
 
-    let hf_hub = home.join(".cache/huggingface/hub");
-    if let Ok(rd) = std::fs::read_dir(&hf_hub) {
-        for entry in rd.flatten() {
-            let dir_name = entry.file_name().to_string_lossy().to_string();
-            let Some(repo_id) = parse_hf_model_dir_name(&dir_name) else {
-                continue;
-            };
-            let p = entry.path();
-            if !p.is_dir() {
-                continue;
-            }
-            let (runtime, category) = classify_local_model(&repo_id);
-            let blobs = p.join("blobs");
-            let size_bytes = if blobs.is_dir() {
-                dir_regular_bytes(&blobs, 1)
-            } else {
-                dir_regular_bytes(&p, 2)
-            };
-            let is_live = runtime == "mlx" && live_mlx.iter().any(|m| m == &repo_id);
-            let key = format!("{runtime}:{repo_id}");
-            if seen_names.insert(key.clone()) {
-                out.push(ScannedLocalModelDto {
-                    id: key,
-                    name: repo_id,
-                    runtime: runtime.to_string(),
-                    category: category.to_string(),
-                    path: p.to_string_lossy().to_string(),
-                    size_bytes,
-                    is_running: is_live && mlx_online,
-                    endpoint_url: if runtime == "mlx" {
-                        clean_mlx.clone()
-                    } else {
-                        String::new()
-                    },
-                });
+    let mut hf_roots = vec![home.join(".cache/huggingface/hub")];
+    if let Some(hf_home) = std::env::var_os("HF_HOME") {
+        hf_roots.push(PathBuf::from(hf_home).join("hub"));
+    }
+    for hf_hub in hf_roots {
+        if let Ok(rd) = std::fs::read_dir(&hf_hub) {
+            for entry in rd.flatten() {
+                let dir_name = entry.file_name().to_string_lossy().to_string();
+                let Some(repo_id) = parse_hf_model_dir_name(&dir_name) else {
+                    continue;
+                };
+                let p = entry.path();
+                if !p.is_dir() {
+                    continue;
+                }
+                let (runtime, category) = classify_local_model(&repo_id);
+                let blobs = p.join("blobs");
+                let size_bytes = if blobs.is_dir() {
+                    dir_regular_bytes(&blobs, 1)
+                } else {
+                    dir_regular_bytes(&p, 2)
+                };
+                let is_live = runtime == "mlx" && live_mlx.iter().any(|m| m == &repo_id);
+                let key = format!("{runtime}:{repo_id}");
+                if seen_names.insert(key.clone()) {
+                    out.push(ScannedLocalModelDto {
+                        id: key,
+                        name: repo_id,
+                        runtime: runtime.to_string(),
+                        category: category.to_string(),
+                        path: p.to_string_lossy().to_string(),
+                        size_bytes,
+                        is_running: is_live && mlx_online,
+                        endpoint_url: if runtime == "mlx" {
+                            clean_mlx.clone()
+                        } else {
+                            String::new()
+                        },
+                    });
+                }
             }
         }
     }
 
-    let ollama_manifests = home.join(".ollama/models/manifests/registry.ollama.ai/library");
-    if let Ok(models) = std::fs::read_dir(&ollama_manifests) {
-        for model_dir in models.flatten() {
-            let model_name = model_dir.file_name().to_string_lossy().to_string();
-            if !model_dir.path().is_dir() {
-                continue;
-            }
-            if let Ok(tags) = std::fs::read_dir(model_dir.path()) {
-                for tag_entry in tags.flatten() {
-                    if !tag_entry.path().is_file() {
-                        continue;
-                    }
-                    let tag = tag_entry.file_name().to_string_lossy().to_string();
-                    let full = format!("{model_name}:{tag}");
-                    let key = format!("ollama:{full}");
-                    if seen_names.insert(key.clone()) {
-                        out.push(ScannedLocalModelDto {
-                            id: key,
-                            name: full,
-                            runtime: "ollama".to_string(),
-                            category: classify_local_model(&model_name).1.to_string(),
-                            path: tag_entry.path().to_string_lossy().to_string(),
-                            size_bytes: tag_entry.metadata().map(|m| m.len()).unwrap_or(0),
-                            is_running: false,
-                            endpoint_url: clean_ollama.clone(),
-                        });
+    let mut ollama_manifest_roots = vec![
+        home.join(".ollama/models/manifests/registry.ollama.ai/library"),
+        home.join("AppData/Local/Ollama/models/manifests/registry.ollama.ai/library"),
+    ];
+    if let Some(ollama_models_env) = std::env::var_os("OLLAMA_MODELS") {
+        ollama_manifest_roots.push(
+            PathBuf::from(ollama_models_env)
+                .join("manifests")
+                .join("registry.ollama.ai")
+                .join("library"),
+        );
+    }
+    for ollama_manifests in ollama_manifest_roots {
+        if let Ok(models) = std::fs::read_dir(&ollama_manifests) {
+            for model_dir in models.flatten() {
+                let model_name = model_dir.file_name().to_string_lossy().to_string();
+                if !model_dir.path().is_dir() {
+                    continue;
+                }
+                if let Ok(tags) = std::fs::read_dir(model_dir.path()) {
+                    for tag_entry in tags.flatten() {
+                        if !tag_entry.path().is_file() {
+                            continue;
+                        }
+                        let tag = tag_entry.file_name().to_string_lossy().to_string();
+                        let full = format!("{model_name}:{tag}");
+                        let key = format!("ollama:{full}");
+                        if seen_names.insert(key.clone()) {
+                            out.push(ScannedLocalModelDto {
+                                id: key,
+                                name: full,
+                                runtime: "ollama".to_string(),
+                                category: classify_local_model(&model_name).1.to_string(),
+                                path: tag_entry.path().to_string_lossy().to_string(),
+                                size_bytes: tag_entry.metadata().map(|m| m.len()).unwrap_or(0),
+                                is_running: false,
+                                endpoint_url: clean_ollama.clone(),
+                            });
+                        }
                     }
                 }
             }
         }
     }
 
-    for lm_root in [home.join(".lmstudio/models"), home.join(".cache/lm-studio/models")] {
+    let mut lm_roots = vec![
+        home.join(".lmstudio/models"),
+        home.join(".cache/lm-studio/models"),
+        home.join("AppData/Roaming/LM Studio/models"),
+        home.join(".cache/skillpass-models"),
+    ];
+    if let Some(local_app) = std::env::var_os("LOCALAPPDATA") {
+        lm_roots.push(PathBuf::from(local_app).join("LM-Studio").join("models"));
+    }
+    for lm_root in lm_roots {
         if !lm_root.is_dir() {
             continue;
         }
+        let is_sp_cache = lm_root.ends_with("skillpass-models");
         let mut stack = vec![(lm_root, 0usize)];
         while let Some((dir, depth)) = stack.pop() {
             if depth > 3 {
@@ -584,18 +716,32 @@ fn scan_local_models_on_disk(
                 let p = entry.path();
                 if p.is_file() {
                     let fname = entry.file_name().to_string_lossy().to_string();
-                    if fname.ends_with(".gguf") || fname.ends_with(".safetensors") {
-                        let key = format!("lmstudio:{fname}");
+                    let lower_f = fname.to_ascii_lowercase();
+                    if lower_f.ends_with(".gguf")
+                        || lower_f.ends_with(".safetensors")
+                        || lower_f.ends_with(".onnx")
+                        || lower_f.ends_with(".hef")
+                        || (is_sp_cache && lower_f == "model-manifest.json")
+                    {
+                        let rt = if is_sp_cache { "skillpass" } else { "lmstudio" };
+                        let display = if is_sp_cache {
+                            dir.file_name()
+                                .map(|n| n.to_string_lossy().to_string())
+                                .unwrap_or_else(|| fname.clone())
+                        } else {
+                            fname.clone()
+                        };
+                        let key = format!("{rt}:{display}");
                         if seen_names.insert(key.clone()) {
                             out.push(ScannedLocalModelDto {
                                 id: key,
-                                name: fname,
-                                runtime: "lmstudio".to_string(),
+                                name: display,
+                                runtime: rt.to_string(),
                                 category: classify_local_model(&p.to_string_lossy()).1.to_string(),
                                 path: p.to_string_lossy().to_string(),
                                 size_bytes: entry.metadata().map(|m| m.len()).unwrap_or(0),
                                 is_running: false,
-                                endpoint_url: clean_lm.clone(),
+                                endpoint_url: if is_sp_cache { String::new() } else { clean_lm.clone() },
                             });
                         }
                     }
@@ -973,10 +1119,13 @@ pub async fn scan_machine_agents_core(
         state,
         &ollama_url,
         &mlx_url,
+        &lmstudio_url,
         ollama_online,
         &live_ollama,
         mlx_online,
         &live_mlx,
+        lm_online,
+        &live_lm,
         &local_models,
         &apps,
     )
@@ -1041,8 +1190,13 @@ pub async fn discover_and_sync_agents(
     mlx_url: &str,
 ) -> Result<Vec<AgentDto>> {
     let home = user_home_dir();
-    let ((ollama_online, ollama_models), (mlx_online, mlx_models)) =
-        tokio::join!(probe_ollama_models(ollama_url), probe_openai_models(mlx_url));
+    let lmstudio_url = default_lmstudio_url();
+    let ((ollama_online, ollama_models), (mlx_online, mlx_models), (lm_online, lm_models)) =
+        tokio::join!(
+            probe_ollama_models(ollama_url),
+            probe_openai_models(mlx_url),
+            probe_openai_models(&lmstudio_url)
+        );
     let apps = detect_installed_desktop_apps(&home);
     let local_models = scan_local_models_on_disk(
         &home,
@@ -1050,20 +1204,23 @@ pub async fn discover_and_sync_agents(
         &ollama_models,
         mlx_online,
         &mlx_models,
-        false,
-        &[],
+        lm_online,
+        &lm_models,
         ollama_url,
         mlx_url,
-        &default_lmstudio_url(),
+        &lmstudio_url,
     );
     discover_and_sync_agents_with_probes(
         state,
         ollama_url,
         mlx_url,
+        &lmstudio_url,
         ollama_online,
         &ollama_models,
         mlx_online,
         &mlx_models,
+        lm_online,
+        &lm_models,
         &local_models,
         &apps,
     )
@@ -1075,10 +1232,13 @@ async fn discover_and_sync_agents_with_probes(
     state: &AppState,
     ollama_url: &str,
     mlx_url: &str,
+    lmstudio_url: &str,
     ollama_online: bool,
     ollama_models: &[String],
     mlx_online: bool,
     mlx_models: &[String],
+    lm_online: bool,
+    lm_models: &[String],
     local_models: &[ScannedLocalModelDto],
     apps: &[ScannedDesktopAppDto],
 ) -> Result<Vec<AgentDto>> {
@@ -1285,28 +1445,31 @@ async fn discover_and_sync_agents_with_probes(
     }
 
     let clean_mlx_url = mlx_url.trim().trim_end_matches('/');
+    let is_apple_silicon = std::env::consts::OS == "macos" && std::env::consts::ARCH == "aarch64";
     let cached_mlx_llms: Vec<String> = local_models
         .iter()
         .filter(|m| m.runtime == "mlx" && (m.category == "llm" || m.category == "vision"))
         .map(|m| m.name.clone())
         .collect();
     if mlx_models.is_empty() && cached_mlx_llms.is_empty() {
-        presets.push(UpsertAgentReq {
-            id: Some("agent_mlx_default".to_string()),
-            name: "Apple MLX Local Server".to_string(),
-            provider: "mlx".to_string(),
-            kind: "local_llm".to_string(),
-            endpoint_url: clean_mlx_url.to_string(),
-            model_name: "mlx-community/Qwen2.5-7B-Instruct-4bit".to_string(),
-            binary_path: mlx_bin.clone().unwrap_or_default(),
-            status: if mlx_bin.is_some() {
-                "installed".to_string()
-            } else {
-                "offline".to_string()
-            },
-            capabilities: vec!["local".into(), "apple_silicon".into(), "live_dispatch".into()],
-            notes: "Apple Silicon MLX LM OpenAI-kompatibilis szerver (pl. mlx_lm.server --port 8080).".into(),
-        });
+        if is_apple_silicon {
+            presets.push(UpsertAgentReq {
+                id: Some("agent_mlx_default".to_string()),
+                name: "Apple MLX Local Server".to_string(),
+                provider: "mlx".to_string(),
+                kind: "local_llm".to_string(),
+                endpoint_url: clean_mlx_url.to_string(),
+                model_name: "mlx-community/Qwen2.5-7B-Instruct-4bit".to_string(),
+                binary_path: mlx_bin.clone().unwrap_or_default(),
+                status: if mlx_bin.is_some() {
+                    "installed".to_string()
+                } else {
+                    "offline".to_string()
+                },
+                capabilities: vec!["local".into(), "apple_silicon".into(), "live_dispatch".into()],
+                notes: "Apple Silicon MLX LM OpenAI-kompatibilis szerver (pl. mlx_lm.server --port 8080).".into(),
+            });
+        }
     } else {
         let mut combined_mlx: Vec<(String, bool)> = Vec::new();
         for m in mlx_models {
@@ -1347,6 +1510,84 @@ async fn discover_and_sync_agents_with_probes(
                 },
             });
         }
+    }
+
+    let clean_lm_url = lmstudio_url.trim().trim_end_matches('/');
+    let lm_app = has_app("lmstudio");
+    let cached_lm: Vec<String> = local_models
+        .iter()
+        .filter(|m| m.runtime == "lmstudio")
+        .map(|m| m.name.clone())
+        .collect();
+    if lm_models.is_empty() && cached_lm.is_empty() {
+        presets.push(UpsertAgentReq {
+            id: Some("agent_lmstudio_default".to_string()),
+            name: "LM Studio (Windows / Cross-OS GGUF)".to_string(),
+            provider: "lmstudio".to_string(),
+            kind: "local_llm".to_string(),
+            endpoint_url: clean_lm_url.to_string(),
+            model_name: "local-gguf".to_string(),
+            binary_path: lm_app.map(|a| a.path.clone()).unwrap_or_default(),
+            status: if lm_online {
+                "online".to_string()
+            } else if lm_app.is_some() {
+                "installed".to_string()
+            } else {
+                "offline".to_string()
+            },
+            capabilities: vec!["local".into(), "gguf".into(), "sandboxed".into(), "live_dispatch".into()],
+            notes: "LM Studio helyi OpenAI-kompatibilis GGUF / CUDA / DirectML futtató (http://127.0.0.1:1234/v1).".into(),
+        });
+    } else {
+        let mut combined_lm: Vec<(String, bool)> = Vec::new();
+        for m in lm_models {
+            combined_lm.push((m.clone(), true));
+        }
+        for m in cached_lm {
+            if !lm_models.iter().any(|x| x == &m) {
+                combined_lm.push((m, false));
+            }
+        }
+        for (model, is_live) in combined_lm.into_iter().take(12) {
+            let safe_id = format!(
+                "agent_lmstudio_{}",
+                model
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                    .collect::<String>()
+            );
+            presets.push(UpsertAgentReq {
+                id: Some(safe_id),
+                name: format!("LM Studio · {model}"),
+                provider: "lmstudio".to_string(),
+                kind: "local_llm".to_string(),
+                endpoint_url: clean_lm_url.to_string(),
+                model_name: model,
+                binary_path: lm_app.map(|a| a.path.clone()).unwrap_or_default(),
+                status: if is_live && lm_online {
+                    "online".to_string()
+                } else {
+                    "cached".to_string()
+                },
+                capabilities: vec!["local".into(), "gguf".into(), "sandboxed".into(), "live_dispatch".into()],
+                notes: "LM Studio GGUF modell lokális OpenAI-kompatibilis végponttal.".into(),
+            });
+        }
+    }
+
+    if let Some(llama_bin) = find_binary(&["llama-server", "llama-cli"], &[]) {
+        presets.push(UpsertAgentReq {
+            id: Some("agent_llamacpp_local".to_string()),
+            name: "llama.cpp Server (Sandbox Ready)".to_string(),
+            provider: "llamacpp".to_string(),
+            kind: "local_llm".to_string(),
+            endpoint_url: "http://127.0.0.1:8080/v1".to_string(),
+            model_name: "local.gguf".to_string(),
+            binary_path: llama_bin,
+            status: "installed".to_string(),
+            capabilities: vec!["local".into(), "gguf".into(), "sandboxed".into(), "live_dispatch".into()],
+            notes: "Natív GGUF futtató CUDA / DirectML / Vulkan gyorsítással hálózatmentes sandboxban.".into(),
+        });
     }
 
     let vault = state.vault.clone();
@@ -2007,6 +2248,38 @@ mod tests {
         assert!(paths.iter().any(|p| p.ends_with("demo-proj/AGENTS.md") || p.ends_with("demo-proj\\AGENTS.md")));
         assert!(paths.iter().any(|p| p.ends_with("demo-proj/CLAUDE.md") || p.ends_with("demo-proj\\CLAUDE.md")));
         assert!(!paths.iter().any(|p| p.contains("node_modules")));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn cross_os_disk_model_scanner_detects_ollama_lmstudio_and_skillpass_cache() {
+        let tmp = std::env::temp_dir().join(format!("skillpass-model-scan-{}", now_ms()));
+        let ollama_tag = tmp.join(".ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b");
+        let lms_gguf = tmp.join(".lmstudio/models/qwen2.5-coder-7b-q4_k_m.gguf");
+        let sp_manifest = tmp.join(".cache/skillpass-models/audio/whisper-large-v3-turbo-onnx/model-manifest.json");
+        std::fs::create_dir_all(ollama_tag.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(lms_gguf.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(sp_manifest.parent().unwrap()).unwrap();
+        std::fs::write(&ollama_tag, b"{}").unwrap();
+        std::fs::write(&lms_gguf, b"GGUF").unwrap();
+        std::fs::write(&sp_manifest, b"{}").unwrap();
+
+        let scanned = scan_local_models_on_disk(
+            &tmp,
+            false,
+            &[],
+            false,
+            &[],
+            false,
+            &[],
+            "http://127.0.0.1:11434",
+            "http://127.0.0.1:8080",
+            "http://127.0.0.1:1234",
+        );
+        assert!(scanned.iter().any(|m| m.runtime == "ollama" && m.name == "qwen2.5:7b"));
+        assert!(scanned.iter().any(|m| m.runtime == "lmstudio" && m.name.ends_with(".gguf")));
+        assert!(scanned.iter().any(|m| m.runtime == "skillpass" && m.name == "whisper-large-v3-turbo-onnx"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

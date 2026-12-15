@@ -23,7 +23,7 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
 use crate::agents::{DispatchAgentReq, dispatch_agent_session_core};
-use crate::{AppState, api_err};
+use crate::{AppState, api_err, updater_base_dir};
 
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -33,20 +33,7 @@ fn now_ms() -> u64 {
 }
 
 fn cmd_exists(bin: &str) -> bool {
-    if let Ok(path) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path) {
-            let candidate = dir.join(bin);
-            if candidate.is_file() {
-                return true;
-            }
-        }
-    }
-    for prefix in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
-        if std::path::Path::new(prefix).join(bin).is_file() {
-            return true;
-        }
-    }
-    false
+    crate::monitor::cmd_exists(bin)
 }
 
 // =========================================================================
@@ -3176,6 +3163,42 @@ pub struct HostHardwareProfileDto {
     pub runtimes: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelSandboxPolicyDto {
+    pub tier: String, // "os_sandbox" | "container" | "direct"
+    pub block_unsafe_pickle_weights: bool,
+    pub allow_network_egress: bool,
+    pub max_ram_pct: u32,
+    pub max_vram_pct: u32,
+}
+
+impl Default for ModelSandboxPolicyDto {
+    fn default() -> Self {
+        Self {
+            tier: "os_sandbox".to_string(),
+            block_unsafe_pickle_weights: true,
+            allow_network_egress: false,
+            max_ram_pct: 75,
+            max_vram_pct: 85,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModelSandboxStatusDto {
+    pub policy: ModelSandboxPolicyDto,
+    pub os_sandbox_available: bool,
+    pub os_sandbox_mechanism: String,
+    pub podman_available: bool,
+    pub docker_available: bool,
+    pub wsl2_detected: bool,
+    pub recommended_tier: String,
+    pub safe_formats: Vec<String>,
+    pub blocked_extensions: Vec<String>,
+    pub container_command_preview: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ModelCatalogViewDto {
     #[serde(flatten)]
@@ -3183,6 +3206,124 @@ pub struct ModelCatalogViewDto {
     pub verdict: String, // "optimal" | "tight" | "incompatible"
     pub verdict_reason: String,
     pub missing_dependencies: Vec<String>,
+    pub sandbox_verdict: String, // "safe_tier1" | "container_required" | "blocked_pickle"
+}
+
+fn model_sandbox_policy_path(base_dir: &Path) -> PathBuf {
+    base_dir.join("model_sandbox_policy.json")
+}
+
+pub fn load_model_sandbox_policy(base_dir: &Path) -> ModelSandboxPolicyDto {
+    let Ok(raw) = std::fs::read_to_string(model_sandbox_policy_path(base_dir)) else {
+        return ModelSandboxPolicyDto::default();
+    };
+    let mut pol: ModelSandboxPolicyDto = serde_json::from_str(&raw).unwrap_or_default();
+    if !matches!(pol.tier.as_str(), "os_sandbox" | "container" | "direct") {
+        pol.tier = "os_sandbox".to_string();
+    }
+    pol.max_ram_pct = pol.max_ram_pct.clamp(25, 95);
+    pol.max_vram_pct = pol.max_vram_pct.clamp(25, 95);
+    pol
+}
+
+pub fn save_model_sandbox_policy(
+    base_dir: &Path,
+    mut pol: ModelSandboxPolicyDto,
+) -> anyhow::Result<ModelSandboxPolicyDto> {
+    if !matches!(pol.tier.as_str(), "os_sandbox" | "container" | "direct") {
+        anyhow::bail!("Érvénytelen sandbox szint: {}", pol.tier);
+    }
+    pol.max_ram_pct = pol.max_ram_pct.clamp(25, 95);
+    pol.max_vram_pct = pol.max_vram_pct.clamp(25, 95);
+    std::fs::create_dir_all(base_dir)?;
+    let path = model_sandbox_policy_path(base_dir);
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&pol)?)?;
+    std::fs::rename(&tmp, &path)?;
+    Ok(pol)
+}
+
+fn is_unsafe_pickle_format(format: &str, download_url: &str) -> bool {
+    let f = format.trim().to_ascii_lowercase();
+    let u = download_url.trim().to_ascii_lowercase();
+    if matches!(
+        f.as_str(),
+        "gguf" | "ollama" | "safetensors" | "onnx" | "mlx" | "hef" | "diffusers"
+    ) {
+        return false;
+    }
+    if matches!(f.as_str(), "pickle" | "pt" | "pth" | "ckpt" | "pkl" | "bin") {
+        return true;
+    }
+    [".pt", ".pth", ".ckpt", ".pkl", ".bin"]
+        .iter()
+        .any(|ext| u.ends_with(ext) || u.contains(&format!("{ext}?")))
+}
+
+pub fn evaluate_model_sandbox_verdict(
+    format: &str,
+    download_url: &str,
+    policy: &ModelSandboxPolicyDto,
+) -> String {
+    if is_unsafe_pickle_format(format, download_url) {
+        if policy.tier == "container" {
+            return "container_required".to_string();
+        }
+        if policy.block_unsafe_pickle_weights {
+            return "blocked_pickle".to_string();
+        }
+        return "container_required".to_string();
+    }
+    if policy.tier == "container" {
+        "container_required".to_string()
+    } else {
+        "safe_tier1".to_string()
+    }
+}
+
+pub fn build_model_sandbox_status(base_dir: &Path) -> ModelSandboxStatusDto {
+    let policy = load_model_sandbox_policy(base_dir);
+    let podman_available = cmd_exists("podman");
+    let docker_available = cmd_exists("docker");
+    let wsl2_detected = if cfg!(target_os = "windows") {
+        cmd_exists("wsl")
+    } else {
+        false
+    };
+    let os_sandbox_mechanism = match std::env::consts::OS {
+        "windows" => "Win32 Job Object + Loopback-Only Bind + Safe Weights (GGUF/ONNX/safetensors)".to_string(),
+        "macos" => "macOS Sandbox / Seatbelt + Loopback-Only MLX/Ollama".to_string(),
+        _ => "Linux Networkless Namespace (unshare --net / bwrap) + Loopback-Only".to_string(),
+    };
+    let runner = if podman_available { "podman" } else { "docker" };
+    let container_command_preview = format!(
+        "{runner} run --rm --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --gpus=all -v skillpass-models:/models:ro skillpass/local-runner:latest"
+    );
+    ModelSandboxStatusDto {
+        policy,
+        os_sandbox_available: true,
+        os_sandbox_mechanism,
+        podman_available,
+        docker_available,
+        wsl2_detected,
+        recommended_tier: "os_sandbox".to_string(),
+        safe_formats: vec![
+            "gguf".into(),
+            "ollama".into(),
+            "safetensors".into(),
+            "onnx".into(),
+            "mlx".into(),
+            "hef".into(),
+        ],
+        blocked_extensions: vec![
+            ".pt".into(),
+            ".pth".into(),
+            ".ckpt".into(),
+            ".pkl".into(),
+            ".bin".into(),
+        ],
+        container_command_preview,
+    }
 }
 
 fn detect_hardware_profile_blocking() -> HostHardwareProfileDto {
@@ -3192,6 +3333,7 @@ fn detect_hardware_profile_blocking() -> HostHardwareProfileDto {
 fn evaluate_model_compatibility(
     m: &LocalModelCatalogItemDto,
     hw: &HostHardwareProfileDto,
+    policy: &ModelSandboxPolicyDto,
 ) -> ModelCatalogViewDto {
     let installed_rt: HashSet<&str> = hw.runtimes.iter().map(String::as_str).collect();
     let missing_dependencies: Vec<String> = m
@@ -3200,6 +3342,7 @@ fn evaluate_model_compatibility(
         .filter(|d| !installed_rt.contains(d.as_str()))
         .cloned()
         .collect();
+    let sandbox_verdict = evaluate_model_sandbox_verdict(&m.format, &m.download_url, policy);
 
     if !m.os_support.is_empty() && !m.os_support.iter().any(|o| o == &hw.os) {
         return ModelCatalogViewDto {
@@ -3207,6 +3350,7 @@ fn evaluate_model_compatibility(
             verdict: "incompatible".to_string(),
             verdict_reason: format!("Nem támogatott OS: {} (elvárt: {})", hw.os, m.os_support.join(", ")),
             missing_dependencies,
+            sandbox_verdict,
         };
     }
     if m.requires_apple_silicon && !hw.apple_silicon {
@@ -3215,6 +3359,16 @@ fn evaluate_model_compatibility(
             verdict: "incompatible".to_string(),
             verdict_reason: "Apple Silicon (M1–M4, arm64) szükséges ehhez az MLX modellhez".to_string(),
             missing_dependencies,
+            sandbox_verdict,
+        };
+    }
+    if sandbox_verdict == "blocked_pickle" {
+        return ModelCatalogViewDto {
+            model: m.clone(),
+            verdict: "incompatible".to_string(),
+            verdict_reason: "Pickle alapú súlyfájl (.pt/.ckpt/.pkl) blokkolva Tier 1 sandboxban — válts Tier 2 konténerre!".to_string(),
+            missing_dependencies,
+            sandbox_verdict,
         };
     }
     if (m.min_ram_gb as f64) > hw.total_ram_gb * 1.05 {
@@ -3226,6 +3380,7 @@ fn evaluate_model_compatibility(
                 hw.total_ram_gb, m.min_ram_gb
             ),
             missing_dependencies,
+            sandbox_verdict,
         };
     }
     if m.disk_gb > hw.free_disk_gb {
@@ -3237,12 +3392,26 @@ fn evaluate_model_compatibility(
                 hw.free_disk_gb, m.disk_gb
             ),
             missing_dependencies,
+            sandbox_verdict,
         };
     }
-    if !missing_dependencies.is_empty() || (m.min_ram_gb as f64) > hw.total_ram_gb * 0.78 {
+    let low_vram = !hw.apple_silicon
+        && m.min_vram_gb > 0
+        && hw.total_vram_gb > 0.0
+        && (m.min_vram_gb as f64) > hw.total_vram_gb * 1.1;
+    if !missing_dependencies.is_empty()
+        || (m.min_ram_gb as f64) > hw.total_ram_gb * 0.78
+        || low_vram
+    {
         let mut reasons = Vec::new();
         if !missing_dependencies.is_empty() {
             reasons.push(format!("Hiányzó függőség: {}", missing_dependencies.join(", ")));
+        }
+        if low_vram {
+            reasons.push(format!(
+                "Szoros VRAM ({}/{} GB — CPU/RAM offload szükséges)",
+                m.min_vram_gb, hw.total_vram_gb
+            ));
         }
         if (m.min_ram_gb as f64) > hw.total_ram_gb * 0.78 {
             reasons.push(format!("Szoros memória ({}/{} GB)", m.min_ram_gb, hw.total_ram_gb));
@@ -3252,17 +3421,24 @@ fn evaluate_model_compatibility(
             verdict: "tight".to_string(),
             verdict_reason: reasons.join(" · "),
             missing_dependencies,
+            sandbox_verdict,
         };
     }
 
+    let vram_note = if hw.total_vram_gb > 0.0 {
+        format!(" / {:.1} GB VRAM", hw.total_vram_gb)
+    } else {
+        String::new()
+    };
     ModelCatalogViewDto {
         model: m.clone(),
         verdict: "optimal".to_string(),
         verdict_reason: format!(
-            "Gond nélkül fut ({:.0} GB RAM / {:.1} GB szabad hely / függőségek rendben)",
+            "Gond nélkül fut ({:.0} GB RAM{vram_note} / {:.1} GB szabad hely / függőségek rendben)",
             hw.total_ram_gb, hw.free_disk_gb
         ),
         missing_dependencies,
+        sandbox_verdict,
     }
 }
 
@@ -3273,14 +3449,41 @@ pub async fn models_hardware_handler() -> Response {
     }
 }
 
+pub async fn models_sandbox_get_handler(State(state): State<AppState>) -> Response {
+    let base_dir = updater_base_dir(&state);
+    match tokio::task::spawn_blocking(move || build_model_sandbox_status(&base_dir)).await {
+        Ok(st) => Json(st).into_response(),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn models_sandbox_put_handler(
+    State(state): State<AppState>,
+    Json(req): Json<ModelSandboxPolicyDto>,
+) -> Response {
+    let base_dir = updater_base_dir(&state);
+    match tokio::task::spawn_blocking(move || -> anyhow::Result<ModelSandboxStatusDto> {
+        let _ = save_model_sandbox_policy(&base_dir, req)?;
+        Ok(build_model_sandbox_status(&base_dir))
+    })
+    .await
+    {
+        Ok(Ok(st)) => Json(st).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 pub async fn models_catalog_list_handler(State(state): State<AppState>) -> Response {
     let vault = state.vault.clone();
+    let base_dir = updater_base_dir(&state);
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<ModelCatalogViewDto>> {
         let hw = detect_hardware_profile_blocking();
+        let pol = load_model_sandbox_policy(&base_dir);
         let list = vault.list_model_catalog()?;
         Ok(list
             .iter()
-            .map(|m| evaluate_model_compatibility(m, &hw))
+            .map(|m| evaluate_model_compatibility(m, &hw, &pol))
             .collect())
     })
     .await;
@@ -3296,10 +3499,12 @@ pub async fn models_catalog_upsert_handler(
     Json(req): Json<UpsertModelCatalogReq>,
 ) -> Response {
     let vault = state.vault.clone();
+    let base_dir = updater_base_dir(&state);
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<ModelCatalogViewDto> {
         let item = vault.upsert_model_catalog_item(req)?;
         let hw = detect_hardware_profile_blocking();
-        Ok(evaluate_model_compatibility(&item, &hw))
+        let pol = load_model_sandbox_policy(&base_dir);
+        Ok(evaluate_model_compatibility(&item, &hw, &pol))
     })
     .await;
     match res {
@@ -3326,6 +3531,7 @@ pub async fn models_catalog_pull_handler(
     AxumPath(id): AxumPath<String>,
 ) -> Response {
     let vault = state.vault.clone();
+    let base_dir = updater_base_dir(&state);
     let item = match tokio::task::spawn_blocking(move || vault.get_model_catalog_item(&id)).await {
         Ok(Ok(Some(m))) => m,
         Ok(Ok(None)) => return api_err(StatusCode::NOT_FOUND, "Model not found"),
@@ -3333,7 +3539,16 @@ pub async fn models_catalog_pull_handler(
         Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     };
 
+    let pol = load_model_sandbox_policy(&base_dir);
+    if evaluate_model_sandbox_verdict(&item.format, &item.download_url, &pol) == "blocked_pickle" {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "Pickle alapú súlyfájl (.pt/.pth/.ckpt/.pkl) blokkolva a Sandbox biztonsági szabályzat miatt. Válts Tier 2 konténerre vagy GGUF/safetensors/ONNX modellre!",
+        );
+    }
+
     let cache_dir = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
         .map(std::path::PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join(".cache")
@@ -3353,6 +3568,7 @@ pub async fn models_catalog_pull_handler(
 
     let item_clone = item.clone();
     let vault_bg = state.vault.clone();
+    let pol_for_eval = pol.clone();
     let dl_status = tokio::task::spawn_blocking(move || -> (bool, String, u32) {
         let _ = std::fs::create_dir_all(&cache_dir);
         let manifest_json = serde_json::json!({
@@ -3364,15 +3580,22 @@ pub async fn models_catalog_pull_handler(
             "download_url": item_clone.download_url,
             "min_ram_gb": item_clone.min_ram_gb,
             "disk_gb": item_clone.disk_gb,
+            "sandbox_tier": pol_for_eval.tier,
             "downloaded_at_ms": now_ms(),
         });
         let _ = std::fs::write(&local_manifest, manifest_json.to_string());
 
-        if item_clone.provider == "ollama" && cmd_exists("ollama") {
-            let ok = Command::new("ollama")
-                .args(["pull", &item_clone.id])
-                .output()
-                .is_ok_and(|o| o.status.success());
+        if item_clone.provider == "ollama"
+            && let Some(ollama_bin) = crate::monitor::resolve_command_path("ollama")
+        {
+            let mut cmd = Command::new(ollama_bin);
+            cmd.args(["pull", &item_clone.id]);
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x08000000);
+            }
+            let ok = cmd.output().is_ok_and(|o| o.status.success());
             if ok {
                 return (true, "ready".to_string(), 100);
             }
@@ -3392,7 +3615,7 @@ pub async fn models_catalog_pull_handler(
             &local_path_str,
         )?;
         let hw = detect_hardware_profile_blocking();
-        Ok::<_, anyhow::Error>(m.map(|x| evaluate_model_compatibility(&x, &hw)))
+        Ok::<_, anyhow::Error>(m.map(|x| evaluate_model_compatibility(&x, &hw, &pol)))
     })
     .await;
 
@@ -5242,5 +5465,86 @@ mod tests {
 
         let rendered = expand_template("Válasz {{sender_name}}: {{monitor_summary}}", &vars);
         assert_eq!(rendered, "Válasz István (@kerek): CPU: 12%");
+    }
+
+    #[test]
+    fn model_sandbox_policy_blocks_pickle_and_evaluates_windows_compat() {
+        let tmp = std::env::temp_dir().join(format!("skillpass-sandbox-{}", now_ms()));
+        let default_pol = load_model_sandbox_policy(&tmp);
+        assert_eq!(default_pol.tier, "os_sandbox");
+        assert!(default_pol.block_unsafe_pickle_weights);
+
+        assert_eq!(
+            evaluate_model_sandbox_verdict("gguf", "", &default_pol),
+            "safe_tier1"
+        );
+        assert_eq!(
+            evaluate_model_sandbox_verdict("onnx", "", &default_pol),
+            "safe_tier1"
+        );
+        assert_eq!(
+            evaluate_model_sandbox_verdict("pickle", "https://example.com/weights.pt", &default_pol),
+            "blocked_pickle"
+        );
+
+        let container_pol = ModelSandboxPolicyDto {
+            tier: "container".into(),
+            block_unsafe_pickle_weights: true,
+            allow_network_egress: false,
+            max_ram_pct: 80,
+            max_vram_pct: 85,
+        };
+        let saved = save_model_sandbox_policy(&tmp, container_pol.clone()).unwrap();
+        assert_eq!(saved.tier, "container");
+        assert_eq!(
+            evaluate_model_sandbox_verdict("pt", "https://example.com/weights.pt", &saved),
+            "container_required"
+        );
+
+        let win_hw = HostHardwareProfileDto {
+            os: "windows".into(),
+            arch: "x86_64".into(),
+            cpu_brand: "AMD Ryzen 9 7950X".into(),
+            cpu_cores: 16,
+            total_ram_gb: 32.0,
+            free_disk_gb: 120.0,
+            apple_silicon: false,
+            metal_or_gpu: "NVIDIA GeForce RTX 4070 (12.0 GB CUDA)".into(),
+            total_vram_gb: 12.0,
+            accelerators: Vec::new(),
+            runtimes: vec!["ollama".into(), "python3".into()],
+        };
+        let gguf_item = LocalModelCatalogItemDto {
+            id: "qwen2.5:7b".into(),
+            name: "Qwen 2.5 7B".into(),
+            family: "Qwen".into(),
+            category: "llm".into(),
+            provider: "ollama".into(),
+            format: "gguf".into(),
+            quantization: "Q4_K_M".into(),
+            parameters_label: "7B".into(),
+            min_ram_gb: 8,
+            min_vram_gb: 6,
+            disk_gb: 4.7,
+            requires_apple_silicon: false,
+            os_support: vec!["windows".into(), "linux".into(), "macos".into()],
+            dependencies: vec!["ollama".into()],
+            skillpass_space_path: "".into(),
+            download_url: "".into(),
+            sha256: "".into(),
+            license: "Apache-2.0".into(),
+            description: "".into(),
+            local_path: "".into(),
+            installed: false,
+            download_status: "remote".into(),
+            download_progress: 0,
+            created_at_ms: 0,
+            updated_at_ms: 0,
+        };
+        let res = evaluate_model_compatibility(&gguf_item, &win_hw, &default_pol);
+        assert_eq!(res.verdict, "optimal");
+        assert_eq!(res.sandbox_verdict, "safe_tier1");
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
