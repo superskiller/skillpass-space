@@ -44,6 +44,7 @@ pub(crate) mod brain;
 pub(crate) mod browse_pass;
 pub(crate) mod compat_bridge;
 pub(crate) mod connect;
+pub(crate) mod contacts_crm;
 pub mod diagnostics;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
@@ -1153,6 +1154,40 @@ fn build_router_and_state(
             "/api/contacts/person/{id}",
             axum::routing::put(suite::contacts_person_update_handler),
         )
+        .route(
+            "/api/contacts/custom-fields",
+            get(contacts_crm::custom_fields_list_handler)
+                .post(contacts_crm::custom_fields_upsert_handler),
+        )
+        .route(
+            "/api/contacts/custom-fields/{id}",
+            axum::routing::put(contacts_crm::custom_fields_update_handler)
+                .delete(contacts_crm::custom_fields_delete_handler),
+        )
+        .route(
+            "/api/contacts/groups",
+            get(contacts_crm::contact_groups_list_handler)
+                .post(contacts_crm::contact_groups_upsert_handler),
+        )
+        .route(
+            "/api/contacts/groups/{id}",
+            axum::routing::put(contacts_crm::contact_groups_update_handler)
+                .delete(contacts_crm::contact_groups_delete_handler),
+        )
+        .route(
+            "/api/contacts/interactions",
+            get(contacts_crm::contact_interactions_list_handler)
+                .post(contacts_crm::contact_interactions_create_handler),
+        )
+        .route(
+            "/api/contacts/interactions/{id}",
+            axum::routing::delete(contacts_crm::contact_interactions_delete_handler),
+        )
+        .route("/api/contacts/merge", post(contacts_crm::contacts_merge_handler))
+        .route("/api/contacts/unmerge", post(contacts_crm::contacts_unmerge_handler))
+        .route("/api/contacts/duplicates", get(contacts_crm::contacts_duplicates_handler))
+        .route("/api/contacts/bulk", post(contacts_crm::contacts_bulk_handler))
+        .route("/api/contacts/import", post(contacts_crm::contacts_import_handler))
         .route(
             "/api/contacts/agent-meta/{id}",
             axum::routing::put(suite::agent_contact_meta_put_handler),
@@ -13624,6 +13659,65 @@ mod tests {
         assert!(act_resp.contains("200 OK"), "act={act_resp}");
         assert!(act_resp.contains("mac-studio-it"), "act={act_resp}");
         assert!(act_resp.contains("monitorpass"), "act={act_resp}");
+
+        // ContactsPass Enterprise CRM + AutoPass tag->group automation + canonical merge
+        let auto_resp = send_http(
+            "POST",
+            "/api/automations",
+            Some(serde_json::json!({
+                "name": "VIP Címke -> Kiemelt Csoport",
+                "enabled": true,
+                "trigger_kind": "event",
+                "event_type": "contact_created",
+                "conditions": [{ "kind": "contact_has_tag", "operator": "contains", "value": "vip_partner" }],
+                "actions": [{ "kind": "contact_assign_group", "config": { "value": "VIP Automatizált" } }],
+                "cooldown_minutes": 0
+            }).to_string()),
+        )
+        .await;
+        assert!(auto_resp.contains("200 OK"), "auto={auto_resp}");
+
+        let vip_p = send_http(
+            "POST",
+            "/api/contacts/person",
+            Some(serde_json::json!({
+                "name": "Tóth Márk",
+                "email": "mark@partner.hu",
+                "tags": ["vip_partner"]
+            }).to_string()),
+        )
+        .await;
+        assert!(vip_p.contains("200 OK"), "vip_p={vip_p}");
+        let vip_json: serde_json::Value = serde_json::from_str(vip_p.split_once("\r\n\r\n").unwrap().1).unwrap();
+        let vip_id = vip_json["id"].as_str().unwrap().to_string();
+
+        // Give tokio::spawn automation task a brief moment to complete
+        let mut auto_grouped = false;
+        for _ in 0..20 {
+            let dir_check = send_http("GET", "/api/contacts/directory", None).await;
+            if dir_check.contains("VIP Automatizált") {
+                auto_grouped = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        assert!(auto_grouped, "AutoPass contact_has_tag -> contact_assign_group did not fire");
+
+        let merge_resp = send_http(
+            "POST",
+            "/api/contacts/merge",
+            Some(serde_json::json!({
+                "entity_kind": "person",
+                "target_id": emp_id,
+                "source_ids": [vip_id]
+            }).to_string()),
+        )
+        .await;
+        assert!(merge_resp.contains("200 OK"), "merge={merge_resp}");
+
+        let canonical_resp = send_http("GET", "/api/contacts", None).await;
+        assert!(canonical_resp.contains("200 OK"));
+        assert!(!canonical_resp.contains("Tóth Márk"), "canonical /api/contacts must hide merged child");
 
         srv.abort();
         let _ = fs::remove_dir_all(&tmp);

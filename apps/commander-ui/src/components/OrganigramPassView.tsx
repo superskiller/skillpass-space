@@ -154,8 +154,14 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
     void loadAll();
   }, [loadAll]);
 
-  const companies = useMemo(() => snap?.companies ?? [], [snap]);
-  const people = useMemo(() => snap?.people ?? [], [snap]);
+  const companies = useMemo(
+    () => (snap?.companies ?? []).filter((c) => !c.merged_into_id),
+    [snap]
+  );
+  const people = useMemo(
+    () => (snap?.people ?? []).filter((p) => !p.merged_into_id),
+    [snap]
+  );
   const devices = useMemo(() => snap?.devices ?? [], [snap]);
   const roles = useMemo(() => snap?.roles ?? [], [snap]);
   const assignments = useMemo(() => snap?.assignments ?? [], [snap]);
@@ -591,7 +597,8 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
                   className="btn-xs"
                   onClick={() => onOpenContactsPass({ kind: "person", id: p.id })}
                 >
-                  {tr("Adatlap", "Dossier")} ↗
+                  {tr("Adatlap", "Dossier")}{" "}
+                  {(p.merged_children?.length || 0) > 0 && `+${p.merged_children!.length}`} ↗
                 </button>
               )}
               <button

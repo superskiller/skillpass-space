@@ -4246,6 +4246,7 @@ const MainSpaceApp: React.FC = () => {
                   onOpenConnectPass={() => setActiveApp("connectpass")}
                   onOpenProjectPass={() => setActiveApp("projectpass")}
                   onOpenNotesPass={() => setActiveApp("notespass")}
+                  onOpenAutoPass={() => setActiveApp("autopass")}
                   onShowToast={showToast}
                 />
               )}

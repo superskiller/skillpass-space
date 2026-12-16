@@ -2517,6 +2517,141 @@ export interface RemoteJoinShareResultDto {
   session: RemoteShareSessionDto;
 }
 
+export interface CompanySignatoryDto {
+  name: string;
+  role: string;
+  signing_mode: string;
+  email: string;
+  phone: string;
+}
+
+export interface CompanyUboDto {
+  name: string;
+  ownership_pct: number;
+  tax_or_id: string;
+  role_note: string;
+}
+
+export interface CompanyBankAccountDto {
+  bank_name: string;
+  iban: string;
+  swift_bic: string;
+  currency: string;
+  is_primary: boolean;
+}
+
+export interface MergedContactSummaryDto {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  company: string;
+  role_tag: string;
+  source: string;
+  merged_into_id: string;
+}
+
+export interface ContactCustomFieldDefDto {
+  id: string;
+  entity_scope: "person" | "company" | "both" | string;
+  key: string;
+  label: string;
+  field_type: "text" | "number" | "date" | "select" | "checkbox" | "url" | "email" | "secret" | string;
+  options: string[];
+  required: boolean;
+  sort_order: number;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface UpsertContactCustomFieldDefReq {
+  id?: string;
+  entity_scope?: string;
+  key?: string;
+  label: string;
+  field_type?: string;
+  options?: string[];
+  required?: boolean;
+  sort_order?: number;
+}
+
+export interface ContactGroupCatalogDto {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  description: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface UpsertContactGroupCatalogReq {
+  id?: string;
+  name: string;
+  color?: string;
+  icon?: string;
+  description?: string;
+}
+
+export interface ContactInteractionDto {
+  id: string;
+  entity_kind: "person" | "company" | string;
+  entity_id: string;
+  kind: "call" | "meeting" | "email" | "note" | "task" | "contract" | string;
+  direction: "inbound" | "outbound" | "internal" | string;
+  subject: string;
+  body: string;
+  occurred_at_ms: number;
+  next_followup_ms: number;
+  created_by: string;
+  created_at_ms: number;
+}
+
+export interface CreateContactInteractionReq {
+  entity_kind?: string;
+  entity_id: string;
+  kind?: string;
+  direction?: string;
+  subject?: string;
+  body?: string;
+  occurred_at_ms?: number;
+  next_followup_ms?: number;
+  created_by?: string;
+}
+
+export interface DuplicateContactClusterDto {
+  entity_kind: "person" | "company" | string;
+  match_reason: string;
+  match_value: string;
+  items: MergedContactSummaryDto[];
+}
+
+export interface BulkUpdateContactsReq {
+  entity_kind?: "person" | "company" | string;
+  ids: string[];
+  add_tags?: string[];
+  remove_tags?: string[];
+  add_groups?: string[];
+  remove_groups?: string[];
+  company_id?: string;
+  crm_stage?: string;
+  owner_contact_id?: string;
+}
+
+export interface ImportContactsBatchReq {
+  people?: UpsertPersonDirectoryReq[];
+  companies?: UpsertCompanyReq[];
+  deduplicate?: boolean;
+}
+
+export interface ImportContactsBatchRes {
+  people_created: number;
+  people_updated: number;
+  companies_created: number;
+  companies_updated: number;
+  skipped: number;
+}
+
 // ContactsPass Standalone (Companies, People, Agents, Tags, Groups, Orgs)
 export interface CompanyDto {
   id: string;
@@ -2540,6 +2675,34 @@ export interface CompanyDto {
   notes: string;
   created_at_ms: number;
   updated_at_ms: number;
+  short_name?: string;
+  legal_form?: string;
+  company_status?: string;
+  eu_vat_number?: string;
+  ksh_stat_code?: string;
+  founding_date?: string;
+  teaor_primary?: string;
+  teaor_secondary?: string[];
+  registered_capital?: string;
+  currency?: string;
+  authorized_signatories?: CompanySignatoryDto[];
+  owners_ubo?: CompanyUboDto[];
+  headcount_tier?: string;
+  annual_revenue_tier?: string;
+  sites_branches?: string[];
+  bank_accounts?: CompanyBankAccountDto[];
+  payment_terms_days?: number;
+  billing_email?: string;
+  sla_level?: string;
+  linkedin_url?: string;
+  crm_stage?: string;
+  deal_value?: number;
+  deal_currency?: string;
+  owner_contact_id?: string;
+  next_followup_ms?: number;
+  custom_fields?: Record<string, unknown>;
+  merged_into_id?: string;
+  merged_children?: MergedContactSummaryDto[];
 }
 
 export interface UpsertCompanyReq {
@@ -2562,6 +2725,33 @@ export interface UpsertCompanyReq {
   tags?: string[];
   groups?: string[];
   notes?: string;
+  short_name?: string;
+  legal_form?: string;
+  company_status?: string;
+  eu_vat_number?: string;
+  ksh_stat_code?: string;
+  founding_date?: string;
+  teaor_primary?: string;
+  teaor_secondary?: string[];
+  registered_capital?: string;
+  currency?: string;
+  authorized_signatories?: CompanySignatoryDto[];
+  owners_ubo?: CompanyUboDto[];
+  headcount_tier?: string;
+  annual_revenue_tier?: string;
+  sites_branches?: string[];
+  bank_accounts?: CompanyBankAccountDto[];
+  payment_terms_days?: number;
+  billing_email?: string;
+  sla_level?: string;
+  linkedin_url?: string;
+  crm_stage?: string;
+  deal_value?: number;
+  deal_currency?: string;
+  owner_contact_id?: string;
+  next_followup_ms?: number;
+  custom_fields?: Record<string, unknown>;
+  merged_into_id?: string;
 }
 
 export interface PersonDirectoryDto {
@@ -2583,6 +2773,33 @@ export interface PersonDirectoryDto {
   department?: string;
   manager_contact_id?: string;
   org_position?: string;
+  salutation?: string;
+  first_name?: string;
+  last_name?: string;
+  extra_emails?: string[];
+  extra_phones?: string[];
+  whatsapp?: string;
+  telegram?: string;
+  signal_handle?: string;
+  preferred_language?: string;
+  timezone?: string;
+  birthday?: string;
+  nameday?: string;
+  linkedin_url?: string;
+  website?: string;
+  address?: string;
+  tax_id?: string;
+  gdpr_consent_status?: string;
+  gdpr_legal_basis?: string;
+  gdpr_consent_date?: string;
+  crm_stage?: string;
+  deal_value?: number;
+  deal_currency?: string;
+  owner_contact_id?: string;
+  next_followup_ms?: number;
+  custom_fields?: Record<string, unknown>;
+  merged_into_id?: string;
+  merged_children?: MergedContactSummaryDto[];
 }
 
 export interface UpsertPersonDirectoryReq {
@@ -2602,6 +2819,32 @@ export interface UpsertPersonDirectoryReq {
   department?: string;
   manager_contact_id?: string;
   org_position?: string;
+  salutation?: string;
+  first_name?: string;
+  last_name?: string;
+  extra_emails?: string[];
+  extra_phones?: string[];
+  whatsapp?: string;
+  telegram?: string;
+  signal_handle?: string;
+  preferred_language?: string;
+  timezone?: string;
+  birthday?: string;
+  nameday?: string;
+  linkedin_url?: string;
+  website?: string;
+  address?: string;
+  tax_id?: string;
+  gdpr_consent_status?: string;
+  gdpr_legal_basis?: string;
+  gdpr_consent_date?: string;
+  crm_stage?: string;
+  deal_value?: number;
+  deal_currency?: string;
+  owner_contact_id?: string;
+  next_followup_ms?: number;
+  custom_fields?: Record<string, unknown>;
+  merged_into_id?: string;
 }
 
 export interface AgentDirectoryEntryDto {
@@ -2635,6 +2878,9 @@ export interface ContactsDirectoryDto {
   agents: AgentDirectoryEntryDto[];
   all_tags: string[];
   all_groups: string[];
+  custom_field_defs?: ContactCustomFieldDefDto[];
+  group_catalog?: ContactGroupCatalogDto[];
+  duplicates_count?: number;
 }
 
 export interface ContactRoleAssignmentSummaryDto {
@@ -2748,6 +2994,8 @@ export interface ContactActivityDto {
   share_links: ContactShareLinkItemDto[];
   audit_history: ContactAuditItemDto[];
   touched_apps: ContactAppBadgeDto[];
+  interactions?: ContactInteractionDto[];
+  merged_children?: MergedContactSummaryDto[];
 }
 
 export interface OrganigramSnapshotDto {

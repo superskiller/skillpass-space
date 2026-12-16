@@ -3,32 +3,38 @@ import {
   ArrowLeft,
   Bot,
   Building2,
+  Calendar,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Download,
   Edit3,
-  ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Filter,
+  GitMerge,
   Globe,
   History,
   KeyRound,
+  Landmark,
   Laptop,
   LayoutList,
-  Link2,
   Mail,
   MessageSquare,
   Network,
   Phone,
   Plus,
+  QrCode,
   RefreshCw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Star,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -37,16 +43,30 @@ import { api, openExternalBrowserUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { ModuleSkeleton } from "./ModuleSkeleton";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
+import { ContactFormModal } from "./contacts/ContactFormModal";
+import { CompanyFormModal } from "./contacts/CompanyFormModal";
+import { ContactQrVcardModal } from "./contacts/ContactQrVcardModal";
+import { ContactCrmTimelineTab } from "./contacts/ContactCrmTimelineTab";
+import {
+  ContactDuplicatesModal,
+  ContactGroupManagerModal,
+  ContactImportExportModal,
+  ContactMergeModal,
+  CustomFieldManagerModal,
+} from "./contacts/ContactCrmModals";
+import { exportContactsCsv } from "../utils/vcard";
 import type {
   AgentDirectoryEntryDto,
   CompanyDto,
   ContactActivityDto,
   ContactsDirectoryDto,
   DeviceDirectoryDto,
+  DuplicateContactClusterDto,
   PersonDirectoryDto,
   RoleAssignmentDto,
   RoleDefinitionDto,
-  SkillPassOrgRefDto,
+  UpsertCompanyReq,
+  UpsertPersonDirectoryReq,
 } from "../types/api";
 
 interface ContactsPassViewProps {
@@ -62,6 +82,7 @@ interface ContactsPassViewProps {
   onOpenConnectPass?: () => void;
   onOpenProjectPass?: () => void;
   onOpenNotesPass?: () => void;
+  onOpenAutoPass?: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -70,7 +91,7 @@ type SelectedEntityRef = { kind: EntityKind; id: string } | null;
 type PrimaryTab = "people" | "companies" | "agents" | "starred" | "devices" | "all";
 type DirectoryLayout = "list" | "tree";
 type SortMode = "alpha" | "starred" | "kind";
-type DossierTab = "overview" | "devices" | "permissions" | "anonim" | "history";
+type DossierTab = "overview" | "crm" | "devices" | "permissions" | "anonim" | "history";
 
 const STARRED_STORAGE_KEY = "skillpass_contacts_starred_v1";
 
@@ -204,22 +225,6 @@ function splitCsv(s: string): string[] {
   );
 }
 
-function toggleCsvToken(csv: string, token: string): string {
-  const list = splitCsv(csv);
-  const idx = list.indexOf(token);
-  if (idx >= 0) {
-    list.splice(idx, 1);
-  } else {
-    list.push(token);
-  }
-  return list.join(", ");
-}
-
-function buildCsvCell(val: string): string {
-  const safe = val.replace(/"/g, '""');
-  return `"${safe}"`;
-}
-
 function loadStarredSet(): Set<string> {
   try {
     const raw = window.localStorage.getItem(STARRED_STORAGE_KEY);
@@ -264,6 +269,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   onOpenConnectPass,
   onOpenProjectPass,
   onOpenNotesPass,
+  onOpenAutoPass,
   onShowToast,
 }) => {
   const { tr, bcp47, trf } = useI18n();
@@ -288,7 +294,6 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     () =>
       readViewCache<{
         dir: ContactsDirectoryDto | null;
-        skillpassOrgs: SkillPassOrgRefDto[];
         devices: DeviceDirectoryDto[];
         roles: RoleDefinitionDto[];
         assignments: RoleAssignmentDto[];
@@ -301,9 +306,6 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   const [roles, setRoles] = useState<RoleDefinitionDto[]>(() => initialCache?.roles ?? []);
   const [assignments, setAssignments] = useState<RoleAssignmentDto[]>(
     () => initialCache?.assignments ?? []
-  );
-  const [skillpassOrgs, setSkillpassOrgs] = useState<SkillPassOrgRefDto[]>(
-    () => initialCache?.skillpassOrgs ?? []
   );
   const [loading, setLoading] = useState(!initialCache);
   const hasCacheRef = useRef<boolean>(Boolean(initialCache));
@@ -318,6 +320,8 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>("all");
   const [selectedTag, setSelectedTag] = useState<string>("all");
   const [selectedGroup, setSelectedGroup] = useState<string>("all");
+  const [selectedCrmStage, setSelectedCrmStage] = useState<string>("all");
+  const [onlyOverdueFollowup, setOnlyOverdueFollowup] = useState(false);
   const [onlyOrgLinked, setOnlyOrgLinked] = useState(false);
   const [search, setSearch] = useState("");
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
@@ -348,46 +352,25 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   const [devColor, setDevColor] = useState("#1d6fe0");
   const [devNotes, setDevNotes] = useState("");
 
-  // Company modal
-  const [companyModalOpen, setCompanyModalOpen] = useState(false);
-  const [companyModalTab, setCompanyModalTab] = useState<"basic" | "billing" | "org">("basic");
-  const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null);
-  const [coName, setCoName] = useState("");
-  const [coType, setCoType] = useState("client");
-  const [coParentId, setCoParentId] = useState("");
-  const [coOrgDept, setCoOrgDept] = useState("");
-  const [coTax, setCoTax] = useState("");
-  const [coReg, setCoReg] = useState("");
-  const [coIndustry, setCoIndustry] = useState("");
-  const [coWebsite, setCoWebsite] = useState("");
-  const [coEmail, setCoEmail] = useState("");
-  const [coPhone, setCoPhone] = useState("");
-  const [coAddress, setCoAddress] = useState("");
-  const [coBilling, setCoBilling] = useState("");
-  const [coIban, setCoIban] = useState("");
-  const [coSpOrgId, setCoSpOrgId] = useState("");
-  const [coSpOrgName, setCoSpOrgName] = useState("");
-  const [coTags, setCoTags] = useState("");
-  const [coGroups, setCoGroups] = useState("");
-  const [coNotes, setCoNotes] = useState("");
-
-  // Person modal
-  const [personModalOpen, setPersonModalOpen] = useState(false);
-  const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
-  const [pName, setPName] = useState("");
-  const [pTitle, setPTitle] = useState("");
-  const [pEmail, setPEmail] = useState("");
-  const [pPhone, setPPhone] = useState("");
-  const [pRole, setPRole] = useState("colleague");
-  const [pDepartment, setPDepartment] = useState("");
-  const [pOrgPosition, setPOrgPosition] = useState("");
-  const [pManagerId, setPManagerId] = useState("");
-  const [pSkillPassId, setPSkillPassId] = useState("");
-  const [pCompanyId, setPCompanyId] = useState("");
-  const [pOrgIds, setPOrgIds] = useState("");
-  const [pTags, setPTags] = useState("");
-  const [pGroups, setPGroups] = useState("");
-  const [pNotes, setPNotes] = useState("");
+  // Enterprise CRM Modals, Bulk Selection & Secrets Reveal
+  const [companyDraft, setCompanyDraft] = useState<{ initial: CompanyDto | null } | null>(null);
+  const [personDraft, setPersonDraft] = useState<{
+    initial: PersonDirectoryDto | null;
+    prefillCompanyId?: string;
+    prefillManagerId?: string;
+  } | null>(null);
+  const [qrTarget, setQrTarget] = useState<{
+    person?: PersonDirectoryDto | null;
+    company?: CompanyDto | null;
+  } | null>(null);
+  const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
+  const [groupsModalOpen, setGroupsModalOpen] = useState(false);
+  const [mergeModalIds, setMergeModalIds] = useState<string[] | null>(null);
+  const [duplicatesList, setDuplicatesList] = useState<DuplicateContactClusterDto[] | null>(null);
+  const [importExportOpen, setImportExportOpen] = useState(false);
+  const [checkedKeys, setCheckedKeys] = useState<Set<string>>(() => new Set());
+  const [bulkTagInput, setBulkTagInput] = useState("");
+  const [revealedSecrets, setRevealedSecrets] = useState<Set<string>>(() => new Set());
 
   // Agent meta modal
   const [editingAgent, setEditingAgent] = useState<AgentDirectoryEntryDto | null>(null);
@@ -402,22 +385,19 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   const loadAll = useCallback(async () => {
     if (!hasCacheRef.current) setLoading(true);
     try {
-      const [d, orgs, devs, rls, asgns] = await Promise.all([
+      const [d, devs, rls, asgns] = await Promise.all([
         api.getContactsDirectory(),
-        api.listSkillPassOrgs().catch(() => [] as SkillPassOrgRefDto[]),
         api.listDevices().catch(() => [] as DeviceDirectoryDto[]),
         api.listRoles().catch(() => [] as RoleDefinitionDto[]),
         api.listRoleAssignments().catch(() => [] as RoleAssignmentDto[]),
       ]);
       setDir(d);
-      setSkillpassOrgs(orgs);
       setDevices(devs);
       setRoles(rls);
       setAssignments(asgns);
       hasCacheRef.current = true;
       writeViewCache("contactspass_v2", {
         dir: d,
-        skillpassOrgs: orgs,
         devices: devs,
         roles: rls,
         assignments: asgns,
@@ -443,23 +423,28 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     setMobileDetailOpen(true);
   }, [focusTarget]);
 
-  const companies = useMemo(() => dir?.companies ?? [], [dir]);
-  const people = useMemo(() => dir?.people ?? [], [dir]);
+  const allCompanies = useMemo(() => dir?.companies ?? [], [dir]);
+  const allPeople = useMemo(() => dir?.people ?? [], [dir]);
+  const companies = useMemo(() => allCompanies.filter((c) => !c.merged_into_id), [allCompanies]);
+  const people = useMemo(() => allPeople.filter((p) => !p.merged_into_id), [allPeople]);
   const agents = useMemo(() => dir?.agents ?? [], [dir]);
   const allTags = useMemo(() => dir?.all_tags ?? [], [dir]);
   const allGroups = useMemo(() => dir?.all_groups ?? [], [dir]);
+  const customFieldDefs = useMemo(() => dir?.custom_field_defs ?? [], [dir]);
+  const groupCatalog = useMemo(() => dir?.group_catalog ?? [], [dir]);
+  const duplicatesCount = dir?.duplicates_count ?? 0;
 
   const companyById = useMemo(() => {
     const map = new Map<string, CompanyDto>();
-    for (const c of companies) map.set(c.id, c);
+    for (const c of allCompanies) map.set(c.id, c);
     return map;
-  }, [companies]);
+  }, [allCompanies]);
 
   const personById = useMemo(() => {
     const map = new Map<string, PersonDirectoryDto>();
-    for (const p of people) map.set(p.id, p);
+    for (const p of allPeople) map.set(p.id, p);
     return map;
-  }, [people]);
+  }, [allPeople]);
 
   const allDepartments = useMemo(() => {
     const s = new Set<string>();
@@ -642,6 +627,14 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       if (selectedDeptFilter !== "all" && u.department !== selectedDeptFilter) return false;
       if (selectedTag !== "all" && !u.tags.includes(selectedTag)) return false;
       if (selectedGroup !== "all" && !u.groups.includes(selectedGroup)) return false;
+      if (selectedCrmStage !== "all") {
+        const st = u.person?.crm_stage || u.company?.crm_stage || "active";
+        if (st !== selectedCrmStage) return false;
+      }
+      if (onlyOverdueFollowup) {
+        const due = u.person?.next_followup_ms || u.company?.next_followup_ms || 0;
+        if (!due || due > Date.now()) return false;
+      }
       if (onlyOrgLinked && u.orgIds.length === 0) return false;
 
       if (selectedRoleFilter !== "all") {
@@ -663,11 +656,18 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         u.tags.join(" "),
         u.groups.join(" "),
         u.orgIds.join(" "),
+        u.company?.short_name || "",
         u.company?.tax_number || "",
+        u.company?.eu_vat_number || "",
         u.company?.registration_number || "",
+        u.company?.teaor_primary || "",
         u.company?.bank_iban || "",
         u.company?.skillpass_org_name || "",
         u.person?.skillpass_id || "",
+        (u.person?.extra_emails || []).join(" "),
+        (u.person?.extra_phones || []).join(" "),
+        u.person?.whatsapp || "",
+        u.person?.telegram || "",
         u.person?.notes || u.company?.notes || u.agent?.notes || "",
       ]
         .join(" ")
@@ -683,6 +683,8 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     selectedDeptFilter,
     selectedTag,
     selectedGroup,
+    selectedCrmStage,
+    onlyOverdueFollowup,
     onlyOrgLinked,
     selectedRoleFilter,
     subjectRoleMap,
@@ -790,6 +792,8 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     if (selectedRoleFilter !== "all") n += 1;
     if (selectedTag !== "all") n += 1;
     if (selectedGroup !== "all") n += 1;
+    if (selectedCrmStage !== "all") n += 1;
+    if (onlyOverdueFollowup) n += 1;
     if (onlyOrgLinked) n += 1;
     if (activeLetter) n += 1;
     return n;
@@ -799,6 +803,8 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     selectedRoleFilter,
     selectedTag,
     selectedGroup,
+    selectedCrmStage,
+    onlyOverdueFollowup,
     onlyOrgLinked,
     activeLetter,
   ]);
@@ -811,6 +817,8 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     setSelectedRoleFilter("all");
     setSelectedTag("all");
     setSelectedGroup("all");
+    setSelectedCrmStage("all");
+    setOnlyOverdueFollowup(false);
     setOnlyOrgLinked(false);
     setActiveLetter(null);
     setSearch("");
@@ -818,64 +826,22 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
   // Modals openers & save handlers
   const openCompanyEditor = (c?: CompanyDto) => {
-    setEditingCompanyId(c?.id || null);
-    setCompanyModalTab("basic");
-    setCoName(c?.name || "");
-    setCoType(c?.company_type || "client");
-    setCoParentId(c?.parent_company_id || "");
-    setCoOrgDept(c?.org_department || "");
-    setCoTax(c?.tax_number || "");
-    setCoReg(c?.registration_number || "");
-    setCoIndustry(c?.industry || "");
-    setCoWebsite(c?.website || "");
-    setCoEmail(c?.email || "");
-    setCoPhone(c?.phone || "");
-    setCoAddress(c?.address || "");
-    setCoBilling(c?.billing_address || "");
-    setCoIban(c?.bank_iban || "");
-    setCoSpOrgId(c?.skillpass_org_id || "");
-    setCoSpOrgName(c?.skillpass_org_name || "");
-    setCoTags((c?.tags || []).join(", "));
-    setCoGroups((c?.groups || []).join(", "));
-    setCoNotes(c?.notes || "");
-    setCompanyModalOpen(true);
+    setCompanyDraft({ initial: c || null });
   };
 
-  const handleSaveCompany = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!coName.trim()) return;
+  const handleSaveCompanyFromModal = async (req: UpsertCompanyReq) => {
     try {
-      const saved = await api.upsertCompany({
-        id: editingCompanyId || undefined,
-        name: coName.trim(),
-        company_type: coType,
-        parent_company_id: coParentId,
-        org_department: coOrgDept.trim(),
-        tax_number: coTax.trim(),
-        registration_number: coReg.trim(),
-        industry: coIndustry.trim(),
-        website: coWebsite.trim(),
-        email: coEmail.trim(),
-        phone: coPhone.trim(),
-        address: coAddress.trim(),
-        billing_address: coBilling.trim(),
-        bank_iban: coIban.trim(),
-        skillpass_org_id: coSpOrgId.trim(),
-        skillpass_org_name: coSpOrgName.trim(),
-        tags: splitCsv(coTags),
-        groups: splitCsv(coGroups),
-        notes: coNotes,
-      });
-      setCompanyModalOpen(false);
+      const saved = await api.upsertCompany(req);
       await loadAll();
       selectEntity("company", saved.id);
       onShowToast(
-        editingCompanyId
+        req.id
           ? tr("Cégprofil frissítve.", "Company profile updated.")
           : tr("Új cég létrehozva.", "New company created.")
       );
     } catch (err) {
       onShowToast(String(err));
+      throw err;
     }
   };
 
@@ -884,56 +850,22 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     prefillCompanyId?: string,
     prefillManagerId?: string
   ) => {
-    setEditingPersonId(p?.id || null);
-    setPName(p?.name || "");
-    setPTitle(p?.title || "");
-    setPEmail(p?.email || "");
-    setPPhone(p?.phone || "");
-    setPRole(p?.role_tag || "colleague");
-    setPDepartment(p?.department || "");
-    setPOrgPosition(p?.org_position || p?.title || "");
-    setPManagerId(p?.manager_contact_id || prefillManagerId || "");
-    setPSkillPassId(p?.skillpass_id || "");
-    setPCompanyId(p?.company_id || prefillCompanyId || "");
-    setPOrgIds((p?.organization_ids || []).join(", "));
-    setPTags((p?.tags || []).join(", "));
-    setPGroups((p?.groups || []).join(", "));
-    setPNotes(p?.notes || "");
-    setPersonModalOpen(true);
+    setPersonDraft({ initial: p || null, prefillCompanyId, prefillManagerId });
   };
 
-  const handleSavePerson = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pName.trim()) return;
+  const handleSavePersonFromModal = async (req: UpsertPersonDirectoryReq) => {
     try {
-      const saved = await api.upsertPersonDirectory({
-        id: editingPersonId || undefined,
-        name: pName.trim(),
-        title: (pTitle || pOrgPosition).trim(),
-        email: pEmail.trim(),
-        phone: pPhone.trim(),
-        role_tag: pRole,
-        department: pDepartment.trim(),
-        org_position: pOrgPosition.trim(),
-        manager_contact_id: pManagerId,
-        skillpass_id: pSkillPassId.trim(),
-        company_id: pCompanyId,
-        company: companyById.get(pCompanyId)?.name || "",
-        organization_ids: splitCsv(pOrgIds),
-        tags: splitCsv(pTags),
-        groups: splitCsv(pGroups),
-        notes: pNotes,
-      });
-      setPersonModalOpen(false);
+      const saved = await api.upsertPersonDirectory(req);
       await loadAll();
       selectEntity("person", saved.id);
       onShowToast(
-        editingPersonId
+        req.id
           ? tr("Kapcsolat frissítve.", "Contact updated.")
           : tr("Új személy mentve.", "New person saved.")
       );
     } catch (err) {
       onShowToast(String(err));
+      throw err;
     }
   };
 
@@ -982,59 +914,22 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
     try {
       if (selected.kind === "company" && activeCompany) {
-        const curTags = [...activeCompany.tags];
-        const curGroups = [...activeCompany.groups];
-        const target = mode === "tags" ? curTags : curGroups;
-        const nextList =
-          action === "add"
-            ? Array.from(new Set([...target, clean]))
-            : target.filter((x) => x !== clean);
-        await api.upsertCompany({
-          id: activeCompany.id,
-          name: activeCompany.name,
-          company_type: activeCompany.company_type,
-          parent_company_id: activeCompany.parent_company_id,
-          org_department: activeCompany.org_department,
-          tax_number: activeCompany.tax_number,
-          registration_number: activeCompany.registration_number,
-          industry: activeCompany.industry,
-          website: activeCompany.website,
-          email: activeCompany.email,
-          phone: activeCompany.phone,
-          address: activeCompany.address,
-          billing_address: activeCompany.billing_address,
-          bank_iban: activeCompany.bank_iban,
-          skillpass_org_id: activeCompany.skillpass_org_id,
-          skillpass_org_name: activeCompany.skillpass_org_name,
-          tags: mode === "tags" ? nextList : curTags,
-          groups: mode === "groups" ? nextList : curGroups,
-          notes: activeCompany.notes,
+        await api.bulkUpdateContacts({
+          entity_kind: "company",
+          ids: [activeCompany.id],
+          add_tags: mode === "tags" && action === "add" ? [clean] : [],
+          remove_tags: mode === "tags" && action === "remove" ? [clean] : [],
+          add_groups: mode === "groups" && action === "add" ? [clean] : [],
+          remove_groups: mode === "groups" && action === "remove" ? [clean] : [],
         });
       } else if (selected.kind === "person" && activePerson) {
-        const curTags = [...activePerson.tags];
-        const curGroups = [...activePerson.groups];
-        const target = mode === "tags" ? curTags : curGroups;
-        const nextList =
-          action === "add"
-            ? Array.from(new Set([...target, clean]))
-            : target.filter((x) => x !== clean);
-        await api.upsertPersonDirectory({
-          id: activePerson.id,
-          name: activePerson.name,
-          email: activePerson.email,
-          phone: activePerson.phone,
-          company: activePerson.company,
-          role_tag: activePerson.role_tag,
-          department: activePerson.department,
-          org_position: activePerson.org_position,
-          manager_contact_id: activePerson.manager_contact_id,
-          skillpass_id: activePerson.skillpass_id,
-          notes: activePerson.notes,
-          title: activePerson.title,
-          company_id: activePerson.company_id,
-          organization_ids: activePerson.organization_ids,
-          tags: mode === "tags" ? nextList : curTags,
-          groups: mode === "groups" ? nextList : curGroups,
+        await api.bulkUpdateContacts({
+          entity_kind: "person",
+          ids: [activePerson.id],
+          add_tags: mode === "tags" && action === "add" ? [clean] : [],
+          remove_tags: mode === "tags" && action === "remove" ? [clean] : [],
+          add_groups: mode === "groups" && action === "add" ? [clean] : [],
+          remove_groups: mode === "groups" && action === "remove" ? [clean] : [],
         });
       } else if (selected.kind === "agent" && activeAgent) {
         const curTags = [...activeAgent.tags];
@@ -1128,41 +1023,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
     }
   };
 
-  // Export utilities (CSV & vCard)
-  const exportFilteredCsv = () => {
-    const header = [
-      tr("Típus", "Type"),
-      tr("Név", "Name"),
-      tr("Pozíció / Szerep", "Position / Role"),
-      tr("Osztály", "Department"),
-      tr("E-mail", "Email"),
-      tr("Telefon", "Phone"),
-      tr("Címkék", "Tags"),
-    ].join(",");
-    const lines = filteredRows.map((r) =>
-      [
-        buildCsvCell(r.kind),
-        buildCsvCell(r.name),
-        buildCsvCell(r.subtitle),
-        buildCsvCell(r.department),
-        buildCsvCell(r.email || ""),
-        buildCsvCell(r.phone || ""),
-        buildCsvCell(r.tags.join("; ")),
-      ].join(",")
-    );
-    const blob = new Blob(["\uFEFF" + [header, ...lines].join("\n")], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "contactspass-export.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-    onShowToast(
-      trf("CSV exportálva ({0} elem).", "CSV exported ({0} items).", [filteredRows.length])
-    );
-  };
+  // Export utilities (vCard)
 
   const exportPersonVcard = (p: PersonDirectoryDto) => {
     const coName = p.company_id ? companyById.get(p.company_id)?.name || p.company : p.company;
@@ -1322,19 +1183,35 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
           <button type="button" className="btn-sm" onClick={() => openCompanyEditor()}>
             <Building2 size={14} /> {tr("+ Cég", "+ Company")}
           </button>
+          <button type="button" className="btn-sm" onClick={() => setGroupsModalOpen(true)}>
+            <Users size={13} /> {tr("Csoportok", "Groups")}
+          </button>
+          <button type="button" className="btn-sm" onClick={() => setCustomFieldsOpen(true)}>
+            <SlidersHorizontal size={13} /> {tr("Egyedi mezők", "Custom Fields")}
+          </button>
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={async () => {
+              try {
+                const dups = await api.detectContactDuplicates();
+                setDuplicatesList(dups);
+              } catch (err) {
+                onShowToast(String(err));
+              }
+            }}
+          >
+            <GitMerge size={13} /> {tr("Duplikátumok", "Duplicates")}
+            {duplicatesCount > 0 && <span className="pill-badge">{duplicatesCount}</span>}
+          </button>
+          <button type="button" className="btn-sm" onClick={() => setImportExportOpen(true)}>
+            <Upload size={13} /> {tr("Import/Export", "Import/Export")}
+          </button>
           {onOpenOrganigramPass && (
             <button type="button" className="btn-sm" onClick={onOpenOrganigramPass}>
               <Network size={14} /> OrganigramPass
             </button>
           )}
-          <button
-            type="button"
-            className="btn-sm"
-            onClick={exportFilteredCsv}
-            title={tr("Exportálás CSV-be", "Export CSV")}
-          >
-            <Download size={13} /> CSV
-          </button>
           <button
             type="button"
             className="icon-btn"
@@ -1536,9 +1413,31 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                 <option value="kind">{tr("Típus szerint", "By type")}</option>
               </select>
             </label>
+            <label className="task-modal-field">
+              <span>{tr("CRM Státusz", "CRM Stage")}</span>
+              <select
+                value={selectedCrmStage}
+                onChange={(e) => setSelectedCrmStage(e.target.value)}
+              >
+                <option value="all">{tr("Minden CRM fázis", "All CRM stages")}</option>
+                <option value="lead">{tr("Érdeklődő (Lead)", "Lead")}</option>
+                <option value="proposal">{tr("Ajánlat", "Proposal")}</option>
+                <option value="active">{tr("Aktív", "Active")}</option>
+                <option value="vip">{tr("VIP kiemelt", "VIP")}</option>
+                <option value="inactive">{tr("Inaktív", "Inactive")}</option>
+              </select>
+            </label>
           </div>
 
           <div className="crm-filter-chips-row">
+            <label className="crm-org-toggle">
+              <input
+                type="checkbox"
+                checked={onlyOverdueFollowup}
+                onChange={(e) => setOnlyOverdueFollowup(e.target.checked)}
+              />
+              <span>{tr("Csak lejárt követések", "Overdue follow-ups")}</span>
+            </label>
             {allGroups.length > 0 && (
               <div className="crm-chip-cloud">
                 <span className="muted-sm">{tr("Csoportok:", "Groups:")}</span>
@@ -1818,6 +1717,98 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                   </div>
                 ) : (
                   <div className="crm-v2-scroll">
+                    {checkedKeys.size > 0 && (
+                      <div
+                        style={{
+                          padding: 8,
+                          marginBottom: 8,
+                          borderRadius: 8,
+                          border: "1px solid var(--accent, #2563eb)",
+                          background: "var(--panel-alt)",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: 6,
+                          alignItems: "center",
+                        }}
+                      >
+                        <strong style={{ fontSize: 12 }}>
+                          {checkedKeys.size} {tr("kijelölve", "selected")}
+                        </strong>
+                        <input
+                          value={bulkTagInput}
+                          onChange={(e) => setBulkTagInput(e.target.value)}
+                          placeholder={tr("+Címke...", "+Tag...")}
+                          style={{ width: 92, fontSize: 12 }}
+                        />
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          disabled={!bulkTagInput.trim()}
+                          onClick={async () => {
+                            const tag = bulkTagInput.trim();
+                            const personIds = Array.from(checkedKeys)
+                              .filter((k) => k.startsWith("person:"))
+                              .map((k) => k.slice(7));
+                            const companyIds = Array.from(checkedKeys)
+                              .filter((k) => k.startsWith("company:"))
+                              .map((k) => k.slice(8));
+                            if (personIds.length)
+                              await api.bulkUpdateContacts({ entity_kind: "person", ids: personIds, add_tags: [tag] });
+                            if (companyIds.length)
+                              await api.bulkUpdateContacts({ entity_kind: "company", ids: companyIds, add_tags: [tag] });
+                            setBulkTagInput("");
+                            await loadAll();
+                            onShowToast(tr("Tömeges címke mentve.", "Bulk tag applied."));
+                          }}
+                        >
+                          {tr("Címke +", "Tag +")}
+                        </button>
+                        {checkedKeys.size >= 2 &&
+                          (() => {
+                            const keys = Array.from(checkedKeys);
+                            const allSamePerson = keys.every((k) => k.startsWith("person:"));
+                            const allSameCompany = keys.every((k) => k.startsWith("company:"));
+                            if (!allSamePerson && !allSameCompany) return null;
+                            return (
+                              <button
+                                type="button"
+                                className="btn-xs primary"
+                                onClick={() =>
+                                  setMergeModalIds(keys.map((k) => k.split(":")[1]))
+                                }
+                              >
+                                <GitMerge size={11} /> {tr("Összevonás", "Merge")}
+                              </button>
+                            );
+                          })()}
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => {
+                            const selSet = checkedKeys;
+                            const pSel = people.filter((p) => selSet.has(`person:${p.id}`));
+                            const cSel = companies.filter((c) => selSet.has(`company:${c.id}`));
+                            const csv = exportContactsCsv(pSel, cSel);
+                            const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = "selected-contacts.csv";
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                        >
+                          <Download size={11} /> CSV
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => setCheckedKeys(new Set())}
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
+                    )}
                     {letterGroups.map((grp) => (
                       <div
                         key={grp.letter}
@@ -1830,9 +1821,18 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                           {grp.rows.map((r) => {
                             const isSel = selected?.kind === r.kind && selected.id === r.id;
                             const isStar = starred.has(starKey(r.kind, r.id));
+                            const rowKey = `${r.kind}:${r.id}`;
+                            const isChecked = checkedKeys.has(rowKey);
+                            const mergedCount =
+                              r.person?.merged_children?.length ||
+                              r.company?.merged_children?.length ||
+                              0;
+                            const crmStage = r.person?.crm_stage || r.company?.crm_stage || "";
+                            const dueMs = r.person?.next_followup_ms || r.company?.next_followup_ms || 0;
+                            const dueOverdue = dueMs > 0 && dueMs < Date.now();
                             return (
                               <div
-                                key={`${r.kind}:${r.id}`}
+                                key={rowKey}
                                 role="button"
                                 tabIndex={0}
                                 className={`crm-v2-row ${isSel ? "selected" : ""}`}
@@ -1844,6 +1844,22 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                   }
                                 }}
                               >
+                                {r.kind !== "agent" && (
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    aria-label={r.name}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => {
+                                      setCheckedKeys((prev) => {
+                                        const next = new Set(prev);
+                                        if (e.target.checked) next.add(rowKey);
+                                        else next.delete(rowKey);
+                                        return next;
+                                      });
+                                    }}
+                                  />
+                                )}
                                 <span
                                   className="crm-avatar sm"
                                   style={{ background: avatarGradient(r.kind, r.name) }}
@@ -1853,9 +1869,27 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                 <div className="crm-v2-row-body">
                                   <div className="crm-v2-row-top">
                                     <span className="crm-row-title">{r.name}</span>
-                                    {r.roleTag === "owner" && (
-                                      <span className="crm-mini-role owner">
-                                        {tr("Tulaj", "Owner")}
+                                    {crmStage && crmStage !== "active" && (
+                                      <span className="pill-badge" style={{ fontSize: 10 }}>
+                                        {crmStage.toUpperCase()}
+                                      </span>
+                                    )}
+                                    {mergedCount > 0 && (
+                                      <span
+                                        className="pill-badge"
+                                        style={{ fontSize: 10 }}
+                                        title={tr("Összevont profilok száma", "Merged sub-profiles")}
+                                      >
+                                        +{mergedCount}
+                                      </span>
+                                    )}
+                                    {dueOverdue && (
+                                      <span
+                                        className="pill-badge"
+                                        style={{ fontSize: 10, color: "#dc2626" }}
+                                        title={tr("Lejárt követés", "Overdue follow-up")}
+                                      >
+                                        !
                                       </span>
                                     )}
                                   </div>
@@ -1973,6 +2007,30 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     </div>
 
                     <div className="crm-dossier-hero-btns">
+                      {(activePerson || activeCompany) && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-xs"
+                            onClick={() =>
+                              setQrTarget(
+                                activePerson ? { person: activePerson, company: companyById.get(activePerson.company_id) || null } : { company: activeCompany }
+                              )
+                            }
+                            title={tr("QR vCard névjegy megjelenítése (offline)", "Show offline QR vCard")}
+                          >
+                            <QrCode size={12} /> {tr("QR vCard", "QR vCard")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-xs"
+                            onClick={() => setMergeModalIds([selected.id])}
+                            title={tr("Összevonás másik profillal", "Merge with another profile")}
+                          >
+                            <GitMerge size={12} /> {tr("Összevonás", "Merge")}
+                          </button>
+                        </>
+                      )}
                       {onOpenTalkPass && (
                         <button type="button" className="btn-xs primary" onClick={onOpenTalkPass}>
                           <MessageSquare size={12} /> TalkPass
@@ -2073,6 +2131,18 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                     >
                       <Users size={13} /> {tr("Áttekintés", "Overview")}
                     </button>
+                    {selected.kind !== "agent" && (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={dossierTab === "crm"}
+                        className={`sp-pill-tab ${dossierTab === "crm" ? "active" : ""}`}
+                        onClick={() => setDossierTab("crm")}
+                      >
+                        <Calendar size={13} /> {tr("CRM & Napló", "CRM & Timeline")}{" "}
+                        <span className="sp-pill-count">{activity?.interactions?.length || 0}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       role="tab"
@@ -2358,6 +2428,201 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                         </div>
                       </div>
 
+                      {(activeCompany || activePerson) && (
+                        <>
+                          {activeCompany &&
+                            (activeCompany.short_name ||
+                              activeCompany.legal_form ||
+                              activeCompany.eu_vat_number ||
+                              activeCompany.ksh_stat_code ||
+                              activeCompany.teaor_primary ||
+                              (activeCompany.authorized_signatories?.length || 0) > 0 ||
+                              (activeCompany.bank_accounts?.length || 0) > 0) && (
+                              <div className="sp-surface-card" style={{ display: "grid", gap: 8 }}>
+                                <strong style={{ fontSize: 13 }}>
+                                  <Landmark size={14} style={{ verticalAlign: "middle" }} />{" "}
+                                  {tr("e-Cégjegyzék & Gazdasági Adatlap", "Official Registry & Governance")}
+                                </strong>
+                                <div className="crm-info-grid">
+                                  {activeCompany.short_name && (
+                                    <div className="crm-info-cell">
+                                      <span className="crm-info-label">{tr("Rövidített név", "Short Name")}</span>
+                                      <span>{activeCompany.short_name}</span>
+                                    </div>
+                                  )}
+                                  {activeCompany.legal_form && (
+                                    <div className="crm-info-cell">
+                                      <span className="crm-info-label">{tr("Cégforma / Státusz", "Legal Form / Status")}</span>
+                                      <span>{activeCompany.legal_form} · {activeCompany.company_status || "active"}</span>
+                                    </div>
+                                  )}
+                                  {activeCompany.eu_vat_number && (
+                                    <div className="crm-info-cell">
+                                      <span className="crm-info-label">{tr("EU VAT adószám", "EU VAT")}</span>
+                                      <span>{activeCompany.eu_vat_number}</span>
+                                    </div>
+                                  )}
+                                  {activeCompany.ksh_stat_code && (
+                                    <div className="crm-info-cell">
+                                      <span className="crm-info-label">{tr("KSH számjel", "KSH Code")}</span>
+                                      <span>{activeCompany.ksh_stat_code}</span>
+                                    </div>
+                                  )}
+                                  {activeCompany.teaor_primary && (
+                                    <div className="crm-info-cell">
+                                      <span className="crm-info-label">{tr("Fő TEÁOR", "Primary TEÁOR")}</span>
+                                      <span>{activeCompany.teaor_primary}</span>
+                                    </div>
+                                  )}
+                                  {activeCompany.registered_capital && (
+                                    <div className="crm-info-cell">
+                                      <span className="crm-info-label">{tr("Jegyzett tőke", "Registered Capital")}</span>
+                                      <span>{activeCompany.registered_capital} {activeCompany.currency || "HUF"}</span>
+                                    </div>
+                                  )}
+                                </div>
+                                {(activeCompany.authorized_signatories?.length || 0) > 0 && (
+                                  <div className="muted-sm">
+                                    <strong>{tr("Aláírásra jogosultak:", "Signatories:")}</strong>{" "}
+                                    {activeCompany.authorized_signatories!
+                                      .map((s) => `${s.name} (${s.role || s.signing_mode})`)
+                                      .join(" · ")}
+                                  </div>
+                                )}
+                                {(activeCompany.owners_ubo?.length || 0) > 0 && (
+                                  <div className="muted-sm">
+                                    <strong>{tr("Tulajdonosok (UBO):", "Owners (UBO):")}</strong>{" "}
+                                    {activeCompany.owners_ubo!
+                                      .map((u) => `${u.name} (${u.ownership_pct}%)`)
+                                      .join(" · ")}
+                                  </div>
+                                )}
+                                {(activeCompany.bank_accounts?.length || 0) > 0 && (
+                                  <div className="muted-sm">
+                                    <strong>{tr("Bankszámlák:", "Bank Accounts:")}</strong>{" "}
+                                    {activeCompany.bank_accounts!
+                                      .map((b) => `${b.bank_name}: ${b.iban} ${b.swift_bic ? `(${b.swift_bic})` : ""}`)
+                                      .join(" · ")}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                          {customFieldDefs.some(
+                            (d) =>
+                              (d.entity_scope === "both" ||
+                                d.entity_scope === (activeCompany ? "company" : "person")) &&
+                              ((activeCompany?.custom_fields || activePerson?.custom_fields)?.[d.key] !== undefined &&
+                                (activeCompany?.custom_fields || activePerson?.custom_fields)?.[d.key] !== "")
+                          ) && (
+                            <div className="sp-surface-card" style={{ display: "grid", gap: 8 }}>
+                              <strong style={{ fontSize: 13 }}>{tr("Egyedi mezők", "Custom Fields")}</strong>
+                              <div className="crm-info-grid">
+                                {customFieldDefs
+                                  .filter(
+                                    (d) =>
+                                      d.entity_scope === "both" ||
+                                      d.entity_scope === (activeCompany ? "company" : "person")
+                                  )
+                                  .map((d) => {
+                                    const raw = (activeCompany?.custom_fields || activePerson?.custom_fields || {})[d.key];
+                                    if (raw === undefined || raw === null || raw === "") return null;
+                                    const revealed = revealedSecrets.has(d.key);
+                                    const display =
+                                      d.field_type === "secret" && !revealed ? "••••••••" : String(raw);
+                                    return (
+                                      <div key={d.id} className="crm-info-cell">
+                                        <span className="crm-info-label">{d.label}</span>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                          <span>{display}</span>
+                                          {d.field_type === "secret" && (
+                                            <button
+                                              type="button"
+                                              className="icon-btn"
+                                              onClick={() =>
+                                                setRevealedSecrets((prev) => {
+                                                  const n = new Set(prev);
+                                                  if (n.has(d.key)) n.delete(d.key);
+                                                  else n.add(d.key);
+                                                  return n;
+                                                })
+                                              }
+                                            >
+                                              {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                              </div>
+                            </div>
+                          )}
+
+                          {(() => {
+                            const mergedKids =
+                              activePerson?.merged_children ||
+                              activeCompany?.merged_children ||
+                              activity?.merged_children ||
+                              [];
+                            if (mergedKids.length === 0) return null;
+                            return (
+                              <div className="sp-surface-card" style={{ display: "grid", gap: 6 }}>
+                                <strong style={{ fontSize: 13 }}>
+                                  <GitMerge size={14} style={{ verticalAlign: "middle" }} />{" "}
+                                  {tr("Összevont alprofilok", "Merged Sub-Profiles")} ({mergedKids.length})
+                                </strong>
+                                <div className="muted-sm">
+                                  {tr(
+                                    "Ezek az eredeti kontaktok össze lettek vonva ebbe a fő profilba (felelősök közt már csak ez látszik).",
+                                    "Original profiles merged into this canonical record (only canonical appears in pickers)."
+                                  )}
+                                </div>
+                                {mergedKids.map((ch) => (
+                                  <div
+                                    key={ch.id}
+                                    style={{
+                                      display: "flex",
+                                      justifyContent: "space-between",
+                                      alignItems: "center",
+                                      padding: "6px 8px",
+                                      border: "1px solid var(--border)",
+                                      borderRadius: 6,
+                                      gap: 8,
+                                      flexWrap: "wrap",
+                                    }}
+                                  >
+                                    <div>
+                                      <strong>{ch.name}</strong>{" "}
+                                      {ch.email && <span className="muted-sm">{ch.email}</span>}{" "}
+                                      {ch.phone && <span className="muted-sm">· {ch.phone}</span>}
+                                      <span className="pill-badge" style={{ marginLeft: 6 }}>
+                                        {ch.source}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className="btn-xs"
+                                      onClick={async () => {
+                                        await api.unmergeContact({
+                                          entity_kind: activeCompany ? "company" : "person",
+                                          child_id: ch.id,
+                                        });
+                                        await loadAll();
+                                        await loadActivity(selected);
+                                        onShowToast(tr("Összevonás feloldva.", "Sub-profile unmerged."));
+                                      }}
+                                    >
+                                      {tr("Szétválasztás", "Unmerge")}
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
+                        </>
+                      )}
+
                       {(activeCompany?.notes || activePerson?.notes || activeAgent?.notes) && (
                         <div className="crm-rel-section">
                           <div className="crm-nav-label">{tr("MEGJEGYZÉS", "NOTES")}</div>
@@ -2366,6 +2631,34 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                           </div>
                         </div>
                       )}
+                    </div>
+                  )}
+
+                  {dossierTab === "crm" && selected.kind !== "agent" && (
+                    <div className="crm-dossier-tab-body">
+                      <ContactCrmTimelineTab
+                        entityKind={selected.kind}
+                        entityId={selected.id}
+                        crmStage={activePerson?.crm_stage || activeCompany?.crm_stage || "active"}
+                        dealValue={activePerson?.deal_value || activeCompany?.deal_value || 0}
+                        dealCurrency={activePerson?.deal_currency || activeCompany?.deal_currency || "HUF"}
+                        nextFollowupMs={activePerson?.next_followup_ms || activeCompany?.next_followup_ms || 0}
+                        interactions={activity?.interactions || []}
+                        onRefresh={() => {
+                          void loadAll();
+                          void loadActivity(selected);
+                        }}
+                        onUpdateStage={async (nextStage) => {
+                          await api.bulkUpdateContacts({
+                            entity_kind: selected.kind,
+                            ids: [selected.id],
+                            crm_stage: nextStage,
+                          });
+                          await loadAll();
+                          onShowToast(tr("CRM státusz frissítve.", "CRM stage updated."));
+                        }}
+                        onShowToast={onShowToast}
+                      />
                     </div>
                   )}
 
@@ -2878,376 +3171,124 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
         </div>
       )}
 
-      {/* Company Modal */}
-      {companyModalOpen && (
-        <div className="modal-backdrop" onClick={() => setCompanyModalOpen(false)}>
-          <div className="modal-box" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head">
-              <h3>
-                {editingCompanyId
-                  ? tr("Cégprofil szerkesztése", "Edit Company Profile")
-                  : tr("Új cég / beszállító / cégcsoport", "New Company / Supplier / Group")}
-              </h3>
-              <button type="button" className="icon-btn" onClick={() => setCompanyModalOpen(false)}>
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="seg-group" style={{ marginBottom: 12 }}>
-              <button
-                type="button"
-                className={`seg-btn ${companyModalTab === "basic" ? "active" : ""}`}
-                onClick={() => setCompanyModalTab("basic")}
-              >
-                {tr("1. Alapadatok", "1. Basics")}
-              </button>
-              <button
-                type="button"
-                className={`seg-btn ${companyModalTab === "billing" ? "active" : ""}`}
-                onClick={() => setCompanyModalTab("billing")}
-              >
-                {tr("2. Számlázás", "2. Billing")}
-              </button>
-              <button
-                type="button"
-                className={`seg-btn ${companyModalTab === "org" ? "active" : ""}`}
-                onClick={() => setCompanyModalTab("org")}
-              >
-                {tr("3. SkillPass.id Org & Címkék", "3. SkillPass.id Org & Tags")}
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveCompany} className="task-modal-form">
-              {companyModalTab === "basic" && (
-                <div className="prj-datasheet-grid">
-                  <label className="task-modal-field">
-                    <span>{tr("Cégnév *", "Company Name *")}</span>
-                    <input required value={coName} onChange={(e) => setCoName(e.target.value)} />
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Típus", "Type")}</span>
-                    <select value={coType} onChange={(e) => setCoType(e.target.value)}>
-                      <option value="own">{tr("Saját cég", "Own Company")}</option>
-                      <option value="group">{tr("Cégcsoport / Holding", "Group / Holding")}</option>
-                      <option value="supplier">{tr("Beszállító", "Supplier")}</option>
-                      <option value="client">{tr("Ügyfél", "Client")}</option>
-                      <option value="partner">{tr("Partner", "Partner")}</option>
-                    </select>
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Kapcsolódó belső osztály (Organigram)", "Connected Department (Organigram)")}</span>
-                    <input
-                      value={coOrgDept}
-                      onChange={(e) => setCoOrgDept(e.target.value)}
-                      placeholder={tr("pl. IT / Könyvelés / Marketing", "e.g. IT / Finance / Marketing")}
-                    />
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Szülő Cégcsoport (opcionális)", "Parent Group (optional)")}</span>
-                    <select value={coParentId} onChange={(e) => setCoParentId(e.target.value)}>
-                      <option value="">{tr("— Önálló cég —", "— Standalone company —")}</option>
-                      {companies
-                        .filter((x) => x.id !== editingCompanyId)
-                        .map((x) => (
-                          <option key={x.id} value={x.id}>
-                            {x.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Iparág", "Industry")}</span>
-                    <input
-                      value={coIndustry}
-                      onChange={(e) => setCoIndustry(e.target.value)}
-                      placeholder={tr("pl. AI / Szoftver / Gyártás", "e.g. AI / Software / Manufacturing")}
-                    />
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Weboldal", "Website")}</span>
-                    <input
-                      value={coWebsite}
-                      onChange={(e) => setCoWebsite(e.target.value)}
-                      placeholder="https://..."
-                    />
-                  </label>
-                  <label className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
-                    <span>{tr("Megjegyzés", "Notes")}</span>
-                    <input value={coNotes} onChange={(e) => setCoNotes(e.target.value)} />
-                  </label>
-                </div>
-              )}
-
-              {companyModalTab === "billing" && (
-                <div className="prj-datasheet-grid">
-                  <label className="task-modal-field">
-                    <span>{tr("Adószám", "Tax ID")}</span>
-                    <input value={coTax} onChange={(e) => setCoTax(e.target.value)} placeholder="12345678-2-41" />
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Cégjegyzékszám", "Registration No.")}</span>
-                    <input value={coReg} onChange={(e) => setCoReg(e.target.value)} placeholder="01-09-..." />
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("E-mail", "Email")}</span>
-                    <input value={coEmail} onChange={(e) => setCoEmail(e.target.value)} />
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Telefon", "Phone")}</span>
-                    <input value={coPhone} onChange={(e) => setCoPhone(e.target.value)} />
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Bankszámla / IBAN", "Bank Account / IBAN")}</span>
-                    <input value={coIban} onChange={(e) => setCoIban(e.target.value)} />
-                  </label>
-                  <label className="task-modal-field">
-                    <span>{tr("Székhely cím", "Registered Address")}</span>
-                    <input value={coAddress} onChange={(e) => setCoAddress(e.target.value)} />
-                  </label>
-                  <label className="task-modal-field" style={{ gridColumn: "1 / -1" }}>
-                    <span>{tr("Számlázási cím", "Billing Address")}</span>
-                    <input value={coBilling} onChange={(e) => setCoBilling(e.target.value)} />
-                  </label>
-                </div>
-              )}
-
-              {companyModalTab === "org" && (
-                <>
-                  <div className="studio-pillar-box">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <strong style={{ fontSize: 12.5 }}>
-                        <Link2 size={13} style={{ verticalAlign: "middle" }} />{" "}
-                        {tr(
-                          "Összekötés SkillPass.id Szervezet profillal",
-                          "Link with SkillPass.id Organization Profile"
-                        )}
-                      </strong>
-                      <button
-                        type="button"
-                        className="btn-xs"
-                        onClick={() =>
-                          openExternalBrowserUrl(
-                            `https://skillpass.id/${tr("hu", "en")}/account/dashboard`
-                          )
-                        }
-                      >
-                        <ExternalLink size={12} />{" "}
-                        {tr("SkillPass.id Szervezetek", "SkillPass.id Organizations")}
-                      </button>
-                    </div>
-                    {skillpassOrgs.length > 0 && (
-                      <div className="prj-preset-chips">
-                        {skillpassOrgs.map((o) => (
-                          <button
-                            key={o.org_id}
-                            type="button"
-                            className={`prj-preset-chip ${coSpOrgId === o.org_id ? "active" : ""}`}
-                            onClick={() => {
-                              setCoSpOrgId(o.org_id);
-                              setCoSpOrgName(o.org_name);
-                            }}
-                          >
-                            🔗 {o.org_name}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="task-meta-grid">
-                      <label className="task-modal-field">
-                        <span>SkillPass.id Org ID</span>
-                        <input value={coSpOrgId} onChange={(e) => setCoSpOrgId(e.target.value)} placeholder="org_..." />
-                      </label>
-                      <label className="task-modal-field">
-                        <span>{tr("Szervezet neve", "Organization Name")}</span>
-                        <input value={coSpOrgName} onChange={(e) => setCoSpOrgName(e.target.value)} placeholder="SuperSkiller Org" />
-                      </label>
-                    </div>
-                  </div>
-
-                  <div className="task-meta-grid">
-                    <div className="task-modal-field">
-                      <span>{tr("Címkék (vesszővel)", "Tags (comma-separated)")}</span>
-                      <input
-                        value={coTags}
-                        onChange={(e) => setCoTags(e.target.value)}
-                        placeholder={tr("VIP, szerződött, B2B", "VIP, contracted, B2B")}
-                      />
-                    </div>
-                    <div className="task-modal-field">
-                      <span>{tr("Csoportok (vesszővel)", "Groups (comma-separated)")}</span>
-                      <input
-                        value={coGroups}
-                        onChange={(e) => setCoGroups(e.target.value)}
-                        placeholder={tr("Beszállítók, Kiemelt Ügyfelek", "Suppliers, Key Clients")}
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <div className="modal-actions">
-                <button type="button" className="btn-sm" onClick={() => setCompanyModalOpen(false)}>
-                  {tr("Mégse", "Cancel")}
-                </button>
-                <button type="submit" className="btn-primary">
-                  {tr("Cégprofil mentése", "Save Company Profile")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Tabbed Enterprise Modals */}
+      {companyDraft && (
+        <CompanyFormModal
+          initial={companyDraft.initial}
+          companies={companies}
+          canonicalPeople={people}
+          groupCatalog={groupCatalog}
+          customFieldDefs={customFieldDefs}
+          onClose={() => setCompanyDraft(null)}
+          onSave={handleSaveCompanyFromModal}
+        />
       )}
 
-      {/* Person Modal with Organigram Position, Department & Manager */}
-      {personModalOpen && (
-        <div className="modal-backdrop" onClick={() => setPersonModalOpen(false)}>
-          <div className="modal-box" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head">
-              <h3>
-                {editingPersonId
-                  ? tr("Kapcsolat & Organigram szerkesztése", "Edit Contact & Organigram Seat")
-                  : tr("Új személy hozzáadása", "Add New Person")}
-              </h3>
-              <button type="button" className="icon-btn" onClick={() => setPersonModalOpen(false)}>
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleSavePerson} className="task-modal-form">
-              <div className="task-meta-grid">
-                <label className="task-modal-field">
-                  <span>{tr("Teljes név *", "Full Name *")}</span>
-                  <input required value={pName} onChange={(e) => setPName(e.target.value)} />
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Szerepkör (Kapcsolat típus)", "Role Type")}</span>
-                  <select value={pRole} onChange={(e) => setPRole(e.target.value)}>
-                    <option value="owner">{tr("Tulajdonos", "Owner")}</option>
-                    <option value="colleague">{tr("Munkatárs", "Colleague")}</option>
-                    <option value="supplier">{tr("Beszállító", "Supplier")}</option>
-                    <option value="client">{tr("Ügyfél", "Client")}</option>
-                    <option value="partner">{tr("Partner", "Partner")}</option>
-                  </select>
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Organigram pozíció", "Organigram Position")}</span>
-                  <input
-                    value={pOrgPosition}
-                    onChange={(e) => {
-                      setPOrgPosition(e.target.value);
-                      if (!pTitle) setPTitle(e.target.value);
-                    }}
-                    placeholder={tr("pl. Ügyvezető / Fejlesztési vezető", "e.g. CEO / Engineering Lead")}
-                  />
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Osztály (Organigram)", "Department (Organigram)")}</span>
-                  <input
-                    value={pDepartment}
-                    onChange={(e) => setPDepartment(e.target.value)}
-                    placeholder={tr("pl. Vezetés / IT / Pénzügy", "e.g. Executive / IT / Finance")}
-                  />
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Közvetlen felettes (Organigram)", "Direct Manager (Organigram)")}</span>
-                  <select value={pManagerId} onChange={(e) => setPManagerId(e.target.value)}>
-                    <option value="">{tr("— Felső szint / Nincs felettes —", "— Top level / No manager —")}</option>
-                    {people
-                      .filter((x) => x.id !== editingPersonId)
-                      .map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.name} {x.org_position ? `(${x.org_position})` : ""}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Cég hozzárendelése", "Assign Company")}</span>
-                  <select value={pCompanyId} onChange={(e) => setPCompanyId(e.target.value)}>
-                    <option value="">{tr("— Nincs cég —", "— No company —")}</option>
-                    {companies.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({companyTypeLabel(c.company_type)})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("E-mail", "Email")}</span>
-                  <input value={pEmail} onChange={(e) => setPEmail(e.target.value)} />
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Telefon", "Phone")}</span>
-                  <input value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
-                </label>
-                <label className="task-modal-field">
-                  <span>SkillPass.ID</span>
-                  <input value={pSkillPassId} onChange={(e) => setPSkillPassId(e.target.value)} placeholder="sub / email" />
-                </label>
-                <label className="task-modal-field">
-                  <span>{tr("Szervezet ID-k (vesszővel)", "Organization IDs (comma-separated)")}</span>
-                  <input value={pOrgIds} onChange={(e) => setPOrgIds(e.target.value)} placeholder="org_..." />
-                </label>
-              </div>
+      {personDraft && (
+        <ContactFormModal
+          initial={
+            personDraft.initial ||
+            (personDraft.prefillCompanyId || personDraft.prefillManagerId
+              ? ({
+                  id: "",
+                  name: "",
+                  email: "",
+                  phone: "",
+                  company: companyById.get(personDraft.prefillCompanyId || "")?.name || "",
+                  role_tag: "colleague",
+                  skillpass_id: "",
+                  source: "manual",
+                  notes: "",
+                  created_at_ms: 0,
+                  title: "",
+                  company_id: personDraft.prefillCompanyId || "",
+                  organization_ids: [],
+                  tags: [],
+                  groups: [],
+                  manager_contact_id: personDraft.prefillManagerId || "",
+                } as PersonDirectoryDto)
+              : null)
+          }
+          companies={companies}
+          canonicalPeople={people}
+          groupCatalog={groupCatalog}
+          customFieldDefs={customFieldDefs}
+          onClose={() => setPersonDraft(null)}
+          onSave={handleSavePersonFromModal}
+        />
+      )}
 
-              <div className="task-meta-grid">
-                <div className="task-modal-field">
-                  <span>{tr("Címkék", "Tags")}</span>
-                  <input
-                    value={pTags}
-                    onChange={(e) => setPTags(e.target.value)}
-                    placeholder={tr("VIP, döntéshozó", "VIP, decision-maker")}
-                  />
-                  {allTags.length > 0 && (
-                    <div className="prj-preset-chips">
-                      {allTags.slice(0, 8).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          className={`prj-preset-chip ${splitCsv(pTags).includes(t) ? "active" : ""}`}
-                          onClick={() => setPTags((prev) => toggleCsvToken(prev, t))}
-                        >
-                          #{t}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="task-modal-field">
-                  <span>{tr("Csoportok", "Groups")}</span>
-                  <input value={pGroups} onChange={(e) => setPGroups(e.target.value)} placeholder="Sales, IT" />
-                  {allGroups.length > 0 && (
-                    <div className="prj-preset-chips">
-                      {allGroups.slice(0, 8).map((g) => (
-                        <button
-                          key={g}
-                          type="button"
-                          className={`prj-preset-chip ${splitCsv(pGroups).includes(g) ? "active" : ""}`}
-                          onClick={() => setPGroups((prev) => toggleCsvToken(prev, g))}
-                        >
-                          {g}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+      {qrTarget && (
+        <ContactQrVcardModal
+          person={qrTarget.person}
+          company={qrTarget.company}
+          onClose={() => setQrTarget(null)}
+          onShowToast={onShowToast}
+        />
+      )}
 
-              <label className="task-modal-field">
-                <span>{tr("Megjegyzés", "Notes")}</span>
-                <textarea rows={2} value={pNotes} onChange={(e) => setPNotes(e.target.value)} />
-              </label>
+      {customFieldsOpen && (
+        <CustomFieldManagerModal
+          defs={customFieldDefs}
+          onClose={() => setCustomFieldsOpen(false)}
+          onChanged={() => void loadAll()}
+          onShowToast={onShowToast}
+        />
+      )}
 
-              <div className="modal-actions">
-                <button type="button" className="btn-sm" onClick={() => setPersonModalOpen(false)}>
-                  {tr("Mégse", "Cancel")}
-                </button>
-                <button type="submit" className="btn-primary">
-                  {tr("Mentés", "Save")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {groupsModalOpen && (
+        <ContactGroupManagerModal
+          groups={groupCatalog}
+          onClose={() => setGroupsModalOpen(false)}
+          onChanged={() => void loadAll()}
+          onOpenAutoPass={onOpenAutoPass}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {mergeModalIds && (selected?.kind === "company" || selected?.kind === "person" || primaryTab === "companies" || primaryTab === "people") && (
+        <ContactMergeModal
+          entityKind={selected?.kind === "company" || primaryTab === "companies" ? "company" : "person"}
+          candidates={
+            selected?.kind === "company" || primaryTab === "companies"
+              ? companies.map((c) => ({ id: c.id, name: c.name, email: c.email, source: c.company_type }))
+              : people.map((p) => ({ id: p.id, name: p.name, email: p.email, source: p.source }))
+          }
+          initialIds={mergeModalIds}
+          onClose={() => setMergeModalIds(null)}
+          onMerged={async (cid) => {
+            setCheckedKeys(new Set());
+            await loadAll();
+            selectEntity(
+              selected?.kind === "company" || primaryTab === "companies" ? "company" : "person",
+              cid
+            );
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {duplicatesList && (
+        <ContactDuplicatesModal
+          clusters={duplicatesList}
+          onClose={() => setDuplicatesList(null)}
+          onMerged={async () => {
+            await loadAll();
+            const refreshed = await api.detectContactDuplicates().catch(() => []);
+            setDuplicatesList(refreshed);
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {importExportOpen && (
+        <ContactImportExportModal
+          people={people}
+          companies={companies}
+          onClose={() => setImportExportOpen(false)}
+          onImported={() => void loadAll()}
+          onShowToast={onShowToast}
+        />
       )}
 
       {/* Agent Meta Modal */}

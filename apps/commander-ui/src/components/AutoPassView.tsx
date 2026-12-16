@@ -253,6 +253,87 @@ const CONDITION_TYPES = [
     unitHu: "",
     unitEn: "",
   },
+  {
+    id: "contact_created",
+    labelHu: "ContactsPass: új személy létrehozva",
+    labelEn: "ContactsPass: person created",
+    defaultOp: "eq",
+    defaultVal: "",
+    unitHu: "",
+    unitEn: "",
+  },
+  {
+    id: "contact_updated",
+    labelHu: "ContactsPass: személy adatlap frissítve",
+    labelEn: "ContactsPass: person updated",
+    defaultOp: "eq",
+    defaultVal: "",
+    unitHu: "",
+    unitEn: "",
+  },
+  {
+    id: "company_created",
+    labelHu: "ContactsPass: új cég létrehozva",
+    labelEn: "ContactsPass: company created",
+    defaultOp: "eq",
+    defaultVal: "",
+    unitHu: "",
+    unitEn: "",
+  },
+  {
+    id: "company_updated",
+    labelHu: "ContactsPass: cég adatlap frissítve",
+    labelEn: "ContactsPass: company updated",
+    defaultOp: "eq",
+    defaultVal: "",
+    unitHu: "",
+    unitEn: "",
+  },
+  {
+    id: "contact_has_tag",
+    labelHu: "Kontakt tartalmazza a címkét (#tag)",
+    labelEn: "Contact has tag",
+    defaultOp: "contains",
+    defaultVal: "vip",
+    unitHu: "címke",
+    unitEn: "tag",
+  },
+  {
+    id: "contact_in_group",
+    labelHu: "Kontakt a csoportban van",
+    labelEn: "Contact belongs to group",
+    defaultOp: "contains",
+    defaultVal: "",
+    unitHu: "csoport",
+    unitEn: "group",
+  },
+  {
+    id: "company_type_is",
+    labelHu: "Cég típusa megegyezik (client/supplier/partner)",
+    labelEn: "Company type equals (client/supplier/partner)",
+    defaultOp: "eq",
+    defaultVal: "client",
+    unitHu: "",
+    unitEn: "",
+  },
+  {
+    id: "contact_crm_stage_is",
+    labelHu: "CRM státusz megegyezik (lead/proposal/active/vip)",
+    labelEn: "CRM stage equals (lead/proposal/active/vip)",
+    defaultOp: "eq",
+    defaultVal: "vip",
+    unitHu: "",
+    unitEn: "",
+  },
+  {
+    id: "contact_custom_field_matches",
+    labelHu: "Kontakt egyedi mező egyezik (kulcs=érték)",
+    labelEn: "Contact custom field matches (key=value)",
+    defaultOp: "contains",
+    defaultVal: "",
+    unitHu: "kulcs=érték",
+    unitEn: "key=value",
+  },
 ];
 
 const ACTION_TYPES = [
@@ -268,6 +349,11 @@ const ACTION_TYPES = [
   { id: "agent_prompt", labelHu: "🤖 AgentPass AI elemzés", labelEn: "🤖 AgentPass AI Analysis", shortHu: "🤖 AI Agent", shortEn: "🤖 AI Agent" },
   { id: "cloud_probe", labelHu: "☁️ CloudPass ellenőrzés", labelEn: "☁️ CloudPass Check", shortHu: "☁️ Cloud teszt", shortEn: "☁️ Cloud Check" },
   { id: "terminate_app", labelHu: "⛔ Alkalmazás leállítása", labelEn: "⛔ Stop Running App", shortHu: "⛔ App stop", shortEn: "⛔ Stop App" },
+  { id: "contact_add_tag", labelHu: "🏷️ Kontakt címke hozzáadása", labelEn: "🏷️ Add Contact Tag", shortHu: "🏷️ +Címke", shortEn: "🏷️ +Tag" },
+  { id: "contact_remove_tag", labelHu: "🏷️ Kontakt címke eltávolítása", labelEn: "🏷️ Remove Contact Tag", shortHu: "🏷️ -Címke", shortEn: "🏷️ -Tag" },
+  { id: "contact_assign_group", labelHu: "👥 Kontakt besorolása csoportba", labelEn: "👥 Assign Contact Group", shortHu: "👥 Csoportba", shortEn: "👥 Group" },
+  { id: "contact_assign_company", labelHu: "🏢 Személy céghez kötése", labelEn: "🏢 Assign Person to Company", shortHu: "🏢 Céghez", shortEn: "🏢 Company" },
+  { id: "contact_set_crm_stage", labelHu: "📈 CRM státusz frissítése", labelEn: "📈 Set CRM Stage", shortHu: "📈 CRM fázis", shortEn: "📈 Stage" },
 ];
 
 const TEMPLATE_VARS = [
@@ -286,6 +372,12 @@ const TEMPLATE_VARS = [
   { token: "{{chat_id}}", labelHu: "+ Chat ID", labelEn: "+ Chat ID" },
   { token: "{{monitor_summary}}", labelHu: "+ Gép állapot", labelEn: "+ Machine status" },
   { token: "{{last_agent_reply}}", labelHu: "+ AI válasz", labelEn: "+ AI reply" },
+  { token: "{{contact_name}}", labelHu: "+ Kontakt neve", labelEn: "+ Contact name" },
+  { token: "{{contact_email}}", labelHu: "+ Kontakt email", labelEn: "+ Contact email" },
+  { token: "{{contact_tags}}", labelHu: "+ Kontakt címkék", labelEn: "+ Contact tags" },
+  { token: "{{contact_groups}}", labelHu: "+ Kontakt csoportok", labelEn: "+ Contact groups" },
+  { token: "{{company_name}}", labelHu: "+ Cégnév", labelEn: "+ Company name" },
+  { token: "{{company_type}}", labelHu: "+ Cég típusa", labelEn: "+ Company type" },
 ];
 
 type TrfFn = (huTpl: string, enTpl: string, params: TemplateParams) => string;
@@ -2436,6 +2528,33 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, on
                                         ))}
                                     </select>
                                   )}
+
+                                {(act.kind === "contact_add_tag" ||
+                                  act.kind === "contact_remove_tag" ||
+                                  act.kind === "contact_assign_group" ||
+                                  act.kind === "contact_assign_company" ||
+                                  act.kind === "contact_set_crm_stage") && (
+                                  <input
+                                    value={String(act.config.value ?? "")}
+                                    onChange={(e) =>
+                                      setActions((prev) =>
+                                        prev.map((a, i) =>
+                                          i === idx
+                                            ? {
+                                                ...a,
+                                                config: {
+                                                  ...a.config,
+                                                  value: e.target.value,
+                                                },
+                                              }
+                                            : a
+                                        )
+                                      )
+                                    }
+                                    placeholder={tr("Érték (címke / csoport / cég / státusz)...", "Value (tag / group / company / stage)...")}
+                                    style={{ minWidth: 170 }}
+                                  />
+                                )}
 
                                 {act.kind === "agent_prompt" && agents.length > 0 && (
                                   <select

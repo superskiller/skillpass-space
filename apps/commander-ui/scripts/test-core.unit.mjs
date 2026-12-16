@@ -15,6 +15,8 @@ let transferEta;
 let talkNotifications;
 let pathSanitize;
 let browseUtils;
+let qrCode;
+let vcard;
 let tmpDir;
 
 before(async () => {
@@ -28,6 +30,8 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/talkNotifications.ts"),
       path.join(UI_ROOT, "src/utils/pathSanitize.ts"),
       path.join(UI_ROOT, "src/utils/browseUtils.ts"),
+      path.join(UI_ROOT, "src/utils/qrCode.ts"),
+      path.join(UI_ROOT, "src/utils/vcard.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -42,6 +46,8 @@ before(async () => {
   talkNotifications = await import(pathToFileURL(path.join(tmpDir, "talkNotifications.js")).href);
   pathSanitize = await import(pathToFileURL(path.join(tmpDir, "pathSanitize.js")).href);
   browseUtils = await import(pathToFileURL(path.join(tmpDir, "browseUtils.js")).href);
+  qrCode = await import(pathToFileURL(path.join(tmpDir, "qrCode.js")).href);
+  vcard = await import(pathToFileURL(path.join(tmpDir, "vcard.js")).href);
 });
 
 after(() => {
@@ -425,5 +431,62 @@ describe("Security, Build & Bundle Budgets", () => {
       [],
       `Expected no >5 MB bundled WASM assets (ort-wasm loads on-demand), found: ${oversizedWasm.join(", ")}`
     );
+  });
+});
+
+describe("Offline QR & vCard / CSV CRM Helpers", () => {
+  test("encodeQrMatrix places valid 7x7 finder patterns and dark module", () => {
+    const mat = qrCode.encodeQrMatrix("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Kovács Anna\r\nEND:VCARD", "M");
+    assert.ok(mat.version >= 2 && mat.version <= 20);
+    assert.equal(mat.size, 17 + mat.version * 4);
+    assert.equal(mat.modules.length, mat.size * mat.size);
+    // Top-left finder corners + center
+    assert.equal(mat.modules[0], 1);
+    assert.equal(mat.modules[6], 1);
+    assert.equal(mat.modules[1 * mat.size + 1], 0);
+    assert.equal(mat.modules[3 * mat.size + 3], 1);
+    // Mandatory dark module
+    assert.equal(mat.modules[(mat.size - 8) * mat.size + 8], 1);
+    // SVG keeps white quiet-zone & black modules
+    const svg = qrCode.renderQrSvg("https://skillpass.space", 200);
+    assert.ok(svg.includes('<rect width="100%" height="100%" fill="#ffffff"/>'));
+    assert.ok(svg.includes('<g fill="#000000">'));
+  });
+
+  test("vCard and CSV builders roundtrip UTF-8 people and companies", () => {
+    const person = {
+      id: "p1",
+      name: "Nagy Ádám",
+      email: "adam@omega.hu",
+      phone: "+36301234567",
+      company: "Omega Kft.",
+      role_tag: "client",
+      skillpass_id: "",
+      source: "manual",
+      notes: "VIP ügyfél",
+      created_at_ms: 1,
+      title: "CTO",
+      company_id: "c1",
+      organization_ids: [],
+      tags: ["vip", "tech"],
+      groups: ["Sales"],
+      org_position: "CTO",
+      department: "IT",
+      extra_emails: ["adam.alt@omega.hu"],
+    };
+    const vcf = vcard.buildPersonVcard(person);
+    assert.ok(vcf.includes("FN:Nagy Ádám"));
+    assert.ok(vcf.includes("EMAIL;TYPE=OTHER:adam.alt@omega.hu"));
+    const parsedVcf = vcard.parseVcardText(vcf);
+    assert.equal(parsedVcf.length, 1);
+    assert.equal(parsedVcf[0].name, "Nagy Ádám");
+    assert.equal(parsedVcf[0].email, "adam@omega.hu");
+    assert.equal(parsedVcf[0].company, "Omega Kft.");
+
+    const csv = vcard.exportContactsCsv([person], []);
+    const parsedCsv = vcard.parseContactsCsv(csv);
+    assert.equal(parsedCsv.length, 1);
+    assert.equal(parsedCsv[0].name, "Nagy Ádám");
+    assert.deepEqual(parsedCsv[0].tags, ["vip", "tech"]);
   });
 });

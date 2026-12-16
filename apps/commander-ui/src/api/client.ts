@@ -46,6 +46,7 @@ import type {
   CloudConnectionDto,
   CloudConnectionTestResultDto,
   CloudInventoryStatusDto,
+  BulkUpdateContactsReq,
   CompanyDto,
   CompareMode,
   ConflictPolicy,
@@ -59,10 +60,19 @@ import type {
   CopyPassPlanResponse,
   CopyPassPreset,
   ContactActivityDto,
+  ContactCustomFieldDefDto,
   ContactDto,
+  ContactGroupCatalogDto,
+  ContactInteractionDto,
   ContactsDirectoryDto,
   ConvertTalkResultDto,
+  CreateContactInteractionReq,
   CustomLocale,
+  DuplicateContactClusterDto,
+  ImportContactsBatchReq,
+  ImportContactsBatchRes,
+  UpsertContactCustomFieldDefReq,
+  UpsertContactGroupCatalogReq,
   DaemonConnection,
   DetectedBrowserDto,
   DeviceDirectoryDto,
@@ -2371,6 +2381,72 @@ export const api = {
       method: "DELETE",
     }),
   listSkillPassOrgs: () => apiFetch<SkillPassOrgRefDto[]>("/api/companies/skillpass-orgs"),
+  // ContactsPass Enterprise CRM (Custom Fields, Groups, Interactions, Merge, Duplicates, Bulk, Import)
+  listCustomFieldDefs: () => apiFetch<ContactCustomFieldDefDto[]>("/api/contacts/custom-fields"),
+  upsertCustomFieldDef: (req: UpsertContactCustomFieldDefReq) =>
+    apiFetch<ContactCustomFieldDefDto>(
+      req.id
+        ? `/api/contacts/custom-fields/${encodeURIComponent(req.id)}`
+        : "/api/contacts/custom-fields",
+      {
+        method: req.id ? "PUT" : "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  deleteCustomFieldDef: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/contacts/custom-fields/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  listContactGroups: () => apiFetch<ContactGroupCatalogDto[]>("/api/contacts/groups"),
+  upsertContactGroup: (req: UpsertContactGroupCatalogReq) =>
+    apiFetch<ContactGroupCatalogDto>(
+      req.id ? `/api/contacts/groups/${encodeURIComponent(req.id)}` : "/api/contacts/groups",
+      {
+        method: req.id ? "PUT" : "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  deleteContactGroup: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/contacts/groups/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  listContactInteractions: (kind: string, id: string) =>
+    apiFetch<ContactInteractionDto[]>(
+      `/api/contacts/interactions?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`
+    ),
+  createContactInteraction: (req: CreateContactInteractionReq) =>
+    apiFetch<ContactInteractionDto>("/api/contacts/interactions", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  deleteContactInteraction: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/contacts/interactions/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  mergeContacts: (req: { entity_kind: "person" | "company"; target_id: string; source_ids: string[] }) =>
+    apiFetch<PersonDirectoryDto | CompanyDto>("/api/contacts/merge", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  unmergeContact: (req: { entity_kind: "person" | "company"; child_id: string }) =>
+    apiFetch<{ ok: boolean }>("/api/contacts/unmerge", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  detectContactDuplicates: (kind?: string) =>
+    apiFetch<DuplicateContactClusterDto[]>(
+      `/api/contacts/duplicates${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`
+    ),
+  bulkUpdateContacts: (req: BulkUpdateContactsReq) =>
+    apiFetch<{ updated: number }>("/api/contacts/bulk", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  importContactsBatch: (req: ImportContactsBatchReq) =>
+    apiFetch<ImportContactsBatchRes>("/api/contacts/import", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
   // SkillPass.ID Grouped Machines & SkillPass.space Parity (v2.8.0)
   listDevices: () => apiFetch<DeviceDirectoryDto[]>("/api/devices"),
   saveDevice: (req: {

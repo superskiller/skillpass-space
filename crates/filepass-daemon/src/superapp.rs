@@ -559,9 +559,19 @@ pub async fn public_share_handler(
 // ContactsPass Handlers (+ P2P peer merge)
 // =========================================================================
 
-pub async fn contacts_list_handler(State(state): State<AppState>) -> Response {
+#[derive(Debug, Default, Deserialize)]
+pub struct ContactsListQuery {
+    #[serde(default)]
+    pub include_merged: Option<bool>,
+}
+
+pub async fn contacts_list_handler(
+    State(state): State<AppState>,
+    Query(q): Query<ContactsListQuery>,
+) -> Response {
+    let include_merged = q.include_merged.unwrap_or(false);
     let vault = state.vault.clone();
-    let mut contacts = match tokio::task::spawn_blocking(move || vault.list_contacts()).await {
+    let mut contacts = match tokio::task::spawn_blocking(move || vault.list_contacts_with_options(include_merged)).await {
         Ok(Ok(items)) => items,
         Ok(Err(e)) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),

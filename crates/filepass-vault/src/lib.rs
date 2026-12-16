@@ -18,6 +18,8 @@ pub use anonim::*;
 pub mod pq;
 pub mod suite;
 pub use suite::*;
+pub mod contacts_crm;
+pub use contacts_crm::*;
 
 use anyhow::{Context, Result, bail};
 use argon2::Argon2;

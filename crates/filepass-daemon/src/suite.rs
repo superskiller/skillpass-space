@@ -384,11 +384,95 @@ fn evaluate_single_condition_blocking(
             let actual = ctx.get("channel_id").map(String::as_str).unwrap_or("");
             want.is_empty() || actual == want
         }
+        "contact_created" | "contact_updated" | "company_created" | "company_updated" => {
+            ctx.get("event_name")
+                .map(|s| s == cond.kind.as_str())
+                .unwrap_or(false)
+        }
+        "contact_has_tag" => {
+            let want = cond.value.trim().to_ascii_lowercase();
+            let tags_csv = ctx
+                .get("contact_tags")
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if want.is_empty() {
+                !tags_csv.trim().is_empty()
+            } else {
+                let has = tags_csv
+                    .split(',')
+                    .any(|t| t.trim() == want || t.trim().contains(&want));
+                if cond.operator == "neq" || cond.operator == "!=" { !has } else { has }
+            }
+        }
+        "contact_in_group" => {
+            let want = cond.value.trim().to_ascii_lowercase();
+            let groups_csv = ctx
+                .get("contact_groups")
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if want.is_empty() {
+                !groups_csv.trim().is_empty()
+            } else {
+                let has = groups_csv
+                    .split(',')
+                    .any(|g| g.trim() == want || g.trim().contains(&want));
+                if cond.operator == "neq" || cond.operator == "!=" { !has } else { has }
+            }
+        }
+        "company_type_is" => {
+            let want = cond.value.trim().to_ascii_lowercase();
+            let actual = ctx
+                .get("company_type")
+                .map(|s| s.trim().to_ascii_lowercase())
+                .unwrap_or_default();
+            if cond.operator == "neq" || cond.operator == "!=" {
+                actual != want
+            } else {
+                !want.is_empty() && actual == want
+            }
+        }
+        "contact_crm_stage_is" => {
+            let want = cond.value.trim().to_ascii_lowercase();
+            let actual = ctx
+                .get("crm_stage")
+                .map(|s| s.trim().to_ascii_lowercase())
+                .unwrap_or_default();
+            if cond.operator == "neq" || cond.operator == "!=" {
+                actual != want
+            } else {
+                !want.is_empty() && actual == want
+            }
+        }
+        "contact_custom_field_matches" => {
+            let raw = cond.value.trim();
+            let (k, expected) = raw
+                .split_once('=')
+                .or_else(|| raw.split_once(':'))
+                .map(|(a, b)| (a.trim(), b.trim().to_ascii_lowercase()))
+                .unwrap_or((raw, String::new()));
+            let cf_map: serde_json::Map<String, serde_json::Value> = ctx
+                .get("custom_fields_json")
+                .and_then(|s| serde_json::from_str(s).ok())
+                .unwrap_or_default();
+            if let Some(val) = cf_map.get(k) {
+                let actual = match val {
+                    serde_json::Value::String(s) => s.trim().to_ascii_lowercase(),
+                    other => other.to_string().trim().to_ascii_lowercase(),
+                };
+                if expected.is_empty() {
+                    !actual.is_empty() && actual != "false" && actual != "null"
+                } else {
+                    actual.contains(&expected)
+                }
+            } else {
+                false
+            }
+        }
         _ => true,
     }
 }
 
-async fn evaluate_automation_conditions(
+pub(crate) async fn evaluate_automation_conditions(
     auto: &AutomationDto,
     ctx: &HashMap<String, String>,
 ) -> (bool, HashMap<String, String>) {
@@ -1030,6 +1114,45 @@ async fn execute_single_action_step(
                 ))
             }
         }
+        "contact_add_tag"
+        | "contact_remove_tag"
+        | "contact_assign_group"
+        | "contact_assign_company"
+        | "contact_set_crm_stage" => {
+            let vault = state.vault.clone();
+            let op = step.kind.clone();
+            let target_id = expand_template(
+                cfg.get("entity_id")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("{{contact_id}}"),
+                vars,
+            );
+            let target_kind = expand_template(
+                cfg.get("entity_kind")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("{{entity_kind}}"),
+                vars,
+            );
+            let val = expand_template(
+                cfg.get("value")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(""),
+                vars,
+            );
+            let eff_kind = if target_kind.eq_ignore_ascii_case("company") {
+                "company".to_string()
+            } else {
+                "person".to_string()
+            };
+            tokio::task::spawn_blocking(move || {
+                vault.mutate_contact_from_automation(&eff_kind, target_id.trim(), &op, &val)
+            })
+            .await
+            .unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+        }
         other => Ok(format!("Lépés lefutott ({other}): {}", auto.name)),
     }
 }
@@ -1116,7 +1239,7 @@ pub async fn execute_automation_with_ctx(
     })
 }
 
-async fn try_spawn_independent_automation(
+pub(crate) async fn try_spawn_independent_automation(
     state: AppState,
     auto: AutomationDto,
     trigger_source: &'static str,
@@ -4550,8 +4673,36 @@ pub async fn companies_upsert_handler(
     Json(req): Json<UpsertCompanyReq>,
 ) -> Response {
     let vault = state.vault.clone();
+    let is_update_id = req.id.clone().filter(|s| !s.trim().is_empty());
     match tokio::task::spawn_blocking(move || vault.upsert_company(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            let ev_name = if is_update_id.is_some() {
+                "company_updated"
+            } else {
+                "company_created"
+            };
+            let mut ctx = HashMap::new();
+            ctx.insert("contact_name".to_string(), item.name.clone());
+            ctx.insert("company_name".to_string(), item.name.clone());
+            ctx.insert("company_type".to_string(), item.company_type.clone());
+            ctx.insert("contact_email".to_string(), item.email.clone());
+            ctx.insert("contact_tags".to_string(), item.tags.join(","));
+            ctx.insert("contact_groups".to_string(), item.groups.join(","));
+            ctx.insert("crm_stage".to_string(), item.crm_stage.clone());
+            ctx.insert(
+                "custom_fields_json".to_string(),
+                serde_json::to_string(&item.custom_fields).unwrap_or_else(|_| "{}".into()),
+            );
+            let st_c = state.clone();
+            let cid_c = item.id.clone();
+            tokio::spawn(async move {
+                crate::contacts_crm::dispatch_contact_automations(
+                    st_c, ev_name, "company", &cid_c, ctx,
+                )
+                .await;
+            });
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -4565,7 +4716,29 @@ pub async fn companies_update_handler(
     req.id = Some(id);
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_company(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            let mut ctx = HashMap::new();
+            ctx.insert("contact_name".to_string(), item.name.clone());
+            ctx.insert("company_name".to_string(), item.name.clone());
+            ctx.insert("company_type".to_string(), item.company_type.clone());
+            ctx.insert("contact_email".to_string(), item.email.clone());
+            ctx.insert("contact_tags".to_string(), item.tags.join(","));
+            ctx.insert("contact_groups".to_string(), item.groups.join(","));
+            ctx.insert("crm_stage".to_string(), item.crm_stage.clone());
+            ctx.insert(
+                "custom_fields_json".to_string(),
+                serde_json::to_string(&item.custom_fields).unwrap_or_else(|_| "{}".into()),
+            );
+            let st_c = state.clone();
+            let cid_c = item.id.clone();
+            tokio::spawn(async move {
+                crate::contacts_crm::dispatch_contact_automations(
+                    st_c, "company_updated", "company", &cid_c, ctx,
+                )
+                .await;
+            });
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -4644,9 +4817,36 @@ pub async fn contacts_person_upsert_handler(
     State(state): State<AppState>,
     Json(req): Json<UpsertPersonDirectoryReq>,
 ) -> Response {
+    let is_update = req.id.as_ref().is_some_and(|s| !s.trim().is_empty());
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_person_directory(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            let ev_name = if is_update {
+                "contact_updated"
+            } else {
+                "contact_created"
+            };
+            let mut ctx = HashMap::new();
+            ctx.insert("contact_name".to_string(), item.name.clone());
+            ctx.insert("contact_email".to_string(), item.email.clone());
+            ctx.insert("company_name".to_string(), item.company.clone());
+            ctx.insert("contact_tags".to_string(), item.tags.join(","));
+            ctx.insert("contact_groups".to_string(), item.groups.join(","));
+            ctx.insert("crm_stage".to_string(), item.crm_stage.clone());
+            ctx.insert(
+                "custom_fields_json".to_string(),
+                serde_json::to_string(&item.custom_fields).unwrap_or_else(|_| "{}".into()),
+            );
+            let st_c = state.clone();
+            let pid_c = item.id.clone();
+            tokio::spawn(async move {
+                crate::contacts_crm::dispatch_contact_automations(
+                    st_c, ev_name, "person", &pid_c, ctx,
+                )
+                .await;
+            });
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -4660,7 +4860,28 @@ pub async fn contacts_person_update_handler(
     req.id = Some(id);
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_person_directory(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            let mut ctx = HashMap::new();
+            ctx.insert("contact_name".to_string(), item.name.clone());
+            ctx.insert("contact_email".to_string(), item.email.clone());
+            ctx.insert("company_name".to_string(), item.company.clone());
+            ctx.insert("contact_tags".to_string(), item.tags.join(","));
+            ctx.insert("contact_groups".to_string(), item.groups.join(","));
+            ctx.insert("crm_stage".to_string(), item.crm_stage.clone());
+            ctx.insert(
+                "custom_fields_json".to_string(),
+                serde_json::to_string(&item.custom_fields).unwrap_or_else(|_| "{}".into()),
+            );
+            let st_c = state.clone();
+            let pid_c = item.id.clone();
+            tokio::spawn(async move {
+                crate::contacts_crm::dispatch_contact_automations(
+                    st_c, "contact_updated", "person", &pid_c, ctx,
+                )
+                .await;
+            });
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -4755,6 +4976,22 @@ pub async fn contacts_directory_handler(State(state): State<AppState>) -> Respon
         }
     }
 
+    let vault2 = state.vault.clone();
+    let (custom_field_defs, group_catalog, duplicates_count) = tokio::task::spawn_blocking(move || {
+        let cf = vault2.list_custom_field_defs().unwrap_or_default();
+        let grps = vault2.list_contact_groups().unwrap_or_default();
+        let dups = vault2.detect_contact_duplicates(None).map(|v| v.len()).unwrap_or(0);
+        (cf, grps, dups)
+    })
+    .await
+    .unwrap_or_default();
+
+    for g in &group_catalog {
+        if !g.name.trim().is_empty() {
+            groups_set.insert(g.name.clone());
+        }
+    }
+
     let mut all_tags: Vec<String> = tags_set.into_iter().collect();
     all_tags.sort();
     let mut all_groups: Vec<String> = groups_set.into_iter().collect();
@@ -4766,6 +5003,9 @@ pub async fn contacts_directory_handler(State(state): State<AppState>) -> Respon
         "agents": agents,
         "all_tags": all_tags,
         "all_groups": all_groups,
+        "custom_field_defs": custom_field_defs,
+        "group_catalog": group_catalog,
+        "duplicates_count": duplicates_count,
     }))
     .into_response()
 }

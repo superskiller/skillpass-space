@@ -1,10 +1,14 @@
+use std::collections::HashMap;
+
 use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, named_params, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    CreateProjectTaskReq, ProjectTaskDto, TaskChecklistItemDto, VaultManager, now_unix_ms,
+    CompanyBankAccountDto, CompanySignatoryDto, CompanyUboDto, ContactInteractionDto,
+    CreateProjectTaskReq, MergedContactSummaryDto, ProjectTaskDto, TaskChecklistItemDto,
+    VaultManager, contacts_crm::json_parse_or, now_unix_ms,
 };
 
 fn bool_to_i64(b: bool) -> i64 {
@@ -287,6 +291,45 @@ pub fn init_suite_schema(conn: &Connection) -> Result<()> {
             updated_at_ms INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_clipboard_updated ON clipboard_items(pinned DESC, updated_at_ms DESC);
+
+        CREATE TABLE IF NOT EXISTS contact_custom_field_defs (
+            id TEXT PRIMARY KEY,
+            entity_scope TEXT NOT NULL DEFAULT 'both',
+            key TEXT NOT NULL,
+            label TEXT NOT NULL,
+            field_type TEXT NOT NULL DEFAULT 'text',
+            options_json TEXT NOT NULL DEFAULT '[]',
+            required INTEGER NOT NULL DEFAULT 0,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS contact_groups_catalog (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            color TEXT NOT NULL DEFAULT '#2563eb',
+            icon TEXT NOT NULL DEFAULT 'users',
+            description TEXT NOT NULL DEFAULT '',
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS contact_interactions (
+            id TEXT PRIMARY KEY,
+            entity_kind TEXT NOT NULL DEFAULT 'person',
+            entity_id TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'note',
+            direction TEXT NOT NULL DEFAULT 'outbound',
+            subject TEXT NOT NULL DEFAULT '',
+            body TEXT NOT NULL DEFAULT '',
+            occurred_at_ms INTEGER NOT NULL,
+            next_followup_ms INTEGER NOT NULL DEFAULT 0,
+            created_by TEXT NOT NULL DEFAULT '',
+            created_at_ms INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_contact_interactions_entity
+            ON contact_interactions(entity_kind, entity_id, occurred_at_ms DESC);
         ",
     )
     .context("Failed to initialize SkillPass suite schema")?;
@@ -322,10 +365,67 @@ pub fn init_suite_schema(conn: &Connection) -> Result<()> {
         ("department", "TEXT NOT NULL DEFAULT ''"),
         ("manager_contact_id", "TEXT NOT NULL DEFAULT ''"),
         ("org_position", "TEXT NOT NULL DEFAULT ''"),
+        ("salutation", "TEXT NOT NULL DEFAULT ''"),
+        ("first_name", "TEXT NOT NULL DEFAULT ''"),
+        ("last_name", "TEXT NOT NULL DEFAULT ''"),
+        ("extra_emails_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("extra_phones_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("whatsapp", "TEXT NOT NULL DEFAULT ''"),
+        ("telegram", "TEXT NOT NULL DEFAULT ''"),
+        ("signal_handle", "TEXT NOT NULL DEFAULT ''"),
+        ("preferred_language", "TEXT NOT NULL DEFAULT ''"),
+        ("timezone", "TEXT NOT NULL DEFAULT ''"),
+        ("birthday", "TEXT NOT NULL DEFAULT ''"),
+        ("nameday", "TEXT NOT NULL DEFAULT ''"),
+        ("linkedin_url", "TEXT NOT NULL DEFAULT ''"),
+        ("website", "TEXT NOT NULL DEFAULT ''"),
+        ("address", "TEXT NOT NULL DEFAULT ''"),
+        ("tax_id", "TEXT NOT NULL DEFAULT ''"),
+        ("gdpr_consent_status", "TEXT NOT NULL DEFAULT 'unknown'"),
+        ("gdpr_legal_basis", "TEXT NOT NULL DEFAULT ''"),
+        ("gdpr_consent_date", "TEXT NOT NULL DEFAULT ''"),
+        ("crm_stage", "TEXT NOT NULL DEFAULT 'active'"),
+        ("deal_value", "REAL NOT NULL DEFAULT 0"),
+        ("deal_currency", "TEXT NOT NULL DEFAULT 'HUF'"),
+        ("owner_contact_id", "TEXT NOT NULL DEFAULT ''"),
+        ("next_followup_ms", "INTEGER NOT NULL DEFAULT 0"),
+        ("custom_fields_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("merged_into_id", "TEXT NOT NULL DEFAULT ''"),
     ] {
         ensure_column(conn, "contacts", col, def)?;
     }
-    ensure_column(conn, "companies", "org_department", "TEXT NOT NULL DEFAULT ''")?;
+    for (col, def) in [
+        ("org_department", "TEXT NOT NULL DEFAULT ''"),
+        ("short_name", "TEXT NOT NULL DEFAULT ''"),
+        ("legal_form", "TEXT NOT NULL DEFAULT ''"),
+        ("company_status", "TEXT NOT NULL DEFAULT 'active'"),
+        ("eu_vat_number", "TEXT NOT NULL DEFAULT ''"),
+        ("ksh_stat_code", "TEXT NOT NULL DEFAULT ''"),
+        ("founding_date", "TEXT NOT NULL DEFAULT ''"),
+        ("teaor_primary", "TEXT NOT NULL DEFAULT ''"),
+        ("teaor_secondary_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("registered_capital", "TEXT NOT NULL DEFAULT ''"),
+        ("currency", "TEXT NOT NULL DEFAULT 'HUF'"),
+        ("authorized_signatories_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("owners_ubo_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("headcount_tier", "TEXT NOT NULL DEFAULT ''"),
+        ("annual_revenue_tier", "TEXT NOT NULL DEFAULT ''"),
+        ("sites_branches_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("bank_accounts_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("payment_terms_days", "INTEGER NOT NULL DEFAULT 30"),
+        ("billing_email", "TEXT NOT NULL DEFAULT ''"),
+        ("sla_level", "TEXT NOT NULL DEFAULT ''"),
+        ("linkedin_url", "TEXT NOT NULL DEFAULT ''"),
+        ("crm_stage", "TEXT NOT NULL DEFAULT 'active'"),
+        ("deal_value", "REAL NOT NULL DEFAULT 0"),
+        ("deal_currency", "TEXT NOT NULL DEFAULT 'HUF'"),
+        ("owner_contact_id", "TEXT NOT NULL DEFAULT ''"),
+        ("next_followup_ms", "INTEGER NOT NULL DEFAULT 0"),
+        ("custom_fields_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("merged_into_id", "TEXT NOT NULL DEFAULT ''"),
+    ] {
+        ensure_column(conn, "companies", col, def)?;
+    }
 
     for (col, def) in [
         ("folder", "TEXT NOT NULL DEFAULT ''"),
@@ -1468,7 +1568,7 @@ fn default_backup_sched() -> String {
 // 4B. ContactsPass Standalone DTOs (Companies + People + Agent Meta)
 // =========================================================================
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CompanyDto {
     pub id: String,
     pub name: String,
@@ -1492,6 +1592,63 @@ pub struct CompanyDto {
     pub notes: String,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
+    // Enterprise e-Cégjegyzék & CRM extensions
+    #[serde(default)]
+    pub short_name: String,
+    #[serde(default)]
+    pub legal_form: String,
+    #[serde(default)]
+    pub company_status: String,
+    #[serde(default)]
+    pub eu_vat_number: String,
+    #[serde(default)]
+    pub ksh_stat_code: String,
+    #[serde(default)]
+    pub founding_date: String,
+    #[serde(default)]
+    pub teaor_primary: String,
+    #[serde(default)]
+    pub teaor_secondary: Vec<String>,
+    #[serde(default)]
+    pub registered_capital: String,
+    #[serde(default)]
+    pub currency: String,
+    #[serde(default)]
+    pub authorized_signatories: Vec<CompanySignatoryDto>,
+    #[serde(default)]
+    pub owners_ubo: Vec<CompanyUboDto>,
+    #[serde(default)]
+    pub headcount_tier: String,
+    #[serde(default)]
+    pub annual_revenue_tier: String,
+    #[serde(default)]
+    pub sites_branches: Vec<String>,
+    #[serde(default)]
+    pub bank_accounts: Vec<CompanyBankAccountDto>,
+    #[serde(default)]
+    pub payment_terms_days: i64,
+    #[serde(default)]
+    pub billing_email: String,
+    #[serde(default)]
+    pub sla_level: String,
+    #[serde(default)]
+    pub linkedin_url: String,
+    #[serde(default)]
+    pub crm_stage: String,
+    #[serde(default)]
+    pub deal_value: f64,
+    #[serde(default)]
+    pub deal_currency: String,
+    #[serde(default)]
+    pub owner_contact_id: String,
+    #[serde(default)]
+    pub next_followup_ms: u64,
+    #[serde(default)]
+    pub custom_fields: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub merged_into_id: String,
+    #[serde(default)]
+    pub merged_children: Vec<MergedContactSummaryDto>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1532,6 +1689,60 @@ pub struct UpsertCompanyReq {
     pub groups: Vec<String>,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub short_name: String,
+    #[serde(default)]
+    pub legal_form: String,
+    #[serde(default)]
+    pub company_status: String,
+    #[serde(default)]
+    pub eu_vat_number: String,
+    #[serde(default)]
+    pub ksh_stat_code: String,
+    #[serde(default)]
+    pub founding_date: String,
+    #[serde(default)]
+    pub teaor_primary: String,
+    #[serde(default)]
+    pub teaor_secondary: Vec<String>,
+    #[serde(default)]
+    pub registered_capital: String,
+    #[serde(default)]
+    pub currency: String,
+    #[serde(default)]
+    pub authorized_signatories: Vec<CompanySignatoryDto>,
+    #[serde(default)]
+    pub owners_ubo: Vec<CompanyUboDto>,
+    #[serde(default)]
+    pub headcount_tier: String,
+    #[serde(default)]
+    pub annual_revenue_tier: String,
+    #[serde(default)]
+    pub sites_branches: Vec<String>,
+    #[serde(default)]
+    pub bank_accounts: Vec<CompanyBankAccountDto>,
+    #[serde(default)]
+    pub payment_terms_days: i64,
+    #[serde(default)]
+    pub billing_email: String,
+    #[serde(default)]
+    pub sla_level: String,
+    #[serde(default)]
+    pub linkedin_url: String,
+    #[serde(default)]
+    pub crm_stage: String,
+    #[serde(default)]
+    pub deal_value: f64,
+    #[serde(default)]
+    pub deal_currency: String,
+    #[serde(default)]
+    pub owner_contact_id: String,
+    #[serde(default)]
+    pub next_followup_ms: u64,
+    #[serde(default)]
+    pub custom_fields: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub merged_into_id: String,
 }
 
 fn default_company_type() -> String {
@@ -1597,6 +1808,61 @@ pub struct PersonDirectoryDto {
     pub manager_contact_id: String,
     #[serde(default)]
     pub org_position: String,
+    // Enterprise CRM & GDPR extensions
+    #[serde(default)]
+    pub salutation: String,
+    #[serde(default)]
+    pub first_name: String,
+    #[serde(default)]
+    pub last_name: String,
+    #[serde(default)]
+    pub extra_emails: Vec<String>,
+    #[serde(default)]
+    pub extra_phones: Vec<String>,
+    #[serde(default)]
+    pub whatsapp: String,
+    #[serde(default)]
+    pub telegram: String,
+    #[serde(default)]
+    pub signal_handle: String,
+    #[serde(default)]
+    pub preferred_language: String,
+    #[serde(default)]
+    pub timezone: String,
+    #[serde(default)]
+    pub birthday: String,
+    #[serde(default)]
+    pub nameday: String,
+    #[serde(default)]
+    pub linkedin_url: String,
+    #[serde(default)]
+    pub website: String,
+    #[serde(default)]
+    pub address: String,
+    #[serde(default)]
+    pub tax_id: String,
+    #[serde(default)]
+    pub gdpr_consent_status: String,
+    #[serde(default)]
+    pub gdpr_legal_basis: String,
+    #[serde(default)]
+    pub gdpr_consent_date: String,
+    #[serde(default)]
+    pub crm_stage: String,
+    #[serde(default)]
+    pub deal_value: f64,
+    #[serde(default)]
+    pub deal_currency: String,
+    #[serde(default)]
+    pub owner_contact_id: String,
+    #[serde(default)]
+    pub next_followup_ms: u64,
+    #[serde(default)]
+    pub custom_fields: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub merged_into_id: String,
+    #[serde(default)]
+    pub merged_children: Vec<MergedContactSummaryDto>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1631,6 +1897,58 @@ pub struct UpsertPersonDirectoryReq {
     pub manager_contact_id: String,
     #[serde(default)]
     pub org_position: String,
+    #[serde(default)]
+    pub salutation: String,
+    #[serde(default)]
+    pub first_name: String,
+    #[serde(default)]
+    pub last_name: String,
+    #[serde(default)]
+    pub extra_emails: Vec<String>,
+    #[serde(default)]
+    pub extra_phones: Vec<String>,
+    #[serde(default)]
+    pub whatsapp: String,
+    #[serde(default)]
+    pub telegram: String,
+    #[serde(default)]
+    pub signal_handle: String,
+    #[serde(default)]
+    pub preferred_language: String,
+    #[serde(default)]
+    pub timezone: String,
+    #[serde(default)]
+    pub birthday: String,
+    #[serde(default)]
+    pub nameday: String,
+    #[serde(default)]
+    pub linkedin_url: String,
+    #[serde(default)]
+    pub website: String,
+    #[serde(default)]
+    pub address: String,
+    #[serde(default)]
+    pub tax_id: String,
+    #[serde(default)]
+    pub gdpr_consent_status: String,
+    #[serde(default)]
+    pub gdpr_legal_basis: String,
+    #[serde(default)]
+    pub gdpr_consent_date: String,
+    #[serde(default)]
+    pub crm_stage: String,
+    #[serde(default)]
+    pub deal_value: f64,
+    #[serde(default)]
+    pub deal_currency: String,
+    #[serde(default)]
+    pub owner_contact_id: String,
+    #[serde(default)]
+    pub next_followup_ms: u64,
+    #[serde(default)]
+    pub custom_fields: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub merged_into_id: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1754,6 +2072,10 @@ pub struct ContactActivityDto {
     pub share_links: Vec<ContactShareLinkItemDto>,
     pub audit_history: Vec<ContactAuditItemDto>,
     pub touched_apps: Vec<ContactAppBadgeDto>,
+    #[serde(default)]
+    pub interactions: Vec<ContactInteractionDto>,
+    #[serde(default)]
+    pub merged_children: Vec<MergedContactSummaryDto>,
 }
 
 fn default_person_role() -> String {
@@ -3269,6 +3591,18 @@ impl VaultManager {
 
     // ----------------- ContactsPass Directory (Companies, People, Agent Meta) -----------------
 
+    const COMPANY_SELECT_COLS: &'static str = "
+        id, name, company_type, parent_company_id, tax_number, registration_number,
+        industry, website, email, phone, address, billing_address, bank_iban,
+        skillpass_org_id, skillpass_org_name, tags_json, groups_json, notes,
+        created_at_ms, updated_at_ms, org_department,
+        short_name, legal_form, company_status, eu_vat_number, ksh_stat_code,
+        founding_date, teaor_primary, teaor_secondary_json, registered_capital, currency,
+        authorized_signatories_json, owners_ubo_json, headcount_tier, annual_revenue_tier,
+        sites_branches_json, bank_accounts_json, payment_terms_days, billing_email,
+        sla_level, linkedin_url, crm_stage, deal_value, deal_currency,
+        owner_contact_id, next_followup_ms, custom_fields_json, merged_into_id";
+
     fn row_to_company(r: &rusqlite::Row<'_>) -> rusqlite::Result<CompanyDto> {
         Ok(CompanyDto {
             id: r.get(0)?,
@@ -3292,20 +3626,68 @@ impl VaultManager {
             created_at_ms: r.get::<_, i64>(18)? as u64,
             updated_at_ms: r.get::<_, i64>(19)? as u64,
             org_department: r.get::<_, String>(20).unwrap_or_default(),
+            short_name: r.get::<_, String>(21).unwrap_or_default(),
+            legal_form: r.get::<_, String>(22).unwrap_or_default(),
+            company_status: r.get::<_, String>(23).unwrap_or_else(|_| "active".into()),
+            eu_vat_number: r.get::<_, String>(24).unwrap_or_default(),
+            ksh_stat_code: r.get::<_, String>(25).unwrap_or_default(),
+            founding_date: r.get::<_, String>(26).unwrap_or_default(),
+            teaor_primary: r.get::<_, String>(27).unwrap_or_default(),
+            teaor_secondary: json_parse_or(&r.get::<_, String>(28).unwrap_or_else(|_| "[]".into())),
+            registered_capital: r.get::<_, String>(29).unwrap_or_default(),
+            currency: r.get::<_, String>(30).unwrap_or_else(|_| "HUF".into()),
+            authorized_signatories: json_parse_or(
+                &r.get::<_, String>(31).unwrap_or_else(|_| "[]".into()),
+            ),
+            owners_ubo: json_parse_or(&r.get::<_, String>(32).unwrap_or_else(|_| "[]".into())),
+            headcount_tier: r.get::<_, String>(33).unwrap_or_default(),
+            annual_revenue_tier: r.get::<_, String>(34).unwrap_or_default(),
+            sites_branches: json_parse_or(&r.get::<_, String>(35).unwrap_or_else(|_| "[]".into())),
+            bank_accounts: json_parse_or(&r.get::<_, String>(36).unwrap_or_else(|_| "[]".into())),
+            payment_terms_days: r.get::<_, i64>(37).unwrap_or(30),
+            billing_email: r.get::<_, String>(38).unwrap_or_default(),
+            sla_level: r.get::<_, String>(39).unwrap_or_default(),
+            linkedin_url: r.get::<_, String>(40).unwrap_or_default(),
+            crm_stage: r.get::<_, String>(41).unwrap_or_else(|_| "active".into()),
+            deal_value: r.get::<_, f64>(42).unwrap_or(0.0),
+            deal_currency: r.get::<_, String>(43).unwrap_or_else(|_| "HUF".into()),
+            owner_contact_id: r.get::<_, String>(44).unwrap_or_default(),
+            next_followup_ms: r.get::<_, i64>(45).unwrap_or(0).max(0) as u64,
+            custom_fields: json_parse_or(&r.get::<_, String>(46).unwrap_or_else(|_| "{}".into())),
+            merged_into_id: r.get::<_, String>(47).unwrap_or_default(),
+            merged_children: Vec::new(),
         })
     }
 
     pub fn list_companies(&self) -> Result<Vec<CompanyDto>> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
-        let mut stmt = conn.prepare(
-            "SELECT id, name, company_type, parent_company_id, tax_number, registration_number,
-                    industry, website, email, phone, address, billing_address, bank_iban,
-                    skillpass_org_id, skillpass_org_name, tags_json, groups_json, notes,
-                    created_at_ms, updated_at_ms, org_department
-             FROM companies ORDER BY name ASC",
-        )?;
-        let rows = stmt.query_map([], Self::row_to_company)?;
-        Ok(rows.filter_map(Result::ok).collect())
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {} FROM companies ORDER BY name ASC",
+            Self::COMPANY_SELECT_COLS
+        ))?;
+        let mut all: Vec<CompanyDto> = stmt.query_map([], Self::row_to_company)?.filter_map(Result::ok).collect();
+        let mut children_map: HashMap<String, Vec<MergedContactSummaryDto>> = HashMap::new();
+        for c in &all {
+            let parent = c.merged_into_id.trim();
+            if !parent.is_empty() {
+                children_map.entry(parent.to_string()).or_default().push(MergedContactSummaryDto {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    email: c.email.clone(),
+                    phone: c.phone.clone(),
+                    company: c.legal_form.clone(),
+                    role_tag: c.company_type.clone(),
+                    source: "company".to_string(),
+                    merged_into_id: parent.to_string(),
+                });
+            }
+        }
+        for c in &mut all {
+            if let Some(ch) = children_map.remove(&c.id) {
+                c.merged_children = ch;
+            }
+        }
+        Ok(all)
     }
 
     pub fn upsert_company(&self, req: UpsertCompanyReq) -> Result<CompanyDto> {
@@ -3318,6 +3700,26 @@ impl VaultManager {
             .id
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| format!("cmp_{}", Uuid::new_v4().simple()));
+        let company_status = if req.company_status.trim().is_empty() {
+            "active".to_string()
+        } else {
+            req.company_status.trim().to_string()
+        };
+        let currency = if req.currency.trim().is_empty() {
+            "HUF".to_string()
+        } else {
+            req.currency.trim().to_string()
+        };
+        let crm_stage = if req.crm_stage.trim().is_empty() {
+            "active".to_string()
+        } else {
+            req.crm_stage.trim().to_string()
+        };
+        let deal_currency = if req.deal_currency.trim().is_empty() {
+            "HUF".to_string()
+        } else {
+            req.deal_currency.trim().to_string()
+        };
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let created_ms: u64 = conn
             .query_row("SELECT created_at_ms FROM companies WHERE id=?1", params![&id], |r| {
@@ -3330,38 +3732,78 @@ impl VaultManager {
                 id, name, company_type, parent_company_id, tax_number, registration_number,
                 industry, website, email, phone, address, billing_address, bank_iban,
                 skillpass_org_id, skillpass_org_name, tags_json, groups_json, notes,
-                created_at_ms, updated_at_ms, org_department
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
-            params![
-                &id,
-                &name,
-                req.company_type,
-                req.parent_company_id.trim(),
-                req.tax_number.trim(),
-                req.registration_number.trim(),
-                req.industry.trim(),
-                req.website.trim(),
-                req.email.trim(),
-                req.phone.trim(),
-                req.address.trim(),
-                req.billing_address.trim(),
-                req.bank_iban.trim(),
-                req.skillpass_org_id.trim(),
-                req.skillpass_org_name.trim(),
-                serde_json::to_string(&req.tags)?,
-                serde_json::to_string(&req.groups)?,
-                req.notes,
-                created_ms as i64,
-                now as i64,
-                req.org_department.trim(),
-            ],
+                created_at_ms, updated_at_ms, org_department,
+                short_name, legal_form, company_status, eu_vat_number, ksh_stat_code,
+                founding_date, teaor_primary, teaor_secondary_json, registered_capital, currency,
+                authorized_signatories_json, owners_ubo_json, headcount_tier, annual_revenue_tier,
+                sites_branches_json, bank_accounts_json, payment_terms_days, billing_email,
+                sla_level, linkedin_url, crm_stage, deal_value, deal_currency,
+                owner_contact_id, next_followup_ms, custom_fields_json, merged_into_id
+             ) VALUES (
+                :id, :name, :company_type, :parent_company_id, :tax_number, :registration_number,
+                :industry, :website, :email, :phone, :address, :billing_address, :bank_iban,
+                :skillpass_org_id, :skillpass_org_name, :tags_json, :groups_json, :notes,
+                :created_at_ms, :updated_at_ms, :org_department,
+                :short_name, :legal_form, :company_status, :eu_vat_number, :ksh_stat_code,
+                :founding_date, :teaor_primary, :teaor_secondary_json, :registered_capital, :currency,
+                :authorized_signatories_json, :owners_ubo_json, :headcount_tier, :annual_revenue_tier,
+                :sites_branches_json, :bank_accounts_json, :payment_terms_days, :billing_email,
+                :sla_level, :linkedin_url, :crm_stage, :deal_value, :deal_currency,
+                :owner_contact_id, :next_followup_ms, :custom_fields_json, :merged_into_id
+             )",
+            named_params! {
+                ":id": &id,
+                ":name": &name,
+                ":company_type": &req.company_type,
+                ":parent_company_id": req.parent_company_id.trim(),
+                ":tax_number": req.tax_number.trim(),
+                ":registration_number": req.registration_number.trim(),
+                ":industry": req.industry.trim(),
+                ":website": req.website.trim(),
+                ":email": req.email.trim(),
+                ":phone": req.phone.trim(),
+                ":address": req.address.trim(),
+                ":billing_address": req.billing_address.trim(),
+                ":bank_iban": req.bank_iban.trim(),
+                ":skillpass_org_id": req.skillpass_org_id.trim(),
+                ":skillpass_org_name": req.skillpass_org_name.trim(),
+                ":tags_json": serde_json::to_string(&req.tags)?,
+                ":groups_json": serde_json::to_string(&req.groups)?,
+                ":notes": &req.notes,
+                ":created_at_ms": created_ms as i64,
+                ":updated_at_ms": now as i64,
+                ":org_department": req.org_department.trim(),
+                ":short_name": req.short_name.trim(),
+                ":legal_form": req.legal_form.trim(),
+                ":company_status": &company_status,
+                ":eu_vat_number": req.eu_vat_number.trim(),
+                ":ksh_stat_code": req.ksh_stat_code.trim(),
+                ":founding_date": req.founding_date.trim(),
+                ":teaor_primary": req.teaor_primary.trim(),
+                ":teaor_secondary_json": serde_json::to_string(&req.teaor_secondary)?,
+                ":registered_capital": req.registered_capital.trim(),
+                ":currency": &currency,
+                ":authorized_signatories_json": serde_json::to_string(&req.authorized_signatories)?,
+                ":owners_ubo_json": serde_json::to_string(&req.owners_ubo)?,
+                ":headcount_tier": req.headcount_tier.trim(),
+                ":annual_revenue_tier": req.annual_revenue_tier.trim(),
+                ":sites_branches_json": serde_json::to_string(&req.sites_branches)?,
+                ":bank_accounts_json": serde_json::to_string(&req.bank_accounts)?,
+                ":payment_terms_days": if req.payment_terms_days == 0 { 30 } else { req.payment_terms_days },
+                ":billing_email": req.billing_email.trim(),
+                ":sla_level": req.sla_level.trim(),
+                ":linkedin_url": req.linkedin_url.trim(),
+                ":crm_stage": &crm_stage,
+                ":deal_value": req.deal_value,
+                ":deal_currency": &deal_currency,
+                ":owner_contact_id": req.owner_contact_id.trim(),
+                ":next_followup_ms": req.next_followup_ms as i64,
+                ":custom_fields_json": serde_json::to_string(&req.custom_fields)?,
+                ":merged_into_id": req.merged_into_id.trim(),
+            },
         )?;
         conn.query_row(
-            "SELECT id, name, company_type, parent_company_id, tax_number, registration_number,
-                    industry, website, email, phone, address, billing_address, bank_iban,
-                    skillpass_org_id, skillpass_org_name, tags_json, groups_json, notes,
-                    created_at_ms, updated_at_ms, org_department
-             FROM companies WHERE id=?1",
+            &format!("SELECT {} FROM companies WHERE id=?1", Self::COMPANY_SELECT_COLS),
             params![&id],
             Self::row_to_company,
         )
@@ -3426,60 +3868,114 @@ impl VaultManager {
     }
 
     pub fn list_people_directory(&self) -> Result<Vec<PersonDirectoryDto>> {
-        let base = self.list_contacts()?;
+        let base = self.list_contacts_with_options(true)?;
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
-        let mut meta_map: std::collections::HashMap<
-            String,
-            (String, String, Vec<String>, Vec<String>, Vec<String>, String, String, String),
-        > = std::collections::HashMap::new();
+        let mut meta_map: HashMap<String, PersonDirectoryDto> = HashMap::new();
         let mut stmt = conn.prepare(
             "SELECT id, title, company_id, organization_ids_json, tags_json, groups_json,
-                    department, manager_contact_id, org_position
+                    department, manager_contact_id, org_position,
+                    salutation, first_name, last_name, extra_emails_json, extra_phones_json,
+                    whatsapp, telegram, signal_handle, preferred_language, timezone,
+                    birthday, nameday, linkedin_url, website, address, tax_id,
+                    gdpr_consent_status, gdpr_legal_basis, gdpr_consent_date,
+                    crm_stage, deal_value, deal_currency, owner_contact_id,
+                    next_followup_ms, custom_fields_json, merged_into_id
              FROM contacts",
         )?;
         let rows = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1).unwrap_or_default(),
-                r.get::<_, String>(2).unwrap_or_default(),
-                json_vec::<String>(&r.get::<_, String>(3).unwrap_or_else(|_| "[]".to_string())),
-                json_vec::<String>(&r.get::<_, String>(4).unwrap_or_else(|_| "[]".to_string())),
-                json_vec::<String>(&r.get::<_, String>(5).unwrap_or_else(|_| "[]".to_string())),
-                r.get::<_, String>(6).unwrap_or_default(),
-                r.get::<_, String>(7).unwrap_or_default(),
-                r.get::<_, String>(8).unwrap_or_default(),
-            ))
+            Ok(PersonDirectoryDto {
+                id: r.get(0)?,
+                title: r.get::<_, String>(1).unwrap_or_default(),
+                company_id: r.get::<_, String>(2).unwrap_or_default(),
+                organization_ids: json_vec::<String>(
+                    &r.get::<_, String>(3).unwrap_or_else(|_| "[]".to_string()),
+                ),
+                tags: json_vec::<String>(&r.get::<_, String>(4).unwrap_or_else(|_| "[]".to_string())),
+                groups: json_vec::<String>(&r.get::<_, String>(5).unwrap_or_else(|_| "[]".to_string())),
+                department: r.get::<_, String>(6).unwrap_or_default(),
+                manager_contact_id: r.get::<_, String>(7).unwrap_or_default(),
+                org_position: r.get::<_, String>(8).unwrap_or_default(),
+                salutation: r.get::<_, String>(9).unwrap_or_default(),
+                first_name: r.get::<_, String>(10).unwrap_or_default(),
+                last_name: r.get::<_, String>(11).unwrap_or_default(),
+                extra_emails: json_parse_or(&r.get::<_, String>(12).unwrap_or_else(|_| "[]".into())),
+                extra_phones: json_parse_or(&r.get::<_, String>(13).unwrap_or_else(|_| "[]".into())),
+                whatsapp: r.get::<_, String>(14).unwrap_or_default(),
+                telegram: r.get::<_, String>(15).unwrap_or_default(),
+                signal_handle: r.get::<_, String>(16).unwrap_or_default(),
+                preferred_language: r.get::<_, String>(17).unwrap_or_default(),
+                timezone: r.get::<_, String>(18).unwrap_or_default(),
+                birthday: r.get::<_, String>(19).unwrap_or_default(),
+                nameday: r.get::<_, String>(20).unwrap_or_default(),
+                linkedin_url: r.get::<_, String>(21).unwrap_or_default(),
+                website: r.get::<_, String>(22).unwrap_or_default(),
+                address: r.get::<_, String>(23).unwrap_or_default(),
+                tax_id: r.get::<_, String>(24).unwrap_or_default(),
+                gdpr_consent_status: r.get::<_, String>(25).unwrap_or_else(|_| "unknown".into()),
+                gdpr_legal_basis: r.get::<_, String>(26).unwrap_or_default(),
+                gdpr_consent_date: r.get::<_, String>(27).unwrap_or_default(),
+                crm_stage: r.get::<_, String>(28).unwrap_or_else(|_| "active".into()),
+                deal_value: r.get::<_, f64>(29).unwrap_or(0.0),
+                deal_currency: r.get::<_, String>(30).unwrap_or_else(|_| "HUF".into()),
+                owner_contact_id: r.get::<_, String>(31).unwrap_or_default(),
+                next_followup_ms: r.get::<_, i64>(32).unwrap_or(0).max(0) as u64,
+                custom_fields: json_parse_or(&r.get::<_, String>(33).unwrap_or_else(|_| "{}".into())),
+                merged_into_id: r.get::<_, String>(34).unwrap_or_default(),
+                ..Default::default()
+            })
         })?;
         for row in rows.flatten() {
-            meta_map.insert(row.0, (row.1, row.2, row.3, row.4, row.5, row.6, row.7, row.8));
+            meta_map.insert(row.id.clone(), row);
         }
-        Ok(base
+        let mut people: Vec<PersonDirectoryDto> = base
             .into_iter()
             .map(|c| {
-                let (title, company_id, org_ids, tags, groups, department, manager_contact_id, org_position) =
-                    meta_map.remove(&c.id).unwrap_or_default();
-                PersonDirectoryDto {
-                    id: c.id,
-                    name: c.name,
-                    email: c.email,
-                    phone: c.phone,
-                    company: c.company,
-                    role_tag: c.role_tag,
-                    skillpass_id: c.skillpass_id,
-                    source: c.source,
-                    notes: c.notes,
-                    created_at_ms: c.created_at_ms,
-                    title,
-                    company_id,
-                    organization_ids: org_ids,
-                    tags,
-                    groups,
-                    department,
-                    manager_contact_id,
-                    org_position,
+                let mut m = meta_map.remove(&c.id).unwrap_or_default();
+                m.id = c.id;
+                m.name = c.name;
+                m.email = c.email;
+                m.phone = c.phone;
+                m.company = c.company;
+                m.role_tag = c.role_tag;
+                m.skillpass_id = c.skillpass_id;
+                m.source = c.source;
+                m.notes = c.notes;
+                m.created_at_ms = c.created_at_ms;
+                if m.crm_stage.is_empty() {
+                    m.crm_stage = "active".to_string();
                 }
+                if m.gdpr_consent_status.is_empty() {
+                    m.gdpr_consent_status = "unknown".to_string();
+                }
+                if m.deal_currency.is_empty() {
+                    m.deal_currency = "HUF".to_string();
+                }
+                m
             })
-            .collect())
+            .collect();
+
+        let mut children_map: HashMap<String, Vec<MergedContactSummaryDto>> = HashMap::new();
+        for p in &people {
+            let parent = p.merged_into_id.trim();
+            if !parent.is_empty() {
+                children_map.entry(parent.to_string()).or_default().push(MergedContactSummaryDto {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    email: p.email.clone(),
+                    phone: p.phone.clone(),
+                    company: p.company.clone(),
+                    role_tag: p.role_tag.clone(),
+                    source: p.source.clone(),
+                    merged_into_id: parent.to_string(),
+                });
+            }
+        }
+        for p in &mut people {
+            if let Some(ch) = children_map.remove(&p.id) {
+                p.merged_children = ch;
+            }
+        }
+        Ok(people)
     }
 
     pub fn upsert_person_directory(&self, req: UpsertPersonDirectoryReq) -> Result<PersonDirectoryDto> {
@@ -3496,11 +3992,61 @@ impl VaultManager {
         } else {
             req.manager_contact_id.trim().to_string()
         };
+        let gdpr_consent_status = if req.gdpr_consent_status.trim().is_empty() {
+            "unknown".to_string()
+        } else {
+            req.gdpr_consent_status.trim().to_string()
+        };
+        let crm_stage = if req.crm_stage.trim().is_empty() {
+            "active".to_string()
+        } else {
+            req.crm_stage.trim().to_string()
+        };
+        let deal_currency = if req.deal_currency.trim().is_empty() {
+            "HUF".to_string()
+        } else {
+            req.deal_currency.trim().to_string()
+        };
         let now = now_unix_ms();
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let existing_created_and_source: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT created_at_ms, source FROM contacts WHERE id=?1",
+                params![&id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let created_ms = existing_created_and_source
+            .as_ref()
+            .map(|x| x.0 as u64)
+            .unwrap_or(now);
+        let source_val = existing_created_and_source
+            .map(|x| x.1)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "manual".to_string());
+
         conn.execute(
-            "INSERT INTO contacts (id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms, title, company_id, organization_ids_json, tags_json, groups_json, department, manager_contact_id, org_position)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'manual', ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+            "INSERT INTO contacts (
+                id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms,
+                title, company_id, organization_ids_json, tags_json, groups_json,
+                department, manager_contact_id, org_position,
+                salutation, first_name, last_name, extra_emails_json, extra_phones_json,
+                whatsapp, telegram, signal_handle, preferred_language, timezone,
+                birthday, nameday, linkedin_url, website, address, tax_id,
+                gdpr_consent_status, gdpr_legal_basis, gdpr_consent_date,
+                crm_stage, deal_value, deal_currency, owner_contact_id,
+                next_followup_ms, custom_fields_json, merged_into_id
+             ) VALUES (
+                :id, :name, :email, :phone, :company, :role_tag, :skillpass_id, :source, :notes, :created_at_ms,
+                :title, :company_id, :organization_ids_json, :tags_json, :groups_json,
+                :department, :manager_contact_id, :org_position,
+                :salutation, :first_name, :last_name, :extra_emails_json, :extra_phones_json,
+                :whatsapp, :telegram, :signal_handle, :preferred_language, :timezone,
+                :birthday, :nameday, :linkedin_url, :website, :address, :tax_id,
+                :gdpr_consent_status, :gdpr_legal_basis, :gdpr_consent_date,
+                :crm_stage, :deal_value, :deal_currency, :owner_contact_id,
+                :next_followup_ms, :custom_fields_json, :merged_into_id
+             )
              ON CONFLICT(id) DO UPDATE SET
                name=excluded.name,
                email=excluded.email,
@@ -3516,46 +4062,126 @@ impl VaultManager {
                groups_json=excluded.groups_json,
                department=excluded.department,
                manager_contact_id=excluded.manager_contact_id,
-               org_position=excluded.org_position",
-            params![
-                &id,
-                &name,
-                req.email.trim(),
-                req.phone.trim(),
-                req.company.trim(),
-                req.role_tag.trim(),
-                req.skillpass_id.trim(),
-                req.notes,
-                now as i64,
-                req.title.trim(),
-                req.company_id.trim(),
-                serde_json::to_string(&req.organization_ids)?,
-                serde_json::to_string(&req.tags)?,
-                serde_json::to_string(&req.groups)?,
-                req.department.trim(),
-                &manager_id,
-                req.org_position.trim(),
-            ],
+               org_position=excluded.org_position,
+               salutation=excluded.salutation,
+               first_name=excluded.first_name,
+               last_name=excluded.last_name,
+               extra_emails_json=excluded.extra_emails_json,
+               extra_phones_json=excluded.extra_phones_json,
+               whatsapp=excluded.whatsapp,
+               telegram=excluded.telegram,
+               signal_handle=excluded.signal_handle,
+               preferred_language=excluded.preferred_language,
+               timezone=excluded.timezone,
+               birthday=excluded.birthday,
+               nameday=excluded.nameday,
+               linkedin_url=excluded.linkedin_url,
+               website=excluded.website,
+               address=excluded.address,
+               tax_id=excluded.tax_id,
+               gdpr_consent_status=excluded.gdpr_consent_status,
+               gdpr_legal_basis=excluded.gdpr_legal_basis,
+               gdpr_consent_date=excluded.gdpr_consent_date,
+               crm_stage=excluded.crm_stage,
+               deal_value=excluded.deal_value,
+               deal_currency=excluded.deal_currency,
+               owner_contact_id=excluded.owner_contact_id,
+               next_followup_ms=excluded.next_followup_ms,
+               custom_fields_json=excluded.custom_fields_json,
+               merged_into_id=excluded.merged_into_id",
+            named_params! {
+                ":id": &id,
+                ":name": &name,
+                ":email": req.email.trim(),
+                ":phone": req.phone.trim(),
+                ":company": req.company.trim(),
+                ":role_tag": req.role_tag.trim(),
+                ":skillpass_id": req.skillpass_id.trim(),
+                ":source": &source_val,
+                ":notes": &req.notes,
+                ":created_at_ms": created_ms as i64,
+                ":title": req.title.trim(),
+                ":company_id": req.company_id.trim(),
+                ":organization_ids_json": serde_json::to_string(&req.organization_ids)?,
+                ":tags_json": serde_json::to_string(&req.tags)?,
+                ":groups_json": serde_json::to_string(&req.groups)?,
+                ":department": req.department.trim(),
+                ":manager_contact_id": &manager_id,
+                ":org_position": req.org_position.trim(),
+                ":salutation": req.salutation.trim(),
+                ":first_name": req.first_name.trim(),
+                ":last_name": req.last_name.trim(),
+                ":extra_emails_json": serde_json::to_string(&req.extra_emails)?,
+                ":extra_phones_json": serde_json::to_string(&req.extra_phones)?,
+                ":whatsapp": req.whatsapp.trim(),
+                ":telegram": req.telegram.trim(),
+                ":signal_handle": req.signal_handle.trim(),
+                ":preferred_language": req.preferred_language.trim(),
+                ":timezone": req.timezone.trim(),
+                ":birthday": req.birthday.trim(),
+                ":nameday": req.nameday.trim(),
+                ":linkedin_url": req.linkedin_url.trim(),
+                ":website": req.website.trim(),
+                ":address": req.address.trim(),
+                ":tax_id": req.tax_id.trim(),
+                ":gdpr_consent_status": &gdpr_consent_status,
+                ":gdpr_legal_basis": req.gdpr_legal_basis.trim(),
+                ":gdpr_consent_date": req.gdpr_consent_date.trim(),
+                ":crm_stage": &crm_stage,
+                ":deal_value": req.deal_value,
+                ":deal_currency": &deal_currency,
+                ":owner_contact_id": req.owner_contact_id.trim(),
+                ":next_followup_ms": req.next_followup_ms as i64,
+                ":custom_fields_json": serde_json::to_string(&req.custom_fields)?,
+                ":merged_into_id": req.merged_into_id.trim(),
+            },
         )?;
         Ok(PersonDirectoryDto {
             id,
             name,
-            email: req.email,
-            phone: req.phone,
-            company: req.company,
-            role_tag: req.role_tag,
-            skillpass_id: req.skillpass_id,
-            source: "manual".to_string(),
+            email: req.email.trim().to_string(),
+            phone: req.phone.trim().to_string(),
+            company: req.company.trim().to_string(),
+            role_tag: req.role_tag.trim().to_string(),
+            skillpass_id: req.skillpass_id.trim().to_string(),
+            source: source_val,
             notes: req.notes,
-            created_at_ms: now,
-            title: req.title,
-            company_id: req.company_id,
+            created_at_ms: created_ms,
+            title: req.title.trim().to_string(),
+            company_id: req.company_id.trim().to_string(),
             organization_ids: req.organization_ids,
             tags: req.tags,
             groups: req.groups,
-            department: req.department,
+            department: req.department.trim().to_string(),
             manager_contact_id: manager_id,
-            org_position: req.org_position,
+            org_position: req.org_position.trim().to_string(),
+            salutation: req.salutation.trim().to_string(),
+            first_name: req.first_name.trim().to_string(),
+            last_name: req.last_name.trim().to_string(),
+            extra_emails: req.extra_emails,
+            extra_phones: req.extra_phones,
+            whatsapp: req.whatsapp.trim().to_string(),
+            telegram: req.telegram.trim().to_string(),
+            signal_handle: req.signal_handle.trim().to_string(),
+            preferred_language: req.preferred_language.trim().to_string(),
+            timezone: req.timezone.trim().to_string(),
+            birthday: req.birthday.trim().to_string(),
+            nameday: req.nameday.trim().to_string(),
+            linkedin_url: req.linkedin_url.trim().to_string(),
+            website: req.website.trim().to_string(),
+            address: req.address.trim().to_string(),
+            tax_id: req.tax_id.trim().to_string(),
+            gdpr_consent_status,
+            gdpr_legal_basis: req.gdpr_legal_basis.trim().to_string(),
+            gdpr_consent_date: req.gdpr_consent_date.trim().to_string(),
+            crm_stage,
+            deal_value: req.deal_value,
+            deal_currency,
+            owner_contact_id: req.owner_contact_id.trim().to_string(),
+            next_followup_ms: req.next_followup_ms,
+            custom_fields: req.custom_fields,
+            merged_into_id: req.merged_into_id.trim().to_string(),
+            merged_children: Vec::new(),
         })
     }
 
@@ -3616,19 +4242,33 @@ impl VaultManager {
         let mut display_name = String::new();
         let mut match_tokens: Vec<String> = vec![target_id.clone()];
         let mut company_people_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut merged_children: Vec<MergedContactSummaryDto> = Vec::new();
 
         match norm_kind.as_str() {
             "company" => {
+                let mut merged_co_ids: std::collections::HashSet<String> =
+                    std::collections::HashSet::new();
                 if let Some(co) = companies.iter().find(|c| c.id == target_id) {
                     display_name = co.name.clone();
-                    for cand in [&co.name, &co.email, &co.skillpass_org_id, &co.tax_number] {
+                    merged_children = co.merged_children.clone();
+                    for cand in [&co.name, &co.short_name, &co.email, &co.skillpass_org_id, &co.tax_number, &co.eu_vat_number] {
                         let t = cand.trim();
                         if !t.is_empty() {
                             match_tokens.push(t.to_string());
                         }
                     }
+                    for ch in &co.merged_children {
+                        merged_co_ids.insert(ch.id.clone());
+                        company_people_ids.insert(ch.id.clone());
+                        for cand in [&ch.id, &ch.name, &ch.email] {
+                            let t = cand.trim();
+                            if !t.is_empty() {
+                                match_tokens.push(t.to_string());
+                            }
+                        }
+                    }
                 }
-                for p in people.iter().filter(|p| p.company_id == target_id) {
+                for p in people.iter().filter(|p| p.company_id == target_id || merged_co_ids.contains(&p.company_id)) {
                     company_people_ids.insert(p.id.clone());
                     for cand in [&p.name, &p.email, &p.skillpass_id] {
                         let t = cand.trim();
@@ -3652,10 +4292,26 @@ impl VaultManager {
             _ => {
                 if let Some(p) = people.iter().find(|p| p.id == target_id) {
                     display_name = p.name.clone();
+                    merged_children = p.merged_children.clone();
                     for cand in [&p.name, &p.email, &p.skillpass_id] {
                         let t = cand.trim();
                         if !t.is_empty() {
                             match_tokens.push(t.to_string());
+                        }
+                    }
+                    for ee in &p.extra_emails {
+                        let t = ee.trim();
+                        if !t.is_empty() {
+                            match_tokens.push(t.to_string());
+                        }
+                    }
+                    for ch in &p.merged_children {
+                        company_people_ids.insert(ch.id.clone());
+                        for cand in [&ch.id, &ch.name, &ch.email] {
+                            let t = cand.trim();
+                            if !t.is_empty() {
+                                match_tokens.push(t.to_string());
+                            }
                         }
                     }
                 }
@@ -4129,8 +4785,18 @@ impl VaultManager {
             push_badge(&mut touched_apps, "agentpass", "AgentPass", 1);
         }
 
+        let norm_entity_kind = if norm_kind.is_empty() {
+            "person".to_string()
+        } else {
+            norm_kind
+        };
+        drop(conn);
+        let interactions = self
+            .list_contact_interactions(&norm_entity_kind, &target_id)
+            .unwrap_or_default();
+
         Ok(ContactActivityDto {
-            entity_kind: if norm_kind.is_empty() { "person".to_string() } else { norm_kind },
+            entity_kind: norm_entity_kind,
             entity_id: target_id,
             display_name,
             devices,
@@ -4144,6 +4810,8 @@ impl VaultManager {
             share_links,
             audit_history,
             touched_apps,
+            interactions,
+            merged_children,
         })
     }
 
@@ -5052,6 +5720,137 @@ mod tests {
             )
             .unwrap();
         assert_eq!(ag_meta.tags.len(), 2);
+
+        // 4C. Enterprise CRM: e-Cégjegyzék, Custom Fields, Groups, Interactions, Duplicates & Canonical Merge
+        let cf = vm
+            .upsert_custom_field_def(crate::UpsertContactCustomFieldDefReq {
+                entity_scope: "company".into(),
+                key: "credit_limit_huf".into(),
+                label: "Hitelkeret (Ft)".into(),
+                field_type: "number".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(vm.list_custom_field_defs().unwrap().len(), 1);
+        let grp = vm
+            .upsert_contact_group(crate::UpsertContactGroupCatalogReq {
+                name: "Kiemelt VIP Ügyfelek".into(),
+                color: "#7c3aed".into(),
+                description: "Top vállalati partnerek".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(grp.name, "Kiemelt VIP Ügyfelek");
+
+        let rich_co = vm
+            .upsert_company(UpsertCompanyReq {
+                name: "Omega Mérnöki Korlátolt Felelősségű Társaság".into(),
+                short_name: "Omega Kft.".into(),
+                legal_form: "Kft.".into(),
+                company_status: "active".into(),
+                tax_number: "24891234-2-42".into(),
+                eu_vat_number: "HU24891234".into(),
+                registration_number: "01-09-334455".into(),
+                ksh_stat_code: "24891234-6201-113-01".into(),
+                teaor_primary: "6201".into(),
+                teaor_secondary: vec!["6202".into(), "7112".into()],
+                registered_capital: "3 000 000".into(),
+                currency: "HUF".into(),
+                authorized_signatories: vec![CompanySignatoryDto {
+                    name: "Kovács Péter".into(),
+                    role: "ügyvezető".into(),
+                    signing_mode: "individual".into(),
+                    email: "peter@omega.hu".into(),
+                    phone: "+36301112233".into(),
+                }],
+                owners_ubo: vec![CompanyUboDto {
+                    name: "Kovács Péter".into(),
+                    ownership_pct: 100.0,
+                    ..Default::default()
+                }],
+                bank_accounts: vec![CompanyBankAccountDto {
+                    bank_name: "OTP Bank".into(),
+                    iban: "HU42117730161111260000000000".into(),
+                    swift_bic: "OTPVHUHB".into(),
+                    currency: "HUF".into(),
+                    is_primary: true,
+                }],
+                crm_stage: "vip".into(),
+                deal_value: 15_000_000.0,
+                custom_fields: HashMap::from([(cf.key.clone(), serde_json::json!(50_000_000))]),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(rich_co.short_name, "Omega Kft.");
+        assert_eq!(rich_co.teaor_primary, "6201");
+        assert_eq!(rich_co.authorized_signatories.len(), 1);
+        assert_eq!(rich_co.bank_accounts.len(), 1);
+
+        let p_dup1 = vm
+            .upsert_person_directory(UpsertPersonDirectoryReq {
+                name: "Kiss Béla".into(),
+                email: "bela.kiss@omega.hu".into(),
+                phone: "+36 20 999 8877".into(),
+                tags: vec!["szerződés".into()],
+                ..Default::default()
+            })
+            .unwrap();
+        let p_dup2 = vm
+            .upsert_person_directory(UpsertPersonDirectoryReq {
+                name: "Kiss Béla (Mobil)".into(),
+                email: "bela.kiss@omega.hu".into(),
+                phone: "+36 30 555 4433".into(),
+                tags: vec!["support".into()],
+                ..Default::default()
+            })
+            .unwrap();
+        let dups = vm.detect_contact_duplicates(Some("person")).unwrap();
+        assert!(dups.iter().any(|cl| cl.match_reason == "email" && cl.items.len() >= 2));
+
+        vm.add_contact_interaction(crate::CreateContactInteractionReq {
+            entity_kind: "person".into(),
+            entity_id: p_dup2.id.clone(),
+            kind: "call".into(),
+            subject: "Éves szerződés egyeztetés".into(),
+            body: "Megbeszélve a megújítás.".into(),
+            next_followup_ms: 1_900_000_000_000,
+            ..Default::default()
+        })
+        .unwrap();
+
+        let _merged_val = vm
+            .merge_contacts(crate::MergeContactsReq {
+                entity_kind: "person".into(),
+                target_id: p_dup1.id.clone(),
+                source_ids: vec![p_dup2.id.clone()],
+            })
+            .unwrap();
+        // Canonical list_contacts() MUST exclude merged secondary profile p_dup2
+        let canonical_list = vm.list_contacts().unwrap();
+        assert!(canonical_list.iter().any(|c| c.id == p_dup1.id));
+        assert!(!canonical_list.iter().any(|c| c.id == p_dup2.id));
+        // Directory preserves merged_children + activity aggregates interactions of p_dup2 into p_dup1
+        let act_merged = vm.get_contact_activity("person", &p_dup1.id).unwrap();
+        assert_eq!(act_merged.merged_children.len(), 1);
+        assert_eq!(act_merged.interactions.len(), 1);
+        assert!(vm.unmerge_contact(crate::UnmergeContactReq {
+            entity_kind: "person".into(),
+            child_id: p_dup2.id.clone(),
+        }).unwrap());
+        assert!(vm.list_contacts().unwrap().iter().any(|c| c.id == p_dup2.id));
+        assert_eq!(
+            vm.bulk_update_contacts(crate::BulkUpdateContactsReq {
+                entity_kind: "person".into(),
+                ids: vec![p_dup1.id.clone(), p_dup2.id.clone()],
+                add_groups: vec![grp.name.clone()],
+                crm_stage: Some("vip".into()),
+                ..Default::default()
+            })
+            .unwrap(),
+            2
+        );
+        assert!(vm.delete_contact_group(&grp.id).unwrap());
+        assert!(vm.delete_custom_field_def(&cf.id).unwrap());
 
         // 5. QueuePass + PQ Envelope + Space Credits
         let job = vm

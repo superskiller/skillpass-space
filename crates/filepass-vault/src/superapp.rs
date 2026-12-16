@@ -3122,41 +3122,58 @@ impl VaultManager {
     // =====================================================================
 
     pub fn list_contacts(&self) -> Result<Vec<ContactDto>> {
+        self.list_contacts_with_options(false)
+    }
+
+    pub fn list_contacts_with_options(&self, include_merged: bool) -> Result<Vec<ContactDto>> {
         let auth = self.get_skillpass_auth();
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut stmt = conn.prepare(
-            "SELECT id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms
+            "SELECT id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms,
+                    COALESCE(merged_into_id, '')
              FROM contacts ORDER BY name ASC",
         )?;
-        let mut out = stmt
+        let rows_all = stmt
             .query_map([], |r| {
-                Ok(ContactDto {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    email: r.get(2)?,
-                    phone: r.get(3)?,
-                    company: r.get(4)?,
-                    role_tag: r.get(5)?,
-                    skillpass_id: r.get(6)?,
-                    source: r.get(7)?,
-                    notes: r.get(8)?,
-                    created_at_ms: r.get::<_, i64>(9)? as u64,
-                })
+                Ok((
+                    ContactDto {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        email: r.get(2)?,
+                        phone: r.get(3)?,
+                        company: r.get(4)?,
+                        role_tag: r.get(5)?,
+                        skillpass_id: r.get(6)?,
+                        source: r.get(7)?,
+                        notes: r.get(8)?,
+                        created_at_ms: r.get::<_, i64>(9)? as u64,
+                    },
+                    r.get::<_, String>(10).unwrap_or_default(),
+                ))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
-        let mut seen_keys: std::collections::HashSet<String> = out
+        // Include BOTH canonical and merged rows in dedup set so merged synthetic identities
+        // (sp_*, drv_*) never reappear as duplicate unmerged rows.
+        let mut seen_keys: std::collections::HashSet<String> = rows_all
             .iter()
-            .flat_map(|c| {
-                [c.email.to_lowercase(), c.skillpass_id.to_lowercase()]
+            .flat_map(|(c, _)| {
+                [c.id.to_lowercase(), c.email.to_lowercase(), c.skillpass_id.to_lowercase()]
                     .into_iter()
                     .filter(|s| !s.is_empty())
             })
             .collect();
 
+        let mut out: Vec<ContactDto> = rows_all
+            .into_iter()
+            .filter(|(_, merged_into)| include_merged || merged_into.trim().is_empty())
+            .map(|(c, _)| c)
+            .collect();
+
         if auth.connected && !auth.account_email.trim().is_empty() {
             let key = auth.account_email.to_lowercase();
-            if !seen_keys.contains(&key) {
+            let sp_id = format!("sp_{}", auth.subject_id).to_lowercase();
+            if !seen_keys.contains(&key) && !seen_keys.contains(&sp_id) {
                 seen_keys.insert(key);
                 out.push(ContactDto {
                     id: format!("sp_{}", auth.subject_id),

@@ -791,11 +791,12 @@ impl VaultManager {
 
             let cid_anon = stable_anon_code("SP-CID", &person_key, &salt);
             let existing_match = existing_people.iter().find(|p| {
-                (!clean_email.is_empty() && p.email.eq_ignore_ascii_case(clean_email))
-                    || (!clean_phone.is_empty()
-                        && !p.phone.is_empty()
-                        && p.phone == clean_phone)
-                    || (!clean_name.is_empty() && p.name.eq_ignore_ascii_case(clean_name))
+                p.merged_into_id.trim().is_empty()
+                    && ((!clean_email.is_empty() && p.email.eq_ignore_ascii_case(clean_email))
+                        || (!clean_phone.is_empty()
+                            && !p.phone.is_empty()
+                            && p.phone == clean_phone)
+                        || (!clean_name.is_empty() && p.name.eq_ignore_ascii_case(clean_name)))
             });
 
             let contact_id = if let Some(found) = existing_match {
@@ -836,6 +837,32 @@ impl VaultManager {
                     department: found.department.clone(),
                     manager_contact_id: found.manager_contact_id.clone(),
                     org_position: if !found.org_position.is_empty() { found.org_position.clone() } else { clean_title.to_string() },
+                    salutation: found.salutation.clone(),
+                    first_name: found.first_name.clone(),
+                    last_name: found.last_name.clone(),
+                    extra_emails: found.extra_emails.clone(),
+                    extra_phones: found.extra_phones.clone(),
+                    whatsapp: found.whatsapp.clone(),
+                    telegram: found.telegram.clone(),
+                    signal_handle: found.signal_handle.clone(),
+                    preferred_language: found.preferred_language.clone(),
+                    timezone: found.timezone.clone(),
+                    birthday: found.birthday.clone(),
+                    nameday: found.nameday.clone(),
+                    linkedin_url: found.linkedin_url.clone(),
+                    website: if !found.website.is_empty() { found.website.clone() } else { clean_web.to_string() },
+                    address: if !found.address.is_empty() { found.address.clone() } else { clean_addr.to_string() },
+                    tax_id: found.tax_id.clone(),
+                    gdpr_consent_status: found.gdpr_consent_status.clone(),
+                    gdpr_legal_basis: found.gdpr_legal_basis.clone(),
+                    gdpr_consent_date: found.gdpr_consent_date.clone(),
+                    crm_stage: found.crm_stage.clone(),
+                    deal_value: found.deal_value,
+                    deal_currency: found.deal_currency.clone(),
+                    owner_contact_id: found.owner_contact_id.clone(),
+                    next_followup_ms: found.next_followup_ms,
+                    custom_fields: found.custom_fields.clone(),
+                    merged_into_id: found.merged_into_id.clone(),
                 });
                 found.id.clone()
             } else {
