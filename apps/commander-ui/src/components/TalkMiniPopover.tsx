@@ -3,7 +3,9 @@ import {
   Check,
   Clipboard,
   Copy,
+  Download,
   FileText,
+  FolderOpen,
   FolderPlus,
   Laptop,
   Maximize2,
@@ -22,6 +24,7 @@ import {
   getDaemonConnection,
   openPassAppInMain,
   openTalkChannelInMain,
+  saveTalkAttachment,
   toggleTalkPopover,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
@@ -103,6 +106,8 @@ export const TalkMiniPopover: React.FC = () => {
   const [clipItems, setClipItems] = useState<ClipboardItemDto[]>([]);
   const [clipSearch, setClipSearch] = useState<string>("");
   const [copiedClipId, setCopiedClipId] = useState<string | null>(null);
+  const [attRefreshNonce, setAttRefreshNonce] = useState<number>(0);
+  const [savingAttId, setSavingAttId] = useState<string | null>(null);
 
   const sendingRef = useRef(false);
   const selectedRef = useRef(selectedChannelId);
@@ -237,6 +242,8 @@ export const TalkMiniPopover: React.FC = () => {
               }
             } else if (parsed.type === "talk_channel_updated") {
               void loadChannels();
+            } else if (parsed.type === "talk_attachment_ready") {
+              setAttRefreshNonce((n) => n + 1);
             }
           } catch {
             // ignore
@@ -402,14 +409,33 @@ export const TalkMiniPopover: React.FC = () => {
   }, [draft, flashNote, localNodeId, pendingAttachments, selfName, tr]);
 
   const buildAttHref = useCallback(
-    (att: TalkAttachmentDto): string => {
+    (att: TalkAttachmentDto, forceDownload = false): string => {
       if (!daemonConn || !att.download_url) return "#";
       const sep = att.download_url.includes("?") ? "&" : "?";
+      const dl = forceDownload ? "&download=1" : "";
+      const v = attRefreshNonce > 0 ? `&v=${attRefreshNonce}` : "";
       return `${daemonConn.url}${att.download_url}${sep}token=${encodeURIComponent(
         daemonConn.token
-      )}`;
+      )}${dl}${v}`;
     },
-    [daemonConn]
+    [attRefreshNonce, daemonConn]
+  );
+
+  const handleSaveAttachmentToDisk = useCallback(
+    async (att: TalkAttachmentDto) => {
+      setSavingAttId(att.id);
+      try {
+        const res = await saveTalkAttachment(att.id);
+        flashNote(
+          trf("Mentve: {0}", "Saved: {0}", [res.saved_path])
+        );
+      } catch (err) {
+        flashNote(err instanceof Error ? err.message : tr("Letöltési hiba", "Download error"));
+      } finally {
+        setSavingAttId(null);
+      }
+    },
+    [flashNote, tr, trf]
   );
 
   const filteredRooms = useMemo(() => {
@@ -570,30 +596,43 @@ export const TalkMiniPopover: React.FC = () => {
         <>
           {channels.length > 0 && (
             <div className="talk-popover-rooms-strip">
-              {channels.slice(0, 10).map((ch) => {
+              {channels.slice(0, 12).map((ch) => {
                 const count = unreadMap[ch.id] || 0;
+                const isAct = ch.id === selectedChannelId;
                 return (
                   <button
                     key={ch.id}
                     type="button"
-                    className={`talk-popover-room-pill${ch.id === selectedChannelId ? " active" : ""}`}
+                    className={`talk-popover-head-pill${isAct ? " active" : ""}`}
                     onClick={() => setSelectedChannelId(ch.id)}
+                    title={ch.name}
                   >
-                    <span>{ch.name}</span>
-                    {count > 0 && <span className="talk-popover-room-count">{count}</span>}
+                    <span
+                      className="talk-popover-head-circle"
+                      style={{ background: avatarColorForKey(ch.id || ch.name) }}
+                    >
+                      {initialsForLabel(ch.name)}
+                      {count > 0 && (
+                        <span className="talk-popover-room-count">{count > 99 ? "99+" : count}</span>
+                      )}
+                    </span>
+                    <span className="talk-popover-head-label">{ch.name}</span>
                   </button>
                 );
               })}
               <button
                 type="button"
-                className="talk-popover-room-pill"
+                className="talk-popover-head-pill"
                 title={tr("Új szoba létrehozása", "Create new room")}
                 onClick={() => {
                   setActiveTab("rooms");
                   setNewRoomOpen(true);
                 }}
               >
-                <Plus size={12} />
+                <span className="talk-popover-head-circle is-add">
+                  <Plus size={14} />
+                </span>
+                <span className="talk-popover-head-label">{tr("Új", "New")}</span>
               </button>
             </div>
           )}
@@ -639,28 +678,60 @@ export const TalkMiniPopover: React.FC = () => {
                       {atts.length > 0 ? (
                         <div className="talk-popover-att-list">
                           {atts.map((att) => {
-                            const href = buildAttHref(att);
-                            if (isRasterImageMime(att.mime, att.name) && href !== "#") {
-                              return (
-                                <a key={att.id} href={href} target="_blank" rel="noreferrer">
+                            const href = buildAttHref(att, false);
+                            const dlHref = buildAttHref(att, true);
+                            const previewSrc =
+                              href !== "#"
+                                ? href
+                                : att.inline_preview_b64
+                                  ? `data:${att.mime || "image/png"};base64,${att.inline_preview_b64}`
+                                  : "";
+                            const isImg = isRasterImageMime(att.mime, att.name) && Boolean(previewSrc);
+                            return (
+                              <div key={att.id}>
+                                {isImg ? (
                                   <img
-                                    src={href}
+                                    src={previewSrc}
                                     alt={att.name}
                                     className="talk-popover-att-img"
+                                    onError={(ev) => {
+                                      if (att.inline_preview_b64) {
+                                        (ev.currentTarget as HTMLImageElement).src = `data:${att.mime || "image/png"};base64,${att.inline_preview_b64}`;
+                                      }
+                                    }}
                                   />
-                                </a>
-                              );
-                            }
-                            return (
-                              <a
-                                key={att.id}
-                                href={href}
-                                download={att.name}
-                                className="talk-popover-att-file"
-                              >
-                                <FileText size={13} />
-                                <span>{att.name}</span>
-                              </a>
+                                ) : (
+                                  <span className="talk-popover-att-file">
+                                    <FileText size={13} />
+                                    <span>{att.name}</span>
+                                  </span>
+                                )}
+                                <div className="talk-popover-att-actions">
+                                  {dlHref !== "#" && (
+                                    <button
+                                      type="button"
+                                      className="talk-popover-att-btn"
+                                      disabled={savingAttId === att.id}
+                                      onClick={() => void handleSaveAttachmentToDisk(att)}
+                                    >
+                                      <Download size={11} />
+                                      <span>
+                                        {savingAttId === att.id
+                                          ? tr("Letöltés…", "Saving…")
+                                          : tr("Mentés gépre", "Save to Disk")}
+                                      </span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="talk-popover-att-btn"
+                                    onClick={() => void openPassAppInMain("filepass", null)}
+                                  >
+                                    <FolderOpen size={11} />
+                                    <span>{"FilePass"}</span>
+                                  </button>
+                                </div>
+                              </div>
                             );
                           })}
                         </div>
@@ -746,6 +817,13 @@ export const TalkMiniPopover: React.FC = () => {
                 rows={1}
                 value={draft}
                 placeholder={tr("Üzenet írása (Enter küldi)…", "Write a message (Enter sends)…")}
+                onPaste={(e) => {
+                  const files = e.clipboardData?.files;
+                  if (files && files.length > 0) {
+                    e.preventDefault();
+                    void enqueueUploadedFiles(files);
+                  }
+                }}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (isEnterSubmit(e)) {

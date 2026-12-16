@@ -5,6 +5,7 @@ import {
   Maximize2,
   MessageCircle,
   MessageSquare,
+  Plus,
   Video,
   X,
 } from "lucide-react";
@@ -18,9 +19,9 @@ import {
   moveTalkBubbleBy,
   openPassAppInMain,
   openTalkChannelInMain,
+  openTalkQuickHub,
   snapTalkBubbleToEdge,
   toggleTalkPopover,
-  toggleTalkQuickHub,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type { TalkChannelDto, TalkMessageDto } from "../types/api";
@@ -286,7 +287,7 @@ export const TalkBubbleOverlay: React.FC = () => {
               onPointerUp={onPointerUpHandle}
               onClick={() => {
                 if (!dragStateRef.current.moved) {
-                  void toggleTalkQuickHub("chat");
+                  void openTalkQuickHub("chat");
                 }
                 dragStateRef.current.moved = false;
               }}
@@ -323,6 +324,15 @@ export const TalkBubbleOverlay: React.FC = () => {
               </button>
             ))
           )}
+          <button
+            type="button"
+            className="talk-bubble-head-btn is-add"
+            title={tr("Szobák, emberek és gépek böngészése", "Browse rooms, people & machines")}
+            aria-label={tr("Szobák & Emberek", "Rooms & People")}
+            onClick={() => void openTalkQuickHub("rooms")}
+          >
+            <Plus size={15} />
+          </button>
         </div>
 
         <div className="talk-bubble-divider" />
@@ -333,7 +343,7 @@ export const TalkBubbleOverlay: React.FC = () => {
             className="talk-bubble-tool-btn"
             title={tr("Szobák & Gépek", "Rooms & Machines")}
             aria-label={tr("Szobák & Gépek", "Rooms & Machines")}
-            onClick={() => void toggleTalkQuickHub("rooms")}
+            onClick={() => void openTalkQuickHub("rooms")}
           >
             <MessageSquare size={14} />
           </button>
@@ -342,7 +352,7 @@ export const TalkBubbleOverlay: React.FC = () => {
             className="talk-bubble-tool-btn"
             title={tr("ClipPass Gyors Vágólap", "ClipPass Quick Clipboard")}
             aria-label={tr("ClipPass Gyors Vágólap", "ClipPass Quick Clipboard")}
-            onClick={() => void toggleTalkQuickHub("clippass")}
+            onClick={() => void openTalkQuickHub("clippass")}
           >
             <Clipboard size={14} />
           </button>

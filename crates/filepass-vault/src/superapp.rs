@@ -694,6 +694,12 @@ pub struct TalkAttachmentDto {
     pub source_uri: String,
     #[serde(default)]
     pub download_url: String,
+    #[serde(default)]
+    pub origin_device_id: String,
+    #[serde(default)]
+    pub origin_node_id: String,
+    #[serde(default)]
+    pub inline_preview_b64: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2642,6 +2648,36 @@ impl VaultManager {
     pub fn upsert_talk_message_synced(&self, msg: &TalkMessageDto) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         Self::upsert_talk_message_synced_conn(&conn, msg)
+    }
+
+    pub fn find_talk_attachment_by_id(
+        &self,
+        att_id: &str,
+    ) -> Result<Option<(TalkMessageDto, TalkAttachmentDto)>> {
+        let clean = att_id.trim();
+        if clean.is_empty() {
+            return Ok(None);
+        }
+        let pattern = format!("%\"{clean}\"%");
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, channel_id, sender, kind, body, translated_body, lang, attachment_uri, attachment_name, created_at_ms,
+                    sender_type, sender_skillpass_id, sender_email, sender_verified, sender_device_id, sender_device_name, sender_device_os,
+                    sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json
+             FROM talk_messages
+             WHERE attachments_json LIKE ?1
+             ORDER BY created_at_ms DESC
+             LIMIT 32",
+        )?;
+        let rows = stmt
+            .query_map(params![&pattern], Self::map_talk_message)?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        for msg in rows {
+            if let Some(att) = msg.attachments.iter().find(|a| a.id == clean).cloned() {
+                return Ok(Some((msg, att)));
+            }
+        }
+        Ok(None)
     }
 
     pub fn convert_talk_channel(

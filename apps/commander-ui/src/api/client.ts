@@ -668,9 +668,23 @@ export async function getRawFileUrl(uri: string): Promise<string> {
   return `${conn.url}/api/vfs/raw?uri=${encodeURIComponent(uri)}&token=${encodeURIComponent(conn.token)}`;
 }
 
-export async function getTalkAttachmentUrl(attId: string): Promise<string> {
+export async function getTalkAttachmentUrl(attId: string, forceDownload = false): Promise<string> {
   const conn = await getDaemonConnection();
-  return `${conn.url}/api/talk/attachments/${encodeURIComponent(attId)}?token=${encodeURIComponent(conn.token)}`;
+  const dl = forceDownload ? "&download=1" : "";
+  return `${conn.url}/api/talk/attachments/${encodeURIComponent(attId)}?token=${encodeURIComponent(conn.token)}${dl}`;
+}
+
+export async function saveTalkAttachment(
+  attId: string,
+  destDir?: string
+): Promise<{ ok: boolean; saved_path: string; local_uri: string; sha256: string }> {
+  return apiFetch<{ ok: boolean; saved_path: string; local_uri: string; sha256: string }>(
+    `/api/talk/attachments/${encodeURIComponent(attId)}/save`,
+    {
+      method: "POST",
+      body: JSON.stringify(destDir ? { dest_dir: destDir } : {}),
+    }
+  );
 }
 
 export async function fetchRawText(uri: string): Promise<string> {
@@ -3267,6 +3281,32 @@ export async function toggleTalkQuickHub(
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("toggle_talk_quick_hub", { tab: tab ?? null });
   }
+}
+
+export async function openTalkQuickHub(
+  tab?: "chat" | "rooms" | "clippass" | null
+): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_talk_quick_hub", { tab: tab ?? null });
+  }
+}
+
+export interface TalkOverlayVisibilityDto {
+  bubble_visible: boolean;
+  popover_visible: boolean;
+}
+
+export async function getTalkOverlayState(): Promise<TalkOverlayVisibilityDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<TalkOverlayVisibilityDto>("get_talk_overlay_state");
+    } catch {
+      return { bubble_visible: false, popover_visible: false };
+    }
+  }
+  return { bubble_visible: false, popover_visible: false };
 }
 
 export async function openPassAppInMain(

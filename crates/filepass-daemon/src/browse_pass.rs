@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,8 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use filepass_core::{VolumeInfo, VolumeKind};
-use filepass_vault::{CatalogVolumeDto, TalkAttachmentDto};
+use filepass_sync::TalkAttachmentChunkMeta;
+use filepass_vault::{CatalogVolumeDto, TalkAttachmentDto, VaultManager};
 use filepass_vfs::list_volumes;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -19,6 +21,8 @@ use sha2::{Digest, Sha256};
 use crate::{AppState, VfsUri, api_err, now_unix_ms, suite, talk_mesh};
 
 const MAX_INLINE_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
+const MAX_PREVIEW_B64_BYTES: usize = 48 * 1024;
+const MAX_P2P_ATTACHMENT_FETCH_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_ESTIMATE_ENTRIES: usize = 5_000;
 const MAX_ESTIMATE_MS: u64 = 1_500;
 const MAX_SEARCH_VISITED: usize = 6_000;
@@ -642,6 +646,8 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 pub(crate) fn stage_talk_attachments(
     vault_dir: &Path,
+    origin_device_id: &str,
+    origin_node_id: &str,
     req: &UploadTalkAttachmentsReq,
 ) -> anyhow::Result<Vec<TalkAttachmentDto>> {
     let root = attachments_root_dir(vault_dir);
@@ -663,6 +669,11 @@ pub(crate) fn stage_talk_attachments(
         let safe_name = sanitize_filename(&up.name);
         let mime = safe_mime_for_name(&safe_name, up.mime.as_deref());
         let sha = sha256_hex(&bytes);
+        let inline_preview_b64 = if is_safe_inline_raster_image(&mime) && bytes.len() <= MAX_PREVIEW_B64_BYTES {
+            STANDARD.encode(&bytes)
+        } else {
+            String::new()
+        };
         let dir = root.join(&att_id);
         std::fs::create_dir_all(&dir)?;
         std::fs::write(dir.join(&safe_name), &bytes)?;
@@ -677,6 +688,9 @@ pub(crate) fn stage_talk_attachments(
             kind: "inline_file".to_string(),
             source_uri: String::new(),
             download_url: format!("/api/talk/attachments/{att_id}"),
+            origin_device_id: origin_device_id.to_string(),
+            origin_node_id: origin_node_id.to_string(),
+            inline_preview_b64,
         });
     }
 
@@ -698,6 +712,11 @@ pub(crate) fn stage_talk_attachments(
                 let att_id = new_attachment_id();
                 let mime = safe_mime_for_name(&name, None);
                 let sha = sha256_hex(&bytes);
+                let inline_preview_b64 = if is_safe_inline_raster_image(&mime) && bytes.len() <= MAX_PREVIEW_B64_BYTES {
+                    STANDARD.encode(&bytes)
+                } else {
+                    String::new()
+                };
                 let dir = root.join(&att_id);
                 std::fs::create_dir_all(&dir)?;
                 std::fs::write(dir.join(&name), &bytes)?;
@@ -712,10 +731,19 @@ pub(crate) fn stage_talk_attachments(
                     kind: "inline_file".to_string(),
                     source_uri: trimmed.to_string(),
                     download_url: format!("/api/talk/attachments/{att_id}"),
+                    origin_device_id: origin_device_id.to_string(),
+                    origin_node_id: origin_node_id.to_string(),
+                    inline_preview_b64,
                 });
             } else {
                 let (fc, _dc, total_bytes, _) = compute_bounded_path_stats(std::slice::from_ref(&local_path));
                 let att_id = new_attachment_id();
+                let is_file = meta.is_file();
+                let dl_url = if is_file {
+                    format!("/api/talk/attachments/{att_id}")
+                } else {
+                    String::new()
+                };
                 out.push(TalkAttachmentDto {
                     id: att_id,
                     name,
@@ -730,7 +758,10 @@ pub(crate) fn stage_talk_attachments(
                     file_count: fc.max(if meta.is_dir() { 0 } else { 1 }),
                     kind: "p2p_package".to_string(),
                     source_uri: trimmed.to_string(),
-                    download_url: String::new(),
+                    download_url: dl_url,
+                    origin_device_id: origin_device_id.to_string(),
+                    origin_node_id: origin_node_id.to_string(),
+                    inline_preview_b64: String::new(),
                 });
             }
         } else {
@@ -747,6 +778,9 @@ pub(crate) fn stage_talk_attachments(
                 kind: "link".to_string(),
                 source_uri: trimmed.to_string(),
                 download_url: String::new(),
+                origin_device_id: origin_device_id.to_string(),
+                origin_node_id: origin_node_id.to_string(),
+                inline_preview_b64: String::new(),
             });
         }
     }
@@ -760,19 +794,29 @@ pub async fn talk_upload_attachments_handler(
     Json(req): Json<UploadTalkAttachmentsReq>,
 ) -> Response {
     let vault_dir = state.vault_dir.clone();
-    match tokio::task::spawn_blocking(move || stage_talk_attachments(&vault_dir, &req)).await {
+    let origin_node_id = state.remote_p2p.node_id().to_string();
+    let origin_device_id = origin_node_id.clone();
+    match tokio::task::spawn_blocking(move || {
+        stage_talk_attachments(&vault_dir, &origin_device_id, &origin_node_id, &req)
+    })
+    .await
+    {
         Ok(Ok(items)) => Json(items).into_response(),
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
-pub(crate) fn load_staged_attachment(vault_dir: &Path, att_id: &str) -> Option<(String, String, Vec<u8>)> {
-    if att_id.is_empty()
-        || !att_id
+fn is_valid_attachment_id(att_id: &str) -> bool {
+    !att_id.is_empty()
+        && att_id.len() <= 128
+        && att_id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    {
+}
+
+pub(crate) fn load_staged_attachment(vault_dir: &Path, att_id: &str) -> Option<(String, String, Vec<u8>)> {
+    if !is_valid_attachment_id(att_id) {
         return None;
     }
     let dir = attachments_root_dir(vault_dir).join(att_id);
@@ -792,20 +836,287 @@ pub(crate) fn load_staged_attachment(vault_dir: &Path, att_id: &str) -> Option<(
     None
 }
 
+fn save_cached_attachment_bytes(
+    vault_dir: &Path,
+    att_id: &str,
+    name: &str,
+    bytes: &[u8],
+) -> anyhow::Result<PathBuf> {
+    if !is_valid_attachment_id(att_id) {
+        anyhow::bail!("Érvénytelen csatolmány azonosító.");
+    }
+    let safe_name = sanitize_filename(name);
+    let dir = attachments_root_dir(vault_dir).join(att_id);
+    std::fs::create_dir_all(&dir)?;
+    let final_path = dir.join(&safe_name);
+    let tmp_path = dir.join(format!(".{safe_name}.tmp.{}", now_unix_ms()));
+    std::fs::write(&tmp_path, bytes)?;
+    std::fs::rename(&tmp_path, &final_path)?;
+    Ok(final_path)
+}
+
+pub(crate) fn read_authorized_talk_attachment_chunk(
+    vault: &VaultManager,
+    vault_dir: &Path,
+    att_id: &str,
+    offset: u64,
+    max_bytes: u32,
+) -> anyhow::Result<(TalkAttachmentChunkMeta, Vec<u8>)> {
+    if !is_valid_attachment_id(att_id) {
+        anyhow::bail!("Érvénytelen csatolmány azonosító.");
+    }
+    let chunk_cap = (max_bytes as usize).clamp(4096, 4 * 1024 * 1024);
+
+    // 1. Check staged attachment directory first
+    let staged_dir = attachments_root_dir(vault_dir).join(att_id);
+    let mut source_file: Option<(String, String, String, PathBuf)> = None;
+    if staged_dir.is_dir()
+        && let Ok(mut rd) = std::fs::read_dir(&staged_dir)
+    {
+        while let Some(Ok(entry)) = rd.next() {
+            let p = entry.path();
+            let fname = entry.file_name().to_string_lossy().to_string();
+            if p.is_file() && !fname.starts_with('.') {
+                let mime = safe_mime_for_name(&fname, None);
+                source_file = Some((fname, mime, String::new(), p));
+                break;
+            }
+        }
+    }
+
+    // 2. Fallback: look up authorized attachment metadata from vault messages (for > 25 MB P2P packages)
+    let mut expected_sha = String::new();
+    if let Ok(Some((_, att))) = vault.find_talk_attachment_by_id(att_id) {
+        expected_sha = att.sha256.clone();
+        if source_file.is_none()
+            && !att.is_dir
+            && !att.source_uri.trim().is_empty()
+            && let Some(local_p) = suite::parse_local_uri_path(&att.source_uri)
+            && local_p.is_file()
+        {
+            let name = if att.name.trim().is_empty() {
+                local_p
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .map(sanitize_filename)
+                    .unwrap_or_else(|| "attachment.bin".to_string())
+            } else {
+                sanitize_filename(&att.name)
+            };
+            let mime = safe_mime_for_name(&name, Some(&att.mime));
+            source_file = Some((name, mime, expected_sha.clone(), local_p));
+        }
+    }
+
+    let Some((name, mime, sha_hint, file_path)) = source_file else {
+        anyhow::bail!("A kért TalkPass csatolmány nem érhető el ezen a gépen ({att_id}).");
+    };
+    let final_sha = if !sha_hint.is_empty() {
+        sha_hint
+    } else if !expected_sha.is_empty() {
+        expected_sha
+    } else if offset == 0 && std::fs::metadata(&file_path).map(|m| m.len()).unwrap_or(0) <= 32 * 1024 * 1024 {
+        std::fs::read(&file_path)
+            .map(|b| sha256_hex(&b))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+
+    let mut fh = std::fs::File::open(&file_path)?;
+    let total_bytes = fh.metadata()?.len();
+    if offset >= total_bytes {
+        return Ok((
+            TalkAttachmentChunkMeta {
+                attachment_id: att_id.to_string(),
+                name,
+                mime,
+                sha256: final_sha,
+                total_bytes,
+                offset,
+                eof: true,
+            },
+            Vec::new(),
+        ));
+    }
+    fh.seek(SeekFrom::Start(offset))?;
+    let to_read = (total_bytes - offset).min(chunk_cap as u64) as usize;
+    let mut buf = vec![0u8; to_read];
+    fh.read_exact(&mut buf)?;
+    let next_off = offset.saturating_add(to_read as u64);
+    let eof = next_off >= total_bytes;
+    Ok((
+        TalkAttachmentChunkMeta {
+            attachment_id: att_id.to_string(),
+            name,
+            mime,
+            sha256: final_sha,
+            total_bytes,
+            offset,
+            eof,
+        },
+        buf,
+    ))
+}
+
+pub(crate) async fn ensure_talk_attachment_available(
+    state: &AppState,
+    att_id: &str,
+) -> anyhow::Result<(String, String, Vec<u8>, String)> {
+    if !is_valid_attachment_id(att_id) {
+        anyhow::bail!("Érvénytelen csatolmány azonosító.");
+    }
+    let vault_dir = state.vault_dir.clone();
+    let att_id_s = att_id.to_string();
+    if let Some((name, mime, bytes)) = tokio::task::spawn_blocking(move || {
+        load_staged_attachment(&vault_dir, &att_id_s)
+    })
+    .await?
+    {
+        let sha = sha256_hex(&bytes);
+        return Ok((name, mime, bytes, sha));
+    }
+
+    // Look up originating message & local source_uri fallback (if this machine originally attached it as p2p_package)
+    let vault = state.vault.clone();
+    let att_lookup = att_id.to_string();
+    let found = tokio::task::spawn_blocking(move || vault.find_talk_attachment_by_id(&att_lookup))
+        .await??;
+
+    if let Some((_, ref att)) = found
+        && !att.is_dir
+        && !att.source_uri.trim().is_empty()
+        && let Some(local_p) = suite::parse_local_uri_path(&att.source_uri)
+        && local_p.is_file()
+        && let Ok(meta) = std::fs::metadata(&local_p)
+        && meta.len() <= MAX_P2P_ATTACHMENT_FETCH_BYTES
+    {
+        let bytes = std::fs::read(&local_p)?;
+        let sha = sha256_hex(&bytes);
+        let name = if att.name.trim().is_empty() {
+            local_p
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(sanitize_filename)
+                .unwrap_or_else(|| "attachment.bin".to_string())
+        } else {
+            sanitize_filename(&att.name)
+        };
+        let mime = safe_mime_for_name(&name, Some(&att.mime));
+        return Ok((name, mime, bytes, sha));
+    }
+
+    // Build candidate P2P peers (origin first, then online mesh peers)
+    let self_node_id = state.remote_p2p.node_id().to_string();
+    let mut candidates: Vec<String> = Vec::new();
+    let mut push_peer = |nid: &str| {
+        let clean = nid.trim();
+        if !clean.is_empty() && clean != self_node_id && !candidates.iter().any(|x| x == clean) {
+            candidates.push(clean.to_string());
+        }
+    };
+    if let Some((ref msg, ref att)) = found {
+        push_peer(&att.origin_node_id);
+        push_peer(&att.origin_device_id);
+        push_peer(&msg.sender_device_id);
+    }
+    let sync_dir = state
+        .sync
+        .dashboard()
+        .await
+        .ok()
+        .map(|d| PathBuf::from(d.sync_dir))
+        .filter(|p| !p.as_os_str().is_empty());
+    let discovered = state.remote_p2p.discover_peers(sync_dir.as_deref()).await;
+    for p in discovered {
+        push_peer(&p.node_id);
+    }
+
+    let expected_sha = found
+        .as_ref()
+        .map(|(_, a)| a.sha256.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+
+    for peer_id in &candidates {
+        match state
+            .remote_p2p
+            .fetch_talk_attachment_full(peer_id, att_id, MAX_P2P_ATTACHMENT_FETCH_BYTES)
+            .await
+        {
+            Ok((chunk_meta, bytes)) => {
+                let actual_sha = sha256_hex(&bytes);
+                let meta_sha = chunk_meta.sha256.trim().to_ascii_lowercase();
+                let check_sha = if !expected_sha.is_empty() {
+                    expected_sha.clone()
+                } else {
+                    meta_sha
+                };
+                if !check_sha.is_empty() && actual_sha != check_sha {
+                    continue;
+                }
+                let safe_name = sanitize_filename(&chunk_meta.name);
+                let mime = safe_mime_for_name(&safe_name, Some(&chunk_meta.mime));
+                let vd = state.vault_dir.clone();
+                let aid = att_id.to_string();
+                let nm = safe_name.clone();
+                let bytes_clone = bytes.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    save_cached_attachment_bytes(&vd, &aid, &nm, &bytes_clone)
+                })
+                .await;
+                return Ok((safe_name, mime, bytes, actual_sha));
+            }
+            Err(_) => continue,
+        }
+    }
+
+    // Final fallback: embed small preview bytes if available on message record
+    if let Some((_, att)) = found
+        && !att.inline_preview_b64.trim().is_empty()
+        && let Ok(bytes) = STANDARD.decode(att.inline_preview_b64.trim())
+    {
+        let sha = sha256_hex(&bytes);
+        let safe_name = sanitize_filename(&att.name);
+        let mime = safe_mime_for_name(&safe_name, Some(&att.mime));
+        let vd = state.vault_dir.clone();
+        let aid = att_id.to_string();
+        let nm = safe_name.clone();
+        let b2 = bytes.clone();
+        let _ = tokio::task::spawn_blocking(move || save_cached_attachment_bytes(&vd, &aid, &nm, &b2))
+            .await;
+        return Ok((safe_name, mime, bytes, sha));
+    }
+
+    anyhow::bail!(
+        "A fájl küldő gépe jelenleg nem elérhető P2P hálózaton — amint online lesz, automatikusan letölthető."
+    )
+}
+
+pub(crate) async fn prefetch_talk_attachment_best_effort(state: &AppState, att_id: &str) -> bool {
+    ensure_talk_attachment_available(state, att_id).await.is_ok()
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct TalkAttachmentGetQuery {
+    #[serde(default)]
+    pub download: Option<String>,
+}
+
 pub async fn talk_get_attachment_handler(
     State(state): State<AppState>,
     AxumPath(att_id): AxumPath<String>,
+    Query(q): Query<TalkAttachmentGetQuery>,
 ) -> Response {
-    let vault_dir = state.vault_dir.clone();
-    let loaded = tokio::task::spawn_blocking(move || load_staged_attachment(&vault_dir, &att_id))
-        .await
-        .ok()
-        .flatten();
-    let Some((name, mime, bytes)) = loaded else {
-        return api_err(StatusCode::NOT_FOUND, "Attachment not found");
+    let loaded = ensure_talk_attachment_available(&state, &att_id).await;
+    let Ok((name, mime, bytes, _sha)) = loaded else {
+        return api_err(
+            StatusCode::NOT_FOUND,
+            loaded.err().map(|e| format!("{e:#}")).unwrap_or_else(|| "Attachment not found".to_string()),
+        );
     };
+    let force_dl = matches!(q.download.as_deref(), Some("1") | Some("true") | Some("yes"));
     let safe_disp_name = sanitize_filename(&name).replace('"', "_");
-    let disposition = if is_safe_inline_raster_image(&mime) {
+    let disposition = if !force_dl && is_safe_inline_raster_image(&mime) {
         format!("inline; filename=\"{safe_disp_name}\"")
     } else {
         format!("attachment; filename=\"{safe_disp_name}\"")
@@ -828,6 +1139,80 @@ pub async fn talk_get_attachment_handler(
         HeaderValue::from_static("private, max-age=3600"),
     );
     resp
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct SaveTalkAttachmentReq {
+    #[serde(default)]
+    pub dest_dir: Option<String>,
+}
+
+pub async fn talk_save_attachment_handler(
+    State(state): State<AppState>,
+    AxumPath(att_id): AxumPath<String>,
+    req_opt: Option<Json<SaveTalkAttachmentReq>>,
+) -> Response {
+    let dest_override = req_opt
+        .and_then(|Json(r)| r.dest_dir)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let (name, _mime, bytes, sha) = match ensure_talk_attachment_available(&state, &att_id).await {
+        Ok(res) => res,
+        Err(e) => return api_err(StatusCode::NOT_FOUND, format!("{e:#}")),
+    };
+
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let target_dir = if let Some(raw) = dest_override {
+        suite::parse_local_uri_path(&raw).unwrap_or_else(|| home.join("Downloads").join("SkillPass-TalkPass"))
+    } else {
+        let dl = home.join("Downloads");
+        if dl.is_dir() {
+            dl.join("SkillPass-TalkPass")
+        } else {
+            home.join("FilePass").join("TalkPass")
+        }
+    };
+
+    let write_res = tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
+        std::fs::create_dir_all(&target_dir)?;
+        let safe = sanitize_filename(&name);
+        let mut dest = target_dir.join(&safe);
+        if dest.exists() {
+            let stem = Path::new(&safe)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("file");
+            let ext = Path::new(&safe)
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|e| format!(".{e}"))
+                .unwrap_or_default();
+            dest = target_dir.join(format!("{stem}_{}{}", now_unix_ms() % 100_000, ext));
+        }
+        std::fs::write(&dest, &bytes)?;
+        Ok(dest)
+    })
+    .await;
+
+    match write_res {
+        Ok(Ok(saved_path)) => {
+            let path_str = saved_path.to_string_lossy().to_string();
+            let local_uri = format!("local://{}", path_str.replace('\\', "/"));
+            Json(serde_json::json!({
+                "ok": true,
+                "saved_path": path_str,
+                "local_uri": local_uri,
+                "sha256": sha,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
 }
 
 #[cfg(test)]
@@ -877,15 +1262,39 @@ mod tests {
                 },
             ],
         };
-        let staged = stage_talk_attachments(&tmp, &req).unwrap();
+        let staged = stage_talk_attachments(&tmp, "dev-node", "node-abc", &req).unwrap();
         assert_eq!(staged.len(), 2);
         assert_eq!(staged[0].kind, "inline_file");
+        assert_eq!(staged[0].origin_node_id, "node-abc");
+        assert!(!staged[0].inline_preview_b64.is_empty());
         assert!(is_safe_inline_raster_image(&staged[0].mime));
         assert!(!is_safe_inline_raster_image(&staged[1].mime));
 
         let (_, mime_svg, bytes_svg) = load_staged_attachment(&tmp, &staged[1].id).unwrap();
         assert_eq!(mime_svg, "image/svg+xml");
         assert_eq!(bytes_svg, b"<svg onload=alert(1)>");
+
+        // Chunked authorized read & path traversal rejection
+        let test_vault = VaultManager::open(tmp.join("vault")).unwrap();
+        assert!(read_authorized_talk_attachment_chunk(
+            &test_vault,
+            &tmp,
+            "../etc/passwd",
+            0,
+            4096
+        )
+        .is_err());
+        let (meta, chunk) = read_authorized_talk_attachment_chunk(
+            &test_vault,
+            &tmp,
+            &staged[0].id,
+            0,
+            4096,
+        )
+        .unwrap();
+        assert!(meta.eof);
+        assert_eq!(chunk, b"fake-png-bytes");
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

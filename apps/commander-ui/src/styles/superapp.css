@@ -332,6 +332,7 @@
 .prj-folder-form input,
 .prj-folder-form select,
 .talk-composer input,
+.talk-composer textarea,
 .talk-composer select {
   padding: 6px 8px;
   border-radius: 7px;
@@ -705,7 +706,24 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
+}
+
+.talk-composer textarea {
+  flex: 1;
+  min-width: 140px;
+  min-height: 36px;
+  max-height: 112px;
+  resize: none;
+  overflow-y: auto;
+  line-height: 1.38;
+  font-family: inherit;
+}
+
+.talk-chat-pane-drop {
+  outline: 2px dashed var(--accent, #2563eb);
+  outline-offset: -4px;
+  border-radius: 10px;
 }
 
 .talk-notes-panel {

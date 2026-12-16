@@ -31,7 +31,8 @@ pub use protocol::TransferProgress;
 pub use remote::{
     DiscoveredRemotePeer, LAN_BEACON_PORT, MeshPeerRecord, QueueRpcFuture, QueueRpcHandler,
     QueueShardExecReq, QueueShardExecResp, REMOTE_ALPN, RemoteP2pNode, RemoteRpcOp, RemoteRpcResp,
-    RemoteThumbMeta, TalkP2pEnvelope, TalkRpcFuture, TalkRpcHandler, peer_matches_identity,
+    RemoteThumbMeta, TalkAttachmentChunkMeta, TalkAttachmentRpcFuture, TalkAttachmentRpcHandler,
+    TalkP2pEnvelope, TalkRpcFuture, TalkRpcHandler, peer_matches_identity,
 };
 pub use remote_host::{
     HostPermissionStatus, RemoteDisplayInfo, RemoteInputEvent, RemoteInputResult,

@@ -98,6 +98,12 @@ pub struct TalkOverlayCapabilitiesDto {
     pub macos_floating_dock: bool,
 }
 
+#[derive(Clone, Serialize)]
+pub struct TalkOverlayVisibilityDto {
+    pub bubble_visible: bool,
+    pub popover_visible: bool,
+}
+
 #[tauri::command]
 pub fn get_talk_overlay_capabilities() -> TalkOverlayCapabilitiesDto {
     #[cfg(target_os = "android")]
@@ -172,11 +178,44 @@ mod desktop {
     const BUBBLE_LABEL: &str = "talk-bubble";
     const POPOVER_LABEL: &str = "talk-popover";
     const BUBBLE_W: f64 = 72.0;
-    const BUBBLE_H: f64 = 404.0;
-    const POPOVER_W: f64 = 440.0;
-    const POPOVER_H: f64 = 600.0;
+    const BUBBLE_H: f64 = 396.0;
+    const POPOVER_W: f64 = 416.0;
+    const POPOVER_H: f64 = 576.0;
 
     static LAST_POPOVER_TAB: Mutex<String> = Mutex::new(String::new());
+
+    pub fn emit_overlay_state(app: &tauri::AppHandle) {
+        let bubble_visible = app
+            .get_webview_window(BUBBLE_LABEL)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        let popover_visible = app
+            .get_webview_window(POPOVER_LABEL)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        let _ = app.emit(
+            "talk-overlay-state",
+            super::TalkOverlayVisibilityDto {
+                bubble_visible,
+                popover_visible,
+            },
+        );
+    }
+
+    pub fn get_visibility_state_impl(app: &tauri::AppHandle) -> super::TalkOverlayVisibilityDto {
+        let bubble_visible = app
+            .get_webview_window(BUBBLE_LABEL)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        let popover_visible = app
+            .get_webview_window(POPOVER_LABEL)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        super::TalkOverlayVisibilityDto {
+            bubble_visible,
+            popover_visible,
+        }
+    }
 
     fn sanitize_channel_id(raw: &str) -> String {
         raw.chars()
@@ -272,9 +311,17 @@ mod desktop {
 
     pub fn show_talk_bubble_impl(app: &tauri::AppHandle) -> Result<(), String> {
         if let Some(existing) = app.get_webview_window(BUBBLE_LABEL) {
+            let (mx, my, mw, mh) = monitor_work_bounds(app, Some(&existing));
+            let scale = existing.scale_factor().unwrap_or(1.0).max(1.0);
+            if let Ok(pos) = existing.outer_position() {
+                let cx = (pos.x as f64 / scale).clamp(mx, (mx + mw - BUBBLE_W).max(mx));
+                let cy = (pos.y as f64 / scale).clamp(my + 12.0, (my + mh - BUBBLE_H - 12.0).max(my + 12.0));
+                let _ = existing.set_position(tauri::Position::Logical(LogicalPosition::new(cx, cy)));
+            }
             apply_win11_rounded_corners(&existing);
             let _ = existing.show();
             let _ = existing.unminimize();
+            emit_overlay_state(app);
             return Ok(());
         }
 
@@ -300,6 +347,7 @@ mod desktop {
             .map_err(|e| e.to_string())?;
         apply_win11_rounded_corners(&bub);
         let _ = bub.show();
+        emit_overlay_state(app);
         Ok(())
     }
 
@@ -310,6 +358,7 @@ mod desktop {
         if let Some(bub) = app.get_webview_window(BUBBLE_LABEL) {
             let _ = bub.hide();
         }
+        emit_overlay_state(app);
         Ok(())
     }
 
@@ -380,6 +429,7 @@ mod desktop {
             };
             if visible && clean_ch.is_none() && same_tab {
                 let _ = pop.hide();
+                emit_overlay_state(app);
                 return Ok(());
             }
             apply_win11_rounded_corners(&pop);
@@ -405,6 +455,7 @@ mod desktop {
                 }
                 let _ = app.emit("talk-popover-tab", serde_json::json!({ "tab": t }));
             }
+            emit_overlay_state(app);
             return Ok(());
         }
 
@@ -433,15 +484,50 @@ mod desktop {
         position_popover_next_to_bubble(app, &pop);
         let _ = pop.show();
         let _ = pop.set_focus();
+        emit_overlay_state(app);
         Ok(())
+    }
+
+    pub fn open_talk_quick_hub_impl(
+        app: &tauri::AppHandle,
+        tab: Option<String>,
+    ) -> Result<(), String> {
+        show_talk_bubble_impl(app)?;
+        let eff_tab = sanitize_tab(tab.as_deref());
+        if let Some(pop) = app.get_webview_window(POPOVER_LABEL) {
+            apply_win11_rounded_corners(&pop);
+            position_popover_next_to_bubble(app, &pop);
+            let _ = pop.show();
+            let _ = pop.unminimize();
+            let _ = pop.set_focus();
+            if let Ok(mut guard) = LAST_POPOVER_TAB.lock() {
+                *guard = eff_tab.clone();
+            }
+            if tab.is_some() {
+                let _ = app.emit("talk-popover-tab", serde_json::json!({ "tab": eff_tab }));
+            }
+            emit_overlay_state(app);
+            return Ok(());
+        }
+        toggle_talk_popover_impl(app, None, Some(eff_tab))
     }
 
     pub fn toggle_talk_quick_hub_impl(
         app: &tauri::AppHandle,
         tab: Option<String>,
     ) -> Result<(), String> {
-        show_talk_bubble_impl(app)?;
-        toggle_talk_popover_impl(app, None, tab)
+        let bubble_up = app
+            .get_webview_window(BUBBLE_LABEL)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        let pop_up = app
+            .get_webview_window(POPOVER_LABEL)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        if tab.is_none() && bubble_up && pop_up {
+            return hide_talk_bubble_impl(app);
+        }
+        open_talk_quick_hub_impl(app, tab)
     }
 
     pub fn open_pass_app_in_main_impl(
@@ -642,6 +728,39 @@ pub async fn toggle_talk_quick_hub(
     _tab: Option<String>,
 ) -> Result<(), String> {
     Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub async fn open_talk_quick_hub(
+    app: tauri::AppHandle,
+    tab: Option<String>,
+) -> Result<(), String> {
+    desktop::open_talk_quick_hub_impl(&app, tab)
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn open_talk_quick_hub(
+    _app: tauri::AppHandle,
+    _tab: Option<String>,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub fn get_talk_overlay_state(app: tauri::AppHandle) -> TalkOverlayVisibilityDto {
+    desktop::get_visibility_state_impl(&app)
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn get_talk_overlay_state(_app: tauri::AppHandle) -> TalkOverlayVisibilityDto {
+    TalkOverlayVisibilityDto {
+        bubble_visible: false,
+        popover_visible: false,
+    }
 }
 
 #[cfg(not(mobile))]

@@ -49,13 +49,16 @@ import {
   clearPendingTalkBubble,
   connectSignalSocket,
   getTalkAttachmentUrl,
+  getTalkOverlayState,
   hideTalkBubble,
+  openTalkQuickHub,
+  saveTalkAttachment,
   setTalkActiveView,
   showTalkBubble,
 } from "../api/client";
 import { normalizeTalkNotificationPrefs } from "../utils/talkNotifications";
 import type { TalkAttachmentDto, TalkNotificationPrefsDto } from "../types/api";
-import { isImeComposing } from "../utils/keyboard";
+import { isEnterSubmit, isImeComposing } from "../utils/keyboard";
 import { formatBytesShort } from "../utils/browseUtils";
 import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type {
@@ -122,27 +125,44 @@ interface TriggerSuggestion {
   value: string;
 }
 
+function readTalkFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || "");
+      const idx = res.indexOf(",");
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = () => reject(reader.error || new Error("File read failed"));
+    reader.readAsDataURL(file);
+  });
+}
+
 function renderMessageWithChips(text: string): React.ReactNode {
-  const parts = text.split(/([@+#](?:"[^"]+"|[\p{L}\p{N}._-]{2,48}))/gu);
+  const parts = text.split(/([@+#](?:"[^"\n]{1,80}"|[\p{L}\p{N}._-]{2,48}))/gu);
   return parts.map((part, i) => {
+    const displayPart =
+      part.length > 3 && part[1] === '"' && part.endsWith('"')
+        ? part[0] + part.slice(2, -1)
+        : part;
     if (part.startsWith("@")) {
       return (
         <span key={i} className="talk-chip chip-mention">
-          {part}
+          {displayPart}
         </span>
       );
     }
     if (part.startsWith("+")) {
       return (
         <span key={i} className="talk-chip chip-project">
-          {part}
+          {displayPart}
         </span>
       );
     }
     if (part.startsWith("#")) {
       return (
         <span key={i} className="talk-chip chip-task">
-          {part}
+          {displayPart}
         </span>
       );
     }
@@ -316,9 +336,13 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const [pendingAttachments, setPendingAttachments] = useState<BrowsePassSelectedItem[]>([]);
   const [attachBrowseOpen, setAttachBrowseOpen] = useState(false);
   const [attUrlCache, setAttUrlCache] = useState<Record<string, string>>({});
+  const [attErrorMap, setAttErrorMap] = useState<Record<string, boolean>>({});
+  const [savingAttId, setSavingAttId] = useState<string | null>(null);
+  const [overlayVisible, setOverlayVisible] = useState(false);
+  const [dragOverComposer, setDragOverComposer] = useState(false);
   const [subtitleLang, setSubtitleLang] = useState("en");
   const [liveSubtitle, setLiveSubtitle] = useState("");
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
 
   // @ / + / # Trigger Autocomplete
@@ -552,6 +576,25 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
             )
           );
         }
+      } else if (env.type === "talk_attachment_ready" && env.payload) {
+        const ready = env.payload as { att_id?: string };
+        const attId = ready.att_id;
+        if (attId) {
+          setAttErrorMap((prev) => {
+            if (!prev[attId]) return prev;
+            const copy = { ...prev };
+            delete copy[attId];
+            return copy;
+          });
+          void getTalkAttachmentUrl(attId)
+            .then((u) =>
+              setAttUrlCache((prev) => ({
+                ...prev,
+                [attId]: `${u}${u.includes("?") ? "&" : "?"}t=${Date.now()}`,
+              }))
+            )
+            .catch(() => {});
+        }
       } else if (env.type === "talk_signal" && env.payload) {
         const sig = env.payload as { room?: string; peer?: string; type?: string };
         if (sig.type === "presence_join" && sig.room && sig.room.startsWith("call:")) {
@@ -679,40 +722,119 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       .catch(() => {});
   }, []);
 
-  const handleToggleBubbleQuick = async () => {
-    const next = normalizeTalkNotificationPrefs({
-      ...notifyPrefs,
-      bubble_enabled: !notifyPrefs.bubble_enabled,
-    });
-    setNotifyPrefs(next);
-    try {
-      const saved = await api.talkNotificationPrefsSet(next);
-      setNotifyPrefs(saved);
-      if (window.SkillPassAndroid) {
-        if (saved.bubble_enabled) {
-          onShowToast(
-            tr(
-              "Android Chat Buborékok bekapcsolva. Szükség esetén engedélyezd a rendszerbeállításokban.",
-              "Android Chat Bubbles enabled. Allow bubbles in system settings if prompted."
-            )
-          );
-        } else {
-          onShowToast(tr("Chat Head buborék kikapcsolva.", "Floating Chat Head disabled."));
-        }
-        return;
+  useEffect(() => {
+    if (window.SkillPassAndroid) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void getTalkOverlayState()
+      .then((s) => {
+        if (active) setOverlayVisible(Boolean(s.bubble_visible || s.popover_visible));
+      })
+      .catch(() => {});
+    import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<{ bubble_visible?: boolean; popover_visible?: boolean }>("talk-overlay-state", (ev) => {
+          if (active && ev.payload) {
+            setOverlayVisible(Boolean(ev.payload.bubble_visible || ev.payload.popover_visible));
+          }
+        })
+      )
+      .then((fn) => {
+        if (!active) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 36), 112)}px`;
+  }, [msgInput]);
+
+  const stageUploadedFilesToComposer = async (fileList: FileList | File[]) => {
+    const arr = Array.from(fileList);
+    if (arr.length === 0) return;
+    const queued: BrowsePassSelectedItem[] = [];
+    for (const file of arr.slice(0, 12)) {
+      if (file.size > 32 * 1024 * 1024) {
+        onShowToast(
+          trf("{0} túl nagy (>32 MB); használd a BrowsePass ablakot.", "{0} exceeds 32 MB; use BrowsePass.", [
+            file.name,
+          ])
+        );
+        continue;
       }
-      if (saved.bubble_enabled && !saved.notify_dnd) {
-        await showTalkBubble();
+      const b64 = await readTalkFileAsBase64(file);
+      queued.push({
+        uri: `upload://${Date.now()}_${file.name}`,
+        name: file.name,
+        isDir: false,
+        sizeBytes: file.size,
+        uploadedFile: {
+          name: file.name,
+          mime: file.type || "application/octet-stream",
+          data_base64: b64,
+        },
+      });
+    }
+    if (queued.length > 0) {
+      setPendingAttachments((prev) => [...prev, ...queued].slice(0, 12));
+      onShowToast(trf("{0} fájl csatolva", "{0} file(s) attached", [queued.length]));
+    }
+  };
+
+  const handleToggleBubbleQuick = async () => {
+    if (window.SkillPassAndroid) {
+      const next = normalizeTalkNotificationPrefs({
+        ...notifyPrefs,
+        bubble_enabled: !notifyPrefs.bubble_enabled,
+      });
+      setNotifyPrefs(next);
+      try {
+        const saved = await api.talkNotificationPrefsSet(next);
+        setNotifyPrefs(saved);
+        onShowToast(
+          saved.bubble_enabled
+            ? tr(
+                "Android Chat Buborékok bekapcsolva. Szükség esetén engedélyezd a rendszerbeállításokban.",
+                "Android Chat Bubbles enabled. Allow bubbles in system settings if prompted."
+              )
+            : tr("Chat Head buborék kikapcsolva.", "Floating Chat Head disabled.")
+        );
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    const wantShow = !overlayVisible;
+    try {
+      if (wantShow) {
+        if (!notifyPrefs.bubble_enabled || notifyPrefs.notify_dnd) {
+          const next = normalizeTalkNotificationPrefs({
+            ...notifyPrefs,
+            bubble_enabled: true,
+            notify_dnd: false,
+          });
+          setNotifyPrefs(next);
+          await api.talkNotificationPrefsSet(next).catch(() => {});
+        }
+        await openTalkQuickHub("chat");
+        setOverlayVisible(true);
+        onShowToast(tr("Lebegő Chat Heads megnyitva.", "Floating Chat Heads opened."));
       } else {
         await hideTalkBubble();
+        setOverlayVisible(false);
+        onShowToast(tr("Lebegő Chat Heads elrejtve.", "Floating Chat Heads hidden."));
       }
-      onShowToast(
-        saved.bubble_enabled
-          ? tr("Lebegő Chat Head buborék bekapcsolva.", "Floating Chat Head enabled.")
-          : tr("Lebegő Chat Head buborék elrejtve.", "Floating Chat Head hidden.")
-      );
     } catch {
-      // ignore
+      await showTalkBubble().catch(() => {});
     }
   };
 
@@ -834,14 +956,27 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const detectTrigger = (val: string, caretPos: number | null) => {
     const pos = caretPos ?? val.length;
     const before = val.slice(0, pos);
-    const m = /(?:^|\s)([@+#])([^\s"]*)$/.exec(before);
-    if (!m) {
+    const quoted = /(?:^|\s)([@+#])"([^"\n]{0,80})$/.exec(before);
+    if (quoted) {
+      const sigil = quoted[1] as "@" | "+" | "#";
+      const query = quoted[2];
+      const startIdx = before.length - (query.length + 2);
+      setTriggerMatch({ sigil, query, startIdx, endIdx: pos });
+      setTriggerHighlight(0);
+      return;
+    }
+    const unquoted = /(?:^|\s)([@+#])([^\n",.;!?]{0,60})$/.exec(before);
+    if (!unquoted) {
       setTriggerMatch(null);
       return;
     }
-    const sigil = m[1] as "@" | "+" | "#";
-    const query = m[2];
-    const startIdx = before.length - query.length - 1;
+    const sigil = unquoted[1] as "@" | "+" | "#";
+    const query = unquoted[2];
+    if (query.trimStart().split(/\s+/).filter(Boolean).length > 4) {
+      setTriggerMatch(null);
+      return;
+    }
+    const startIdx = before.length - (query.length + 1);
     setTriggerMatch({ sigil, query, startIdx, endIdx: pos });
     setTriggerHighlight(0);
   };
@@ -1016,7 +1151,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
 
   const handleSelectSuggestion = async (item: TriggerSuggestion) => {
     if (!triggerMatch) return;
-    const tokenText = item.value.includes(" ")
+    const rawRest = msgInput.slice(triggerMatch.endIdx);
+    const trailing = rawRest.startsWith('"') ? rawRest.slice(1) : rawRest;
+    const tokenText = /\s/.test(item.value)
       ? `${triggerMatch.sigil}"${item.value}"`
       : `${triggerMatch.sigil}${item.value}`;
 
@@ -1033,12 +1170,12 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       } else if (triggerMatch.sigil === "+") {
         const prj = await ensureAndLinkProject(item.value, !item.isCreate);
         if (prj) {
-          const cleanTok = prj.name.includes(" ") ? `+"${prj.name}"` : `+${prj.name}`;
+          const cleanTok = /\s/.test(prj.name) ? `+"${prj.name}"` : `+${prj.name}`;
           const next =
             msgInput.slice(0, triggerMatch.startIdx) +
             cleanTok +
             " " +
-            msgInput.slice(triggerMatch.endIdx);
+            trailing;
           setMsgInput(next);
           setTriggerMatch(null);
           inputRef.current?.focus();
@@ -1055,7 +1192,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       msgInput.slice(0, triggerMatch.startIdx) +
       tokenText +
       " " +
-      msgInput.slice(triggerMatch.endIdx);
+      trailing;
     setMsgInput(next);
     setTriggerMatch(null);
     inputRef.current?.focus();
@@ -1473,7 +1610,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
 
   const insertSigil = (sigil: "@" | "+" | "#") => {
     const sep = msgInput && !msgInput.endsWith(" ") ? " " : "";
-    const next = `${msgInput}${sep}${sigil}`;
+    const next = `${msgInput}${sep}${sigil}"`;
     setMsgInput(next);
     detectTrigger(next, next.length);
     inputRef.current?.focus();
@@ -2299,18 +2436,22 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                   <button
                     type="button"
-                    className={`btn-sm${notifyPrefs.bubble_enabled ? " primary" : ""}`}
+                    className={`btn-sm${overlayVisible || (window.SkillPassAndroid && notifyPrefs.bubble_enabled) ? " primary" : ""}`}
                     onClick={() => void handleToggleBubbleQuick()}
                     title={
-                      notifyPrefs.bubble_enabled
-                        ? tr("Chat Head buborék BE — kattints a kikapcsoláshoz", "Floating Chat Head ON — click to hide")
-                        : tr("Chat Head buborék KI — kattints a bekapcsoláshoz", "Floating Chat Head OFF — click to enable")
+                      overlayVisible
+                        ? tr("Lebegő Chat Heads nyitva — kattints az elrejtéshez", "Floating Chat Heads open — click to hide")
+                        : tr("Lebegő Chat Heads megnyitása (gyors felugró chat)", "Open Floating Chat Heads (quick hub)")
                     }
                   >
                     <MessageCircle size={13} />{" "}
-                    {notifyPrefs.bubble_enabled
-                      ? tr("Buborék BE", "Bubble ON")
-                      : tr("Buborék KI", "Bubble OFF")}
+                    {window.SkillPassAndroid
+                      ? notifyPrefs.bubble_enabled
+                        ? tr("Buborék BE", "Bubble ON")
+                        : tr("Buborék KI", "Bubble OFF")
+                      : overlayVisible
+                        ? tr("Lebegő fejek elrejtése", "Hide Floating Heads")
+                        : tr("Lebegő fejek megnyitása", "Open Floating Heads")}
                   </button>
                   <button
                     type="button"
@@ -2455,7 +2596,26 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                   </div>
                 )}
 
-                <div className="talk-messages-scroll" ref={messagesScrollRef}>
+                <div
+                  className={`talk-messages-scroll${dragOverComposer ? " talk-chat-pane-drop" : ""}`}
+                  ref={messagesScrollRef}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer?.types?.includes("Files")) {
+                      e.preventDefault();
+                      if (!dragOverComposer) setDragOverComposer(true);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverComposer) setDragOverComposer(false);
+                  }}
+                  onDrop={(e) => {
+                    if (dragOverComposer) setDragOverComposer(false);
+                    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+                      e.preventDefault();
+                      void stageUploadedFilesToComposer(e.dataTransfer.files);
+                    }
+                  }}
+                >
                   {visibleMessages.length === 0 ? (
                     <div className="muted-sm" style={{ padding: 16 }}>
                       {tr(
@@ -2550,15 +2710,22 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                             {m.attachments && m.attachments.length > 0 ? (
                               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                                 {m.attachments.map((att) => {
-                                  const isRasterImg = ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
-                                    (att.mime || "").toLowerCase()
-                                  );
+                                  const isRasterImg =
+                                    ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
+                                      (att.mime || "").toLowerCase()
+                                    ) || /\.(png|jpe?g|webp|gif)$/i.test(att.name || "");
                                   const resolvedUrl = attUrlCache[att.id];
-                                  if (isRasterImg && att.download_url && !resolvedUrl) {
+                                  const inlineUrl = att.inline_preview_b64
+                                    ? `data:${att.mime || "image/jpeg"};base64,${att.inline_preview_b64}`
+                                    : "";
+                                  if (isRasterImg && att.download_url && !resolvedUrl && !attErrorMap[att.id]) {
                                     void getTalkAttachmentUrl(att.id)
                                       .then((u) => setAttUrlCache((prev) => ({ ...prev, [att.id]: u })))
-                                      .catch(() => {});
+                                      .catch(() =>
+                                        setAttErrorMap((prev) => ({ ...prev, [att.id]: true }))
+                                      );
                                   }
+                                  const previewSrc = (!attErrorMap[att.id] && resolvedUrl) || inlineUrl;
                                   return (
                                     <div
                                       key={att.id}
@@ -2570,16 +2737,19 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                                         display: "flex",
                                         flexDirection: "column",
                                         gap: 4,
-                                        maxWidth: 260,
+                                        maxWidth: 270,
                                       }}
                                     >
-                                      {isRasterImg && resolvedUrl && (
+                                      {isRasterImg && previewSrc && (
                                         <img
-                                          src={resolvedUrl}
+                                          src={previewSrc}
                                           alt={att.name}
+                                          onError={() =>
+                                            setAttErrorMap((prev) => ({ ...prev, [att.id]: true }))
+                                          }
                                           style={{
-                                            maxWidth: 220,
-                                            maxHeight: 140,
+                                            maxWidth: 230,
+                                            maxHeight: 150,
                                             borderRadius: 6,
                                             objectFit: "cover",
                                           }}
@@ -2594,18 +2764,52 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                                           <span className="muted-sm">{formatBytesShort(att.size_bytes)}</span>
                                         )}
                                       </div>
-                                      <div style={{ display: "flex", gap: 6 }}>
+                                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                                         {att.download_url && (
-                                          <button
-                                            type="button"
-                                            className="btn-xs"
-                                            onClick={async () => {
-                                              const u = resolvedUrl || (await getTalkAttachmentUrl(att.id));
-                                              window.open(u, "_blank", "noopener,noreferrer");
-                                            }}
-                                          >
-                                            <Download size={11} /> {tr("Letöltés", "Download")}
-                                          </button>
+                                          <>
+                                            <button
+                                              type="button"
+                                              className="btn-xs"
+                                              disabled={savingAttId === att.id}
+                                              onClick={async () => {
+                                                setSavingAttId(att.id);
+                                                try {
+                                                  const saved = await saveTalkAttachment(att.id);
+                                                  onShowToast(
+                                                    trf("Mentve ide: {0}", "Saved to {0}", [saved.saved_path])
+                                                  );
+                                                  if (saved.local_uri) {
+                                                    onOpenUriInFilePass(saved.local_uri);
+                                                  }
+                                                } catch (err) {
+                                                  onShowToast(String(err));
+                                                } finally {
+                                                  setSavingAttId(null);
+                                                }
+                                              }}
+                                            >
+                                              {savingAttId === att.id ? (
+                                                <Loader2 size={11} className="spin" />
+                                              ) : (
+                                                <FolderOpen size={11} />
+                                              )}{" "}
+                                              {tr("Mentés gépre", "Save locally")}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="btn-xs"
+                                              onClick={async () => {
+                                                try {
+                                                  const u = await getTalkAttachmentUrl(att.id, true);
+                                                  window.open(u, "_blank", "noopener,noreferrer");
+                                                } catch (err) {
+                                                  onShowToast(String(err));
+                                                }
+                                              }}
+                                            >
+                                              <Download size={11} /> {tr("Letöltés", "Download")}
+                                            </button>
+                                          </>
                                         )}
                                         {att.source_uri && (
                                           <button
@@ -2830,7 +3034,23 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                   )}
 
                   <form
-                    className="talk-composer"
+                    className={`talk-composer${dragOverComposer ? " talk-chat-pane-drop" : ""}`}
+                    onDragOver={(e) => {
+                      if (e.dataTransfer?.types?.includes("Files")) {
+                        e.preventDefault();
+                        if (!dragOverComposer) setDragOverComposer(true);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverComposer) setDragOverComposer(false);
+                    }}
+                    onDrop={(e) => {
+                      if (dragOverComposer) setDragOverComposer(false);
+                      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+                        e.preventDefault();
+                        void stageUploadedFilesToComposer(e.dataTransfer.files);
+                      }
+                    }}
                     onSubmit={(e) => {
                       e.preventDefault();
                       void sendTalkMessage(
@@ -2839,12 +3059,19 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       );
                     }}
                   >
-                    <input
+                    <textarea
                       ref={inputRef}
+                      rows={1}
                       value={msgInput}
                       onChange={(e) => {
                         setMsgInput(e.target.value);
                         detectTrigger(e.target.value, e.target.selectionStart);
+                      }}
+                      onPaste={(e) => {
+                        if (e.clipboardData?.files && e.clipboardData.files.length > 0) {
+                          e.preventDefault();
+                          void stageUploadedFilesToComposer(e.clipboardData.files);
+                        }
                       }}
                       onKeyDown={(e) => {
                         if (isImeComposing(e)) return;
@@ -2872,16 +3099,22 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                             return;
                           }
                         }
+                        if (isEnterSubmit(e)) {
+                          e.preventDefault();
+                          void sendTalkMessage(
+                            msgInput,
+                            attachUri || pendingAttachments.length > 0 ? "file" : "text"
+                          );
+                        }
                       }}
                       placeholder={
                         activeAgentObj
                           ? trf("Kérdezd {0} AI agentet...", "Ask {0} AI agent...", [activeAgentObj.name])
                           : tr(
-                              "Üzenet Windows/Mac gépekre (@ember, +projekt, #feladat)...",
-                              "Message across Windows/Mac (@person, +project, #task)..."
+                              "Üzenet (@\"Teljes Név\", +\"Projekt neve\", #\"Feladat\") · Enter küld, Shift+Enter új sor, Ctrl+V kép/fájl...",
+                              "Message (@\"Full Name\", +\"Project name\", #\"Task\") · Enter sends, Shift+Enter newline, Ctrl+V file..."
                             )
                       }
-                      style={{ flex: 1 }}
                     />
                     <button
                       type="button"

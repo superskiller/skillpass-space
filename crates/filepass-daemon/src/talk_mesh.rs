@@ -684,10 +684,29 @@ pub fn ingest_talk_from_sync_dir_blocking(
 
 pub async fn register_talk_p2p_handler(state: AppState) {
     let p2p = state.remote_p2p.clone();
+    let st_msg = state.clone();
     p2p.set_talk_handler(std::sync::Arc::new(move |env, _viewer, _allow_ctrl| {
-        let st = state.clone();
+        let st = st_msg.clone();
         Box::pin(async move { handle_incoming_talk_p2p(&st, env).await })
     }))
+    .await;
+
+    p2p.set_talk_attachment_handler(std::sync::Arc::new(
+        move |att_id, offset, max_bytes, _caller| {
+            let st = state.clone();
+            Box::pin(async move {
+                let vault = st.vault.clone();
+                let vdir = st.vault_dir.clone();
+                tokio::task::spawn_blocking(move || {
+                    crate::browse_pass::read_authorized_talk_attachment_chunk(
+                        &vault, &vdir, &att_id, offset, max_bytes,
+                    )
+                })
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?
+            })
+        },
+    ))
     .await;
 }
 
@@ -725,6 +744,31 @@ async fn handle_incoming_talk_p2p(
                     true,
                     ch_name,
                 );
+                // Automatically prefetch small/medium attachments (<= 8 MB) over P2P in the background
+                let prefetch_ids: Vec<(String, String)> = msg
+                    .attachments
+                    .iter()
+                    .filter(|a| !a.is_dir && !a.id.is_empty() && a.size_bytes <= 8 * 1024 * 1024)
+                    .map(|a| (a.id.clone(), msg.channel_id.clone()))
+                    .collect();
+                if !prefetch_ids.is_empty() {
+                    let st_bg = state.clone();
+                    tokio::spawn(async move {
+                        for (att_id, cid) in prefetch_ids {
+                            if crate::browse_pass::prefetch_talk_attachment_best_effort(&st_bg, &att_id).await {
+                                emit_local_talk_event(
+                                    &st_bg,
+                                    &format!("talk:{cid}"),
+                                    "talk_attachment_ready",
+                                    serde_json::json!({
+                                        "attachment_id": att_id,
+                                        "channel_id": cid,
+                                    }),
+                                );
+                            }
+                        }
+                    });
+                }
             }
             Ok(serde_json::json!({ "ok": true, "inserted": inserted }).to_string())
         }
@@ -1810,6 +1854,19 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
         if dev.peer_id == self_id.device_id
             || (!self_name_norm.is_empty() && (lbl_norm == self_name_norm || dev_norm == self_name_norm))
         {
+            continue;
+        }
+
+        // Collapse previously-named / reinstalled instances matching either label or raw OS device_name
+        if let Some(existing) = machines.iter_mut().find(|m| {
+            (!dev.peer_id.trim().is_empty() && m.node_id.eq_ignore_ascii_case(&dev.peer_id))
+                || (!lbl_norm.is_empty() && normalize_machine_key(&m.name) == lbl_norm)
+                || (!dev_norm.is_empty() && normalize_machine_key(&m.name) == dev_norm)
+        }) {
+            existing.last_seen_ms = existing.last_seen_ms.max(dev.last_seen_ms);
+            if existing.logged_in_user_name.trim().is_empty() && !dev.owner_name.trim().is_empty() {
+                existing.logged_in_user_name = dev.owner_name.clone();
+            }
             continue;
         }
 

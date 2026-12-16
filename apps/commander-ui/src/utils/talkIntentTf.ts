@@ -189,7 +189,7 @@ export function extractTalkTokens(text: string): {
   const projects: string[] = [];
   const tasks: string[] = [];
 
-  const rx = /(^|\s)([@+#])(?:"([^"]+)"|([\p{L}\p{N}._-]{2,48}))/gu;
+  const rx = /(^|\s)([@+#])(?:"([^"\n]{1,80})"|([\p{L}\p{N}._-]{2,48}))/gu;
   let m: RegExpExecArray | null;
   while ((m = rx.exec(text)) !== null) {
     const sigil = m[2];
@@ -222,13 +222,13 @@ function extractQuotedOrNamedSlot(text: string, mode: "project" | "task"): strin
     return (
       cleanQuoted(/(?:projekt(?:et)?|project)\s*[:=]\s*"([^"]{2,60})"/i) ||
       cleanQuoted(/(?:projekt(?:et)?|project)\s+([A-Z\u00c1\u00c9\u00cd\u00d3\u00d6\u0150\u00da\u00dc\u0170][^\n,.!?:;]{1,40})/u) ||
-      cleanQuoted(/\+"([^"]{2,48})"/) ||
+      cleanQuoted(/\+"([^"\n]{2,80})"/) ||
       ""
     );
   }
   return (
     cleanQuoted(/(?:feladat(?:ot)?|teend\u0151(?:t)?|task)\s*[:=]\s*"([^"]{2,80})"/i) ||
-    cleanQuoted(/#"([^"]{2,60})"/) ||
+    cleanQuoted(/#"([^"\n]{2,80})"/) ||
     ""
   );
 }
@@ -270,8 +270,8 @@ export async function analyzeTalkIntent(
   }
 
   // Hybrid reinforcement when explicit Hungarian/English trigger patterns appear cleanly
-  const mentionsProject = /projekt|project|\+[\p{L}\p{N}_-]+/u.test(norm) || tokens.projects.length > 0;
-  const mentionsTask = /feladat|teendo|task|#[\p{L}\p{N}_-]+/u.test(norm) || tokens.tasks.length > 0;
+  const mentionsProject = /projekt|project|\+(?:"[^"]+"|[\p{L}\p{N}_-]+)/u.test(norm) || tokens.projects.length > 0;
+  const mentionsTask = /feladat|teendo|task|#(?:"[^"]+"|[\p{L}\p{N}_-]+)/u.test(norm) || tokens.tasks.length > 0;
   const mentionsAction = /csinal|hozz|letre|legyen|create|add|indits|keszit|abba|bele/.test(norm);
 
   if (mentionsProject && mentionsTask && (mentionsAction || tokens.projects.length > 0)) {
@@ -300,7 +300,7 @@ export async function analyzeTalkIntent(
     translatePair(activeLang, "Új TalkPass Projekt", "New TalkPass Project");
 
   const strippedFallbackTitle = trimmed
-    .replace(/(^|\s)[@+#][^\s]+/g, "")
+    .replace(/(^|\s)[@+#](?:"[^"\n]+"|[^\s]+)/g, "")
     .replace(
       /\b(csin\u00e1lj|csinalj|hozz l\u00e9tre|legyen|egy|\u00faj|projektet|projekt|\u00e9s|abba|benne|ez|a|feladat|legyen benne)\b/gi,
       " "

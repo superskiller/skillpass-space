@@ -1073,6 +1073,10 @@ fn build_router_and_state(
             get(browse_pass::talk_get_attachment_handler),
         )
         .route(
+            "/api/talk/attachments/{att_id}/save",
+            post(browse_pass::talk_save_attachment_handler),
+        )
+        .route(
             "/api/talk/channels/{id}/convert",
             post(superapp::talk_convert_handler),
         )

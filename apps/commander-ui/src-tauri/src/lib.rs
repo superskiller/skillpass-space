@@ -318,13 +318,20 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
     )?;
     let nav_talkpass = MenuItem::with_id(app, "nav_talkpass", "TalkPass", true, None::<&str>)?;
     #[cfg(target_os = "macos")]
-    let bubble_menu_label = "TalkPass — Lebegő Space Dock (⌥⇧Space)";
+    let hub_menu_label = "💬 TalkPass Gyors Chat (⌥⇧Space)";
     #[cfg(not(target_os = "macos"))]
-    let bubble_menu_label = "TalkPass — Lebegő Space Dock (Alt+Shift+Space)";
+    let hub_menu_label = "💬 TalkPass Gyors Chat (Alt+Shift+Space)";
+    let toggle_talk_hub_menu = MenuItem::with_id(
+        app,
+        "toggle_talk_hub",
+        hub_menu_label,
+        true,
+        None::<&str>,
+    )?;
     let toggle_talk_bubble = MenuItem::with_id(
         app,
         "toggle_talk_bubble",
-        bubble_menu_label,
+        "🫧 TalkPass Lebegő Fejek (Megjelenítés / Elrejtés)",
         true,
         None::<&str>,
     )?;
@@ -372,6 +379,8 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
         &[
             &version_header,
             &open_space,
+            &toggle_talk_hub_menu,
+            &toggle_talk_bubble,
             &sep1,
             &nav_filepass,
             &nav_sync,
@@ -383,7 +392,6 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
             &nav_drives,
             &nav_skillpass_id,
             &nav_talkpass,
-            &toggle_talk_bubble,
             &nav_nodepass,
             &nav_copypass,
             &nav_screenpass,
@@ -517,6 +525,12 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         channel_id: None,
                     },
                 ),
+                "toggle_talk_hub" => {
+                    let app_cl = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = talk_overlay::toggle_talk_quick_hub(app_cl, None).await;
+                    });
+                }
                 "toggle_talk_bubble" => {
                     let app_cl = app.clone();
                     tauri::async_runtime::spawn(async move {
@@ -525,7 +539,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         {
                             let _ = talk_overlay::hide_talk_bubble(app_cl).await;
                         } else {
-                            let _ = talk_overlay::toggle_talk_quick_hub(app_cl, None).await;
+                            let _ = talk_overlay::show_talk_bubble(app_cl).await;
                         }
                     });
                 }
@@ -1165,12 +1179,14 @@ pub fn run() {
             set_autostart_enabled,
             get_global_shortcuts,
             talk_overlay::get_talk_overlay_capabilities,
+            talk_overlay::get_talk_overlay_state,
             talk_overlay::show_talk_bubble,
             talk_overlay::hide_talk_bubble,
             talk_overlay::move_talk_bubble_by,
             talk_overlay::snap_talk_bubble_to_edge,
             talk_overlay::toggle_talk_popover,
             talk_overlay::toggle_talk_quick_hub,
+            talk_overlay::open_talk_quick_hub,
             talk_overlay::open_pass_app_in_main,
             talk_overlay::open_talk_channel_in_main,
             talk_overlay::send_talk_native_notification,

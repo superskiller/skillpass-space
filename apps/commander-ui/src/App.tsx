@@ -494,6 +494,11 @@ const MainSpaceApp: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
+    try {
+      window.localStorage.setItem("fp_theme", theme);
+    } catch {
+      // ignore storage errors
+    }
     syncAndroidTheme(theme === "dark");
   }, [theme]);
 

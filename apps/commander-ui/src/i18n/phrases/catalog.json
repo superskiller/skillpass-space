@@ -341,7 +341,7 @@
   ],
   "{0} exceeds 32 MB; use BrowsePass.": [
     "{0} túl nagy (>32 MB); használd a BrowsePass linket.",
-    "Core UI"
+    "TalkPass & AI"
   ],
   "{0} faces blurred": [
     "{0} arc kockázva",
@@ -350,6 +350,10 @@
   "{0} file(s) · {1} folder(s)": [
     "{0} fájl · {1} mappa",
     "Core UI"
+  ],
+  "{0} file(s) attached": [
+    "{0} fájl csatolva",
+    "TalkPass & AI"
   ],
   "{0} files · {1} PII tokens · {2} secrets · {3} ContactsPass created": [
     "{0} fájl · {1} PII token · {2} titok · {3} új ContactsPass",
@@ -3187,6 +3191,10 @@
     "Tallózás (Fájl / Mappa)",
     "QueuePass"
   ],
+  "Browse rooms, people & machines": [
+    "Szobák, emberek és gépek böngészése",
+    "Core UI"
+  ],
   "Browsed folder:": [
     "Böngészett mappa:",
     "EditPass"
@@ -5883,6 +5891,10 @@
     "Letöltés",
     "SpaceHub"
   ],
+  "Download error": [
+    "Letöltési hiba",
+    "Core UI"
+  ],
   "Download MLX or Ollama models, or run a machine scan.": [
     "Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.",
     "AgentPass"
@@ -7339,20 +7351,24 @@
     "Chat Head buborék kikapcsolva.",
     "TalkPass & AI"
   ],
-  "Floating Chat Head enabled.": [
-    "Lebegő Chat Head buborék bekapcsolva.",
-    "TalkPass & AI"
-  ],
-  "Floating Chat Head hidden.": [
-    "Lebegő Chat Head buborék elrejtve.",
-    "TalkPass & AI"
-  ],
   "Floating Chat Head OFF — click to enable": [
     "Chat Head buborék KI — kattints a bekapcsoláshoz",
     "TalkPass & AI"
   ],
   "Floating Chat Head ON — click to hide": [
     "Chat Head buborék BE — kattints a kikapcsoláshoz",
+    "TalkPass & AI"
+  ],
+  "Floating Chat Heads hidden.": [
+    "Lebegő Chat Heads elrejtve.",
+    "TalkPass & AI"
+  ],
+  "Floating Chat Heads open — click to hide": [
+    "Lebegő Chat Heads nyitva — kattints az elrejtéshez",
+    "TalkPass & AI"
+  ],
+  "Floating Chat Heads opened.": [
+    "Lebegő Chat Heads megnyitva.",
     "TalkPass & AI"
   ],
   "Folder": [
@@ -7982,6 +7998,10 @@
   "Hide dock (restore: {0} or Tray)": [
     "Dock elrejtése (visszahívás: {0} vagy Tálca)",
     "Core UI"
+  ],
+  "Hide Floating Heads": [
+    "Lebegő fejek elrejtése",
+    "TalkPass & AI"
   ],
   "Hide Guide": [
     "Útmutató elrejtése",
@@ -10011,8 +10031,8 @@
     "Mesh meghívó URI kimásolva a vágólapra.",
     "Settings & Auth"
   ],
-  "Message across Windows/Mac (@person, +project, #task)...": [
-    "Üzenet Windows/Mac gépekre (@ember, +projekt, #feladat)...",
+  "Message (@\"Full Name\", +\"Project name\", #\"Task\") · Enter sends, Shift+Enter newline, Ctrl+V file...": [
+    "Üzenet (@\"Teljes Név\", +\"Projekt neve\", #\"Feladat\") · Enter küld, Shift+Enter új sor, Ctrl+V kép/fájl...",
     "TalkPass & AI"
   ],
   "Message dispatched": [
@@ -11630,6 +11650,14 @@
   "Open Face Pixelator": [
     "Arc-kockázó megnyitása",
     "Core UI"
+  ],
+  "Open Floating Chat Heads (quick hub)": [
+    "Lebegő Chat Heads megnyitása (gyors felugró chat)",
+    "TalkPass & AI"
+  ],
+  "Open Floating Heads": [
+    "Lebegő fejek megnyitása",
+    "TalkPass & AI"
   ],
   "Open folder": [
     "Mappa megnyitása",
@@ -14015,6 +14043,10 @@
     "Szobák & Gépek",
     "Core UI"
   ],
+  "Rooms & People": [
+    "Szobák & Emberek",
+    "Core UI"
+  ],
   "rows": [
     "sor",
     "EditPass"
@@ -14263,6 +14295,10 @@
     "Mentés ide",
     "Core UI"
   ],
+  "Save locally": [
+    "Mentés gépre",
+    "TalkPass & AI"
+  ],
   "Save Locally": [
     "Mentés ~/SkillPass/ScreenPass",
     "ScreenPass"
@@ -14302,6 +14338,10 @@
   "Save to ClipPass": [
     "Mentés ClipPass-ba",
     "ClipPass"
+  ],
+  "Save to Disk": [
+    "Mentés gépre",
+    "Core UI"
   ],
   "Save to Folder…": [
     "Mentés mappába…",
@@ -14357,7 +14397,7 @@
   ],
   "Saved to {0}": [
     "Elmentve ide: {0}",
-    "Core UI"
+    "TalkPass & AI"
   ],
   "Saved video: {0}": [
     "Videó elmentve: {0}",

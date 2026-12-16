@@ -1580,6 +1580,9 @@ export interface TalkAttachmentDto {
   kind: "inline_file" | "p2p_package" | "link" | string;
   source_uri: string;
   download_url: string;
+  origin_device_id?: string;
+  origin_node_id?: string;
+  inline_preview_b64?: string;
 }
 
 export interface TalkMessageDto {

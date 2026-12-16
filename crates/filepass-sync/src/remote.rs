@@ -244,6 +244,23 @@ pub type TalkRpcHandler =
     Arc<dyn Fn(TalkP2pEnvelope, String, bool) -> TalkRpcFuture + Send + Sync>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TalkAttachmentChunkMeta {
+    pub attachment_id: String,
+    pub name: String,
+    pub mime: String,
+    #[serde(default)]
+    pub sha256: String,
+    pub total_bytes: u64,
+    pub offset: u64,
+    pub eof: bool,
+}
+
+pub type TalkAttachmentRpcFuture =
+    Pin<Box<dyn Future<Output = Result<(TalkAttachmentChunkMeta, Vec<u8>)>> + Send>>;
+pub type TalkAttachmentRpcHandler =
+    Arc<dyn Fn(String, u64, u32, String) -> TalkAttachmentRpcFuture + Send + Sync>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueueShardExecReq {
     pub job_id: String,
     pub shard_id: String,
@@ -360,6 +377,11 @@ pub enum RemoteRpcOp {
     MonitorAdminUpdate {
         req: MonitorAdminUpdateReq,
     },
+    FetchTalkAttachment {
+        attachment_id: String,
+        offset: u64,
+        max_bytes: u32,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -401,6 +423,8 @@ pub struct RemoteRpcResp {
     pub mesh_peers: Vec<MeshPeerRecord>,
     #[serde(default)]
     pub queue_result: Option<QueueShardExecResp>,
+    #[serde(default)]
+    pub attachment_chunk: Option<TalkAttachmentChunkMeta>,
 }
 
 impl RemoteRpcResp {
@@ -417,6 +441,7 @@ impl RemoteRpcResp {
             text: String::new(),
             mesh_peers: Vec::new(),
             queue_result: None,
+            attachment_chunk: None,
         }
     }
 }
@@ -532,6 +557,7 @@ pub struct RemoteP2pNode {
     static_addrs: Arc<RwLock<HashMap<String, EndpointAddr>>>,
     conn_pool: Arc<Mutex<HashMap<String, Connection>>>,
     talk_handler: Arc<RwLock<Option<TalkRpcHandler>>>,
+    talk_attachment_handler: Arc<RwLock<Option<TalkAttachmentRpcHandler>>>,
     queue_handler: Arc<RwLock<Option<QueueRpcHandler>>>,
     monitor_admin_handler: Arc<RwLock<Option<MonitorAdminRpcHandler>>>,
     backend: Arc<dyn RemoteHostBackend>,
@@ -549,6 +575,7 @@ impl RemoteP2pNode {
             static_addrs: Arc::new(RwLock::new(HashMap::new())),
             conn_pool: Arc::new(Mutex::new(HashMap::new())),
             talk_handler: Arc::new(RwLock::new(None)),
+            talk_attachment_handler: Arc::new(RwLock::new(None)),
             queue_handler: Arc::new(RwLock::new(None)),
             monitor_admin_handler: Arc::new(RwLock::new(None)),
             backend: Arc::new(NativeRemoteHostBackend),
@@ -667,6 +694,7 @@ impl RemoteP2pNode {
             static_addrs,
             conn_pool: Arc::new(Mutex::new(HashMap::new())),
             talk_handler: Arc::new(RwLock::new(None)),
+            talk_attachment_handler: Arc::new(RwLock::new(None)),
             queue_handler: Arc::new(RwLock::new(None)),
             monitor_admin_handler: Arc::new(RwLock::new(None)),
             backend,
@@ -917,6 +945,10 @@ impl RemoteP2pNode {
         *self.talk_handler.write().await = Some(handler);
     }
 
+    pub async fn set_talk_attachment_handler(&self, handler: TalkAttachmentRpcHandler) {
+        *self.talk_attachment_handler.write().await = Some(handler);
+    }
+
     pub async fn set_queue_handler(&self, handler: QueueRpcHandler) {
         *self.queue_handler.write().await = Some(handler);
     }
@@ -967,6 +999,70 @@ impl RemoteP2pNode {
             .call_peer(target_node_id, None, RemoteRpcOp::TalkExchange { envelope })
             .await?;
         Ok(resp.text)
+    }
+
+    pub async fn fetch_talk_attachment_chunk(
+        &self,
+        target_node_id: &str,
+        attachment_id: &str,
+        offset: u64,
+        max_bytes: u32,
+    ) -> Result<(TalkAttachmentChunkMeta, Vec<u8>)> {
+        let (resp, bin) = self
+            .call_peer(
+                target_node_id,
+                None,
+                RemoteRpcOp::FetchTalkAttachment {
+                    attachment_id: attachment_id.to_string(),
+                    offset,
+                    max_bytes,
+                },
+            )
+            .await?;
+        let meta = resp
+            .attachment_chunk
+            .context("Remote peer returned no FetchTalkAttachment chunk metadata")?;
+        Ok((meta, bin))
+    }
+
+    pub async fn fetch_talk_attachment_full(
+        &self,
+        target_node_id: &str,
+        attachment_id: &str,
+        max_total_bytes: u64,
+    ) -> Result<(TalkAttachmentChunkMeta, Vec<u8>)> {
+        const CHUNK_SIZE: u32 = 512 * 1024;
+        let mut offset: u64 = 0;
+        let mut out = Vec::new();
+        let mut last_meta: Option<TalkAttachmentChunkMeta> = None;
+        for _ in 0..1024 {
+            let (meta, bin) = self
+                .fetch_talk_attachment_chunk(target_node_id, attachment_id, offset, CHUNK_SIZE)
+                .await?;
+            if meta.total_bytes > max_total_bytes {
+                anyhow::bail!(
+                    "Csatolmány ({} bytes) meghaladja a limitet ({} bytes).",
+                    meta.total_bytes,
+                    max_total_bytes
+                );
+            }
+            if out.is_empty() && meta.total_bytes > 0 {
+                out.reserve((meta.total_bytes.min(max_total_bytes)) as usize);
+            }
+            let chunk_len = bin.len() as u64;
+            if out.len() as u64 + chunk_len > max_total_bytes {
+                anyhow::bail!("Csatolmány mérete meghaladta a maximális P2P letöltési keretet.");
+            }
+            out.extend_from_slice(&bin);
+            offset = offset.saturating_add(chunk_len);
+            let done = meta.eof || chunk_len == 0 || (meta.total_bytes > 0 && offset >= meta.total_bytes);
+            last_meta = Some(meta);
+            if done {
+                break;
+            }
+        }
+        let meta = last_meta.context("Nem érkezett csatolmány-fejléc a peer gépről.")?;
+        Ok((meta, out))
     }
 
     pub async fn register_share_grant(
@@ -1296,6 +1392,7 @@ impl RemoteP2pNode {
                     text: String::new(),
                     mesh_peers: Vec::new(),
                     queue_result: None,
+                    attachment_chunk: None,
                 }
             }
             RemoteRpcOp::ListDisplays => {
@@ -1314,6 +1411,7 @@ impl RemoteP2pNode {
                     text: String::new(),
                     mesh_peers: Vec::new(),
                     queue_result: None,
+                    attachment_chunk: None,
                 }
             }
             RemoteRpcOp::CaptureDisplay {
@@ -1341,6 +1439,7 @@ impl RemoteP2pNode {
                             text: String::new(),
                             mesh_peers: Vec::new(),
                             queue_result: None,
+                            attachment_chunk: None,
                         }
                     }
                     Ok(Err(e)) => RemoteRpcResp::err(format!("{e:#}")),
@@ -1392,6 +1491,7 @@ impl RemoteP2pNode {
                             text: String::new(),
                             mesh_peers: Vec::new(),
                             queue_result: None,
+                            attachment_chunk: None,
                         }
                     }
                     Err(e) => RemoteRpcResp::err(format!("{e}")),
@@ -1420,6 +1520,7 @@ impl RemoteP2pNode {
                         text: String::new(),
                         mesh_peers: Vec::new(),
                         queue_result: None,
+                        attachment_chunk: None,
                     }
                 }
             }
@@ -1437,6 +1538,7 @@ impl RemoteP2pNode {
                     text,
                     mesh_peers: Vec::new(),
                     queue_result: None,
+                    attachment_chunk: None,
                 }
             }
             RemoteRpcOp::ClipboardPull => RemoteRpcResp {
@@ -1451,6 +1553,7 @@ impl RemoteP2pNode {
                 text: id_snap.clipboard_text,
                 mesh_peers: Vec::new(),
                 queue_result: None,
+                attachment_chunk: None,
             },
             RemoteRpcOp::TalkExchange { mut envelope } => {
                 if !caller_node_id.is_empty() {
@@ -1471,6 +1574,7 @@ impl RemoteP2pNode {
                             text: resp_text,
                             mesh_peers: Vec::new(),
                             queue_result: None,
+                            attachment_chunk: None,
                         },
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
@@ -1518,6 +1622,7 @@ impl RemoteP2pNode {
                     text: String::new(),
                     mesh_peers: response_peers,
                     queue_result: None,
+                    attachment_chunk: None,
                 }
             }
             RemoteRpcOp::QueueExecuteShard { req: shard_req } => {
@@ -1536,6 +1641,7 @@ impl RemoteP2pNode {
                             text: String::new(),
                             mesh_peers: Vec::new(),
                             queue_result: Some(res),
+                            attachment_chunk: None,
                         },
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
@@ -1559,11 +1665,51 @@ impl RemoteP2pNode {
                             text: txt,
                             mesh_peers: Vec::new(),
                             queue_result: None,
+                            attachment_chunk: None,
                         },
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
                 } else {
                     RemoteRpcResp::err("Távoli gépkezelő (RolePass) nincs inicializálva.")
+                }
+            }
+            RemoteRpcOp::FetchTalkAttachment {
+                attachment_id,
+                offset,
+                max_bytes,
+            } => {
+                let handler_opt = self.talk_attachment_handler.read().await.clone();
+                if let Some(handler) = handler_opt {
+                    let clamped_max = max_bytes.clamp(4096, 4 * 1024 * 1024);
+                    match (handler)(
+                        attachment_id,
+                        offset,
+                        clamped_max,
+                        caller_node_id.to_string(),
+                    )
+                    .await
+                    {
+                        Ok((chunk_meta, bytes)) => {
+                            bin_out = bytes;
+                            RemoteRpcResp {
+                                ok: true,
+                                error: String::new(),
+                                device_name: id_snap.device_name,
+                                os: id_snap.os,
+                                allow_control,
+                                displays: Vec::new(),
+                                thumbs: Vec::new(),
+                                input_result: None,
+                                text: String::new(),
+                                mesh_peers: Vec::new(),
+                                queue_result: None,
+                                attachment_chunk: Some(chunk_meta),
+                            }
+                        }
+                        Err(e) => RemoteRpcResp::err(format!("{e:#}")),
+                    }
+                } else {
+                    RemoteRpcResp::err("TalkPass P2P fájlkiszolgáló nincs inicializálva.")
                 }
             }
         };
@@ -1872,6 +2018,7 @@ impl RemoteP2pNode {
                     text: String::new(),
                     mesh_peers: Vec::new(),
                     queue_result: None,
+                    attachment_chunk: None,
                 },
             ));
         }
