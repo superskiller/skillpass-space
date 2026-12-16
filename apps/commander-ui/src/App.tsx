@@ -75,6 +75,7 @@ import { CommandPalette, type PaletteCommand } from "./components/CommandPalette
 import { FileContextMenu } from "./components/FileContextMenu";
 import { FileInfoModal } from "./components/FileInfoModal";
 import { FolderPickerModal } from "./components/FolderPickerModal";
+import { normalizeToLocalUri } from "./utils/browseUtils";
 import {
   FilePane,
   type FilePaneMeshDevice,
@@ -539,8 +540,16 @@ const MainSpaceApp: React.FC = () => {
             entries: res.entries,
             parentUri: res.parent_uri,
             loading: false,
-            cursor: 0,
-            selected: new Set(),
+            cursor: (() => {
+              if (!res.focus_name) return 0;
+              const idx = res.entries.findIndex((e) => e.name === res.focus_name);
+              return idx >= 0 ? idx : 0;
+            })(),
+            selected: (() => {
+              if (!res.focus_name) return new Set();
+              const hit = res.entries.find((e) => e.name === res.focus_name);
+              return hit ? new Set([hit.uri]) : new Set();
+            })(),
             history: nextHistory,
             historyIdx: nextIdx,
             tabs: prev.tabs.map((tb) =>
@@ -559,6 +568,15 @@ const MainSpaceApp: React.FC = () => {
       }
     },
     [showHidden]
+  );
+
+  const openUriInFilePass = useCallback(
+    (uri: string) => {
+      const clean = normalizeToLocalUri(uri);
+      void loadDir(activeSide, clean);
+      setActiveApp("filepass");
+    },
+    [activeSide, loadDir]
   );
 
   const navigateWithSync = useCallback(
@@ -3987,11 +4005,7 @@ const MainSpaceApp: React.FC = () => {
                     setHubTab("sharepass");
                     setActiveApp("hub");
                   }}
-                  onOpenInFilePass={(uri) => {
-                    const parent = uri.replace(/\/[^/]+$/, "") || "local:///";
-                    loadDir(activeSide, parent);
-                    setActiveApp("filepass");
-                  }}
+                  onOpenInFilePass={openUriInFilePass}
                   editorPrefs={editorPrefs}
                   onUpdateEditorPrefs={setEditorPrefs}
                   onShowToast={showToast}
@@ -4005,10 +4019,7 @@ const MainSpaceApp: React.FC = () => {
                   onClearPendingAttachment={() => setPendingProjectAtt(null)}
                   initialProjectId={targetProjectId}
                   activeLocalUri={activeUri.startsWith("local://") ? activeUri : undefined}
-                  onOpenUriInFilePass={(uri) => {
-                    loadDir(activeSide, uri);
-                    setActiveApp("filepass");
-                  }}
+                  onOpenUriInFilePass={openUriInFilePass}
                   onOpenUriInEditPass={(uri, name) => void openUriInEditPass(uri, name)}
                   onOpenTalkPass={() => setActiveApp("talkpass")}
                   onOpenBrainPass={() => setActiveApp("brainpass")}
@@ -4034,10 +4045,7 @@ const MainSpaceApp: React.FC = () => {
                     setTargetProjectId(pid || null);
                     setActiveApp("projectpass");
                   }}
-                  onOpenUriInFilePass={(uri) => {
-                    loadDir(activeSide, uri);
-                    setActiveApp("filepass");
-                  }}
+                  onOpenUriInFilePass={openUriInFilePass}
                   onShowToast={showToast}
                 />
               )}
@@ -4061,10 +4069,7 @@ const MainSpaceApp: React.FC = () => {
                     setActiveApp("projectpass");
                   }}
                   onOpenTalkPass={() => setActiveApp("talkpass")}
-                  onOpenUriInFilePass={(uri) => {
-                    loadDir(activeSide, uri);
-                    setActiveApp("filepass");
-                  }}
+                  onOpenUriInFilePass={openUriInFilePass}
                   onOpenUriInEditPass={(uri, name) => void openUriInEditPass(uri, name)}
                   onShowToast={showToast}
                 />
@@ -4221,10 +4226,7 @@ const MainSpaceApp: React.FC = () => {
 
               {activeApp === "cloudpass" && (
                 <CloudPassView
-                  onOpenUriInFilePass={(uri) => {
-                    loadDir(activeSide, uri);
-                    setActiveApp("filepass");
-                  }}
+                  onOpenUriInFilePass={openUriInFilePass}
                   onShowToast={showToast}
                 />
               )}

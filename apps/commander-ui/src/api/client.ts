@@ -36,6 +36,8 @@ import type {
   BrainWatchRuleDto,
   BrowseEstimateDto,
   BrowseQuickPlacesDto,
+  BrowseSaveFileReq,
+  BrowseSaveFileRes,
   BrowseSearchHitDto,
   ConfidentialEnclaveDto,
   EnclaveAttestationVerifyDto,
@@ -686,15 +688,38 @@ export async function getTalkAttachmentUrl(attId: string, forceDownload = false)
 
 export async function saveTalkAttachment(
   attId: string,
-  destDir?: string
-): Promise<{ ok: boolean; saved_path: string; local_uri: string; sha256: string }> {
-  return apiFetch<{ ok: boolean; saved_path: string; local_uri: string; sha256: string }>(
-    `/api/talk/attachments/${encodeURIComponent(attId)}/save`,
-    {
-      method: "POST",
-      body: JSON.stringify(destDir ? { dest_dir: destDir } : {}),
-    }
-  );
+  destDir?: string,
+  filename?: string,
+  overwrite?: boolean
+): Promise<{
+  ok: boolean;
+  saved_path: string;
+  local_uri: string;
+  parent_uri?: string;
+  filename?: string;
+  sha256: string;
+}> {
+  const payload: Record<string, unknown> = {};
+  if (destDir && destDir.trim() && destDir.trim() !== "default") {
+    payload.dest_dir = destDir.trim();
+  }
+  if (filename && filename.trim()) {
+    payload.filename = filename.trim();
+  }
+  if (typeof overwrite === "boolean") {
+    payload.overwrite = overwrite;
+  }
+  return apiFetch<{
+    ok: boolean;
+    saved_path: string;
+    local_uri: string;
+    parent_uri?: string;
+    filename?: string;
+    sha256: string;
+  }>(`/api/talk/attachments/${encodeURIComponent(attId)}/save`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function fetchRawText(uri: string): Promise<string> {
@@ -1646,6 +1671,11 @@ export const api = {
     if (params.limit) qs.set("limit", String(params.limit));
     return apiFetch<BrowseSearchHitDto[]>(`/api/browse/search?${qs.toString()}`);
   },
+  browseSaveFile: (req: BrowseSaveFileReq) =>
+    apiFetch<BrowseSaveFileRes>("/api/browse/save-file", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
   getSystemCompatibility: () =>
     apiFetch<HostCompatibilityDto>("/api/system/compatibility"),
   getLanBridge: () =>

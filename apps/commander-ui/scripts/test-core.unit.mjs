@@ -489,4 +489,13 @@ describe("Offline QR & vCard / CSV CRM Helpers", () => {
     assert.equal(parsedCsv[0].name, "Nagy Ádám");
     assert.deepEqual(parsedCsv[0].tags, ["vip", "tech"]);
   });
+
+  test("browseUtils handles Windows, macOS, and Android paths & safe parent URIs", () => {
+    assert.equal(browseUtils.normalizeToLocalUri("C:\\Users\\Istvan\\doc.md"), "local:///C:/Users/Istvan/doc.md");
+    assert.equal(browseUtils.normalizeToLocalUri("/storage/emulated/0/Download"), "local:///storage/emulated/0/Download");
+    assert.equal(browseUtils.getParentLocalUri("local:///Users/ev/Downloads/SkillPass-TalkPass/orchestrator.md"), "local:///Users/ev/Downloads/SkillPass-TalkPass");
+    assert.equal(browseUtils.getParentLocalUri("local:///C:/Users/Istvan/doc.md"), "local:///C:/Users/Istvan");
+    assert.equal(browseUtils.getParentLocalUri("local:///C:/doc.md"), "local:///C:/");
+    assert.equal(browseUtils.folderLabelFromUri("local:///storage/emulated/0/Download"), "Download");
+  });
 });

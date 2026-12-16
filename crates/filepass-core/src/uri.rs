@@ -177,12 +177,24 @@ fn normalize_slashes(raw: &str) -> String {
 }
 
 fn local_string_to_path(s: &str) -> PathBuf {
-    // Handle `/C:/...` accidentally formed in URI strings on Windows
-    let bytes = s.as_bytes();
-    if bytes.len() >= 3 && bytes[0] == b'/' && bytes[2] == b':' && bytes[1].is_ascii_alphabetic() {
-        return PathBuf::from(&s[1..]);
+    // Handle `/C:/...` or `/C:` accidentally formed in URI strings on Windows, and bare `C:` drive letters
+    let trimmed = {
+        let bytes = s.as_bytes();
+        if bytes.len() >= 3
+            && bytes[0] == b'/'
+            && bytes[2] == b':'
+            && bytes[1].is_ascii_alphabetic()
+        {
+            &s[1..]
+        } else {
+            s
+        }
+    };
+    let tbytes = trimmed.as_bytes();
+    if tbytes.len() == 2 && tbytes[0].is_ascii_alphabetic() && tbytes[1] == b':' {
+        return PathBuf::from(format!("{trimmed}/"));
     }
-    PathBuf::from(s)
+    PathBuf::from(trimmed)
 }
 
 #[cfg(test)]
@@ -206,6 +218,13 @@ mod tests {
             u2.as_local_path().unwrap(),
             PathBuf::from("C:/Users/Everengine/FilePass")
         );
+
+        let u3 = VfsUri::parse("local:///C:").unwrap();
+        assert_eq!(u3.as_local_path().unwrap(), PathBuf::from("C:/"));
+        let u4 = VfsUri::parse("local://C:").unwrap();
+        assert_eq!(u4.as_local_path().unwrap(), PathBuf::from("C:/"));
+        let u5 = VfsUri::parse("local:///C:/Users/test.md").unwrap();
+        assert_eq!(u5.as_local_path().unwrap(), PathBuf::from("C:/Users/test.md"));
     }
 
     #[test]

@@ -3,7 +3,6 @@ import {
   Check,
   Clipboard,
   Copy,
-  Download,
   FileText,
   FolderOpen,
   FolderPlus,
@@ -42,6 +41,7 @@ import {
   useSyncedOverlayTheme,
 } from "../utils/talkNotifications";
 import { BrowsePassModal, type BrowsePassSelectedItem } from "./BrowsePassModal";
+import { SaveActionButton } from "./SaveActionButton";
 
 type PopoverTab = "chat" | "rooms" | "clippass";
 type RoomsSubFilter = "rooms" | "machines" | "people";
@@ -107,7 +107,6 @@ export const TalkMiniPopover: React.FC = () => {
   const [clipSearch, setClipSearch] = useState<string>("");
   const [copiedClipId, setCopiedClipId] = useState<string | null>(null);
   const [attRefreshNonce, setAttRefreshNonce] = useState<number>(0);
-  const [savingAttId, setSavingAttId] = useState<string | null>(null);
 
   const sendingRef = useRef(false);
   const selectedRef = useRef(selectedChannelId);
@@ -421,23 +420,6 @@ export const TalkMiniPopover: React.FC = () => {
     [attRefreshNonce, daemonConn]
   );
 
-  const handleSaveAttachmentToDisk = useCallback(
-    async (att: TalkAttachmentDto) => {
-      setSavingAttId(att.id);
-      try {
-        const res = await saveTalkAttachment(att.id);
-        flashNote(
-          trf("Mentve: {0}", "Saved: {0}", [res.saved_path])
-        );
-      } catch (err) {
-        flashNote(err instanceof Error ? err.message : tr("Letöltési hiba", "Download error"));
-      } finally {
-        setSavingAttId(null);
-      }
-    },
-    [flashNote, tr, trf]
-  );
-
   const filteredRooms = useMemo(() => {
     const q = roomsSearch.trim().toLowerCase();
     if (!q) return channels;
@@ -708,19 +690,27 @@ export const TalkMiniPopover: React.FC = () => {
                                 )}
                                 <div className="talk-popover-att-actions">
                                   {dlHref !== "#" && (
-                                    <button
-                                      type="button"
-                                      className="talk-popover-att-btn"
-                                      disabled={savingAttId === att.id}
-                                      onClick={() => void handleSaveAttachmentToDisk(att)}
-                                    >
-                                      <Download size={11} />
-                                      <span>
-                                        {savingAttId === att.id
-                                          ? tr("Letöltés…", "Saving…")
-                                          : tr("Mentés gépre", "Save to Disk")}
-                                      </span>
-                                    </button>
+                                    <SaveActionButton
+                                      fileName={att.name}
+                                      size="xs"
+                                      defaultSubdir="SkillPass-TalkPass"
+                                      onSaveToDir={async (destDir, chosenName, overwrite) => {
+                                        const res = await saveTalkAttachment(
+                                          att.id,
+                                          destDir,
+                                          chosenName,
+                                          overwrite
+                                        );
+                                        flashNote(
+                                          trf("Mentve ide: {0}", "Saved to {0}", [res.saved_path])
+                                        );
+                                        return {
+                                          savedPath: res.saved_path,
+                                          localUri: res.local_uri,
+                                          parentUri: res.parent_uri,
+                                        };
+                                      }}
+                                    />
                                   )}
                                   <button
                                     type="button"

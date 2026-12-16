@@ -513,13 +513,21 @@ impl LocalFsProvider {
         if !path.exists() {
             bail!("Directory does not exist: {}", path.display());
         }
-        if !path.is_dir() {
+        let (dir_path, focus_name): (&Path, Option<String>) = if path.is_dir() {
+            (path, None)
+        } else if let Some(parent) = path.parent().filter(|p| p.is_dir()) {
+            let fname = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .filter(|s| !s.is_empty());
+            (parent, fname)
+        } else {
             bail!("Path is not a directory: {}", path.display());
-        }
+        };
 
         let mut entries = Vec::new();
-        for item in fs::read_dir(path)
-            .with_context(|| format!("Failed to read directory {}", path.display()))?
+        for item in fs::read_dir(dir_path)
+            .with_context(|| format!("Failed to read directory {}", dir_path.display()))?
         {
             let Ok(dir_entry) = item else { continue };
             let entry_path = dir_entry.path();
@@ -559,11 +567,12 @@ impl LocalFsProvider {
 
         sort_entries(&mut entries);
 
-        let parent_uri = path.parent().map(|p| VfsUri::local(p).raw);
+        let parent_uri = dir_path.parent().map(|p| VfsUri::local(p).raw);
         Ok(ListDirResponse {
-            uri: VfsUri::local(path).raw,
+            uri: VfsUri::local(dir_path).raw,
             parent_uri,
             entries,
+            focus_name,
         })
     }
 
@@ -832,6 +841,7 @@ impl ArchiveVfsProvider {
             uri: VfsUri::archive(archive_path, &norm_inner).raw,
             parent_uri,
             entries,
+            focus_name: None,
         })
     }
 
@@ -1163,5 +1173,24 @@ mod tests {
         assert!(safe_archive_rel_path(Path::new("../evil.txt")).is_err());
         assert!(safe_archive_rel_path(Path::new("/etc/passwd")).is_err());
         assert!(safe_archive_rel_path(Path::new("nested/ok.txt")).is_ok());
+    }
+
+    #[tokio::test]
+    async fn list_dir_on_file_resolves_parent_and_sets_focus_name() {
+        let root = std::env::temp_dir().join(format!("filepass2_vfs_filefocus_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let file_path = root.join("orchestrator.md");
+        fs::write(&file_path, b"# Orchestrator").unwrap();
+
+        let res = VfsRouter::list_dir(&VfsUri::local(&file_path).raw, false)
+            .await
+            .unwrap();
+        assert_eq!(res.uri, VfsUri::local(&root).raw);
+        assert_eq!(res.focus_name.as_deref(), Some("orchestrator.md"));
+        assert_eq!(res.entries.len(), 1);
+        assert_eq!(res.entries[0].name, "orchestrator.md");
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

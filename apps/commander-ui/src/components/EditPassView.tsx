@@ -6,7 +6,6 @@ import {
   Check,
   Code2,
   Copy,
-  Download,
   Edit3,
   Eye,
   FilePlus2,
@@ -41,6 +40,7 @@ import { markdownToCleanHtmlDocument, SharedMarkdownPreview } from "../utils/mar
 import { EditPassExplorer } from "./EditPassExplorer";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { SaveAsModal } from "./SaveAsModal";
+import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
 
 interface EditPassViewProps {
   tabs: EditPassTabItem[];
@@ -915,10 +915,25 @@ export const EditPassView: React.FC<EditPassViewProps> = ({
               {tr("Megosztás", "Share")}
             </button>
 
-            <div className="seg-group">
-              <button type="button" className="seg-btn" onClick={() => handleExport("html")} title={tr("HTML exportálás", "HTML export")}>
-                <Download size={12} /> HTML
-              </button>
+            <div className="seg-group" style={{ alignItems: "center" }}>
+              <SaveActionButton
+                fileName={`${activeTab.name.replace(/\.[^.]+$/, "")}.html`}
+                label="HTML"
+                size="xs"
+                defaultSubdir="SkillPass-Documents"
+                onSaveToDir={(destDir, chosenName, overwrite) =>
+                  saveContentToDisk({
+                    destDir,
+                    filename: chosenName,
+                    contentText: markdownToCleanHtmlDocument(activeTab.name, activeTab.content),
+                    overwrite,
+                    defaultSubdir: "SkillPass-Documents",
+                    fallbackBlobMime: "text/html;charset=utf-8",
+                  })
+                }
+                onShowToast={onShowToast}
+                fallbackBrowserDownload={() => handleExport("html")}
+              />
               <button type="button" className="seg-btn" onClick={() => handleExport("doc")} title={tr("Word exportálás", "Word export")}>
                 DOC
               </button>

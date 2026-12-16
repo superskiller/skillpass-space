@@ -331,6 +331,10 @@
     "{0} dokumentum",
     "Core UI"
   ],
+  "{0} Drives": [
+    "{0} meghajtói",
+    "Core UI"
+  ],
   "{0} enabled.": [
     "{0} bekapcsolva.",
     "AutoPass"
@@ -1711,6 +1715,10 @@
     "Új kapcsolat felvétele (munkatárs, ügyfél, beszállító, ismerős)",
     "SpaceHub"
   ],
+  "Add current folder to favorites": [
+    "Aktuális mappa hozzáadása a kedvencekhez",
+    "Core UI"
+  ],
   "Add Current Folder to Hotlist": [
     "Aktuális mappa felvétele a Hotlistbe",
     "Core UI"
@@ -2282,6 +2290,10 @@
   "All types ({0})": [
     "Minden típus ({0})",
     "Settings & Auth"
+  ],
+  "All vCards (.vcf)": [
+    "Összes vCard (.vcf)",
+    "Core UI"
   ],
   "Allow encrypted Vault binding for SkillPass.space": [
     "Titkosított Vault referencia engedélyezése SkillPass.space felülethez",
@@ -3023,6 +3035,10 @@
     "Vissza a szülő feladathoz",
     "Core UI"
   ],
+  "Back to This Machine": [
+    "Vissza erre a gépre",
+    "Core UI"
+  ],
   "Back up this entire drive to S3 / SkillPass cloud, another machine on your network (P2P), or another attached drive.": [
     "Válaszd ki, hogy az egész meghajtó tartalma S3 / SkillPass felhőbe, egy másik hálózati gépre (P2P) vagy egy másik meghajtóra kerüljön mentésre.",
     "DrivePass"
@@ -3341,6 +3357,10 @@
   ],
   "BrowsePass — Attach Files & Folders": [
     "BrowsePass — Fájlok & Mappák csatolása",
+    "Core UI"
+  ],
+  "BrowsePass — Save As": [
+    "BrowsePass — Mentés másként",
     "Core UI"
   ],
   "BrowsePass — Select File(s)": [
@@ -3719,6 +3739,10 @@
     "Szín és egyedi szín választása",
     "NotesPass"
   ],
+  "Choose destination folder · Favorites & default folder · Win / Mac / Android": [
+    "Válaszd ki a célmappát · Kedvencek & alapértelmezett mappa · Win / Mac / Android",
+    "Core UI"
+  ],
   "Choose folder…": [
     "Másik mappa kiválasztása…",
     "Core UI"
@@ -3755,6 +3779,10 @@
     "Kész törlése",
     "QueuePass"
   ],
+  "Clear default save folder": [
+    "Alapértelmezett mentési mappa törlése",
+    "Core UI"
+  ],
   "Clear search": [
     "Keresés törlése",
     "ContactsPass"
@@ -3786,6 +3814,10 @@
   "Click 'Manage R2 API Tokens' -> 'Create API token' (with Read & Write permissions).": [
     "Kattints a 'Manage R2 API Tokens' -> 'Create API token' gombra (Read & Write jogosultsággal).",
     "CloudPass"
+  ],
+  "Click ★ in the path bar to pin folders.": [
+    "Kattints a ★ ikonra mappák kitűzéséhez.",
+    "Core UI"
   ],
   "Click a detected box to toggle it, or drag to draw a custom redaction box.": [
     "Kattints egy keretre a ki/bekapcsoláshoz, vagy húzz új téglalapot az egérrel/ujjal.",
@@ -5531,8 +5563,12 @@
     "Duplikátumok egyesítése meglévő e-mail/név alapján",
     "Core UI"
   ],
+  "Deep Search": [
+    "Mélykeresés",
+    "Core UI"
+  ],
   "Default": [
-    "Alapértelmezett",
+    "Saját",
     "ClipPass"
   ],
   "Default (no color)": [
@@ -6187,10 +6223,6 @@
     "Letöltés",
     "SpaceHub"
   ],
-  "Download error": [
-    "Letöltési hiba",
-    "Core UI"
-  ],
   "Download MLX or Ollama models, or run a machine scan.": [
     "Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.",
     "AgentPass"
@@ -6199,6 +6231,10 @@
     "Letöltési állapot",
     "Settings & Auth"
   ],
+  "Download via Browser": [
+    "Letöltés a böngészőn keresztül",
+    "Core UI"
+  ],
   "Downloading the installer now. Next we verify SHA-256 integrity, back up your current app, and swap in the new version — your files and settings stay safe.": [
     "Most töltődik le a frissítőcsomag a gépedre. A letöltés után automatikusan ellenőrizzük az integritását, lementjük a jelenlegi verziót, majd cseréljük az alkalmazást — a fájljaid és beállításaid végig megmaradnak.",
     "Settings & Auth"
@@ -6206,6 +6242,10 @@
   "Downloading…": [
     "Letöltés…",
     "Settings & Auth"
+  ],
+  "Downloads / My Folder": [
+    "Letöltések / Saját mappa",
+    "Core UI"
   ],
   "Downloads:": [
     "Letöltések:",
@@ -6312,7 +6352,7 @@
     "Core UI"
   ],
   "Drives & Cloud": [
-    "Meghajtók",
+    "Meghajtók & Felhő",
     "Core UI"
   ],
   "Drives refreshed ({0})": [
@@ -6895,6 +6935,10 @@
     "Adj meg 2–16 karakteres ISO nyelvi kódot (pl. fr, it, pl, uk, ja)!",
     "Settings & Auth"
   ],
+  "Enter a filename to save.": [
+    "Adj meg egy fájlnevet a mentéshez.",
+    "Core UI"
+  ],
   "Enter a folder path first.": [
     "Add meg a forrás mappát a QueuePass indításához.",
     "Core UI"
@@ -7151,6 +7195,10 @@
     "Létező jegyzet (vagy hagyd üresen újhoz)",
     "ScreenPass"
   ],
+  "Exists — overwrite": [
+    "Már létezik — felülírás",
+    "Core UI"
+  ],
   "Exit Offline (EU Cosmos)": [
     "Offline feloldása (EU Cosmos)",
     "Settings & Auth"
@@ -7179,25 +7227,9 @@
     "Exportálás",
     "Settings & Auth"
   ],
-  "Export .md": [
-    "Exportálás .md",
-    "TalkPass & AI"
-  ],
   "Export \"{0}\" as Marketplace bundle": [
     "„{0}” feltöltése Marketplace csomagként",
     "SpaceDeck & Store"
-  ],
-  "Export (.md)": [
-    "Exportálás (.md)",
-    "Core UI"
-  ],
-  "Export All to CSV": [
-    "Összes exportálása CSV-be",
-    "Core UI"
-  ],
-  "Export All vCards (.vcf)": [
-    "Összes vCard (.vcf)",
-    "Core UI"
   ],
   "Export error: {0}": [
     "Export hiba: {0}",
@@ -7383,6 +7415,10 @@
     "Kedvenc",
     "ClipPass"
   ],
+  "Favorite Folders": [
+    "Kedvenc mappák",
+    "Core UI"
+  ],
   "Feedback (GitHub)": [
     "Visszajelzés (GitHub)",
     "Core UI"
@@ -7507,6 +7543,10 @@
     "Fájlnév",
     "Core UI"
   ],
+  "Filename:": [
+    "Fájlnév:",
+    "Core UI"
+  ],
   "filename.md...": [
     "fajlnev.md...",
     "EditPass"
@@ -7582,6 +7622,10 @@
   "Filter machines or drives…": [
     "Gép, meghajtó, SN…",
     "DrivePass"
+  ],
+  "Filter or Enter: search…": [
+    "Szűrés vagy Enter: keresés…",
+    "Core UI"
   ],
   "Filter tasks...": [
     "Feladat szűrése...",
@@ -8537,10 +8581,6 @@
   ],
   "HTML document exported.": [
     "HTML dokumentum exportálva.",
-    "EditPass"
-  ],
-  "HTML export": [
-    "HTML exportálás",
     "EditPass"
   ],
   "HTTP Byte-Range streaming active": [
@@ -9784,7 +9824,7 @@
     "EditPass"
   ],
   "Local": [
-    "Ez a gép",
+    "Helyi",
     "DrivePass"
   ],
   "Local · Off (0× token)": [
@@ -10181,6 +10221,10 @@
   ],
   "Machine settings saved": [
     "Gép beállításai elmentve",
+    "Core UI"
+  ],
+  "Machine switcher · Favorite folders · Multi-view · Speed & ETA": [
+    "Gépek közötti váltás · Kedvenc mappák · Több nézet · Sebesség & ETA",
     "Core UI"
   ],
   "Machine telemetry unavailable.": [
@@ -10782,6 +10826,10 @@
   "More": [
     "Több",
     "DrivePass"
+  ],
+  "More save options (my folder)": [
+    "További mentési opciók (saját mappa)",
+    "Core UI"
   ],
   "More tools (drives, tabs, view)": [
     "Bővebb eszközök (meghajtók, fülek, nézet)",
@@ -11715,12 +11763,20 @@
     "Nincs fájlelérés",
     "Core UI"
   ],
+  "No subfolders or files here yet.": [
+    "Ebben a mappában még nincs almappa vagy fájl.",
+    "Core UI"
+  ],
   "No subprojects yet": [
     "Még nincs alprojekt ennél a projektnél",
     "ProjectPass"
   ],
   "No sync actions queued": [
     "Nincs kijelölt szinkronművelet",
+    "Core UI"
+  ],
+  "No synced drive catalog found for {0} yet; run a DrivePass scan on that machine.": [
+    "{0} géphez még nincs szinkronizált meghajtó-katalógus; indíts rajta DrivePass szkennelést.",
     "Core UI"
   ],
   "No synced messages yet. Send /start to your bot on Telegram, then click 'Sync Telegram'!": [
@@ -11741,6 +11797,10 @@
   ],
   "No volumes indexed in your 3-2-1 Asset Catalog yet": [
     "Még nincs indexelt tároló a 3-2-1 Adatvagyon-katalógusban",
+    "Core UI"
+  ],
+  "No volumes indexed on this machine.": [
+    "Nincs elérhető kötet ezen a gépen.",
     "Core UI"
   ],
   "Nominal": [
@@ -11806,6 +11866,10 @@
   "Note title...": [
     "Jegyzet címe...",
     "NotesPass"
+  ],
+  "Note: remote catalog is read-only — select a local or P2P Sync folder.": [
+    "Figyelem: távoli katalógus csak olvasásra — válassz helyi vagy P2P Sync mappát.",
+    "Core UI"
   ],
   "Note: When connecting to another machine (e.g., Windows), that machine's": [
     "Megjegyzés: Ha egy másik (pl. Windows) gépre csatlakozol, annak a gépnek az",
@@ -11960,7 +12024,7 @@
     "Core UI"
   ],
   "Off": [
-    "Off",
+    "Ki",
     "Settings & Auth"
   ],
   "Off (not synced)": [
@@ -12013,6 +12077,10 @@
   ],
   "Offline / Rust rule engine active": [
     "Offline / Rust motor aktív",
+    "Core UI"
+  ],
+  "Offline catalog": [
+    "Offline katalógus",
     "Core UI"
   ],
   "Offline Catalog": [
@@ -12101,10 +12169,6 @@
   ],
   "Online / Known Peers": [
     "Online / Ismert gép",
-    "Core UI"
-  ],
-  "Online Machines & P2P": [
-    "Online gépek & P2P",
     "Core UI"
   ],
   "Online only": [
@@ -13119,6 +13183,10 @@
     "Cél mappa kiválasztása",
     "CopyPass"
   ],
+  "Pick destination folder, machine & filename": [
+    "Célmappa, gép és fájlnév kiválasztása",
+    "Core UI"
+  ],
   "Pick documents, images or videos on the Scan & Anonymize tab.": [
     "A Szkennelés & Átírás fülön válassz ki dokumentumokat, képeket vagy videókat.",
     "Core UI"
@@ -13158,6 +13226,10 @@
   "Pin / unpin": [
     "Kitűzés / levétel",
     "SpaceDeck & Store"
+  ],
+  "Pin current folder": [
+    "Aktuális mappa hozzáadása",
+    "Core UI"
   ],
   "Pin to sidebar favorites": [
     "Kedvencelés a bal oldali sávba",
@@ -13253,6 +13325,10 @@
   ],
   "Pluggable slot": [
     "Plugin bővíthető",
+    "Core UI"
+  ],
+  "PNG render failed": [
+    "PNG generálás sikertelen",
     "Core UI"
   ],
   "Policy / Manual": [
@@ -13803,6 +13879,10 @@
     "Gyorshelyek",
     "Core UI"
   ],
+  "Quick save to my folder or favorites": [
+    "Gyors mentés a saját mappámba vagy kedvencekbe",
+    "Core UI"
+  ],
   "Quick Scan": [
     "Gyors index",
     "DrivePass"
@@ -14143,6 +14223,10 @@
     "Távoli elérés & Többmonitoros fal",
     "RemotePass"
   ],
+  "Remote catalog is read-only; pick a local or P2P Sync folder to save into.": [
+    "A távoli katalógus csak böngészhető; válassz egy helyi vagy P2P Sync mappát a mentéshez.",
+    "Core UI"
+  ],
   "Remote desktop control and NodePass host management": [
     "Távoli képernyővezérlés és NodePass VPS menedzsment",
     "Core UI"
@@ -14209,6 +14293,14 @@
   ],
   "Remove Current Folder from Hotlist": [
     "Aktuális mappa eltávolítása a Hotlistből",
+    "Core UI"
+  ],
+  "Remove favorite": [
+    "Eltávolítás a kedvencekből",
+    "Core UI"
+  ],
+  "Remove from favorite folders": [
+    "Eltávolítás a kedvenc mappákból",
     "Core UI"
   ],
   "Remove from sidebar favorites": [
@@ -14879,9 +14971,17 @@
     "Workflow mentése",
     "AgentPass"
   ],
+  "Save .md": [
+    "Mentés .md",
+    "NotesPass"
+  ],
   "Save .txt": [
     "Mentés .txt",
     "Settings & Auth"
+  ],
+  "Save (.md)": [
+    "Mentés (.md)",
+    "Core UI"
   ],
   "Save ({0})": [
     "Mentés ({0})",
@@ -14919,16 +15019,28 @@
     "Mentés másként",
     "Core UI"
   ],
-  "Save as .md": [
-    "Mentés Markdown (.md) fájlként",
-    "NotesPass"
+  "Save As — Choose Destination": [
+    "Mentés másként — célmappa választása",
+    "Core UI"
   ],
   "Save as .md file": [
     "Mentés Markdown (.md) fájlként",
     "NotesPass"
   ],
+  "Save As (.md)": [
+    "Mentés másként (.md)",
+    "TalkPass & AI"
+  ],
+  "Save As (opens BrowsePass folder picker)": [
+    "Mentés másként (BrowsePass mappaválasztóval)",
+    "Core UI"
+  ],
   "Save as copy in a new tab": [
     "Mentés másolatként új lapon (az eredeti lap nyitva marad)",
+    "Core UI"
+  ],
+  "Save As… (BrowsePass)": [
+    "Mentés másként… (BrowsePass)",
     "Core UI"
   ],
   "Save Blueprint": [
@@ -14963,6 +15075,10 @@
     "Kontakt mentése",
     "Core UI"
   ],
+  "Save CSV": [
+    "CSV mentése",
+    "Core UI"
+  ],
   "Save Datasheet": [
     "Adatlap mentése",
     "ProjectPass"
@@ -14982,10 +15098,6 @@
   "Save Here": [
     "Mentés ide",
     "Core UI"
-  ],
-  "Save locally": [
-    "Mentés gépre",
-    "TalkPass & AI"
   ],
   "Save Locally": [
     "Mentés ~/SkillPass/ScreenPass",
@@ -15027,13 +15139,13 @@
     "Mentés ClipPass-ba",
     "ClipPass"
   ],
-  "Save to Disk": [
-    "Mentés gépre",
-    "Core UI"
-  ],
   "Save to Folder…": [
     "Mentés mappába…",
     "DrivePass"
+  ],
+  "Save to My Folder": [
+    "Mentés a saját mappámba",
+    "Core UI"
   ],
   "Save to NotesPass": [
     "NotesPass jegyzetbe",
@@ -15085,7 +15197,7 @@
   ],
   "Saved to {0}": [
     "Elmentve ide: {0}",
-    "TalkPass & AI"
+    "Core UI"
   ],
   "Saved video: {0}": [
     "Videó elmentve: {0}",
@@ -15315,6 +15427,10 @@
     "Keresés (codex, claude, qwen...)",
     "AgentPass"
   ],
+  "Search All Machines": [
+    "Keresés minden gépen",
+    "Core UI"
+  ],
   "Search app, publisher…": [
     "Szoftver, kiadó vagy kategória…",
     "Core UI"
@@ -15330,10 +15446,6 @@
   "Search by key, Hungarian, English, reference or translation…": [
     "Keresés kulcs, magyar, angol, referencia vagy fordítás alapján…",
     "Settings & Auth"
-  ],
-  "Search by name in current folder or across online machines…": [
-    "Keresés névre az aktív mappában vagy az online gépeken…",
-    "Core UI"
   ],
   "Search ClipPass history…": [
     "ClipPass előzmények keresése…",
@@ -15405,6 +15517,10 @@
   ],
   "Search scope": [
     "Keresés hatóköre",
+    "Core UI"
+  ],
+  "Search scope:": [
+    "Keresés hatóköre:",
     "Core UI"
   ],
   "Search title, prompt, tag…": [
@@ -15794,6 +15910,10 @@
   "Session Title (optional)": [
     "Munkamenet címe (opcionális)",
     "AgentPass"
+  ],
+  "Set as my default save folder": [
+    "Beállítás saját mentési mappának",
+    "Core UI"
   ],
   "Set due date": [
     "Határidő megadása",
@@ -17023,6 +17143,10 @@
     "Váltás a bal és jobb panel között",
     "Core UI"
   ],
+  "Switch Machine": [
+    "Gépek váltása",
+    "Core UI"
+  ],
   "Switch panel → {0}": [
     "Panelváltás → {0}",
     "Core UI"
@@ -17353,6 +17477,10 @@
   ],
   "Target folder:": [
     "Célmappa:",
+    "Core UI"
+  ],
+  "Target folder: {0}": [
+    "Célmappa: {0}",
     "Core UI"
   ],
   "Target path:": [
@@ -17858,6 +17986,10 @@
   "Toggle Human Timeline / Developer Git View": [
     "Emberi idővonal / Fejlesztői Git nézet váltása",
     "SpaceDeck & Store"
+  ],
+  "Toggle Preview & Speed Inspector": [
+    "Előnézet & sebesség panel ki/be",
+    "Core UI"
   ],
   "Toggle security sensors per plugin or install additional security apps from Marketplace.": [
     "Kapcsold be vagy ki a biztonsági modulokat pluginként, vagy válassz bővítményt a Marketplace-ről.",
@@ -18893,10 +19025,6 @@
   ],
   "Will change": [
     "Módosul",
-    "Core UI"
-  ],
-  "Win / Mac / Linux / Android paths · multi-view · speed & ETA estimate": [
-    "Win / Mac / Linux / Android útvonalak · több nézet · sebesség & időbecslés",
     "Core UI"
   ],
   "Window": [

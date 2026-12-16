@@ -18,7 +18,10 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::{AppState, VfsUri, api_err, now_unix_ms, suite, talk_mesh};
+use crate::{
+    AppState, VfsUri, api_err, load_remote_mesh_drives, now_unix_ms, record_audit_event,
+    resolve_drive_identity, suite, talk_mesh,
+};
 
 const MAX_INLINE_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
 const MAX_PREVIEW_B64_BYTES: usize = 48 * 1024;
@@ -38,6 +41,18 @@ pub struct BrowseQuickFolderDto {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct BrowseMachineDriveDto {
+    pub id: String,
+    pub label: String,
+    pub uri: String,
+    pub kind: String,
+    pub total_bytes: u64,
+    pub available_bytes: u64,
+    pub is_online: bool,
+    pub is_removable: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct BrowseMachineDto {
     pub id: String,
     pub node_id: String,
@@ -48,6 +63,7 @@ pub struct BrowseMachineDto {
     pub transport: String,
     pub estimated_mbps: f64,
     pub browse_uri: String,
+    pub drives: Vec<BrowseMachineDriveDto>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -58,6 +74,8 @@ pub struct BrowseQuickPlacesDto {
     pub catalog_volumes: Vec<CatalogVolumeDto>,
     pub host_os: String,
     pub host_is_windows: bool,
+    pub default_save_uri: String,
+    pub default_save_path: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -210,10 +228,52 @@ fn kind_matches_entry(kind_filter: &str, is_dir: bool, ext: &str) -> bool {
 }
 
 fn resolve_home_dir() -> Option<PathBuf> {
+    if cfg!(target_os = "android") || std::env::var_os("FILEPASS_MOBILE_HOME").is_some() {
+        let internal = PathBuf::from("/storage/emulated/0");
+        if internal.is_dir() {
+            return Some(internal);
+        }
+        if let Some(mh) = std::env::var_os("FILEPASS_MOBILE_HOME").filter(|v| !v.is_empty()) {
+            let p = PathBuf::from(mh);
+            let _ = std::fs::create_dir_all(&p);
+            return Some(p);
+        }
+    }
     std::env::var_os("HOME")
         .filter(|v| !v.is_empty())
         .or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
         .map(PathBuf::from)
+}
+
+pub(crate) fn resolve_default_save_dir(subdir: Option<&str>) -> PathBuf {
+    let sub = subdir
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.replace(['/', '\\'], "-"));
+
+    let base = if cfg!(target_os = "android") || std::env::var_os("FILEPASS_MOBILE_HOME").is_some() {
+        let android_dl = PathBuf::from("/storage/emulated/0/Download");
+        if android_dl.is_dir() || std::fs::create_dir_all(&android_dl).is_ok() {
+            android_dl
+        } else if let Some(mh) = std::env::var_os("FILEPASS_MOBILE_HOME").filter(|v| !v.is_empty()) {
+            PathBuf::from(mh).join("Downloads")
+        } else {
+            resolve_home_dir().unwrap_or_else(std::env::temp_dir).join("Downloads")
+        }
+    } else {
+        let home = resolve_home_dir().unwrap_or_else(std::env::temp_dir);
+        let dl = home.join("Downloads");
+        if dl.is_dir() {
+            dl
+        } else {
+            home.join("FilePass")
+        }
+    };
+
+    match sub {
+        Some(s) => base.join(s),
+        None => base,
+    }
 }
 
 fn collect_quick_folders(sync_dir: Option<PathBuf>) -> Vec<BrowseQuickFolderDto> {
@@ -236,6 +296,26 @@ fn collect_quick_folders(sync_dir: Option<PathBuf>) -> Vec<BrowseQuickFolderDto>
             kind: kind.to_string(),
         });
     };
+
+    let android_storage = PathBuf::from("/storage/emulated/0");
+    if cfg!(target_os = "android") || std::env::var_os("FILEPASS_MOBILE_HOME").is_some() || android_storage.is_dir() {
+        if android_storage.is_dir() {
+            push_dir("home", "Belső tárhely", android_storage.clone(), "home");
+            for (id, label, sub, kind) in [
+                ("downloads", "Letöltések", "Download", "downloads"),
+                ("documents", "Dokumentumok", "Documents", "documents"),
+                ("dcim", "Fotók (DCIM)", "DCIM", "pictures"),
+                ("pictures", "Képek", "Pictures", "pictures"),
+            ] {
+                push_dir(id, label, android_storage.join(sub), kind);
+            }
+        }
+        if let Some(mh) = std::env::var_os("FILEPASS_MOBILE_HOME").filter(|v| !v.is_empty()) {
+            let p = PathBuf::from(mh);
+            let _ = std::fs::create_dir_all(&p);
+            push_dir("mobile_home", "SkillPass mappa", p, "home");
+        }
+    }
 
     if let Some(home) = resolve_home_dir() {
         push_dir("home", "Home", home.clone(), "home");
@@ -264,14 +344,14 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
     let mut volumes = tokio::task::spawn_blocking(list_volumes)
         .await
         .unwrap_or_default();
-    if let Some(sd) = sync_dir
+    if let Some(sd) = &sync_dir
         && sd.is_dir()
     {
         volumes.push(VolumeInfo {
             id: "filepass-p2p-sync".to_string(),
             label: "FilePass Sync".to_string(),
             mount_path: sd.display().to_string(),
-            uri: VfsUri::local(&sd).raw,
+            uri: VfsUri::local(sd).raw,
             kind: VolumeKind::PeerDrive,
             fs_type: "iroh-p2p".to_string(),
             total_bytes: 0,
@@ -285,6 +365,36 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
     let catalog_volumes = tokio::task::spawn_blocking(move || vault.list_volumes().unwrap_or_default())
         .await
         .unwrap_or_default();
+
+    let (self_dev, self_sub, _self_label, mesh_sync_dir, online_peer_names) =
+        resolve_drive_identity(&state).await;
+    let remote_mesh_drives = tokio::task::spawn_blocking(move || {
+        load_remote_mesh_drives(&mesh_sync_dir, &self_dev, &self_sub, &online_peer_names)
+    })
+    .await
+    .unwrap_or_default();
+
+    let self_drives: Vec<BrowseMachineDriveDto> = volumes
+        .iter()
+        .map(|v| BrowseMachineDriveDto {
+            id: v.id.clone(),
+            label: v.label.clone(),
+            uri: v.uri.clone(),
+            kind: if v.is_removable {
+                "removable".to_string()
+            } else if v.kind == VolumeKind::CloudDrive {
+                "cloud".to_string()
+            } else if v.kind == VolumeKind::PeerDrive {
+                "sync".to_string()
+            } else {
+                "local".to_string()
+            },
+            total_bytes: v.total_bytes,
+            available_bytes: v.available_bytes,
+            is_online: v.is_online,
+            is_removable: v.is_removable,
+        })
+        .collect();
 
     let dir = talk_mesh::build_talk_directory(&state).await;
     let machines: Vec<BrowseMachineDto> = dir
@@ -305,6 +415,38 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
             } else {
                 format!("peer://{}", m.node_id)
             };
+            let drives = if m.is_self {
+                self_drives.clone()
+            } else {
+                let mut matched: Vec<BrowseMachineDriveDto> = Vec::new();
+                let mut seen_ids = HashSet::new();
+                for (_doc, rd) in &remote_mesh_drives {
+                    if rd.last_device_name.eq_ignore_ascii_case(&m.name)
+                        && seen_ids.insert(rd.id.clone())
+                    {
+                        let disp = if rd.custom_name.trim().is_empty() {
+                            rd.label.clone()
+                        } else {
+                            rd.custom_name.clone()
+                        };
+                        matched.push(BrowseMachineDriveDto {
+                            id: rd.id.clone(),
+                            label: disp,
+                            uri: format!("catalog://{}/", rd.id),
+                            kind: if rd.is_removable {
+                                "removable".to_string()
+                            } else {
+                                "catalog".to_string()
+                            },
+                            total_bytes: rd.total_bytes,
+                            available_bytes: rd.available_bytes,
+                            is_online: rd.is_online,
+                            is_removable: rd.is_removable,
+                        });
+                    }
+                }
+                matched
+            };
             BrowseMachineDto {
                 id: m.id,
                 node_id: m.node_id,
@@ -315,10 +457,12 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
                 transport: m.transport,
                 estimated_mbps,
                 browse_uri,
+                drives,
             }
         })
         .collect();
 
+    let default_save = resolve_default_save_dir(None);
     Json(BrowseQuickPlacesDto {
         quick_folders,
         volumes,
@@ -326,6 +470,8 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
         catalog_volumes,
         host_os: std::env::consts::OS.to_string(),
         host_is_windows: cfg!(target_os = "windows"),
+        default_save_uri: VfsUri::local(&default_save).raw,
+        default_save_path: default_save.to_string_lossy().to_string(),
     })
     .into_response()
 }
@@ -1145,6 +1291,79 @@ pub async fn talk_get_attachment_handler(
 pub struct SaveTalkAttachmentReq {
     #[serde(default)]
     pub dest_dir: Option<String>,
+    #[serde(default)]
+    pub filename: Option<String>,
+    #[serde(default)]
+    pub overwrite: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct BrowseSaveFileReq {
+    #[serde(default)]
+    pub dest_dir: Option<String>,
+    pub filename: String,
+    #[serde(default)]
+    pub content_text: Option<String>,
+    #[serde(default)]
+    pub content_base64: Option<String>,
+    #[serde(default)]
+    pub overwrite: Option<bool>,
+    #[serde(default)]
+    pub default_subdir: Option<String>,
+}
+
+fn write_bytes_to_target_dir(
+    dest_dir: Option<&str>,
+    default_subdir: Option<&str>,
+    raw_filename: &str,
+    bytes: &[u8],
+    overwrite: bool,
+) -> anyhow::Result<(PathBuf, String)> {
+    let target_dir = match dest_dir.map(str::trim).filter(|s| !s.is_empty() && *s != "default") {
+        Some(raw) => {
+            if let Some(p) = suite::parse_local_uri_path(raw) {
+                if p.is_file() {
+                    p.parent().map(Path::to_path_buf).unwrap_or(p)
+                } else {
+                    p
+                }
+            } else {
+                resolve_default_save_dir(default_subdir)
+            }
+        }
+        None => resolve_default_save_dir(default_subdir),
+    };
+
+    std::fs::create_dir_all(&target_dir)?;
+    let safe = sanitize_filename(raw_filename);
+    let mut dest = target_dir.join(&safe);
+    if !overwrite && dest.exists() {
+        let stem = Path::new(&safe)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("file");
+        let ext = Path::new(&safe)
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| format!(".{e}"))
+            .unwrap_or_default();
+        let mut idx = 1u32;
+        while dest.exists() {
+            dest = target_dir.join(format!("{stem}_{idx}{ext}"));
+            idx += 1;
+            if idx > 10_000 {
+                dest = target_dir.join(format!("{stem}_{}{}", now_unix_ms() % 100_000, ext));
+                break;
+            }
+        }
+    }
+    std::fs::write(&dest, bytes)?;
+    let actual_name = dest
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&safe)
+        .to_string();
+    Ok((dest, actual_name))
 }
 
 pub async fn talk_save_attachment_handler(
@@ -1152,61 +1371,135 @@ pub async fn talk_save_attachment_handler(
     AxumPath(att_id): AxumPath<String>,
     req_opt: Option<Json<SaveTalkAttachmentReq>>,
 ) -> Response {
-    let dest_override = req_opt
-        .and_then(|Json(r)| r.dest_dir)
+    let req = req_opt.map(|Json(r)| r).unwrap_or_default();
+    let dest_override = req
+        .dest_dir
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    let custom_name = req
+        .filename
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let overwrite = req.overwrite.unwrap_or(false);
 
     let (name, _mime, bytes, sha) = match ensure_talk_attachment_available(&state, &att_id).await {
         Ok(res) => res,
         Err(e) => return api_err(StatusCode::NOT_FOUND, format!("{e:#}")),
     };
+    let final_raw_name = custom_name.unwrap_or(name);
 
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    let target_dir = if let Some(raw) = dest_override {
-        suite::parse_local_uri_path(&raw).unwrap_or_else(|| home.join("Downloads").join("SkillPass-TalkPass"))
-    } else {
-        let dl = home.join("Downloads");
-        if dl.is_dir() {
-            dl.join("SkillPass-TalkPass")
-        } else {
-            home.join("FilePass").join("TalkPass")
-        }
-    };
-
-    let write_res = tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
-        std::fs::create_dir_all(&target_dir)?;
-        let safe = sanitize_filename(&name);
-        let mut dest = target_dir.join(&safe);
-        if dest.exists() {
-            let stem = Path::new(&safe)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("file");
-            let ext = Path::new(&safe)
-                .extension()
-                .and_then(|s| s.to_str())
-                .map(|e| format!(".{e}"))
-                .unwrap_or_default();
-            dest = target_dir.join(format!("{stem}_{}{}", now_unix_ms() % 100_000, ext));
-        }
-        std::fs::write(&dest, &bytes)?;
-        Ok(dest)
+    let write_res = tokio::task::spawn_blocking(move || {
+        write_bytes_to_target_dir(
+            dest_override.as_deref(),
+            Some("SkillPass-TalkPass"),
+            &final_raw_name,
+            &bytes,
+            overwrite,
+        )
     })
     .await;
 
     match write_res {
-        Ok(Ok(saved_path)) => {
+        Ok(Ok((saved_path, final_name))) => {
             let path_str = saved_path.to_string_lossy().to_string();
-            let local_uri = format!("local://{}", path_str.replace('\\', "/"));
+            let local_uri = VfsUri::local(&saved_path).raw;
+            let parent_uri = saved_path
+                .parent()
+                .map(|p| VfsUri::local(p).raw)
+                .unwrap_or_else(|| local_uri.clone());
+            record_audit_event(
+                &state,
+                "talk_attachment_saved",
+                &path_str,
+                serde_json::json!({ "attachment_id": att_id, "filename": final_name }),
+            )
+            .await;
             Json(serde_json::json!({
                 "ok": true,
                 "saved_path": path_str,
                 "local_uri": local_uri,
+                "parent_uri": parent_uri,
+                "filename": final_name,
                 "sha256": sha,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn browse_save_file_handler(
+    State(state): State<AppState>,
+    Json(req): Json<BrowseSaveFileReq>,
+) -> Response {
+    const MAX_SAVE_BYTES: usize = 64 * 1024 * 1024;
+    let bytes = if let Some(b64_raw) = req.content_base64.as_deref() {
+        let trimmed = b64_raw.trim();
+        let payload = if let Some((_hdr, rest)) = trimmed.split_once(";base64,") {
+            rest
+        } else {
+            trimmed
+        };
+        match STANDARD.decode(payload) {
+            Ok(b) => b,
+            Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("Invalid base64 payload: {e}")),
+        }
+    } else if let Some(txt) = req.content_text {
+        txt.into_bytes()
+    } else {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "Provide either content_text or content_base64",
+        );
+    };
+
+    if bytes.len() > MAX_SAVE_BYTES {
+        return api_err(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "File exceeds 64 MB universal save limit",
+        );
+    }
+
+    let len = bytes.len();
+    let dest_dir = req.dest_dir.clone();
+    let default_subdir = req.default_subdir.clone();
+    let raw_name = req.filename.clone();
+    let overwrite = req.overwrite.unwrap_or(false);
+
+    let write_res = tokio::task::spawn_blocking(move || {
+        write_bytes_to_target_dir(
+            dest_dir.as_deref(),
+            default_subdir.as_deref(),
+            &raw_name,
+            &bytes,
+            overwrite,
+        )
+    })
+    .await;
+
+    match write_res {
+        Ok(Ok((saved_path, final_name))) => {
+            let path_str = saved_path.to_string_lossy().to_string();
+            let local_uri = VfsUri::local(&saved_path).raw;
+            let parent_uri = saved_path
+                .parent()
+                .map(|p| VfsUri::local(p).raw)
+                .unwrap_or_else(|| local_uri.clone());
+            record_audit_event(
+                &state,
+                "file_saved",
+                &path_str,
+                serde_json::json!({ "filename": final_name, "bytes": len }),
+            )
+            .await;
+            Json(serde_json::json!({
+                "ok": true,
+                "saved_path": path_str,
+                "local_uri": local_uri,
+                "parent_uri": parent_uri,
+                "filename": final_name,
+                "bytes": len,
             }))
             .into_response()
         }
@@ -1294,6 +1587,43 @@ mod tests {
         .unwrap();
         assert!(meta.eof);
         assert_eq!(chunk, b"fake-png-bytes");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn write_bytes_to_target_dir_handles_collision_overwrite_and_traversal() {
+        let tmp = std::env::temp_dir().join(format!("sp_save_file_test_{}", now_unix_ms()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let dest_uri = VfsUri::local(&tmp).raw;
+
+        let (p1, n1) = write_bytes_to_target_dir(
+            Some(&dest_uri),
+            None,
+            "../../secret/report.md",
+            b"first",
+            false,
+        )
+        .unwrap();
+        assert_eq!(n1, "report.md");
+        assert_eq!(p1.parent().unwrap(), tmp);
+        assert_eq!(std::fs::read(&p1).unwrap(), b"first");
+
+        // Collision without overwrite produces _1 suffix
+        let (p2, n2) =
+            write_bytes_to_target_dir(Some(&dest_uri), None, "report.md", b"second", false)
+                .unwrap();
+        assert_eq!(n2, "report_1.md");
+        assert_eq!(std::fs::read(&p2).unwrap(), b"second");
+
+        // Overwrite replaces original
+        let (p3, n3) =
+            write_bytes_to_target_dir(Some(&dest_uri), None, "report.md", b"updated", true)
+                .unwrap();
+        assert_eq!(n3, "report.md");
+        assert_eq!(p3, p1);
+        assert_eq!(std::fs::read(&p1).unwrap(), b"updated");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

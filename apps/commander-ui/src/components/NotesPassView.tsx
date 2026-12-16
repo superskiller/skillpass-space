@@ -53,6 +53,7 @@ import {
 } from "lucide-react";
 import { api, openNoteWindow } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
 import { ModuleSkeleton } from "./ModuleSkeleton";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
@@ -1326,10 +1327,10 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
     }
   };
 
-  const exportNoteAsMarkdown = useCallback(
-    (note: NoteDto) => {
+  const buildNoteMarkdownPayload = useCallback(
+    (note: NoteDto): { fileName: string; markdown: string } => {
       const children = childNotesMap.get(note.id) || [];
-      const titleText = (note.title || (tr("Jegyzet", "Note"))).trim();
+      const titleText = (note.title || tr("Jegyzet", "Note")).trim();
       const lines: string[] = [`# ${titleText}`];
       const meta: string[] = [];
       if (note.folder) meta.push(`${tr("Mappa:", "Folder:")} ${note.folder}`);
@@ -1358,7 +1359,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
       if (children.length > 0) {
         lines.push("", tr("## Aljegyzetek", "## Sub-notes"));
         for (const ch of children) {
-          lines.push("", `### ${ch.title || (tr("Aljegyzet", "Sub-note"))}`);
+          lines.push("", `### ${ch.title || tr("Aljegyzet", "Sub-note")}`);
           if (ch.body.trim()) lines.push("", ch.body.trim());
         }
       }
@@ -1368,7 +1369,14 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
           .toLowerCase()
           .replace(/[^a-z0-9\u00e1\u00e9\u00ed\u00f3\u00f6\u0151\u00fa\u00fc\u0171_-]+/gi, "-")
           .replace(/^-+|-+$/g, "") || "note";
-      const fileName = `${slug}.md`;
+      return { fileName: `${slug}.md`, markdown: md };
+    },
+    [childNotesMap, projects, tr]
+  );
+
+  const exportNoteAsMarkdown = useCallback(
+    (note: NoteDto) => {
+      const { fileName, markdown: md } = buildNoteMarkdownPayload(note);
       const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1380,7 +1388,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       onShowToast(trf("Markdown exportálva: {0}", "Exported: {0}", [fileName]));
     },
-    [childNotesMap, isHu, onShowToast, projects, tr]
+    [buildNoteMarkdownPayload, onShowToast, trf]
   );
 
   const handleCreateSubNote = useCallback(
@@ -2408,14 +2416,25 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
                 </span>
 
                 {editingNote && (
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={() => exportNoteAsMarkdown(editingNote)}
-                    title={tr("Mentés Markdown (.md) fájlként", "Save as .md")}
-                  >
-                    <Download size={12} /> .md
-                  </button>
+                  <SaveActionButton
+                    fileName={buildNoteMarkdownPayload(editingNote).fileName}
+                    label={tr("Mentés .md", "Save .md")}
+                    size="xs"
+                    defaultSubdir="SkillPass-Notes"
+                    onSaveToDir={async (destDir, chosenName, overwrite) => {
+                      const { markdown } = buildNoteMarkdownPayload(editingNote);
+                      return saveContentToDisk({
+                        destDir,
+                        filename: chosenName,
+                        contentText: markdown,
+                        overwrite,
+                        defaultSubdir: "SkillPass-Notes",
+                        fallbackBlobMime: "text/markdown;charset=utf-8",
+                      });
+                    }}
+                    onShowToast={onShowToast}
+                    fallbackBrowserDownload={() => exportNoteAsMarkdown(editingNote)}
+                  />
                 )}
                 {!isStandalone && editingNote && (
                   <button

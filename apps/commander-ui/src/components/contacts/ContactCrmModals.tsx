@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Download, GitMerge, Plus, SlidersHorizontal, Trash2, Upload, Users, X, Zap } from "lucide-react";
+import { GitMerge, Plus, SlidersHorizontal, Trash2, Upload, Users, X, Zap } from "lucide-react";
 import { api } from "../../api/client";
 import { useI18n } from "../../i18n/I18nContext";
 import type {
@@ -10,6 +10,7 @@ import type {
   PersonDirectoryDto,
 } from "../../types/api";
 import { buildCompanyVcard, buildPersonVcard, exportContactsCsv, parseContactsCsv, parseVcardText } from "../../utils/vcard";
+import { SaveActionButton, saveContentToDisk } from "../SaveActionButton";
 
 export const CustomFieldManagerModal: React.FC<{
   defs: ContactCustomFieldDefDto[];
@@ -466,27 +467,55 @@ export const ContactImportExportModal: React.FC<{
           <button type="button" className="icon-btn" onClick={onClose}><X size={16} /></button>
         </div>
         <div style={{ padding: 16, display: "grid", gap: 12 }}>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn-sm"
-              onClick={() => downloadBlob(exportContactsCsv(people, companies), "text/csv;charset=utf-8", "skillpass_contacts.csv")}
-            >
-              <Download size={13} /> {tr("Összes exportálása CSV-be", "Export All to CSV")}
-            </button>
-            <button
-              type="button"
-              className="btn-sm"
-              onClick={() => {
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <SaveActionButton
+              fileName="skillpass_contacts.csv"
+              label={tr("CSV mentése", "Save CSV")}
+              size="sm"
+              defaultSubdir="SkillPass-Contacts"
+              onSaveToDir={(destDir, chosenName, overwrite) =>
+                saveContentToDisk({
+                  destDir,
+                  filename: chosenName,
+                  contentText: exportContactsCsv(people, companies),
+                  overwrite,
+                  defaultSubdir: "SkillPass-Contacts",
+                  fallbackBlobMime: "text/csv;charset=utf-8",
+                })
+              }
+              onShowToast={onShowToast}
+              fallbackBrowserDownload={() =>
+                downloadBlob(exportContactsCsv(people, companies), "text/csv;charset=utf-8", "skillpass_contacts.csv")
+              }
+            />
+            <SaveActionButton
+              fileName="skillpass_contacts.vcf"
+              label={tr("Összes vCard (.vcf)", "All vCards (.vcf)")}
+              size="sm"
+              defaultSubdir="SkillPass-Contacts"
+              onSaveToDir={(destDir, chosenName, overwrite) => {
+                const vcards = [
+                  ...people.filter((p) => !p.merged_into_id).map((p) => buildPersonVcard(p)),
+                  ...companies.filter((c) => !c.merged_into_id).map((c) => buildCompanyVcard(c)),
+                ].join("\r\n");
+                return saveContentToDisk({
+                  destDir,
+                  filename: chosenName,
+                  contentText: vcards,
+                  overwrite,
+                  defaultSubdir: "SkillPass-Contacts",
+                  fallbackBlobMime: "text/vcard;charset=utf-8",
+                });
+              }}
+              onShowToast={onShowToast}
+              fallbackBrowserDownload={() => {
                 const vcards = [
                   ...people.filter((p) => !p.merged_into_id).map((p) => buildPersonVcard(p)),
                   ...companies.filter((c) => !c.merged_into_id).map((c) => buildCompanyVcard(c)),
                 ].join("\r\n");
                 downloadBlob(vcards, "text/vcard;charset=utf-8", "skillpass_contacts.vcf");
               }}
-            >
-              <Download size={13} /> {tr("Összes vCard (.vcf)", "Export All vCards (.vcf)")}
-            </button>
+            />
           </div>
 
           <label style={{ display: "grid", gap: 6 }}>

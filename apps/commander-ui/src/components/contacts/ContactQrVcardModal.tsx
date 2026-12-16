@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { Check, Copy, Download, QrCode, X } from "lucide-react";
+import { Check, Copy, QrCode, X } from "lucide-react";
 import { useI18n } from "../../i18n/I18nContext";
 import { encodeQrMatrix, renderQrPngDataUrl, renderQrSvg } from "../../utils/qrCode";
 import { buildCompanyVcard, buildPersonVcard } from "../../utils/vcard";
 import type { CompanyDto, PersonDirectoryDto } from "../../types/api";
+import { SaveActionButton, saveContentToDisk } from "../SaveActionButton";
 
 interface ContactQrVcardModalProps {
   person?: PersonDirectoryDto | null;
@@ -167,16 +168,68 @@ export const ContactQrVcardModal: React.FC<ContactQrVcardModalProps> = ({
             <span>{tr("Kompakt QR (gyorsabb kamera fókusz)", "Compact QR (easier camera scan)")}</span>
           </label>
 
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
-            <button type="button" className="btn-sm primary" onClick={handleDownloadPng}>
-              <Download size={13} /> PNG
-            </button>
-            <button type="button" className="btn-sm" onClick={handleDownloadSvg}>
-              <Download size={13} /> SVG
-            </button>
-            <button type="button" className="btn-sm" onClick={handleDownloadVcf}>
-              <Download size={13} /> .vcf
-            </button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", alignItems: "center" }}>
+            <SaveActionButton
+              fileName={`${safeFileBase}_vcard_qr.png`}
+              label="PNG"
+              size="sm"
+              variant="primary"
+              defaultSubdir="SkillPass-Contacts"
+              onSaveToDir={async (destDir, chosenName, overwrite) => {
+                const dataUrl = renderQrPngDataUrl(vcardText, 512);
+                if (!dataUrl) throw new Error(tr("PNG generálás sikertelen", "PNG render failed"));
+                return saveContentToDisk({
+                  destDir,
+                  filename: chosenName,
+                  contentBase64: dataUrl,
+                  overwrite,
+                  defaultSubdir: "SkillPass-Contacts",
+                });
+              }}
+              onShowToast={onShowToast}
+              fallbackBrowserDownload={handleDownloadPng}
+            />
+            <SaveActionButton
+              fileName={`${safeFileBase}_vcard_qr.svg`}
+              label="SVG"
+              size="sm"
+              defaultSubdir="SkillPass-Contacts"
+              onSaveToDir={(destDir, chosenName, overwrite) =>
+                saveContentToDisk({
+                  destDir,
+                  filename: chosenName,
+                  contentText: renderQrSvg(vcardText, 480),
+                  overwrite,
+                  defaultSubdir: "SkillPass-Contacts",
+                  fallbackBlobMime: "image/svg+xml;charset=utf-8",
+                })
+              }
+              onShowToast={onShowToast}
+              fallbackBrowserDownload={handleDownloadSvg}
+            />
+            <SaveActionButton
+              fileName={`${safeFileBase}.vcf`}
+              label=".vcf"
+              size="sm"
+              defaultSubdir="SkillPass-Contacts"
+              onSaveToDir={(destDir, chosenName, overwrite) => {
+                const full = person
+                  ? buildPersonVcard(person, company, false)
+                  : company
+                    ? buildCompanyVcard(company, false)
+                    : vcardText;
+                return saveContentToDisk({
+                  destDir,
+                  filename: chosenName,
+                  contentText: full,
+                  overwrite,
+                  defaultSubdir: "SkillPass-Contacts",
+                  fallbackBlobMime: "text/vcard;charset=utf-8",
+                });
+              }}
+              onShowToast={onShowToast}
+              fallbackBrowserDownload={handleDownloadVcf}
+            />
             <button type="button" className="btn-sm" onClick={() => void handleCopyVcf()}>
               {copied ? <Check size={13} /> : <Copy size={13} />} {tr("Másolás", "Copy")}
             </button>

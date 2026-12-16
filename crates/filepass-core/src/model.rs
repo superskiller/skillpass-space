@@ -70,6 +70,8 @@ pub struct ListDirResponse {
     pub uri: String,
     pub parent_uri: Option<String>,
     pub entries: Vec<FileEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

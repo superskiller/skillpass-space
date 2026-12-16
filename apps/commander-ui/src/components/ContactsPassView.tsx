@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
-  Download,
   Edit3,
   Eye,
   EyeOff,
@@ -54,6 +53,7 @@ import {
   ContactMergeModal,
   CustomFieldManagerModal,
 } from "./contacts/ContactCrmModals";
+import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
 import { exportContactsCsv } from "../utils/vcard";
 import type {
   AgentDirectoryEntryDto,
@@ -1781,25 +1781,27 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                               </button>
                             );
                           })()}
-                        <button
-                          type="button"
-                          className="btn-xs"
-                          onClick={() => {
+                        <SaveActionButton
+                          fileName="selected-contacts.csv"
+                          label="CSV"
+                          size="xs"
+                          defaultSubdir="SkillPass-Contacts"
+                          onSaveToDir={(destDir, chosenName, overwrite) => {
                             const selSet = checkedKeys;
                             const pSel = people.filter((p) => selSet.has(`person:${p.id}`));
                             const cSel = companies.filter((c) => selSet.has(`company:${c.id}`));
                             const csv = exportContactsCsv(pSel, cSel);
-                            const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement("a");
-                            a.href = url;
-                            a.download = "selected-contacts.csv";
-                            a.click();
-                            URL.revokeObjectURL(url);
+                            return saveContentToDisk({
+                              destDir,
+                              filename: chosenName,
+                              contentText: csv,
+                              overwrite,
+                              defaultSubdir: "SkillPass-Contacts",
+                              fallbackBlobMime: "text/csv;charset=utf-8",
+                            });
                           }}
-                        >
-                          <Download size={11} /> CSV
-                        </button>
+                          onShowToast={onShowToast}
+                        />
                         <button
                           type="button"
                           className="btn-xs"
@@ -2259,13 +2261,38 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                                 <Phone size={12} /> {tr("Hívás", "Call")}
                               </a>
                             )}
-                            <button
-                              type="button"
-                              className="btn-xs"
-                              onClick={() => exportPersonVcard(activePerson)}
-                            >
-                              <Download size={12} /> vCard
-                            </button>
+                            <SaveActionButton
+                              fileName={`${activePerson.name.replace(/[^a-zA-Z0-9_-]+/g, "_") || "contact"}.vcf`}
+                              label="vCard"
+                              size="xs"
+                              defaultSubdir="SkillPass-Contacts"
+                              onSaveToDir={(destDir, chosenName, overwrite) => {
+                                const p = activePerson;
+                                const vcf = [
+                                  "BEGIN:VCARD",
+                                  "VERSION:3.0",
+                                  `FN:${p.name}`,
+                                  p.company ? `ORG:${p.company}` : "",
+                                  p.org_position || p.title ? `TITLE:${p.org_position || p.title}` : "",
+                                  p.email ? `EMAIL;TYPE=INTERNET:${p.email}` : "",
+                                  p.phone ? `TEL;TYPE=CELL:${p.phone}` : "",
+                                  p.notes ? `NOTE:${p.notes.replace(/\r?\n/g, "\\n")}` : "",
+                                  "END:VCARD",
+                                ]
+                                  .filter(Boolean)
+                                  .join("\r\n");
+                                return saveContentToDisk({
+                                  destDir,
+                                  filename: chosenName,
+                                  contentText: vcf,
+                                  overwrite,
+                                  defaultSubdir: "SkillPass-Contacts",
+                                  fallbackBlobMime: "text/vcard;charset=utf-8",
+                                });
+                              }}
+                              onShowToast={onShowToast}
+                              fallbackBrowserDownload={() => exportPersonVcard(activePerson)}
+                            />
                             <button
                               type="button"
                               className="btn-xs"

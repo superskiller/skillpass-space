@@ -5,7 +5,6 @@ import {
   Clock,
   Copy,
   Database,
-  Download,
   Eye,
   EyeOff,
   FileSearch,
@@ -38,6 +37,7 @@ import type {
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal } from "./FolderPickerModal";
+import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
 
 interface BrainPassViewProps {
   isMobile?: boolean;
@@ -1105,21 +1105,24 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
                     >
                       <Copy size={12} /> <span>{tr("Riport másolása", "Copy Report")}</span>
                     </button>
-                    <button
-                      type="button"
-                      className="btn-xs primary"
-                      onClick={() => {
-                        const blob = new Blob([compliance.markdown_report], { type: "text/markdown;charset=utf-8" });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `skillpass-gdpr-audit-${new Date(compliance.generated_at_ms).toISOString().slice(0, 10)}.md`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      }}
-                    >
-                      <Download size={12} /> <span>{tr("Exportálás (.md)", "Export (.md)")}</span>
-                    </button>
+                    <SaveActionButton
+                      fileName={`skillpass-gdpr-audit-${new Date(compliance.generated_at_ms).toISOString().slice(0, 10)}.md`}
+                      label={tr("Mentés (.md)", "Save (.md)")}
+                      size="xs"
+                      variant="primary"
+                      defaultSubdir="SkillPass-Brain"
+                      onSaveToDir={(destDir, chosenName, overwrite) =>
+                        saveContentToDisk({
+                          destDir,
+                          filename: chosenName,
+                          contentText: compliance.markdown_report,
+                          overwrite,
+                          defaultSubdir: "SkillPass-Brain",
+                          fallbackBlobMime: "text/markdown;charset=utf-8",
+                        })
+                      }
+                      onShowToast={onShowToast}
+                    />
                   </div>
                 </div>
                 <div className="mp-spec-grid">

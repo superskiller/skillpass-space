@@ -11,7 +11,6 @@ import {
   CheckSquare,
   Clock,
   Cpu,
-  Download,
   FileText,
   FolderKanban,
   FolderOpen,
@@ -86,6 +85,7 @@ import {
 } from "../utils/whisperDictation";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { BrowsePassModal, type BrowsePassSelectedItem } from "./BrowsePassModal";
+import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
 import { TalkCallStage } from "./TalkCallStage";
 import { TalkDictationPanel } from "./TalkDictationPanel";
 import { TalkWhiteboard } from "./TalkWhiteboard";
@@ -337,7 +337,6 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const [attachBrowseOpen, setAttachBrowseOpen] = useState(false);
   const [attUrlCache, setAttUrlCache] = useState<Record<string, string>>({});
   const [attErrorMap, setAttErrorMap] = useState<Record<string, boolean>>({});
-  const [savingAttId, setSavingAttId] = useState<string | null>(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
   const [dragOverComposer, setDragOverComposer] = useState(false);
   const [subtitleLang, setSubtitleLang] = useState("en");
@@ -2764,52 +2763,32 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                                           <span className="muted-sm">{formatBytesShort(att.size_bytes)}</span>
                                         )}
                                       </div>
-                                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                                         {att.download_url && (
-                                          <>
-                                            <button
-                                              type="button"
-                                              className="btn-xs"
-                                              disabled={savingAttId === att.id}
-                                              onClick={async () => {
-                                                setSavingAttId(att.id);
-                                                try {
-                                                  const saved = await saveTalkAttachment(att.id);
-                                                  onShowToast(
-                                                    trf("Mentve ide: {0}", "Saved to {0}", [saved.saved_path])
-                                                  );
-                                                  if (saved.local_uri) {
-                                                    onOpenUriInFilePass(saved.local_uri);
-                                                  }
-                                                } catch (err) {
-                                                  onShowToast(String(err));
-                                                } finally {
-                                                  setSavingAttId(null);
-                                                }
-                                              }}
-                                            >
-                                              {savingAttId === att.id ? (
-                                                <Loader2 size={11} className="spin" />
-                                              ) : (
-                                                <FolderOpen size={11} />
-                                              )}{" "}
-                                              {tr("Mentés gépre", "Save locally")}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              className="btn-xs"
-                                              onClick={async () => {
-                                                try {
-                                                  const u = await getTalkAttachmentUrl(att.id, true);
-                                                  window.open(u, "_blank", "noopener,noreferrer");
-                                                } catch (err) {
-                                                  onShowToast(String(err));
-                                                }
-                                              }}
-                                            >
-                                              <Download size={11} /> {tr("Letöltés", "Download")}
-                                            </button>
-                                          </>
+                                          <SaveActionButton
+                                            fileName={att.name}
+                                            size="xs"
+                                            defaultSubdir="SkillPass-TalkPass"
+                                            onSaveToDir={async (destDir, chosenName, overwrite) => {
+                                              const saved = await saveTalkAttachment(
+                                                att.id,
+                                                destDir,
+                                                chosenName,
+                                                overwrite
+                                              );
+                                              return {
+                                                savedPath: saved.saved_path,
+                                                localUri: saved.local_uri,
+                                                parentUri: saved.parent_uri,
+                                              };
+                                            }}
+                                            onShowToast={onShowToast}
+                                            fallbackBrowserDownload={() => {
+                                              void getTalkAttachmentUrl(att.id, true)
+                                                .then((u) => window.open(u, "_blank", "noopener,noreferrer"))
+                                                .catch((err) => onShowToast(String(err)));
+                                            }}
+                                          />
                                         )}
                                         {att.source_uri && (
                                           <button
@@ -3251,9 +3230,31 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                           : tr("Diktálás jegyzetbe (CPU)", "Dictate to Notes (CPU)")}
                       </span>
                     </button>
-                    <button type="button" className="btn-sm" onClick={handleExportNotes}>
-                      <Download size={14} /> {tr("Exportálás .md", "Export .md")}
-                    </button>
+                    <SaveActionButton
+                      fileName={`${(activeChannel?.name || "talkpass").replace(/\s+/g, "_")}.md`}
+                      label={tr("Mentés másként (.md)", "Save As (.md)")}
+                      size="sm"
+                      defaultSubdir="SkillPass-TalkPass"
+                      onSaveToDir={async (destDir, chosenName, overwrite) => {
+                        const transcriptMd = messages
+                          .map(
+                            (m) =>
+                              `- **${m.sender}** [${m.kind}${m.sender_device_name ? ` · ${m.sender_device_name}` : ""}]: ${m.body}`
+                          )
+                          .join("\n");
+                        const full = `# ${activeChannel.name}\n\n${notesDraft}\n\n## ${tr("Átirat & Üzenetek", "Transcript & Messages")}\n${transcriptMd}\n`;
+                        return saveContentToDisk({
+                          destDir,
+                          filename: chosenName,
+                          contentText: full,
+                          overwrite,
+                          defaultSubdir: "SkillPass-TalkPass",
+                          fallbackBlobMime: "text/markdown;charset=utf-8",
+                        });
+                      }}
+                      onShowToast={onShowToast}
+                      fallbackBrowserDownload={handleExportNotes}
+                    />
                     <button
                       type="button"
                       className="btn-sm primary"

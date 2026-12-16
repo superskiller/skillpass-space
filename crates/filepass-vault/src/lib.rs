@@ -2744,6 +2744,7 @@ impl VaultManager {
             },
             parent_uri,
             entries,
+            focus_name: None,
         })
     }
 

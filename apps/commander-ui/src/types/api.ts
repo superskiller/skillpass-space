@@ -54,6 +54,7 @@ export interface ListDirResponse {
   uri: string;
   parent_uri?: string | null;
   entries: FileEntry[];
+  focus_name?: string | null;
 }
 
 export interface PreviewPayload {
@@ -4052,6 +4053,17 @@ export interface BrowseQuickFolderDto {
   kind: string;
 }
 
+export interface BrowseMachineDriveDto {
+  id: string;
+  label: string;
+  uri: string;
+  kind: string;
+  total_bytes: number;
+  available_bytes: number;
+  is_online: boolean;
+  is_removable: boolean;
+}
+
 export interface BrowseMachineDto {
   id: string;
   node_id: string;
@@ -4062,6 +4074,7 @@ export interface BrowseMachineDto {
   transport: string;
   estimated_mbps: number;
   browse_uri: string;
+  drives?: BrowseMachineDriveDto[];
 }
 
 export interface BrowseQuickPlacesDto {
@@ -4071,6 +4084,26 @@ export interface BrowseQuickPlacesDto {
   catalog_volumes: CatalogVolumeDto[];
   host_os: string;
   host_is_windows: boolean;
+  default_save_uri?: string;
+  default_save_path?: string;
+}
+
+export interface BrowseSaveFileReq {
+  dest_dir?: string;
+  filename: string;
+  content_text?: string;
+  content_base64?: string;
+  overwrite?: boolean;
+  default_subdir?: string;
+}
+
+export interface BrowseSaveFileRes {
+  ok: boolean;
+  saved_path: string;
+  local_uri: string;
+  parent_uri: string;
+  filename: string;
+  bytes: number;
 }
 
 export interface BrowseEstimateDto {

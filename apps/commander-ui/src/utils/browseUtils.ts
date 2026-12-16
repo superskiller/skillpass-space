@@ -89,3 +89,136 @@ export function matchesAcceptExtensions(
     return lower.endsWith(norm.startsWith(".") ? norm : `.${norm}`);
   });
 }
+
+export function getParentLocalUri(uri: string): string {
+  const clean = normalizeToLocalUri(uri);
+  if (clean.startsWith("catalog://")) {
+    const trimmed = clean.replace(/\/+$/, "");
+    const parts = trimmed.slice("catalog://".length).split("/").filter(Boolean);
+    if (parts.length <= 1) return `catalog://${parts[0] || ""}/`;
+    return `catalog://${parts.slice(0, -1).join("/")}`;
+  }
+  const rest = clean.startsWith("local://") ? clean.slice("local://".length) : clean;
+  const trimmed = rest.replace(/\/+$/, "");
+  if (!trimmed || trimmed === "/") return "local:///";
+  const isWinRoot = /^\/?[A-Za-z]:$/.test(trimmed);
+  if (isWinRoot) {
+    return trimmed.startsWith("/") ? `local://${trimmed}/` : `local:///${trimmed}/`;
+  }
+  const idx = trimmed.lastIndexOf("/");
+  if (idx <= 0) {
+    return /^\/[A-Za-z]:/.test(trimmed)
+      ? `local://${trimmed.slice(0, 3)}/`
+      : "local:///";
+  }
+  const parent = trimmed.slice(0, idx);
+  if (/^\/?[A-Za-z]:$/.test(parent)) {
+    return parent.startsWith("/") ? `local://${parent}/` : `local:///${parent}/`;
+  }
+  return parent.startsWith("/") ? `local://${parent}` : `local:///${parent}`;
+}
+
+export interface BrowseFavoriteFolder {
+  uri: string;
+  label: string;
+  machineId?: string;
+  addedAt?: number;
+}
+
+const BROWSE_FAV_STORAGE_KEY = "skillpass-browse-favorites";
+const FILEPASS_HOTLIST_KEY = "skillpass-hotlist";
+const DEFAULT_SAVE_DIR_KEY = "skillpass-default-save-dir";
+
+export function folderLabelFromUri(uri: string): string {
+  const osPath = uriToOsPath(uri).replace(/[\\/]+$/, "");
+  if (!osPath || osPath === "/") return "/";
+  const parts = osPath.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] || osPath;
+}
+
+export function loadBrowseFavorites(): BrowseFavoriteFolder[] {
+  if (typeof window === "undefined") return [];
+  const merged = new Map<string, BrowseFavoriteFolder>();
+  for (const key of [BROWSE_FAV_STORAGE_KEY, FILEPASS_HOTLIST_KEY]) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) continue;
+      const arr = JSON.parse(raw) as Array<Partial<BrowseFavoriteFolder>>;
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (!item?.uri) continue;
+        const normUri = normalizeToLocalUri(String(item.uri));
+        if (!merged.has(normUri)) {
+          merged.set(normUri, {
+            uri: normUri,
+            label: String(item.label || "").trim() || folderLabelFromUri(normUri),
+            machineId: item.machineId ? String(item.machineId) : undefined,
+            addedAt: typeof item.addedAt === "number" ? item.addedAt : undefined,
+          });
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return Array.from(merged.values());
+}
+
+export function saveBrowseFavorites(items: BrowseFavoriteFolder[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BROWSE_FAV_STORAGE_KEY, JSON.stringify(items.slice(0, 30)));
+    window.localStorage.setItem(
+      FILEPASS_HOTLIST_KEY,
+      JSON.stringify(items.slice(0, 20).map((f) => ({ uri: f.uri, label: f.label })))
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function toggleBrowseFavorite(
+  uri: string,
+  label?: string,
+  machineId?: string
+): { items: BrowseFavoriteFolder[]; added: boolean } {
+  const normUri = normalizeToLocalUri(uri);
+  const current = loadBrowseFavorites();
+  const exists = current.some((f) => f.uri === normUri);
+  const next = exists
+    ? current.filter((f) => f.uri !== normUri)
+    : [
+        {
+          uri: normUri,
+          label: (label || "").trim() || folderLabelFromUri(normUri),
+          machineId,
+          addedAt: Date.now(),
+        },
+        ...current,
+      ].slice(0, 30);
+  saveBrowseFavorites(next);
+  return { items: next, added: !exists };
+}
+
+export function loadDefaultSaveDir(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(DEFAULT_SAVE_DIR_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDefaultSaveDir(uri: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!uri || !uri.trim()) {
+      window.localStorage.removeItem(DEFAULT_SAVE_DIR_KEY);
+    } else {
+      window.localStorage.setItem(DEFAULT_SAVE_DIR_KEY, normalizeToLocalUri(uri));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}

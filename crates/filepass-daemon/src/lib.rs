@@ -1005,6 +1005,7 @@ fn build_router_and_state(
         .route("/api/browse/quick-places", get(browse_pass::browse_quick_places_handler))
         .route("/api/browse/estimate", post(browse_pass::browse_estimate_handler))
         .route("/api/browse/search", get(browse_pass::browse_search_handler))
+        .route("/api/browse/save-file", post(browse_pass::browse_save_file_handler))
         .route("/api/system/compatibility", get(compat_bridge::system_compatibility_handler))
         .route(
             "/api/system/lan-bridge",
@@ -7299,7 +7300,7 @@ fn publish_mesh_drives(
     }
 }
 
-fn load_remote_mesh_drives(
+pub(crate) fn load_remote_mesh_drives(
     sync_dir: &Path,
     self_device: &str,
     self_sub: &str,
@@ -7351,7 +7352,7 @@ fn load_remote_mesh_drives(
     out
 }
 
-async fn resolve_drive_identity(
+pub(crate) async fn resolve_drive_identity(
     state: &AppState,
 ) -> (String, String, String, PathBuf, std::collections::HashSet<String>) {
     let auth_cfg = state.vault.get_skillpass_auth();
