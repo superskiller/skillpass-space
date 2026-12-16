@@ -3343,10 +3343,6 @@
     "Tallózás (Fájl / Mappa)",
     "QueuePass"
   ],
-  "Browse rooms, people & machines": [
-    "Szobák, emberek és gépek böngészése",
-    "Core UI"
-  ],
   "Browsed folder:": [
     "Böngészett mappa:",
     "EditPass"
@@ -3973,10 +3969,6 @@
   ],
   "ClipPass Note": [
     "ClipPass jegyzet",
-    "Core UI"
-  ],
-  "ClipPass Quick Clipboard": [
-    "ClipPass Gyors Vágólap",
     "Core UI"
   ],
   "ClipPass Quick Controller (⌘⇧V)": [
@@ -6271,10 +6263,6 @@
     "Húzd a kívánt helyre — a bal oldali sáv élőben követi",
     "Core UI"
   ],
-  "Drag to snap to screen edge": [
-    "Húzd át a képernyő bármely szélére",
-    "Core UI"
-  ],
   "Drive Color": [
     "Meghajtó színe",
     "DrivePass"
@@ -8419,6 +8407,14 @@
     "Haladó API szerver elrejtése",
     "Core UI"
   ],
+  "Hide bubble": [
+    "Buborék elrejtése",
+    "Core UI"
+  ],
+  "Hide bubble (restore: {0} or Tray)": [
+    "Buborék elrejtése (visszahívás: {0} vagy Tálca)",
+    "Core UI"
+  ],
   "Hide Compatibility Matrix": [
     "Kompatibilitási mátrix elrejtése",
     "Settings & Auth"
@@ -8427,17 +8423,13 @@
     "Részletek elrejtése",
     "Settings & Auth"
   ],
-  "Hide dock": [
-    "Dock elrejtése",
-    "Core UI"
-  ],
-  "Hide dock (restore: {0} or Tray)": [
-    "Dock elrejtése (visszahívás: {0} vagy Tálca)",
-    "Core UI"
-  ],
   "Hide Floating Heads": [
     "Lebegő fejek elrejtése",
     "TalkPass & AI"
+  ],
+  "Hide floating orb": [
+    "Lebegő buborék elrejtése",
+    "Core UI"
   ],
   "Hide Guide": [
     "Útmutató elrejtése",
@@ -12340,7 +12332,7 @@
     "SpaceDeck & Store"
   ],
   "Open in main window": [
-    "Megnyitás nagy ablakban",
+    "Megnyitás a főablakban",
     "Core UI"
   ],
   "Open in MonitorPass": [
@@ -12435,6 +12427,10 @@
     "Kattints a bal felső SkillPass Space gombra appok csillagozásához!",
     "Core UI"
   ],
+  "Open SkillPass TalkPass": [
+    "SkillPass TalkPass megnyitása",
+    "Core UI"
+  ],
   "Open Space Hub": [
     "Space Hub megnyitása",
     "Core UI"
@@ -12449,14 +12445,6 @@
   ],
   "Open TalkPass": [
     "TalkPass megnyitása",
-    "Core UI"
-  ],
-  "Open TalkPass Mini-Chat": [
-    "TalkPass Mini-Chat megnyitása",
-    "Core UI"
-  ],
-  "Open TalkPass Mini-Chat ({0})": [
-    "TalkPass Mini-Chat megnyitása ({0})",
     "Core UI"
   ],
   "Open tasks: {0} · Completed: {1}": [
@@ -14809,14 +14797,6 @@
   ],
   "Rooms & Devices": [
     "Szobák & Gépek",
-    "Core UI"
-  ],
-  "Rooms & Machines": [
-    "Szobák & Gépek",
-    "Core UI"
-  ],
-  "Rooms & People": [
-    "Szobák & Emberek",
     "Core UI"
   ],
   "rows": [
@@ -17427,6 +17407,14 @@
     "TalkPass szobák & üzenetek",
     "SpaceDeck & Store"
   ],
+  "TalkPass Mini-Chat & Quick Hub": [
+    "TalkPass Mini-Chat & Gyorsmenü",
+    "Core UI"
+  ],
+  "TalkPass Mini-Chat & Quick Hub ({0})": [
+    "TalkPass Mini-Chat & Quick Hub ({0})",
+    "Core UI"
+  ],
   "TalkPass notifications re-enabled.": [
     "TalkPass értesítések újra aktívak.",
     "TalkPass & AI"
@@ -18330,6 +18318,10 @@
   "Unpin": [
     "Kitűzés levétele",
     "ClipPass"
+  ],
+  "Unread messages": [
+    "Olvasatlan üzenetek",
+    "Core UI"
   ],
   "Unreadable": [
     "Nem olvasható",

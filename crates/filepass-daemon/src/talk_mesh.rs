@@ -57,6 +57,8 @@ pub struct LocalTalkIdentity {
     pub display_name: String,
     pub skillpass_id: String,
     pub email: String,
+    #[serde(default)]
+    pub avatar_url: String,
     pub verified: bool,
     pub device_id: String,
     pub device_name: String,
@@ -102,6 +104,8 @@ pub struct TalkUserEntryDto {
     pub display_name: String,
     pub email: String,
     pub skillpass_id: String,
+    #[serde(default)]
+    pub avatar_url: String,
     pub verified: bool,
     pub is_self: bool,
     pub online: bool,
@@ -278,10 +282,22 @@ pub async fn resolve_local_identity(state: &AppState) -> LocalTalkIdentity {
         .update_identity_user(Some(display_name.clone()), verified)
         .await;
 
+    let avatar_url = live_auth
+        .user
+        .as_ref()
+        .and_then(|u| u.picture.as_deref())
+        .map(str::trim)
+        .filter(|u| {
+            u.len() <= 16_384 && (u.starts_with("https://") || u.starts_with("data:image/"))
+        })
+        .unwrap_or("")
+        .to_string();
+
     LocalTalkIdentity {
         display_name,
         skillpass_id,
         email,
+        avatar_url,
         verified,
         device_id,
         device_name,
@@ -328,6 +344,9 @@ pub fn stamp_outgoing_message_req(req: &mut CreateTalkMessageReq, id: &LocalTalk
             req.sender_skillpass_id = id.skillpass_id.clone();
             req.sender_email = id.email.clone();
             req.sender_verified = id.verified;
+            if req.sender_avatar_url.trim().is_empty() && !id.avatar_url.is_empty() {
+                req.sender_avatar_url = id.avatar_url.clone();
+            }
             if id.verified || req.sender.trim().is_empty() {
                 req.sender = id.display_name.clone();
             }
@@ -1501,6 +1520,7 @@ pub(crate) fn merge_talk_user_entry(
         display_name: display,
         email: clean_email,
         skillpass_id: clean_sub,
+        avatar_url: String::new(),
         verified,
         is_self,
         online,
@@ -1666,11 +1686,12 @@ async fn probe_live_talk_agents(
 pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
     let self_id = resolve_local_identity(state).await;
     let vault = state.vault.clone();
-    let (devices, contacts, agents) = tokio::task::spawn_blocking(move || {
+    let (devices, contacts, agents, recent_msgs) = tokio::task::spawn_blocking(move || {
         let d = vault.list_devices().unwrap_or_default();
         let c = vault.list_contacts().unwrap_or_default();
         let a = vault.list_agents().unwrap_or_default();
-        (d, c, a)
+        let m = vault.list_talk_messages_since(0, 120).unwrap_or_default();
+        (d, c, a, m)
     })
     .await
     .unwrap_or_default();
@@ -1894,6 +1915,24 @@ pub async fn build_talk_directory(state: &AppState) -> TalkDirectoryDto {
         );
     }
 
+    // Backfill avatar_url onto users from self identity and recent signed talk_messages
+    for u in &mut users {
+        if u.is_self && u.avatar_url.is_empty() && !self_id.avatar_url.is_empty() {
+            u.avatar_url = self_id.avatar_url.clone();
+            continue;
+        }
+        if u.avatar_url.is_empty() {
+            if let Some(m) = recent_msgs.iter().rev().find(|msg| {
+                !msg.sender_avatar_url.trim().is_empty()
+                    && ((!u.skillpass_id.is_empty() && msg.sender_skillpass_id == u.skillpass_id)
+                        || (!u.email.is_empty() && msg.sender_email.eq_ignore_ascii_case(&u.email))
+                        || msg.sender.eq_ignore_ascii_case(&u.display_name))
+            }) {
+                u.avatar_url = m.sender_avatar_url.clone();
+            }
+        }
+    }
+
     // Backfill owner/user onto machines cleanly if a device had logged_in_users/owner matched to a user
     let online_peers = machines.iter().filter(|m| !m.is_self && m.online).count();
     let authorized_peers = machines
@@ -2103,6 +2142,7 @@ mod tests {
             display_name: "István Kerék".into(),
             skillpass_id: "sub_istvan_123".into(),
             email: "istvan@skillpass.id".into(),
+            avatar_url: String::new(),
             verified: true,
             device_id: "node_mac_1".into(),
             device_name: "Kerek-MacBook-Pro".into(),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type {
   TalkChannelDto,
+  TalkDirectoryDto,
   TalkMessageDto,
   TalkNotificationPrefsDto,
   TalkNotifyPreview,
@@ -89,6 +90,8 @@ export interface TalkBubbleHead {
   senderName: string;
   initials: string;
   avatarColor: string;
+  avatarUrl?: string;
+  senderVerified?: boolean;
   unreadCount: number;
   latestBody: string;
   latestTimestampMs: number;
@@ -280,12 +283,14 @@ export function buildBubbleHeads(
   unreadByChannel: Record<string, number>,
   channels: TalkChannelDto[],
   latestByChannel: Record<string, TalkMessageDto | undefined>,
-  maxHeads = 4
+  maxHeads = 4,
+  directory?: TalkDirectoryDto | null
 ): TalkBubbleHead[] {
   const byId = new Map<string, TalkChannelDto>();
   for (const ch of channels) {
     byId.set(ch.id, ch);
   }
+  const dirUsers = directory?.users || [];
   const candidateIds = new Set<string>([
     ...Object.keys(unreadByChannel).filter((id) => (unreadByChannel[id] || 0) > 0),
     ...channels.slice(0, maxHeads).map((c) => c.id),
@@ -305,12 +310,33 @@ export function buildBubbleHeads(
       targetType === "dm_user" ||
       targetType === "dm_agent";
     const labelForAvatar = isDirect ? senderName : channelName;
+
+    let avatarUrl = (latest?.sender_avatar_url || "").trim();
+    let senderVerified = Boolean(latest?.sender_verified);
+    if (!avatarUrl && dirUsers.length > 0) {
+      const subLow = (latest?.sender_skillpass_id || "").trim().toLowerCase();
+      const mailLow = (latest?.sender_email || "").trim().toLowerCase();
+      const nameLow = senderName.trim().toLowerCase();
+      const hit = dirUsers.find(
+        (u) =>
+          (subLow && u.skillpass_id.toLowerCase() === subLow) ||
+          (mailLow && u.email.toLowerCase() === mailLow) ||
+          (nameLow && u.display_name.toLowerCase() === nameLow)
+      );
+      if (hit) {
+        if (hit.avatar_url) avatarUrl = hit.avatar_url;
+        if (hit.verified) senderVerified = true;
+      }
+    }
+
     list.push({
       channelId,
       channelName,
       senderName,
       initials: initialsForLabel(labelForAvatar),
       avatarColor: avatarColorForKey(channelId || labelForAvatar),
+      avatarUrl: avatarUrl || undefined,
+      senderVerified,
       unreadCount: unreadByChannel[channelId] || 0,
       latestBody: clampText(latest?.translated_body || latest?.body || ch?.topic || "", 80),
       latestTimestampMs: latest?.created_at_ms || ch?.updated_at_ms || 0,

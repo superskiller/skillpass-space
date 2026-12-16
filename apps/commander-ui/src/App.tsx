@@ -96,6 +96,7 @@ import { NewFileModal } from "./components/NewFileModal";
 import type { PendingProjectAttachment } from "./components/ProjectPassView";
 import type { SettingsTab } from "./components/SettingsModal";
 import { SkillPassLogo } from "./components/SkillPassLogo";
+import { SkillPassOrb } from "./components/SkillPassOrb";
 import { TransferBar } from "./components/TransferBar";
 
 const AboutModal = lazy(() =>
@@ -265,7 +266,48 @@ const MainSpaceApp: React.FC = () => {
     snippet: string;
     initials: string;
     color: string;
+    avatarUrl?: string;
   } | null>(null);
+  const [mobileOrbHidden, setMobileOrbHidden] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("sp_mobile_orb_hidden") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const onVis = (e: Event) => {
+      const det = (e as CustomEvent<{ visible?: boolean }>).detail;
+      if (typeof det?.visible === "boolean") {
+        setMobileOrbHidden(!det.visible);
+      }
+    };
+    window.addEventListener("sp-mobile-orb-visibility", onVis);
+    return () => window.removeEventListener("sp-mobile-orb-visibility", onVis);
+  }, []);
+  const [mobileQuickHubOpen, setMobileQuickHubOpen] = useState<string | null>(null);
+  const [mobileOrbUnread, setMobileOrbUnread] = useState<{
+    count: number;
+    channelId?: string;
+    senderName?: string;
+    initials?: string;
+    avatarUrl?: string;
+    color?: string;
+    verified?: boolean;
+  }>({ count: 0 });
+  const [mobileOrbOffset, setMobileOrbOffset] = useState<{ side: "left" | "right"; yRatio: number }>({
+    side: "right",
+    yRatio: 0.78,
+  });
+  const mobileOrbDragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    moved: boolean;
+    curX: number;
+    curY: number;
+  }>({ active: false, startX: 0, startY: 0, moved: false, curX: 0, curY: 0 });
+  const [mobileOrbDragPos, setMobileOrbDragPos] = useState<{ left: number; top: number } | null>(null);
   const talkHeadToastTimerRef = useRef<number | undefined>(undefined);
   const popoutApp = useMemo<SpaceAppId | null>(() => {
     return resolvePopoutSpaceAppId(new URLSearchParams(window.location.search).get("app"));
@@ -1897,12 +1939,23 @@ const MainSpaceApp: React.FC = () => {
                 (activeAppRef.current !== "talkpass" || viewedChannelId !== msg.channel_id)
               ) {
                 const avatarLabel = isDirect ? msg.sender || chName : chName;
+                const avUrl = (msg.sender_avatar_url || "").trim() || undefined;
+                setMobileOrbUnread((prev) => ({
+                  count: prev.count + 1,
+                  channelId: msg.channel_id,
+                  senderName: avatarLabel,
+                  initials: initialsForLabel(avatarLabel),
+                  avatarUrl: avUrl,
+                  color: avatarColorForKey(msg.channel_id || avatarLabel),
+                  verified: Boolean(msg.sender_verified),
+                }));
                 setTalkHeadToast({
                   channelId: msg.channel_id,
                   title: formatted.title,
                   snippet: formatted.body,
                   initials: initialsForLabel(avatarLabel),
                   color: avatarColorForKey(msg.channel_id || avatarLabel),
+                  avatarUrl: avUrl,
                 });
                 if (talkHeadToastTimerRef.current) {
                   window.clearTimeout(talkHeadToastTimerRef.current);
@@ -6090,8 +6143,23 @@ const MainSpaceApp: React.FC = () => {
             }
           }}
         >
-          <div className="talk-inapp-head-avatar" style={{ background: talkHeadToast.color }}>
-            <span>{talkHeadToast.initials}</span>
+          <div
+            className="talk-inapp-head-avatar"
+            style={{
+              background: talkHeadToast.avatarUrl ? "transparent" : talkHeadToast.color,
+              border: talkHeadToast.avatarUrl ? "2px solid var(--brand)" : undefined,
+              overflow: "hidden",
+            }}
+          >
+            {talkHeadToast.avatarUrl ? (
+              <img
+                src={talkHeadToast.avatarUrl}
+                alt={talkHeadToast.title}
+                style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }}
+              />
+            ) : (
+              <span>{talkHeadToast.initials}</span>
+            )}
           </div>
           <div className="talk-inapp-head-body">
             <div className="talk-inapp-head-title">{talkHeadToast.title}</div>
@@ -6108,6 +6176,121 @@ const MainSpaceApp: React.FC = () => {
           >
             <X size={12} />
           </button>
+        </div>
+      )}
+
+      {(isMobile || !window.__TAURI_INTERNALS__) && !mobileOrbHidden && !popoutApp && activeApp !== "talkpass" && (
+        <div
+          className="sp-mobile-orb-anchor"
+          style={
+            mobileOrbDragPos
+              ? {
+                  left: mobileOrbDragPos.left,
+                  top: mobileOrbDragPos.top,
+                  right: "auto",
+                  bottom: "auto",
+                }
+              : {
+                  left: mobileOrbOffset.side === "left" ? 8 : "auto",
+                  right: mobileOrbOffset.side === "right" ? 8 : "auto",
+                  top: `${Math.round(mobileOrbOffset.yRatio * 100)}vh`,
+                  bottom: "auto",
+                  transform: "translateY(-50%)",
+                }
+          }
+        >
+          <SkillPassOrb
+            mode={mobileOrbUnread.count > 0 ? "unread" : "idle"}
+            senderName={mobileOrbUnread.senderName}
+            senderInitials={mobileOrbUnread.initials}
+            senderAvatarUrl={mobileOrbUnread.avatarUrl || authStatus?.user?.picture || undefined}
+            senderVerified={mobileOrbUnread.verified ?? Boolean(authStatus?.authenticated)}
+            senderColor={mobileOrbUnread.color}
+            unreadCount={mobileOrbUnread.count}
+            online={Boolean(syncSummary?.peers?.some((p) => p.online) || authStatus?.authenticated)}
+            tooltip={tr("TalkPass Mini-Chat & Gyorsmenü", "TalkPass Mini-Chat & Quick Hub")}
+            closeTooltip={tr("Lebegő buborék elrejtése", "Hide floating orb")}
+            onPointerDown={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              mobileOrbDragRef.current = {
+                active: true,
+                startX: e.clientX,
+                startY: e.clientY,
+                moved: false,
+                curX: rect.left,
+                curY: rect.top,
+              };
+            }}
+            onPointerMove={(e) => {
+              const st = mobileOrbDragRef.current;
+              if (!st.active) return;
+              const dx = e.clientX - st.startX;
+              const dy = e.clientY - st.startY;
+              if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+                st.moved = true;
+                const nextL = Math.max(4, Math.min(window.innerWidth - 92, st.curX + dx));
+                const nextT = Math.max(56, Math.min(window.innerHeight - 156, st.curY + dy));
+                setMobileOrbDragPos({ left: nextL, top: nextT });
+              }
+            }}
+            onPointerUp={(e) => {
+              const st = mobileOrbDragRef.current;
+              if (!st.active) return;
+              const moved = st.moved;
+              st.active = false;
+              if (moved) {
+                const side: "left" | "right" = e.clientX < window.innerWidth * 0.5 ? "left" : "right";
+                const clampedY = Math.max(0.16, Math.min(0.82, e.clientY / Math.max(400, window.innerHeight)));
+                setMobileOrbOffset({ side, yRatio: clampedY });
+                setMobileOrbDragPos(null);
+              }
+            }}
+            onOpen={() => {
+              if (mobileOrbDragRef.current.moved) {
+                mobileOrbDragRef.current.moved = false;
+                return;
+              }
+              const targetCid = mobileOrbUnread.channelId || focusTalkChannelId || "chn_general";
+              setMobileOrbUnread({ count: 0 });
+              setMobileQuickHubOpen(targetCid);
+            }}
+            onClose={() => {
+              setMobileOrbHidden(true);
+              try {
+                window.localStorage.setItem("sp_mobile_orb_hidden", "1");
+              } catch {
+                // ignore
+              }
+            }}
+          />
+        </div>
+      )}
+
+      {mobileQuickHubOpen !== null && (
+        <div
+          className="sp-mobile-sheet-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setMobileQuickHubOpen(null);
+          }}
+        >
+          <div className="sp-mobile-quick-sheet">
+            <Suspense fallback={null}>
+              <TalkMiniPopover
+                embeddedMobile
+                initialChannelId={mobileQuickHubOpen}
+                onCloseEmbedded={() => setMobileQuickHubOpen(null)}
+                onOpenMainChannel={(cid) => {
+                  setMobileQuickHubOpen(null);
+                  if (cid) setFocusTalkChannelId(cid);
+                  setActiveApp("talkpass");
+                }}
+                onOpenMainApp={(appId) => {
+                  setMobileQuickHubOpen(null);
+                  setActiveApp(appId as SpaceAppId);
+                }}
+              />
+            </Suspense>
+          </div>
         </div>
       )}
 

@@ -67,18 +67,37 @@ function isRasterImageMime(mime: string, name: string): boolean {
   return /\.(png|jpe?g|webp|gif)$/i.test(name || "");
 }
 
-export const TalkMiniPopover: React.FC = () => {
+export interface TalkMiniPopoverProps {
+  embeddedMobile?: boolean;
+  initialChannelId?: string | null;
+  initialTab?: PopoverTab;
+  onCloseEmbedded?: () => void;
+  onOpenMainChannel?: (channelId: string | null) => void;
+  onOpenMainApp?: (appId: string, action?: string) => void;
+}
+
+export const TalkMiniPopover: React.FC<TalkMiniPopoverProps> = ({
+  embeddedMobile = false,
+  initialChannelId,
+  initialTab,
+  onCloseEmbedded,
+  onOpenMainChannel,
+  onOpenMainApp,
+}) => {
   const { tr, trf } = useI18n();
   useSyncedOverlayTheme();
 
   const initialParams = useMemo(() => {
+    if (embeddedMobile) {
+      return { ch: initialChannelId || null, tb: initialTab || ("chat" as PopoverTab) };
+    }
     const sp = new URLSearchParams(window.location.search);
     const ch = sp.get("channel")?.trim() || null;
     const tbRaw = sp.get("tab")?.trim() || "chat";
     const tb: PopoverTab =
       tbRaw === "rooms" || tbRaw === "clippass" || tbRaw === "chat" ? tbRaw : "chat";
     return { ch, tb };
-  }, []);
+  }, [embeddedMobile, initialChannelId, initialTab]);
 
   const [activeTab, setActiveTab] = useState<PopoverTab>(initialParams.tb);
   const [channels, setChannels] = useState<TalkChannelDto[]>([]);
@@ -469,7 +488,7 @@ export const TalkMiniPopover: React.FC = () => {
 
   return (
     <div
-      className={`talk-popover-root${dragActive ? " drag-active" : ""}`}
+      className={`talk-popover-root${dragActive ? " drag-active" : ""}${embeddedMobile ? " is-embedded-mobile" : ""}`}
       onDragOver={(e) => {
         if (activeTab !== "chat") return;
         e.preventDefault();
@@ -522,7 +541,14 @@ export const TalkMiniPopover: React.FC = () => {
             className="talk-popover-icon-btn"
             title={tr("ScreenPass — Képernyőfelvétel / Fotó", "ScreenPass — Screen Recording / Capture")}
             aria-label={tr("ScreenPass — Képernyőfelvétel / Fotó", "ScreenPass — Screen Recording / Capture")}
-            onClick={() => void openPassAppInMain("screenpass", "record")}
+            onClick={() => {
+              if (embeddedMobile && onOpenMainApp) {
+                onCloseEmbedded?.();
+                onOpenMainApp("screenpass", "record");
+              } else {
+                void openPassAppInMain("screenpass", "record");
+              }
+            }}
           >
             <Video size={14} color="#ef4444" />
           </button>
@@ -531,7 +557,14 @@ export const TalkMiniPopover: React.FC = () => {
             className="talk-popover-icon-btn"
             title={tr("Megnyitás a főablakban", "Open in main window")}
             aria-label={tr("Megnyitás a főablakban", "Open in main window")}
-            onClick={() => void openTalkChannelInMain(selectedChannelId || null)}
+            onClick={() => {
+              if (embeddedMobile && onOpenMainChannel) {
+                onCloseEmbedded?.();
+                onOpenMainChannel(selectedChannelId || null);
+              } else {
+                void openTalkChannelInMain(selectedChannelId || null);
+              }
+            }}
           >
             <Maximize2 size={14} />
           </button>
@@ -540,7 +573,13 @@ export const TalkMiniPopover: React.FC = () => {
             className="talk-popover-icon-btn"
             title={tr("Mini-Chat bezárása", "Close Mini-Chat")}
             aria-label={tr("Mini-Chat bezárása", "Close Mini-Chat")}
-            onClick={() => void toggleTalkPopover(null)}
+            onClick={() => {
+              if (embeddedMobile && onCloseEmbedded) {
+                onCloseEmbedded();
+              } else {
+                void toggleTalkPopover(null);
+              }
+            }}
           >
             <X size={14} />
           </button>
@@ -640,12 +679,21 @@ export const TalkMiniPopover: React.FC = () => {
                 return (
                   <div key={m.id} className={`talk-popover-msg-row${isMine ? " mine" : ""}`}>
                     {!isMine && (
-                      <span
-                        className="talk-popover-msg-avatar"
-                        style={{ background: avatarColorForKey(m.sender || m.id) }}
-                      >
-                        {initialsForLabel(m.sender || "TP")}
-                      </span>
+                      m.sender_avatar_url ? (
+                        <img
+                          src={m.sender_avatar_url}
+                          alt={m.sender}
+                          className="talk-popover-msg-avatar"
+                          style={{ objectFit: "cover" }}
+                        />
+                      ) : (
+                        <span
+                          className="talk-popover-msg-avatar"
+                          style={{ background: avatarColorForKey(m.sender || m.id) }}
+                        >
+                          {initialsForLabel(m.sender || "TP")}
+                        </span>
+                      )
                     )}
                     <div className="talk-popover-msg">
                       <div className="talk-popover-msg-meta">

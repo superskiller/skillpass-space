@@ -824,10 +824,22 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           setNotifyPrefs(next);
           await api.talkNotificationPrefsSet(next).catch(() => {});
         }
+        try {
+          window.localStorage.removeItem("sp_mobile_orb_hidden");
+          window.dispatchEvent(new CustomEvent("sp-mobile-orb-visibility", { detail: { visible: true } }));
+        } catch {
+          // ignore
+        }
         await openTalkQuickHub("chat");
         setOverlayVisible(true);
         onShowToast(tr("Lebegő Chat Heads megnyitva.", "Floating Chat Heads opened."));
       } else {
+        try {
+          window.localStorage.setItem("sp_mobile_orb_hidden", "1");
+          window.dispatchEvent(new CustomEvent("sp-mobile-orb-visibility", { detail: { visible: false } }));
+        } catch {
+          // ignore
+        }
         await hideTalkBubble();
         setOverlayVisible(false);
         onShowToast(tr("Lebegő Chat Heads elrejtve.", "Floating Chat Heads hidden."));

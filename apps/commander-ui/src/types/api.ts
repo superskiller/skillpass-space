@@ -1599,6 +1599,7 @@ export interface TalkMessageDto {
   attachments?: TalkAttachmentDto[];
   sender_type?: "user" | "device" | "agent" | "system" | string;
   sender_skillpass_id?: string;
+  sender_avatar_url?: string;
   sender_email?: string;
   sender_verified?: boolean;
   sender_device_id?: string;
@@ -1643,6 +1644,7 @@ export interface TalkUserEntryDto {
   display_name: string;
   email: string;
   skillpass_id: string;
+  avatar_url?: string;
   verified: boolean;
   is_self: boolean;
   online: boolean;

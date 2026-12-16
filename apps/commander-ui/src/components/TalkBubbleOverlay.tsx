@@ -1,15 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Clipboard,
-  GripHorizontal,
-  Maximize2,
-  MessageCircle,
-  MessageSquare,
-  Plus,
-  Video,
-  X,
-} from "lucide-react";
-import {
   api,
   clearPendingTalkBubble,
   getDaemonConnection,
@@ -17,21 +7,28 @@ import {
   getPendingTalkBubbles,
   hideTalkBubble,
   moveTalkBubbleBy,
-  openPassAppInMain,
-  openTalkChannelInMain,
   openTalkQuickHub,
   snapTalkBubbleToEdge,
   toggleTalkPopover,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
-import type { TalkChannelDto, TalkMessageDto } from "../types/api";
+import type { TalkChannelDto, TalkDirectoryDto, TalkMessageDto } from "../types/api";
 import { buildBubbleHeads, useSyncedOverlayTheme } from "../utils/talkNotifications";
+import { SkillPassOrb } from "./SkillPassOrb";
 
 export const TalkBubbleOverlay: React.FC = () => {
-  const { tr, trf } = useI18n();
+  const { trf } = useI18n();
   useSyncedOverlayTheme();
 
+  useEffect(() => {
+    document.documentElement.classList.add("sp-transparent-overlay");
+    return () => {
+      document.documentElement.classList.remove("sp-transparent-overlay");
+    };
+  }, []);
+
   const [channels, setChannels] = useState<TalkChannelDto[]>([]);
+  const [directory, setDirectory] = useState<TalkDirectoryDto | null>(null);
   const [unreadMap, setUnreadMap] = useState<Record<string, number>>({});
   const [latestByChannel, setLatestByChannel] = useState<
     Record<string, TalkMessageDto | undefined>
@@ -54,12 +51,14 @@ export const TalkBubbleOverlay: React.FC = () => {
 
   const loadSummaryAndPending = useCallback(async () => {
     try {
-      const [sum, pending] = await Promise.all([
+      const [sum, pending, dir] = await Promise.all([
         api.talkUnreadSummary(Date.now() - 48 * 3600 * 1000),
         getPendingTalkBubbles(),
+        api.getTalkDirectory().catch(() => null),
       ]);
       localNodeIdRef.current = sum.local_node_id || "";
       setChannels(sum.channels || []);
+      if (dir) setDirectory(dir);
       const latestMap: Record<string, TalkMessageDto | undefined> = {};
       for (const m of sum.recent_messages || []) {
         seenIdsRef.current.add(m.id);
@@ -198,11 +197,21 @@ export const TalkBubbleOverlay: React.FC = () => {
   }, [loadSummaryAndPending]);
 
   const heads = useMemo(
-    () => buildBubbleHeads(unreadMap, channels, latestByChannel, 4),
-    [unreadMap, channels, latestByChannel]
+    () => buildBubbleHeads(unreadMap, channels, latestByChannel, 4, directory),
+    [unreadMap, channels, latestByChannel, directory]
   );
 
-  const onPointerDownHandle = (e: React.PointerEvent<HTMLElement>) => {
+  const primaryUnread = useMemo(
+    () => heads.find((h) => h.unreadCount > 0) || null,
+    [heads]
+  );
+
+  const totalUnread = useMemo(
+    () => Object.values(unreadMap).reduce((sum, n) => sum + (n || 0), 0),
+    [unreadMap]
+  );
+
+  const onPointerDownOrb = (e: React.PointerEvent<HTMLElement>) => {
     dragStateRef.current = {
       active: true,
       lastX: e.screenX,
@@ -212,7 +221,7 @@ export const TalkBubbleOverlay: React.FC = () => {
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  const onPointerMoveHandle = (e: React.PointerEvent<HTMLElement>) => {
+  const onPointerMoveOrb = (e: React.PointerEvent<HTMLElement>) => {
     const st = dragStateRef.current;
     if (!st.active) return;
     const dx = e.screenX - st.lastX;
@@ -225,7 +234,7 @@ export const TalkBubbleOverlay: React.FC = () => {
     }
   };
 
-  const onPointerUpHandle = (e: React.PointerEvent<HTMLElement>) => {
+  const onPointerUpOrb = (e: React.PointerEvent<HTMLElement>) => {
     if (!dragStateRef.current.active) return;
     const wasMoved = dragStateRef.current.moved;
     dragStateRef.current.active = false;
@@ -239,157 +248,57 @@ export const TalkBubbleOverlay: React.FC = () => {
     }
   };
 
-  const handleOpenHead = (channelId: string) => {
+  const handleOpenOrb = () => {
     if (dragStateRef.current.moved) {
       dragStateRef.current.moved = false;
       return;
     }
-    void clearPendingTalkBubble(channelId);
-    setUnreadMap((prev) => {
-      if (!prev[channelId]) return prev;
-      const copy = { ...prev };
-      delete copy[channelId];
-      return copy;
-    });
-    void toggleTalkPopover(channelId);
+    if (primaryUnread) {
+      const cid = primaryUnread.channelId;
+      void clearPendingTalkBubble(cid);
+      setUnreadMap((prev) => {
+        if (!prev[cid]) return prev;
+        const copy = { ...prev };
+        delete copy[cid];
+        return copy;
+      });
+      void toggleTalkPopover(cid);
+    } else {
+      void openTalkQuickHub("chat");
+    }
   };
 
-  const totalUnread = useMemo(
-    () => Object.values(unreadMap).reduce((sum, n) => sum + (n || 0), 0),
-    [unreadMap]
-  );
+  const tooltipText = primaryUnread
+    ? `${primaryUnread.isDirect ? primaryUnread.senderName : `#${primaryUnread.channelName}`}${
+        primaryUnread.latestBody ? ` — ${primaryUnread.latestBody}` : ""
+      }`
+    : trf("TalkPass Mini-Chat & Quick Hub ({0})", "TalkPass Mini-Chat & Quick Hub ({0})", [
+        shortcutHint,
+      ]);
 
   return (
     <div className="talk-bubble-root">
-      <div className="talk-bubble-dock">
-        <div
-          className="talk-bubble-handle"
-          title={tr("Húzd át a képernyő bármely szélére", "Drag to snap to screen edge")}
-          onPointerDown={onPointerDownHandle}
-          onPointerMove={onPointerMoveHandle}
-          onPointerUp={onPointerUpHandle}
-        >
-          <GripHorizontal size={13} />
-        </div>
-
-        <div className="talk-bubble-heads-col">
-          {heads.length === 0 ? (
-            <button
-              type="button"
-              className={`talk-bubble-head-btn${totalUnread > 0 ? " has-unread" : ""}`}
-              style={{ background: "#2563eb" }}
-              title={trf("TalkPass Mini-Chat megnyitása ({0})", "Open TalkPass Mini-Chat ({0})", [
-                shortcutHint,
-              ])}
-              aria-label={tr("TalkPass Mini-Chat megnyitása", "Open TalkPass Mini-Chat")}
-              onPointerDown={onPointerDownHandle}
-              onPointerMove={onPointerMoveHandle}
-              onPointerUp={onPointerUpHandle}
-              onClick={() => {
-                if (!dragStateRef.current.moved) {
-                  void openTalkQuickHub("chat");
-                }
-                dragStateRef.current.moved = false;
-              }}
-            >
-              <MessageCircle size={19} />
-              <span className="talk-bubble-online-dot" aria-hidden="true" />
-              {totalUnread > 0 && (
-                <span className="talk-bubble-head-badge">{totalUnread > 99 ? "99+" : totalUnread}</span>
-              )}
-            </button>
-          ) : (
-            heads.map((h) => (
-              <button
-                key={h.channelId}
-                type="button"
-                className={`talk-bubble-head-btn${h.unreadCount > 0 ? " has-unread" : ""}`}
-                style={{ background: h.avatarColor }}
-                title={`${h.isDirect ? h.senderName : `#${h.channelName}`}${
-                  h.latestBody ? ` — ${h.latestBody}` : ""
-                }`}
-                aria-label={h.channelName}
-                onPointerDown={onPointerDownHandle}
-                onPointerMove={onPointerMoveHandle}
-                onPointerUp={onPointerUpHandle}
-                onClick={() => handleOpenHead(h.channelId)}
-              >
-                <span>{h.initials}</span>
-                <span className="talk-bubble-online-dot" aria-hidden="true" />
-                {h.unreadCount > 0 && (
-                  <span className="talk-bubble-head-badge">
-                    {h.unreadCount > 99 ? "99+" : h.unreadCount}
-                  </span>
-                )}
-              </button>
-            ))
-          )}
-          <button
-            type="button"
-            className="talk-bubble-head-btn is-add"
-            title={tr("Szobák, emberek és gépek böngészése", "Browse rooms, people & machines")}
-            aria-label={tr("Szobák & Emberek", "Rooms & People")}
-            onClick={() => void openTalkQuickHub("rooms")}
-          >
-            <Plus size={15} />
-          </button>
-        </div>
-
-        <div className="talk-bubble-divider" />
-
-        <div className="talk-bubble-quick-col">
-          <button
-            type="button"
-            className="talk-bubble-tool-btn"
-            title={tr("Szobák & Gépek", "Rooms & Machines")}
-            aria-label={tr("Szobák & Gépek", "Rooms & Machines")}
-            onClick={() => void openTalkQuickHub("rooms")}
-          >
-            <MessageSquare size={14} />
-          </button>
-          <button
-            type="button"
-            className="talk-bubble-tool-btn"
-            title={tr("ClipPass Gyors Vágólap", "ClipPass Quick Clipboard")}
-            aria-label={tr("ClipPass Gyors Vágólap", "ClipPass Quick Clipboard")}
-            onClick={() => void openTalkQuickHub("clippass")}
-          >
-            <Clipboard size={14} />
-          </button>
-          <button
-            type="button"
-            className="talk-bubble-tool-btn rec"
-            title={tr("ScreenPass — Képernyőfelvétel / Fotó", "ScreenPass — Screen Recording / Capture")}
-            aria-label={tr("ScreenPass — Képernyőfelvétel / Fotó", "ScreenPass — Screen Recording / Capture")}
-            onClick={() => void openPassAppInMain("screenpass", "record")}
-          >
-            <Video size={14} />
-          </button>
-        </div>
-
-        <div className="talk-bubble-actions-row">
-          <button
-            type="button"
-            className="talk-bubble-mini-icon-btn"
-            title={tr("Megnyitás nagy ablakban", "Open in main window")}
-            aria-label={tr("Megnyitás nagy ablakban", "Open in main window")}
-            onClick={() => void openTalkChannelInMain(heads[0]?.channelId ?? null)}
-          >
-            <Maximize2 size={11} />
-          </button>
-          <button
-            type="button"
-            className="talk-bubble-mini-icon-btn"
-            title={trf("Dock elrejtése (visszahívás: {0} vagy Tálca)", "Hide dock (restore: {0} or Tray)", [
-              shortcutHint,
-            ])}
-            aria-label={tr("Dock elrejtése", "Hide dock")}
-            onClick={() => void hideTalkBubble()}
-          >
-            <X size={11} />
-          </button>
-        </div>
-      </div>
+      <SkillPassOrb
+        mode={primaryUnread ? "unread" : "idle"}
+        senderName={primaryUnread?.senderName}
+        senderInitials={primaryUnread?.initials}
+        senderAvatarUrl={primaryUnread?.avatarUrl}
+        senderVerified={primaryUnread?.senderVerified ?? Boolean(directory?.self_identity?.verified)}
+        senderColor={primaryUnread?.avatarColor}
+        unreadCount={totalUnread}
+        online={directory?.sync_status?.p2p_active ?? true}
+        tooltip={tooltipText}
+        closeTooltip={trf(
+          "Buborék elrejtése (visszahívás: {0} vagy Tálca)",
+          "Hide bubble (restore: {0} or Tray)",
+          [shortcutHint]
+        )}
+        onOpen={handleOpenOrb}
+        onClose={() => void hideTalkBubble()}
+        onPointerDown={onPointerDownOrb}
+        onPointerMove={onPointerMoveOrb}
+        onPointerUp={onPointerUpOrb}
+      />
     </div>
   );
 };

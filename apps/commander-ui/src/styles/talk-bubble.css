@@ -32,205 +32,330 @@
   --tb-shadow: 0 14px 34px rgba(2, 6, 23, 0.55);
 }
 
-/* Full-bleed sleek Space Pulse Dock (no outer dark rectangle artifacts) */
+/* Transparent frameless overlay mode for desktop floating circular SkillPass Orb */
+.sp-transparent-overlay,
+.sp-transparent-overlay body,
+.sp-transparent-overlay #root {
+  background: transparent !important;
+  background-color: transparent !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
 .talk-bubble-root {
   width: 100vw;
   height: 100vh;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 6px;
-  box-sizing: border-box;
-  background: var(--tb-bg);
+  justify-content: center;
+  background: transparent !important;
   user-select: none;
-  overflow: hidden;
+  overflow: visible;
 }
 
-.talk-bubble-dock {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 7px 5px 8px;
-  border-radius: 22px;
-  background: linear-gradient(180deg, var(--tb-bg) 0%, var(--tb-bg-alt) 100%);
-  border: 1px solid var(--tb-border);
-  box-shadow: var(--tb-shadow);
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-.talk-bubble-handle {
-  width: 40px;
-  height: 14px;
-  border-radius: 999px;
+/* Signature SkillPass Floating Circular Orb (88x88 stage) */
+.sp-orb-stage {
+  position: relative;
+  width: 88px;
+  height: 88px;
   display: flex;
   align-items: center;
   justify-content: center;
+  touch-action: none;
   cursor: grab;
-  color: var(--tb-muted);
-  background: var(--tb-bg);
-  border: 1px solid var(--tb-border);
-  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.talk-bubble-handle:active {
+.sp-orb-stage:active {
   cursor: grabbing;
 }
 
-.talk-bubble-heads-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  flex: 1;
-  min-height: 0;
-  justify-content: center;
+.sp-orb-halo {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    #7c3aed,
+    #ec4899,
+    #f97316,
+    #fbbf24,
+    #10b981,
+    #06b6d4,
+    #3b82f6,
+    #7c3aed
+  );
+  filter: blur(10px);
+  opacity: 0.42;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
 }
 
-.talk-bubble-head-btn {
+.sp-orb-stage:hover .sp-orb-halo {
+  opacity: 0.68;
+  transform: scale(1.06);
+}
+
+.sp-orb-stage.is-unread .sp-orb-halo {
+  opacity: 0.72;
+  animation: sp-orb-pulse 2.2s ease-in-out infinite;
+}
+
+.sp-orb-main-btn {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  border: 2.5px solid var(--tb-bg);
-  color: #ffffff;
-  font-weight: 700;
-  font-size: 13.5px;
-  letter-spacing: 0.02em;
+  padding: 0;
+  border: none;
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.24);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
-  flex-shrink: 0;
-  padding: 0;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 2;
 }
 
-.talk-bubble-head-btn:hover {
-  transform: scale(1.09) translateY(-1px);
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.38);
+.sp-orb-main-btn:hover {
+  transform: scale(1.07);
 }
 
-.talk-bubble-head-btn.has-unread {
-  box-shadow: 0 0 0 2.5px var(--tb-accent), 0 6px 18px rgba(37, 99, 235, 0.42);
+.sp-orb-main-btn:active {
+  transform: scale(0.95);
 }
 
-.talk-bubble-head-btn.is-add {
-  width: 36px;
-  height: 36px;
-  background: var(--tb-bg);
-  color: var(--tb-accent);
-  border: 1.5px dashed rgba(37, 99, 235, 0.45);
-  box-shadow: none;
-  font-size: 14px;
-}
-
-.talk-bubble-online-dot {
+.sp-orb-ring {
   position: absolute;
-  bottom: -1px;
-  right: -1px;
-  width: 11px;
-  height: 11px;
+  inset: 0;
   border-radius: 50%;
-  background: var(--tb-success);
-  border: 2px solid var(--tb-bg);
-  box-sizing: border-box;
+  padding: 3px;
+  background: conic-gradient(
+    from 0deg,
+    #7c3aed,
+    #db2777,
+    #ef4444,
+    #f97316,
+    #fbbf24,
+    #22c55e,
+    #06b6d4,
+    #3b82f6,
+    #7c3aed
+  );
+  animation: sp-orb-spin 7s linear infinite;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.34);
 }
 
-.talk-bubble-head-badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--tb-danger);
-  color: #ffffff;
-  border: 2px solid var(--tb-bg);
-  font-size: 10px;
-  font-weight: 700;
+.sp-orb-stage.is-unread .sp-orb-ring {
+  animation-duration: 3.6s;
+}
+
+.sp-orb-core {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  border: 2px solid #ffffff;
   box-sizing: border-box;
+  z-index: 1;
 }
 
-.talk-bubble-divider {
-  width: 34px;
-  height: 1px;
-  background: var(--tb-border);
-  flex-shrink: 0;
+.sp-orb-core.idle-core {
+  background: radial-gradient(circle at 30% 25%, #242e47 0%, #0f172a 72%, #070b14 100%);
+  border-color: rgba(255, 255, 255, 0.88);
 }
 
-.talk-bubble-quick-col {
+.sp-orb-core.unread-core {
+  background: #0f172a;
+}
+
+.sp-orb-logo-breathe {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: sp-orb-breathe 3.4s ease-in-out infinite;
+}
+
+.sp-orb-photo {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.sp-orb-monogram-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
-
-.talk-bubble-tool-btn {
-  width: 36px;
-  height: 30px;
-  border-radius: 9px;
-  border: 1px solid var(--tb-border);
-  background: var(--tb-bg);
-  color: var(--tb-text);
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-  padding: 0;
+  line-height: 1;
+  color: #ffffff;
+  gap: 2px;
+  padding: 2px;
 }
 
-.talk-bubble-tool-btn:hover {
-  background: var(--tb-accent-soft);
-  color: var(--tb-accent);
-  border-color: rgba(37, 99, 235, 0.35);
+.sp-orb-initials {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
-.talk-bubble-tool-btn.rec {
-  color: #ef4444;
+.sp-orb-name-chip {
+  font-size: 9px;
+  font-weight: 600;
+  max-width: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.92;
+  background: rgba(15, 23, 42, 0.45);
+  padding: 1px 4px;
+  border-radius: 999px;
 }
 
-.talk-bubble-tool-btn.rec:hover {
-  background: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.35);
-}
-
-.talk-bubble-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
-
-.talk-bubble-mini-icon-btn {
-  width: 24px;
-  height: 24px;
+.sp-orb-close {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  border: 1px solid var(--tb-border);
-  background: var(--tb-bg);
-  color: var(--tb-muted);
+  border: 1.5px solid #ffffff;
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   padding: 0;
+  z-index: 4;
+  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.42);
+  transition: transform 0.14s ease, background 0.14s ease;
 }
 
-.talk-bubble-mini-icon-btn:hover {
-  background: var(--tb-accent-soft);
-  color: var(--tb-accent);
+.sp-orb-close:hover {
+  background: #ef4444;
+  transform: scale(1.1);
+}
+
+.sp-orb-badge {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  min-width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+  box-sizing: border-box;
+  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.35);
+  pointer-events: none;
+}
+
+.sp-orb-badge.is-verified {
+  width: 21px;
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.sp-orb-badge.is-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+@keyframes sp-orb-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sp-orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.25));
+  }
+  50% {
+    transform: scale(1.07);
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.55));
+  }
+}
+
+@keyframes sp-orb-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.14);
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-orb-ring,
+  .sp-orb-logo-breathe,
+  .sp-orb-stage.is-unread .sp-orb-halo {
+    animation: none !important;
+  }
+}
+
+/* Mobile & In-App Floating Orb + Quick Sheet */
+.sp-mobile-orb-anchor {
+  position: fixed;
+  right: 10px;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  z-index: 2100;
+  width: 88px;
+  height: 88px;
+}
+
+.sp-mobile-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2350;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 10px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.sp-mobile-quick-sheet {
+  width: min(440px, 100%);
+  height: min(620px, 82dvh);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 54px rgba(2, 6, 23, 0.45);
+  background: var(--panel);
+}
+
+.talk-popover-root.is-embedded-mobile {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
 }
 
 /* Interactive In-App Messenger Chat Head Toast */

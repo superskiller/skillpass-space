@@ -177,8 +177,8 @@ mod desktop {
 
     const BUBBLE_LABEL: &str = "talk-bubble";
     const POPOVER_LABEL: &str = "talk-popover";
-    const BUBBLE_W: f64 = 72.0;
-    const BUBBLE_H: f64 = 396.0;
+    const BUBBLE_W: f64 = 88.0;
+    const BUBBLE_H: f64 = 88.0;
     const POPOVER_W: f64 = 416.0;
     const POPOVER_H: f64 = 576.0;
 
@@ -229,6 +229,54 @@ mod desktop {
             _ => "chat".to_string(),
         }
     }
+
+    #[cfg(target_os = "windows")]
+    fn apply_win_orb_region(win: &WebviewWindow) {
+        if let Ok(hwnd) = win.hwnd() {
+            #[link(name = "gdi32")]
+            unsafe extern "system" {
+                fn CreateEllipticRgn(x1: i32, y1: i32, x2: i32, y2: i32) -> isize;
+                fn CombineRgn(hrgn_dst: isize, hrgn_src1: isize, hrgn_src2: isize, fn_mode: i32) -> i32;
+                fn DeleteObject(ho: isize) -> i32;
+            }
+            #[link(name = "user32")]
+            unsafe extern "system" {
+                fn SetWindowRgn(hwnd: isize, hrgn: isize, b_redraw: i32) -> i32;
+            }
+            const RGN_OR: i32 = 2;
+            let s = win.scale_factor().unwrap_or(1.0).max(1.0);
+            let px = |v: f64| (v * s).round() as i32;
+            unsafe {
+                // Main circular orb (12..76 in 88x88 logical stage) + top-right X pill + bottom-right badge
+                let main_rgn = CreateEllipticRgn(px(12.0), px(12.0), px(76.0), px(76.0));
+                let close_rgn = CreateEllipticRgn(px(58.0), px(6.0), px(80.0), px(28.0));
+                let badge_rgn = CreateEllipticRgn(px(55.0), px(55.0), px(79.0), px(79.0));
+                if main_rgn != 0 {
+                    if close_rgn != 0 {
+                        CombineRgn(main_rgn, main_rgn, close_rgn, RGN_OR);
+                        DeleteObject(close_rgn);
+                    }
+                    if badge_rgn != 0 {
+                        CombineRgn(main_rgn, main_rgn, badge_rgn, RGN_OR);
+                        DeleteObject(badge_rgn);
+                    }
+                    if SetWindowRgn(hwnd.0 as isize, main_rgn, 1) == 0 {
+                        DeleteObject(main_rgn);
+                    }
+                } else {
+                    if close_rgn != 0 {
+                        DeleteObject(close_rgn);
+                    }
+                    if badge_rgn != 0 {
+                        DeleteObject(badge_rgn);
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn apply_win_orb_region(_win: &WebviewWindow) {}
 
     #[cfg(target_os = "windows")]
     fn apply_win11_rounded_corners(win: &WebviewWindow) {
@@ -318,7 +366,7 @@ mod desktop {
                 let cy = (pos.y as f64 / scale).clamp(my + 12.0, (my + mh - BUBBLE_H - 12.0).max(my + 12.0));
                 let _ = existing.set_position(tauri::Position::Logical(LogicalPosition::new(cx, cy)));
             }
-            apply_win11_rounded_corners(&existing);
+            apply_win_orb_region(&existing);
             let _ = existing.show();
             let _ = existing.unminimize();
             emit_overlay_state(app);
@@ -326,14 +374,14 @@ mod desktop {
         }
 
         let (mx, my, mw, mh) = monitor_work_bounds(app, None);
-        let start_x = (mx + mw - BUBBLE_W - 14.0).max(mx + 16.0);
+        let start_x = (mx + mw - BUBBLE_W - 18.0).max(mx + 16.0);
         let start_y = (my + mh - BUBBLE_H - 36.0).max(my + 32.0);
         let url = WebviewUrl::App("index.html?mode=talk-bubble".into());
 
-        // Create hidden first so positioning & Win11 rounded corners settle before .show()
-        // and NEVER set .transparent(true) on Windows (prevents WebView2 composition white freeze).
-        let bub = WebviewWindowBuilder::new(app, BUBBLE_LABEL, url)
-            .title("SkillPass Space Dock")
+        // On macOS/Linux use a transparent circular overlay; on Windows keep opaque WebView2
+        // (avoids white composition freeze) and apply a crisp Win32 HRGN circular mask.
+        let mut builder = WebviewWindowBuilder::new(app, BUBBLE_LABEL, url)
+            .title("SkillPass Space Orb")
             .inner_size(BUBBLE_W, BUBBLE_H)
             .position(start_x, start_y)
             .visible(false)
@@ -342,10 +390,13 @@ mod desktop {
             .skip_taskbar(true)
             .resizable(false)
             .visible_on_all_workspaces(true)
-            .shadow(true)
-            .build()
-            .map_err(|e| e.to_string())?;
-        apply_win11_rounded_corners(&bub);
+            .shadow(false);
+        #[cfg(not(target_os = "windows"))]
+        {
+            builder = builder.transparent(true);
+        }
+        let bub = builder.build().map_err(|e| e.to_string())?;
+        apply_win_orb_region(&bub);
         let _ = bub.show();
         emit_overlay_state(app);
         Ok(())

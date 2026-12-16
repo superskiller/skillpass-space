@@ -301,6 +301,7 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
     ensure_column(conn, "talk_messages", "delivery_status", "TEXT NOT NULL DEFAULT 'local'")?;
     ensure_column(conn, "talk_messages", "delivered_peers_json", "TEXT NOT NULL DEFAULT '[]'")?;
     ensure_column(conn, "talk_messages", "attachments_json", "TEXT NOT NULL DEFAULT '[]'")?;
+    ensure_column(conn, "talk_messages", "sender_avatar_url", "TEXT NOT NULL DEFAULT ''")?;
 
     Ok(())
 }
@@ -720,6 +721,8 @@ pub struct TalkMessageDto {
     #[serde(default)]
     pub sender_skillpass_id: String,
     #[serde(default)]
+    pub sender_avatar_url: String,
+    #[serde(default)]
     pub sender_email: String,
     #[serde(default)]
     pub sender_verified: bool,
@@ -808,6 +811,8 @@ pub struct CreateTalkMessageReq {
     pub sender_type: String,
     #[serde(default)]
     pub sender_skillpass_id: String,
+    #[serde(default)]
+    pub sender_avatar_url: String,
     #[serde(default)]
     pub sender_email: String,
     #[serde(default)]
@@ -2053,6 +2058,7 @@ impl VaultManager {
             created_at_ms: r.get::<_, i64>(9)? as u64,
             sender_type: if st.is_empty() { "user".to_string() } else { st },
             sender_skillpass_id: r.get::<_, String>(11).unwrap_or_default(),
+            sender_avatar_url: r.get::<_, String>(23).unwrap_or_default(),
             sender_email: r.get::<_, String>(12).unwrap_or_default(),
             sender_verified: r.get::<_, i64>(13).unwrap_or(0) != 0,
             sender_device_id: r.get::<_, String>(14).unwrap_or_default(),
@@ -2317,7 +2323,7 @@ impl VaultManager {
         let mut stmt = conn.prepare(
             "SELECT id, channel_id, sender, kind, body, translated_body, lang, attachment_uri, attachment_name, created_at_ms,
                     sender_type, sender_skillpass_id, sender_email, sender_verified, sender_device_id, sender_device_name, sender_device_os,
-                    sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json
+                    sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json, sender_avatar_url
              FROM talk_messages WHERE channel_id=?1 ORDER BY created_at_ms ASC LIMIT 400",
         )?;
         let out = stmt
@@ -2331,7 +2337,7 @@ impl VaultManager {
         let mut stmt = conn.prepare(
             "SELECT id, channel_id, sender, kind, body, translated_body, lang, attachment_uri, attachment_name, created_at_ms,
                     sender_type, sender_skillpass_id, sender_email, sender_verified, sender_device_id, sender_device_name, sender_device_os,
-                    sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json
+                    sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json, sender_avatar_url
              FROM talk_messages WHERE created_at_ms >= ?1 ORDER BY created_at_ms ASC LIMIT ?2",
         )?;
         let out = stmt
@@ -2374,8 +2380,8 @@ impl VaultManager {
             "INSERT INTO talk_messages (
                 id, channel_id, sender, kind, body, translated_body, lang, attachment_uri, attachment_name, created_at_ms,
                 sender_type, sender_skillpass_id, sender_email, sender_verified, sender_device_id, sender_device_name, sender_device_os,
-                sender_agent_id, sender_agent_provider, sender_agent_model, delivery_status, delivered_peers_json, attachments_json
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, 'local', '[]', ?21)",
+                sender_agent_id, sender_agent_provider, sender_agent_model, delivery_status, delivered_peers_json, attachments_json, sender_avatar_url
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, 'local', '[]', ?21, ?22)",
             params![
                 &id,
                 channel_id,
@@ -2398,6 +2404,7 @@ impl VaultManager {
                 &req.sender_agent_provider,
                 &req.sender_agent_model,
                 &attachments_json,
+                &req.sender_avatar_url,
             ],
         )?;
         conn.execute(
@@ -2417,6 +2424,7 @@ impl VaultManager {
             attachments: req.attachments,
             sender_type,
             sender_skillpass_id: req.sender_skillpass_id,
+            sender_avatar_url: req.sender_avatar_url,
             sender_email: req.sender_email,
             sender_verified: req.sender_verified,
             sender_device_id: req.sender_device_id,
@@ -2608,8 +2616,8 @@ impl VaultManager {
             "INSERT OR IGNORE INTO talk_messages (
                 id, channel_id, sender, kind, body, translated_body, lang, attachment_uri, attachment_name, created_at_ms,
                 sender_type, sender_skillpass_id, sender_email, sender_verified, sender_device_id, sender_device_name, sender_device_os,
-                sender_agent_id, sender_agent_provider, sender_agent_model, delivery_status, delivered_peers_json, attachments_json
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+                sender_agent_id, sender_agent_provider, sender_agent_model, delivery_status, delivered_peers_json, attachments_json, sender_avatar_url
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
             params![
                 &m.id,
                 &m.channel_id,
@@ -2634,6 +2642,7 @@ impl VaultManager {
                 delivery,
                 &peers_json,
                 &attachments_json,
+                &m.sender_avatar_url,
             ],
         )?;
         if rows > 0 {
@@ -2663,7 +2672,7 @@ impl VaultManager {
         let mut stmt = conn.prepare(
             "SELECT id, channel_id, sender, kind, body, translated_body, lang, attachment_uri, attachment_name, created_at_ms,
                     sender_type, sender_skillpass_id, sender_email, sender_verified, sender_device_id, sender_device_name, sender_device_os,
-                    sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json
+                    sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json, sender_avatar_url
              FROM talk_messages
              WHERE attachments_json LIKE ?1
              ORDER BY created_at_ms DESC
@@ -4014,7 +4023,7 @@ impl VaultManager {
             let mut stmt = conn.prepare(
                 "SELECT id, channel_id, sender, kind, body, translated_body, lang, attachment_uri, attachment_name, created_at_ms,
                         sender_type, sender_skillpass_id, sender_email, sender_verified, sender_device_id, sender_device_name, sender_device_os,
-                        sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json
+                        sender_agent_id, sender_agent_provider, delivery_status, delivered_peers_json, sender_agent_model, attachments_json, sender_avatar_url
                  FROM talk_messages ORDER BY created_at_ms ASC",
             )?;
             let rows = stmt.query_map([], Self::map_talk_message)?;
