@@ -1184,6 +1184,7 @@ pub fn run() {
             talk_overlay::hide_talk_bubble,
             talk_overlay::move_talk_bubble_by,
             talk_overlay::snap_talk_bubble_to_edge,
+            talk_overlay::set_talk_bubble_expanded,
             talk_overlay::toggle_talk_popover,
             talk_overlay::toggle_talk_quick_hub,
             talk_overlay::open_talk_quick_hub,

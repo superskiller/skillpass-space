@@ -1219,6 +1219,7 @@ fn build_router_and_state(
         .route("/api/screenpass/displays", get(suite::screenpass_displays_handler))
         .route("/api/screenpass/capture", post(suite::screenpass_capture_handler))
         .route("/api/screenpass/save", post(suite::screenpass_save_handler))
+        .route("/api/screenpass/latest", get(suite::screenpass_latest_handler))
         .route("/api/space/quota", get(space_quota_handler))
         .route(
             "/api/network/sovereignty",

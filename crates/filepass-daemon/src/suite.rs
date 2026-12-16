@@ -5594,6 +5594,79 @@ pub async fn screenpass_capture_handler(Json(req): Json<ScreenPassCaptureReq>) -
     }
 }
 
+fn latest_screenpass_capture_in_dir(
+    dir: &std::path::Path,
+) -> anyhow::Result<Option<serde_json::Value>> {
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let mut best: Option<(std::time::SystemTime, std::path::PathBuf, &'static str)> = None;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        let mime = match ext.as_str() {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            _ => continue,
+        };
+        let modified = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        let replace = match &best {
+            None => true,
+            Some((prev_t, prev_p, _)) => {
+                modified > *prev_t || (modified == *prev_t && path > *prev_p)
+            }
+        };
+        if replace {
+            best = Some((modified, path, mime));
+        }
+    }
+    let Some((_, path, mime)) = best else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(&path)?;
+    let filename = path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "screenpass.png".to_string());
+    let path_str = path.to_string_lossy().to_string();
+    Ok(Some(serde_json::json!({
+        "ok": true,
+        "name": filename,
+        "mime": mime,
+        "data_url": format!("data:{mime};base64,{}", encode_base64(&bytes)),
+        "saved_path": path_str,
+        "local_uri": format!("local://{}", path_str.replace('\\', "/")),
+    })))
+}
+
+pub async fn screenpass_latest_handler() -> Response {
+    match tokio::task::spawn_blocking(move || -> anyhow::Result<Option<serde_json::Value>> {
+        let out_dir = default_screenpass_dir();
+        latest_screenpass_capture_in_dir(&out_dir)
+    })
+    .await
+    {
+        Ok(Ok(Some(val))) => Json(val).into_response(),
+        Ok(Ok(None)) => api_err(StatusCode::NOT_FOUND, "No recent ScreenPass capture found"),
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 #[derive(Deserialize)]
 pub struct ScreenPassSaveReq {
     pub filename: String,
@@ -5784,6 +5857,32 @@ mod tests {
         let res = evaluate_model_compatibility(&gguf_item, &win_hw, &default_pol);
         assert_eq!(res.verdict, "optimal");
         assert_eq!(res.sandbox_verdict, "safe_tier1");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn latest_screenpass_capture_picks_newest_image_and_skips_non_images() {
+        let tmp = std::env::temp_dir().join(format!("sp_latest_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        assert!(latest_screenpass_capture_in_dir(&tmp).unwrap().is_none());
+
+        std::fs::write(tmp.join("ignore.txt"), b"hello").unwrap();
+        assert!(latest_screenpass_capture_in_dir(&tmp).unwrap().is_none());
+
+        std::fs::write(tmp.join("older.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(tmp.join("newer.jpg"), b"\xff\xd8\xff\xe0").unwrap();
+
+        let latest = latest_screenpass_capture_in_dir(&tmp).unwrap().unwrap();
+        assert_eq!(latest.get("name").and_then(|v| v.as_str()), Some("newer.jpg"));
+        assert_eq!(latest.get("mime").and_then(|v| v.as_str()), Some("image/jpeg"));
+        assert!(latest
+            .get("data_url")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .starts_with("data:image/jpeg;base64,"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

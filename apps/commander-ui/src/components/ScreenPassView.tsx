@@ -169,6 +169,8 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
   const [handoffModal, setHandoffModal] = useState<null | "project" | "note">(null);
   const [handoffProjId, setHandoffProjId] = useState("");
   const [handoffTaskTitle, setHandoffTaskTitle] = useState("");
+  const [handoffDescription, setHandoffDescription] = useState("");
+  const [handoffPriority, setHandoffPriority] = useState<"low" | "normal" | "high" | "urgent">("normal");
   const [handoffNoteId, setHandoffNoteId] = useState("");
   const [handoffBusy, setHandoffBusy] = useState(false);
 
@@ -566,6 +568,25 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       void handleStartVideo();
     } else if (quickAction.action === "capture") {
       void handleCapture("region");
+    } else if (quickAction.action === "capture_display") {
+      void handleCapture("display");
+    } else if (quickAction.action === "open_latest") {
+      void (async () => {
+        try {
+          const latest = await api.screenPassLatest();
+          if (latest?.data_url) {
+            await loadImageIntoStudio(latest.data_url, latest.name || `screenpass_${Date.now()}`);
+            onShowToast(
+              tr(
+                "Képernyőkép betöltve — rajzolhatsz rá, mentheted vagy beküldheted ticketként!",
+                "Screenshot loaded — annotate, save, or submit as a ticket!"
+              )
+            );
+          }
+        } catch (err) {
+          onShowToast(err instanceof Error ? err.message : String(err));
+        }
+      })();
     }
   }, [quickAction]);
 
@@ -826,18 +847,36 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         filename: `${docName}.png`,
         base64_data: c.toDataURL("image/png"),
       });
-      if (handoffModal === "project" && handoffProjId) {
-        await api.createProjectTask(handoffProjId, {
-          title: handoffTaskTitle.trim() || `ScreenPass: ${docName}`,
-          description: `${tr("ScreenPass felvétel:", "ScreenPass capture:")} ${saved.local_uri}`,
+      if (handoffModal === "project") {
+        let targetProjId = handoffProjId;
+        if (!targetProjId) {
+          const createdProj = await api.createProject({
+            name: tr("Support & Ticketek", "Support & Tickets"),
+            description: tr("ScreenPass gyors ticketek", "ScreenPass quick tickets"),
+          });
+          setProjects((prev) => [...prev, createdProj]);
+          setHandoffProjId(createdProj.id);
+          targetProjId = createdProj.id;
+        }
+        const descParts = [
+          handoffDescription.trim(),
+          `${tr("ScreenPass felvétel:", "ScreenPass capture:")} ${saved.local_uri}`,
+        ].filter(Boolean);
+        await api.createProjectTask(targetProjId, {
+          title: handoffTaskTitle.trim() || `Ticket: ${docName}`,
+          description: descParts.join("\n\n"),
+          priority: handoffPriority,
           attachments: [
-            { name: `${docName}.png`, uri: saved.local_uri, kind: "screenpass" },
+            { name: `${docName}.png`, uri: saved.local_uri, kind: "screenpass_ticket" },
           ],
-          source_ref: "screenpass",
+          source_ref: "screenpass_ticket",
         });
         setHandoffModal(null);
-        onShowToast(tr("Átadva ProjectPass feladatnak!", "Created task in ProjectPass!"));
-        onOpenProjectPass?.(handoffProjId);
+        setHandoffDescription("");
+        onShowToast(
+          tr("Ticket beküldve a ProjectPass-ba (fotó csatolva)!", "Ticket submitted to ProjectPass (screenshot attached)!")
+        );
+        onOpenProjectPass?.(targetProjId);
       } else if (handoffModal === "note") {
         if (handoffNoteId) {
           const cur = notes.find((n) => n.id === handoffNoteId);
@@ -1240,10 +1279,12 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 className="btn-sm"
                 onClick={() => {
                   setHandoffTaskTitle(docName);
+                  setHandoffDescription("");
+                  setHandoffPriority("normal");
                   setHandoffModal("project");
                 }}
               >
-                <FolderKanban size={13} /> {tr("Feladatba", "To Task")}
+                <FolderKanban size={13} /> {tr("Ticket beküldése", "Submit Ticket")}
               </button>
               <button
                 type="button"
@@ -1393,7 +1434,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             <div className="modal-head">
               <h3>
                 {handoffModal === "project"
-                  ? tr("ScreenPass → ProjectPass feladat", "Send to ProjectPass")
+                  ? tr("ScreenPass → Ticket beküldése (ProjectPass)", "ScreenPass → Submit Ticket (ProjectPass)")
                   : tr("ScreenPass → NotesPass jegyzet", "Send to NotesPass")}
               </h3>
               <button type="button" className="icon-btn" onClick={() => setHandoffModal(null)}>
@@ -1402,16 +1443,35 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             </div>
             <form className="task-modal-form" onSubmit={handleConfirmHandoff}>
               {handoffModal === "project" ? (
-                <label className="task-modal-field">
-                  <span>{tr("Projekt", "Project")}</span>
-                  <select value={handoffProjId} onChange={(e) => setHandoffProjId(e.target.value)}>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <>
+                  <label className="task-modal-field">
+                    <span>{tr("Projekt", "Project")}</span>
+                    <select value={handoffProjId} onChange={(e) => setHandoffProjId(e.target.value)}>
+                      {projects.length === 0 && (
+                        <option value="">{tr("+ Automatikus: Support & Ticketek", "+ Auto-create: Support & Tickets")}</option>
+                      )}
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="task-modal-field">
+                    <span>{tr("Prioritás", "Priority")}</span>
+                    <select
+                      value={handoffPriority}
+                      onChange={(e) =>
+                        setHandoffPriority(e.target.value as "low" | "normal" | "high" | "urgent")
+                      }
+                    >
+                      <option value="low">{tr("Alacsony", "Low")}</option>
+                      <option value="normal">{tr("Normál", "Normal")}</option>
+                      <option value="high">{tr("Magas", "High")}</option>
+                      <option value="urgent">{tr("Sürgős", "Urgent")}</option>
+                    </select>
+                  </label>
+                </>
               ) : (
                 <label className="task-modal-field">
                   <span>{tr("Létező jegyzet (vagy hagyd üresen újhoz)", "Existing note (or blank for new)")}</span>
@@ -1433,6 +1493,17 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                   placeholder={docName}
                 />
               </label>
+              {handoffModal === "project" && (
+                <label className="task-modal-field">
+                  <span>{tr("Ticket leírása (opcionális)", "Ticket description (optional)")}</span>
+                  <textarea
+                    rows={3}
+                    value={handoffDescription}
+                    onChange={(e) => setHandoffDescription(e.target.value)}
+                    placeholder={tr("Mit látsz a képen / mi a teendő?", "Describe the issue or requested action...")}
+                  />
+                </label>
+              )}
               <div className="modal-actions">
                 <button type="button" className="btn-sm" onClick={() => setHandoffModal(null)}>
                   {tr("Mégse", "Cancel")}

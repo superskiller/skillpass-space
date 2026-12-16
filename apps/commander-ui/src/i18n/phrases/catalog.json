@@ -671,6 +671,10 @@
     "+ Aktív FilePass mappa csatolása",
     "TalkPass & AI"
   ],
+  "+ Auto-create: Support & Tickets": [
+    "+ Automatikus: Support & Ticketek",
+    "ScreenPass"
+  ],
   "+ Bot command": [
     "+ Bot parancs",
     "AutoPass"
@@ -3563,6 +3567,10 @@
     "Használd a fenti gombokat kijelző, ablak, kijelölt terület vagy több részből összefűzött görgetett oldal felvételéhez. Rajzolhatsz rá, kitakarhatsz érzékeny adatokat, és elmentheted réteges .PSD vagy többoldalas .PDF formátumban is.",
     "ScreenPass"
   ],
+  "Capture full screen & open ScreenPass": [
+    "Teljes képernyő fotózása és megnyitása ScreenPass-ban",
+    "Core UI"
+  ],
   "Capture OS Clipboard": [
     "OS Vágólap beolvasása",
     "ClipPass"
@@ -3574,6 +3582,10 @@
   "Capture Screen, Region, Scroll or Video": [
     "Készíts képernyő- vagy videófelvételt másodpercek alatt",
     "ScreenPass"
+  ],
+  "Capture selected region & annotate": [
+    "Kijelölt terület fotózása és szerkesztése",
+    "Core UI"
   ],
   "Captured & stitched {0} displays.": [
     "{0} monitor rögzítve és összefűzve.",
@@ -5191,10 +5203,6 @@
     "Feladat létrehozva (#{0})",
     "TalkPass & AI"
   ],
-  "Created task in ProjectPass!": [
-    "Átadva ProjectPass feladatnak!",
-    "ScreenPass"
-  ],
   "Created: {0}": [
     "Projekt létrehozva: {0}",
     "EditPass"
@@ -5758,6 +5766,10 @@
   "Dependencies": [
     "Függőségek (vesszővel)",
     "ModelPass"
+  ],
+  "Describe the issue or requested action...": [
+    "Mit látsz a képen / mi a teendő?",
+    "ScreenPass"
   ],
   "Describe what the agent should do (- [ ] lines can be ingested directly into ProjectPass)...": [
     "Írd le mit végezzen el az agent (- [ ] sorokkal közvetlenül bevehető a ProjectPass-ba)...",
@@ -11807,6 +11819,10 @@
     "Nincs",
     "ProjectPass"
   ],
+  "Normal": [
+    "Normál",
+    "ScreenPass"
+  ],
   "Normal message (People / Devices)": [
     "Normál üzenet (Emberek / Gépek)",
     "TalkPass & AI"
@@ -12067,6 +12083,10 @@
     "Teljes Offline / Air-Gapped mód aktív (0 külső internet · blokkolt hívások: {0}). Kattints a hálózati beállításokhoz.",
     "Core UI"
   ],
+  "Offline / Disconnected": [
+    "Offline mód / Nincs kapcsolat",
+    "Core UI"
+  ],
   "Offline / Rust rule engine active": [
     "Offline / Rust motor aktív",
     "Core UI"
@@ -12155,6 +12175,14 @@
     "Online",
     "DrivePass"
   ],
+  "Online · Connected": [
+    "Online · Kapcsolódva",
+    "Core UI"
+  ],
+  "Online · SkillPass.ID verified": [
+    "Online · SkillPass.ID hitelesítve",
+    "Core UI"
+  ],
   "Online ({0} models)": [
     "Aktív ({0} modell)",
     "Core UI"
@@ -12166,6 +12194,10 @@
   "Online only": [
     "Csak online meghajtók",
     "DrivePass"
+  ],
+  "Online users & devices": [
+    "Online felhasználók és gépek",
+    "Core UI"
   ],
   "Online Workers": [
     "Aktív munkások",
@@ -12422,6 +12454,10 @@
   "Open Shop": [
     "Böngésző",
     "SpaceDeck & Store"
+  ],
+  "Open SkillPass Space": [
+    "Fő alkalmazás megnyitása",
+    "Core UI"
   ],
   "Open SkillPass Space menu above to star apps!": [
     "Kattints a bal felső SkillPass Space gombra appok csillagozásához!",
@@ -13878,6 +13914,14 @@
   "Quick scan when external drive mounts": [
     "Külső meghajtó csatlakozásakor gyors szkennelés",
     "Settings & Auth"
+  ],
+  "Quick screenshot & ticket": [
+    "Gyors képernyőkép & ticket",
+    "Core UI"
+  ],
+  "Quick screenshot menu": [
+    "Gyors képernyőkép menü",
+    "Core UI"
   ],
   "Quick sub-note content...": [
     "Gyors jegyzet / ötlet ehhez a feladathoz...",
@@ -15351,17 +15395,33 @@
     "ScreenPass (Képernyőkép, videó, rajzolás, PSD & PDF)",
     "Core UI"
   ],
+  "ScreenPass → Submit Ticket (ProjectPass)": [
+    "ScreenPass → Ticket beküldése (ProjectPass)",
+    "ScreenPass"
+  ],
   "ScreenPass capture:": [
     "ScreenPass felvétel:",
+    "ScreenPass"
+  ],
+  "ScreenPass quick tickets": [
+    "ScreenPass gyors ticketek",
     "ScreenPass"
   ],
   "Screenshot": [
     "Képernyőkép",
     "ScreenPass"
   ],
+  "Screenshot & Ticket (ScreenPass)": [
+    "Képernyőkép & Ticket (ScreenPass)",
+    "Core UI"
+  ],
   "screenshot capture video recording psd pdf annotate": [
     "képernyőkép screenshot videó felvétel psd pdf rajzolás",
     "Core UI"
+  ],
+  "Screenshot loaded — annotate, save, or submit as a ticket!": [
+    "Képernyőkép betöltve — rajzolhatsz rá, mentheted vagy beküldheted ticketként!",
+    "ScreenPass"
   ],
   "Screenshots, clipboard history, prompts, SKILL.md, guardrails, evals, and agent commands across every app.": [
     "Print screenek, vágólap-előzmények, promptok, SKILL.md, guardrail, eval és agent parancsok minden alkalmazás fölött.",
@@ -16727,6 +16787,10 @@
     "Teljes mentés indítása CopyPass-szal",
     "DrivePass"
   ],
+  "Start screen recording in ScreenPass": [
+    "Videó felvétel indítása ScreenPass-ban",
+    "Core UI"
+  ],
   "Start ScreenPass recording or capture": [
     "Képernyőfelvétel vagy fotó indítása (ScreenPass)",
     "Core UI"
@@ -17027,6 +17091,10 @@
     "PR beküldése (Registry)",
     "SpaceDeck & Store"
   ],
+  "Submit Ticket": [
+    "Ticket beküldése",
+    "ScreenPass"
+  ],
   "Subproject": [
     "Alprojekt",
     "ProjectPass"
@@ -17098,6 +17166,10 @@
   "Support & Help": [
     "Támogatás és Súgó",
     "Settings & Auth"
+  ],
+  "Support & Tickets": [
+    "Support & Ticketek",
+    "ScreenPass"
   ],
   "Supported Connectors, MCP & Webhooks": [
     "Támogatott csatorna, MCP, API & Webhook sablonok",
@@ -17859,9 +17931,17 @@
     "Küszöb: {0}%",
     "Core UI"
   ],
+  "Ticket description (optional)": [
+    "Ticket leírása (opcionális)",
+    "ScreenPass"
+  ],
   "Ticket or idea subject...": [
     "Hibajegy vagy ötlet tárgya...",
     "SpaceHub"
+  ],
+  "Ticket submitted to ProjectPass (screenshot attached)!": [
+    "Ticket beküldve a ProjectPass-ba (fotó csatolva)!",
+    "ScreenPass"
   ],
   "ticket support issue helpdesk": [
     "jegy támogatás support ticket",
@@ -17954,10 +18034,6 @@
   "to re-add": [
     "gombbal add hozzá újra a",
     "RemotePass"
-  ],
-  "To Task": [
-    "Feladatba",
-    "ScreenPass"
   ],
   "todos": [
     "teendő",

@@ -37,6 +37,7 @@ import type {
 import { isEnterSubmit } from "../utils/keyboard";
 import {
   avatarColorForKey,
+  buildOnlineOrbHeads,
   initialsForLabel,
   useSyncedOverlayTheme,
 } from "../utils/talkNotifications";
@@ -198,7 +199,16 @@ export const TalkMiniPopover: React.FC<TalkMiniPopoverProps> = ({
       .then(setDaemonConn)
       .catch(() => {});
     void loadChannels();
-  }, [loadChannels]);
+    void loadDirectory();
+  }, [loadChannels, loadDirectory]);
+
+  const mobileOnlineHeads = useMemo(
+    () =>
+      embeddedMobile
+        ? buildOnlineOrbHeads(directory, unreadMap, channels, {}, 8)
+        : [],
+    [embeddedMobile, directory, unreadMap, channels]
+  );
 
   useEffect(() => {
     if (activeTab === "rooms") {
@@ -615,6 +625,56 @@ export const TalkMiniPopover: React.FC<TalkMiniPopoverProps> = ({
 
       {activeTab === "chat" && (
         <>
+          {embeddedMobile && mobileOnlineHeads.length > 0 && (
+            <div
+              className="sp-mobile-online-strip"
+              aria-label={tr("Online felhasználók és gépek", "Online users & devices")}
+            >
+              {mobileOnlineHeads.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  className="sp-mobile-online-head"
+                  title={h.subtitle ? `${h.name} · ${h.subtitle}` : h.name}
+                  onClick={async () => {
+                    if (h.channelId) {
+                      setSelectedChannelId(h.channelId);
+                      return;
+                    }
+                    if (h.kind === "dm_user" || h.kind === "dm_device") {
+                      const ch = await api.openDirectTalk({
+                        target_type: h.kind,
+                        target_id: h.targetId,
+                        target_label: h.name,
+                      });
+                      await loadChannels();
+                      setSelectedChannelId(ch.id);
+                    }
+                  }}
+                >
+                  <span className="sp-mobile-online-ring">
+                    <span
+                      className="sp-mobile-online-core"
+                      style={
+                        !h.avatarUrl
+                          ? { background: h.avatarColor }
+                          : undefined
+                      }
+                    >
+                      {h.avatarUrl ? (
+                        <img src={h.avatarUrl} alt={h.name} className="sp-orb-stack-photo" />
+                      ) : (
+                        <span>{h.initials}</span>
+                      )}
+                    </span>
+                    <span className="sp-mobile-online-dot" />
+                  </span>
+                  <span className="sp-mobile-online-name">{h.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {channels.length > 0 && (
             <div className="talk-popover-rooms-strip">
               {channels.slice(0, 12).map((ch) => {

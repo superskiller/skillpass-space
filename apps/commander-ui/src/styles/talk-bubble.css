@@ -47,21 +47,23 @@
   width: 100vw;
   height: 100vh;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   background: transparent !important;
   user-select: none;
   overflow: visible;
 }
 
-/* Signature SkillPass Floating Circular Orb (88x88 stage) */
+/* Signature SkillPass Floating Circular Orb (104x104 clean stage, zero clipped glow) */
 .sp-orb-stage {
   position: relative;
-  width: 88px;
-  height: 88px;
+  width: 104px;
+  height: 104px;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   touch-action: none;
   cursor: grab;
   -webkit-tap-highlight-color: transparent;
@@ -71,42 +73,10 @@
   cursor: grabbing;
 }
 
-.sp-orb-halo {
-  position: absolute;
-  width: 68px;
-  height: 68px;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    #7c3aed,
-    #ec4899,
-    #f97316,
-    #fbbf24,
-    #10b981,
-    #06b6d4,
-    #3b82f6,
-    #7c3aed
-  );
-  filter: blur(10px);
-  opacity: 0.42;
-  transition: opacity 0.25s ease, transform 0.25s ease;
-  pointer-events: none;
-}
-
-.sp-orb-stage:hover .sp-orb-halo {
-  opacity: 0.68;
-  transform: scale(1.06);
-}
-
-.sp-orb-stage.is-unread .sp-orb-halo {
-  opacity: 0.72;
-  animation: sp-orb-pulse 2.2s ease-in-out infinite;
-}
-
 .sp-orb-main-btn {
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
   padding: 0;
   border: none;
@@ -120,7 +90,7 @@
 }
 
 .sp-orb-main-btn:hover {
-  transform: scale(1.07);
+  transform: scale(1.06);
 }
 
 .sp-orb-main-btn:active {
@@ -145,17 +115,18 @@
     #7c3aed
   );
   animation: sp-orb-spin 7s linear infinite;
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.34);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.22);
 }
 
 .sp-orb-stage.is-unread .sp-orb-ring {
   animation-duration: 3.6s;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32);
 }
 
 .sp-orb-core {
   position: relative;
-  width: 56px;
-  height: 56px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -167,8 +138,9 @@
 }
 
 .sp-orb-core.idle-core {
-  background: radial-gradient(circle at 30% 25%, #242e47 0%, #0f172a 72%, #070b14 100%);
-  border-color: rgba(255, 255, 255, 0.88);
+  background: #ffffff;
+  border-color: #ffffff;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .sp-orb-core.unread-core {
@@ -221,24 +193,44 @@
   border-radius: 999px;
 }
 
-.sp-orb-close {
+/* 4 Symmetric Corner Pills around the Orb */
+.sp-orb-shot,
+.sp-orb-close,
+.sp-orb-open-app {
   position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   border: 1.5px solid #ffffff;
-  background: rgba(15, 23, 42, 0.9);
-  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   padding: 0;
   z-index: 4;
-  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.42);
-  transition: transform 0.14s ease, background 0.14s ease;
+  box-sizing: border-box;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.sp-orb-shot {
+  top: 10px;
+  left: 10px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
+}
+
+.sp-orb-shot:hover,
+.sp-orb-shot.is-active {
+  background: #2563eb;
+  transform: scale(1.1);
+}
+
+.sp-orb-close {
+  top: 10px;
+  right: 10px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
 }
 
 .sp-orb-close:hover {
@@ -246,26 +238,46 @@
   transform: scale(1.1);
 }
 
+.sp-orb-open-app {
+  bottom: 10px;
+  left: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.sp-orb-open-app:hover {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #ffffff;
+  transform: scale(1.1);
+}
+
 .sp-orb-badge {
   position: absolute;
-  bottom: 8px;
-  right: 8px;
-  min-width: 21px;
-  height: 21px;
+  bottom: 10px;
+  right: 10px;
+  min-width: 22px;
+  height: 22px;
   border-radius: 50%;
-  border: 2px solid #ffffff;
+  border: 1.5px solid #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   z-index: 4;
   box-sizing: border-box;
-  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.35);
-  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
 }
 
 .sp-orb-badge.is-verified {
-  width: 21px;
+  width: 22px;
   background: #16a34a;
+  color: #ffffff;
+}
+
+.sp-orb-badge.is-offline {
+  width: 22px;
+  background: #64748b;
   color: #ffffff;
 }
 
@@ -276,6 +288,174 @@
   color: #ffffff;
   font-size: 10.5px;
   font-weight: 800;
+}
+
+/* Upward Stacked Online User / Device Heads above Orb */
+.sp-orb-heads-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  z-index: 3;
+}
+
+.sp-orb-stack-head {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  animation: sp-head-pop-up 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.15s ease;
+}
+
+.sp-orb-stack-head:hover {
+  transform: scale(1.08);
+}
+
+.sp-orb-stack-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    #7c3aed,
+    #db2777,
+    #f97316,
+    #fbbf24,
+    #22c55e,
+    #06b6d4,
+    #3b82f6,
+    #7c3aed
+  );
+  box-shadow: 0 3px 9px rgba(15, 23, 42, 0.24);
+}
+
+.sp-orb-stack-core {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: #0f172a;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+.sp-orb-stack-photo {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.sp-orb-stack-initials {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.sp-orb-stack-dot {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #16a34a;
+  border: 2px solid #ffffff;
+  z-index: 2;
+  box-sizing: border-box;
+}
+
+.sp-orb-stack-count {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  box-sizing: border-box;
+}
+
+/* Compact PrintScreen Quick Menu floating above Orb */
+.sp-orb-shot-menu {
+  width: 92px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 6px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  background: var(--tb-bg, #ffffff);
+  color: var(--tb-text, #0f172a);
+  border: 1px solid var(--tb-border, rgba(15, 23, 42, 0.14));
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.2);
+  animation: sp-head-pop-up 0.16s ease-out;
+  box-sizing: border-box;
+}
+
+.sp-orb-shot-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  border-radius: 9px;
+  border: 1px solid var(--tb-border, rgba(15, 23, 42, 0.1));
+  background: var(--tb-bg-alt, #f3f6fb);
+  color: var(--tb-text, #0f172a);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.sp-orb-shot-item:hover:not(:disabled) {
+  border-color: var(--tb-accent, #2563eb);
+  color: var(--tb-accent, #2563eb);
+}
+
+.sp-orb-shot-item:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+@keyframes sp-head-pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes sp-orb-spin {
@@ -291,30 +471,17 @@
   0%,
   100% {
     transform: scale(1);
-    filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.25));
   }
   50% {
-    transform: scale(1.07);
-    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.55));
-  }
-}
-
-@keyframes sp-orb-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.55;
-  }
-  50% {
-    transform: scale(1.14);
-    opacity: 0.85;
+    transform: scale(1.06);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sp-orb-ring,
   .sp-orb-logo-breathe,
-  .sp-orb-stage.is-unread .sp-orb-halo {
+  .sp-orb-stack-head,
+  .sp-orb-shot-menu {
     animation: none !important;
   }
 }
@@ -325,8 +492,93 @@
   right: 10px;
   bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   z-index: 2100;
-  width: 88px;
-  height: 88px;
+  width: 104px;
+  height: 104px;
+}
+
+.sp-mobile-online-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--tb-border);
+  background: var(--tb-bg-alt);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.sp-mobile-online-head {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  max-width: 54px;
+  color: var(--tb-text);
+}
+
+.sp-mobile-online-ring {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  padding: 2px;
+  background: conic-gradient(
+    from 0deg,
+    #7c3aed,
+    #db2777,
+    #f97316,
+    #fbbf24,
+    #22c55e,
+    #06b6d4,
+    #3b82f6,
+    #7c3aed
+  );
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.sp-mobile-online-core {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.sp-mobile-online-dot {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #16a34a;
+  border: 1.5px solid #ffffff;
+  box-sizing: border-box;
+}
+
+.sp-mobile-online-name {
+  font-size: 10px;
+  font-weight: 600;
+  max-width: 52px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sp-mobile-sheet-backdrop {

@@ -6210,6 +6210,8 @@ const MainSpaceApp: React.FC = () => {
             online={Boolean(syncSummary?.peers?.some((p) => p.online) || authStatus?.authenticated)}
             tooltip={tr("TalkPass Mini-Chat & Gyorsmenü", "TalkPass Mini-Chat & Quick Hub")}
             closeTooltip={tr("Lebegő buborék elrejtése", "Hide floating orb")}
+            openAppTooltip={tr("Fő alkalmazás megnyitása", "Open SkillPass Space")}
+            screenshotTooltip={tr("Képernyőkép & Ticket (ScreenPass)", "Screenshot & Ticket (ScreenPass)")}
             onPointerDown={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               mobileOrbDragRef.current = {
@@ -6228,8 +6230,8 @@ const MainSpaceApp: React.FC = () => {
               const dy = e.clientY - st.startY;
               if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
                 st.moved = true;
-                const nextL = Math.max(4, Math.min(window.innerWidth - 92, st.curX + dx));
-                const nextT = Math.max(56, Math.min(window.innerHeight - 156, st.curY + dy));
+                const nextL = Math.max(4, Math.min(window.innerWidth - 108, st.curX + dx));
+                const nextT = Math.max(56, Math.min(window.innerHeight - 172, st.curY + dy));
                 setMobileOrbDragPos({ left: nextL, top: nextT });
               }
             }}
@@ -6262,6 +6264,8 @@ const MainSpaceApp: React.FC = () => {
                 // ignore
               }
             }}
+            onOpenApp={() => setActiveApp("hub")}
+            onScreenshotClick={() => setActiveApp("screenpass")}
           />
         </div>
       )}

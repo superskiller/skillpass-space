@@ -177,12 +177,22 @@ mod desktop {
 
     const BUBBLE_LABEL: &str = "talk-bubble";
     const POPOVER_LABEL: &str = "talk-popover";
-    const BUBBLE_W: f64 = 88.0;
-    const BUBBLE_H: f64 = 88.0;
+    const BUBBLE_W: f64 = 104.0;
+    const BUBBLE_BASE_H: f64 = 104.0;
     const POPOVER_W: f64 = 416.0;
     const POPOVER_H: f64 = 576.0;
 
     static LAST_POPOVER_TAB: Mutex<String> = Mutex::new(String::new());
+
+    fn current_bubble_logical_size(bub: &WebviewWindow) -> (f64, f64) {
+        let scale = bub.scale_factor().unwrap_or(1.0).max(1.0);
+        bub.outer_size()
+            .map(|s| {
+                let ls = s.to_logical::<f64>(scale);
+                (ls.width.max(BUBBLE_W), ls.height.max(BUBBLE_BASE_H))
+            })
+            .unwrap_or((BUBBLE_W, BUBBLE_BASE_H))
+    }
 
     pub fn emit_overlay_state(app: &tauri::AppHandle) {
         let bubble_visible = app
@@ -231,11 +241,12 @@ mod desktop {
     }
 
     #[cfg(target_os = "windows")]
-    fn apply_win_orb_region(win: &WebviewWindow) {
+    fn apply_win_orb_region(win: &WebviewWindow, logical_h: f64, head_count: u32, menu_open: bool) {
         if let Ok(hwnd) = win.hwnd() {
             #[link(name = "gdi32")]
             unsafe extern "system" {
                 fn CreateEllipticRgn(x1: i32, y1: i32, x2: i32, y2: i32) -> isize;
+                fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
                 fn CombineRgn(hrgn_dst: isize, hrgn_src1: isize, hrgn_src2: isize, fn_mode: i32) -> i32;
                 fn DeleteObject(ho: isize) -> i32;
             }
@@ -246,29 +257,58 @@ mod desktop {
             const RGN_OR: i32 = 2;
             let s = win.scale_factor().unwrap_or(1.0).max(1.0);
             let px = |v: f64| (v * s).round() as i32;
+            let base_y = (logical_h - BUBBLE_BASE_H).max(0.0);
             unsafe {
-                // Main circular orb (12..76 in 88x88 logical stage) + top-right X pill + bottom-right badge
-                let main_rgn = CreateEllipticRgn(px(12.0), px(12.0), px(76.0), px(76.0));
-                let close_rgn = CreateEllipticRgn(px(58.0), px(6.0), px(80.0), px(28.0));
-                let badge_rgn = CreateEllipticRgn(px(55.0), px(55.0), px(79.0), px(79.0));
-                if main_rgn != 0 {
-                    if close_rgn != 0 {
-                        CombineRgn(main_rgn, main_rgn, close_rgn, RGN_OR);
-                        DeleteObject(close_rgn);
+                // Main circular orb in bottom 104x104 stage + 4 symmetric corner pills
+                let main_rgn = CreateEllipticRgn(
+                    px(20.0),
+                    px(base_y + 20.0),
+                    px(84.0),
+                    px(base_y + 84.0),
+                );
+                let mut extras = vec![
+                    CreateEllipticRgn(px(8.0), px(base_y + 8.0), px(34.0), px(base_y + 34.0)),
+                    CreateEllipticRgn(px(70.0), px(base_y + 8.0), px(96.0), px(base_y + 34.0)),
+                    CreateEllipticRgn(px(8.0), px(base_y + 70.0), px(34.0), px(base_y + 96.0)),
+                    CreateEllipticRgn(px(68.0), px(base_y + 68.0), px(96.0), px(base_y + 96.0)),
+                ];
+                if menu_open && base_y >= 100.0 {
+                    extras.push(CreateRoundRectRgn(
+                        px(6.0),
+                        px(4.0),
+                        px(98.0),
+                        px(base_y - 2.0),
+                        px(14.0),
+                        px(14.0),
+                    ));
+                } else if head_count > 0 && base_y > 20.0 {
+                    for i in 0..head_count.min(6) {
+                        let cy = base_y - 28.0 - (i as f64) * 56.0;
+                        if cy >= 24.0 {
+                            extras.push(CreateEllipticRgn(
+                                px(24.0),
+                                px(cy - 26.0),
+                                px(80.0),
+                                px(cy + 26.0),
+                            ));
+                        }
                     }
-                    if badge_rgn != 0 {
-                        CombineRgn(main_rgn, main_rgn, badge_rgn, RGN_OR);
-                        DeleteObject(badge_rgn);
+                }
+                if main_rgn != 0 {
+                    for rgn in extras {
+                        if rgn != 0 {
+                            CombineRgn(main_rgn, main_rgn, rgn, RGN_OR);
+                            DeleteObject(rgn);
+                        }
                     }
                     if SetWindowRgn(hwnd.0 as isize, main_rgn, 1) == 0 {
                         DeleteObject(main_rgn);
                     }
                 } else {
-                    if close_rgn != 0 {
-                        DeleteObject(close_rgn);
-                    }
-                    if badge_rgn != 0 {
-                        DeleteObject(badge_rgn);
+                    for rgn in extras {
+                        if rgn != 0 {
+                            DeleteObject(rgn);
+                        }
                     }
                 }
             }
@@ -276,7 +316,7 @@ mod desktop {
     }
 
     #[cfg(not(target_os = "windows"))]
-    fn apply_win_orb_region(_win: &WebviewWindow) {}
+    fn apply_win_orb_region(_win: &WebviewWindow, _logical_h: f64, _head_count: u32, _menu_open: bool) {}
 
     #[cfg(target_os = "windows")]
     fn apply_win11_rounded_corners(win: &WebviewWindow) {
@@ -331,10 +371,11 @@ mod desktop {
         };
         let (mx, my, mw, mh) = monitor_work_bounds(app, Some(&bubble));
         let scale = bubble.scale_factor().unwrap_or(1.0).max(1.0);
+        let (bw, bh) = current_bubble_logical_size(&bubble);
         let (bx, by) = bubble
             .outer_position()
             .map(|p| (p.x as f64 / scale, p.y as f64 / scale))
-            .unwrap_or((mx + mw - BUBBLE_W - 20.0, my + mh - BUBBLE_H - 40.0));
+            .unwrap_or((mx + mw - bw - 16.0, my + mh - bh - 36.0));
         let pop_size: LogicalSize<f64> = pop
             .outer_size()
             .map(|s| s.to_logical(scale))
@@ -342,15 +383,14 @@ mod desktop {
         let pw = pop_size.width.max(360.0);
         let ph = pop_size.height.max(460.0);
 
-        let bubble_center_x = bx + BUBBLE_W * 0.5;
-        let monitor_center_x = mx + mw * 0.5;
-        let target_x = if bubble_center_x >= monitor_center_x {
+        // Always prefer opening to the left of the Orb when horizontal room allows.
+        let target_x = if bx - pw - 12.0 >= mx + 12.0 {
             bx - pw - 12.0
         } else {
-            bx + BUBBLE_W + 12.0
+            bx + bw + 12.0
         };
         let clamped_x = target_x.clamp(mx + 12.0, (mx + mw - pw - 12.0).max(mx + 12.0));
-        let clamped_y = (by + BUBBLE_H - ph)
+        let clamped_y = (by + bh - ph)
             .clamp(my + 16.0, (my + mh - ph - 16.0).max(my + 16.0));
         let _ = pop.set_position(tauri::Position::Logical(LogicalPosition::new(
             clamped_x, clamped_y,
@@ -361,12 +401,13 @@ mod desktop {
         if let Some(existing) = app.get_webview_window(BUBBLE_LABEL) {
             let (mx, my, mw, mh) = monitor_work_bounds(app, Some(&existing));
             let scale = existing.scale_factor().unwrap_or(1.0).max(1.0);
+            let (bw, bh) = current_bubble_logical_size(&existing);
             if let Ok(pos) = existing.outer_position() {
-                let cx = (pos.x as f64 / scale).clamp(mx, (mx + mw - BUBBLE_W).max(mx));
-                let cy = (pos.y as f64 / scale).clamp(my + 12.0, (my + mh - BUBBLE_H - 12.0).max(my + 12.0));
+                let cx = (pos.x as f64 / scale).clamp(mx, (mx + mw - bw).max(mx));
+                let cy = (pos.y as f64 / scale).clamp(my + 12.0, (my + mh - bh - 12.0).max(my + 12.0));
                 let _ = existing.set_position(tauri::Position::Logical(LogicalPosition::new(cx, cy)));
             }
-            apply_win_orb_region(&existing);
+            apply_win_orb_region(&existing, bh, 0, false);
             let _ = existing.show();
             let _ = existing.unminimize();
             emit_overlay_state(app);
@@ -374,15 +415,15 @@ mod desktop {
         }
 
         let (mx, my, mw, mh) = monitor_work_bounds(app, None);
-        let start_x = (mx + mw - BUBBLE_W - 18.0).max(mx + 16.0);
-        let start_y = (my + mh - BUBBLE_H - 36.0).max(my + 32.0);
+        let start_x = (mx + mw - BUBBLE_W - 14.0).max(mx + 16.0);
+        let start_y = (my + mh - BUBBLE_BASE_H - 32.0).max(my + 32.0);
         let url = WebviewUrl::App("index.html?mode=talk-bubble".into());
 
         // On macOS/Linux use a transparent circular overlay; on Windows keep opaque WebView2
         // (avoids white composition freeze) and apply a crisp Win32 HRGN circular mask.
         let mut builder = WebviewWindowBuilder::new(app, BUBBLE_LABEL, url)
             .title("SkillPass Space Orb")
-            .inner_size(BUBBLE_W, BUBBLE_H)
+            .inner_size(BUBBLE_W, BUBBLE_BASE_H)
             .position(start_x, start_y)
             .visible(false)
             .decorations(false)
@@ -396,13 +437,40 @@ mod desktop {
             builder = builder.transparent(true);
         }
         let bub = builder.build().map_err(|e| e.to_string())?;
-        apply_win_orb_region(&bub);
+        apply_win_orb_region(&bub, BUBBLE_BASE_H, 0, false);
         let _ = bub.show();
         emit_overlay_state(app);
         Ok(())
     }
 
+    pub fn set_talk_bubble_expanded_impl(
+        app: &tauri::AppHandle,
+        extra_height: f64,
+        head_count: u32,
+        menu_open: bool,
+    ) -> Result<(), String> {
+        let Some(bub) = app.get_webview_window(BUBBLE_LABEL) else {
+            return Ok(());
+        };
+        let scale = bub.scale_factor().unwrap_or(1.0).max(1.0);
+        let (_, cur_h) = current_bubble_logical_size(&bub);
+        let pos = bub.outer_position().map_err(|e| e.to_string())?;
+        let cur_x = pos.x as f64 / scale;
+        let cur_y = pos.y as f64 / scale;
+        let (_mx, my, _, mh) = monitor_work_bounds(app, Some(&bub));
+        let new_h = BUBBLE_BASE_H + extra_height.clamp(0.0, 360.0);
+        let anchor_bottom = cur_y + cur_h;
+        let new_y = (anchor_bottom - new_h).clamp(my + 12.0, (my + mh - new_h - 12.0).max(my + 12.0));
+        if (cur_h - new_h).abs() >= 0.5 || (cur_y - new_y).abs() >= 0.5 {
+            let _ = bub.set_size(tauri::Size::Logical(LogicalSize::new(BUBBLE_W, new_h)));
+            let _ = bub.set_position(tauri::Position::Logical(LogicalPosition::new(cur_x, new_y)));
+        }
+        apply_win_orb_region(&bub, new_h, head_count, menu_open);
+        Ok(())
+    }
+
     pub fn hide_talk_bubble_impl(app: &tauri::AppHandle) -> Result<(), String> {
+        let _ = set_talk_bubble_expanded_impl(app, 0.0, 0, false);
         if let Some(pop) = app.get_webview_window(POPOVER_LABEL) {
             let _ = pop.hide();
         }
@@ -418,12 +486,13 @@ mod desktop {
             return Ok(());
         };
         let scale = bub.scale_factor().unwrap_or(1.0).max(1.0);
+        let (bw, bh) = current_bubble_logical_size(&bub);
         let pos = bub.outer_position().map_err(|e| e.to_string())?;
         let cur_x = pos.x as f64 / scale;
         let cur_y = pos.y as f64 / scale;
         let (mx, my, mw, mh) = monitor_work_bounds(app, Some(&bub));
-        let next_x = (cur_x + dx).clamp(mx, (mx + mw - BUBBLE_W).max(mx));
-        let next_y = (cur_y + dy).clamp(my, (my + mh - BUBBLE_H).max(my));
+        let next_x = (cur_x + dx).clamp(mx, (mx + mw - bw).max(mx));
+        let next_y = (cur_y + dy).clamp(my, (my + mh - bh).max(my));
         bub.set_position(tauri::Position::Logical(LogicalPosition::new(next_x, next_y)))
             .map_err(|e| e.to_string())?;
         if let Some(pop) = app.get_webview_window(POPOVER_LABEL)
@@ -439,17 +508,18 @@ mod desktop {
             return Ok(());
         };
         let scale = bub.scale_factor().unwrap_or(1.0).max(1.0);
+        let (bw, bh) = current_bubble_logical_size(&bub);
         let pos = bub.outer_position().map_err(|e| e.to_string())?;
         let cur_x = pos.x as f64 / scale;
         let cur_y = pos.y as f64 / scale;
         let (mx, my, mw, mh) = monitor_work_bounds(app, Some(&bub));
         let mid_x = mx + mw * 0.5;
-        let snapped_x = if cur_x + BUBBLE_W * 0.5 >= mid_x {
-            (mx + mw - BUBBLE_W - 10.0).max(mx + 8.0)
+        let snapped_x = if cur_x + bw * 0.5 >= mid_x {
+            (mx + mw - bw - 8.0).max(mx + 8.0)
         } else {
-            mx + 10.0
+            mx + 8.0
         };
-        let snapped_y = cur_y.clamp(my + 16.0, (my + mh - BUBBLE_H - 16.0).max(my + 16.0));
+        let snapped_y = cur_y.clamp(my + 12.0, (my + mh - bh - 12.0).max(my + 12.0));
         bub.set_position(tauri::Position::Logical(LogicalPosition::new(snapped_x, snapped_y)))
             .map_err(|e| e.to_string())?;
         if let Some(pop) = app.get_webview_window(POPOVER_LABEL)
@@ -742,6 +812,33 @@ pub async fn snap_talk_bubble_to_edge(app: tauri::AppHandle) -> Result<(), Strin
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn snap_talk_bubble_to_edge(_app: tauri::AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub async fn set_talk_bubble_expanded(
+    app: tauri::AppHandle,
+    extra_height: f64,
+    head_count: Option<u32>,
+    menu_open: Option<bool>,
+) -> Result<(), String> {
+    desktop::set_talk_bubble_expanded_impl(
+        &app,
+        extra_height,
+        head_count.unwrap_or(0),
+        menu_open.unwrap_or(false),
+    )
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn set_talk_bubble_expanded(
+    _app: tauri::AppHandle,
+    _extra_height: f64,
+    _head_count: Option<u32>,
+    _menu_open: Option<bool>,
+) -> Result<(), String> {
     Ok(())
 }
 

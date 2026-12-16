@@ -2045,6 +2045,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(req),
     }),
+  screenPassLatest: () =>
+    apiFetch<{
+      ok: boolean;
+      name: string;
+      mime: string;
+      data_url: string;
+      saved_path: string;
+      local_uri: string;
+    }>("/api/screenpass/latest"),
   // AutoPass
   listAutomations: () => apiFetch<AutomationDto[]>("/api/automations"),
   upsertAutomation: (req: {
@@ -3370,6 +3379,25 @@ export async function snapTalkBubbleToEdge(): Promise<void> {
   if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("snap_talk_bubble_to_edge");
+  }
+}
+
+export async function setTalkBubbleExpanded(
+  extraHeight: number,
+  headCount = 0,
+  menuOpen = false
+): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("set_talk_bubble_expanded", {
+        extraHeight,
+        headCount,
+        menuOpen,
+      });
+    } catch {
+      // ignore on older runtimes
+    }
   }
 }
 

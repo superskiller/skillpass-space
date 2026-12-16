@@ -1,23 +1,90 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Monitor, Scissors, Video } from "lucide-react";
 import {
   api,
   clearPendingTalkBubble,
+  focusMainWindow,
   getDaemonConnection,
   getGlobalShortcuts,
   getPendingTalkBubbles,
+  getTalkOverlayState,
   hideTalkBubble,
   moveTalkBubbleBy,
+  openPassAppInMain,
   openTalkQuickHub,
+  setTalkBubbleExpanded,
   snapTalkBubbleToEdge,
   toggleTalkPopover,
+  type TalkOverlayVisibilityDto,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type { TalkChannelDto, TalkDirectoryDto, TalkMessageDto } from "../types/api";
-import { buildBubbleHeads, useSyncedOverlayTheme } from "../utils/talkNotifications";
+import {
+  buildBubbleHeads,
+  buildOnlineOrbHeads,
+  useSyncedOverlayTheme,
+  type OnlineOrbHead,
+} from "../utils/talkNotifications";
 import { SkillPassOrb } from "./SkillPassOrb";
 
+const StackedOnlineHead: React.FC<{
+  head: OnlineOrbHead;
+  onSelect: (h: OnlineOrbHead) => void;
+}> = ({ head, onSelect }) => {
+  const [imgErr, setImgErr] = useState(false);
+  useEffect(() => {
+    setImgErr(false);
+  }, [head.avatarUrl]);
+
+  const showImg = Boolean(head.avatarUrl) && !imgErr;
+  const label = head.subtitle ? `${head.name} · ${head.subtitle}` : head.name;
+
+  return (
+    <button
+      type="button"
+      className="sp-orb-stack-head"
+      title={label}
+      aria-label={label}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect(head);
+      }}
+    >
+      <span className="sp-orb-stack-ring" aria-hidden="true" />
+      <span
+        className="sp-orb-stack-core"
+        style={
+          !showImg
+            ? { background: `radial-gradient(circle at 30% 25%, ${head.avatarColor}, #0f172a 130%)` }
+            : undefined
+        }
+      >
+        {showImg ? (
+          <img
+            src={head.avatarUrl}
+            alt={head.name}
+            className="sp-orb-stack-photo"
+            draggable={false}
+            onError={() => setImgErr(true)}
+          />
+        ) : (
+          <span className="sp-orb-stack-initials">{head.initials}</span>
+        )}
+      </span>
+      {head.unreadCount > 0 ? (
+        <span className="sp-orb-stack-count">
+          {head.unreadCount > 99 ? "99+" : head.unreadCount}
+        </span>
+      ) : (
+        <span className="sp-orb-stack-dot" aria-hidden="true" />
+      )}
+    </button>
+  );
+};
+
 export const TalkBubbleOverlay: React.FC = () => {
-  const { trf } = useI18n();
+  const { tr, trf } = useI18n();
   useSyncedOverlayTheme();
 
   useEffect(() => {
@@ -34,6 +101,9 @@ export const TalkBubbleOverlay: React.FC = () => {
     Record<string, TalkMessageDto | undefined>
   >({});
   const [shortcutHint, setShortcutHint] = useState<string>("⌥⇧Space");
+  const [popoverOpen, setPopoverOpen] = useState<boolean>(false);
+  const [screenshotMenuOpen, setScreenshotMenuOpen] = useState<boolean>(false);
+  const [capturingQuick, setCapturingQuick] = useState<boolean>(false);
   const localNodeIdRef = useRef<string>("");
   const seenIdsRef = useRef<Set<string>>(new Set());
   const dragStateRef = useRef<{
@@ -103,6 +173,9 @@ export const TalkBubbleOverlay: React.FC = () => {
 
   useEffect(() => {
     void loadSummaryAndPending();
+    void getTalkOverlayState()
+      .then((st) => setPopoverOpen(Boolean(st.popover_visible)))
+      .catch(() => {});
     let closed = false;
     let ws: WebSocket | null = null;
     let retryTimer: number | undefined;
@@ -163,6 +236,7 @@ export const TalkBubbleOverlay: React.FC = () => {
 
     let unlistenRead: (() => void) | undefined;
     let unlistenIncoming: (() => void) | undefined;
+    let unlistenState: (() => void) | undefined;
     if (window.__TAURI_INTERNALS__) {
       import("@tauri-apps/api/event")
         .then(async ({ listen }) => {
@@ -183,6 +257,9 @@ export const TalkBubbleOverlay: React.FC = () => {
               handleIncomingMessage(ev.payload, true);
             }
           });
+          unlistenState = await listen<TalkOverlayVisibilityDto>("talk-overlay-state", (ev) => {
+            setPopoverOpen(Boolean(ev.payload?.popover_visible));
+          });
         })
         .catch(() => {});
     }
@@ -193,13 +270,46 @@ export const TalkBubbleOverlay: React.FC = () => {
       ws?.close();
       unlistenRead?.();
       unlistenIncoming?.();
+      unlistenState?.();
     };
   }, [loadSummaryAndPending]);
+
+  useEffect(() => {
+    if (popoverOpen) {
+      void loadSummaryAndPending();
+    }
+  }, [popoverOpen, loadSummaryAndPending]);
+
+  useEffect(() => {
+    if (!screenshotMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setScreenshotMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [screenshotMenuOpen]);
 
   const heads = useMemo(
     () => buildBubbleHeads(unreadMap, channels, latestByChannel, 4, directory),
     [unreadMap, channels, latestByChannel, directory]
   );
+
+  const onlineHeads = useMemo(
+    () => buildOnlineOrbHeads(directory, unreadMap, channels, latestByChannel, 5),
+    [directory, unreadMap, channels, latestByChannel]
+  );
+
+  useEffect(() => {
+    if (screenshotMenuOpen) {
+      void setTalkBubbleExpanded(136, 0, true);
+    } else if (popoverOpen && onlineHeads.length > 0) {
+      void setTalkBubbleExpanded(onlineHeads.length * 56 + 10, onlineHeads.length, false);
+    } else {
+      void setTalkBubbleExpanded(0, 0, false);
+    }
+  }, [screenshotMenuOpen, popoverOpen, onlineHeads.length]);
 
   const primaryUnread = useMemo(
     () => heads.find((h) => h.unreadCount > 0) || null,
@@ -253,6 +363,11 @@ export const TalkBubbleOverlay: React.FC = () => {
       dragStateRef.current.moved = false;
       return;
     }
+    setScreenshotMenuOpen(false);
+    if (popoverOpen) {
+      void toggleTalkPopover(null);
+      return;
+    }
     if (primaryUnread) {
       const cid = primaryUnread.channelId;
       void clearPendingTalkBubble(cid);
@@ -268,6 +383,59 @@ export const TalkBubbleOverlay: React.FC = () => {
     }
   };
 
+  const handleSelectOnlineHead = async (head: OnlineOrbHead) => {
+    try {
+      if (head.channelId) {
+        void clearPendingTalkBubble(head.channelId);
+        setUnreadMap((prev) => {
+          if (!prev[head.channelId!]) return prev;
+          const copy = { ...prev };
+          delete copy[head.channelId!];
+          return copy;
+        });
+        await toggleTalkPopover(head.channelId);
+        return;
+      }
+      if (head.kind === "dm_user" || head.kind === "dm_device") {
+        const ch = await api.openDirectTalk({
+          target_type: head.kind,
+          target_id: head.targetId,
+          target_label: head.name,
+        });
+        await loadSummaryAndPending();
+        await toggleTalkPopover(ch.id);
+      }
+    } catch {
+      void openTalkQuickHub("chat");
+    }
+  };
+
+  const handleQuickScreenshot = async (mode: "region" | "display" | "record") => {
+    if (capturingQuick) return;
+    setScreenshotMenuOpen(false);
+    await setTalkBubbleExpanded(0, 0, false);
+    if (mode === "record") {
+      void openPassAppInMain("screenpass", "record");
+      return;
+    }
+    setCapturingQuick(true);
+    try {
+      // Allow the orb menu window to shrink & repaint out of view before capturing the screen.
+      await new Promise((resolve) => window.setTimeout(resolve, 180));
+      const res = await api.screenPassCapture({
+        mode,
+        display_index: 1,
+      });
+      if (res?.captures && res.captures.length > 0) {
+        await openPassAppInMain("screenpass", "open_latest");
+      }
+    } catch {
+      void openPassAppInMain("screenpass", "capture");
+    } finally {
+      setCapturingQuick(false);
+    }
+  };
+
   const tooltipText = primaryUnread
     ? `${primaryUnread.isDirect ? primaryUnread.senderName : `#${primaryUnread.channelName}`}${
         primaryUnread.latestBody ? ` — ${primaryUnread.latestBody}` : ""
@@ -278,6 +446,62 @@ export const TalkBubbleOverlay: React.FC = () => {
 
   return (
     <div className="talk-bubble-root">
+      {screenshotMenuOpen && (
+        <div
+          className="sp-orb-shot-menu"
+          role="menu"
+          aria-label={tr("Gyors képernyőkép menü", "Quick screenshot menu")}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="sp-orb-shot-item"
+            disabled={capturingQuick}
+            onClick={() => void handleQuickScreenshot("region")}
+            title={tr("Kijelölt terület fotózása és szerkesztése", "Capture selected region & annotate")}
+          >
+            <Scissors size={13} />
+            <span>{tr("Terület", "Region")}</span>
+          </button>
+          <button
+            type="button"
+            className="sp-orb-shot-item"
+            disabled={capturingQuick}
+            onClick={() => void handleQuickScreenshot("display")}
+            title={tr("Teljes képernyő fotózása és megnyitása ScreenPass-ban", "Capture full screen & open ScreenPass")}
+          >
+            <Monitor size={13} />
+            <span>{tr("Képernyő", "Screen")}</span>
+          </button>
+          <button
+            type="button"
+            className="sp-orb-shot-item"
+            disabled={capturingQuick}
+            onClick={() => void handleQuickScreenshot("record")}
+            title={tr("Videó felvétel indítása ScreenPass-ban", "Start screen recording in ScreenPass")}
+          >
+            <Video size={13} color="#ef4444" />
+            <span>{tr("Videó", "Video")}</span>
+          </button>
+        </div>
+      )}
+
+      {!screenshotMenuOpen && popoverOpen && onlineHeads.length > 0 && (
+        <div
+          className="sp-orb-heads-stack"
+          aria-label={tr("Online felhasználók és gépek", "Online users & devices")}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {onlineHeads.map((head) => (
+            <StackedOnlineHead
+              key={head.id}
+              head={head}
+              onSelect={(h) => void handleSelectOnlineHead(h)}
+            />
+          ))}
+        </div>
+      )}
+
       <SkillPassOrb
         mode={primaryUnread ? "unread" : "idle"}
         senderName={primaryUnread?.senderName}
@@ -293,8 +517,13 @@ export const TalkBubbleOverlay: React.FC = () => {
           "Hide bubble (restore: {0} or Tray)",
           [shortcutHint]
         )}
+        openAppTooltip={tr("Fő alkalmazás megnyitása", "Open SkillPass Space")}
+        screenshotTooltip={tr("Gyors képernyőkép & ticket", "Quick screenshot & ticket")}
+        screenshotActive={screenshotMenuOpen}
         onOpen={handleOpenOrb}
         onClose={() => void hideTalkBubble()}
+        onOpenApp={() => void focusMainWindow()}
+        onScreenshotClick={() => setScreenshotMenuOpen((v) => !v)}
         onPointerDown={onPointerDownOrb}
         onPointerMove={onPointerMoveOrb}
         onPointerUp={onPointerUpOrb}

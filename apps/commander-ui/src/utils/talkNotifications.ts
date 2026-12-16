@@ -352,3 +352,167 @@ export function buildBubbleHeads(
   });
   return list.slice(0, Math.max(1, maxHeads));
 }
+
+export interface OnlineOrbHead {
+  id: string;
+  kind: "dm_user" | "dm_device" | "channel";
+  targetId: string;
+  channelId?: string;
+  name: string;
+  initials: string;
+  avatarUrl?: string;
+  avatarColor: string;
+  verified: boolean;
+  online: boolean;
+  unreadCount: number;
+  subtitle?: string;
+}
+
+/**
+ * Builds ordered online user/device/unread-channel heads to fan out above the SkillPass Orb.
+ */
+export function buildOnlineOrbHeads(
+  directory: TalkDirectoryDto | null | undefined,
+  unreadByChannel: Record<string, number>,
+  channels: TalkChannelDto[],
+  latestByChannel: Record<string, TalkMessageDto | undefined>,
+  maxHeads = 5
+): OnlineOrbHead[] {
+  const result: OnlineOrbHead[] = [];
+  const seenChannelIds = new Set<string>();
+  const seenUserKeys = new Set<string>();
+
+  const users = directory?.users || [];
+  const machines = directory?.machines || [];
+
+  const findChannelForUser = (
+    skillpassId: string,
+    email: string,
+    id: string
+  ): TalkChannelDto | undefined => {
+    const keys = [skillpassId, email, id]
+      .map((s) => String(s || "").trim().toLowerCase())
+      .filter(Boolean);
+    if (keys.length === 0) return undefined;
+    return channels.find((ch) => {
+      const tt = String(ch.target_type || "").toLowerCase();
+      if (tt !== "dm_user" && tt !== "direct") return false;
+      const tid = String(ch.target_id || "").trim().toLowerCase();
+      return tid.length > 0 && keys.includes(tid);
+    });
+  };
+
+  const findChannelForDevice = (nodeId: string, id: string): TalkChannelDto | undefined => {
+    const keys = [nodeId, id]
+      .map((s) => String(s || "").trim().toLowerCase())
+      .filter(Boolean);
+    if (keys.length === 0) return undefined;
+    return channels.find((ch) => {
+      const tt = String(ch.target_type || "").toLowerCase();
+      if (tt !== "dm_device") return false;
+      const tid = String(ch.target_id || "").trim().toLowerCase();
+      return tid.length > 0 && keys.includes(tid);
+    });
+  };
+
+  for (const u of users) {
+    if (!u.online || u.is_self) continue;
+    const subLow = String(u.skillpass_id || "").trim().toLowerCase();
+    const mailLow = String(u.email || "").trim().toLowerCase();
+    const idLow = String(u.id || "").trim().toLowerCase();
+    if (subLow && seenUserKeys.has(`s:${subLow}`)) continue;
+    if (mailLow && seenUserKeys.has(`e:${mailLow}`)) continue;
+    if (subLow) seenUserKeys.add(`s:${subLow}`);
+    if (mailLow) seenUserKeys.add(`e:${mailLow}`);
+    if (idLow) seenUserKeys.add(`i:${idLow}`);
+
+    const ch = findChannelForUser(u.skillpass_id, u.email, u.id);
+    if (ch) seenChannelIds.add(ch.id);
+    const name = (u.display_name || u.email || u.skillpass_id || u.id).trim();
+    const targetId = (u.skillpass_id || u.email || u.id).trim();
+    result.push({
+      id: `u:${targetId}`,
+      kind: "dm_user",
+      targetId,
+      channelId: ch?.id,
+      name,
+      initials: initialsForLabel(name),
+      avatarUrl: (u.avatar_url || "").trim() || undefined,
+      avatarColor: avatarColorForKey(targetId || name),
+      verified: Boolean(u.verified),
+      online: true,
+      unreadCount: ch ? unreadByChannel[ch.id] || 0 : 0,
+      subtitle: u.email || u.active_devices?.[0] || undefined,
+    });
+  }
+
+  for (const m of machines) {
+    if (!m.online || m.is_self) continue;
+    const mSub = String(m.logged_in_skillpass_id || "").trim().toLowerCase();
+    const mMail = String(m.logged_in_email || "").trim().toLowerCase();
+    if ((mSub && seenUserKeys.has(`s:${mSub}`)) || (mMail && seenUserKeys.has(`e:${mMail}`))) {
+      continue;
+    }
+    const matchedUser = users.find(
+      (u) =>
+        (mSub && u.skillpass_id.toLowerCase() === mSub) ||
+        (mMail && u.email.toLowerCase() === mMail)
+    );
+    const ch = findChannelForDevice(m.node_id, m.id);
+    if (ch) seenChannelIds.add(ch.id);
+    const name = (m.logged_in_user_name || m.name || m.node_id || m.id).trim();
+    const targetId = (m.node_id || m.id).trim();
+    result.push({
+      id: `m:${targetId}`,
+      kind: "dm_device",
+      targetId,
+      channelId: ch?.id,
+      name,
+      initials: initialsForLabel(name),
+      avatarUrl: (matchedUser?.avatar_url || "").trim() || undefined,
+      avatarColor: avatarColorForKey(targetId || name),
+      verified: Boolean(m.logged_in_verified || matchedUser?.verified),
+      online: true,
+      unreadCount: ch ? unreadByChannel[ch.id] || 0 : 0,
+      subtitle: m.name || m.os || undefined,
+    });
+  }
+
+  for (const ch of channels) {
+    const unread = unreadByChannel[ch.id] || 0;
+    if (unread <= 0 || seenChannelIds.has(ch.id)) continue;
+    seenChannelIds.add(ch.id);
+    const latest = latestByChannel[ch.id];
+    const name = (latest?.sender || ch.name || ch.target_label || ch.id).trim();
+    let avatarUrl = (latest?.sender_avatar_url || "").trim();
+    if (!avatarUrl && users.length > 0) {
+      const sSub = String(latest?.sender_skillpass_id || "").trim().toLowerCase();
+      const sMail = String(latest?.sender_email || "").trim().toLowerCase();
+      const hit = users.find(
+        (u) =>
+          (sSub && u.skillpass_id.toLowerCase() === sSub) ||
+          (sMail && u.email.toLowerCase() === sMail)
+      );
+      if (hit?.avatar_url) avatarUrl = hit.avatar_url;
+    }
+    result.push({
+      id: `c:${ch.id}`,
+      kind: "channel",
+      targetId: ch.id,
+      channelId: ch.id,
+      name,
+      initials: initialsForLabel(name),
+      avatarUrl: avatarUrl || undefined,
+      avatarColor: avatarColorForKey(ch.id || name),
+      verified: Boolean(latest?.sender_verified),
+      online: true,
+      unreadCount: unread,
+      subtitle: ch.name ? `#${ch.name}` : undefined,
+    });
+  }
+
+  const rank = (h: OnlineOrbHead) =>
+    (h.unreadCount > 0 ? 100 : 0) + (h.kind === "dm_user" ? 20 : h.kind === "dm_device" ? 10 : 5);
+  result.sort((a, b) => rank(b) - rank(a) || b.unreadCount - a.unreadCount);
+  return result.slice(0, Math.max(1, maxHeads));
+}

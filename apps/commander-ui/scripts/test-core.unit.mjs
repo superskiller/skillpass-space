@@ -317,6 +317,84 @@ describe("TalkPass Notification & Bubble Helpers", () => {
     assert.equal(heads[0].isDirect, true);
     assert.equal(heads[1].channelId, "c1");
   });
+
+  test("buildOnlineOrbHeads excludes self, prioritizes unread online peers, deduplicates machines, and caps count", () => {
+    const directory = {
+      users: [
+        {
+          id: "u_self",
+          display_name: "István",
+          email: "istvan@skillpass.id",
+          skillpass_id: "sub_self",
+          avatar_url: "https://skillpass.id/self.png",
+          verified: true,
+          is_self: true,
+          online: true,
+        },
+        {
+          id: "u_anna",
+          display_name: "Anna Kiss",
+          email: "anna@skillpass.id",
+          skillpass_id: "sub_anna",
+          avatar_url: "https://skillpass.id/anna.png",
+          verified: true,
+          is_self: false,
+          online: true,
+          active_devices: ["MacBook Pro"],
+        },
+        {
+          id: "u_off",
+          display_name: "Bela Offline",
+          email: "bela@skillpass.id",
+          skillpass_id: "sub_bela",
+          verified: false,
+          is_self: false,
+          online: false,
+        },
+      ],
+      machines: [
+        {
+          id: "m_anna",
+          node_id: "node_anna",
+          name: "Anna Mac",
+          os: "macOS",
+          is_self: false,
+          online: true,
+          logged_in_skillpass_id: "sub_anna",
+          logged_in_email: "anna@skillpass.id",
+        },
+        {
+          id: "m_studio",
+          node_id: "node_studio",
+          name: "Mac Studio",
+          os: "macOS",
+          is_self: false,
+          online: true,
+          logged_in_user_name: "Mac Studio",
+          logged_in_email: "",
+          logged_in_skillpass_id: "",
+        },
+      ],
+    };
+    const channels = [
+      { id: "dm_anna", name: "Anna Kiss", kind: "direct", target_type: "dm_user", target_id: "sub_anna" },
+      { id: "ch_proj", name: "Projekt", kind: "channel", target_type: "group", target_id: "ch_proj" },
+    ];
+    const heads = talkNotifications.buildOnlineOrbHeads(
+      directory,
+      { dm_anna: 2, ch_proj: 1 },
+      channels,
+      { ch_proj: { id: "m1", channel_id: "ch_proj", sender: "Péter", body: "Szia", created_at_ms: 100 } },
+      2
+    );
+    assert.equal(heads.length, 2);
+    assert.equal(heads[0].kind, "dm_user");
+    assert.equal(heads[0].name, "Anna Kiss");
+    assert.equal(heads[0].avatarUrl, "https://skillpass.id/anna.png");
+    assert.equal(heads[0].unreadCount, 2);
+    assert.equal(heads[1].kind, "channel");
+    assert.equal(heads[1].channelId, "ch_proj");
+  });
 });
 
 describe("Cross-OS Path Sanitization & BrowsePass Utilities", () => {
