@@ -19,8 +19,8 @@ import {
 } from "lucide-react";
 import {
   api,
-  clearPendingTalkBubble,
   getDaemonConnection,
+  markTalkChannelRead,
   openPassAppInMain,
   openTalkChannelInMain,
   saveTalkAttachment,
@@ -179,7 +179,7 @@ export const TalkMiniPopover: React.FC<TalkMiniPopoverProps> = ({
       setMessages([]);
       return;
     }
-    void clearPendingTalkBubble(chId);
+    void markTalkChannelRead(chId);
     try {
       const list = await api.listTalkMessages(chId);
       setMessages(list || []);
@@ -225,12 +225,15 @@ export const TalkMiniPopover: React.FC<TalkMiniPopoverProps> = ({
     }
   }, [selectedChannelId, loadMessages]);
 
+  const lastPopoverMsgId = messages[messages.length - 1]?.id || "";
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && activeTab === "chat") {
+    if (!el || activeTab !== "chat") return;
+    const raf = window.requestAnimationFrame(() => {
       el.scrollTop = el.scrollHeight;
-    }
-  }, [messages.length, selectedChannelId, activeTab]);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [messages.length, lastPopoverMsgId, selectedChannelId, activeTab]);
 
   useEffect(() => {
     let closed = false;

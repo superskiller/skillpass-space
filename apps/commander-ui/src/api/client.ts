@@ -3510,6 +3510,26 @@ export async function clearPendingTalkBubble(channelId?: string | null): Promise
   }
 }
 
+export async function markTalkChannelRead(channelId: string): Promise<void> {
+  const clean = String(channelId || "").trim();
+  if (!clean) return;
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent("talk-channel-read", { detail: { channelId: clean } }));
+    } catch {
+      // ignore
+    }
+    if (window.__TAURI_INTERNALS__) {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        await invoke("mark_talk_channel_read", { channelId: clean });
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
 export async function setTalkActiveView(
   active: boolean,
   channelId?: string | null

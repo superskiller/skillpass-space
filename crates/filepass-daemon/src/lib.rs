@@ -1068,7 +1068,8 @@ fn build_router_and_state(
         )
         .route(
             "/api/talk/channels/{id}/attachments",
-            post(browse_pass::talk_upload_attachments_handler),
+            post(browse_pass::talk_upload_attachments_handler)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route(
             "/api/talk/attachments/{att_id}",
@@ -1207,7 +1208,9 @@ fn build_router_and_state(
         // ClipPass & ScreenPass
         .route(
             "/api/clippass/items",
-            get(suite::clippass_list_handler).post(suite::clippass_create_handler),
+            get(suite::clippass_list_handler)
+                .post(suite::clippass_create_handler)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route(
             "/api/clippass/items/{id}",
@@ -1218,7 +1221,11 @@ fn build_router_and_state(
         .route("/api/clippass/copy/{id}", post(suite::clippass_copy_handler))
         .route("/api/screenpass/displays", get(suite::screenpass_displays_handler))
         .route("/api/screenpass/capture", post(suite::screenpass_capture_handler))
-        .route("/api/screenpass/save", post(suite::screenpass_save_handler))
+        .route(
+            "/api/screenpass/save",
+            post(suite::screenpass_save_handler)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
         .route("/api/screenpass/latest", get(suite::screenpass_latest_handler))
         .route("/api/space/quota", get(space_quota_handler))
         .route(

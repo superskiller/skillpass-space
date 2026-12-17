@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Camera,
   Check,
   ChevronDown,
   Circle,
   ClipboardCopy,
+  Copy,
   Download,
   Droplet,
   Eye,
@@ -18,6 +21,7 @@ import {
   Image as ImageIcon,
   Layers,
   Monitor,
+  MousePointer2,
   PenTool,
   Plus,
   Redo2,
@@ -49,6 +53,7 @@ interface ScreenPassViewProps {
 }
 
 type ToolId =
+  | "select"
   | "pen"
   | "highlighter"
   | "arrow"
@@ -60,7 +65,7 @@ type ToolId =
 
 interface AnnotationShape {
   id: string;
-  tool: ToolId;
+  tool: Exclude<ToolId, "select">;
   color: string;
   size: number;
   points?: Array<{ x: number; y: number }>;
@@ -70,6 +75,8 @@ interface AnnotationShape {
   y2?: number;
   text?: string;
   stepNumber?: number;
+  stepRadius?: number;
+  fontSize?: number;
 }
 
 interface StudioLayer {
@@ -136,23 +143,46 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
   const [selectedDisplay, setSelectedDisplay] = useState<number>(1);
   const [capturing, setCapturing] = useState(false);
 
-  // Canvas document state
+  // Canvas document state (atomic past/present/future history)
   const [docName, setDocName] = useState(`screenpass_${Date.now()}`);
   const [canvasW, setCanvasW] = useState(1280);
   const [canvasH, setCanvasH] = useState(720);
-  const [layers, setLayers] = useState<StudioLayer[]>([]);
+  const [history, setHistory] = useState<{
+    past: StudioLayer[][];
+    present: StudioLayer[];
+    future: StudioLayer[][];
+  }>({ past: [], present: [], future: [] });
+  const layers = history.present;
+  const undoCount = history.past.length;
+  const redoCount = history.future.length;
   const [activeLayerId, setActiveLayerId] = useState<string>("shapes_1");
-  const [undoStack, setUndoStack] = useState<StudioLayer[][]>([]);
-  const [redoStack, setRedoStack] = useState<StudioLayer[][]>([]);
 
-  // Drawing controls
+  // Drawing & Pro Vector Selection controls
   const [tool, setTool] = useState<ToolId>("arrow");
   const [strokeColor, setStrokeColor] = useState("#EF4444");
   const [strokeSize, setStrokeSize] = useState(4);
+  const [stepSize, setStepSize] = useState(24);
+  const [textFontSize, setTextFontSize] = useState(26);
   const [stepCounter, setStepCounter] = useState(1);
   const [draftShape, setDraftShape] = useState<AnnotationShape | null>(null);
-  const [textModal, setTextModal] = useState<{ x: number; y: number; value: string } | null>(null);
+  const [selectedShape, setSelectedShape] = useState<{ layerId: string; shapeId: string } | null>(null);
+  const [textModal, setTextModal] = useState<{
+    x: number;
+    y: number;
+    value: string;
+    editingLayerId?: string;
+    editingShapeId?: string;
+  } | null>(null);
   const [scrollSessionActive, setScrollSessionActive] = useState(false);
+  const dragMoveRef = useRef<{
+    layerId: string;
+    shapeId: string;
+    startX: number;
+    startY: number;
+    originShape: AnnotationShape;
+    snapshotBeforeDrag: StudioLayer[];
+    moved: boolean;
+  } | null>(null);
 
   // Video recording state
   const [recording, setRecording] = useState(false);
@@ -320,23 +350,97 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       ctx.strokeRect(x, y, w, h);
     } else if (sh.tool === "text") {
       const txt = sh.text || "";
-      const fontSize = Math.max(16, sh.size * 4);
+      const fontSize = Math.max(12, sh.fontSize ?? Math.max(16, sh.size * 4));
       ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
       ctx.fillText(txt, sh.x1 ?? 0, sh.y1 ?? 0);
     } else if (sh.tool === "step") {
-      const r = Math.max(14, sh.size * 3.2);
+      const r = Math.max(12, sh.stepRadius ?? Math.max(16, sh.size * 3.6));
       const x = sh.x1 ?? 0;
       const y = sh.y1 ?? 0;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(2, Math.round(r * 0.12));
+      ctx.stroke();
       ctx.fillStyle = "#ffffff";
-      ctx.font = `700 ${Math.round(r * 1.1)}px sans-serif`;
+      ctx.font = `700 ${Math.round(r * 1.08)}px sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(sh.stepNumber ?? 1), x, y + 1);
     }
     ctx.restore();
+  };
+
+  const getShapeBounds = (
+    sh: AnnotationShape,
+    ctx?: CanvasRenderingContext2D | null
+  ): { x: number; y: number; w: number; h: number } => {
+    const pad = Math.max(8, sh.size);
+    if ((sh.tool === "pen" || sh.tool === "highlighter") && sh.points?.length) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const p of sh.points) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+      return {
+        x: minX - pad,
+        y: minY - pad,
+        w: Math.max(24, maxX - minX + pad * 2),
+        h: Math.max(24, maxY - minY + pad * 2),
+      };
+    }
+    if (sh.tool === "step") {
+      const r = Math.max(12, sh.stepRadius ?? Math.max(16, sh.size * 3.6));
+      return {
+        x: (sh.x1 ?? 0) - r,
+        y: (sh.y1 ?? 0) - r,
+        w: r * 2,
+        h: r * 2,
+      };
+    }
+    if (sh.tool === "text") {
+      const fontSize = Math.max(12, sh.fontSize ?? Math.max(16, sh.size * 4));
+      let tw = Math.max(36, (sh.text || "").length * fontSize * 0.58);
+      if (ctx) {
+        ctx.save();
+        ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+        tw = Math.max(24, ctx.measureText(sh.text || "").width);
+        ctx.restore();
+      }
+      return {
+        x: (sh.x1 ?? 0) - 4,
+        y: (sh.y1 ?? 0) - fontSize,
+        w: tw + 8,
+        h: fontSize * 1.25,
+      };
+    }
+    const minX = Math.min(sh.x1 ?? 0, sh.x2 ?? 0) - pad * 0.5;
+    const minY = Math.min(sh.y1 ?? 0, sh.y2 ?? 0) - pad * 0.5;
+    const w = Math.max(20, Math.abs((sh.x2 ?? 0) - (sh.x1 ?? 0)) + pad);
+    const h = Math.max(20, Math.abs((sh.y2 ?? 0) - (sh.y1 ?? 0)) + pad);
+    return { x: minX, y: minY, w, h };
+  };
+
+  const translateShape = (sh: AnnotationShape, dx: number, dy: number): AnnotationShape => {
+    if (sh.points) {
+      return {
+        ...sh,
+        points: sh.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+      };
+    }
+    return {
+      ...sh,
+      x1: (sh.x1 ?? 0) + dx,
+      y1: (sh.y1 ?? 0) + dy,
+      x2: sh.x2 !== undefined ? sh.x2 + dx : undefined,
+      y2: sh.y2 !== undefined ? sh.y2 + dy : undefined,
+    };
   };
 
   const renderCanvas = useCallback(() => {
@@ -358,34 +462,162 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       }
       for (const sh of layer.shapes) {
         drawSingleShape(ctx, sh, c);
+        if (selectedShape && selectedShape.layerId === layer.id && selectedShape.shapeId === sh.id) {
+          const b = getShapeBounds(sh, ctx);
+          ctx.save();
+          ctx.strokeStyle = "#2563eb";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#ffffff";
+          for (const [hx, hy] of [
+            [b.x - 4, b.y - 4],
+            [b.x + b.w + 4, b.y - 4],
+            [b.x - 4, b.y + b.h + 4],
+            [b.x + b.w + 4, b.y + b.h + 4],
+          ]) {
+            ctx.beginPath();
+            ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
     }
     if (draftShape) {
       drawSingleShape(ctx, draftShape, c);
     }
-  }, [layers, draftShape]);
+  }, [layers, draftShape, selectedShape]);
 
-  const commitLayerMutation = (updater: (prev: StudioLayer[]) => StudioLayer[]) => {
-    setUndoStack((prev) => [...prev.slice(-24), layers]);
-    setRedoStack([]);
-    setLayers((prev) => updater(prev));
-  };
+  const commitLayerMutation = useCallback((updater: (prev: StudioLayer[]) => StudioLayer[]) => {
+    setHistory((h) => ({
+      past: [...h.past.slice(-29), h.present],
+      present: updater(h.present),
+      future: [],
+    }));
+  }, []);
 
-  const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const prev = undoStack[undoStack.length - 1];
-    setRedoStack((r) => [...r, layers]);
-    setUndoStack((u) => u.slice(0, -1));
-    setLayers(prev);
-  };
+  const replaceLayersFresh = useCallback((next: StudioLayer[]) => {
+    setSelectedShape(null);
+    setHistory({ past: [], present: next, future: [] });
+  }, []);
 
-  const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1];
-    setUndoStack((u) => [...u, layers]);
-    setRedoStack((r) => r.slice(0, -1));
-    setLayers(next);
-  };
+  const handleUndo = useCallback(() => {
+    setHistory((h) => {
+      if (h.past.length === 0) return h;
+      const prev = h.past[h.past.length - 1];
+      return {
+        past: h.past.slice(0, -1),
+        present: prev,
+        future: [h.present, ...h.future.slice(0, 29)],
+      };
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setHistory((h) => {
+      if (h.future.length === 0) return h;
+      const next = h.future[0];
+      return {
+        past: [...h.past.slice(-29), h.present],
+        present: next,
+        future: h.future.slice(1),
+      };
+    });
+  }, []);
+
+  const selectedShapeObj = useMemo(() => {
+    if (!selectedShape) return null;
+    const layer = layers.find((l) => l.id === selectedShape.layerId);
+    const shape = layer?.shapes.find((s) => s.id === selectedShape.shapeId);
+    return layer && shape ? { layer, shape } : null;
+  }, [layers, selectedShape]);
+
+  const updateSelectedShape = useCallback(
+    (patch: Partial<AnnotationShape>) => {
+      if (!selectedShape) return;
+      commitLayerMutation((prev) =>
+        prev.map((l) =>
+          l.id === selectedShape.layerId
+            ? {
+                ...l,
+                shapes: l.shapes.map((s) =>
+                  s.id === selectedShape.shapeId ? { ...s, ...patch } : s
+                ),
+              }
+            : l
+        )
+      );
+    },
+    [selectedShape, commitLayerMutation]
+  );
+
+  const deleteSelectedShape = useCallback(() => {
+    if (!selectedShape) return;
+    const target = selectedShape;
+    commitLayerMutation((prev) =>
+      prev.map((l) =>
+        l.id === target.layerId
+          ? { ...l, shapes: l.shapes.filter((s) => s.id !== target.shapeId) }
+          : l
+      )
+    );
+    setSelectedShape(null);
+  }, [selectedShape, commitLayerMutation]);
+
+  const reorderSelectedShape = useCallback(
+    (dir: 1 | -1) => {
+      if (!selectedShape) return;
+      commitLayerMutation((prev) =>
+        prev.map((l) => {
+          if (l.id !== selectedShape.layerId) return l;
+          const idx = l.shapes.findIndex((s) => s.id === selectedShape.shapeId);
+          const swap = idx + dir;
+          if (idx < 0 || swap < 0 || swap >= l.shapes.length) return l;
+          const next = [...l.shapes];
+          [next[idx], next[swap]] = [next[swap], next[idx]];
+          return { ...l, shapes: next };
+        })
+      );
+    },
+    [selectedShape, commitLayerMutation]
+  );
+
+  const duplicateSelectedShape = useCallback(() => {
+    if (!selectedShapeObj) return;
+    const newId = `sh_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const copy = translateShape({ ...selectedShapeObj.shape, id: newId }, 24, 24);
+    commitLayerMutation((prev) =>
+      prev.map((l) =>
+        l.id === selectedShapeObj.layer.id ? { ...l, shapes: [...l.shapes, copy] } : l
+      )
+    );
+    setSelectedShape({ layerId: selectedShapeObj.layer.id, shapeId: newId });
+  }, [selectedShapeObj, commitLayerMutation]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedShape) {
+        e.preventDefault();
+        deleteSelectedShape();
+      } else if (e.key === "Escape" && selectedShape) {
+        setSelectedShape(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleUndo, handleRedo, selectedShape, deleteSelectedShape]);
 
   const loadImageIntoStudio = async (
     dataUrl: string,
@@ -441,10 +673,8 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
     setDocName(titleHint.replace(/\.[^.]+$/, "") || `screenpass_${Date.now()}`);
     setCanvasW(img.width);
     setCanvasH(img.height);
-    setUndoStack([]);
-    setRedoStack([]);
     setStepCounter(1);
-    setLayers([
+    replaceLayersFresh([
       {
         id: "bg_raster",
         name: tr("Képernyőkép", "Screenshot"),
@@ -611,25 +841,64 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
     };
   };
 
+  const findHitShape = (pt: { x: number; y: number }): { layerId: string; shape: AnnotationShape } | null => {
+    const ctx = canvasRef.current?.getContext("2d") || null;
+    for (let li = layers.length - 1; li >= 0; li -= 1) {
+      const layer = layers[li];
+      if (!layer.visible || layer.kind !== "shapes") continue;
+      for (let si = layer.shapes.length - 1; si >= 0; si -= 1) {
+        const sh = layer.shapes[si];
+        const b = getShapeBounds(sh, ctx);
+        if (pt.x >= b.x - 8 && pt.x <= b.x + b.w + 8 && pt.y >= b.y - 8 && pt.y <= b.y + b.h + 8) {
+          return { layerId: layer.id, shape: sh };
+        }
+      }
+    }
+    return null;
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || layers.length === 0) return;
     const pt = getCanvasPoint(e);
+    if (tool === "select") {
+      const hit = findHitShape(pt);
+      if (hit) {
+        setSelectedShape({ layerId: hit.layerId, shapeId: hit.shape.id });
+        setActiveLayerId(hit.layerId);
+        dragMoveRef.current = {
+          layerId: hit.layerId,
+          shapeId: hit.shape.id,
+          startX: pt.x,
+          startY: pt.y,
+          originShape: hit.shape,
+          snapshotBeforeDrag: layers,
+          moved: false,
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } else {
+        setSelectedShape(null);
+      }
+      return;
+    }
     if (tool === "text") {
       setTextModal({ x: pt.x, y: pt.y, value: "" });
       return;
     }
     if (tool === "step") {
+      const shId = `sh_${Date.now()}`;
       const sh: AnnotationShape = {
-        id: `sh_${Date.now()}`,
+        id: shId,
         tool: "step",
         color: strokeColor,
         size: strokeSize,
+        stepRadius: stepSize,
         x1: pt.x,
         y1: pt.y,
         stepNumber: stepCounter,
       };
       setStepCounter((n) => n + 1);
       appendShapeToActiveLayer(sh);
+      setSelectedShape({ layerId: activeLayerId, shapeId: shId });
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -647,8 +916,29 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!draftShape) return;
     const pt = getCanvasPoint(e);
+    const dm = dragMoveRef.current;
+    if (dm) {
+      const dx = pt.x - dm.startX;
+      const dy = pt.y - dm.startY;
+      if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) {
+        dm.moved = true;
+        const movedShape = translateShape(dm.originShape, dx, dy);
+        setHistory((h) => ({
+          ...h,
+          present: dm.snapshotBeforeDrag.map((l) =>
+            l.id === dm.layerId
+              ? {
+                  ...l,
+                  shapes: l.shapes.map((s) => (s.id === dm.shapeId ? movedShape : s)),
+                }
+              : l
+          ),
+        }));
+      }
+      return;
+    }
+    if (!draftShape) return;
     setDraftShape((prev) => {
       if (!prev) return null;
       if (prev.tool === "pen" || prev.tool === "highlighter") {
@@ -659,10 +949,12 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
   };
 
   const appendShapeToActiveLayer = (sh: AnnotationShape) => {
+    let targetLid = activeLayerId;
     commitLayerMutation((prev) => {
       const hasActive = prev.some((l) => l.id === activeLayerId && l.kind === "shapes");
       if (!hasActive) {
         const newLayerId = `shapes_${Date.now()}`;
+        targetLid = newLayerId;
         setActiveLayerId(newLayerId);
         return [
           ...prev,
@@ -679,11 +971,25 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         l.id === activeLayerId ? { ...l, shapes: [...l.shapes, sh] } : l
       );
     });
+    return targetLid;
   };
 
   const handlePointerUp = () => {
+    const dm = dragMoveRef.current;
+    if (dm) {
+      dragMoveRef.current = null;
+      if (dm.moved) {
+        setHistory((h) => ({
+          past: [...h.past.slice(-29), dm.snapshotBeforeDrag],
+          present: h.present,
+          future: [],
+        }));
+      }
+      return;
+    }
     if (!draftShape) return;
-    appendShapeToActiveLayer(draftShape);
+    const lid = appendShapeToActiveLayer(draftShape);
+    setSelectedShape({ layerId: lid, shapeId: draftShape.id });
     setDraftShape(null);
   };
 
@@ -763,7 +1069,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
         setCanvasW(decoded.width);
         setCanvasH(decoded.height);
         const restored = decoded.editableMeta.layers as StudioLayer[];
-        setLayers(restored);
+        replaceLayersFresh(restored);
         const firstShapeLayer = restored.find((l) => l.kind === "shapes") || restored[0];
         if (firstShapeLayer) setActiveLayerId(firstShapeLayer.id);
         onShowToast(
@@ -1171,6 +1477,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             <div className="screenpass-toolbar">
               {(
                 [
+                  ["select", MousePointer2, tr("Kijelölés / Mozgatás", "Select / Move")],
                   ["arrow", ArrowRight, tr("Nyíl", "Arrow")],
                   ["rect", Square, tr("Téglalap", "Rectangle")],
                   ["ellipse", Circle, tr("Kör / Ellipszis", "Ellipse")],
@@ -1199,13 +1506,19 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                     type="button"
                     className={`sp-ws-color-dot ${strokeColor === c ? "active" : ""}`}
                     style={{ background: c, borderColor: c === "#FFFFFF" ? "#94a3b8" : undefined }}
-                    onClick={() => setStrokeColor(c)}
+                    onClick={() => {
+                      setStrokeColor(c);
+                      if (selectedShapeObj) updateSelectedShape({ color: c });
+                    }}
                   />
                 ))}
                 <input
                   type="color"
                   value={strokeColor}
-                  onChange={(e) => setStrokeColor(e.target.value)}
+                  onChange={(e) => {
+                    setStrokeColor(e.target.value);
+                    if (selectedShapeObj) updateSelectedShape({ color: e.target.value });
+                  }}
                   style={{ width: 24, height: 22, padding: 0, border: "1px solid var(--border)", borderRadius: 4 }}
                 />
               </div>
@@ -1213,20 +1526,177 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               <input
                 type="range"
                 min={2}
-                max={14}
+                max={18}
                 value={strokeSize}
                 onChange={(e) => setStrokeSize(Number(e.target.value))}
                 style={{ width: 72 }}
                 title={trf("Vastagság: {0}px", "Stroke size: {0}px", [strokeSize])}
               />
 
-              <button type="button" className="btn-xs" disabled={undoStack.length === 0} onClick={handleUndo} title="Undo">
+              {tool === "step" && (
+                <label className="btn-xs" style={{ gap: 5 }} title={tr("Lépésszám kör átmérője", "Step badge size")}>
+                  <Hash size={12} /> {stepSize}px
+                  <input
+                    type="range"
+                    min={14}
+                    max={64}
+                    value={stepSize}
+                    onChange={(e) => setStepSize(Number(e.target.value))}
+                    style={{ width: 68 }}
+                  />
+                </label>
+              )}
+
+              {tool === "text" && (
+                <label className="btn-xs" style={{ gap: 5 }} title={tr("Szöveg betűmérete", "Text font size")}>
+                  <Type size={12} /> {textFontSize}px
+                  <input
+                    type="range"
+                    min={14}
+                    max={96}
+                    value={textFontSize}
+                    onChange={(e) => setTextFontSize(Number(e.target.value))}
+                    style={{ width: 68 }}
+                  />
+                </label>
+              )}
+
+              <button
+                type="button"
+                className="btn-xs"
+                disabled={undoCount === 0}
+                onClick={handleUndo}
+                title={tr("Visszavonás (Ctrl/Cmd+Z)", "Undo (Ctrl/Cmd+Z)")}
+              >
                 <Undo2 size={13} />
               </button>
-              <button type="button" className="btn-xs" disabled={redoStack.length === 0} onClick={handleRedo} title="Redo">
+              <button
+                type="button"
+                className="btn-xs"
+                disabled={redoCount === 0}
+                onClick={handleRedo}
+                title={tr("Mégis (Ctrl/Cmd+Shift+Z)", "Redo (Ctrl/Cmd+Shift+Z)")}
+              >
                 <Redo2 size={13} />
               </button>
             </div>
+
+            {selectedShapeObj && (
+              <div className="screenpass-inspector-bar">
+                <strong style={{ fontSize: 12 }}>
+                  {tr("Kijelölt elem", "Selected")}: {selectedShapeObj.shape.tool}
+                </strong>
+                {selectedShapeObj.shape.tool === "step" && (
+                  <>
+                    <label className="screenpass-insp-field">
+                      <span>#</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={999}
+                        value={selectedShapeObj.shape.stepNumber ?? 1}
+                        onChange={(e) =>
+                          updateSelectedShape({
+                            stepNumber: Math.max(1, Number(e.target.value) || 1),
+                          })
+                        }
+                        style={{ width: 52 }}
+                      />
+                    </label>
+                    <label className="screenpass-insp-field">
+                      <span>{tr("Méret", "Size")}</span>
+                      <input
+                        type="range"
+                        min={14}
+                        max={64}
+                        value={selectedShapeObj.shape.stepRadius ?? 24}
+                        onChange={(e) =>
+                          updateSelectedShape({ stepRadius: Number(e.target.value) })
+                        }
+                        style={{ width: 76 }}
+                      />
+                      <span>{selectedShapeObj.shape.stepRadius ?? 24}px</span>
+                    </label>
+                  </>
+                )}
+                {selectedShapeObj.shape.tool === "text" && (
+                  <>
+                    <input
+                      className="filter-input"
+                      style={{ width: 140, padding: "3px 7px", fontSize: 12 }}
+                      value={selectedShapeObj.shape.text || ""}
+                      onChange={(e) => updateSelectedShape({ text: e.target.value })}
+                      placeholder={tr("Felirat...", "Label...")}
+                    />
+                    <label className="screenpass-insp-field">
+                      <span>{tr("Betű", "Font")}</span>
+                      <input
+                        type="range"
+                        min={14}
+                        max={96}
+                        value={selectedShapeObj.shape.fontSize ?? 26}
+                        onChange={(e) =>
+                          updateSelectedShape({ fontSize: Number(e.target.value) })
+                        }
+                        style={{ width: 76 }}
+                      />
+                      <span>{selectedShapeObj.shape.fontSize ?? 26}px</span>
+                    </label>
+                  </>
+                )}
+                {selectedShapeObj.shape.tool !== "step" &&
+                  selectedShapeObj.shape.tool !== "text" && (
+                    <label className="screenpass-insp-field">
+                      <span>{tr("Vastagság", "Width")}</span>
+                      <input
+                        type="range"
+                        min={2}
+                        max={24}
+                        value={selectedShapeObj.shape.size}
+                        onChange={(e) =>
+                          updateSelectedShape({ size: Number(e.target.value) })
+                        }
+                        style={{ width: 76 }}
+                      />
+                      <span>{selectedShapeObj.shape.size}px</span>
+                    </label>
+                  )}
+                <div style={{ display: "flex", gap: 4, marginLeft: "auto", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={() => reorderSelectedShape(1)}
+                    title={tr("Előre hozás", "Bring forward")}
+                  >
+                    <ArrowUp size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={() => reorderSelectedShape(-1)}
+                    title={tr("Hátra küldés", "Send backward")}
+                  >
+                    <ArrowDown size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={duplicateSelectedShape}
+                    title={tr("Duplikálás", "Duplicate")}
+                  >
+                    <Copy size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-xs danger"
+                    onClick={deleteSelectedShape}
+                    title={tr("Elem törlése (Del)", "Delete item (Del)")}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {isTallCanvas && (
               <div className="dict-status" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -1245,9 +1715,23 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
                 width={canvasW}
                 height={canvasH}
                 className="screenpass-canvas"
+                style={{ cursor: tool === "select" ? "move" : "crosshair" }}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
+                onDoubleClick={(e) => {
+                  const pt = getCanvasPoint(e as unknown as React.PointerEvent<HTMLCanvasElement>);
+                  const hit = findHitShape(pt);
+                  if (hit && hit.shape.tool === "text") {
+                    setTextModal({
+                      x: hit.shape.x1 ?? pt.x,
+                      y: hit.shape.y1 ?? pt.y,
+                      value: hit.shape.text || "",
+                      editingLayerId: hit.layerId,
+                      editingShapeId: hit.shape.id,
+                    });
+                  }
+                }}
               />
             </div>
 
@@ -1338,40 +1822,88 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             {layersOpen && (
               <div className="screenpass-layers-list">
               {layers.toReversed().map((l) => (
-                <div
-                  key={l.id}
-                  className={`screenpass-layer-row ${l.id === activeLayerId ? "active" : ""}`}
-                  onClick={() => setActiveLayerId(l.id)}
-                >
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      commitLayerMutation((prev) =>
-                        prev.map((x) => (x.id === l.id ? { ...x, visible: !x.visible } : x))
-                      );
-                    }}
+                <React.Fragment key={l.id}>
+                  <div
+                    className={`screenpass-layer-row ${l.id === activeLayerId ? "active" : ""}`}
+                    onClick={() => setActiveLayerId(l.id)}
                   >
-                    {l.visible ? <Eye size={13} /> : <EyeOff size={13} />}
-                  </button>
-                  <span className="truncate" style={{ flex: 1, fontSize: 12.5 }}>
-                    {l.name}
-                    {l.kind === "shapes" ? ` (${l.shapes.length})` : ""}
-                  </span>
-                  {layers.length > 1 && (
                     <button
                       type="button"
                       className="icon-btn"
                       onClick={(e) => {
                         e.stopPropagation();
-                        commitLayerMutation((prev) => prev.filter((x) => x.id !== l.id));
+                        commitLayerMutation((prev) =>
+                          prev.map((x) => (x.id === l.id ? { ...x, visible: !x.visible } : x))
+                        );
                       }}
                     >
-                      <Trash2 size={12} />
+                      {l.visible ? <Eye size={13} /> : <EyeOff size={13} />}
                     </button>
-                  )}
-                </div>
+                    <span className="truncate" style={{ flex: 1, fontSize: 12.5 }}>
+                      {l.name}
+                      {l.kind === "shapes" ? ` (${l.shapes.length})` : ""}
+                    </span>
+                    {layers.length > 1 && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          commitLayerMutation((prev) => prev.filter((x) => x.id !== l.id));
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
+                  {l.kind === "shapes" &&
+                    l.shapes.toReversed().map((sh) => {
+                      const isSel =
+                        selectedShape?.layerId === l.id && selectedShape?.shapeId === sh.id;
+                      const label =
+                        sh.tool === "step"
+                          ? `#${sh.stepNumber ?? 1} · ${tr("Lépés", "Step")}`
+                          : sh.tool === "text"
+                            ? sh.text || tr("Szöveg", "Text")
+                            : sh.tool;
+                      return (
+                        <div
+                          key={sh.id}
+                          className={`screenpass-layer-shape-row ${isSel ? "active" : ""}`}
+                          onClick={() => {
+                            setActiveLayerId(l.id);
+                            setSelectedShape({ layerId: l.id, shapeId: sh.id });
+                            setTool("select");
+                          }}
+                        >
+                          <span
+                            className="screenpass-shape-dot"
+                            style={{ background: sh.color }}
+                          />
+                          <span className="truncate" style={{ flex: 1, fontSize: 11.5 }}>
+                            {label}
+                          </span>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              commitLayerMutation((prev) =>
+                                prev.map((x) =>
+                                  x.id === l.id
+                                    ? { ...x, shapes: x.shapes.filter((s) => s.id !== sh.id) }
+                                    : x
+                                )
+                              );
+                              if (isSel) setSelectedShape(null);
+                            }}
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                </React.Fragment>
               ))}
               </div>
             )}
@@ -1396,15 +1928,35 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (textModal.value.trim()) {
-                  appendShapeToActiveLayer({
-                    id: `sh_${Date.now()}`,
-                    tool: "text",
-                    color: strokeColor,
-                    size: strokeSize,
-                    x1: textModal.x,
-                    y1: textModal.y,
-                    text: textModal.value.trim(),
-                  });
+                  if (textModal.editingShapeId && textModal.editingLayerId) {
+                    const elid = textModal.editingLayerId;
+                    const esid = textModal.editingShapeId;
+                    commitLayerMutation((prev) =>
+                      prev.map((l) =>
+                        l.id === elid
+                          ? {
+                              ...l,
+                              shapes: l.shapes.map((s) =>
+                                s.id === esid ? { ...s, text: textModal.value.trim() } : s
+                              ),
+                            }
+                          : l
+                      )
+                    );
+                  } else {
+                    const newId = `sh_${Date.now()}`;
+                    const lid = appendShapeToActiveLayer({
+                      id: newId,
+                      tool: "text",
+                      color: strokeColor,
+                      size: strokeSize,
+                      fontSize: textFontSize,
+                      x1: textModal.x,
+                      y1: textModal.y,
+                      text: textModal.value.trim(),
+                    });
+                    setSelectedShape({ layerId: lid, shapeId: newId });
+                  }
                 }
                 setTextModal(null);
               }}

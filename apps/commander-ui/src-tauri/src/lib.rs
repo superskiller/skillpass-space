@@ -946,8 +946,14 @@ pub fn run() {
                 if init_prefs.bubble_enabled && !init_prefs.notify_dnd {
                     let app_boot_bub = app_notify.clone();
                     tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(450)).await;
-                        let _ = talk_overlay::show_talk_bubble(app_boot_bub).await;
+                        tokio::time::sleep(std::time::Duration::from_millis(1800)).await;
+                        if talk_overlay::show_talk_bubble(app_boot_bub.clone())
+                            .await
+                            .is_err()
+                        {
+                            tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
+                            let _ = talk_overlay::show_talk_bubble(app_boot_bub).await;
+                        }
                     });
                 }
                 global_hotkeys::register_global_hotkeys(app.handle().clone());
@@ -1193,6 +1199,7 @@ pub fn run() {
             talk_overlay::send_talk_native_notification,
             talk_overlay::get_pending_talk_bubbles,
             talk_overlay::clear_pending_talk_bubble,
+            talk_overlay::mark_talk_channel_read,
             talk_overlay::set_talk_active_view
         ])
         .build(tauri::generate_context!())

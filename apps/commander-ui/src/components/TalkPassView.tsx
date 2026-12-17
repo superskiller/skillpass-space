@@ -50,6 +50,7 @@ import {
   getTalkAttachmentUrl,
   getTalkOverlayState,
   hideTalkBubble,
+  markTalkChannelRead,
   openTalkQuickHub,
   saveTalkAttachment,
   setTalkActiveView,
@@ -95,6 +96,7 @@ import { readViewCache, writeViewCache } from "../utils/viewCache";
 interface TalkPassViewProps {
   isMobile?: boolean;
   onOpenProjectPass?: (projectId?: string) => void;
+  onOpenContactsPass?: () => void;
   onOpenUriInFilePass: (uri: string) => void;
   onShowToast: (msg: string) => void;
   currentUserLabel?: string;
@@ -138,32 +140,49 @@ function readTalkFileAsBase64(file: File): Promise<string> {
   });
 }
 
-function renderMessageWithChips(text: string): React.ReactNode {
+function renderMessageWithChips(
+  text: string,
+  onChipClick?: (sigil: "@" | "+" | "#", value: string) => void
+): React.ReactNode {
   const parts = text.split(/([@+#](?:"[^"\n]{1,80}"|[\p{L}\p{N}._-]{2,48}))/gu);
   return parts.map((part, i) => {
-    const displayPart =
-      part.length > 3 && part[1] === '"' && part.endsWith('"')
-        ? part[0] + part.slice(2, -1)
-        : part;
+    const quoted = part.length > 3 && part[1] === '"' && part.endsWith('"');
+    const displayPart = quoted ? part[0] + part.slice(2, -1) : part;
+    const cleanValue = quoted ? part.slice(2, -1) : part.slice(1);
     if (part.startsWith("@")) {
       return (
-        <span key={i} className="talk-chip chip-mention">
+        <button
+          key={i}
+          type="button"
+          className="talk-chip chip-mention is-clickable"
+          onClick={() => onChipClick?.("@", cleanValue)}
+        >
           {displayPart}
-        </span>
+        </button>
       );
     }
     if (part.startsWith("+")) {
       return (
-        <span key={i} className="talk-chip chip-project">
+        <button
+          key={i}
+          type="button"
+          className="talk-chip chip-project is-clickable"
+          onClick={() => onChipClick?.("+", cleanValue)}
+        >
           {displayPart}
-        </span>
+        </button>
       );
     }
     if (part.startsWith("#")) {
       return (
-        <span key={i} className="talk-chip chip-task">
+        <button
+          key={i}
+          type="button"
+          className="talk-chip chip-task is-clickable"
+          onClick={() => onChipClick?.("#", cleanValue)}
+        >
           {displayPart}
-        </span>
+        </button>
       );
     }
     return <React.Fragment key={i}>{part}</React.Fragment>;
@@ -256,6 +275,7 @@ function classifyMessageIdentity(m: TalkMessageDto): ClassifiedIdentity {
 export const TalkPassView: React.FC<TalkPassViewProps> = ({
   isMobile = false,
   onOpenProjectPass,
+  onOpenContactsPass,
   onOpenUriInFilePass,
   onShowToast,
   currentUserLabel,
@@ -343,6 +363,18 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const [liveSubtitle, setLiveSubtitle] = useState("");
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const [taskTokenMode, setTaskTokenMode] = useState<"auto" | "create" | "mention_only">("auto");
+  const [chipTaskModal, setChipTaskModal] = useState<{
+    projectId: string;
+    projectName: string;
+    taskId?: string;
+    taskTitle: string;
+    status?: string;
+    description?: string;
+    noteDraft: string;
+    busy: boolean;
+  } | null>(null);
 
   // @ / + / # Trigger Autocomplete
   const [triggerMatch, setTriggerMatch] = useState<{
@@ -516,6 +548,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
             }
           }
           if (incoming.channel_id === selectedIdRef.current) {
+            void markTalkChannelRead(incoming.channel_id);
             setMessages((prev) => {
               if (prev.some((m) => m.id === incoming.id)) return prev;
               const optIdx = prev.findIndex(
@@ -633,6 +666,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     onActiveChannelChange?.(activeChannel.id);
     void setTalkActiveView(true, activeChannel.id);
     void clearPendingTalkBubble(activeChannel.id);
+    void markTalkChannelRead(activeChannel.id);
     setUnreadMap((prev) => {
       if (!prev[activeChannel.id]) return prev;
       const next = { ...prev };
@@ -675,12 +709,21 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     };
   }, [activeChannel?.id, effectiveSenderLabel]);
 
-  // Auto scroll to newest message when messages change
-  useEffect(() => {
+  const scrollMessagesToBottom = useCallback(() => {
     const el = messagesScrollRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [messages.length, activeChannel?.id]);
+    window.requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+      messagesEndRef.current?.scrollIntoView({ block: "end" });
+    });
+  }, []);
+
+  const lastMsgKey = messages[messages.length - 1]?.id || "";
+  const lastMsgTrLen = messages[messages.length - 1]?.translated_body?.length || 0;
+  // Auto scroll to newest message when messages, translations, or channel change
+  useEffect(() => {
+    scrollMessagesToBottom();
+  }, [messages.length, lastMsgKey, lastMsgTrLen, activeChannel?.id, scrollMessagesToBottom]);
 
   // Debounced TensorFlow.js intent detection as user types
   useEffect(() => {
@@ -795,6 +838,14 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         bubble_enabled: !notifyPrefs.bubble_enabled,
       });
       setNotifyPrefs(next);
+      try {
+        window.localStorage.setItem("sp_mobile_orb_hidden", next.bubble_enabled ? "0" : "1");
+        window.dispatchEvent(
+          new CustomEvent("sp-mobile-orb-visibility", { detail: { visible: next.bubble_enabled } })
+        );
+      } catch {
+        // ignore
+      }
       try {
         const saved = await api.talkNotificationPrefsSet(next);
         setNotifyPrefs(saved);
@@ -1300,13 +1351,101 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       for (const prjTok of parsedTokens.projects) {
         resolvedProject = await ensureAndLinkProject(prjTok, false).catch(() => resolvedProject);
       }
-      for (const tskTok of parsedTokens.tasks) {
-        await createTaskQuick(
-          tskTok,
-          resolvedProject,
-          parsedTokens.mentions[0] || "",
-          ""
-        ).catch(() => {});
+      if (taskTokenMode !== "mention_only") {
+        for (const tskTok of parsedTokens.tasks) {
+          const cleanTsk = tskTok.trim();
+          const lowTsk = cleanTsk.toLowerCase();
+          const candidateProjects = resolvedProject
+            ? [resolvedProject, ...projects.filter((p) => p.id !== resolvedProject?.id)]
+            : projects;
+          let existingHit: { proj: ProjectDto; task: ProjectDto["tasks"][number] } | null = null;
+          if (taskTokenMode !== "create") {
+            for (const p of candidateProjects) {
+              const t = p.tasks.find((x) => x.title.trim().toLowerCase() === lowTsk);
+              if (t) {
+                existingHit = { proj: p, task: t };
+                break;
+              }
+            }
+          }
+          if (existingHit) {
+            const stamp = new Date().toLocaleString(bcp47);
+            const noteLine = `[TalkPass · #${activeChannel.name} · ${stamp}] ${effectiveSenderLabel}: ${trimmed}`;
+            const nextDesc = existingHit.task.description?.trim()
+              ? `${existingHit.task.description.trim()}\n\n${noteLine}`
+              : noteLine;
+            const updTask = await api
+              .updateProjectTask(existingHit.proj.id, existingHit.task.id, {
+                description: nextDesc,
+                assignee:
+                  existingHit.task.assignee || parsedTokens.mentions[0] || undefined,
+              })
+              .catch(() => null);
+            if (updTask) {
+              setProjects((prev) =>
+                prev.map((p) =>
+                  p.id === existingHit!.proj.id
+                    ? {
+                        ...p,
+                        tasks: p.tasks.map((t) => (t.id === updTask.id ? updTask : t)),
+                      }
+                    : p
+                )
+              );
+              onShowToast(
+                trf("Hozzáírva a feladathoz (#{0})", "Appended note to task (#{0})", [
+                  existingHit.task.title,
+                ])
+              );
+            }
+          } else {
+            await createTaskQuick(
+              cleanTsk,
+              resolvedProject,
+              parsedTokens.mentions[0] || "",
+              ""
+            ).catch(() => {});
+          }
+        }
+      }
+
+      // Send a direct TalkPass notification/Chat-Head ping to mentioned non-self SkillPass.ID users
+      for (const person of parsedTokens.mentions) {
+        const lowP = person.trim().toLowerCase();
+        const dirUser = directory?.users.find(
+          (u) =>
+            !u.is_self &&
+            (u.display_name.toLowerCase() === lowP ||
+              u.email.toLowerCase() === lowP ||
+              u.skillpass_id.toLowerCase() === lowP)
+        );
+        if (dirUser) {
+          const alreadyInDm =
+            activeChannel.target_type === "dm_user" &&
+            (activeChannel.target_id || "").toLowerCase() ===
+              (dirUser.skillpass_id || dirUser.email || dirUser.id).toLowerCase();
+          if (!alreadyInDm) {
+            void api
+              .openDirectTalk({
+                target_type: "dm_user",
+                target_id: dirUser.skillpass_id || dirUser.email || dirUser.id,
+                target_label: dirUser.display_name,
+              })
+              .then((dmCh) =>
+                api.createTalkMessage(dmCh.id, {
+                  sender: effectiveSenderLabel,
+                  kind: "text",
+                  body: `🔔 #${activeChannel.name}: ${trimmed}`,
+                  translated_body: "",
+                  lang: tr("hu", "en"),
+                  attachment_uri: "",
+                  attachment_name: "",
+                  sender_type: "user",
+                })
+              )
+              .catch(() => {});
+          }
+        }
       }
 
       const translated = simpleTranslateSubtitle(trimmed, subtitleLang);
@@ -1341,6 +1480,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           return true;
         });
       });
+      scrollMessagesToBottom();
 
       const targetAgent =
         selectedAgentId ||
@@ -1625,6 +1765,90 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     setMsgInput(next);
     detectTrigger(next, next.length);
     inputRef.current?.focus();
+  };
+
+  const composerTokens = useMemo(() => extractTalkTokens(msgInput), [msgInput]);
+
+  const handleChipClick = async (sigil: "@" | "+" | "#", value: string) => {
+    const clean = value.trim();
+    const low = clean.toLowerCase();
+    if (!clean) return;
+    if (sigil === "+") {
+      try {
+        const prj = await ensureAndLinkProject(clean, false);
+        if (prj) {
+          onOpenProjectPass?.(prj.id);
+        }
+      } catch (e) {
+        onShowToast(String(e));
+      }
+      return;
+    }
+    if (sigil === "#") {
+      const searchOrder = linkedProject
+        ? [linkedProject, ...projects.filter((p) => p.id !== linkedProject.id)]
+        : projects;
+      for (const p of searchOrder) {
+        const t = p.tasks.find((x) => x.title.trim().toLowerCase() === low);
+        if (t) {
+          setChipTaskModal({
+            projectId: p.id,
+            projectName: p.name,
+            taskId: t.id,
+            taskTitle: t.title,
+            status: t.status,
+            description: t.description,
+            noteDraft: "",
+            busy: false,
+          });
+          return;
+        }
+      }
+      const fallbackProj = linkedProject || projects[0] || null;
+      setChipTaskModal({
+        projectId: fallbackProj?.id || "",
+        projectName: fallbackProj?.name || tr("TalkPass Projekt", "TalkPass Project"),
+        taskTitle: clean,
+        status: "todo",
+        description: "",
+        noteDraft: "",
+        busy: false,
+      });
+      return;
+    }
+    const dirUser = directory?.users.find(
+      (u) =>
+        !u.is_self &&
+        (u.display_name.toLowerCase() === low ||
+          u.email.toLowerCase() === low ||
+          u.skillpass_id.toLowerCase() === low)
+    );
+    if (dirUser) {
+      try {
+        const ch = await api.openDirectTalk({
+          target_type: "dm_user",
+          target_id: dirUser.skillpass_id || dirUser.email || dirUser.id,
+          target_label: dirUser.display_name,
+        });
+        setChannels((prev) => (prev.some((x) => x.id === ch.id) ? prev : [ch, ...prev]));
+        setSelectedId(ch.id);
+        return;
+      } catch (e) {
+        onShowToast(String(e));
+      }
+    }
+    const ag = directory?.agents.find((a) => a.name.toLowerCase() === low);
+    if (ag) {
+      setSelectedAgentId(ag.id);
+      inputRef.current?.focus();
+      onShowToast(trf("AI Agent kiválasztva: {0}", "Selected AI Agent: {0}", [ag.name]));
+      return;
+    }
+    if (onOpenContactsPass) {
+      onOpenContactsPass();
+    } else {
+      onShowToast(`@${clean}`);
+    }
   };
 
   const qLower = dirSearch.trim().toLowerCase();
@@ -2714,7 +2938,11 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                               )}
                             </div>
 
-                            <div className="talk-msg-body">{renderMessageWithChips(m.body)}</div>
+                            <div className="talk-msg-body">
+                              {renderMessageWithChips(m.body, (sigil, val) => {
+                                void handleChipClick(sigil, val);
+                              })}
+                            </div>
                             {m.translated_body && (
                               <div className="talk-msg-tr">{m.translated_body}</div>
                             )}
@@ -2833,6 +3061,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       );
                     })
                   )}
+                  <div ref={messagesEndRef} style={{ height: 2, flexShrink: 0 }} />
                 </div>
 
                 {tfPrediction && (
@@ -3021,6 +3250,47 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                           <Cpu size={11} /> {tr("Diktálás", "Dictation")}
                         </button>
                       </div>
+                    </div>
+                  )}
+
+                  {(composerTokens.mentions.length > 0 ||
+                    composerTokens.projects.length > 0 ||
+                    composerTokens.tasks.length > 0) && (
+                    <div className="talk-composer-intent-bar">
+                      <Sparkles size={12} color="#2563eb" />
+                      <span>
+                        {composerTokens.projects.length > 0 &&
+                          `${tr("Projekt", "Project")}: +${composerTokens.projects.join(", +")} `}
+                        {composerTokens.tasks.length > 0 &&
+                          `${tr("Feladat", "Task")}: #${composerTokens.tasks.join(", #")} `}
+                        {composerTokens.mentions.length > 0 &&
+                          `${tr("Értesítés", "Notify")}: @${composerTokens.mentions.join(", @")}`}
+                      </span>
+                      {composerTokens.tasks.length > 0 && (
+                        <div style={{ display: "inline-flex", gap: 4, marginLeft: "auto", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className={`btn-xs ${taskTokenMode === "auto" ? "primary" : ""}`}
+                            onClick={() => setTaskTokenMode("auto")}
+                          >
+                            {tr("Hozzáírás / Új", "Append / New")}
+                          </button>
+                          <button
+                            type="button"
+                            className={`btn-xs ${taskTokenMode === "create" ? "primary" : ""}`}
+                            onClick={() => setTaskTokenMode("create")}
+                          >
+                            {tr("Mindig új feladat", "Always new task")}
+                          </button>
+                          <button
+                            type="button"
+                            className={`btn-xs ${taskTokenMode === "mention_only" ? "primary" : ""}`}
+                            onClick={() => setTaskTokenMode("mention_only")}
+                          >
+                            {tr("Csak említés", "Mention only")}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -3650,6 +3920,167 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           }}
           onClose={() => setFolderPickerOpen(false)}
         />
+      )}
+      {chipTaskModal && (
+        <div className="modal-backdrop" onClick={() => setChipTaskModal(null)}>
+          <div className="modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>
+                <Hash size={15} style={{ verticalAlign: "middle" }} /> {chipTaskModal.taskTitle}
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setChipTaskModal(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="muted-sm">
+                {tr("Projekt:", "Project:")} <strong>{chipTaskModal.projectName}</strong>
+              </div>
+              {chipTaskModal.description && (
+                <div
+                  style={{
+                    maxHeight: 150,
+                    overflowY: "auto",
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    border: "1px solid var(--border)",
+                    background: "var(--panel-alt)",
+                    fontSize: 12.5,
+                    whiteSpace: "pre-wrap",
+                  }}
+                >
+                  {chipTaskModal.description}
+                </div>
+              )}
+              {chipTaskModal.taskId && (
+                <label className="task-modal-field">
+                  <span>{tr("Állapot", "Status")}</span>
+                  <select
+                    value={chipTaskModal.status || "todo"}
+                    disabled={chipTaskModal.busy}
+                    onChange={async (e) => {
+                      const nextSt = e.target.value;
+                      setChipTaskModal((m) => (m ? { ...m, status: nextSt, busy: true } : m));
+                      try {
+                        const upd = await api.updateProjectTask(
+                          chipTaskModal.projectId,
+                          chipTaskModal.taskId!,
+                          { status: nextSt }
+                        );
+                        setProjects((prev) =>
+                          prev.map((p) =>
+                            p.id === chipTaskModal.projectId
+                              ? { ...p, tasks: p.tasks.map((t) => (t.id === upd.id ? upd : t)) }
+                              : p
+                          )
+                        );
+                        onShowToast(tr("Feladat állapota frissítve!", "Task status updated!"));
+                      } catch (err) {
+                        onShowToast(String(err));
+                      } finally {
+                        setChipTaskModal((m) => (m ? { ...m, busy: false } : m));
+                      }
+                    }}
+                  >
+                    <option value="todo">{tr("Teendő", "To Do")}</option>
+                    <option value="in_progress">{tr("Folyamatban", "In Progress")}</option>
+                    <option value="done">{tr("Kész", "Done")}</option>
+                  </select>
+                </label>
+              )}
+              <label className="task-modal-field">
+                <span>
+                  {chipTaskModal.taskId
+                    ? tr("Hozzáírás a feladathoz", "Append note to task")
+                    : tr("Létrehozás leírással", "Create task with note")}
+                </span>
+                <textarea
+                  rows={3}
+                  value={chipTaskModal.noteDraft}
+                  onChange={(e) =>
+                    setChipTaskModal((m) => (m ? { ...m, noteDraft: e.target.value } : m))
+                  }
+                  placeholder={tr("Írd ide a megjegyzést vagy teendőt...", "Write note or action item...")}
+                />
+              </label>
+              <div className="modal-actions">
+                {chipTaskModal.projectId && onOpenProjectPass && (
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() => {
+                      const pid = chipTaskModal.projectId;
+                      setChipTaskModal(null);
+                      onOpenProjectPass(pid);
+                    }}
+                  >
+                    <FolderKanban size={13} /> {tr("Megnyitás ProjectPass-ban", "Open in ProjectPass")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={chipTaskModal.busy}
+                  onClick={async () => {
+                    setChipTaskModal((m) => (m ? { ...m, busy: true } : m));
+                    try {
+                      if (chipTaskModal.taskId) {
+                        const stamp = new Date().toLocaleString(bcp47);
+                        const addTxt = chipTaskModal.noteDraft.trim();
+                        if (addTxt) {
+                          const line = `[TalkPass · ${stamp}] ${effectiveSenderLabel}: ${addTxt}`;
+                          const nextDesc = chipTaskModal.description?.trim()
+                            ? `${chipTaskModal.description.trim()}\n\n${line}`
+                            : line;
+                          const upd = await api.updateProjectTask(
+                            chipTaskModal.projectId,
+                            chipTaskModal.taskId,
+                            { description: nextDesc }
+                          );
+                          setProjects((prev) =>
+                            prev.map((p) =>
+                              p.id === chipTaskModal.projectId
+                                ? { ...p, tasks: p.tasks.map((t) => (t.id === upd.id ? upd : t)) }
+                                : p
+                            )
+                          );
+                          onShowToast(
+                            trf("Hozzáírva a feladathoz (#{0})", "Appended note to task (#{0})", [
+                              upd.title,
+                            ])
+                          );
+                        }
+                      } else {
+                        const targetPrj =
+                          projects.find((p) => p.id === chipTaskModal.projectId) || null;
+                        const created = await createTaskQuick(
+                          chipTaskModal.taskTitle,
+                          targetPrj,
+                          activeChannel?.participants[0] || "",
+                          ""
+                        );
+                        if (created && chipTaskModal.noteDraft.trim()) {
+                          await api.updateProjectTask(created.project.id, created.task.id, {
+                            description: chipTaskModal.noteDraft.trim(),
+                          });
+                        }
+                      }
+                      setChipTaskModal(null);
+                    } catch (err) {
+                      onShowToast(String(err));
+                      setChipTaskModal((m) => (m ? { ...m, busy: false } : m));
+                    }
+                  }}
+                >
+                  <Check size={13} />{" "}
+                  {chipTaskModal.taskId
+                    ? tr("Hozzáírás mentése", "Save Note")
+                    : tr("Feladat létrehozása", "Create Task")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -177,8 +177,8 @@ mod desktop {
 
     const BUBBLE_LABEL: &str = "talk-bubble";
     const POPOVER_LABEL: &str = "talk-popover";
-    const BUBBLE_W: f64 = 104.0;
-    const BUBBLE_BASE_H: f64 = 104.0;
+    const BUBBLE_W: f64 = 116.0;
+    const BUBBLE_BASE_H: f64 = 116.0;
     const POPOVER_W: f64 = 416.0;
     const POPOVER_H: f64 = 576.0;
 
@@ -239,84 +239,6 @@ mod desktop {
             _ => "chat".to_string(),
         }
     }
-
-    #[cfg(target_os = "windows")]
-    fn apply_win_orb_region(win: &WebviewWindow, logical_h: f64, head_count: u32, menu_open: bool) {
-        if let Ok(hwnd) = win.hwnd() {
-            #[link(name = "gdi32")]
-            unsafe extern "system" {
-                fn CreateEllipticRgn(x1: i32, y1: i32, x2: i32, y2: i32) -> isize;
-                fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
-                fn CombineRgn(hrgn_dst: isize, hrgn_src1: isize, hrgn_src2: isize, fn_mode: i32) -> i32;
-                fn DeleteObject(ho: isize) -> i32;
-            }
-            #[link(name = "user32")]
-            unsafe extern "system" {
-                fn SetWindowRgn(hwnd: isize, hrgn: isize, b_redraw: i32) -> i32;
-            }
-            const RGN_OR: i32 = 2;
-            let s = win.scale_factor().unwrap_or(1.0).max(1.0);
-            let px = |v: f64| (v * s).round() as i32;
-            let base_y = (logical_h - BUBBLE_BASE_H).max(0.0);
-            unsafe {
-                // Main circular orb in bottom 104x104 stage + 4 symmetric corner pills
-                let main_rgn = CreateEllipticRgn(
-                    px(20.0),
-                    px(base_y + 20.0),
-                    px(84.0),
-                    px(base_y + 84.0),
-                );
-                let mut extras = vec![
-                    CreateEllipticRgn(px(8.0), px(base_y + 8.0), px(34.0), px(base_y + 34.0)),
-                    CreateEllipticRgn(px(70.0), px(base_y + 8.0), px(96.0), px(base_y + 34.0)),
-                    CreateEllipticRgn(px(8.0), px(base_y + 70.0), px(34.0), px(base_y + 96.0)),
-                    CreateEllipticRgn(px(68.0), px(base_y + 68.0), px(96.0), px(base_y + 96.0)),
-                ];
-                if menu_open && base_y >= 100.0 {
-                    extras.push(CreateRoundRectRgn(
-                        px(6.0),
-                        px(4.0),
-                        px(98.0),
-                        px(base_y - 2.0),
-                        px(14.0),
-                        px(14.0),
-                    ));
-                } else if head_count > 0 && base_y > 20.0 {
-                    for i in 0..head_count.min(6) {
-                        let cy = base_y - 28.0 - (i as f64) * 56.0;
-                        if cy >= 24.0 {
-                            extras.push(CreateEllipticRgn(
-                                px(24.0),
-                                px(cy - 26.0),
-                                px(80.0),
-                                px(cy + 26.0),
-                            ));
-                        }
-                    }
-                }
-                if main_rgn != 0 {
-                    for rgn in extras {
-                        if rgn != 0 {
-                            CombineRgn(main_rgn, main_rgn, rgn, RGN_OR);
-                            DeleteObject(rgn);
-                        }
-                    }
-                    if SetWindowRgn(hwnd.0 as isize, main_rgn, 1) == 0 {
-                        DeleteObject(main_rgn);
-                    }
-                } else {
-                    for rgn in extras {
-                        if rgn != 0 {
-                            DeleteObject(rgn);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    fn apply_win_orb_region(_win: &WebviewWindow, _logical_h: f64, _head_count: u32, _menu_open: bool) {}
 
     #[cfg(target_os = "windows")]
     fn apply_win11_rounded_corners(win: &WebviewWindow) {
@@ -407,9 +329,9 @@ mod desktop {
                 let cy = (pos.y as f64 / scale).clamp(my + 12.0, (my + mh - bh - 12.0).max(my + 12.0));
                 let _ = existing.set_position(tauri::Position::Logical(LogicalPosition::new(cx, cy)));
             }
-            apply_win_orb_region(&existing, bh, 0, false);
             let _ = existing.show();
             let _ = existing.unminimize();
+            let _ = existing.set_always_on_top(true);
             emit_overlay_state(app);
             return Ok(());
         }
@@ -419,9 +341,8 @@ mod desktop {
         let start_y = (my + mh - BUBBLE_BASE_H - 32.0).max(my + 32.0);
         let url = WebviewUrl::App("index.html?mode=talk-bubble".into());
 
-        // On macOS/Linux use a transparent circular overlay; on Windows keep opaque WebView2
-        // (avoids white composition freeze) and apply a crisp Win32 HRGN circular mask.
-        let mut builder = WebviewWindowBuilder::new(app, BUBBLE_LABEL, url)
+        // Native per-pixel transparency works across macOS, Windows WebView2 (async commands), and Linux.
+        let bub = WebviewWindowBuilder::new(app, BUBBLE_LABEL, url)
             .title("SkillPass Space Orb")
             .inner_size(BUBBLE_W, BUBBLE_BASE_H)
             .position(start_x, start_y)
@@ -431,14 +352,12 @@ mod desktop {
             .skip_taskbar(true)
             .resizable(false)
             .visible_on_all_workspaces(true)
-            .shadow(false);
-        #[cfg(not(target_os = "windows"))]
-        {
-            builder = builder.transparent(true);
-        }
-        let bub = builder.build().map_err(|e| e.to_string())?;
-        apply_win_orb_region(&bub, BUBBLE_BASE_H, 0, false);
+            .transparent(true)
+            .shadow(false)
+            .build()
+            .map_err(|e| e.to_string())?;
         let _ = bub.show();
+        let _ = bub.set_always_on_top(true);
         emit_overlay_state(app);
         Ok(())
     }
@@ -446,8 +365,6 @@ mod desktop {
     pub fn set_talk_bubble_expanded_impl(
         app: &tauri::AppHandle,
         extra_height: f64,
-        head_count: u32,
-        menu_open: bool,
     ) -> Result<(), String> {
         let Some(bub) = app.get_webview_window(BUBBLE_LABEL) else {
             return Ok(());
@@ -458,19 +375,18 @@ mod desktop {
         let cur_x = pos.x as f64 / scale;
         let cur_y = pos.y as f64 / scale;
         let (_mx, my, _, mh) = monitor_work_bounds(app, Some(&bub));
-        let new_h = BUBBLE_BASE_H + extra_height.clamp(0.0, 360.0);
+        let new_h = BUBBLE_BASE_H + extra_height.clamp(0.0, 420.0);
         let anchor_bottom = cur_y + cur_h;
         let new_y = (anchor_bottom - new_h).clamp(my + 12.0, (my + mh - new_h - 12.0).max(my + 12.0));
         if (cur_h - new_h).abs() >= 0.5 || (cur_y - new_y).abs() >= 0.5 {
             let _ = bub.set_size(tauri::Size::Logical(LogicalSize::new(BUBBLE_W, new_h)));
             let _ = bub.set_position(tauri::Position::Logical(LogicalPosition::new(cur_x, new_y)));
         }
-        apply_win_orb_region(&bub, new_h, head_count, menu_open);
         Ok(())
     }
 
     pub fn hide_talk_bubble_impl(app: &tauri::AppHandle) -> Result<(), String> {
-        let _ = set_talk_bubble_expanded_impl(app, 0.0, 0, false);
+        let _ = set_talk_bubble_expanded_impl(app, 0.0);
         if let Some(pop) = app.get_webview_window(POPOVER_LABEL) {
             let _ = pop.hide();
         }
@@ -646,7 +562,11 @@ mod desktop {
             .and_then(|w| w.is_visible().ok())
             .unwrap_or(false);
         if tab.is_none() && bubble_up && pop_up {
-            return hide_talk_bubble_impl(app);
+            if let Some(pop) = app.get_webview_window(POPOVER_LABEL) {
+                let _ = pop.hide();
+            }
+            emit_overlay_state(app);
+            return Ok(());
         }
         open_talk_quick_hub_impl(app, tab)
     }
@@ -823,12 +743,8 @@ pub async fn set_talk_bubble_expanded(
     head_count: Option<u32>,
     menu_open: Option<bool>,
 ) -> Result<(), String> {
-    desktop::set_talk_bubble_expanded_impl(
-        &app,
-        extra_height,
-        head_count.unwrap_or(0),
-        menu_open.unwrap_or(false),
-    )
+    let _ = (head_count, menu_open);
+    desktop::set_talk_bubble_expanded_impl(&app, extra_height)
 }
 
 #[cfg(mobile)]
@@ -839,6 +755,28 @@ pub async fn set_talk_bubble_expanded(
     _head_count: Option<u32>,
     _menu_open: Option<bool>,
 ) -> Result<(), String> {
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn mark_talk_channel_read(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, PendingTalkBubblesState>,
+    channel_id: String,
+) -> Result<(), String> {
+    use tauri::Emitter;
+    let clean: String = channel_id
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    if clean.is_empty() {
+        return Ok(());
+    }
+    if let Ok(mut guard) = state.0.lock() {
+        guard.retain(|m| m.channel_id != clean);
+    }
+    let _ = app.emit("talk-channel-read", serde_json::json!({ "channelId": clean }));
     Ok(())
 }
 

@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Monitor, Scissors, Video } from "lucide-react";
+import { Monitor, Scissors, Video, X } from "lucide-react";
 import {
   api,
-  clearPendingTalkBubble,
-  focusMainWindow,
   getDaemonConnection,
   getGlobalShortcuts,
   getPendingTalkBubbles,
   getTalkOverlayState,
   hideTalkBubble,
+  markTalkChannelRead,
   moveTalkBubbleBy,
   openPassAppInMain,
+  openTalkChannelInMain,
   openTalkQuickHub,
   setTalkBubbleExpanded,
   snapTalkBubbleToEdge,
@@ -30,7 +30,9 @@ import { SkillPassOrb } from "./SkillPassOrb";
 const StackedOnlineHead: React.FC<{
   head: OnlineOrbHead;
   onSelect: (h: OnlineOrbHead) => void;
-}> = ({ head, onSelect }) => {
+  onDismiss: (h: OnlineOrbHead) => void;
+  dismissLabel: string;
+}> = ({ head, onSelect, onDismiss, dismissLabel }) => {
   const [imgErr, setImgErr] = useState(false);
   useEffect(() => {
     setImgErr(false);
@@ -40,46 +42,61 @@ const StackedOnlineHead: React.FC<{
   const label = head.subtitle ? `${head.name} · ${head.subtitle}` : head.name;
 
   return (
-    <button
-      type="button"
-      className="sp-orb-stack-head"
-      title={label}
-      aria-label={label}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect(head);
-      }}
-    >
-      <span className="sp-orb-stack-ring" aria-hidden="true" />
-      <span
-        className="sp-orb-stack-core"
-        style={
-          !showImg
-            ? { background: `radial-gradient(circle at 30% 25%, ${head.avatarColor}, #0f172a 130%)` }
-            : undefined
-        }
+    <div className="sp-orb-stack-item">
+      <button
+        type="button"
+        className="sp-orb-stack-head"
+        title={label}
+        aria-label={label}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(head);
+        }}
       >
-        {showImg ? (
-          <img
-            src={head.avatarUrl}
-            alt={head.name}
-            className="sp-orb-stack-photo"
-            draggable={false}
-            onError={() => setImgErr(true)}
-          />
-        ) : (
-          <span className="sp-orb-stack-initials">{head.initials}</span>
-        )}
-      </span>
-      {head.unreadCount > 0 ? (
-        <span className="sp-orb-stack-count">
-          {head.unreadCount > 99 ? "99+" : head.unreadCount}
+        <span className="sp-orb-stack-ring" aria-hidden="true" />
+        <span
+          className="sp-orb-stack-core"
+          style={
+            !showImg
+              ? { background: `radial-gradient(circle at 30% 25%, ${head.avatarColor}, #0f172a 130%)` }
+              : undefined
+          }
+        >
+          {showImg ? (
+            <img
+              src={head.avatarUrl}
+              alt={head.name}
+              className="sp-orb-stack-photo"
+              draggable={false}
+              onError={() => setImgErr(true)}
+            />
+          ) : (
+            <span className="sp-orb-stack-initials">{head.initials}</span>
+          )}
         </span>
-      ) : (
-        <span className="sp-orb-stack-dot" aria-hidden="true" />
-      )}
-    </button>
+        {head.unreadCount > 0 ? (
+          <span className="sp-orb-stack-count">
+            {head.unreadCount > 99 ? "99+" : head.unreadCount}
+          </span>
+        ) : (
+          <span className="sp-orb-stack-dot" aria-hidden="true" />
+        )}
+      </button>
+      <button
+        type="button"
+        className="sp-orb-stack-dismiss"
+        title={dismissLabel}
+        aria-label={dismissLabel}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onDismiss(head);
+        }}
+      >
+        <X size={9} strokeWidth={2.8} />
+      </button>
+    </div>
   );
 };
 
@@ -100,6 +117,7 @@ export const TalkBubbleOverlay: React.FC = () => {
   const [latestByChannel, setLatestByChannel] = useState<
     Record<string, TalkMessageDto | undefined>
   >({});
+  const [dismissedHeadIds, setDismissedHeadIds] = useState<Set<string>>(() => new Set());
   const [shortcutHint, setShortcutHint] = useState<string>("⌥⇧Space");
   const [popoverOpen, setPopoverOpen] = useState<boolean>(false);
   const [screenshotMenuOpen, setScreenshotMenuOpen] = useState<boolean>(false);
@@ -117,6 +135,16 @@ export const TalkBubbleOverlay: React.FC = () => {
     void getGlobalShortcuts()
       .then((sc) => setShortcutHint(sc.talk_hub))
       .catch(() => {});
+  }, []);
+
+  const markChannelClearedLocally = useCallback((ch?: string | null) => {
+    if (!ch) return;
+    setUnreadMap((prev) => {
+      if (!prev[ch]) return prev;
+      const copy = { ...prev };
+      delete copy[ch];
+      return copy;
+    });
   }, []);
 
   const loadSummaryAndPending = useCallback(async () => {
@@ -188,6 +216,13 @@ export const TalkBubbleOverlay: React.FC = () => {
         (!localNodeIdRef.current || m.sender_device_id !== localNodeIdRef.current);
       if (isFromRemote && !seenIdsRef.current.has(m.id)) {
         seenIdsRef.current.add(m.id);
+        setDismissedHeadIds((prev) => {
+          if (!prev.has(`c:${m.channel_id}`) && !prev.has(m.channel_id)) return prev;
+          const next = new Set(prev);
+          next.delete(`c:${m.channel_id}`);
+          next.delete(m.channel_id);
+          return next;
+        });
         setUnreadMap((prev) => ({
           ...prev,
           [m.channel_id]: (prev[m.channel_id] || 0) + 1,
@@ -234,23 +269,22 @@ export const TalkBubbleOverlay: React.FC = () => {
     };
     void connectWs();
 
+    let unlistenPopoverCh: (() => void) | undefined;
     let unlistenRead: (() => void) | undefined;
     let unlistenIncoming: (() => void) | undefined;
     let unlistenState: (() => void) | undefined;
     if (window.__TAURI_INTERNALS__) {
       import("@tauri-apps/api/event")
         .then(async ({ listen }) => {
-          unlistenRead = await listen<{ channelId?: string }>("talk-popover-channel", (ev) => {
+          unlistenPopoverCh = await listen<{ channelId?: string }>("talk-popover-channel", (ev) => {
             const ch = ev.payload?.channelId;
             if (ch) {
-              void clearPendingTalkBubble(ch);
-              setUnreadMap((prev) => {
-                if (!prev[ch]) return prev;
-                const copy = { ...prev };
-                delete copy[ch];
-                return copy;
-              });
+              markChannelClearedLocally(ch);
+              void markTalkChannelRead(ch);
             }
+          });
+          unlistenRead = await listen<{ channelId?: string }>("talk-channel-read", (ev) => {
+            markChannelClearedLocally(ev.payload?.channelId);
           });
           unlistenIncoming = await listen<TalkMessageDto>("talk-incoming-message", (ev) => {
             if (ev.payload) {
@@ -268,11 +302,12 @@ export const TalkBubbleOverlay: React.FC = () => {
       closed = true;
       if (retryTimer) window.clearTimeout(retryTimer);
       ws?.close();
+      unlistenPopoverCh?.();
       unlistenRead?.();
       unlistenIncoming?.();
       unlistenState?.();
     };
-  }, [loadSummaryAndPending]);
+  }, [loadSummaryAndPending, markChannelClearedLocally]);
 
   useEffect(() => {
     if (popoverOpen) {
@@ -291,30 +326,61 @@ export const TalkBubbleOverlay: React.FC = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, [screenshotMenuOpen]);
 
-  const heads = useMemo(
-    () => buildBubbleHeads(unreadMap, channels, latestByChannel, 4, directory),
+  const unreadBubbleHeads = useMemo(
+    () => buildBubbleHeads(unreadMap, channels, latestByChannel, 6, directory),
     [unreadMap, channels, latestByChannel, directory]
   );
 
-  const onlineHeads = useMemo(
-    () => buildOnlineOrbHeads(directory, unreadMap, channels, latestByChannel, 5),
+  const onlineDirectoryHeads = useMemo(
+    () => buildOnlineOrbHeads(directory, unreadMap, channels, latestByChannel, 6),
     [directory, unreadMap, channels, latestByChannel]
   );
+
+  // Separate Chat Heads float UPWARD above the Orb automatically on unread messages,
+  // and fan out with online peers whenever the Mini-Chat popover is open.
+  const visibleHeads = useMemo<OnlineOrbHead[]>(() => {
+    const out: OnlineOrbHead[] = [];
+    const seen = new Set<string>();
+    for (const uh of unreadBubbleHeads) {
+      if (uh.unreadCount <= 0) continue;
+      const headKey = `c:${uh.channelId}`;
+      if (dismissedHeadIds.has(headKey) || dismissedHeadIds.has(uh.channelId)) continue;
+      seen.add(uh.channelId);
+      out.push({
+        id: headKey,
+        kind: "channel",
+        targetId: uh.channelId,
+        channelId: uh.channelId,
+        name: uh.isDirect ? uh.senderName : uh.channelName,
+        initials: uh.initials,
+        avatarUrl: uh.avatarUrl,
+        avatarColor: uh.avatarColor,
+        verified: Boolean(uh.senderVerified),
+        online: true,
+        unreadCount: uh.unreadCount,
+        subtitle: uh.latestBody || (uh.isDirect ? undefined : `#${uh.channelName}`),
+      });
+    }
+    if (popoverOpen) {
+      for (const oh of onlineDirectoryHeads) {
+        if (dismissedHeadIds.has(oh.id)) continue;
+        if (oh.channelId && seen.has(oh.channelId)) continue;
+        if (oh.channelId) seen.add(oh.channelId);
+        out.push(oh);
+      }
+    }
+    return out.slice(0, 6);
+  }, [unreadBubbleHeads, onlineDirectoryHeads, popoverOpen, dismissedHeadIds]);
 
   useEffect(() => {
     if (screenshotMenuOpen) {
       void setTalkBubbleExpanded(136, 0, true);
-    } else if (popoverOpen && onlineHeads.length > 0) {
-      void setTalkBubbleExpanded(onlineHeads.length * 56 + 10, onlineHeads.length, false);
+    } else if (visibleHeads.length > 0) {
+      void setTalkBubbleExpanded(visibleHeads.length * 58 + 12, visibleHeads.length, false);
     } else {
       void setTalkBubbleExpanded(0, 0, false);
     }
-  }, [screenshotMenuOpen, popoverOpen, onlineHeads.length]);
-
-  const primaryUnread = useMemo(
-    () => heads.find((h) => h.unreadCount > 0) || null,
-    [heads]
-  );
+  }, [screenshotMenuOpen, visibleHeads.length]);
 
   const totalUnread = useMemo(
     () => Object.values(unreadMap).reduce((sum, n) => sum + (n || 0), 0),
@@ -368,31 +434,22 @@ export const TalkBubbleOverlay: React.FC = () => {
       void toggleTalkPopover(null);
       return;
     }
-    if (primaryUnread) {
-      const cid = primaryUnread.channelId;
-      void clearPendingTalkBubble(cid);
-      setUnreadMap((prev) => {
-        if (!prev[cid]) return prev;
-        const copy = { ...prev };
-        delete copy[cid];
-        return copy;
-      });
-      void toggleTalkPopover(cid);
+    const firstHead = visibleHeads[0];
+    if (firstHead?.channelId) {
+      markChannelClearedLocally(firstHead.channelId);
+      void markTalkChannelRead(firstHead.channelId);
+      void toggleTalkPopover(firstHead.channelId);
     } else {
       void openTalkQuickHub("chat");
     }
   };
 
-  const handleSelectOnlineHead = async (head: OnlineOrbHead) => {
+  const handleSelectHead = async (head: OnlineOrbHead) => {
     try {
+      setScreenshotMenuOpen(false);
       if (head.channelId) {
-        void clearPendingTalkBubble(head.channelId);
-        setUnreadMap((prev) => {
-          if (!prev[head.channelId!]) return prev;
-          const copy = { ...prev };
-          delete copy[head.channelId!];
-          return copy;
-        });
+        markChannelClearedLocally(head.channelId);
+        void markTalkChannelRead(head.channelId);
         await toggleTalkPopover(head.channelId);
         return;
       }
@@ -403,10 +460,24 @@ export const TalkBubbleOverlay: React.FC = () => {
           target_label: head.name,
         });
         await loadSummaryAndPending();
+        void markTalkChannelRead(ch.id);
         await toggleTalkPopover(ch.id);
       }
     } catch {
       void openTalkQuickHub("chat");
+    }
+  };
+
+  const handleDismissHead = (head: OnlineOrbHead) => {
+    setDismissedHeadIds((prev) => {
+      const next = new Set(prev);
+      next.add(head.id);
+      if (head.channelId) next.add(head.channelId);
+      return next;
+    });
+    if (head.channelId) {
+      markChannelClearedLocally(head.channelId);
+      void markTalkChannelRead(head.channelId);
     }
   };
 
@@ -420,7 +491,6 @@ export const TalkBubbleOverlay: React.FC = () => {
     }
     setCapturingQuick(true);
     try {
-      // Allow the orb menu window to shrink & repaint out of view before capturing the screen.
       await new Promise((resolve) => window.setTimeout(resolve, 180));
       const res = await api.screenPassCapture({
         mode,
@@ -436,13 +506,11 @@ export const TalkBubbleOverlay: React.FC = () => {
     }
   };
 
-  const tooltipText = primaryUnread
-    ? `${primaryUnread.isDirect ? primaryUnread.senderName : `#${primaryUnread.channelName}`}${
-        primaryUnread.latestBody ? ` — ${primaryUnread.latestBody}` : ""
-      }`
-    : trf("TalkPass Mini-Chat & Quick Hub ({0})", "TalkPass Mini-Chat & Quick Hub ({0})", [
-        shortcutHint,
-      ]);
+  const tooltipText = trf(
+    "TalkPass Mini-Chat & Quick Hub ({0})",
+    "TalkPass Mini-Chat & Quick Hub ({0})",
+    [shortcutHint]
+  );
 
   return (
     <div className="talk-bubble-root">
@@ -486,30 +554,29 @@ export const TalkBubbleOverlay: React.FC = () => {
         </div>
       )}
 
-      {!screenshotMenuOpen && popoverOpen && onlineHeads.length > 0 && (
+      {!screenshotMenuOpen && visibleHeads.length > 0 && (
         <div
           className="sp-orb-heads-stack"
-          aria-label={tr("Online felhasználók és gépek", "Online users & devices")}
+          aria-label={tr("TalkPass Chat Fejek", "TalkPass Chat Heads")}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {onlineHeads.map((head) => (
+          {visibleHeads.map((head) => (
             <StackedOnlineHead
               key={head.id}
               head={head}
-              onSelect={(h) => void handleSelectOnlineHead(h)}
+              dismissLabel={tr("Fej bezárása", "Dismiss head")}
+              onSelect={(h) => void handleSelectHead(h)}
+              onDismiss={handleDismissHead}
             />
           ))}
         </div>
       )}
 
       <SkillPassOrb
-        mode={primaryUnread ? "unread" : "idle"}
-        senderName={primaryUnread?.senderName}
-        senderInitials={primaryUnread?.initials}
-        senderAvatarUrl={primaryUnread?.avatarUrl}
-        senderVerified={primaryUnread?.senderVerified ?? Boolean(directory?.self_identity?.verified)}
-        senderColor={primaryUnread?.avatarColor}
+        mode={totalUnread > 0 ? "unread" : "idle"}
+        senderVerified={Boolean(directory?.self_identity?.verified)}
         unreadCount={totalUnread}
+        headsVisible={visibleHeads.length > 0}
         online={directory?.sync_status?.p2p_active ?? true}
         tooltip={tooltipText}
         closeTooltip={trf(
@@ -517,12 +584,17 @@ export const TalkBubbleOverlay: React.FC = () => {
           "Hide bubble (restore: {0} or Tray)",
           [shortcutHint]
         )}
-        openAppTooltip={tr("Fő alkalmazás megnyitása", "Open SkillPass Space")}
+        openAppTooltip={tr("SkillPass TalkPass megnyitása a főablakban", "Open TalkPass in main window")}
         screenshotTooltip={tr("Gyors képernyőkép & ticket", "Quick screenshot & ticket")}
+        clipPassTooltip={tr("ClipPass megnyitása", "Open ClipPass")}
         screenshotActive={screenshotMenuOpen}
         onOpen={handleOpenOrb}
         onClose={() => void hideTalkBubble()}
-        onOpenApp={() => void focusMainWindow()}
+        onOpenApp={() => void openTalkChannelInMain(null)}
+        onClipPassClick={() => {
+          setScreenshotMenuOpen(false);
+          void openTalkQuickHub("clippass");
+        }}
         onScreenshotClick={() => setScreenshotMenuOpen((v) => !v)}
         onPointerDown={onPointerDownOrb}
         onPointerMove={onPointerMoveOrb}

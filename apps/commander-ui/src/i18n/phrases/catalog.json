@@ -2355,6 +2355,10 @@
     "Mindig tiltott titkos kulcsok:",
     "AgentPass"
   ],
+  "Always new task": [
+    "Mindig új feladat",
+    "TalkPass & AI"
+  ],
   "Always pass": [
     "Mindig áthalad",
     "AutoPass"
@@ -2579,9 +2583,21 @@
     "Megjelenik a FilePass meghajtók között, azonnal böngészhető.",
     "CloudPass"
   ],
+  "Append / New": [
+    "Hozzáírás / Új",
+    "TalkPass & AI"
+  ],
+  "Append note to task": [
+    "Hozzáírás a feladathoz",
+    "TalkPass & AI"
+  ],
   "Append to Overview": [
     "Leírásba másol",
     "ProjectPass"
+  ],
+  "Appended note to task (#{0})": [
+    "Hozzáírva a feladathoz (#{0})",
+    "TalkPass & AI"
   ],
   "Appended scroll slice ({0}×{1}px)": [
     "Görgetett rész hozzáfűzve ({0}×{1}px)",
@@ -3326,6 +3342,10 @@
   "Brief / Ideas": [
     "Ötlet / Brief",
     "Core UI"
+  ],
+  "Bring forward": [
+    "Előre hozás",
+    "ScreenPass"
   ],
   "Broken": [
     "Hiba!",
@@ -5175,6 +5195,10 @@
     "Feladat létrehozása (ProjectPass)",
     "Core UI"
   ],
+  "Create task with note": [
+    "Létrehozás leírással",
+    "TalkPass & AI"
+  ],
   "Create Telegram Bot automation": [
     "Telegram Bot automatizmus készítése",
     "Core UI"
@@ -5655,6 +5679,10 @@
     "Oszlop törlése",
     "Core UI"
   ],
+  "Delete item (Del)": [
+    "Elem törlése (Del)",
+    "ScreenPass"
+  ],
   "Delete job (preserved in audit log)": [
     "Törlés a sávról (minden előzmény megmarad az audit naplóban)",
     "Core UI"
@@ -6055,6 +6083,10 @@
     "Bezárás",
     "Settings & Auth"
   ],
+  "Dismiss head": [
+    "Fej bezárása",
+    "Core UI"
+  ],
   "Dispatch": [
     "Kiosztás",
     "AgentPass"
@@ -6394,6 +6426,10 @@
   "Due Date": [
     "Határidő",
     "ProjectPass"
+  ],
+  "Duplicate": [
+    "Duplikálás",
+    "ScreenPass"
   ],
   "Duplicate Detector": [
     "Duplikátum-detektor",
@@ -7846,6 +7882,10 @@
   "Follow-up:": [
     "Követés:",
     "Core UI"
+  ],
+  "Font": [
+    "Betű",
+    "ScreenPass"
   ],
   "Font size": [
     "Betűméret",
@@ -9387,6 +9427,10 @@
     "Címke (opcionális)",
     "Core UI"
   ],
+  "Label...": [
+    "Felirat...",
+    "ScreenPass"
+  ],
   "Labels": [
     "Címkék",
     "NotesPass"
@@ -10537,6 +10581,10 @@
   ],
   "Mention": [
     "Említés",
+    "TalkPass & AI"
+  ],
+  "Mention only": [
+    "Csak említés",
     "TalkPass & AI"
   ],
   "Merge": [
@@ -11987,6 +12035,10 @@
     "Szól és TalkPass-ba ír, ha egy mappa 500 MB fölé nő.",
     "AutoPass"
   ],
+  "Notify": [
+    "Értesítés",
+    "TalkPass & AI"
+  ],
   "Notify TalkPass": [
     "TalkPass riasztás küldése",
     "AgentPass"
@@ -12268,7 +12320,7 @@
     "ProjectPass"
   ],
   "Open ClipPass": [
-    "Teljes ClipPass",
+    "ClipPass megnyitása",
     "Core UI"
   ],
   "Open console.cloud.google.com/apis/credentials and select your project.": [
@@ -12456,7 +12508,7 @@
     "SpaceDeck & Store"
   ],
   "Open SkillPass Space": [
-    "Fő alkalmazás megnyitása",
+    "SkillPass Space megnyitása",
     "Core UI"
   ],
   "Open SkillPass Space menu above to star apps!": [
@@ -12481,6 +12533,10 @@
   ],
   "Open TalkPass": [
     "TalkPass megnyitása",
+    "Core UI"
+  ],
+  "Open TalkPass in main window": [
+    "SkillPass TalkPass megnyitása a főablakban",
     "Core UI"
   ],
   "Open tasks: {0} · Completed: {1}": [
@@ -13899,6 +13955,10 @@
     "Gyorsvezérlő",
     "ClipPass"
   ],
+  "Quick open ClipPass": [
+    "ClipPass gyors megnyitása",
+    "Core UI"
+  ],
   "Quick Places": [
     "Gyorshelyek",
     "Core UI"
@@ -14138,6 +14198,10 @@
   "Redirect Dest": [
     "Új célra irányítás",
     "CopyPass"
+  ],
+  "Redo (Ctrl/Cmd+Shift+Z)": [
+    "Mégis (Ctrl/Cmd+Shift+Z)",
+    "ScreenPass"
   ],
   "Ref": [
     "Referencia",
@@ -15131,6 +15195,10 @@
     "Hálózati beállítások mentése",
     "Settings & Auth"
   ],
+  "Save Note": [
+    "Hozzáírás mentése",
+    "TalkPass & AI"
+  ],
   "Save Preset": [
     "Jelenlegi mentése sablonként",
     "Core UI"
@@ -15667,6 +15735,10 @@
     "Kijelöl",
     "Core UI"
   ],
+  "Select / Move": [
+    "Kijelölés / Mozgatás",
+    "ScreenPass"
+  ],
   "Select / toggle item and advance cursor": [
     "Fájl / mappa kijelölése és lépés lefelé",
     "Core UI"
@@ -15775,9 +15847,17 @@
     "kiválasztott",
     "AutoPass"
   ],
+  "Selected": [
+    "Kijelölt elem",
+    "ScreenPass"
+  ],
   "Selected ({0})": [
     "Csak kijelöltek ({0})",
     "Core UI"
+  ],
+  "Selected AI Agent: {0}": [
+    "AI Agent kiválasztva: {0}",
+    "TalkPass & AI"
   ],
   "Selected apps only": [
     "Csak kijelölt appok",
@@ -15834,6 +15914,10 @@
   "Send as voice transcript": [
     "Küldés hangátiratként",
     "TalkPass & AI"
+  ],
+  "Send backward": [
+    "Hátra küldés",
+    "ScreenPass"
   ],
   "Send clipboard...": [
     "Vágólap küldése...",
@@ -16871,6 +16955,10 @@
     "Lépésszám (1,2,3)",
     "ScreenPass"
   ],
+  "Step badge size": [
+    "Lépésszám kör átmérője",
+    "ScreenPass"
+  ],
   "Step:": [
     "Lépés:",
     "Core UI"
@@ -17459,6 +17547,10 @@
     "TalkPass & ConnectPass beszélgetések",
     "ContactsPass"
   ],
+  "TalkPass Chat Heads": [
+    "TalkPass Chat Fejek",
+    "Core UI"
+  ],
   "TalkPass Communication": [
     "TalkPass Kommunikáció",
     "Settings & Auth"
@@ -17493,6 +17585,10 @@
   ],
   "TalkPass P2P Collaboration": [
     "TalkPass P2P Csapatmunka",
+    "TalkPass & AI"
+  ],
+  "TalkPass Project": [
+    "TalkPass Projekt",
     "TalkPass & AI"
   ],
   "TalkPass Room / Channel Name": [
@@ -17602,6 +17698,10 @@
   "Task status": [
     "Feladat státusza",
     "NotesPass"
+  ],
+  "Task status updated!": [
+    "Feladat állapota frissítve!",
+    "TalkPass & AI"
   ],
   "Task Sub-notes ({0})": [
     "Feladathoz kapcsolódó aljegyzetek ({0})",
@@ -17806,6 +17906,10 @@
   "Text": [
     "Szöveg",
     "ClipPass"
+  ],
+  "Text font size": [
+    "Szöveg betűmérete",
+    "ScreenPass"
   ],
   "Text label...": [
     "Írd be a feliratot...",
@@ -18314,6 +18418,10 @@
   "Undo": [
     "Visszavonás",
     "Core UI"
+  ],
+  "Undo (Ctrl/Cmd+Z)": [
+    "Visszavonás (Ctrl/Cmd+Z)",
+    "ScreenPass"
   ],
   "Undo Operation": [
     "Művelet visszavonása (Undo)",
@@ -19087,6 +19195,10 @@
     "Widgetek:",
     "ClipPass"
   ],
+  "Width": [
+    "Vastagság",
+    "ScreenPass"
+  ],
   "Wildcard filter (e.g. *.jpg;*.raw)": [
     "Fájlszűrő minta (pl. *.jpg;*.raw)",
     "Core UI"
@@ -19286,6 +19398,10 @@
   "Write marker": [
     ".skillpass-drive.json írása",
     "DrivePass"
+  ],
+  "Write note or action item...": [
+    "Írd ide a megjegyzést vagy teendőt...",
+    "TalkPass & AI"
   ],
   "Write project goals...": [
     "Írd le a projekt céljait, mérföldköveit...",
