@@ -17,6 +17,7 @@ let pathSanitize;
 let browseUtils;
 let qrCode;
 let vcard;
+let signpassHelpers;
 let tmpDir;
 
 before(async () => {
@@ -32,6 +33,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/browseUtils.ts"),
       path.join(UI_ROOT, "src/utils/qrCode.ts"),
       path.join(UI_ROOT, "src/utils/vcard.ts"),
+      path.join(UI_ROOT, "src/utils/signpassHelpers.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -48,6 +50,7 @@ before(async () => {
   browseUtils = await import(pathToFileURL(path.join(tmpDir, "browseUtils.js")).href);
   qrCode = await import(pathToFileURL(path.join(tmpDir, "qrCode.js")).href);
   vcard = await import(pathToFileURL(path.join(tmpDir, "vcard.js")).href);
+  signpassHelpers = await import(pathToFileURL(path.join(tmpDir, "signpassHelpers.js")).href);
 });
 
 after(() => {
@@ -575,5 +578,37 @@ describe("Offline QR & vCard / CSV CRM Helpers", () => {
     assert.equal(browseUtils.getParentLocalUri("local:///C:/Users/Istvan/doc.md"), "local:///C:/Users/Istvan");
     assert.equal(browseUtils.getParentLocalUri("local:///C:/doc.md"), "local:///C:/");
     assert.equal(browseUtils.folderLabelFromUri("local:///storage/emulated/0/Download"), "Download");
+  });
+
+  test("signpassHelpers enforces normalized rects, DÁP company guardrail, template vars and CSV bulk parse", () => {
+    const rect = signpassHelpers.normalizeFieldRect(0.9, 0.95, 0.3, 0.2);
+    assert.ok(rect.x_norm + rect.w_norm <= 1.0001);
+    assert.ok(rect.y_norm + rect.h_norm <= 1.0001);
+
+    assert.equal(
+      signpassHelpers.hasDapCompanyConflict("dap_b2c", [{ legal_capacity: "company" }]),
+      true
+    );
+    assert.equal(
+      signpassHelpers.hasDapCompanyConflict("dap_b2c", [{ legal_capacity: "personal" }]),
+      false
+    );
+    assert.equal(
+      signpassHelpers.hasDapCompanyConflict("netlock", [{ legal_capacity: "company" }]),
+      false
+    );
+
+    const rendered = signpassHelpers.interpolateSignTemplate("Partner: {{ceg_nev}} ({{alairo}})", {
+      ceg_nev: "SuperSkiller ZRt.",
+    });
+    assert.equal(rendered, "Partner: SuperSkiller ZRt. ({{alairo}})");
+
+    const bulk = signpassHelpers.parseBulkSignersCsv(
+      "name;email;legal_capacity;company_name\nNagy Anna;anna@x.hu;personal;\nKiss Béla;bela@ceg.hu;company;Példa Kft."
+    );
+    assert.equal(bulk.length, 2);
+    assert.equal(bulk[0].legal_capacity, "personal");
+    assert.equal(bulk[1].legal_capacity, "company");
+    assert.equal(bulk[1].company_name, "Példa Kft.");
   });
 });

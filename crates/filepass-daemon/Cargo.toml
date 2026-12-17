@@ -12,6 +12,7 @@ blake3.workspace = true
 filepass-auth = { path = "../filepass-auth" }
 filepass-core = { path = "../filepass-core" }
 filepass-ops = { path = "../filepass-ops" }
+filepass-sign = { path = "../filepass-sign" }
 filepass-sync = { path = "../filepass-sync" }
 filepass-transfer = { path = "../filepass-transfer" }
 filepass-vault = { path = "../filepass-vault" }

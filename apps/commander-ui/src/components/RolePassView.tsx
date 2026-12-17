@@ -76,6 +76,7 @@ const AVAILABLE_MODULES: Array<{ id: string; label: string }> = [
   { id: "filepass", label: "FilePass" },
   { id: "copypass", label: "CopyPass" },
   { id: "projectpass", label: "ProjectPass" },
+  { id: "signpass", label: "SignPass" },
   { id: "notespass", label: "NotesPass" },
   { id: "talkpass", label: "TalkPass" },
   { id: "drives", label: "DrivePass" },

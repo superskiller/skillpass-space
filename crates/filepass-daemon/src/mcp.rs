@@ -247,6 +247,114 @@ fn tool_defs() -> Vec<Value> {
                 "required": ["doc_id"]
             }
         }),
+        json!({
+            "name": "signpass_list_templates",
+            "description": "List available SignPass dynamic variable contract templates.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "signpass_list_envelopes",
+            "description": "List SignPass e-signature envelopes with status and signer summary.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "signpass_get_envelope",
+            "description": "Inspect a single SignPass envelope, signers, fields, and audit report.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "envelope_id": { "type": "string" } },
+                "required": ["envelope_id"]
+            }
+        }),
+        json!({
+            "name": "signpass_create_draft_envelope",
+            "description": "Create a SignPass DRAFT envelope for human review (cannot send or sign).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string" },
+                    "template_id": { "type": "string" },
+                    "project_id": { "type": "string" },
+                    "body_text": { "type": "string" }
+                },
+                "required": ["title"]
+            }
+        }),
+        json!({
+            "name": "signpass_detect_and_place_fields",
+            "description": "Place normalized signature/text fields on a SignPass draft envelope.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "envelope_id": { "type": "string" },
+                    "signer_id": { "type": "string" },
+                    "page_index": { "type": "integer" }
+                },
+                "required": ["envelope_id"]
+            }
+        }),
+        json!({
+            "name": "signpass_prefill_fields",
+            "description": "Prefill template variables on a SignPass draft envelope.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "envelope_id": { "type": "string" },
+                    "vars": { "type": "object" }
+                },
+                "required": ["envelope_id"]
+            }
+        }),
+        json!({
+            "name": "signpass_prepare_review_summary",
+            "description": "Write Prepared-for-Me summary points on a draft and move it to ready_for_review.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "envelope_id": { "type": "string" },
+                    "summary_points": { "type": "array", "items": { "type": "string" } },
+                    "risk_flags": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["envelope_id"]
+            }
+        }),
+        json!({
+            "name": "signpass_send_envelope",
+            "description": "Send a prepared SignPass envelope for signature. STRICTLY requires approved human HITL approval in AgentPass -> Governance.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "envelope_id": { "type": "string" },
+                    "agent_id": { "type": "string" },
+                    "agent_name": { "type": "string" }
+                },
+                "required": ["envelope_id"]
+            }
+        }),
+        json!({
+            "name": "signpass_remind_signers",
+            "description": "Send reminder notifications for a SignPass envelope. STRICTLY requires human HITL approval.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "envelope_id": { "type": "string" },
+                    "agent_id": { "type": "string" }
+                },
+                "required": ["envelope_id"]
+            }
+        }),
+        json!({
+            "name": "signpass_void_envelope",
+            "description": "Void a SignPass envelope. STRICTLY requires human HITL approval.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "envelope_id": { "type": "string" },
+                    "agent_id": { "type": "string" }
+                },
+                "required": ["envelope_id"]
+            }
+        }),
     ]
 }
 
@@ -930,6 +1038,267 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
             .await;
             Ok(serde_json::to_value(doc)?)
         }
+        "signpass_list_templates" => {
+            let store = crate::sign_pass::load_signpass_store(state);
+            Ok(serde_json::to_value(store.templates)?)
+        }
+        "signpass_list_envelopes" => {
+            let store = crate::sign_pass::load_signpass_store(state);
+            Ok(serde_json::to_value(store.envelopes)?)
+        }
+        "signpass_get_envelope" => {
+            let eid = arg_str(args, "envelope_id")?;
+            let store = crate::sign_pass::load_signpass_store(state);
+            let env = store
+                .envelopes
+                .into_iter()
+                .find(|e| e.id == eid)
+                .with_context(|| format!("SignPass envelope not found: {eid}"))?;
+            Ok(serde_json::to_value(env)?)
+        }
+        "signpass_create_draft_envelope" => {
+            let title = arg_str(args, "title")?.trim().to_string();
+            let template_id = arg_opt_str(args, "template_id");
+            let project_id = arg_opt_str(args, "project_id");
+            let body_text = arg_opt_str(args, "body_text");
+            let mut store = crate::sign_pass::load_signpass_store(state);
+            let eid = format!("env_{}", crate::generate_session_token());
+            let now = now_unix_ms();
+            let pdf_bytes = filepass_sign::build_minimal_pdf(&title, &body_text.lines().map(str::to_string).collect::<Vec<_>>());
+            let arch_dir = updater_base_dir(state).join("SignPassSync").join("SignPass").join(&eid);
+            let _ = std::fs::create_dir_all(&arch_dir);
+            let pdf_path = arch_dir.join("source.pdf");
+            let _ = std::fs::write(&pdf_path, &pdf_bytes);
+            let sha = {
+                use sha2::Digest;
+                hex::encode(sha2::Sha256::digest(&pdf_bytes))
+            };
+            let env = filepass_sign::EnvelopeDto {
+                id: eid.clone(),
+                title,
+                description: "MCP Agent által létrehozott piszkozat (áttekintésre vár).".to_string(),
+                status: filepass_sign::EnvelopeStatus::Draft,
+                provider_id: "prov_skillpass_digital_id".to_string(),
+                provider_kind: filepass_sign::ProviderKind::SkillpassDigitalId,
+                requested_level: filepass_sign::SignatureLevel::Ades,
+                doc_mdp_mode: filepass_sign::DocMdpMode::LockOnFinal,
+                auth_policy: filepass_sign::AuthPolicy::SkillpassPreferred,
+                sequential_order: true,
+                retention_days: 30,
+                archive_years: 5,
+                source_file_name: format!("{eid}.pdf"),
+                source_sha256: sha,
+                signed_sha256: String::new(),
+                local_pdf_path: pdf_path.display().to_string(),
+                local_signed_pdf_path: String::new(),
+                local_audit_pdf_path: String::new(),
+                remote_s3_key: String::new(),
+                project_id,
+                project_task_id: String::new(),
+                template_id,
+                template_vars: Default::default(),
+                signers: Vec::new(),
+                fields: Vec::new(),
+                review_summary: None,
+                sanitize_report: None,
+                external_agreement_id: String::new(),
+                created_by: arg_opt_str(args, "agent_id"),
+                created_at_ms: now,
+                updated_at_ms: now,
+                expires_at_ms: None,
+                completed_at_ms: None,
+            };
+            store.envelopes.insert(0, env.clone());
+            crate::sign_pass::save_signpass_store(state, &store)?;
+            Ok(serde_json::to_value(env)?)
+        }
+        "signpass_detect_and_place_fields" => {
+            let eid = arg_str(args, "envelope_id")?;
+            let signer_id = args.get("signer_id").and_then(|v| v.as_str()).unwrap_or("sgn_1").to_string();
+            let page_index = args.get("page_index").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let mut store = crate::sign_pass::load_signpass_store(state);
+            let env = store
+                .envelopes
+                .iter_mut()
+                .find(|e| e.id == eid)
+                .with_context(|| format!("Envelope not found: {eid}"))?;
+            env.fields.push(filepass_sign::SignFieldRecord {
+                id: format!("fld_{}", crate::generate_session_token()),
+                signer_id,
+                field_type: filepass_sign::FieldType::Signature,
+                page_index,
+                x_norm: 0.62,
+                y_norm: 0.80,
+                w_norm: 0.28,
+                h_norm: 0.08,
+                label: "Aláírás".to_string(),
+                required: true,
+                value: String::new(),
+                regex_pattern: String::new(),
+                options: Vec::new(),
+                variable_key: String::new(),
+                locked_by_sign: true,
+            });
+            let updated = env.clone();
+            crate::sign_pass::save_signpass_store(state, &store)?;
+            Ok(serde_json::to_value(updated)?)
+        }
+        "signpass_prefill_fields" => {
+            let eid = arg_str(args, "envelope_id")?;
+            let mut store = crate::sign_pass::load_signpass_store(state);
+            let env = store
+                .envelopes
+                .iter_mut()
+                .find(|e| e.id == eid)
+                .with_context(|| format!("Envelope not found: {eid}"))?;
+            if let Some(vars) = args.get("vars").and_then(|v| v.as_object()) {
+                for (k, v) in vars {
+                    if let Some(s) = v.as_str() {
+                        env.template_vars.insert(k.clone(), s.to_string());
+                    }
+                }
+            }
+            let updated = env.clone();
+            crate::sign_pass::save_signpass_store(state, &store)?;
+            Ok(serde_json::to_value(updated)?)
+        }
+        "signpass_prepare_review_summary" => {
+            let eid = arg_str(args, "envelope_id")?;
+            let summary_points: Vec<String> = args
+                .get("summary_points")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            let risk_flags: Vec<String> = args
+                .get("risk_flags")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            let mut store = crate::sign_pass::load_signpass_store(state);
+            let updated = {
+                let env = store
+                    .envelopes
+                    .iter_mut()
+                    .find(|e| e.id == eid)
+                    .with_context(|| format!("Envelope not found: {eid}"))?;
+                let now = now_unix_ms();
+                filepass_sign::transition_envelope(env, filepass_sign::EnvelopeStatus::ReadyForReview, now)?;
+                env.review_summary = Some(filepass_sign::PreparedReviewSummary {
+                    summary_points,
+                    risk_flags,
+                    closing_mode: env.doc_mdp_mode.clone(),
+                    retention_days: env.retention_days,
+                    prepared_by: "MCP Prepared-for-Me".to_string(),
+                    prepared_at_ms: now,
+                    anonim_checked: true,
+                });
+                env.clone()
+            };
+            crate::sign_pass::save_signpass_store(state, &store)?;
+            Ok(serde_json::to_value(updated)?)
+        }
+        "signpass_send_envelope" | "signpass_remind_signers" | "signpass_void_envelope" => {
+            // M5 STRICT UNCONDITIONAL HITL RULE: External / legally binding SignPass actions
+            // ALWAYS require explicit approved AgentApprovalRequestDto regardless of policy.
+            let eid = arg_str(args, "envelope_id")?;
+            let aid = args
+                .get("agent_id")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("mcp-agent");
+            let aname = args
+                .get("agent_name")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(aid);
+            let target_uri = format!("signpass:{eid}");
+            let base_dir = updater_base_dir(state);
+            let mut gov = load_agent_governance(&base_dir);
+            let approved = gov.approvals.iter().any(|a| {
+                a.status == "approved" && a.tool == name && a.target_uri == target_uri
+            });
+            if !approved {
+                let already_pending = gov.approvals.iter().any(|a| {
+                    a.status == "pending" && a.tool == name && a.target_uri == target_uri
+                });
+                if !already_pending {
+                    let store = crate::sign_pass::load_signpass_store(state);
+                    let title = store
+                        .envelopes
+                        .iter()
+                        .find(|e| e.id == eid)
+                        .map(|e| e.title.as_str())
+                        .unwrap_or(eid);
+                    gov.approvals.insert(
+                        0,
+                        AgentApprovalRequestDto {
+                            id: format!("apv_{}", crate::generate_session_token()),
+                            agent_id: aid.to_string(),
+                            agent_name: aname.to_string(),
+                            tool: name.to_string(),
+                            target_uri: target_uri.clone(),
+                            summary: format!(
+                                "SignPass kötelező emberi jóváhagyás ({name}): '{title}' ({eid})"
+                            ),
+                            status: "pending".to_string(),
+                            created_at_ms: now_unix_ms(),
+                            decided_at_ms: None,
+                            decided_by: String::new(),
+                        },
+                    );
+                    let _ = save_agent_governance(&base_dir, &gov);
+                }
+                crate::record_audit_event(
+                    state,
+                    "agent_approval_requested",
+                    &target_uri,
+                    json!({ "tool": name, "agent_id": aid, "mandatory_hitl": true }),
+                )
+                .await;
+                anyhow::bail!(
+                    "Human approval required in AgentPass -> Governance before '{aname}' can execute '{name}' on '{target_uri}'."
+                );
+            }
+
+            let mut store = crate::sign_pass::load_signpass_store(state);
+            let now = now_unix_ms();
+            let updated = {
+                let env = store
+                    .envelopes
+                    .iter_mut()
+                    .find(|e| e.id == eid)
+                    .with_context(|| format!("Envelope not found: {eid}"))?;
+                match name {
+                    "signpass_send_envelope" => {
+                        filepass_sign::validate_envelope_ready_to_send(env)?;
+                        filepass_sign::transition_envelope(env, filepass_sign::EnvelopeStatus::Sent, now)?;
+                    }
+                    "signpass_void_envelope" => {
+                        filepass_sign::transition_envelope(env, filepass_sign::EnvelopeStatus::Voided, now)?;
+                    }
+                    _ => {
+                        env.updated_at_ms = now;
+                    }
+                }
+                env.clone()
+            };
+            crate::sign_pass::save_signpass_store(state, &store)?;
+            crate::sign_pass::sync_envelope_to_projectpass(state, &updated).await;
+            Ok(serde_json::to_value(updated)?)
+        }
+        "signpass_sign_document" => {
+            // HARD-BLOCKED for AI Agents: legal declarations can NEVER be signed by AI agents.
+            crate::record_audit_event(
+                state,
+                "SIGNPASS_MCP_FORBIDDEN_SIGN_ATTEMPT",
+                "signpass",
+                json!({ "tool": name, "agent_id": agent_id_opt }),
+            )
+            .await;
+            anyhow::bail!(
+                "SIGNPASS_MCP_FORBIDDEN_SIGN_ATTEMPT: AI agentek számára a dokumentumok aláírása szigorúan tiltott!"
+            );
+        }
         _ => anyhow::bail!("Unknown MCP tool: {name}"),
     }
 }
@@ -1538,6 +1907,57 @@ mod tests {
         )
         .await;
         assert!(catalog_res.is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn signpass_mcp_enforces_unconditional_hitl_and_hard_blocks_signing() {
+        let base = std::env::temp_dir().join(format!(
+            "fp_signpass_mcp_{}",
+            crate::generate_session_token()
+        ));
+        let cfg = DaemonConfig {
+            token: "mcp-test-tok".to_string(),
+            locales_dir: base.join("locales"),
+            workspaces_dir: base.join("workspaces"),
+            vault_dir: base.join("vault"),
+            snapshots_dir: base.join("snapshots"),
+            use_memory_token_store: true,
+            ..DaemonConfig::default()
+        };
+        let srv = StandaloneMcpServer::open(&cfg);
+
+        // 1. Draft creation works without HITL
+        let draft = execute_tool(
+            &srv.state,
+            "signpass_create_draft_envelope",
+            &json!({ "title": "AI Draft NDA", "body_text": "Confidential terms" }),
+        )
+        .await
+        .expect("draft creation");
+        let eid = draft["id"].as_str().unwrap().to_string();
+
+        // 2. Signing attempt by AI agent is HARD-BLOCKED
+        let sign_attempt = execute_tool(
+            &srv.state,
+            "signpass_sign_document",
+            &json!({ "envelope_id": eid }),
+        )
+        .await;
+        assert!(sign_attempt.is_err());
+        assert!(sign_attempt.unwrap_err().to_string().contains("SIGNPASS_MCP_FORBIDDEN_SIGN_ATTEMPT"));
+
+        // 3. Send without HITL creates a pending AgentApprovalRequestDto and denies execution
+        let send_blocked = execute_tool(
+            &srv.state,
+            "signpass_send_envelope",
+            &json!({ "envelope_id": eid, "agent_id": "legal-bot" }),
+        )
+        .await;
+        assert!(send_blocked.is_err());
+        let gov = load_agent_governance(&base);
+        assert!(gov.approvals.iter().any(|a| a.tool == "signpass_send_envelope" && a.status == "pending"));
 
         let _ = std::fs::remove_dir_all(&base);
     }

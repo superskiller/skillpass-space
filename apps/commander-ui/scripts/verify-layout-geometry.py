@@ -473,8 +473,80 @@ def install_mock_daemon_routes(page) -> None:
             "/api/queue/jobs",
             "/api/models/catalog",
             "/api/monitor/security",
+            "/api/signpass/envelopes/summary",
         ):
             data = []
+        elif ep == "/api/signpass/state":
+            data = {
+                "store": {
+                    "envelopes": [
+                        {
+                            "id": "env_demo_1",
+                            "title": "Demo Megbízási Szerződés",
+                            "description": "",
+                            "status": "draft",
+                            "provider_id": "prov_skillpass_digital_id",
+                            "provider_kind": "skillpass_digital_id",
+                            "requested_level": "ades",
+                            "doc_mdp_mode": "lock_on_final",
+                            "auth_policy": "skillpass_preferred",
+                            "sequential_order": True,
+                            "retention_days": 30,
+                            "archive_years": 5,
+                            "source_file_name": "demo.pdf",
+                            "source_sha256": "abc",
+                            "signed_sha256": "",
+                            "local_pdf_path": "",
+                            "local_signed_pdf_path": "",
+                            "local_audit_pdf_path": "",
+                            "remote_s3_key": "",
+                            "project_id": "",
+                            "project_task_id": "",
+                            "template_id": "",
+                            "template_vars": {},
+                            "signers": [],
+                            "fields": [],
+                            "external_agreement_id": "",
+                            "created_by": "qa",
+                            "created_at_ms": 1,
+                            "updated_at_ms": 1,
+                        }
+                    ],
+                    "templates": [],
+                    "providers": [
+                        {
+                            "id": "prov_skillpass_digital_id",
+                            "kind": "skillpass_digital_id",
+                            "display_name": "SkillPass Digital ID (0 Ft)",
+                            "enabled": True,
+                            "is_default": True,
+                            "priority_rank": 1,
+                            "base_url": "",
+                            "region_shard": "eu",
+                            "environment": "local",
+                            "oauth_client_id": "",
+                            "database_name": "",
+                            "account_label": "",
+                            "tsa_url": "",
+                            "gdpr_external_opt_in": True,
+                            "vault_secret_ref": "",
+                            "has_secret": True,
+                            "secret_storage_mode": "pq_vault",
+                            "created_at_ms": 1,
+                            "updated_at_ms": 1,
+                        }
+                    ],
+                    "local_certs": [],
+                    "stamps": [],
+                    "audit_chain": [],
+                    "last_event_cursor": 0,
+                },
+                "legal_levels": [],
+                "os_certificates": [],
+                "pkcs11_slots": [],
+                "craft_ecosystem": {"pdfcraft_cli_available": False, "pdfcraft_cli_path": "", "apps": []},
+                "audit_chain_valid": True,
+            }
         elif ep == "/api/models/hardware":
             data = {
                 "os": "macOS",
@@ -1103,6 +1175,7 @@ def main() -> int:
                     "connectpass",
                     "brainpass",
                     "anonimpass",
+                    "signpass",
                     "contactspass",
                     "organigrampass",
                     "autopass",
@@ -1128,7 +1201,7 @@ def main() -> int:
                                 terms_version: "2026.05-alpha"
                             }}));
                             localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({{
-                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "contactspass", "organigrampass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
+                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
                             }}));
                             """
                         )
@@ -1266,7 +1339,7 @@ def main() -> int:
                             mpage.wait_for_timeout(180)
                             audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-canvas")
 
-                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "contactspass", "organigrampass", "autopass", "queuepass"):
+                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass"):
                             mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
                             mpage.wait_for_timeout(120)
                             mpage.locator(f".mobile-drawer-list button[data-mobile-app='{extra_mod}']").first.click()

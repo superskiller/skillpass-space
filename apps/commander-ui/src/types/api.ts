@@ -1427,6 +1427,7 @@ export type SpaceAppId =
   | "filepass"
   | "copypass"
   | "editpass"
+  | "signpass"
   | "projectpass"
   | "notespass"
   | "screenpass"
@@ -4168,4 +4169,342 @@ export interface LanBridgeStatusDto {
   pin: string;
   urls: string[];
   note: string;
+}
+
+// =========================================================================
+// SignPass e-Signature, Digital ID, Providers & Verify DTOs
+// =========================================================================
+
+export type SignPassEnvelopeStatus =
+  | "draft"
+  | "ready_for_review"
+  | "sent"
+  | "in_progress"
+  | "partially_signed"
+  | "completed"
+  | "declined"
+  | "voided"
+  | "expired"
+  | "failed";
+
+export type SignPassLevel = "ses" | "ades" | "ades_qc" | "qes" | "qseal";
+export type SignPassDocMdpMode = "lock_strict" | "lock_on_final" | "unlocked";
+export type SignPassAuthPolicy = "guest_email_otp" | "skillpass_required" | "skillpass_preferred";
+export type SignPassRole = "preparer" | "approver" | "signer" | "witness" | "observer";
+export type SignPassLegalCapacity = "personal" | "company";
+export type SignPassProviderKind =
+  | "skillpass_digital_id"
+  | "local_os_store"
+  | "pkcs11_token"
+  | "adobe_sign"
+  | "dap_b2c"
+  | "netlock"
+  | "microsec"
+  | "flintsign"
+  | "ittirdala"
+  | "odoo_sign"
+  | "csc_v2";
+
+export type SignPassFieldType =
+  | "signature"
+  | "initials"
+  | "date_signed"
+  | "text"
+  | "checkbox"
+  | "radio"
+  | "dropdown"
+  | "company_stamp"
+  | "attachment_request"
+  | "variable_token";
+
+export interface SignPassLegalLevelMeta {
+  level: SignPassLevel;
+  badge_hu: string;
+  badge_en: string;
+  tooltip_hu: string;
+  tooltip_en: string;
+  full_probative_hu: boolean;
+}
+
+export interface SignPassSignerDto {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: SignPassRole;
+  legal_capacity: SignPassLegalCapacity;
+  signing_order: number;
+  company_id: string;
+  company_name: string;
+  contact_id: string;
+  skillpass_sub: string;
+  signing_mode: string;
+  status: string;
+  signed_at_ms?: number | null;
+  token_hash_sha256: string;
+  signature_level_applied?: SignPassLevel | null;
+  provider_used?: string | null;
+}
+
+export interface SignPassFieldDto {
+  id: string;
+  signer_id: string;
+  field_type: SignPassFieldType;
+  page_index: number;
+  x_norm: number;
+  y_norm: number;
+  w_norm: number;
+  h_norm: number;
+  label: string;
+  required: boolean;
+  value: string;
+  regex_pattern: string;
+  options: string[];
+  variable_key: string;
+  locked_by_sign: boolean;
+}
+
+export interface SignPassPreparedSummaryDto {
+  summary_points: string[];
+  risk_flags: string[];
+  closing_mode: SignPassDocMdpMode;
+  retention_days: number;
+  prepared_by: string;
+  prepared_at_ms: number;
+  anonim_checked: boolean;
+}
+
+export interface SignPassSanitizeReportDto {
+  is_clean: boolean;
+  has_javascript: boolean;
+  has_open_action: boolean;
+  has_aa: boolean;
+  has_launch: boolean;
+  has_xfa: boolean;
+  has_rich_media: boolean;
+  has_ocg_layers: boolean;
+  has_embedded_files: boolean;
+  missing_ap_widgets: number;
+  revision_count: number;
+  stripped_tokens: string[];
+  shadow_risks: string[];
+  pre_sha256: string;
+  post_sha256: string;
+}
+
+export interface SignPassEnvelopeDto {
+  id: string;
+  title: string;
+  description: string;
+  status: SignPassEnvelopeStatus;
+  provider_id: string;
+  provider_kind: SignPassProviderKind;
+  requested_level: SignPassLevel;
+  doc_mdp_mode: SignPassDocMdpMode;
+  auth_policy: SignPassAuthPolicy;
+  sequential_order: boolean;
+  retention_days: number;
+  archive_years: number;
+  source_file_name: string;
+  source_sha256: string;
+  signed_sha256: string;
+  local_pdf_path: string;
+  local_signed_pdf_path: string;
+  local_audit_pdf_path: string;
+  remote_s3_key: string;
+  project_id: string;
+  project_task_id: string;
+  template_id: string;
+  template_vars: Record<string, string>;
+  signers: SignPassSignerDto[];
+  fields: SignPassFieldDto[];
+  review_summary?: SignPassPreparedSummaryDto | null;
+  sanitize_report?: SignPassSanitizeReportDto | null;
+  external_agreement_id: string;
+  created_by: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+  expires_at_ms?: number | null;
+  completed_at_ms?: number | null;
+}
+
+export interface SignPassEnvelopeSummaryDto {
+  id: string;
+  title: string;
+  status: SignPassEnvelopeStatus;
+  provider_kind: SignPassProviderKind;
+  requested_level: SignPassLevel;
+  doc_mdp_mode: SignPassDocMdpMode;
+  signed_count: number;
+  total_signers: number;
+  project_id: string;
+  project_task_id: string;
+  updated_at_ms: number;
+}
+
+export interface SignPassTemplateDto {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  provider_kind: SignPassProviderKind;
+  requested_level: SignPassLevel;
+  doc_mdp_mode: SignPassDocMdpMode;
+  variables: string[];
+  body_markdown: string;
+  source_pdf_path: string;
+  fields: SignPassFieldDto[];
+  default_roles: string[];
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface SignPassProviderConfigDto {
+  id: string;
+  kind: SignPassProviderKind;
+  display_name: string;
+  enabled: boolean;
+  is_default: boolean;
+  priority_rank: number;
+  base_url: string;
+  region_shard: string;
+  environment: string;
+  oauth_client_id: string;
+  database_name: string;
+  account_label: string;
+  tsa_url: string;
+  gdpr_external_opt_in: boolean;
+  gdpr_opt_in_at_ms?: number | null;
+  vault_secret_ref: string;
+  has_secret: boolean;
+  secret_storage_mode: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface SignPassLocalCertDto {
+  id: string;
+  label: string;
+  common_name: string;
+  organization: string;
+  email: string;
+  algorithm: string;
+  serial_hex: string;
+  sha256_fingerprint: string;
+  valid_from_iso: string;
+  valid_to_iso: string;
+  is_self_signed: boolean;
+  aatl_eutl_trusted: boolean;
+  cert_pem: string;
+  vault_key_ref: string;
+  storage_mode: string;
+  installed_in_os_store: boolean;
+  created_at_ms: number;
+}
+
+export interface SignPassStampDto {
+  id: string;
+  label: string;
+  kind: string;
+  svg_data: string;
+  png_data_url: string;
+  source_app: string;
+  created_at_ms: number;
+}
+
+export interface SignPassAuditEntryDto {
+  id: string;
+  envelope_id: string;
+  actor: string;
+  action: string;
+  details: string;
+  doc_sha256: string;
+  prev_hash: string;
+  entry_hash: string;
+  created_at_ms: number;
+}
+
+export interface SignPassOsCertProbeDto {
+  os_name: string;
+  store_name: string;
+  subject: string;
+  issuer: string;
+  is_hardware_token: boolean;
+  is_qualified_hint: boolean;
+}
+
+export interface SignPassPkcs11SlotDto {
+  module_path: string;
+  label: string;
+  kind: string;
+  available: boolean;
+}
+
+export interface SignPassCraftAppStatusDto {
+  id: string;
+  name: string;
+  installed: boolean;
+  app_path: string;
+  has_mcp: boolean;
+  signpass_role: string;
+}
+
+export interface SignPassCraftProbeDto {
+  pdfcraft_cli_available: boolean;
+  pdfcraft_cli_path: string;
+  apps: SignPassCraftAppStatusDto[];
+}
+
+export interface SignPassStoreFileDto {
+  envelopes: SignPassEnvelopeDto[];
+  templates: SignPassTemplateDto[];
+  providers: SignPassProviderConfigDto[];
+  local_certs: SignPassLocalCertDto[];
+  stamps: SignPassStampDto[];
+  audit_chain: SignPassAuditEntryDto[];
+  last_event_cursor: number;
+}
+
+export interface SignPassStateResponseDto {
+  store: SignPassStoreFileDto;
+  legal_levels: SignPassLegalLevelMeta[];
+  os_certificates: SignPassOsCertProbeDto[];
+  pkcs11_slots: SignPassPkcs11SlotDto[];
+  craft_ecosystem: SignPassCraftProbeDto;
+  audit_chain_valid: boolean;
+}
+
+export interface SignPassVerifyReportDto {
+  valid_all: boolean;
+  signature_count: number;
+  document_sha256: string;
+  post_signature_bytes: number;
+  sanitize_report: SignPassSanitizeReportDto;
+  signatures: Array<{
+    field_name: string;
+    signer_cn: string;
+    cert_fingerprint_sha256: string;
+    byte_range: [number, number, number, number];
+    byte_range_covers_eof: boolean;
+    digest_matches: boolean;
+    signature_valid: boolean;
+    has_timestamp_token: boolean;
+    doc_mdp_permission?: number | null;
+    self_signed_hint: boolean;
+    notes: string[];
+  }>;
+}
+
+export interface SignPassBulkRow {
+  name: string;
+  email: string;
+  legal_capacity: SignPassLegalCapacity;
+  company_name: string;
+  variables: Record<string, string>;
+}
+
+export interface SignPassBulkResultDto {
+  created_count: number;
+  failed_rows: string[];
+  envelope_ids: string[];
 }

@@ -181,6 +181,22 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
       { nameHu: "Megoldva", nameEn: "Resolved", color: "#16a34a", is_done: true },
     ],
   },
+  {
+    id: "signpass",
+    labelHu: "Szerződések & E-aláírás (SignPass)",
+    labelEn: "Contracts & E-Signature (SignPass)",
+    color: "#0f766e",
+    descriptionHu: "Tervezet, jóváhagyás, kiküldve, részben aláírva, aláírva & lezárva",
+    descriptionEn: "Draft, review, sent, partially signed, signed & sealed",
+    columns: [
+      { nameHu: "Tervezet / AI előkészítés", nameEn: "Draft", color: "#64748b", is_done: false },
+      { nameHu: "Jóváhagyás / Ellenőrzés", nameEn: "Review", color: "#d97706", is_done: false },
+      { nameHu: "Aláírásra kiküldve", nameEn: "Sent", color: "#2563eb", is_done: false },
+      { nameHu: "Részben aláírva", nameEn: "Partial", color: "#7c3aed", is_done: false },
+      { nameHu: "Aláírva & Archiválva", nameEn: "Signed", color: "#16a34a", is_done: true },
+      { nameHu: "Elutasítva / Visszavonva", nameEn: "Declined / Void", color: "#dc2626", is_done: false },
+    ],
+  },
 ];
 
 export interface DepartmentPreset {

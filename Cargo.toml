@@ -9,13 +9,14 @@ members = [
   "crates/filepass-sync",
   "crates/filepass-ops",
   "crates/filepass-daemon",
+  "crates/filepass-sign",
   "crates/filepass-cli",
   "crates/copypass-cli",
 ]
 exclude = ["apps/commander-ui/src-tauri"]
 
 [workspace.package]
-version = "2.28.0"
+version = "2.29.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 

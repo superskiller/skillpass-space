@@ -21,6 +21,7 @@ import {
   Eye,
   EyeOff,
   FilePlus2,
+  FileSignature,
   FileText,
   FolderKanban,
   FolderPlus,
@@ -178,6 +179,9 @@ const BrainPassView = lazy(() =>
 );
 const AnonimPassView = lazy(() =>
   import("./components/AnonimPassView").then((m) => ({ default: m.AnonimPassView }))
+);
+const SignPassView = lazy(() =>
+  import("./components/SignPassView").then((m) => ({ default: m.SignPassView }))
 );
 const ContactsPassView = lazy(() =>
   import("./components/ContactsPassView").then((m) => ({ default: m.ContactsPassView }))
@@ -363,6 +367,8 @@ const MainSpaceApp: React.FC = () => {
   const [activeEditTabId, setActiveEditTabId] = useState<string>("");
   const [pendingProjectAtt, setPendingProjectAtt] = useState<PendingProjectAttachment | null>(null);
   const [pendingAnonimPath, setPendingAnonimPath] = useState<string | null>(null);
+  const [pendingSignPassEnvelopeId, setPendingSignPassEnvelopeId] = useState<string | null>(null);
+  const [pendingSignPassFileUri, setPendingSignPassFileUri] = useState<string | null>(null);
   const [targetProjectId, setTargetProjectId] = useState<string | null>(null);
   const [focusDriveDeviceKey, setFocusDriveDeviceKey] = useState<string | null>(null);
   const [focusDriveMountPath, setFocusDriveMountPath] = useState<string | null>(null);
@@ -3312,6 +3318,15 @@ const MainSpaceApp: React.FC = () => {
         run: () => setActiveApp("anonimpass"),
       },
       {
+        id: "cmd-app-signpass",
+        title: tr(
+          "SignPass — E-Aláírás (0 Ft Digital ID, Adobe Sign, DÁP/QTSP, ProjectPass Kanban)",
+          "SignPass — E-Signature (0 Ft Digital ID, Adobe Sign, QTSP, ProjectPass Kanban)"
+        ),
+        category: "App",
+        run: () => setActiveApp("signpass"),
+      },
+      {
         id: "cmd-app-hub",
         title: "Space Hub (SharePass, Contacts, Tickets, News)",
         category: "App",
@@ -4116,6 +4131,10 @@ const MainSpaceApp: React.FC = () => {
                   onOpenUriInEditPass={(uri, name) => void openUriInEditPass(uri, name)}
                   onOpenTalkPass={() => setActiveApp("talkpass")}
                   onOpenBrainPass={() => setActiveApp("brainpass")}
+                  onOpenSignPassEnvelope={(eid) => {
+                    setPendingSignPassEnvelopeId(eid);
+                    setActiveApp("signpass");
+                  }}
                   onShowToast={showToast}
                 />
               )}
@@ -4255,6 +4274,26 @@ const MainSpaceApp: React.FC = () => {
                   onOpenNotesPass={() => setActiveApp("notespass")}
                   onOpenClipPass={() => setActiveApp("clippass")}
                   onShowToast={showToast}
+                />
+              )}
+
+              {activeApp === "signpass" && (
+                <SignPassView
+                  onNotify={showToast}
+                  initialEnvelopeId={pendingSignPassEnvelopeId}
+                  initialSourceUri={pendingSignPassFileUri}
+                  onConsumeInitialContext={() => {
+                    setPendingSignPassEnvelopeId(null);
+                    setPendingSignPassFileUri(null);
+                  }}
+                  onOpenUriInFilePass={(uri) => openUriInFilePass(uri)}
+                  onOpenProjectTask={(pid) => {
+                    if (pid) setTargetProjectId(pid);
+                    setActiveApp("projectpass");
+                  }}
+                  onOpenContactsPass={() => setActiveApp("contactspass")}
+                  onOpenRolePass={() => setActiveApp("rolepass")}
+                  onOpenExternalUrl={(url) => openExternalBrowserUrl(url)}
                 />
               )}
 
@@ -4634,6 +4673,7 @@ const MainSpaceApp: React.FC = () => {
           filepass: { label: t("shell.filepass"), icon: <HardDrive size={18} /> },
           copypass: { label: "CopyPass", icon: <Copy size={18} /> },
           editpass: { label: "EditPass", icon: <Edit3 size={18} /> },
+          signpass: { label: "SignPass", icon: <FileSignature size={18} /> },
           projectpass: { label: "ProjectPass", icon: <FolderKanban size={18} /> },
           notespass: { label: "NotesPass", icon: <SuiteStickyNoteIcon size={18} /> },
           screenpass: { label: "ScreenPass", icon: <Camera size={18} /> },
@@ -5058,6 +5098,17 @@ const MainSpaceApp: React.FC = () => {
               >
                 <EyeOff size={16} />
                 <span>{"AnonimPass"}</span>
+              </button>
+              <button
+                data-mobile-app="signpass"
+                className={activeApp === "signpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("signpass");
+                }}
+              >
+                <FileSignature size={16} />
+                <span>{"SignPass"}</span>
               </button>
               <button
                 data-mobile-app="hub"
@@ -5956,6 +6007,10 @@ const MainSpaceApp: React.FC = () => {
             onSendToAnonimPass={(entry) => {
               setPendingAnonimPath(entry.path || entry.uri);
               setActiveApp("anonimpass");
+            }}
+            onSendToSignPass={(entry) => {
+              setPendingSignPassFileUri(entry.uri);
+              setActiveApp("signpass");
             }}
             onShareExternal={(entry) => {
               setPendingShareUri(entry.uri);

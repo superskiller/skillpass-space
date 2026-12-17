@@ -61,6 +61,7 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
             updated_at_ms INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_project_tasks_project ON project_tasks(project_id);
+        CREATE INDEX IF NOT EXISTS idx_project_tasks_source_ref ON project_tasks(source_ref);
         CREATE TABLE IF NOT EXISTS talk_channels (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
@@ -2002,6 +2003,45 @@ impl VaultManager {
             params![project_id, task_id],
         )?;
         Ok(rows > 0)
+    }
+
+    pub fn find_project_tasks_by_source_ref(&self, source_ref: &str) -> Result<Vec<ProjectTaskDto>> {
+        let needle = source_ref.trim();
+        if needle.is_empty() {
+            return Ok(Vec::new());
+        }
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms
+             FROM project_tasks WHERE source_ref=?1 ORDER BY updated_at_ms DESC",
+        )?;
+        let rows = stmt.query_map(params![needle], |r| {
+            let chk_json: String = r.get(11)?;
+            let att_json: String = r.get(12)?;
+            Ok(ProjectTaskDto {
+                id: r.get(0)?,
+                project_id: r.get(1)?,
+                board_id: r.get(2)?,
+                parent_task_id: r.get(3)?,
+                title: r.get(4)?,
+                description: r.get(5)?,
+                status: r.get(6)?,
+                priority: r.get(7)?,
+                assignee: r.get(8)?,
+                due_date: r.get(9)?,
+                folder_uri: r.get(10)?,
+                checklist: serde_json::from_str(&chk_json).unwrap_or_default(),
+                attachments: serde_json::from_str(&att_json).unwrap_or_default(),
+                source_ref: r.get(13)?,
+                created_at_ms: r.get::<_, i64>(14)? as u64,
+                updated_at_ms: r.get::<_, i64>(15)? as u64,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
     }
 
     // =====================================================================
@@ -6250,6 +6290,20 @@ mod tests {
         assert!(vm.soft_delete_connect_message(&msg.id).unwrap());
         assert!(vm.soft_delete_connect_message(&in_msg.id).unwrap());
         assert_eq!(vm.list_connect_messages(&ch.id, 10).unwrap().len(), 0);
+
+        // ProjectTask source_ref lookup for SignPass Kanban sync
+        let p = vm.create_project(CreateProjectReq {
+            name: "Szerződések".into(),
+            ..Default::default()
+        }).unwrap();
+        let t = vm.create_project_task(&p.id, CreateProjectTaskReq {
+            title: "NDA aláírás".into(),
+            source_ref: "signpass:env_abc123".into(),
+            ..Default::default()
+        }).unwrap();
+        let found = vm.find_project_tasks_by_source_ref("signpass:env_abc123").unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, t.id);
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   FilePlus2,
+  FileSignature,
   FileText,
   FolderKanban,
   FolderOpen,
@@ -53,6 +54,7 @@ export interface FileContextMenuProps {
   onSendToSync: () => void;
   onSendToProject?: (entry: FileEntry) => void;
   onSendToAnonimPass?: (entry: FileEntry) => void;
+  onSendToSignPass?: (entry: FileEntry) => void;
   onShareExternal?: (entry: FileEntry) => void;
   onReveal: (entry: FileEntry) => void;
   onCopyPath: (entry: FileEntry) => void;
@@ -93,6 +95,7 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
   onSendToSync,
   onSendToProject,
   onSendToAnonimPass,
+  onSendToSignPass,
   onShareExternal,
   onReveal,
   onCopyPath,
@@ -294,6 +297,12 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             <button className="ctx-item" onClick={() => run(() => onSendToAnonimPass(entry))}>
               <EyeOff size={14} />
               <span>{tr("Anonimizálás & MD átírás (AnonimPass)…", "Anonymize & .md Export (AnonimPass)…")}</span>
+            </button>
+          )}
+          {onSendToSignPass && !entry.is_dir && /\.pdf$/i.test(entry.name) && (
+            <button className="ctx-item" onClick={() => run(() => onSendToSignPass(entry))}>
+              <FileSignature size={14} />
+              <span>{tr("Küldés e-aláírásra (SignPass)…", "Send for E-Signature (SignPass)…")}</span>
             </button>
           )}
           {onShareExternal && !entry.is_dir && (

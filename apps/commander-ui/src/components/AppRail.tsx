@@ -18,6 +18,7 @@ import {
   Edit3,
   ExternalLink,
   EyeOff,
+  FileSignature,
   FolderKanban,
   Globe,
   HardDrive,
@@ -151,6 +152,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     filepass: `SkillPass · ${t("shell.filepass")}`,
     copypass: "SkillPass · CopyPass",
     editpass: "SkillPass · EditPass IDE",
+    signpass: "SkillPass · SignPass",
     projectpass: "SkillPass · ProjectPass",
     notespass: "SkillPass · NotesPass",
     screenpass: "SkillPass · ScreenPass",
@@ -361,6 +363,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("AnonimPass (PII & Üzleti Titok Anonimizáló, Kép/Videó & Arc-kockázó)", "AnonimPass (PII Anonymizer, Media Index & Face Pixelator)"),
       icon: <EyeOff size={18} />,
       onClick: () => onSelectApp("anonimpass"),
+    },
+    signpass: {
+      label: "SignPass",
+      title: tr("SignPass (0 Ft Digital ID, Vizuális E-Aláírás, QTSP & Szerződések)", "SignPass (0 Ft Digital ID, Visual E-Sign, QTSP & Contracts)"),
+      icon: <FileSignature size={18} />,
+      onClick: () => onSelectApp("signpass"),
     },
     webpass: {
       label: "WebPass",

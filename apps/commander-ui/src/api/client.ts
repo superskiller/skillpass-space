@@ -160,6 +160,22 @@ import type {
   SecretMetaDto,
   SecurityScanDto,
   ShareLinkDto,
+  SignPassAuthPolicy,
+  SignPassBulkResultDto,
+  SignPassBulkRow,
+  SignPassDocMdpMode,
+  SignPassEnvelopeDto,
+  SignPassEnvelopeSummaryDto,
+  SignPassFieldDto,
+  SignPassLevel,
+  SignPassLocalCertDto,
+  SignPassProviderConfigDto,
+  SignPassProviderKind,
+  SignPassSignerDto,
+  SignPassStampDto,
+  SignPassStateResponseDto,
+  SignPassTemplateDto,
+  SignPassVerifyReportDto,
   SkillPassAppManifest,
   SkillPassAuthConfig,
   SkillPassLoginStartResponse,
@@ -3179,6 +3195,205 @@ export const api = {
         method: "POST",
         body: JSON.stringify({}),
       }
+    ),
+  signpassState: () => apiFetch<SignPassStateResponseDto>("/api/signpass/state"),
+  signpassSummary: () => apiFetch<SignPassEnvelopeSummaryDto[]>("/api/signpass/envelopes/summary"),
+  signpassGetEnvelope: (id: string) =>
+    apiFetch<SignPassEnvelopeDto>(`/api/signpass/envelopes/${encodeURIComponent(id)}`),
+  signpassCreateEnvelope: (req: {
+    title: string;
+    description?: string;
+    provider_id?: string;
+    provider_kind?: SignPassProviderKind;
+    requested_level?: SignPassLevel;
+    doc_mdp_mode?: SignPassDocMdpMode;
+    auth_policy?: SignPassAuthPolicy;
+    sequential_order?: boolean;
+    retention_days?: number;
+    archive_years?: number;
+    source_file_name?: string;
+    source_uri?: string;
+    project_id?: string;
+    project_task_id?: string;
+    template_id?: string;
+    template_vars?: Record<string, string>;
+    signers?: SignPassSignerDto[];
+    fields?: SignPassFieldDto[];
+    body_text?: string;
+  }) =>
+    apiFetch<SignPassEnvelopeDto>("/api/signpass/envelopes", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  signpassUpdateEnvelope: (
+    id: string,
+    req: Partial<{
+      title: string;
+      description: string;
+      provider_id: string;
+      provider_kind: SignPassProviderKind;
+      requested_level: SignPassLevel;
+      doc_mdp_mode: SignPassDocMdpMode;
+      auth_policy: SignPassAuthPolicy;
+      sequential_order: boolean;
+      project_id: string;
+      project_task_id: string;
+      signers: SignPassSignerDto[];
+      fields: SignPassFieldDto[];
+    }>
+  ) =>
+    apiFetch<SignPassEnvelopeDto>(`/api/signpass/envelopes/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  signpassDeleteEnvelope: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/signpass/envelopes/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  signpassUploadPdf: (id: string, file_name: string, pdf_base64: string) =>
+    apiFetch<SignPassEnvelopeDto>(`/api/signpass/envelopes/${encodeURIComponent(id)}/upload-pdf`, {
+      method: "POST",
+      body: JSON.stringify({ file_name, pdf_base64 }),
+    }),
+  signpassPdfUrl: async (id: string): Promise<string> => {
+    const conn = await getDaemonConnection();
+    return `${conn.url}/api/signpass/envelopes/${encodeURIComponent(id)}/pdf?token=${encodeURIComponent(conn.token)}`;
+  },
+  signpassPrepareReview: (
+    id: string,
+    req: { summary_points: string[]; risk_flags: string[]; anonim_checked: boolean }
+  ) =>
+    apiFetch<SignPassEnvelopeDto>(
+      `/api/signpass/envelopes/${encodeURIComponent(id)}/prepare-review`,
+      { method: "POST", body: JSON.stringify(req) }
+    ),
+  signpassSendEnvelope: (id: string) =>
+    apiFetch<{ ok: boolean; envelope: SignPassEnvelopeDto; dispatch: { external_agreement_id: string; message: string } }>(
+      `/api/signpass/envelopes/${encodeURIComponent(id)}/send`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+  signpassSignLocal: (
+    id: string,
+    req: { signer_id?: string; cert_id?: string; signer_name?: string }
+  ) =>
+    apiFetch<{ ok: boolean; envelope: SignPassEnvelopeDto; notes: string[] }>(
+      `/api/signpass/envelopes/${encodeURIComponent(id)}/sign-local`,
+      { method: "POST", body: JSON.stringify(req) }
+    ),
+  signpassEnvelopeAction: (id: string, action: "void" | "remind") =>
+    apiFetch<SignPassEnvelopeDto>(
+      `/api/signpass/envelopes/${encodeURIComponent(id)}/action/${action}`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+  signpassVerify: (req: { pdf_base64?: string; envelope_id?: string }) =>
+    apiFetch<SignPassVerifyReportDto>("/api/signpass/verify", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  signpassGenerateDigitalId: (req: {
+    label?: string;
+    common_name: string;
+    organization?: string;
+    email?: string;
+    validity_days?: number;
+    install_in_os_store?: boolean;
+  }) =>
+    apiFetch<{ ok: boolean; cert: SignPassLocalCertDto; os_note: string }>(
+      "/api/signpass/digital-ids/generate",
+      { method: "POST", body: JSON.stringify(req) }
+    ),
+  signpassInstallCertOs: (id: string) =>
+    apiFetch<{ ok: boolean; message: string }>(
+      `/api/signpass/digital-ids/${encodeURIComponent(id)}/install-os`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+  signpassDeleteCert: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/signpass/digital-ids/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  signpassUpsertProvider: (req: {
+    id?: string;
+    kind: SignPassProviderKind;
+    display_name: string;
+    enabled: boolean;
+    is_default: boolean;
+    priority_rank: number;
+    base_url?: string;
+    region_shard?: string;
+    environment?: string;
+    oauth_client_id?: string;
+    database_name?: string;
+    account_label?: string;
+    tsa_url?: string;
+    gdpr_external_opt_in: boolean;
+    api_secret_plaintext?: string;
+  }) =>
+    apiFetch<SignPassProviderConfigDto>("/api/signpass/providers", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  signpassDeleteProvider: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/signpass/providers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  signpassTestProvider: (id: string) =>
+    apiFetch<{ ok: boolean; provider: string; has_secret: boolean; gdpr_opt_in: boolean; message: string }>(
+      `/api/signpass/providers/${encodeURIComponent(id)}/test`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+  signpassAdobeOauthStart: (region_shard: string, client_id: string) =>
+    apiFetch<{ ok: boolean; authorize_url: string; redirect_uri: string }>(
+      "/api/signpass/providers/adobe/oauth-start",
+      { method: "POST", body: JSON.stringify({ region_shard, client_id }) }
+    ),
+  signpassUpsertTemplate: (req: {
+    id?: string;
+    name: string;
+    category?: string;
+    description?: string;
+    provider_kind?: SignPassProviderKind;
+    requested_level?: SignPassLevel;
+    doc_mdp_mode?: SignPassDocMdpMode;
+    variables?: string[];
+    body_markdown?: string;
+  }) =>
+    apiFetch<SignPassTemplateDto>("/api/signpass/templates", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  signpassDeleteTemplate: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/signpass/templates/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  signpassBulkSend: (req: { template_id: string; rows: SignPassBulkRow[]; project_id?: string }) =>
+    apiFetch<SignPassBulkResultDto>("/api/signpass/bulk-send", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  signpassCreateStamp: (req: {
+    label: string;
+    kind?: string;
+    svg_data?: string;
+    png_data_url?: string;
+    source_app?: string;
+  }) =>
+    apiFetch<SignPassStampDto>("/api/signpass/stamps", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  signpassDeleteStamp: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/signpass/stamps/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  signpassCraftOpenPdf: (envelope_id: string) =>
+    apiFetch<{ ok: boolean; message: string }>("/api/signpass/craft/open-pdf", {
+      method: "POST",
+      body: JSON.stringify({ envelope_id }),
+    }),
+  signpassSyncEvents: (since?: number) =>
+    apiFetch<{ ok: boolean; offline?: boolean; cursor?: number; events: unknown[] }>(
+      `/api/signpass/sync-events${since !== undefined ? `?since=${since}` : ""}`,
+      { method: "POST", body: JSON.stringify({}) }
     ),
 };
 

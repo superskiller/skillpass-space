@@ -52,6 +52,7 @@ pub(crate) mod monitor;
 pub(crate) mod partners;
 pub(crate) mod roles;
 pub(crate) mod routes_workspace;
+pub(crate) mod sign_pass;
 pub(crate) use routes_workspace::{
     delete_locale_handler, delete_workspace_handler, export_workspace_marketplace_handler,
     list_locales_handler, list_workspaces_handler, load_or_seed_workspaces,
@@ -1337,6 +1338,61 @@ fn build_router_and_state(
         .route("/api/brain/ingest/folder", post(brain::brain_ingest_folder_handler))
         .route("/api/brain/ingest/sources", post(brain::brain_ingest_sources_handler))
         .route("/api/brain/ingest/queue", post(brain::brain_ingest_queue_handler))
+        // SignPass (e-Signature, Digital ID, Providers, Kanban & CRM hooks)
+        .route("/api/signpass/state", get(sign_pass::signpass_state_handler))
+        .route("/api/signpass/envelopes/summary", get(sign_pass::signpass_summary_handler))
+        .route(
+            "/api/signpass/envelopes",
+            post(sign_pass::signpass_create_envelope_handler)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/api/signpass/envelopes/{id}",
+            get(sign_pass::signpass_get_envelope_handler)
+                .put(sign_pass::signpass_update_envelope_handler)
+                .delete(sign_pass::signpass_delete_envelope_handler),
+        )
+        .route(
+            "/api/signpass/envelopes/{id}/upload-pdf",
+            post(sign_pass::signpass_upload_pdf_handler)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route("/api/signpass/envelopes/{id}/pdf", get(sign_pass::signpass_get_pdf_handler))
+        .route("/api/signpass/envelopes/{id}/prepare-review", post(sign_pass::signpass_prepare_review_handler))
+        .route("/api/signpass/envelopes/{id}/send", post(sign_pass::signpass_send_envelope_handler))
+        .route("/api/signpass/envelopes/{id}/sign-local", post(sign_pass::signpass_sign_local_handler))
+        .route("/api/signpass/envelopes/{id}/action/{action}", post(sign_pass::signpass_void_or_remind_handler))
+        .route(
+            "/api/signpass/verify",
+            post(sign_pass::signpass_verify_handler)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route("/api/signpass/digital-ids/generate", post(sign_pass::signpass_generate_digital_id_handler))
+        .route("/api/signpass/digital-ids/{id}/install-os", post(sign_pass::signpass_install_cert_os_handler))
+        .route(
+            "/api/signpass/digital-ids/{id}",
+            axum::routing::delete(sign_pass::signpass_delete_cert_handler),
+        )
+        .route("/api/signpass/providers", post(sign_pass::signpass_upsert_provider_handler))
+        .route(
+            "/api/signpass/providers/{id}",
+            axum::routing::delete(sign_pass::signpass_delete_provider_handler),
+        )
+        .route("/api/signpass/providers/{id}/test", post(sign_pass::signpass_test_provider_handler))
+        .route("/api/signpass/providers/adobe/oauth-start", post(sign_pass::signpass_adobe_oauth_start_handler))
+        .route("/api/signpass/templates", post(sign_pass::signpass_upsert_template_handler))
+        .route(
+            "/api/signpass/templates/{id}",
+            axum::routing::delete(sign_pass::signpass_delete_template_handler),
+        )
+        .route("/api/signpass/bulk-send", post(sign_pass::signpass_bulk_send_handler))
+        .route("/api/signpass/stamps", post(sign_pass::signpass_create_stamp_handler))
+        .route(
+            "/api/signpass/stamps/{id}",
+            axum::routing::delete(sign_pass::signpass_delete_stamp_handler),
+        )
+        .route("/api/signpass/craft/open-pdf", post(sign_pass::signpass_craft_open_handler))
+        .route("/api/signpass/sync-events", post(sign_pass::signpass_sync_events_handler))
         .route(
             "/api/brain/watchers",
             get(brain::brain_watchers_list_handler).post(brain::brain_watchers_upsert_handler),
@@ -7950,25 +8006,23 @@ fn rule_mode_for_remote_tier(tier: Option<&str>) -> &'static str {
     }
 }
 
-async fn upload_drive_file_bytes_to_space(
+pub(crate) async fn upload_space_blob_bytes(
     vault: &filepass_vault::VaultManager,
     account_sub: &str,
     client: &reqwest::Client,
     access_token: &str,
-    drive_folder: &str,
-    clean_rel: &str,
+    remote_key: &str,
     bytes: Vec<u8>,
     tier: &str,
 ) -> anyhow::Result<u64> {
-    let remote_key = format!("DrivePass/{drive_folder}/{clean_rel}");
     let sealed_bytes = vault
-        .seal_cloud_blob_for_account(account_sub, &remote_key, &bytes)
+        .seal_cloud_blob_for_account(account_sub, remote_key, &bytes)
         .map_err(|e| {
             anyhow::anyhow!(
                 "Zero-Knowledge fájltitkosítás nem érhető el — lépj be SkillPass.ID-vel vagy oldd fel a Vaultot ({e:#})"
             )
         })?;
-    let encoded_key = encode_query_value(&remote_key);
+    let encoded_key = encode_query_value(remote_key);
     let encoded_tier = encode_query_value(tier);
     let upload_url = format!(
         "https://app.skillpass.space/api/v1/space-sync/file?key={encoded_key}&tier={encoded_tier}"
@@ -7990,6 +8044,29 @@ async fn upload_drive_file_bytes_to_space(
         let txt = resp.text().await.unwrap_or_default();
         anyhow::bail!("HTTP {st} {txt}")
     }
+}
+
+async fn upload_drive_file_bytes_to_space(
+    vault: &filepass_vault::VaultManager,
+    account_sub: &str,
+    client: &reqwest::Client,
+    access_token: &str,
+    drive_folder: &str,
+    clean_rel: &str,
+    bytes: Vec<u8>,
+    tier: &str,
+) -> anyhow::Result<u64> {
+    let remote_key = format!("DrivePass/{drive_folder}/{clean_rel}");
+    upload_space_blob_bytes(
+        vault,
+        account_sub,
+        client,
+        access_token,
+        &remote_key,
+        bytes,
+        tier,
+    )
+    .await
 }
 
 async fn upload_single_drive_file_to_space_cloud(

@@ -1,0 +1,23 @@
+[package]
+name = "filepass-sign"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Sovereign PDF e-signature engine, Shadow Attack sanitizer, PAdES local signer, and provider adapters for SkillPass Space"
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+blake3.workspace = true
+chrono.workspace = true
+hex.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+zeroize.workspace = true

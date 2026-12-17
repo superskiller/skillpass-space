@@ -13,6 +13,13 @@ fn is_sensitive_key(key: &str) -> bool {
         || lower.contains("authorization")
         || lower.contains("private_key")
         || lower.contains("credential")
+        || lower.contains("pkcs8")
+        || lower.contains("pkcs12")
+        || lower.contains(".p12")
+        || lower.contains(".pfx")
+        || lower.contains("oauth")
+        || lower.contains("bearer")
+        || lower.contains("signer_key")
 }
 
 /// Redacts any secret-bearing JSON keys recursively before writing diagnostic snapshots.
@@ -80,6 +87,19 @@ mod tests {
         assert_eq!(payload["nested"]["safeField"], "ok");
         assert_eq!(payload["items"][0]["refresh_token"], REDACTED_MARKER);
         assert_eq!(payload["items"][0]["id"], 1);
+    }
+
+    #[test]
+    fn redacts_signpass_oauth_and_private_key_fields() {
+        let mut payload = json!({
+            "oauth_code": "secret_code",
+            "pkcs8_pem": "PRIVATE",
+            "signer_key_ref": "key123"
+        });
+        redact_sensitive_json(&mut payload);
+        assert_eq!(payload["oauth_code"], REDACTED_MARKER);
+        assert_eq!(payload["pkcs8_pem"], REDACTED_MARKER);
+        assert_eq!(payload["signer_key_ref"], REDACTED_MARKER);
     }
 
     #[test]

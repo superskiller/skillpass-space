@@ -16,6 +16,7 @@ import {
   Edit3,
   ExternalLink,
   FilePlus2,
+  FileSignature,
   FolderKanban,
   FolderOpen,
   FolderPlus,
@@ -49,6 +50,7 @@ import type {
   NoteDto,
   ProjectDto,
   ProjectTaskDto,
+  SignPassEnvelopeSummaryDto,
   VolumeInfo,
 } from "../types/api";
 import { SharedMarkdownPreview } from "../utils/markdown";
@@ -82,6 +84,7 @@ interface ProjectPassViewProps {
   onOpenUriInEditPass?: (uri: string, name: string) => void;
   onOpenTalkPass?: () => void;
   onOpenBrainPass?: () => void;
+  onOpenSignPassEnvelope?: (envelopeId: string) => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -105,6 +108,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   onOpenUriInEditPass,
   onOpenTalkPass,
   onOpenBrainPass,
+  onOpenSignPassEnvelope,
   onShowToast,
 }) => {
   const { lang, t, tr, trf } = useI18n();
@@ -136,6 +140,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const [pendingApprovals, setPendingApprovals] = useState<AgentApprovalRequestDto[]>(
     () => initialCache?.pendingApprovals ?? []
   );
+  const [signpassSummaries, setSignpassSummaries] = useState<Record<string, SignPassEnvelopeSummaryDto>>({});
   const [agentSelectId, setAgentSelectId] = useState(() => initialCache?.agents?.[0]?.id ?? "");
   const [agentPrompt, setAgentPrompt] = useState("");
   const [agentTitle, setAgentTitle] = useState("");
@@ -229,7 +234,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const loadAll = useCallback(async () => {
     if (!hasCacheRef.current) setLoading(true);
     try {
-      const [prjs, nts, cnts, drvs, vols, ags, sess, gov] = await Promise.all([
+      const [prjs, nts, cnts, drvs, vols, ags, sess, gov, sigSums] = await Promise.all([
         api.listProjects(),
         api.listNotes().catch(() => [] as NoteDto[]),
         api.listContacts().catch(() => [] as ContactDto[]),
@@ -238,7 +243,13 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         api.listAgents().catch(() => [] as AgentDto[]),
         api.listAgentSessions().catch(() => [] as AgentSessionDto[]),
         api.getAgentGovernance().catch(() => null),
+        api.signpassSummary().catch(() => [] as SignPassEnvelopeSummaryDto[]),
       ]);
+      const sumMap: Record<string, SignPassEnvelopeSummaryDto> = {};
+      for (const s of sigSums) {
+        sumMap[s.id] = s;
+      }
+      setSignpassSummaries(sumMap);
       const approvals = (gov?.approvals ?? []).filter((a) => a.status === "pending");
       setProjects(prjs);
       setProjectNotes(nts);
@@ -1795,6 +1806,26 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                         <FolderOpen size={10} /> {tr("Mappa", "Folder")}
                                       </button>
                                     )}
+                                    {t.source_ref.startsWith("signpass:") && (() => {
+                                      const envId = t.source_ref.slice("signpass:".length).trim();
+                                      const meta = signpassSummaries[envId];
+                                      return (
+                                        <button
+                                          type="button"
+                                          className="btn-xs signpass-kanban-pill"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onOpenSignPassEnvelope?.(envId);
+                                          }}
+                                          title={tr("Megnyitás SignPass-ban", "Open in SignPass")}
+                                        >
+                                          <FileSignature size={10} />{" "}
+                                          {meta
+                                            ? `${meta.status} (${meta.signed_count}/${meta.total_signers})`
+                                            : tr("SignPass aláírás", "SignPass")}
+                                        </button>
+                                      );
+                                    })()}
                                   </div>
                                   {t.attachments.length > 0 && (
                                     <div className="kanban-atts">

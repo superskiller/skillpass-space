@@ -960,11 +960,15 @@ impl VaultManager {
         Ok(key)
     }
 
-    /// Stores a ConnectPass credential in PQ Vault when unlocked; falls back to a local
-    /// ChaCha20-Poly1305 device-sealed key (`devseal:...`) when the Vault DEK is locked so
-    /// messaging bots continue operating seamlessly across restarts without plaintext storage.
-    pub fn put_connect_secret(&self, name: &str, plaintext: &str) -> Result<(String, String)> {
-        if let Ok(meta) = self.put_secret(name, "connect_credential", plaintext) {
+    /// Stores a module credential/certificate key (`connect_credential`, `signpass_credential`,
+    /// `signpass_cert`, etc.) in PQ Vault when unlocked; falls back to a local ChaCha20-Poly1305
+    /// device-sealed key (`devseal:...`) when the Vault DEK is locked.
+    pub fn put_module_secret(&self, kind: &str, name: &str, plaintext: &str) -> Result<(String, String)> {
+        let clean_kind = kind.trim();
+        if clean_kind.is_empty() {
+            bail!("Secret kind cannot be empty");
+        }
+        if let Ok(meta) = self.put_secret(name, clean_kind, plaintext) {
             return Ok((meta.id, "pq_vault".to_string()));
         }
         let clean_name = name.trim();
@@ -987,7 +991,7 @@ impl VaultManager {
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 id,
-                clean_name,
+                format!("{clean_kind}:{clean_name}"),
                 hex::encode(nonce),
                 hex::encode(ciphertext),
                 created_at_ms
@@ -996,7 +1000,7 @@ impl VaultManager {
         Ok((id, "device_sealed".to_string()))
     }
 
-    pub fn get_connect_secret_plaintext(&self, secret_ref: &str) -> Result<String> {
+    pub fn get_module_secret_plaintext(&self, secret_ref: &str) -> Result<String> {
         let trimmed = secret_ref.trim();
         if trimmed.is_empty() {
             bail!("Hiányzik a tárolt titkosított kulcs hivatkozás.");
@@ -1014,18 +1018,18 @@ impl VaultManager {
             )
             .optional()?;
         let Some((nonce_hex, ct_hex)) = row else {
-            bail!("ConnectPass secret not found");
+            bail!("Module secret not found");
         };
         let nonce_bytes = hex::decode(&nonce_hex)?;
         let ct_bytes = hex::decode(&ct_hex)?;
         let cipher = ChaCha20Poly1305::new(Key::from_slice(&*seal_key));
         let plain = cipher
             .decrypt(Nonce::from_slice(&nonce_bytes), ct_bytes.as_slice())
-            .map_err(|_| anyhow::anyhow!("Device-sealed ConnectPass secret decryption failed"))?;
-        String::from_utf8(plain).context("ConnectPass secret is not valid UTF-8")
+            .map_err(|_| anyhow::anyhow!("Device-sealed module secret decryption failed"))?;
+        String::from_utf8(plain).context("Module secret is not valid UTF-8")
     }
 
-    pub fn delete_connect_secret(&self, secret_ref: &str) -> Result<bool> {
+    pub fn delete_module_secret(&self, secret_ref: &str) -> Result<bool> {
         let trimmed = secret_ref.trim();
         if trimmed.is_empty() {
             return Ok(false);
@@ -1036,6 +1040,18 @@ impl VaultManager {
         let conn = self.conn.lock().unwrap();
         let affected = conn.execute("DELETE FROM connect_device_secrets WHERE id = ?1", params![trimmed])?;
         Ok(affected > 0)
+    }
+
+    pub fn put_connect_secret(&self, name: &str, plaintext: &str) -> Result<(String, String)> {
+        self.put_module_secret("connect_credential", name, plaintext)
+    }
+
+    pub fn get_connect_secret_plaintext(&self, secret_ref: &str) -> Result<String> {
+        self.get_module_secret_plaintext(secret_ref)
+    }
+
+    pub fn delete_connect_secret(&self, secret_ref: &str) -> Result<bool> {
+        self.delete_module_secret(secret_ref)
     }
 
     /// Encrypts an arbitrary binary cloud payload client-side using a BLAKE3 domain-separated
@@ -5075,6 +5091,15 @@ mod tests {
         assert!(!pq_id.starts_with("devseal:"));
         assert_eq!(vm.get_connect_secret_plaintext(&pq_id).unwrap(), "999999:XYZ-PQ");
         assert!(vm.delete_connect_secret(&pq_id).unwrap());
+
+        // SignPass credentials & certificate keys work via put_module_secret
+        let (sp_id, sp_mode) = vm.put_module_secret("signpass_credential", "signpass:adobe:p1", "oauth_token_abc").unwrap();
+        assert_eq!(sp_mode, "pq_vault");
+        assert_eq!(vm.get_module_secret_plaintext(&sp_id).unwrap(), "oauth_token_abc");
+        let (cert_id, _) = vm.put_module_secret("signpass_cert", "signpass:digital_id:c1", "pkcs8_b64").unwrap();
+        assert_eq!(vm.get_module_secret_plaintext(&cert_id).unwrap(), "pkcs8_b64");
+        assert!(vm.delete_module_secret(&sp_id).unwrap());
+        assert!(vm.delete_module_secret(&cert_id).unwrap());
 
         let _ = fs::remove_dir_all(&tmp);
     }

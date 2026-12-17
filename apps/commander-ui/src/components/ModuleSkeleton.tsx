@@ -12,6 +12,7 @@ export function skeletonVariantForApp(appId: string): SkeletonVariant {
     case "notespass":
       return "masonry";
     case "projectpass":
+    case "signpass":
     case "talkpass":
     case "filepass":
     case "editpass":
