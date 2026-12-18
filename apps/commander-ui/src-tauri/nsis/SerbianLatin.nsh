@@ -1,4 +1,4 @@
-﻿LangString addOrReinstall ${LANG_SERBIANLATIN} "Dodaj / Ponovo instaliraj komponente"
+LangString addOrReinstall ${LANG_SERBIANLATIN} "Dodaj / Ponovo instaliraj komponente"
 LangString alreadyInstalled ${LANG_SERBIANLATIN} "Već je instalirano"
 LangString alreadyInstalledLong ${LANG_SERBIANLATIN} "${PRODUCTNAME} ${VERSION} je već instaliran. Izaberite radnju i kliknite Dalje."
 LangString appRunning ${LANG_SERBIANLATIN} "{{product_name}} je trenutno pokrenut! Zatvorite aplikaciju i pokušajte ponovo."

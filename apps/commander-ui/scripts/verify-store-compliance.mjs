@@ -159,11 +159,11 @@ for (const reqLang of ["Hungarian", "Romanian", "Slovak", "SerbianLatin"]) {
   const missingKeys = ["createDesktop", "deleteAppData", "alreadyInstalled", "noPermissionToCloseApp"].filter(
     (k) => !txt.includes(`LangString ${k} `)
   );
-  if (!hasBom || missingKeys.length > 0) {
+  if (hasBom || missingKeys.length > 0) {
     fail(`NSIS ${reqLang}.nsh invalid (hasBom=${hasBom}, missing=${missingKeys.join(",")})`);
   }
 }
-pass("Custom UTF-8 BOM NSIS language files verified for Hungarian, Romanian, Slovak, SerbianLatin");
+pass("Custom UTF-8 (no-BOM) NSIS language files verified for Hungarian, Romanian, Slovak, SerbianLatin");
 
 // 7. Sovereign EU Cosmos default & zero Big-Tech lock-in checks
 const syncConfigRs = fs.readFileSync(

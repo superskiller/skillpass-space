@@ -1,4 +1,4 @@
-﻿LangString addOrReinstall ${LANG_ROMANIAN} "Adaugă / Reinstalează componente"
+LangString addOrReinstall ${LANG_ROMANIAN} "Adaugă / Reinstalează componente"
 LangString alreadyInstalled ${LANG_ROMANIAN} "Deja instalat"
 LangString alreadyInstalledLong ${LANG_ROMANIAN} "${PRODUCTNAME} ${VERSION} este deja instalat. Selectați operațiunea dorită și faceți clic pe Următorul."
 LangString appRunning ${LANG_ROMANIAN} "{{product_name}} rulează deja! Închideți aplicația și încercați din nou."

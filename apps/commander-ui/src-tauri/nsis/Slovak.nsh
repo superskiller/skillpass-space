@@ -1,4 +1,4 @@
-﻿LangString addOrReinstall ${LANG_SLOVAK} "Pridať / Preinštalovať súčasti"
+LangString addOrReinstall ${LANG_SLOVAK} "Pridať / Preinštalovať súčasti"
 LangString alreadyInstalled ${LANG_SLOVAK} "Už nainštalované"
 LangString alreadyInstalledLong ${LANG_SLOVAK} "${PRODUCTNAME} ${VERSION} je už nainštalovaný. Vyberte požadovanú akciu a kliknite na Ďalej."
 LangString appRunning ${LANG_SLOVAK} "Aplikácia {{product_name}} práve beží! Najprv ju zatvorte a skúste znova."
