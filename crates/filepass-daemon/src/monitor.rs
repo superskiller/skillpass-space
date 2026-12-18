@@ -320,6 +320,10 @@ pub struct MonitorSnapshotDto {
     pub thermal_celsius: Option<f32>,
     #[serde(default)]
     pub thermal_label: String,
+    #[serde(default)]
+    pub cpu_freq_ghz: Option<f64>,
+    #[serde(default)]
+    pub process_count: usize,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -541,6 +545,14 @@ fn detect_runtimes() -> Vec<String> {
     runtimes
 }
 
+fn parse_num_flexible(raw: Option<&&str>) -> Option<f64> {
+    let s = raw?.trim();
+    if s.is_empty() || s.eq_ignore_ascii_case("N/A") || s.contains("[N/A]") {
+        return None;
+    }
+    s.replace(',', ".").parse::<f64>().ok()
+}
+
 #[allow(dead_code)]
 pub(crate) fn parse_nvidia_smi_csv(raw: &str) -> Vec<MonitorAcceleratorDto> {
     let mut out = Vec::new();
@@ -554,14 +566,32 @@ pub(crate) fn parse_nvidia_smi_csv(raw: &str) -> Vec<MonitorAcceleratorDto> {
             continue;
         }
         let name = cols[0].to_string();
-        let vram_total_mb = cols.get(1).and_then(|s| s.parse::<u64>().ok());
-        let vram_used_mb = cols.get(2).and_then(|s| s.parse::<u64>().ok());
-        let utilization_pct = cols.get(3).and_then(|s| s.parse::<f64>().ok());
-        let temp_celsius = cols.get(4).and_then(|s| s.parse::<f64>().ok());
-        let driver_or_fw = cols
-            .get(5)
-            .map(|s| s.to_string())
-            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("N/A"));
+        let vram_total_mb = parse_num_flexible(cols.get(1)).map(|v| v.round() as u64);
+        let vram_used_mb = parse_num_flexible(cols.get(2)).map(|v| v.round() as u64);
+        let utilization_pct = parse_num_flexible(cols.get(3));
+
+        // Support both legacy 6-col (name,tot,used,util,temp,drv) and full 9-col queries
+        let (memory_util_pct, temp_celsius, clock_mhz, power_watts, driver_or_fw) = if cols.len() >= 9 {
+            (
+                parse_num_flexible(cols.get(4)),
+                parse_num_flexible(cols.get(5)),
+                parse_num_flexible(cols.get(6)).map(|v| v.round() as u32),
+                parse_num_flexible(cols.get(7)).map(|v| v as f32),
+                cols.get(8)
+                    .map(|s| s.to_string())
+                    .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("N/A")),
+            )
+        } else {
+            (
+                None,
+                parse_num_flexible(cols.get(4)),
+                None,
+                None,
+                cols.get(5)
+                    .map(|s| s.to_string())
+                    .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("N/A")),
+            )
+        };
         let vram_label = vram_total_mb
             .map(|mb| format!("{:.1} GB VRAM", mb as f64 / 1024.0))
             .unwrap_or_else(|| "CUDA".to_string());
@@ -575,6 +605,13 @@ pub(crate) fn parse_nvidia_smi_csv(raw: &str) -> Vec<MonitorAcceleratorDto> {
             utilization_pct,
             temp_celsius,
             driver_or_fw: driver_or_fw.clone(),
+            clock_mhz,
+            power_watts,
+            memory_util_pct,
+            engine_compute_pct: utilization_pct,
+            engine_3d_pct: None,
+            engine_copy_pct: None,
+            engine_video_pct: None,
             detail: match driver_or_fw {
                 Some(drv) => format!("NVIDIA CUDA · {vram_label} · Driver {drv}"),
                 None => format!("NVIDIA CUDA · {vram_label}"),
@@ -628,6 +665,7 @@ pub(crate) fn parse_hailo_identify(raw: &str, temp_c: Option<f64>) -> Option<Mon
             Some(f) => format!("Hailo-8 AI HAT · {tops} INT8 · FW {f}"),
             None => format!("Hailo AI HAT · {tops} INT8"),
         },
+        ..Default::default()
     })
 }
 
@@ -705,6 +743,7 @@ pub(crate) fn parse_win32_video_controllers_json(raw: &str) -> Vec<MonitorAccele
                 (None, Some(d)) => format!("{backend} · Driver {d}"),
                 _ => backend.to_string(),
             },
+            ..Default::default()
         });
     }
     out
@@ -736,6 +775,28 @@ pub(crate) fn parse_win32_npu_entities_json(raw: &str) -> Vec<MonitorAccelerator
             continue;
         }
         let lower = name.to_ascii_lowercase();
+        // Reject HID / USB peripherals that caused false-positive DirectML NPU cards ("USB Input Device")
+        if lower.contains("usb input")
+            || lower.contains("hid")
+            || lower.contains("keyboard")
+            || lower.contains("mouse")
+            || lower.contains("audio")
+            || lower.contains("camera")
+            || lower.contains("webcam")
+            || lower.contains("bluetooth")
+            || lower.contains("controller")
+        {
+            continue;
+        }
+        let has_npu_token = lower.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "npu")
+            || lower.contains("neural processing")
+            || lower.contains("neural engine")
+            || lower.contains("ai boost")
+            || lower.contains("ryzen ai")
+            || lower.contains("hexagon");
+        if !has_npu_token {
+            continue;
+        }
         let vendor = if lower.contains("intel") {
             "Intel"
         } else if lower.contains("amd") || lower.contains("ryzen") {
@@ -750,12 +811,8 @@ pub(crate) fn parse_win32_npu_entities_json(raw: &str) -> Vec<MonitorAccelerator
             vendor: vendor.to_string(),
             kind: "npu".to_string(),
             backend: "DirectML NPU".to_string(),
-            vram_total_mb: None,
-            vram_used_mb: None,
-            utilization_pct: None,
-            temp_celsius: None,
-            driver_or_fw: None,
             detail: format!("{vendor} NPU · DirectML / ONNX Runtime"),
+            ..Default::default()
         });
     }
     out
@@ -768,7 +825,7 @@ fn probe_nvidia_smi() -> Vec<MonitorAcceleratorDto> {
     };
     let mut cmd = Command::new(smi_path);
     cmd.args([
-        "--query-gpu=name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version",
+        "--query-gpu=name,memory.total,memory.used,utilization.gpu,utilization.memory,temperature.gpu,clocks.gr,power.draw,driver_version",
         "--format=csv,noheader,nounits",
     ]);
     configure_hidden_command(&mut cmd);
@@ -829,9 +886,6 @@ fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto>
             kind: "gpu".to_string(),
             backend: "Metal".to_string(),
             vram_total_mb: unified_vram_mb,
-            vram_used_mb: None,
-            utilization_pct: None,
-            temp_celsius: None,
             driver_or_fw: metal_ver.clone(),
             detail: format!(
                 "{}{} · {:.0} GB Unified Memory",
@@ -839,6 +893,7 @@ fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto>
                 metal_ver.as_deref().unwrap_or("Metal GPU"),
                 total_ram_gb
             ),
+            ..Default::default()
         });
         if apple_silicon {
             accels.push(MonitorAcceleratorDto {
@@ -846,12 +901,9 @@ fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto>
                 vendor: "Apple".to_string(),
                 kind: "npu".to_string(),
                 backend: "ANE / MLX".to_string(),
-                vram_total_mb: None,
-                vram_used_mb: None,
-                utilization_pct: None,
-                temp_celsius: None,
                 driver_or_fw: Some("CoreML / MLX".to_string()),
                 detail: "Apple Neural Engine · CoreML & MLX accelerated inference".to_string(),
+                ..Default::default()
             });
         }
     }
@@ -892,13 +944,52 @@ fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto>
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
-                "Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match 'NPU|Neural|AI Boost|Ryzen AI|Copilot' } | Select-Object Name | ConvertTo-Json -Compress",
+                "Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '(\\bNPU\\b|Neural Processing|Neural Engine|AI Boost|Ryzen AI|Hexagon)' -and $_.Name -notmatch '(Input|Keyboard|Mouse|HID|Audio|Camera|Bluetooth)' } | Select-Object Name | ConvertTo-Json -Compress",
             ]);
             configure_hidden_command(&mut npu_cmd);
             if let Ok(out) = npu_cmd.output()
                 && out.status.success()
             {
                 accels.extend(parse_win32_npu_entities_json(&String::from_utf8_lossy(&out.stdout)));
+            }
+
+            // Populate Windows live Task Manager GPU engines (3D, Compute, Copy, VideoDecode) via CIM perf counters
+            let mut perf_cmd = Command::new(&ps);
+            perf_cmd.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "$e=@{e3d=0.0;comp=0.0;cpy=0.0;vid=0.0}; Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction SilentlyContinue | ForEach-Object { $n=$_.Name; $v=[double]$_.UtilizationPercentage; if($n -match 'engtype_3D'){$e.e3d+=$v} elseif($n -match 'engtype_Compute|Cuda'){$e.comp+=$v} elseif($n -match 'engtype_Copy'){$e.cpy+=$v} elseif($n -match 'engtype_Video'){$e.vid+=$v} }; $e | ConvertTo-Json -Compress",
+            ]);
+            configure_hidden_command(&mut perf_cmd);
+            if let Ok(out) = perf_cmd.output()
+                && out.status.success()
+                && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout)
+            {
+                let e3d = v.get("e3d").and_then(|x| x.as_f64()).map(|x| round1(x.min(100.0)));
+                let comp = v.get("comp").and_then(|x| x.as_f64()).map(|x| round1(x.min(100.0)));
+                let cpy = v.get("cpy").and_then(|x| x.as_f64()).map(|x| round1(x.min(100.0)));
+                let vid = v.get("vid").and_then(|x| x.as_f64()).map(|x| round1(x.min(100.0)));
+                if let Some(primary) = accels.iter_mut().find(|a| a.kind == "gpu") {
+                    if primary.engine_3d_pct.is_none() {
+                        primary.engine_3d_pct = e3d;
+                    }
+                    if primary.engine_compute_pct.is_none() {
+                        primary.engine_compute_pct = comp;
+                    }
+                    if primary.engine_copy_pct.is_none() {
+                        primary.engine_copy_pct = cpy;
+                    }
+                    if primary.engine_video_pct.is_none() {
+                        primary.engine_video_pct = vid;
+                    }
+                    if primary.utilization_pct.is_none() {
+                        let max_e = [e3d, comp, cpy, vid].into_iter().flatten().fold(0.0_f64, f64::max);
+                        if max_e > 0.0 {
+                            primary.utilization_pct = Some(max_e);
+                        }
+                    }
+                }
             }
         }
     }
@@ -950,12 +1041,11 @@ fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto>
                     vram_total_mb,
                     vram_used_mb,
                     utilization_pct: util_pct,
-                    temp_celsius: None,
-                    driver_or_fw: None,
                     detail: match vram_total_mb {
                         Some(mb) => format!("{vendor} {backend} · {:.1} GB VRAM", mb as f64 / 1024.0),
                         None => format!("{vendor} {backend}"),
                     },
+                    ..Default::default()
                 });
             }
         }
@@ -988,12 +1078,9 @@ fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto>
                 vendor: "Hailo".to_string(),
                 kind: "ai_hat".to_string(),
                 backend: "HailoRT".to_string(),
-                vram_total_mb: None,
-                vram_used_mb: None,
-                utilization_pct: None,
                 temp_celsius: hailo_temp,
-                driver_or_fw: None,
                 detail: "Hailo AI HAT detected (/dev/hailo0)".to_string(),
+                ..Default::default()
             });
         }
 
@@ -1005,12 +1092,9 @@ fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto>
                     vendor: "ARM".to_string(),
                     kind: "igpu".to_string(),
                     backend: "Vulkan / OpenGL ES".to_string(),
-                    vram_total_mb: None,
-                    vram_used_mb: None,
-                    utilization_pct: None,
                     temp_celsius: hailo_temp,
-                    driver_or_fw: None,
                     detail: "Raspberry Pi SoC VideoCore GPU".to_string(),
+                    ..Default::default()
                 });
             }
         }
@@ -1066,12 +1150,9 @@ fn detect_accelerators_uncached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDto>
             vendor: vendor.to_string(),
             kind: "gpu".to_string(),
             backend: "Vulkan / NNAPI".to_string(),
-            vram_total_mb: None,
-            vram_used_mb: None,
-            utilization_pct: None,
             temp_celsius: temp_c,
-            driver_or_fw: None,
             detail: "Android GPU & NNAPI NPU accelerator".to_string(),
+            ..Default::default()
         });
     }
 
@@ -1083,7 +1164,7 @@ pub fn detect_accelerators_cached(total_ram_gb: f64) -> Vec<MonitorAcceleratorDt
     let cache = ACCEL_CACHE.get_or_init(|| Mutex::new((0, Vec::new())));
     if let Ok(guard) = cache.lock()
         && guard.0 > 0
-        && now_ms.saturating_sub(guard.0) < 15_000
+        && now_ms.saturating_sub(guard.0) < 2_500
     {
         return guard.1.clone();
     }
@@ -2429,6 +2510,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
             cpu_physical_cores,
             cpu_logical_cores,
             cpu_usage_pct,
+            cpu_freq_ghz,
+            process_count,
             ram_total,
             ram_used,
             ram_used_pct,
@@ -2475,16 +2558,35 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
             };
 
             let phys = guard.1.physical_core_count().unwrap_or(hw.cpu_cores);
-            let logi = guard.1.cpus().len().max(hw.cpu_cores);
+            #[cfg(target_os = "windows")]
+            let win_logical = {
+                #[link(name = "kernel32")]
+                unsafe extern "system" {
+                    fn GetActiveProcessorCount(group_number: u16) -> u32;
+                }
+                let cnt = unsafe { GetActiveProcessorCount(0xFFFF) };
+                if cnt > 0 { Some(cnt as usize) } else { None }
+            };
+            #[cfg(not(target_os = "windows"))]
+            let win_logical: Option<usize> = None;
+            let logi = win_logical.unwrap_or_else(|| guard.1.cpus().len()).max(hw.cpu_cores);
             let cpu_pct = round1(guard.1.global_cpu_usage() as f64);
+            let freq_sum_mhz: u64 = guard.1.cpus().iter().map(|c| c.frequency()).sum();
+            let freq_cnt = guard.1.cpus().iter().filter(|c| c.frequency() > 0).count();
+            let cpu_freq_ghz = if freq_cnt > 0 {
+                Some(round2((freq_sum_mhz as f64 / freq_cnt as f64) / 1000.0))
+            } else {
+                None
+            };
+            let proc_count = guard.1.processes().len();
             let rt = guard.1.total_memory();
             let ru = guard.1.used_memory();
             let rp = if rt > 0 { round1((ru as f64 / rt as f64) * 100.0) } else { 0.0 };
             let st = guard.1.total_swap();
             let su = guard.1.used_swap();
-            (phys, logi, cpu_pct, rt, ru, rp, st, su, io_rw)
+            (phys, logi, cpu_pct, cpu_freq_ghz, proc_count, rt, ru, rp, st, su, io_rw)
         } else {
-            (hw.cpu_cores, hw.cpu_cores, 0.0, 0, 0, 0.0, 0, 0, (None, None))
+            (hw.cpu_cores, hw.cpu_cores, 0.0, None, 0, 0, 0, 0.0, 0, 0, (None, None))
         };
 
         let hostname = System::host_name().unwrap_or_else(local_machine_label);
@@ -2678,6 +2780,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
                 cpu_physical_cores,
                 cpu_logical_cores,
                 cpu_usage_pct,
+                cpu_freq_ghz,
+                process_count,
                 ram_total,
                 ram_used,
                 ram_used_pct,
@@ -2709,6 +2813,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         cpu_physical_cores,
         cpu_logical_cores,
         cpu_usage_pct,
+        cpu_freq_ghz,
+        process_count,
         ram_total_bytes,
         ram_used_bytes,
         ram_used_pct,
@@ -2888,6 +2994,8 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
         cache_age_ms,
         thermal_celsius,
         thermal_label,
+        cpu_freq_ghz,
+        process_count,
     }
 }
 
@@ -3658,6 +3766,13 @@ mod tests {
         assert_eq!(gpus[0].temp_celsius, Some(46.0));
         assert_eq!(gpus[0].driver_or_fw.as_deref(), Some("560.94"));
 
+        let nvidia_full = "NVIDIA RTX A6000, 49140, 3174, 22, 14, 63, 1800, 142,5, 560.94\n";
+        let gpus_full = parse_nvidia_smi_csv(nvidia_full);
+        assert_eq!(gpus_full.len(), 1);
+        assert_eq!(gpus_full[0].clock_mhz, Some(1800));
+        assert_eq!(gpus_full[0].memory_util_pct, Some(14.0));
+        assert!(gpus_full[0].power_watts.is_some());
+
         let hailo_out = "Executing on device: 0000:01:00.0\nIdentifying board\nBoard Name: Hailo-8\nFirmware Version: 4.18.0 (release,app)\nDevice Architecture: HAILO8L\n";
         let hat = parse_hailo_identify(hailo_out, Some(48.5)).expect("should parse hailo");
         assert_eq!(hat.kind, "ai_hat");
@@ -3671,7 +3786,7 @@ mod tests {
         assert_eq!(win_gpus[0].vendor, "AMD");
         assert_eq!(win_gpus[1].kind, "igpu");
 
-        let win_npu_json = r#"{"Name":"Intel(R) AI Boost"}"#;
+        let win_npu_json = r#"[{"Name":"Intel(R) AI Boost"},{"Name":"USB Input Device"},{"Name":"Logitech USB Input Device"}]"#;
         let win_npus = parse_win32_npu_entities_json(win_npu_json);
         assert_eq!(win_npus.len(), 1);
         assert_eq!(win_npus[0].kind, "npu");

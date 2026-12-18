@@ -174,8 +174,52 @@ jobs:
           targets: x86_64-pc-windows-msvc
       - run: npm install
         working-directory: apps/commander-ui
-      - run: npx tauri build --bundles nsis,msi
-        working-directory: apps/commander-ui
+      - name: Detect Windows signing credentials
+        id: win_sign_cfg
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+        run: |
+          $hasAzure = if ([string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_ID)) { "false" } else { "true" }
+          $hasPfx = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) { "false" } else { "true" }
+          "has_azure=$hasAzure" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "has_pfx=$hasPfx" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Setup .NET 8 for Azure Artifact Signing
+        if: steps.win_sign_cfg.outputs.has_azure == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Install Microsoft sign CLI for in-bundle signing (main .exe + uninstall.exe)
+        if: steps.win_sign_cfg.outputs.has_azure == 'true'
+        shell: pwsh
+        run: |
+          dotnet tool install -g --prerelease sign
+          $toolDir = Join-Path $env:USERPROFILE ".dotnet\tools"
+          $toolDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Build Windows Tauri bundles (nsis, msi)
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          Set-Location apps/commander-ui
+          if ("${{ steps.win_sign_cfg.outputs.has_azure }}" -eq "true") {
+            $scriptPath = (Resolve-Path "../../scripts/sign-windows-azure.ps1").Path -replace '\\', '/'
+            $overlay = @{
+              bundle = @{
+                windows = @{
+                  signCommand = "pwsh -NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`" %1"
+                }
+              }
+            } | ConvertTo-Json -Depth 5
+            $overlayPath = Join-Path $env:RUNNER_TEMP "tauri-sign-overlay.json"
+            [IO.File]::WriteAllText($overlayPath, $overlay, [Text.UTF8Encoding]::new($false))
+            npx tauri build --bundles nsis,msi --config $overlayPath
+          } else {
+            npx tauri build --bundles nsis,msi
+          }
       - name: Stage Windows installers
         shell: pwsh
         run: |
@@ -189,7 +233,7 @@ jobs:
           if (-not $msi) { throw "No WiX .msi generated!" }
           Copy-Item $msi.FullName -Destination "out/SkillPass-Space-Windows-x64.msi" -Force
           Get-ChildItem out/
-      - name: Validate Microsoft Store silent install, ARP & bundleware (EXE + MSI)
+      - name: Validate Microsoft Store silent install, ARP, bundleware & signed uninstall.exe (EXE + MSI)
         shell: pwsh
         run: |
           function Get-ArpEntries {
@@ -216,7 +260,17 @@ jobs:
           }
           Write-Host "PASS NSIS /S ARP: $($entryExe.DisplayName) | $($entryExe.Publisher) | v$($entryExe.DisplayVersion)"
           $uninstPath = "C:\Program Files\SkillPass Space\uninstall.exe"
+          $mainBinPath = "C:\Program Files\SkillPass Space\skillpass-space.exe"
           if (-not (Test-Path $uninstPath)) { throw "Expected perMachine uninstaller at $uninstPath" }
+          if ("${{ steps.win_sign_cfg.outputs.has_azure }}" -eq "true") {
+            foreach ($installedBin in @($mainBinPath, $uninstPath)) {
+              $binSig = Get-AuthenticodeSignature -FilePath $installedBin
+              Write-Host "Installed binary signature [$installedBin]: Status=$($binSig.Status) Subject=$($binSig.SignerCertificate.Subject)"
+              if ($binSig.Status -ne "Valid") {
+                throw "Expected valid Authenticode signature on $installedBin, got $($binSig.Status): $($binSig.StatusMessage)"
+              }
+            }
+          }
           $procUnExe = Start-Process -FilePath $uninstPath -ArgumentList "/S" -Wait -PassThru
           if ($procUnExe.ExitCode -ne 0) { throw "NSIS /S uninstall failed with exit code $($procUnExe.ExitCode)" }
           Start-Sleep -Seconds 2
@@ -241,18 +295,7 @@ jobs:
           if ($procUnMsi.ExitCode -ne 0) { throw "MSI /qn uninstall failed with exit code $($procUnMsi.ExitCode)" }
           $leftMsi = @(Get-ArpEntries | Where-Object { $beforeMsi -notcontains $_.PSChildName })
           if ($leftMsi.Count -ne 0) { throw "MSI uninstall left ARP entries behind: $($leftMsi | ConvertTo-Json -Compress)" }
-      - name: Detect Windows signing credentials
-        id: win_sign_cfg
-        shell: pwsh
-        env:
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
-        run: |
-          $hasAzure = if ([string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_ID)) { "false" } else { "true" }
-          $hasPfx = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) { "false" } else { "true" }
-          "has_azure=$hasAzure" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "has_pfx=$hasPfx" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-      - name: Sign Windows installers (Azure Artifact Signing)
+      - name: Sign Windows installers fallback check (Azure Artifact Signing)
         if: steps.win_sign_cfg.outputs.has_azure == 'true'
         uses: azure/artifact-signing-action@v1
         with:
@@ -625,6 +668,12 @@ jobs:
           import androidx.core.view.WindowInsetsCompat
           import androidx.core.view.WindowInsetsControllerCompat
           import java.io.File
+          import java.io.PrintWriter
+          import java.io.StringWriter
+          import java.text.SimpleDateFormat
+          import java.util.Date
+          import java.util.Locale
+          import java.util.TimeZone
           import org.json.JSONArray
           import org.json.JSONObject
 
@@ -987,12 +1036,13 @@ jobs:
             }}
 
             override fun onCreate(savedInstanceState: Bundle?) {{
+              installCrashLogger()
               super.onCreate(savedInstanceState)
-              WindowCompat.setDecorFitsSystemWindows(window, true)
-              applySystemBarTheme(false)
-              writeExternalVolumesFile()
-              ensureStoragePermission()
-              handleIncomingAuthIntent(intent)
+              try {{ WindowCompat.setDecorFitsSystemWindows(window, true) }} catch (_: Throwable) {{}}
+              try {{ applySystemBarTheme(false) }} catch (_: Throwable) {{}}
+              try {{ writeExternalVolumesFile() }} catch (_: Throwable) {{}}
+              try {{ ensureStoragePermissionOnce() }} catch (_: Throwable) {{}}
+              try {{ handleIncomingAuthIntent(intent) }} catch (_: Throwable) {{}}
               try {{
                 val filter = IntentFilter().apply {{
                   addAction(Intent.ACTION_MEDIA_MOUNTED)
@@ -1271,6 +1321,32 @@ jobs:
               }}
 
               @JavascriptInterface
+              fun getLastCrashLog(): String {{
+                return try {{
+                  val cur = File(activity.filesDir, "last_crash.log")
+                  val prev = File(activity.filesDir, "prev_crash.log")
+                  when {{
+                    cur.exists() -> cur.readText(Charsets.UTF_8)
+                    prev.exists() -> prev.readText(Charsets.UTF_8)
+                    else -> ""
+                  }}
+                }} catch (_: Exception) {{
+                  ""
+                }}
+              }}
+
+              @JavascriptInterface
+              fun clearLastCrashLog(): Boolean {{
+                return try {{
+                  File(activity.filesDir, "last_crash.log").delete()
+                  File(activity.filesDir, "prev_crash.log").delete()
+                  true
+                }} catch (_: Exception) {{
+                  false
+                }}
+              }}
+
+              @JavascriptInterface
               fun getDeviceDiagnosticsJson(): String {{
                 return try {{
                   val root = File("/storage/emulated/0")
@@ -1332,6 +1408,48 @@ jobs:
                 )
                 ActivityCompat.requestPermissions(this, perms, 1001)
               }}
+            }}
+
+            private fun installCrashLogger() {{
+              try {{
+                val marker = "__skillpass_crash_logger__"
+                val prev = Thread.getDefaultUncaughtExceptionHandler()
+                Thread.setDefaultUncaughtExceptionHandler {{ thread, throwable ->
+                  try {{
+                    val sw = StringWriter()
+                    throwable.printStackTrace(PrintWriter(sw))
+                    val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {{
+                      timeZone = TimeZone.getTimeZone("UTC")
+                    }}
+                    val ver = try {{
+                      packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
+                    }} catch (_: Exception) {{ "unknown" }}
+                    val report = buildString {{
+                      append("[$marker]\\n")
+                      append("time=").append(fmt.format(Date())).append("\\n")
+                      append("version=").append(ver).append("\\n")
+                      append("device=").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                        .append(" (Android ").append(Build.VERSION.RELEASE).append(", SDK ").append(Build.SDK_INT).append(")\\n")
+                      append("thread=").append(thread.name).append("\\n")
+                      append(sw.toString())
+                    }}
+                    val cur = File(filesDir, "last_crash.log")
+                    val bak = File(filesDir, "prev_crash.log")
+                    if (cur.exists()) {{
+                      try {{ cur.copyTo(bak, overwrite = true) }} catch (_: Exception) {{}}
+                    }}
+                    cur.writeText(report.take(16000), Charsets.UTF_8)
+                  }} catch (_: Throwable) {{}}
+                  prev?.uncaughtException(thread, throwable)
+                }}
+              }} catch (_: Throwable) {{}}
+            }}
+
+            private fun ensureStoragePermissionOnce() {{
+              val prefs = getSharedPreferences("skillpass_prefs", Context.MODE_PRIVATE)
+              if (prefs.getBoolean("storage_prompted_v1", false)) return
+              prefs.edit().putBoolean("storage_prompted_v1", true).apply()
+              ensureStoragePermission()
             }}
 
             private fun ensureStoragePermission() {{

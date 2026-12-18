@@ -459,6 +459,24 @@ describe("Cross-OS Path Sanitization & BrowsePass Utilities", () => {
     assert.equal(browseUtils.matchesAcceptExtensions("image.png", false, [".pdf", ".docx"]), false);
     assert.equal(browseUtils.matchesAcceptExtensions("subfolder", true, [".pdf"]), true);
   });
+
+  test("pathSanitize detects 2-slash Windows URIs and normalizes mixed separators", () => {
+    assert.equal(pathSanitize.detectHostIsWindows([{ uri: "local://C:/Users/Istvan" }]), true);
+    assert.equal(pathSanitize.detectHostIsWindows([{ uri: "local:///C:/Users/Istvan" }]), true);
+    assert.equal(
+      pathSanitize.sanitizeSyncedLocalUriForHost(
+        "local:///Users/everengine",
+        "local://C:/Users/Istvan",
+        "local://C:/Users/Istvan/FilePass",
+        true
+      ),
+      "local://C:/Users/Istvan"
+    );
+    assert.equal(
+      pathSanitize.formatDisplayPath("F:/AIBOOTCAMP_2026_DEC_14/4K\\Video\\cam.mp4"),
+      "F:\\AIBOOTCAMP_2026_DEC_14\\4K\\Video\\cam.mp4"
+    );
+  });
 });
 
 describe("Security, Build & Bundle Budgets", () => {

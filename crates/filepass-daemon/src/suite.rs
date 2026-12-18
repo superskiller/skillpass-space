@@ -3249,7 +3249,7 @@ pub async fn queue_jobs_execute_handler(
 // 6. ModellPass Handlers (Hardware Profiler & SkillPass.space Model Registry)
 // =========================================================================
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct MonitorAcceleratorDto {
     pub name: String,
     pub vendor: String,
@@ -3267,6 +3267,20 @@ pub struct MonitorAcceleratorDto {
     pub driver_or_fw: Option<String>,
     #[serde(default)]
     pub detail: String,
+    #[serde(default)]
+    pub clock_mhz: Option<u32>,
+    #[serde(default)]
+    pub power_watts: Option<f32>,
+    #[serde(default)]
+    pub memory_util_pct: Option<f64>,
+    #[serde(default)]
+    pub engine_3d_pct: Option<f64>,
+    #[serde(default)]
+    pub engine_compute_pct: Option<f64>,
+    #[serde(default)]
+    pub engine_copy_pct: Option<f64>,
+    #[serde(default)]
+    pub engine_video_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]

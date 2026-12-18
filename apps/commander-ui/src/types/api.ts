@@ -2367,6 +2367,13 @@ export interface MonitorAcceleratorDto {
   temp_celsius?: number | null;
   driver_or_fw?: string | null;
   detail: string;
+  clock_mhz?: number | null;
+  power_watts?: number | null;
+  memory_util_pct?: number | null;
+  engine_3d_pct?: number | null;
+  engine_compute_pct?: number | null;
+  engine_copy_pct?: number | null;
+  engine_video_pct?: number | null;
 }
 
 export interface HostHardwareProfileDto {
@@ -3457,6 +3464,8 @@ export interface MonitorSnapshotDto {
   cache_age_ms?: number;
   thermal_celsius?: number | null;
   thermal_label?: string;
+  cpu_freq_ghz?: number | null;
+  process_count?: number;
 }
 
 export type PartnerAccessMode = "read_only" | "drop_box" | "read_write";

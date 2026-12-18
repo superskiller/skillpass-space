@@ -10,15 +10,23 @@
     SetErrorLevel 2
     Abort
   _sp_pre_os_ok:
-  ; Stop running SkillPass Space instances before replacing binaries (prevents os error 32 & duplicate tray icons)
+  ; Stop running SkillPass Space instances before replacing binaries (prevents os error 32 & multi-user lockouts)
   nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /T /F'
   Pop $0
   Pop $1
-  Sleep 500
+  nsExec::ExecToStack 'taskkill /IM "skillpass-space.exe" /T /F'
+  Pop $0
+  Pop $1
+  nsExec::ExecToStack 'taskkill /IM "filepass-commander-tauri.exe" /T /F'
+  Pop $0
+  Pop $1
+  Sleep 800
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
   Delete "$INSTDIR\filepass-commander-tauri.exe"
+  ; Remove any stale per-user (HKCU) uninstall registration from legacy builds so Apps & Features shows only the updated HKLM version
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SkillPass Space"
   ; Machine-wide URL protocol & CopyPass Explorer context menu registrations (HKLM for perMachine / Microsoft Store validation)
   WriteRegStr HKLM "Software\Classes\space.skillpass.desktop" "" "URL:SkillPass Space Protocol"
   WriteRegStr HKLM "Software\Classes\space.skillpass.desktop" "URL Protocol" ""
@@ -40,7 +48,13 @@
   nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /T /F'
   Pop $0
   Pop $1
-  Sleep 500
+  nsExec::ExecToStack 'taskkill /IM "skillpass-space.exe" /T /F'
+  Pop $0
+  Pop $1
+  nsExec::ExecToStack 'taskkill /IM "filepass-commander-tauri.exe" /T /F'
+  Pop $0
+  Pop $1
+  Sleep 800
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

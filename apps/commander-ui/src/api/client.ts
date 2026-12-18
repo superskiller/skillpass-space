@@ -259,6 +259,8 @@ declare global {
       registerDaemonForTalkPush?: (daemonUrl: string, token: string, bgEnabled: boolean) => boolean;
       showTalkNotification?: (payloadJson: string) => boolean;
       consumePendingTalkChannel?: () => string;
+      getLastCrashLog?: () => string;
+      clearLastCrashLog?: () => boolean;
     };
   }
 }
@@ -485,6 +487,28 @@ export function consumePendingAndroidTalkChannel(): string | null {
     }
   }
   return null;
+}
+
+export function getAndroidCrashLog(): string {
+  if (typeof window !== "undefined" && window.SkillPassAndroid?.getLastCrashLog) {
+    try {
+      return window.SkillPassAndroid.getLastCrashLog() || "";
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
+export function clearAndroidCrashLog(): boolean {
+  if (typeof window !== "undefined" && window.SkillPassAndroid?.clearLastCrashLog) {
+    try {
+      return Boolean(window.SkillPassAndroid.clearLastCrashLog());
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export async function getAutostartEnabled(): Promise<boolean | null> {
@@ -806,6 +830,10 @@ export const api = {
     apiFetch<ListDirResponse>(
       `/api/vfs/list?uri=${encodeURIComponent(uri)}&show_hidden=${showHidden ? "true" : "false"}`
     ),
+  dirSig: (uri: string, showHidden = false) =>
+    apiFetch<{ uri: string; signature: string; count: number }>(
+      `/api/vfs/dir-sig?uri=${encodeURIComponent(uri)}&show_hidden=${showHidden ? "true" : "false"}`
+    ),
   preview: (uri: string) =>
     apiFetch<PreviewPayload>(`/api/vfs/preview?uri=${encodeURIComponent(uri)}`),
   writeText: (uri: string, content: string) =>
@@ -977,6 +1005,10 @@ export const api = {
       { method: "POST" }
     ),
   diagnostics: () => apiFetch<DiagnosticsPayload>("/api/diagnostics"),
+  diagnosticsCrashLog: () =>
+    apiFetch<{ has_log: boolean; log: string }>("/api/diagnostics/crash-log"),
+  clearDiagnosticsCrashLog: () =>
+    apiFetch<{ ok: boolean }>("/api/diagnostics/crash-log", { method: "DELETE" }),
   listLocales: () => apiFetch<CustomLocale[]>("/api/i18n/locales"),
   upsertLocale: (code: string, payload: { name: string; strings: Record<string, string> }) =>
     apiFetch<CustomLocale>(`/api/i18n/locales/${encodeURIComponent(code)}`, {

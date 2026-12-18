@@ -42,6 +42,8 @@ import {
 } from "lucide-react";
 import {
   api,
+  clearAndroidCrashLog,
+  getAndroidCrashLog,
   getAutostartEnabled,
   getAndroidNotificationStatus,
   getClientDiagnosticsSnapshot,
@@ -984,17 +986,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [lanBridge, setLanBridge] = useState<LanBridgeStatusDto | null>(null);
   const [lanBridgeBusy, setLanBridgeBusy] = useState(false);
   const [lanBridgeErr, setLanBridgeErr] = useState<string | null>(null);
+  const [crashLogText, setCrashLogText] = useState<string>("");
 
   const loadDiagnostics = async () => {
     setDiagLoading(true);
     setDiagError(null);
     setDiagClient(getClientDiagnosticsSnapshot());
     try {
-      const res = await api.diagnostics();
+      const [res, crashRes] = await Promise.all([
+        api.diagnostics(),
+        api.diagnosticsCrashLog().catch(() => ({ has_log: false, log: "" })),
+      ]);
       setDiag(res);
+      const androidCrash = getAndroidCrashLog().trim();
+      const combinedCrash = [androidCrash ? `=== Android Crash Log ===\n${androidCrash}` : "", crashRes.log.trim()]
+        .filter(Boolean)
+        .join("\n\n");
+      setCrashLogText(combinedCrash);
     } catch (e) {
       setDiag(null);
       setDiagError(e instanceof Error ? e.message : String(e));
+      const androidCrash = getAndroidCrashLog().trim();
+      if (androidCrash) setCrashLogText(`=== Android Crash Log ===\n${androidCrash}`);
     } finally {
       setDiagClient(getClientDiagnosticsSnapshot());
       setDiagLoading(false);
@@ -4827,6 +4840,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <p className="modal-sub">{t("settings.support.desc")}</p>
             <textarea className="diag-textarea" readOnly value={diagText} />
+
+            <div className="sp-surface-card" style={{ marginTop: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 13 }}>
+                  {tr("Utolsó összeomlás napló (Android / Desktop Crash Log)", "Last Crash Log (Android / Desktop)")}
+                </strong>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    disabled={!crashLogText}
+                    onClick={() => crashLogText && navigator.clipboard?.writeText(crashLogText)}
+                  >
+                    {tr("Napló másolása", "Copy Crash Log")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    disabled={!crashLogText}
+                    onClick={async () => {
+                      clearAndroidCrashLog();
+                      await api.clearDiagnosticsCrashLog().catch(() => {});
+                      setCrashLogText("");
+                    }}
+                  >
+                    {tr("Törlés", "Clear")}
+                  </button>
+                </div>
+              </div>
+              <textarea
+                className="diag-textarea"
+                style={{ minHeight: 88, marginTop: 6 }}
+                readOnly
+                value={
+                  crashLogText ||
+                  tr(
+                    "Nincs rögzített összeomlás ezen az eszközön.",
+                    "No crash log recorded on this device."
+                  )
+                }
+              />
+            </div>
             <div className="modal-actions" style={{ flexWrap: "wrap" }}>
               <button
                 className="btn-sm"

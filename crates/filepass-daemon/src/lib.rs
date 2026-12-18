@@ -859,6 +859,10 @@ fn build_router_and_state(
     let protected = Router::new()
         .route("/api/health", get(health_handler))
         .route("/api/diagnostics", get(diagnostics_handler))
+        .route(
+            "/api/diagnostics/crash-log",
+            get(diagnostics_crash_log_get_handler).delete(diagnostics_crash_log_delete_handler),
+        )
         .route("/api/updates/status", get(updates_status_handler))
         .route("/api/updates/check", post(updates_check_handler))
         .route("/api/updates/install", post(updates_install_handler))
@@ -1013,6 +1017,7 @@ fn build_router_and_state(
             get(compat_bridge::lan_bridge_get_handler).put(compat_bridge::lan_bridge_put_handler),
         )
         .route("/api/vfs/list", get(vfs_list_handler))
+        .route("/api/vfs/dir-sig", get(vfs_dir_sig_handler))
         .route("/api/vfs/preview", get(vfs_preview_handler))
         .route("/api/vfs/raw", get(vfs_raw_handler))
         .route("/api/vfs/write", post(vfs_write_handler))
@@ -1951,6 +1956,51 @@ async fn diagnostics_handler(State(state): State<AppState>) -> impl IntoResponse
     });
     diagnostics::redact_sensitive_json(&mut payload);
     Json(payload)
+}
+
+fn crash_log_candidates(state: &AppState) -> Vec<PathBuf> {
+    let mut paths = vec![updater_base_dir(state).join("last_crash.log")];
+    if let Some(base) = std::env::var_os("FILEPASS_CONFIG_DIR")
+        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
+        .or_else(|| std::env::var_os("LOCALAPPDATA"))
+        .or_else(|| std::env::var_os("HOME"))
+        .or_else(|| std::env::var_os("USERPROFILE"))
+    {
+        paths.push(PathBuf::from(base).join("skillpass-crash").join("last_crash.log"));
+    }
+    paths
+}
+
+async fn diagnostics_crash_log_get_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let mut sections = Vec::new();
+    for path in crash_log_candidates(&state) {
+        if let Ok(raw) = tokio::fs::read_to_string(&path).await {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                let mut scrubbed_lines = Vec::new();
+                for line in trimmed.lines().take(250) {
+                    let lower = line.to_ascii_lowercase();
+                    if lower.contains("token=") || lower.contains("secret=") || lower.contains("bearer ") {
+                        scrubbed_lines.push("[REDACTED_LINE]".to_string());
+                    } else {
+                        scrubbed_lines.push(line.to_string());
+                    }
+                }
+                sections.push(format!("=== {} ===\n{}", path.display(), scrubbed_lines.join("\n")));
+            }
+        }
+    }
+    Json(serde_json::json!({
+        "has_log": !sections.is_empty(),
+        "log": sections.join("\n\n"),
+    }))
+}
+
+async fn diagnostics_crash_log_delete_handler(State(state): State<AppState>) -> impl IntoResponse {
+    for path in crash_log_candidates(&state) {
+        let _ = tokio::fs::remove_file(path).await;
+    }
+    Json(serde_json::json!({ "ok": true }))
 }
 
 fn is_allowed_cors_origin(origin: &str) -> bool {
@@ -5624,39 +5674,79 @@ fn apply_downloaded_or_cached_package(
 
         if silent && fname.ends_with(".exe") {
             let esc_ps = |s: &str| s.replace('\'', "''");
-            let setup_ps = esc_ps(&dest_path.to_string_lossy());
+            // Stage installer + runner script in an ASCII shared path (C:\ProgramData\SkillPass\Updates)
+            // so another Windows admin user (or accented user profile like IstvánKerek) can execute cleanly after UAC.
+            let shared_stage = [
+                std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("SkillPass").join("Updates")),
+                std::env::var_os("PUBLIC").map(|p| PathBuf::from(p).join("SkillPass-Updates")),
+                Some(std::env::temp_dir().join("SkillPass-Updates")),
+            ]
+            .into_iter()
+            .flatten()
+            .find_map(|dir| {
+                if fs::create_dir_all(&dir).is_ok() {
+                    let target = dir.join(&fname);
+                    if fs::copy(dest_path, &target).is_ok() {
+                        return Some((dir, target));
+                    }
+                }
+                None
+            });
+
+            let (runner_dir, setup_path) = match shared_stage {
+                Some((d, t)) => (d, t),
+                None => (
+                    dest_path.parent().map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir),
+                    dest_path.to_path_buf(),
+                ),
+            };
+            let setup_ps = esc_ps(&setup_path.to_string_lossy());
             let cur_exe = std::env::current_exe()
                 .ok()
                 .map(|p| p.to_string_lossy().to_string())
-                .unwrap_or_else(|| r"C:\Program Files\SkillPass Space\SkillPass Space.exe".to_string());
+                .unwrap_or_else(|| r"C:\Program Files\SkillPass Space\skillpass-space.exe".to_string());
             let cur_exe_ps = esc_ps(&cur_exe);
-            let ps_script = format!(
-                "$p = Start-Process -FilePath '{setup_ps}' -ArgumentList '/S' -Verb RunAs -PassThru -Wait; \
-                 if ($p -and $p.ExitCode -eq 0) {{ \
-                   $exe = 'C:\\Program Files\\SkillPass Space\\SkillPass Space.exe'; \
-                   if (-not (Test-Path $exe)) {{ $exe = '{cur_exe_ps}' }}; \
-                   if (Test-Path $exe) {{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + $exe + '\"') }} \
-                 }}"
+            let log_ps = esc_ps(&runner_dir.join("last-update.log").to_string_lossy());
+            let ps_body = format!(
+                "$ErrorActionPreference = 'SilentlyContinue'\r\n\
+                 $log = '{log_ps}'\r\n\
+                 \"Started $(Get-Date -Format o)\" | Out-File -FilePath $log -Encoding utf8\r\n\
+                 Start-Sleep -Milliseconds 350\r\n\
+                 $p = Start-Process -FilePath '{setup_ps}' -ArgumentList '/S' -Verb RunAs -PassThru -Wait\r\n\
+                 $code = if ($p) {{ $p.ExitCode }} else {{ -1 }}\r\n\
+                 \"SilentExit=$code\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
+                 if ($code -ne 0) {{\r\n\
+                   Start-Process -FilePath '{setup_ps}' -Verb RunAs -Wait\r\n\
+                 }}\r\n\
+                 $exe = 'C:\\Program Files\\SkillPass Space\\skillpass-space.exe'\r\n\
+                 if (-not (Test-Path $exe)) {{ $exe = '{cur_exe_ps}' }}\r\n\
+                 if (Test-Path $exe) {{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + $exe + '\"') }}\r\n"
             );
-            let mut cmd = std::process::Command::new("powershell");
-            cmd.args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                &ps_script,
-            ]);
-            cmd.creation_flags(CREATE_NO_WINDOW);
-            match cmd.spawn() {
-                Ok(_) => {
-                    return Ok((
-                        "silent_installer".to_string(),
-                        "Csendes Windows telepítő elindítva — fogadd el az UAC jóváhagyást, és az app automatikusan újraindul.".to_string(),
-                    ));
-                }
-                Err(e) => {
-                    return Err(format!("Windows silent updater launch failed: {e}"));
+            let ps_path = runner_dir.join("run-update.ps1");
+            let mut ps_bytes = vec![0xEF, 0xBB, 0xBF];
+            ps_bytes.extend_from_slice(ps_body.as_bytes());
+            if fs::write(&ps_path, ps_bytes).is_ok() {
+                let mut cmd = std::process::Command::new("powershell");
+                cmd.args([
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-File",
+                ]);
+                cmd.arg(&ps_path);
+                cmd.creation_flags(CREATE_NO_WINDOW);
+                match cmd.spawn() {
+                    Ok(_) => {
+                        return Ok((
+                            "silent_installer".to_string(),
+                            "Csendes Windows telepítő elindítva — fogadd el az UAC jóváhagyást, és az app automatikusan újraindul.".to_string(),
+                        ));
+                    }
+                    Err(e) => {
+                        return Err(format!("Windows silent updater launch failed: {e}"));
+                    }
                 }
             }
         }
@@ -10204,6 +10294,64 @@ async fn vfs_list_handler(
             api_err(StatusCode::INTERNAL_SERVER_ERROR, "Failed to enrich entries")
         }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+    }
+}
+
+async fn vfs_dir_sig_handler(Query(q): Query<ListQuery>) -> Response {
+    let uri = q.uri.clone();
+    let show_hidden = q.show_hidden;
+    let Ok(parsed) = VfsUri::parse(&uri) else {
+        return api_err(StatusCode::BAD_REQUEST, "Invalid URI");
+    };
+    let Some(dir_path) = parsed.as_local_path() else {
+        return Json(serde_json::json!({
+            "uri": uri,
+            "signature": "",
+            "count": 0usize,
+        }))
+        .into_response();
+    };
+    match tokio::task::spawn_blocking(move || -> anyhow::Result<(String, usize)> {
+        use std::hash::{Hash, Hasher};
+        let rd = std::fs::read_dir(&dir_path)?;
+        let mut items: Vec<(String, u64, u128, bool)> = Vec::new();
+        for ent in rd.flatten() {
+            let name = ent.file_name().to_string_lossy().to_string();
+            if !show_hidden && name.starts_with('.') {
+                continue;
+            }
+            let meta = ent.metadata().ok();
+            let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+            let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let mtime = meta
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            items.push((name, len, mtime, is_dir));
+        }
+        items.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        items.len().hash(&mut hasher);
+        for (n, l, t, d) in &items {
+            n.hash(&mut hasher);
+            l.hash(&mut hasher);
+            t.hash(&mut hasher);
+            d.hash(&mut hasher);
+        }
+        Ok((format!("{:016x}:{}", hasher.finish(), items.len()), items.len()))
+    })
+    .await
+    {
+        Ok(Ok((signature, count))) => Json(serde_json::json!({
+            "uri": q.uri,
+            "signature": signature,
+            "count": count,
+        }))
+        .into_response(),
+        Ok(Err(e)) => api_err(StatusCode::NOT_FOUND, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 

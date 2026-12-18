@@ -234,7 +234,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   onOpenConnectPass,
   onOpenAutoPass,
 }) => {
-  const { tr, trf } = useI18n();
+  const { tr, trf, bcp47 } = useI18n();
   const initialCached = useMemo(() => readCachedSnapshot(), []);
   const [tab, setTab] = useState<MonitorTab>("overview");
   const [snapshot, setSnapshot] = useState<MonitorSnapshotDto | null>(initialCached);
@@ -276,6 +276,17 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   const [drillTab, setDrillTab] = useState<DrillTab>(null);
   const [procsData, setProcsData] = useState<MonitorProcessesResponseDto | null>(null);
   const [procsLoading, setProcsLoading] = useState(false);
+
+  // Task Manager-style rolling 60-sample live performance telemetry
+  type PerfSample = {
+    ts: number;
+    cpu: number;
+    ram: number;
+    netKbps: number;
+    gpus: number[];
+  };
+  const [perfHistory, setPerfHistory] = useState<PerfSample[]>([]);
+  const [perfChannel, setPerfChannel] = useState<string>("gpu:0");
 
   // Filters & Software controls
   const [fleetFilter, setFleetFilter] = useState<FleetOwnershipFilter>("all");
@@ -334,6 +345,28 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
       setSnapshot(next);
       writeCachedSnapshot(next);
       setUsingCache(false);
+      setPerfHistory((prev) => {
+        const netSum = (next.networks || []).reduce((acc, n) => acc + (n.rx_kbps || 0) + (n.tx_kbps || 0), 0);
+        const gpuUtils = (next.accelerators || []).map((a) => {
+          if (a.utilization_pct != null) return Math.max(0, Math.min(100, a.utilization_pct));
+          if (a.vram_total_mb && a.vram_used_mb != null) {
+            return Math.min(100, Math.round((a.vram_used_mb / a.vram_total_mb) * 100));
+          }
+          return 0;
+        });
+        const sample: PerfSample = {
+          ts: Date.now(),
+          cpu: Math.max(0, Math.min(100, next.cpu_usage_pct || 0)),
+          ram: Math.max(0, Math.min(100, next.ram_used_pct || 0)),
+          netKbps: netSum,
+          gpus: gpuUtils,
+        };
+        const appended = [...prev, sample];
+        return appended.length > 60 ? appended.slice(appended.length - 60) : appended;
+      });
+      if ((!next.accelerators || next.accelerators.length === 0) && perfChannel.startsWith("gpu:")) {
+        setPerfChannel("cpu");
+      }
       setDevices(devs);
       setCompanies(comps);
       setContacts(cnts);
@@ -355,9 +388,9 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
   useEffect(() => {
     loadSnapshot();
-    const timer = window.setInterval(loadSnapshot, 6000);
+    const timer = window.setInterval(loadSnapshot, tab === "overview" ? 2500 : 6000);
     return () => window.clearInterval(timer);
-  }, [loadSnapshot]);
+  }, [loadSnapshot, tab]);
 
   useEffect(() => {
     if (focusDeviceKey) {
@@ -553,6 +586,9 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   const filteredRemotePeers = useMemo(() => {
     const q = fleetQuery.trim().toLowerCase();
     return remotePeers.filter((p) => {
+      if ((p.name || "").trim().toLowerCase() === "localhost" && !p.online) {
+        return false;
+      }
       if (groupFilter !== "all" && (p.group_name || "").trim() !== groupFilter) {
         return false;
       }
@@ -1047,7 +1083,9 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                               : "",
                             acc.utilization_pct != null ? `${acc.utilization_pct.toFixed(0)}%` : "",
                             acc.temp_celsius != null ? `${acc.temp_celsius.toFixed(1)} °C` : "",
-                            acc.driver_or_fw || "",
+                            acc.clock_mhz != null ? `${acc.clock_mhz} MHz` : "",
+                            acc.power_watts != null ? `${acc.power_watts.toFixed(0)} W` : "",
+                            acc.driver_or_fw ? `Driver ${acc.driver_or_fw}` : "",
                           ]
                             .filter(Boolean)
                             .join(" · ") || acc.detail}
@@ -1057,6 +1095,293 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                   })}
                 </div>
               )}
+
+              {/* Task Manager-Style Live Performance & GPU Chart */}
+              {(() => {
+                const renderAreaChart = (
+                  series: number[],
+                  stroke: string,
+                  fill: string,
+                  maxVal = 100,
+                  height = 128
+                ) => {
+                  const w = 420;
+                  const h = height;
+                  const pts = series.length > 1 ? series : [series[0] ?? 0, series[0] ?? 0];
+                  const norm = pts.map((v, idx) => {
+                    const x = (idx / Math.max(1, pts.length - 1)) * w;
+                    const clamped = Math.max(0, Math.min(maxVal, v));
+                    const y = h - (clamped / Math.max(1, maxVal)) * (h - 8) - 4;
+                    return `${x.toFixed(1)},${y.toFixed(1)}`;
+                  });
+                  const linePath = `M ${norm.join(" L ")}`;
+                  const areaPath = `${linePath} L ${w},${h} L 0,${h} Z`;
+                  return (
+                    <svg
+                      viewBox={`0 0 ${w} ${h}`}
+                      className="mp-tm-svg"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      {[0.25, 0.5, 0.75].map((pct) => (
+                        <line
+                          key={pct}
+                          x1={0}
+                          x2={w}
+                          y1={h * pct}
+                          y2={h * pct}
+                          stroke="currentColor"
+                          strokeOpacity={0.12}
+                          strokeDasharray="4 4"
+                        />
+                      ))}
+                      <path d={areaPath} fill={fill} />
+                      <path d={linePath} fill="none" stroke={stroke} strokeWidth={2.2} strokeLinejoin="round" />
+                    </svg>
+                  );
+                };
+
+                const accels = snapshot.accelerators || [];
+                const activeGpuIdx = perfChannel.startsWith("gpu:") ? Number(perfChannel.slice(4)) : -1;
+                const activeGpu = activeGpuIdx >= 0 ? accels[activeGpuIdx] : undefined;
+                const effectiveCh = perfChannel.startsWith("gpu:") && !activeGpu ? "cpu" : perfChannel;
+                const cpuSeries = perfHistory.map((s) => s.cpu);
+                const ramSeries = perfHistory.map((s) => s.ram);
+                const netPeak = Math.max(100, ...perfHistory.map((s) => s.netKbps));
+                const netSeries = perfHistory.map((s) => s.netKbps);
+                const netCur = netSeries[netSeries.length - 1] ?? 0;
+
+                return (
+                  <div className="mp-tm-panel" data-testid="monitor-task-manager-gpu">
+                    <div className="mp-tm-sidebar">
+                      <button
+                        type="button"
+                        className={`mp-tm-item ${effectiveCh === "cpu" ? "active" : ""}`}
+                        onClick={() => setPerfChannel("cpu")}
+                      >
+                        <div className="mp-tm-item-head">
+                          <strong>CPU</strong>
+                          <span>{`${snapshot.cpu_usage_pct.toFixed(0)}%`}</span>
+                        </div>
+                        <div className="mp-tm-item-sub">
+                          {snapshot.cpu_freq_ghz != null
+                            ? `${snapshot.cpu_freq_ghz.toFixed(2)} GHz · ${snapshot.cpu_logical_cores}T`
+                            : `${snapshot.cpu_physical_cores}C / ${snapshot.cpu_logical_cores}T`}
+                        </div>
+                        {renderAreaChart(cpuSeries, "#2563EB", "rgba(37, 99, 235, 0.18)", 100, 32)}
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`mp-tm-item ${effectiveCh === "ram" ? "active" : ""}`}
+                        onClick={() => setPerfChannel("ram")}
+                      >
+                        <div className="mp-tm-item-head">
+                          <strong>{tr("Memória", "Memory")}</strong>
+                          <span>{`${snapshot.ram_used_pct.toFixed(0)}%`}</span>
+                        </div>
+                        <div className="mp-tm-item-sub">
+                          {`${fmtBytes(snapshot.ram_used_bytes)} / ${fmtBytes(snapshot.ram_total_bytes)}`}
+                        </div>
+                        {renderAreaChart(ramSeries, "#059669", "rgba(5, 150, 105, 0.18)", 100, 32)}
+                      </button>
+
+                      {accels.map((acc, idx) => {
+                        const chKey = `gpu:${idx}`;
+                        const gSeries = perfHistory.map((s) => s.gpus[idx] ?? 0);
+                        const util = acc.utilization_pct ?? gSeries[gSeries.length - 1] ?? 0;
+                        return (
+                          <button
+                            key={`tm-${acc.name}-${idx}`}
+                            type="button"
+                            className={`mp-tm-item ${effectiveCh === chKey ? "active" : ""}`}
+                            onClick={() => setPerfChannel(chKey)}
+                          >
+                            <div className="mp-tm-item-head">
+                              <strong>{`GPU ${idx}`}</strong>
+                              <span>{`${util.toFixed(0)}%`}</span>
+                            </div>
+                            <div className="mp-tm-item-sub">
+                              {acc.temp_celsius != null ? `${acc.name} (${acc.temp_celsius.toFixed(0)} °C)` : acc.name}
+                            </div>
+                            {renderAreaChart(gSeries, "#7C3AED", "rgba(124, 58, 237, 0.18)", 100, 32)}
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        className={`mp-tm-item ${effectiveCh === "net" ? "active" : ""}`}
+                        onClick={() => setPerfChannel("net")}
+                      >
+                        <div className="mp-tm-item-head">
+                          <strong>{snapshot.link_name || tr("Hálózat", "Ethernet")}</strong>
+                          <span>{`${(netCur / 1024).toFixed(1)} MB/s`}</span>
+                        </div>
+                        <div className="mp-tm-item-sub">{snapshot.primary_lan_ip || "LAN"}</div>
+                        {renderAreaChart(netSeries, "#D97706", "rgba(217, 119, 6, 0.18)", netPeak, 32)}
+                      </button>
+                    </div>
+
+                    <div className="mp-tm-detail">
+                      {effectiveCh.startsWith("gpu:") && activeGpu ? (
+                        (() => {
+                          const gpuIdx = Number(effectiveCh.slice(4));
+                          const gSeries = perfHistory.map((s) => s.gpus[gpuIdx] ?? 0);
+                          const util = activeGpu.utilization_pct ?? gSeries[gSeries.length - 1] ?? 0;
+                          const vTotGb = activeGpu.vram_total_mb != null ? (activeGpu.vram_total_mb / 1024).toFixed(1) : null;
+                          const vUsedGb = activeGpu.vram_used_mb != null ? (activeGpu.vram_used_mb / 1024).toFixed(1) : null;
+                          const vPct =
+                            activeGpu.vram_total_mb && activeGpu.vram_used_mb != null
+                              ? Math.min(100, (activeGpu.vram_used_mb / activeGpu.vram_total_mb) * 100)
+                              : activeGpu.memory_util_pct ?? 0;
+                          const engines: Array<[string, number | null | undefined]> = [
+                            ["3D", activeGpu.engine_3d_pct],
+                            ["Compute / CUDA", activeGpu.engine_compute_pct],
+                            ["Copy", activeGpu.engine_copy_pct],
+                            ["Video Decode", activeGpu.engine_video_pct],
+                          ];
+                          return (
+                            <>
+                              <div className="mp-tm-detail-head">
+                                <div>
+                                  <strong>{`GPU ${gpuIdx} · ${activeGpu.name}`}</strong>
+                                  <div className="muted-sm">
+                                    {activeGpu.vendor} · {activeGpu.backend}
+                                    {activeGpu.driver_or_fw ? ` · Driver ${activeGpu.driver_or_fw}` : ""}
+                                  </div>
+                                </div>
+                                <strong style={{ fontSize: 20, color: "#7C3AED" }}>{`${util.toFixed(0)}%`}</strong>
+                              </div>
+                              {renderAreaChart(gSeries, "#7C3AED", "rgba(124, 58, 237, 0.16)", 100, 128)}
+                              <div className="mp-tm-engines">
+                                {engines.map(([elbl, evalPct]) => (
+                                  <div key={elbl} className="mp-tm-engine-tile">
+                                    <div className="mp-tm-engine-head">
+                                      <span>{elbl}</span>
+                                      <strong>{evalPct != null ? `${evalPct.toFixed(0)}%` : "—"}</strong>
+                                    </div>
+                                    <div className="mp-bar-track" style={{ height: 5 }}>
+                                      <div
+                                        className="mp-bar-fill"
+                                        style={{ width: `${Math.min(100, Math.max(0, evalPct ?? 0))}%`, background: "#7C3AED" }}
+                                      />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                              <div className="mp-tm-kpis">
+                                <div>
+                                  <span className="muted-sm">{tr("Dedikált VRAM", "Dedicated VRAM")}</span>
+                                  <strong>
+                                    {vTotGb ? (vUsedGb ? `${vUsedGb} / ${vTotGb} GB (${vPct.toFixed(0)}%)` : `${vTotGb} GB`) : "—"}
+                                  </strong>
+                                </div>
+                                <div>
+                                  <span className="muted-sm">{tr("GPU Hőmérséklet", "GPU Temp")}</span>
+                                  <strong>{activeGpu.temp_celsius != null ? `${activeGpu.temp_celsius.toFixed(1)} °C` : "—"}</strong>
+                                </div>
+                                <div>
+                                  <span className="muted-sm">{tr("Órajel", "Clock")}</span>
+                                  <strong>{activeGpu.clock_mhz != null ? `${activeGpu.clock_mhz} MHz` : "—"}</strong>
+                                </div>
+                                <div>
+                                  <span className="muted-sm">{tr("Teljesítmény", "Power")}</span>
+                                  <strong>{activeGpu.power_watts != null ? `${activeGpu.power_watts.toFixed(1)} W` : "—"}</strong>
+                                </div>
+                              </div>
+                            </>
+                          );
+                        })()
+                      ) : effectiveCh === "ram" ? (
+                        <>
+                          <div className="mp-tm-detail-head">
+                            <div>
+                              <strong>{tr("Memória (RAM)", "Memory (RAM)")}</strong>
+                              <div className="muted-sm">{`${fmtBytes(snapshot.ram_used_bytes)} / ${fmtBytes(snapshot.ram_total_bytes)}`}</div>
+                            </div>
+                            <strong style={{ fontSize: 20, color: "#059669" }}>{`${snapshot.ram_used_pct.toFixed(1)}%`}</strong>
+                          </div>
+                          {renderAreaChart(ramSeries, "#059669", "rgba(5, 150, 105, 0.16)", 100, 128)}
+                          <div className="mp-tm-kpis">
+                            <div>
+                              <span className="muted-sm">{tr("Használt", "In use")}</span>
+                              <strong>{fmtBytes(snapshot.ram_used_bytes)}</strong>
+                            </div>
+                            <div>
+                              <span className="muted-sm">{tr("Elérhető", "Available")}</span>
+                              <strong>{fmtBytes(Math.max(0, snapshot.ram_total_bytes - snapshot.ram_used_bytes))}</strong>
+                            </div>
+                            <div>
+                              <span className="muted-sm">Swap</span>
+                              <strong>{snapshot.swap_total_bytes > 0 ? `${fmtBytes(snapshot.swap_used_bytes)} / ${fmtBytes(snapshot.swap_total_bytes)}` : "—"}</strong>
+                            </div>
+                          </div>
+                        </>
+                      ) : effectiveCh === "net" ? (
+                        <>
+                          <div className="mp-tm-detail-head">
+                            <div>
+                              <strong>{snapshot.link_name || tr("Hálózati adapter", "Network Adapter")}</strong>
+                              <div className="muted-sm">{snapshot.primary_lan_ip || "LAN"} · {snapshot.connection_medium || "Ethernet"}</div>
+                            </div>
+                            <strong style={{ fontSize: 18, color: "#D97706" }}>{`${(netCur / 1024).toFixed(2)} MB/s`}</strong>
+                          </div>
+                          {renderAreaChart(netSeries, "#D97706", "rgba(217, 119, 6, 0.16)", netPeak, 128)}
+                          <div className="mp-tm-kpis">
+                            <div>
+                              <span className="muted-sm">{tr("Letöltés", "Receive")}</span>
+                              <strong>{`${((snapshot.networks[0]?.rx_kbps ?? 0)).toFixed(0)} KB/s`}</strong>
+                            </div>
+                            <div>
+                              <span className="muted-sm">{tr("Feltöltés", "Send")}</span>
+                              <strong>{`${((snapshot.networks[0]?.tx_kbps ?? 0)).toFixed(0)} KB/s`}</strong>
+                            </div>
+                            <div>
+                              <span className="muted-sm">{tr("Kapcsolat", "Link speed")}</span>
+                              <strong>{snapshot.link_speed_mbps ? `${snapshot.link_speed_mbps} Mbps` : "LAN"}</strong>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="mp-tm-detail-head">
+                            <div>
+                              <strong>{`CPU · ${snapshot.cpu_brand}`}</strong>
+                              <div className="muted-sm">
+                                {trf("{0} fizikai / {1} logikai mag", "{0} physical / {1} logical cores", [
+                                  snapshot.cpu_physical_cores,
+                                  snapshot.cpu_logical_cores,
+                                ])}
+                              </div>
+                            </div>
+                            <strong style={{ fontSize: 20, color: "#2563EB" }}>{`${snapshot.cpu_usage_pct.toFixed(1)}%`}</strong>
+                          </div>
+                          {renderAreaChart(cpuSeries, "#2563EB", "rgba(37, 99, 235, 0.16)", 100, 128)}
+                          <div className="mp-tm-kpis">
+                            <div>
+                              <span className="muted-sm">{tr("Sebesség", "Speed")}</span>
+                              <strong>{snapshot.cpu_freq_ghz != null ? `${snapshot.cpu_freq_ghz.toFixed(2)} GHz` : "—"}</strong>
+                            </div>
+                            <div>
+                              <span className="muted-sm">{tr("Folyamatok", "Processes")}</span>
+                              <strong>{(snapshot.process_count ?? snapshot.running_apps_count ?? 0).toLocaleString(bcp47)}</strong>
+                            </div>
+                            <div>
+                              <span className="muted-sm">{tr("Fizikai / Logikai", "Cores / Threads")}</span>
+                              <strong>{`${snapshot.cpu_physical_cores} / ${snapshot.cpu_logical_cores}`}</strong>
+                            </div>
+                            <div>
+                              <span className="muted-sm">{tr("Üzemidő", "Uptime")}</span>
+                              <strong>{formatUptime(snapshot.uptime_secs)}</strong>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Clickable CPU / RAM / Thermal / Live Network Gauges */}
               <div className="mp-gauge-grid">
@@ -1088,9 +1413,14 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                     />
                   </div>
                   <span className="muted-sm">
-                    {trf("Load: {0} · Kattints a folyamatokhoz", "Load: {0} · Click for top processes", [
-                      snapshot.load_avg.map((v) => v.toFixed(2)).join("/"),
-                    ])}
+                    {snapshot.os_name.toLowerCase().includes("windows")
+                      ? trf("{0} · {1} folyamat · Kattints", "{0} · {1} processes · Click", [
+                          snapshot.cpu_freq_ghz != null ? `${snapshot.cpu_freq_ghz.toFixed(2)} GHz` : `${snapshot.cpu_logical_cores}T`,
+                          snapshot.process_count ?? snapshot.running_apps_count ?? 0,
+                        ])
+                      : trf("Load: {0} · Kattints a folyamatokhoz", "Load: {0} · Click for top processes", [
+                          snapshot.load_avg.map((v) => v.toFixed(2)).join("/"),
+                        ])}
                   </span>
                 </button>
 
@@ -1556,9 +1886,14 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                     const theme = getReachabilityTheme(p);
                     const comp = companies.find((c) => c.id === p.owner_company_id);
                     const ownerC = contacts.find((c) => c.id === p.owner_contact_id);
-                    const allowedNames = (p.allowed_contact_ids || [])
-                      .map((cid) => contacts.find((c) => c.id === cid)?.name)
-                      .filter(Boolean) as string[];
+                    const ownerLabel = comp?.name || ownerC?.name || p.owner_name || "";
+                    const allowedNames = Array.from(
+                      new Set(
+                        (p.allowed_contact_ids || [])
+                          .map((cid) => contacts.find((c) => c.id === cid)?.name)
+                          .filter((n): n is string => Boolean(n) && n !== ownerLabel)
+                      )
+                    );
                     const dispName = p.custom_name?.trim() || p.name;
                     const devKey = p.device_id || p.name || p.id;
                     const isLanOnline = theme.kind === "lan" && p.online;

@@ -326,7 +326,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
       const res = await bridge.planCapacity({
         sources: sourceUris,
         dest_dir: destDir,
-        expand_single_dir: sourceUris.length === 1,
+        expand_single_dir: false,
         skip_hidden_system: skipHiddenSystem,
         exclude_patterns: parsePatterns(excludeText),
       });
@@ -632,6 +632,18 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
     setPlanErr(null);
     setStatusMsg(null);
     try {
+      // Preserve selected root folder name when transferring a subset of children from a single expanded folder
+      let effectiveDestDir = destDir.trim();
+      if (
+        sourceUris.length === 1 &&
+        expandedDirs[sourceUris[0]] &&
+        !effectiveSelection.urisToTransfer.includes(sourceUris[0])
+      ) {
+        const rootBase = sourceUris[0].replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+        if (rootBase && !effectiveDestDir.replace(/[\\/]+$/, "").endsWith(`/${rootBase}`)) {
+          effectiveDestDir = `${effectiveDestDir.replace(/[\\/]+$/, "")}/${rootBase}`;
+        }
+      }
       const isSingleRenamed =
         effectiveSelection.urisToTransfer.length === 1 &&
         sourceUris.length === 1 &&
@@ -639,7 +651,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
         targetName.trim() !== origName;
       const job = await bridge.startTransfer({
         sources: effectiveSelection.urisToTransfer,
-        dest_dir: destDir.trim(),
+        dest_dir: effectiveDestDir,
         mode,
         verify_after_copy: verify,
         conflict_policy: conflict,

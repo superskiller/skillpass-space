@@ -4,12 +4,28 @@
  * "Directory does not exist" on Windows, and vice versa.
  */
 
+export function isWindowsBrowserHost(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const plat = `${navigator.platform || ""} ${navigator.userAgent || ""}`;
+  return /Win/i.test(plat);
+}
+
+export function isMacBrowserHost(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const plat = `${navigator.platform || ""} ${navigator.userAgent || ""}`;
+  return /Mac/i.test(plat) && !/iPhone|iPad|iPod/i.test(plat);
+}
+
 export function detectHostIsWindows(
   volumes: ReadonlyArray<{ uri?: string | null }>
 ): boolean {
-  return volumes.some((v) =>
-    /^local:\/\/\/[A-Za-z]:\//.test((v?.uri || "").trim())
-  );
+  if (volumes.some((v) => /^local:\/\/\/?[A-Za-z]:(?:\/|$)/.test((v?.uri || "").trim()))) {
+    return true;
+  }
+  if (volumes.length === 0) {
+    return isWindowsBrowserHost();
+  }
+  return false;
 }
 
 export function isForeignOsLocalUri(
@@ -29,7 +45,7 @@ export function isForeignOsLocalUri(
       clean.startsWith("local:///storage/emulated/")
     );
   }
-  return /^local:\/\/\/[A-Za-z]:(?:\/|$)/.test(clean);
+  return /^local:\/\/\/?[A-Za-z]:(?:\/|$)/.test(clean);
 }
 
 export function sanitizeSyncedLocalUriForHost(
@@ -47,4 +63,14 @@ export function sanitizeSyncedLocalUriForHost(
     return fallbackSync || fallbackHome || "local:///";
   }
   return fallbackHome || "local:///";
+}
+
+/** Normalizes mixed `/` and `\` slashes on Windows drive paths for clean UI display. */
+export function formatDisplayPath(raw: string | null | undefined): string {
+  const text = (raw || "").trim();
+  if (!text) return "";
+  if (/^[A-Za-z]:[\\/]/.test(text) || /^\\\\/.test(text)) {
+    return text.replace(/\//g, "\\").replace(/\\{2,}/g, (_m, offset) => (offset === 0 ? "\\\\" : "\\"));
+  }
+  return text;
 }

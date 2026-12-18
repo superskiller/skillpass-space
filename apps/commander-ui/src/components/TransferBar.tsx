@@ -32,6 +32,7 @@ import type {
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
 import { estimateTransferEtaSeconds, formatTransferEta } from "../utils/transferEta";
+import { formatDisplayPath } from "../utils/pathSanitize";
 
 interface TransferBarProps {
   jobs: TransferJob[];
@@ -193,9 +194,9 @@ export const TransferBar: React.FC<TransferBarProps> = ({
   const statusLineText = latest.pause_reason
     ? latest.pause_reason
     : latest.current_file
-      ? latest.current_file
+      ? formatDisplayPath(latest.current_file)
       : latest.source_summary && latest.dest_dir
-        ? `${latest.source_summary} → ${latest.dest_dir}`
+        ? `${formatDisplayPath(latest.source_summary)} → ${formatDisplayPath(latest.dest_dir)}`
         : "";
 
   return (
@@ -460,8 +461,8 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   — {tr("Átvitel részletei és helyreállítás", "Inspector & Recovery")}
                 </h3>
                 <div className="muted-sm">
-                  {inspectorJob.source_summary || "?"} →{" "}
-                  <code>{inspectorJob.dest_dir || "?"}</code>
+                  {formatDisplayPath(inspectorJob.source_summary) || "?"} →{" "}
+                  <code>{formatDisplayPath(inspectorJob.dest_dir) || "?"}</code>
                 </div>
               </div>
               <button

@@ -874,6 +874,41 @@ fn set_autostart_enabled(_app: tauri::AppHandle, _enabled: bool) -> Result<bool,
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(base) = std::env::var_os("FILEPASS_CONFIG_DIR")
+            .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
+            .or_else(|| std::env::var_os("LOCALAPPDATA"))
+            .or_else(|| std::env::var_os("HOME"))
+            .or_else(|| std::env::var_os("USERPROFILE"))
+        {
+            let log_dir = std::path::PathBuf::from(base).join("skillpass-crash");
+            let _ = std::fs::create_dir_all(&log_dir);
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let loc = info
+                .location()
+                .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+                .unwrap_or_else(|| "unknown".to_string());
+            let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
+                s.to_string()
+            } else if let Some(s) = info.payload().downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "non-string panic payload".to_string()
+            };
+            let entry = format!(
+                "timestamp_s={ts}\nos={}/{}\nlocation={loc}\npayload={payload}\n",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            );
+            let _ = std::fs::write(log_dir.join("last_crash.log"), entry);
+        }
+        default_hook(info);
+    }));
+
     #[cfg(target_os = "windows")]
     let _single_instance_guard = match acquire_windows_single_instance_or_focus() {
         Some(g) => g,

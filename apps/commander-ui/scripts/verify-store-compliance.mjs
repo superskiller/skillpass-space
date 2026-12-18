@@ -145,6 +145,26 @@ if (
   );
 }
 
+const customNshMap = nsisCfg?.customLanguageFiles || {};
+for (const reqLang of ["Hungarian", "Romanian", "Slovak", "SerbianLatin"]) {
+  const relNsh = customNshMap[reqLang];
+  const fullNsh = relNsh ? path.join(ROOT, "src-tauri", relNsh) : "";
+  if (!fullNsh || !fs.existsSync(fullNsh)) {
+    fail(`Missing NSIS customLanguageFiles entry for ${reqLang}: ${relNsh || "(unset)"}`);
+    continue;
+  }
+  const buf = fs.readFileSync(fullNsh);
+  const hasBom = buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
+  const txt = buf.toString("utf8");
+  const missingKeys = ["createDesktop", "deleteAppData", "alreadyInstalled", "noPermissionToCloseApp"].filter(
+    (k) => !txt.includes(`LangString ${k} `)
+  );
+  if (!hasBom || missingKeys.length > 0) {
+    fail(`NSIS ${reqLang}.nsh invalid (hasBom=${hasBom}, missing=${missingKeys.join(",")})`);
+  }
+}
+pass("Custom UTF-8 BOM NSIS language files verified for Hungarian, Romanian, Slovak, SerbianLatin");
+
 // 7. Sovereign EU Cosmos default & zero Big-Tech lock-in checks
 const syncConfigRs = fs.readFileSync(
   path.resolve(ROOT, "..", "..", "crates", "filepass-sync", "src", "config.rs"),

@@ -88,6 +88,7 @@ import {
 import { fmtShortcut } from "./utils/platform";
 import {
   detectHostIsWindows,
+  isForeignOsLocalUri,
   sanitizeSyncedLocalUriForHost,
 } from "./utils/pathSanitize";
 import { writeCachedSovereignty } from "./utils/sovereignty";
@@ -580,25 +581,35 @@ const MainSpaceApp: React.FC = () => {
     syncAndroidTheme(theme === "dark");
   }, [theme]);
 
+  const leftDirSigRef = useRef<string>("");
+  const rightDirSigRef = useRef<string>("");
+  const activePollSideRef = useRef<{ leftUri: string; rightUri: string }>({
+    leftUri: "",
+    rightUri: "",
+  });
+
   const loadDir = useCallback(
     async (
       side: "left" | "right",
       uri: string,
       hiddenOverride?: boolean,
-      recordHistory = true
+      recordHistory = true,
+      silent = false
     ) => {
       const setter = side === "left" ? setLeft : setRight;
       const effectiveHidden = hiddenOverride ?? showHidden;
-      setter((prev) => ({
-        ...prev,
-        loading: true,
-        error: null,
-        tabs: prev.tabs.map((tb) =>
-          tb.id === prev.activeTabId
-            ? { ...tb, uri, title: tabTitleFromUri(uri) }
-            : tb
-        ),
-      }));
+      if (!silent) {
+        setter((prev) => ({
+          ...prev,
+          loading: true,
+          error: null,
+          tabs: prev.tabs.map((tb) =>
+            tb.id === prev.activeTabId
+              ? { ...tb, uri, title: tabTitleFromUri(uri) }
+              : tb
+          ),
+        }));
+      }
 
       try {
         const res = await api.listDir(uri, effectiveHidden);
@@ -612,21 +623,37 @@ const MainSpaceApp: React.FC = () => {
               nextIdx = nextHistory.length - 1;
             }
           }
+          const prevUriMap = new Set(res.entries.map((e) => e.uri));
+          const preservedSelected = new Set(
+            Array.from(prev.selected).filter((u) => prevUriMap.has(u))
+          );
+          const cursorIdx = (() => {
+            if (silent) {
+              const curUri = prev.entries[prev.cursor]?.uri;
+              if (curUri) {
+                const kept = res.entries.findIndex((e) => e.uri === curUri);
+                if (kept >= 0) return kept;
+              }
+              return Math.min(prev.cursor, Math.max(0, res.entries.length - 1));
+            }
+            if (!res.focus_name) return 0;
+            const idx = res.entries.findIndex((e) => e.name === res.focus_name);
+            return idx >= 0 ? idx : 0;
+          })();
           return {
             ...prev,
             entries: res.entries,
             parentUri: res.parent_uri,
             loading: false,
-            cursor: (() => {
-              if (!res.focus_name) return 0;
-              const idx = res.entries.findIndex((e) => e.name === res.focus_name);
-              return idx >= 0 ? idx : 0;
-            })(),
-            selected: (() => {
-              if (!res.focus_name) return new Set();
-              const hit = res.entries.find((e) => e.name === res.focus_name);
-              return hit ? new Set([hit.uri]) : new Set();
-            })(),
+            error: null,
+            cursor: cursorIdx,
+            selected: silent
+              ? preservedSelected
+              : (() => {
+                  if (!res.focus_name) return new Set();
+                  const hit = res.entries.find((e) => e.name === res.focus_name);
+                  return hit ? new Set([hit.uri]) : new Set();
+                })(),
             history: nextHistory,
             historyIdx: nextIdx,
             tabs: prev.tabs.map((tb) =>
@@ -637,11 +664,48 @@ const MainSpaceApp: React.FC = () => {
           };
         });
       } catch (e) {
-        setter((prev) => ({
-          ...prev,
-          loading: false,
-          error: e instanceof Error ? e.message : String(e),
-        }));
+        const msg = e instanceof Error ? e.message : String(e);
+        if (!silent && /does not exist|not a directory/i.test(msg)) {
+          const curVols = await api.listVolumes().catch(() => [] as VolumeInfo[]);
+          const hostIsWin = detectHostIsWindows(curVols);
+          const fbHome = curVols[0]?.uri || "local:///";
+          const fbSync = curVols[1]?.uri || fbHome;
+          if (isForeignOsLocalUri(uri, hostIsWin) || (fbHome !== "local:///" && uri !== fbHome)) {
+            const safeTarget = sanitizeSyncedLocalUriForHost(uri, fbHome, fbSync, hostIsWin);
+            const fallbackUri = safeTarget !== uri ? safeTarget : fbHome;
+            if (fallbackUri && fallbackUri !== uri) {
+              try {
+                const res = await api.listDir(fallbackUri, effectiveHidden);
+                setter((prev) => ({
+                  ...prev,
+                  entries: res.entries,
+                  parentUri: res.parent_uri,
+                  loading: false,
+                  error: null,
+                  cursor: 0,
+                  selected: new Set(),
+                  history: [res.uri],
+                  historyIdx: 0,
+                  tabs: prev.tabs.map((tb) =>
+                    tb.id === prev.activeTabId
+                      ? { ...tb, uri: res.uri, title: tabTitleFromUri(res.uri) }
+                      : tb
+                  ),
+                }));
+                return;
+              } catch {
+                // fall through to standard error state
+              }
+            }
+          }
+        }
+        if (!silent) {
+          setter((prev) => ({
+            ...prev,
+            loading: false,
+            error: msg,
+          }));
+        }
       }
     },
     [showHidden]
@@ -725,6 +789,7 @@ const MainSpaceApp: React.FC = () => {
     right.tabs.find((tb) => tb.id === right.activeTabId)?.uri || "local:///";
   const activeUri = activeSide === "left" ? leftUri : rightUri;
   const oppositeUri = activeSide === "left" ? rightUri : leftUri;
+  activePollSideRef.current = { leftUri, rightUri };
 
   const persistWorkspace = useCallback(
     async (
@@ -885,9 +950,39 @@ const MainSpaceApp: React.FC = () => {
   );
 
   useEffect(() => {
+    const pollPanesOnce = async () => {
+      if (document.visibilityState === "hidden" || activeApp !== "filepass") return;
+      const { leftUri: lUri, rightUri: rUri } = activePollSideRef.current;
+      const checkSide = async (
+        side: "left" | "right",
+        uri: string,
+        sigRef: React.MutableRefObject<string>
+      ) => {
+        if (!uri || !uri.startsWith("local://")) return;
+        try {
+          const res = await api.dirSig(uri, showHidden);
+          const scopedSig = `${uri}|${res.signature}`;
+          if (sigRef.current.startsWith(`${uri}|`) && sigRef.current !== scopedSig) {
+            sigRef.current = scopedSig;
+            void loadDir(side, uri, undefined, false, true);
+          } else {
+            sigRef.current = scopedSig;
+          }
+        } catch {
+          // ignore transient dir-sig poll errors
+        }
+      };
+      await Promise.all([
+        checkSide("left", lUri, leftDirSigRef),
+        checkSide("right", rUri, rightDirSigRef),
+      ]);
+    };
+
     const onFocusOrVisible = () => {
-      if (document.visibilityState !== "hidden") {
-        void refreshVolumes(false);
+      if (document.visibilityState === "hidden") return;
+      void refreshVolumes(false);
+      if (activeApp === "filepass") {
+        void pollPanesOnce();
       }
     };
     const onNativeVolumesChanged = () => {
@@ -906,13 +1001,18 @@ const MainSpaceApp: React.FC = () => {
       }
     }, 4000);
 
+    const dirWatchTimer = window.setInterval(() => {
+      void pollPanesOnce();
+    }, 2500);
+
     return () => {
       window.removeEventListener("focus", onFocusOrVisible);
       document.removeEventListener("visibilitychange", onFocusOrVisible);
       window.removeEventListener("skillpass:volumes-changed", onNativeVolumesChanged);
       window.clearInterval(pollTimer);
+      window.clearInterval(dirWatchTimer);
     };
-  }, [activeApp, refreshVolumes]);
+  }, [activeApp, loadDir, refreshVolumes, showHidden]);
 
   const refreshCatalogVolumes = useCallback(async () => {
     try {
@@ -1022,6 +1122,7 @@ const MainSpaceApp: React.FC = () => {
           .catch(() => null)
           .finally(() => setTermsChecking(false));
         api.listProfiles().then((reg) => setProfileRegistry(reg)).catch(() => null);
+        let lastLivePaneRefreshMs = 0;
         cleanupWs = await subscribeTransferEvents((ev) => {
           if (ev.type === "job_updated") {
             setJobs((prev) => {
@@ -1033,18 +1134,21 @@ const MainSpaceApp: React.FC = () => {
               }
               return [ev.job, ...prev];
             });
-            if (
+            const isTerminal =
               ev.job.status === "completed" ||
-              ev.job.status === "completed_with_errors"
-            ) {
+              ev.job.status === "completed_with_errors" ||
+              ev.job.status === "cancelled";
+            const nowMs = Date.now();
+            if (isTerminal || (ev.job.status === "running" && nowMs - lastLivePaneRefreshMs > 2000)) {
+              lastLivePaneRefreshMs = nowMs;
               setLeft((l) => {
                 const u = l.tabs.find((tb) => tb.id === l.activeTabId)?.uri;
-                if (u) loadDir("left", u);
+                if (u) void loadDir("left", u, undefined, false, true);
                 return l;
               });
               setRight((r) => {
                 const u = r.tabs.find((tb) => tb.id === r.activeTabId)?.uri;
-                if (u) loadDir("right", u);
+                if (u) void loadDir("right", u, undefined, false, true);
                 return r;
               });
             }
@@ -3232,9 +3336,10 @@ const MainSpaceApp: React.FC = () => {
       },
       {
         id: "cmd-app-clippass",
-        title: tr(
-          "ClipPass — Okos vágólap, promptok, SKILL.md, guardrail & gyorsvezérlő (⌘⇧V)",
-          "ClipPass — Smart clipboard, prompts, SKILL.md, guardrails & quick launcher (⌘⇧V)"
+        title: trf(
+          "ClipPass — Okos vágólap, promptok, SKILL.md, guardrail & gyorsvezérlő ({0})",
+          "ClipPass — Smart clipboard, prompts, SKILL.md, guardrails & quick launcher ({0})",
+          [fmtShortcut("Ctrl+Shift+V")]
         ),
         category: "App",
         run: () => setActiveApp("clippass"),

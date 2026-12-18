@@ -62,6 +62,7 @@ import { AccountMenu } from "./AccountMenu";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { SkillPassLogo } from "./SkillPassLogo";
 import type { SettingsTab } from "./SettingsModal";
+import { fmtShortcut } from "../utils/platform";
 import { readCachedSovereignty } from "../utils/sovereignty";
 
 interface AppTopbarProps {
@@ -455,7 +456,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     onRefreshHistory: onRefreshHistory || (() => {}),
   };
 
-  const currentVerStr = `v${updateStatus?.current_version || "2.29.0"}`;
+  const currentVerStr = `v${updateStatus?.current_version || "2.30.0"}`;
   const hasNewUpdate = Boolean(
     !capabilities.storeMobileRestricted && updateStatus?.update_available
   );
@@ -691,11 +692,11 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             title={
               searchScope === "everywhere"
                 ? tr("Keresés mindenhol (Vault)", "Search everywhere (Vault)")
-                : tr("Gyors parancs & munkatér keresés (⌘K)", "Command & workspace search (⌘K)")
+                : trf("Gyors parancs & munkatér keresés ({0})", "Command & workspace search ({0})", [fmtShortcut("Ctrl+K")])
             }
           >
             <Search size={14} />
-            <span>{tr("Keresés (⌘K)", "Search (⌘K)")}</span>
+            <span>{trf("Keresés ({0})", "Search ({0})", [fmtShortcut("Ctrl+K")])}</span>
           </button>
 
           <div className="sp-search-scope">
@@ -721,7 +722,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             </button>
           </div>
 
-          <kbd className="sp-search-kbd">⌘K</kbd>
+          <kbd className="sp-search-kbd">{fmtShortcut("Ctrl+K")}</kbd>
         </div>
 
         {/* Right Compact Ring Gauges + Activation Sync Pill + Utilities */}
@@ -832,7 +833,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             className={`sp-deck-trigger-btn ${deckOpen ? "open" : ""}`}
             onClick={() => setDeckOpen((o) => !o)}
             aria-expanded={deckOpen}
-            title={tr("Space Control Deck lenyitása (⌘⇧Space)", "Toggle Space Deck")}
+            title={trf("Space Control Deck lenyitása ({0})", "Toggle Space Deck ({0})", [fmtShortcut("Ctrl+Shift+Space")])}
           >
             <span>{deckOpen ? (tr("Bezár", "Close")) : "Space Deck"}</span>
             {deckOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
@@ -859,7 +860,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               type="button"
               className="icon-btn sp-header-icon-btn"
               onClick={onOpenQuickClipPass}
-              title={tr("ClipPass Gyorsvezérlő (⌘⇧V)", "ClipPass Quick Controller (⌘⇧V)")}
+              title={trf("ClipPass Gyorsvezérlő ({0})", "ClipPass Quick Controller ({0})", [fmtShortcut("Ctrl+Shift+V")])}
               aria-label="ClipPass"
             >
               <Clipboard size={15} />

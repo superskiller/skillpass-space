@@ -40,6 +40,11 @@ import {
 } from "lucide-react";
 import { api, getRawFileUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import {
+  detectHostIsWindows,
+  isForeignOsLocalUri,
+  sanitizeSyncedLocalUriForHost,
+} from "../utils/pathSanitize";
 import type {
   BrowseEstimateDto,
   BrowseMachineDriveDto,
@@ -280,18 +285,30 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
         setQuickPlaces(qp);
         const selfMachine = qp.machines.find((m) => m.is_self);
         if (selfMachine) setSelectedMachineId(selfMachine.id || "self");
-        if (!initialUri || initialUri.trim() === "local:///") {
-          const best =
-            (mode === "save" ? pinnedSaveUri || qp.default_save_uri : null) ||
-            qp.quick_folders[0]?.uri ||
-            qp.volumes[0]?.uri;
-          if (best) void loadDir(best, showHidden);
+        const hostIsWin = detectHostIsWindows(qp.volumes || []);
+        const fallbackUri =
+          (mode === "save" ? pinnedSaveUri || qp.default_save_uri : null) ||
+          qp.quick_folders[0]?.uri ||
+          qp.volumes[0]?.uri ||
+          "local:///";
+        const sanitizedInit = sanitizeSyncedLocalUriForHost(
+          initialUri || fallbackUri,
+          qp.quick_folders[0]?.uri || qp.volumes[0]?.uri || "local:///",
+          qp.default_save_uri || qp.quick_folders[0]?.uri || "local:///",
+          hostIsWin
+        );
+        if (!initialUri || initialUri.trim() === "local:///" || isForeignOsLocalUri(initialUri, hostIsWin)) {
+          if (sanitizedInit) void loadDir(sanitizedInit, showHidden);
         }
       })
       .catch(() => {
         // ignore quick places failure
       });
-    void loadDir(initialUri || pinnedSaveUri || "local:///", showHidden);
+    const hostWinGuess = detectHostIsWindows([]);
+    const startUri = isForeignOsLocalUri(initialUri, hostWinGuess)
+      ? pinnedSaveUri || "local:///"
+      : initialUri || pinnedSaveUri || "local:///";
+    void loadDir(startUri, showHidden);
     return () => {
       mounted = false;
     };
@@ -1265,7 +1282,20 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
                 <div className="bp-side-head">
                   <span className="bp-side-title">{tr("Gyorshelyek", "Quick Places")}</span>
                 </div>
-                {quickPlaces.quick_folders.map((qf) => (
+                {quickPlaces.quick_folders.map((qf) => {
+                  const locLabel =
+                    qf.kind === "home" || qf.label === "Home"
+                      ? tr("Saját mappa", "Home")
+                      : qf.kind === "desktop" || qf.label === "Desktop"
+                        ? tr("Asztal", "Desktop")
+                        : qf.kind === "downloads" || qf.label === "Downloads"
+                          ? tr("Letöltések", "Downloads")
+                          : qf.kind === "documents" || qf.label === "Documents"
+                            ? tr("Dokumentumok", "Documents")
+                            : qf.kind === "pictures" || qf.label === "Pictures"
+                              ? tr("Képek", "Pictures")
+                              : qf.label;
+                  return (
                   <button
                     key={`${qf.id}_${qf.uri}`}
                     type="button"
@@ -1276,9 +1306,10 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
                     }}
                   >
                     {quickFolderIcon(qf.kind)}
-                    <span className="bp-side-label">{qf.label}</span>
+                    <span className="bp-side-label">{locLabel}</span>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             )}
 

@@ -409,7 +409,7 @@ export const AppRail: React.FC<AppRailProps> = ({
           title={trf("Munkatér kedvencei: {0} (kattints a váltáshoz)", "Workspace favorites: {0} (click to switch)", [activeWorkspaceName])}
         >
           <span className="rail-ws-dot">{activeWorkspaceName.slice(0, 2).toUpperCase()}</span>
-          <span className="truncate">{activeWorkspaceName}</span>
+          <span className="rail-ws-label">{activeWorkspaceName}</span>
         </button>
       )}
 

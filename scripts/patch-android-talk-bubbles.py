@@ -662,17 +662,29 @@ class TalkPushForegroundService : Service() {{
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .build()
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
-      startForeground(FG_NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-    }} else {{
-      startForeground(FG_NOTIF_ID, notif)
+    try {{
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
+        startForeground(FG_NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+      }} else {{
+        startForeground(FG_NOTIF_ID, notif)
+      }}
+    }} catch (_: Throwable) {{
+      stopSelf()
+      return START_NOT_STICKY
     }}
 
     if (!running) {{
       running = true
       worker = Thread {{ pollLoop() }}.also {{ it.start() }}
     }}
-    return START_STICKY
+    return START_NOT_STICKY
+  }}
+
+  override fun onTimeout(startId: Int, fgsType: Int) {{
+    running = false
+    worker?.interrupt()
+    worker = null
+    stopSelf()
   }}
 
   override fun onDestroy() {{
@@ -940,7 +952,8 @@ def patch_main_activity(main_act_path: Path) -> None:
           .putBoolean(TalkNotificationHelper.PREF_BG_ENABLED, bgEnabled)
           .apply()
         val svcIntent = Intent(activity, TalkPushForegroundService::class.java)
-        if (bgEnabled && daemonUrl.isNotBlank()) {
+        val canStartFg = bgEnabled && daemonUrl.isNotBlank() && TalkNotificationHelper.areNotificationsGranted(activity)
+        if (canStartFg) {
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             activity.startForegroundService(svcIntent)
           } else {
@@ -949,7 +962,7 @@ def patch_main_activity(main_act_path: Path) -> None:
         } else {
           activity.stopService(svcIntent)
         }
-        true
+        canStartFg
       } catch (_: Exception) {
         false
       }

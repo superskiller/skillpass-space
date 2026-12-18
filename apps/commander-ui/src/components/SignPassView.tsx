@@ -5,7 +5,10 @@ import { getStroke } from "perfect-freehand";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Award,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,16 +18,17 @@ import {
   FolderKanban,
   FolderOpen,
   KeyRound,
-  Lock,
   PenTool,
   Plus,
   RefreshCw,
+  Search,
   Send,
-  ShieldAlert,
+  Settings2,
   ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { api } from "../api/client";
@@ -33,14 +37,12 @@ import type {
   CompanyDto,
   ContactDto,
   ProjectDto,
-  SignPassDocMdpMode,
   SignPassEnvelopeDto,
   SignPassFieldDto,
   SignPassFieldType,
   SignPassLegalCapacity,
   SignPassLevel,
   SignPassProviderConfigDto,
-  SignPassRole,
   SignPassSignerDto,
   SignPassStateResponseDto,
   SignPassVerifyReportDto,
@@ -57,13 +59,10 @@ import { ModuleSkeleton } from "./ModuleSkeleton";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-type SignPassTab =
-  | "envelopes"
-  | "editor"
-  | "templates"
-  | "review"
-  | "digital_id"
-  | "providers";
+type SignPassMode = "home" | "wizard" | "tools";
+type WizardStep = 1 | 2 | 3 | 4;
+type ToolsSubTab = "verify" | "digital_id" | "providers" | "templates";
+type SigningAudience = "self" | "others";
 
 interface SignPassViewProps {
   onNotify?: (msg: string, isError?: boolean) => void;
@@ -77,7 +76,7 @@ interface SignPassViewProps {
   onOpenExternalUrl?: (url: string) => void;
 }
 
-const ROLE_COLORS: Record<SignPassRole, string> = {
+const ROLE_COLORS: Record<string, string> = {
   preparer: "#64748b",
   approver: "#d97706",
   signer: "#2563eb",
@@ -85,20 +84,15 @@ const ROLE_COLORS: Record<SignPassRole, string> = {
   observer: "#059669",
 };
 
-const FIELD_TYPES: Array<{ id: SignPassFieldType; hu: string; en: string }> = [
+const WIZARD_FIELD_TOOLS: Array<{ id: SignPassFieldType; hu: string; en: string }> = [
   { id: "signature", hu: "Aláírás", en: "Signature" },
-  { id: "initials", hu: "Szignó / Monogram", en: "Initials" },
-  { id: "date_signed", hu: "Dátum", en: "Date Signed" },
-  { id: "text", hu: "Szövegmező", en: "Text Input" },
-  { id: "checkbox", hu: "Jelölőnégyzet", en: "Checkbox" },
-  { id: "radio", hu: "Választógomb", en: "Radio Button" },
-  { id: "dropdown", hu: "Legördülő lista", en: "Dropdown" },
-  { id: "company_stamp", hu: "Céges bélyegző", en: "Company Stamp" },
-  { id: "attachment_request", hu: "Melléklet kérés", en: "Attachment" },
-  { id: "variable_token", hu: "{{Változó}}", en: "{{Variable}}" },
+  { id: "initials", hu: "Monogram", en: "Initials" },
+  { id: "date_signed", hu: "Dátum", en: "Date" },
+  { id: "company_stamp", hu: "Bélyegző", en: "Stamp" },
+  { id: "text", hu: "Szöveg", en: "Text" },
 ];
 
-const SIGNPASS_CACHE_KEY = "signpass_v1";
+const SIGNPASS_CACHE_KEY = "signpass_v2";
 
 function getSvgPathFromStroke(stroke: number[][]): string {
   if (!stroke.length) return "";
@@ -132,7 +126,7 @@ function formatStatusLabel(
     case "voided":
     case "expired":
     case "failed":
-      return { label: tr("Elutasítva / Visszavonva", "Declined / Voided"), tone: "danger" };
+      return { label: tr("Visszavonva / Sikertelen", "Voided / Failed"), tone: "danger" };
     default:
       return { label: tr("Tervezet", "Draft"), tone: "muted" };
   }
@@ -154,29 +148,36 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
   const [data, setData] = useState<SignPassStateResponseDto | null>(cached);
   const [loading, setLoading] = useState<boolean>(!cached);
   const [busy, setBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState<SignPassTab>("envelopes");
+
+  // Calm 3-mode UX state
+  const [mode, setMode] = useState<SignPassMode>("home");
+  const [wizStep, setWizStep] = useState<WizardStep>(1);
+  const [toolsTab, setToolsTab] = useState<ToolsSubTab>("verify");
+  const [audience, setAudience] = useState<SigningAudience>("self");
+  const [completedBanner, setCompletedBanner] = useState<string | null>(null);
+
   const [searchQ, setSearchQ] = useState("");
   const [selectedId, setSelectedId] = useState<string>(cached?.store.envelopes[0]?.id || "");
   const [projects, setProjects] = useState<ProjectDto[]>([]);
   const [contacts, setContacts] = useState<ContactDto[]>([]);
   const [companies, setCompanies] = useState<CompanyDto[]>([]);
 
-  // Quick create draft form
-  const [newTitle, setNewTitle] = useState("");
-  const [newBody, setNewBody] = useState("");
-  const [newProjectId, setNewProjectId] = useState("");
-  const [newTemplateId, setNewTemplateId] = useState("");
-  const [newProviderId, setNewProviderId] = useState("prov_skillpass_digital_id");
-  const [newLevel, setNewLevel] = useState<SignPassLevel>("ades");
-  const [newDocMdp, setNewDocMdp] = useState<SignPassDocMdpMode>("lock_on_final");
+  // Step 1: Document fields
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftProjectId, setDraftProjectId] = useState("");
+  const [draftTemplateId, setDraftTemplateId] = useState("");
+  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
+  const [dragOver, setDragOver] = useState(false);
 
-  // Signer quick add
+  // Step 2: Signers & Provider
+  const [draftProviderId, setDraftProviderId] = useState("prov_skillpass_digital_id");
+  const [draftLevel, setDraftLevel] = useState<SignPassLevel>("ades");
   const [signerName, setSignerName] = useState("");
   const [signerEmail, setSignerEmail] = useState("");
-  const [signerRole, setSignerRole] = useState<SignPassRole>("signer");
   const [signerCapacity, setSignerCapacity] = useState<SignPassLegalCapacity>("personal");
+  const [showContactsDrawer, setShowContactsDrawer] = useState(false);
 
-  // Visual Editor & pdf.js state
+  // Step 3: Visual PDF canvas
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const [pdfPageCount, setPdfPageCount] = useState(1);
@@ -186,18 +187,19 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
   const [activeToolSignerId, setActiveToolSignerId] = useState("");
   const [selectedFieldId, setSelectedFieldId] = useState("");
 
-  // Freehand Signature Pad (`perfect-freehand`)
+  // Freehand signature pad modal
   const [sigPadOpen, setSigPadOpen] = useState(false);
   const [sigPoints, setSigPoints] = useState<Array<[number, number, number]>>([]);
   const [sigStrokes, setSigStrokes] = useState<Array<Array<[number, number, number]>>>([]);
   const [sigLabel, setSigLabel] = useState("");
 
-  // Prepared-for-Me draft points
-  const [reviewPointsText, setReviewPointsText] = useState("");
-  const [reviewRiskText, setReviewRiskText] = useState("");
-  const [reviewAnonimChecked, setReviewAnonimChecked] = useState(true);
+  // Tools: Verify, Digital ID, Providers, Templates
+  const [certCn, setCertCn] = useState("");
+  const [certOrg, setCertOrg] = useState("");
+  const [certEmail, setCertEmail] = useState("");
+  const [certInstallOs, setCertInstallOs] = useState(true);
+  const [verifyReport, setVerifyReport] = useState<SignPassVerifyReportDto | null>(null);
 
-  // Template & Bulk Send
   const [tplName, setTplName] = useState("");
   const [tplBody, setTplBody] = useState("");
   const [bulkTplId, setBulkTplId] = useState("");
@@ -205,18 +207,9 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     "name,email,legal_capacity,company_name\nNagy Eszter,eszter@pelda.hu,personal,\nKiss Gábor,gabor@ceg.hu,company,Példa Kft."
   );
 
-  // 0 Ft Digital ID form
-  const [certLabel, setCertLabel] = useState("");
-  const [certCn, setCertCn] = useState("");
-  const [certOrg, setCertOrg] = useState("");
-  const [certEmail, setCertEmail] = useState("");
-  const [certInstallOs, setCertInstallOs] = useState(true);
-  const [verifyReport, setVerifyReport] = useState<SignPassVerifyReportDto | null>(null);
-
-  // Provider configuration editing
   const [editProvider, setEditProvider] = useState<SignPassProviderConfigDto | null>(null);
   const [providerSecretInput, setProviderSecretInput] = useState("");
-  const [openGuideId, setOpenGuideId] = useState<string>("prov_adobe_sign");
+  const [openGuideId, setOpenGuideId] = useState<string>("");
 
   const loadAll = useCallback(async () => {
     try {
@@ -231,61 +224,35 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
       setProjects(prj);
       setContacts(cnt);
       setCompanies(cmp);
-      if (res.store.envelopes.length > 0 && !selectedId) {
-        setSelectedId(res.store.envelopes[0].id);
-      }
       if (res.store.templates.length > 0 && !bulkTplId) {
         setBulkTplId(res.store.templates[0].id);
       }
+      return res;
     } catch (e) {
       onNotify?.(
         trf("SignPass betöltési hiba: {0}", "Failed to load SignPass: {0}", [String(e)]),
         true
       );
+      return null;
     } finally {
       setLoading(false);
     }
-  }, [bulkTplId, onNotify, selectedId, trf]);
+  }, [bulkTplId, onNotify, trf]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
-
-  // Handle deep links from ProjectPass (`initialEnvelopeId`) or FilePass (`initialSourceUri`)
-  useEffect(() => {
-    if (initialEnvelopeId) {
-      setSelectedId(initialEnvelopeId);
-      setActiveTab("envelopes");
-      onConsumeInitialContext?.();
-    } else if (initialSourceUri) {
-      const cleanName = initialSourceUri.split(/[\\/]/).pop() || "Szerződés.pdf";
-      setBusy(true);
-      api
-        .signpassCreateEnvelope({
-          title: cleanName.replace(/\.pdf$/i, ""),
-          source_file_name: cleanName,
-          source_uri: initialSourceUri,
-        })
-        .then((env) => {
-          setSelectedId(env.id);
-          setActiveTab("editor");
-          onNotify?.(trf("PDF betöltve a SignPass-ba: {0}", "Loaded PDF into SignPass: {0}", [cleanName]));
-          void loadAll();
-        })
-        .catch((e) => onNotify?.(String(e), true))
-        .finally(() => {
-          setBusy(false);
-          onConsumeInitialContext?.();
-        });
-    }
-  }, [initialEnvelopeId, initialSourceUri, loadAll, onConsumeInitialContext, onNotify, trf]);
 
   const envelopes = data?.store.envelopes ?? [];
   const providers = data?.store.providers ?? [];
   const templates = data?.store.templates ?? [];
   const certs = data?.store.local_certs ?? [];
   const stamps = data?.store.stamps ?? [];
-  const auditChain = data?.store.audit_chain ?? [];
+
+  const selectedEnv: SignPassEnvelopeDto | null = useMemo(
+    () => envelopes.find((e) => e.id === selectedId) || null,
+    [envelopes, selectedId]
+  );
 
   const filteredEnvelopes = useMemo(() => {
     const q = searchQ.trim().toLowerCase();
@@ -298,10 +265,70 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     );
   }, [envelopes, searchQ]);
 
-  const selectedEnv: SignPassEnvelopeDto | null = useMemo(
-    () => envelopes.find((e) => e.id === selectedId) || envelopes[0] || null,
-    [envelopes, selectedId]
-  );
+  const startFreshWizard = (targetAudience: SigningAudience) => {
+    setSelectedId("");
+    setDraftTitle("");
+    setDraftProjectId("");
+    setDraftTemplateId("");
+    setPendingPdfFile(null);
+    setAudience(targetAudience);
+    setDraftProviderId("prov_skillpass_digital_id");
+    setDraftLevel(targetAudience === "self" ? "ades" : "ades");
+    setCompletedBanner(null);
+    setWizStep(1);
+    setMode("wizard");
+  };
+
+  const openEnvelopeInWizard = (env: SignPassEnvelopeDto, targetStep?: WizardStep) => {
+    setSelectedId(env.id);
+    setDraftTitle(env.title);
+    setDraftProjectId(env.project_id || "");
+    setDraftTemplateId(env.template_id || "");
+    setDraftProviderId(env.provider_id || "prov_skillpass_digital_id");
+    setDraftLevel(env.requested_level);
+    setAudience(env.signers.length > 1 || env.provider_kind !== "skillpass_digital_id" ? "others" : "self");
+    setCompletedBanner(null);
+    setPdfPageIdx(0);
+    setWizStep(targetStep ?? (env.source_file_name ? 3 : 1));
+    setMode("wizard");
+  };
+
+  // Deep links from FilePass or ProjectPass
+  useEffect(() => {
+    if (initialEnvelopeId) {
+      const hit = envelopes.find((e) => e.id === initialEnvelopeId);
+      if (hit) openEnvelopeInWizard(hit, 3);
+      else {
+        setSelectedId(initialEnvelopeId);
+        setWizStep(3);
+        setMode("wizard");
+      }
+      onConsumeInitialContext?.();
+    } else if (initialSourceUri) {
+      const cleanName = initialSourceUri.split(/[\\/]/).pop() || "Szerződés.pdf";
+      setBusy(true);
+      api
+        .signpassCreateEnvelope({
+          title: cleanName.replace(/\.pdf$/i, ""),
+          source_file_name: cleanName,
+          source_uri: initialSourceUri,
+        })
+        .then((env) => {
+          setSelectedId(env.id);
+          setDraftTitle(env.title);
+          setAudience("self");
+          setWizStep(2);
+          setMode("wizard");
+          onNotify?.(trf("PDF betöltve a SignPass-ba: {0}", "Loaded PDF into SignPass: {0}", [cleanName]));
+          void loadAll();
+        })
+        .catch((e) => onNotify?.(String(e), true))
+        .finally(() => {
+          setBusy(false);
+          onConsumeInitialContext?.();
+        });
+    }
+  }, [envelopes, initialEnvelopeId, initialSourceUri, loadAll, onConsumeInitialContext, onNotify, trf]);
 
   useEffect(() => {
     if (selectedEnv && selectedEnv.signers.length > 0 && !activeToolSignerId) {
@@ -309,9 +336,9 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     }
   }, [activeToolSignerId, selectedEnv]);
 
-  // Render PDF page via local bundled pdfjs-dist worker whenever Visual Editor is active
+  // Render PDF page via local bundled pdfjs-dist worker in Wizard Step 3
   useEffect(() => {
-    if (activeTab !== "editor" || !selectedEnv) return;
+    if (mode !== "wizard" || wizStep !== 3 || !selectedEnv) return;
     let cancelled = false;
     setPdfRenderErr("");
     (async () => {
@@ -336,7 +363,7 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
       } catch (e) {
         if (!cancelled) {
           setPdfRenderErr(
-            trf("PDF előnézet render hiba: {0}", "PDF preview render error: {0}", [String(e)])
+            trf("PDF előnézet még nem elérhető — tölts fel PDF-et az 1. lépésben ({0}).", "PDF preview unavailable — upload a PDF in Step 1 ({0}).", [String(e)])
           );
         }
       }
@@ -344,74 +371,109 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeTab, pdfPageIdx, selectedEnv, selectedEnv?.updated_at_ms, trf]);
+  }, [mode, wizStep, pdfPageIdx, selectedEnv, selectedEnv?.updated_at_ms, trf]);
 
-  const handleCreateEnvelope = async () => {
-    if (!newTitle.trim()) return;
+  const fileToBase64 = async (file: File): Promise<string> => {
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  };
+
+  const ensureEnvelopeAndUpload = async (fileOverride?: File): Promise<SignPassEnvelopeDto | null> => {
+    const titleToUse =
+      draftTitle.trim() ||
+      fileOverride?.name.replace(/\.pdf$/i, "") ||
+      pendingPdfFile?.name.replace(/\.pdf$/i, "") ||
+      tr("Új aláírandó dokumentum", "New Document to Sign");
+    const prov = providers.find((p) => p.id === draftProviderId);
+
     setBusy(true);
     try {
-      const prov = providers.find((p) => p.id === newProviderId);
-      const created = await api.signpassCreateEnvelope({
-        title: newTitle.trim(),
-        body_text: newBody.trim(),
-        project_id: newProjectId,
-        template_id: newTemplateId,
-        provider_id: prov?.id || "prov_skillpass_digital_id",
-        provider_kind: prov?.kind || "skillpass_digital_id",
-        requested_level: newLevel,
-        doc_mdp_mode: newDocMdp,
-      });
-      setNewTitle("");
-      setNewBody("");
-      setSelectedId(created.id);
-      onNotify?.(tr("SignPass boríték létrehozva.", "SignPass envelope created."));
+      let env = selectedEnv;
+      if (!env) {
+        env = await api.signpassCreateEnvelope({
+          title: titleToUse,
+          project_id: draftProjectId,
+          template_id: draftTemplateId,
+          provider_id: prov?.id || "prov_skillpass_digital_id",
+          provider_kind: prov?.kind || "skillpass_digital_id",
+          requested_level: draftLevel,
+          doc_mdp_mode: "lock_on_final",
+        });
+        setSelectedId(env.id);
+      } else {
+        env = await api.signpassUpdateEnvelope(env.id, {
+          title: titleToUse,
+          project_id: draftProjectId,
+          provider_id: prov?.id,
+          provider_kind: prov?.kind,
+          requested_level: draftLevel,
+        });
+      }
+
+      const fileToUpload = fileOverride || pendingPdfFile;
+      if (fileToUpload && env) {
+        if (fileToUpload.size > 64 * 1024 * 1024) {
+          onNotify?.(tr("A PDF mérete meghaladja a 64 MB korlátot.", "PDF exceeds 64 MB limit."), true);
+        } else {
+          const b64 = await fileToBase64(fileToUpload);
+          env = await api.signpassUploadPdf(env.id, fileToUpload.name, b64);
+          setPendingPdfFile(null);
+          onNotify?.(trf("PDF előkészítve: {0}", "PDF prepared: {0}", [fileToUpload.name]));
+        }
+      }
       await loadAll();
+      return env;
     } catch (e) {
       onNotify?.(String(e), true);
+      return null;
     } finally {
       setBusy(false);
     }
   };
 
-  const handlePdfFileInput = async (file: File | undefined) => {
-    if (!file || !selectedEnv) return;
-    if (file.size > 64 * 1024 * 1024) {
-      onNotify?.(tr("A PDF mérete meghaladja a 64 MB korlátot.", "PDF exceeds the 64 MB limit."), true);
+  const handleWizardNext = async () => {
+    if (wizStep === 1) {
+      const env = await ensureEnvelopeAndUpload();
+      if (env) setWizStep(2);
       return;
     }
-    setBusy(true);
-    try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) {
-        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    if (wizStep === 2) {
+      if (selectedEnv) {
+        const prov = providers.find((p) => p.id === draftProviderId);
+        await api.signpassUpdateEnvelope(selectedEnv.id, {
+          provider_id: prov?.id || "prov_skillpass_digital_id",
+          provider_kind: prov?.kind || "skillpass_digital_id",
+          requested_level: draftLevel,
+        });
+        await loadAll();
       }
-      const b64 = btoa(bin);
-      await api.signpassUploadPdf(selectedEnv.id, file.name, b64);
-      onNotify?.(
-        trf("PDF feltöltve és Shadow Attack-szűrve: {0}", "PDF uploaded and sanitized: {0}", [file.name])
-      );
-      await loadAll();
-    } catch (e) {
-      onNotify?.(String(e), true);
-    } finally {
-      setBusy(false);
+      setWizStep(3);
+      return;
+    }
+    if (wizStep === 3) {
+      setWizStep(4);
     }
   };
 
   const handleAddSigner = async () => {
-    if (!selectedEnv || !signerName.trim() || !signerEmail.trim()) return;
+    if (!signerName.trim() || !signerEmail.trim()) return;
+    const env = selectedEnv || (await ensureEnvelopeAndUpload());
+    if (!env) return;
     const nextSigners: SignPassSignerDto[] = [
-      ...selectedEnv.signers,
+      ...env.signers,
       {
         id: `sgn_${Date.now()}`,
         name: signerName.trim(),
         email: signerEmail.trim(),
         phone: "",
-        role: signerRole,
+        role: "signer",
         legal_capacity: signerCapacity,
-        signing_order: selectedEnv.signers.length + 1,
+        signing_order: env.signers.length + 1,
         company_id: "",
         company_name: "",
         contact_id: "",
@@ -423,7 +485,7 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     ];
     setBusy(true);
     try {
-      await api.signpassUpdateEnvelope(selectedEnv.id, { signers: nextSigners });
+      await api.signpassUpdateEnvelope(env.id, { signers: nextSigners });
       setSignerName("");
       setSignerEmail("");
       await loadAll();
@@ -434,53 +496,11 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     }
   };
 
-  const handleAddCompanySignatory = async (comp: CompanyDto, sigIdx: number) => {
-    if (!selectedEnv) return;
-    const sig = (comp.authorized_signatories || [])[sigIdx];
-    if (!sig) return;
-    const nextSigners: SignPassSignerDto[] = [
-      ...selectedEnv.signers,
-      {
-        id: `sgn_${Date.now()}`,
-        name: sig.name,
-        email: sig.email || comp.billing_email || comp.email || "alairo@ceg.hu",
-        phone: sig.phone || comp.phone || "",
-        role: "signer",
-        legal_capacity: "company",
-        signing_order: selectedEnv.signers.length + 1,
-        company_id: comp.id,
-        company_name: comp.name,
-        contact_id: "",
-        skillpass_sub: "",
-        signing_mode: sig.signing_mode || "sole",
-        status: "pending",
-        token_hash_sha256: "",
-      },
-    ];
-    setBusy(true);
-    try {
-      await api.signpassUpdateEnvelope(selectedEnv.id, { signers: nextSigners });
-      onNotify?.(
-        sig.signing_mode === "joint"
-          ? trf(
-              "{0} hozzáadva (EGYÜTTES aláírási jog — adj hozzá 2. aláírót is!).",
-              "Added {0} (JOINT signing right — add a second co-signer!).",
-              [sig.name]
-            )
-          : trf("{0} ({1}) hozzáadva aláírónak.", "Added {0} ({1}) as signer.", [sig.name, comp.name])
-      );
-      await loadAll();
-    } catch (e) {
-      onNotify?.(String(e), true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleAddContactSigner = async (c: ContactDto) => {
-    if (!selectedEnv) return;
+    const env = selectedEnv || (await ensureEnvelopeAndUpload());
+    if (!env) return;
     const nextSigners: SignPassSignerDto[] = [
-      ...selectedEnv.signers,
+      ...env.signers,
       {
         id: `sgn_${Date.now()}`,
         name: c.name,
@@ -488,7 +508,7 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
         phone: c.phone || "",
         role: "signer",
         legal_capacity: "personal",
-        signing_order: selectedEnv.signers.length + 1,
+        signing_order: env.signers.length + 1,
         company_id: "",
         company_name: c.company || "",
         contact_id: c.id,
@@ -498,15 +518,37 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
         token_hash_sha256: "",
       },
     ];
-    setBusy(true);
-    try {
-      await api.signpassUpdateEnvelope(selectedEnv.id, { signers: nextSigners });
-      await loadAll();
-    } catch (e) {
-      onNotify?.(String(e), true);
-    } finally {
-      setBusy(false);
-    }
+    await api.signpassUpdateEnvelope(env.id, { signers: nextSigners });
+    await loadAll();
+  };
+
+  const handleAddCompanySignatory = async (comp: CompanyDto, sigIdx: number) => {
+    const env = selectedEnv || (await ensureEnvelopeAndUpload());
+    if (!env) return;
+    const sig = (comp.authorized_signatories || [])[sigIdx];
+    if (!sig) return;
+    const nextSigners: SignPassSignerDto[] = [
+      ...env.signers,
+      {
+        id: `sgn_${Date.now()}`,
+        name: sig.name,
+        email: sig.email || comp.billing_email || comp.email || "alairo@ceg.hu",
+        phone: sig.phone || comp.phone || "",
+        role: "signer",
+        legal_capacity: "company",
+        signing_order: env.signers.length + 1,
+        company_id: comp.id,
+        company_name: comp.name,
+        contact_id: "",
+        skillpass_sub: "",
+        signing_mode: sig.signing_mode || "sole",
+        status: "pending",
+        token_hash_sha256: "",
+      },
+    ];
+    await api.signpassUpdateEnvelope(env.id, { signers: nextSigners });
+    onNotify?.(trf("{0} ({1}) hozzáadva.", "Added {0} ({1}).", [sig.name, comp.name]));
+    await loadAll();
   };
 
   const handlePlaceFieldOnCanvas = async (ev: React.MouseEvent<HTMLDivElement>) => {
@@ -515,22 +557,22 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     if (rect.width <= 0 || rect.height <= 0) return;
     const xRaw = (ev.clientX - rect.left) / rect.width;
     const yRaw = (ev.clientY - rect.top) / rect.height;
-    const wNorm = activeToolFieldType === "checkbox" || activeToolFieldType === "radio" ? 0.05 : 0.24;
+    const wNorm = 0.24;
     const hNorm = activeToolFieldType === "signature" || activeToolFieldType === "company_stamp" ? 0.085 : 0.045;
     const box = normalizeFieldRect(xRaw - wNorm / 2, yRaw - hNorm / 2, wNorm, hNorm);
-    const fldMeta = FIELD_TYPES.find((f) => f.id === activeToolFieldType);
+    const fldMeta = WIZARD_FIELD_TOOLS.find((f) => f.id === activeToolFieldType);
     const newField: SignPassFieldDto = {
       id: `fld_${Date.now()}`,
       signer_id: activeToolSignerId || selectedEnv.signers[0]?.id || "sgn_1",
       field_type: activeToolFieldType,
       page_index: pdfPageIdx,
       ...box,
-      label: tr(fldMeta?.hu || "Mező", fldMeta?.en || "Field"),
+      label: tr(fldMeta?.hu || "Aláírás", fldMeta?.en || "Signature"),
       required: true,
       value: "",
       regex_pattern: "",
       options: [],
-      variable_key: activeToolFieldType === "variable_token" ? "ceg_nev" : "",
+      variable_key: "",
       locked_by_sign: true,
     };
     const nextFields = [...selectedEnv.fields, newField];
@@ -543,51 +585,46 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     }
   };
 
-  const handleExportPdfLibVisualPreview = async () => {
+  const handleFinishSignLocal = async () => {
     if (!selectedEnv) return;
     setBusy(true);
     try {
-      const pdfUrl = await api.signpassPdfUrl(selectedEnv.id);
-      const raw = await fetch(pdfUrl).then((r) => r.arrayBuffer());
-      const doc = await PDFDocument.load(raw);
-      const font = await doc.embedFont(StandardFonts.Helvetica);
-      const pages = doc.getPages();
-      for (const f of selectedEnv.fields) {
-        const p = pages[f.page_index] || pages[0];
-        if (!p) continue;
-        const pw = p.getWidth();
-        const ph = p.getHeight();
-        const x = f.x_norm * pw;
-        const w = f.w_norm * pw;
-        const h = f.h_norm * ph;
-        const y = ph - (f.y_norm + f.h_norm) * ph;
-        p.drawRectangle({
-          x,
-          y,
-          width: w,
-          height: h,
-          borderColor: rgb(0.11, 0.43, 0.88),
-          borderWidth: 1,
-          color: rgb(0.95, 0.97, 1),
-          opacity: 0.75,
+      let certId = certs[0]?.id;
+      if (!certId) {
+        const genRes = await api.signpassGenerateDigitalId({
+          label: tr("Saját 0 Ft SkillPass Digital ID", "My Free SkillPass Digital ID"),
+          common_name: selectedEnv.signers[0]?.name || tr("SkillPass Felhasználó", "SkillPass User"),
+          organization: "",
+          email: selectedEnv.signers[0]?.email || "",
+          install_in_os_store: true,
         });
-        p.drawText(f.value || f.label, {
-          x: x + 4,
-          y: y + h / 2 - 4,
-          size: 9,
-          font,
-          color: rgb(0.08, 0.14, 0.25),
-        });
+        certId = genRes.cert.id;
       }
-      const saved = await doc.save();
-      const blob = new Blob([new Uint8Array(saved)], { type: "application/pdf" });
-      const dlUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = dlUrl;
-      a.download = `${selectedEnv.source_file_name.replace(/\.pdf$/i, "")}_layout_preview.pdf`;
-      a.click();
-      URL.revokeObjectURL(dlUrl);
-      onNotify?.(tr("Vizuális PDF előnézet exportálva (pdf-lib).", "Exported visual PDF preview (pdf-lib)."));
+      const res = await api.signpassSignLocal(selectedEnv.id, { cert_id: certId });
+      setCompletedBanner(
+        res.notes?.[0] ||
+          tr(
+            "Dokumentum sikeresen aláírva (0 Ft PAdES) és elmentve a FilePass Sync mappádba!",
+            "Document signed successfully (Free PAdES) and saved to your FilePass Sync folder!"
+          )
+      );
+      await loadAll();
+    } catch (e) {
+      onNotify?.(String(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFinishSendEnvelope = async () => {
+    if (!selectedEnv) return;
+    setBusy(true);
+    try {
+      const res = await api.signpassSendEnvelope(selectedEnv.id);
+      setCompletedBanner(
+        res.dispatch.message || tr("Aláírási meghívó sikeresen elküldve!", "Signing request sent!")
+      );
+      await loadAll();
     } catch (e) {
       onNotify?.(String(e), true);
     } finally {
@@ -618,7 +655,7 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
       setSigPoints([]);
       setSigStrokes([]);
       setSigLabel("");
-      onNotify?.(tr("Aláírás elmentve a bélyegző-tárba.", "Signature saved to stamp library."));
+      onNotify?.(tr("Aláírás elmentve.", "Signature saved."));
       await loadAll();
     } catch (e) {
       onNotify?.(String(e), true);
@@ -632,64 +669,22 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     setBusy(true);
     try {
       if (file.name.toLowerCase().endsWith(".svg")) {
-        const svgText = await file.text();
         await api.signpassCreateStamp({
           label: file.name.replace(/\.svg$/i, ""),
           kind: "craft_import",
-          svg_data: svgText,
+          svg_data: await file.text(),
           source_app: "VectorCraft",
         });
       } else {
-        const buf = await file.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let bin = "";
-        for (let i = 0; i < bytes.length; i += 0x8000) {
-          bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        }
-        const dataUrl = `data:${file.type || "image/png"};base64,${btoa(bin)}`;
+        const b64 = await fileToBase64(file);
         await api.signpassCreateStamp({
           label: file.name.replace(/\.(png|jpg|jpeg|webp)$/i, ""),
           kind: "craft_import",
-          png_data_url: dataUrl,
+          png_data_url: `data:${file.type || "image/png"};base64,${b64}`,
           source_app: "PhotoCraft",
         });
       }
-      onNotify?.(tr("Craft / vektoros aláírás importálva!", "Craft / vector signature imported!"));
-      await loadAll();
-    } catch (e) {
-      onNotify?.(String(e), true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSignLocal = async (env: SignPassEnvelopeDto) => {
-    setBusy(true);
-    try {
-      const res = await api.signpassSignLocal(env.id, {
-        cert_id: certs[0]?.id,
-      });
-      onNotify?.(
-        res.notes && res.notes.length > 0
-          ? res.notes[0]
-          : tr(
-              "Dokumentum helyben aláírva (PAdES) + FilePass/ProjectPass/ContactsPass frissítve!",
-              "Document signed locally (PAdES) + FilePass/ProjectPass/ContactsPass synced!"
-            )
-      );
-      await loadAll();
-    } catch (e) {
-      onNotify?.(String(e), true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSendEnvelope = async (env: SignPassEnvelopeDto) => {
-    setBusy(true);
-    try {
-      const res = await api.signpassSendEnvelope(env.id);
-      onNotify?.(res.dispatch.message || tr("Boríték elküldve.", "Envelope sent."));
+      onNotify?.(tr("Craft aláírás importálva!", "Craft signature imported!"));
       await loadAll();
     } catch (e) {
       onNotify?.(String(e), true);
@@ -702,14 +697,56 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     if (!file) return;
     setBusy(true);
     try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) {
-        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      }
-      const rep = await api.signpassVerify({ pdf_base64: btoa(bin) });
+      const b64 = await fileToBase64(file);
+      const rep = await api.signpassVerify({ pdf_base64: b64 });
       setVerifyReport(rep);
+    } catch (e) {
+      onNotify?.(String(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportPdfPreview = async () => {
+    if (!selectedEnv) return;
+    setBusy(true);
+    try {
+      const pdfUrl = await api.signpassPdfUrl(selectedEnv.id);
+      const raw = await fetch(pdfUrl).then((r) => r.arrayBuffer());
+      const doc = await PDFDocument.load(raw);
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      const pages = doc.getPages();
+      for (const f of selectedEnv.fields) {
+        const p = pages[f.page_index] || pages[0];
+        if (!p) continue;
+        const pw = p.getWidth();
+        const ph = p.getHeight();
+        p.drawRectangle({
+          x: f.x_norm * pw,
+          y: ph - (f.y_norm + f.h_norm) * ph,
+          width: f.w_norm * pw,
+          height: f.h_norm * ph,
+          borderColor: rgb(0.11, 0.43, 0.88),
+          borderWidth: 1,
+          color: rgb(0.95, 0.97, 1),
+          opacity: 0.75,
+        });
+        p.drawText(f.value || f.label, {
+          x: f.x_norm * pw + 4,
+          y: ph - (f.y_norm + f.h_norm) * ph + (f.h_norm * ph) / 2 - 4,
+          size: 9,
+          font,
+          color: rgb(0.08, 0.14, 0.25),
+        });
+      }
+      const saved = await doc.save();
+      const blob = new Blob([new Uint8Array(saved)], { type: "application/pdf" });
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = dlUrl;
+      a.download = `${(selectedEnv.source_file_name || selectedEnv.title).replace(/\.pdf$/i, "")}_elonezet.pdf`;
+      a.click();
+      URL.revokeObjectURL(dlUrl);
     } catch (e) {
       onNotify?.(String(e), true);
     } finally {
@@ -725,17 +762,14 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     setBusy(true);
     try {
       const res = await api.signpassGenerateDigitalId({
-        label: certLabel.trim() || `SkillPass Digital ID (${certCn.trim()})`,
+        label: `SkillPass Digital ID (${certCn.trim()})`,
         common_name: certCn.trim(),
         organization: certOrg.trim(),
         email: certEmail.trim(),
         install_in_os_store: certInstallOs,
       });
-      onNotify?.(
-        res.os_note || tr("0 Ft SkillPass Digital ID létrehozva a PQ Vaultban!", "0 Ft SkillPass Digital ID created in PQ Vault!")
-      );
+      onNotify?.(res.os_note || tr("0 Ft Digital ID létrehozva!", "Free Digital ID created!"));
       setCertCn("");
-      setCertLabel("");
       await loadAll();
     } catch (e) {
       onNotify?.(String(e), true);
@@ -744,14 +778,10 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
     }
   };
 
+  const selectedProv = providers.find((p) => p.id === (selectedEnv?.provider_id || draftProviderId));
   const dapConflict = selectedEnv
     ? hasDapCompanyConflict(selectedEnv.provider_kind, selectedEnv.signers)
     : false;
-
-  const currentLevelMeta = useMemo(() => {
-    const target = selectedEnv?.requested_level || newLevel;
-    return data?.legal_levels.find((l) => l.level === target) || null;
-  }, [data?.legal_levels, newLevel, selectedEnv?.requested_level]);
 
   if (loading && !data) {
     return (
@@ -763,404 +793,405 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
 
   return (
     <div className="suite-page signpass-page">
-      {/* Unified Module Header (Rule 1) */}
+      {/* Clean Minimal Top Header */}
       <div className="sp-mod-header">
         <div className="sp-mod-title-group">
           <div className="sp-mod-icon-badge" style={{ background: "linear-gradient(135deg, #2563eb, #0f766e)" }}>
             <FileSignature size={18} color="#ffffff" />
           </div>
           <div>
-            <h2>{tr("SignPass — E-Aláírás & Szerződés Stúdió", "SignPass — E-Signature & Contract Studio")}</h2>
+            <h2>{tr("SignPass — Dokumentum Aláírás", "SignPass — Simple E-Signing")}</h2>
             <p className="muted-sm">
               {tr(
-                "0 Ft SkillPass Digital ID (PAdES) + Adobe Sign / QTSP központ + ProjectPass Kanban & FilePass hibrid tárolás",
-                "Free SkillPass Digital ID (PAdES) + Adobe Sign / EU QTSP hub + ProjectPass Kanban & FilePass hybrid"
+                "4 egyszerű lépésben aláírhatod vagy kiküldheted a PDF-eket — 0 Ft beépített PAdES vagy EU QTSP.",
+                "Sign or request PDF signatures in 4 easy steps — Free built-in PAdES or EU QTSP."
               )}
             </p>
           </div>
         </div>
-        <div className="sp-mod-actions">
-          <input
-            type="text"
-            className="text-input"
-            value={searchQ}
-            onChange={(e) => setSearchQ(e.target.value)}
-            placeholder={tr("Keresés borítékban vagy aláíróban…", "Search envelopes or signers…")}
-            aria-label={tr("Keresés a SignPass borítékokban", "Search SignPass envelopes")}
-            style={{ maxWidth: 220 }}
-          />
-          {onOpenRolePass && (
-            <button type="button" className="btn-secondary" onClick={onOpenRolePass}>
-              <ShieldCheck size={14} /> RolePass
+        <div className="sp-mod-header-actions">
+          <div className="sp-wiz-mode-switch">
+            <button
+              type="button"
+              className={`sp-pill-tab ${mode === "home" ? "active" : ""}`}
+              onClick={() => setMode("home")}
+            >
+              {tr("Kezdőlap", "Home")}
             </button>
-          )}
+            <button
+              type="button"
+              className={`sp-pill-tab ${mode === "wizard" ? "active" : ""}`}
+              onClick={() => setMode("wizard")}
+            >
+              {tr("Aláírás Varázsló", "Signing Wizard")}
+            </button>
+            <button
+              type="button"
+              className={`sp-pill-tab ${mode === "tools" ? "active" : ""}`}
+              onClick={() => setMode("tools")}
+            >
+              <Settings2 size={13} /> {tr("Eszközök", "Tools")}
+            </button>
+          </div>
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-xs"
             onClick={() => void loadAll()}
-            disabled={busy}
-            title={tr("Adatok frissítése", "Refresh SignPass data")}
+            aria-label={tr("Frissítés", "Refresh")}
           >
-            <RefreshCw size={14} /> {tr("Frissítés", "Refresh")}
+            <RefreshCw size={13} className={busy ? "spin" : ""} />
           </button>
         </div>
       </div>
 
-      {/* High-Contrast Pill Tabs (Rule 2) */}
-      <div className="sp-pill-tabs" role="tablist" aria-label={tr("SignPass nézetek", "SignPass views")}>
-        {(
-          [
-            ["envelopes", trf("Dokumentumok ({0})", "Documents ({0})", [envelopes.length])],
-            ["editor", tr("Vizuális PDF Szerkesztő", "Visual PDF Editor")],
-            ["templates", tr("Sablonok & Tömeges küldés", "Templates & Bulk Send")],
-            ["review", tr("Prepared-for-Me", "Prepared-for-Me")],
-            ["digital_id", tr("0 Ft Digital ID & Verify", "0 Ft Digital ID & Verify")],
-            ["providers", tr("Szolgáltatók & Beállítások", "Providers & Settings")],
-          ] as Array<[SignPassTab, string]>
-        ).map(([tabId, label]) => (
-          <button
-            key={tabId}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tabId}
-            className={`sp-pill-tab ${activeTab === tabId ? "active" : ""}`}
-            onClick={() => setActiveTab(tabId)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* TAB 1: DOCUMENTS & PIPELINE */}
-      {activeTab === "envelopes" && (
-        <div className="signpass-split-grid">
-          <div className="sp-surface-card">
-            <div className="signpass-section-head">
-              <h3>{tr("Új aláírási folyamat / Boríték", "New Signing Envelope")}</h3>
-            </div>
-            <div className="signpass-form-stack">
-              <input
-                type="text"
-                className="text-input"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder={tr("Szerződés / irat neve…", "Contract or document title…")}
-                aria-label={tr("Szerződés címe", "Contract title")}
-              />
-              <textarea
-                className="text-input"
-                rows={2}
-                value={newBody}
-                onChange={(e) => setNewBody(e.target.value)}
-                placeholder={tr("Rövid szöveg vagy megjegyzés (vagy tölts fel PDF-et lentebb)…", "Quick document text or upload a PDF below…")}
-                aria-label={tr("Dokumentum szövege", "Document text")}
-              />
-              <div className="signpass-inline-row">
-                <select
-                  className="lang-select"
-                  value={newTemplateId}
-                  onChange={(e) => setNewTemplateId(e.target.value)}
-                  aria-label={tr("Sablon kiválasztása", "Select template")}
-                >
-                  <option value="">{tr("Üres / saját PDF", "Blank / custom PDF")}</option>
-                  {templates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="lang-select"
-                  value={newProjectId}
-                  onChange={(e) => setNewProjectId(e.target.value)}
-                  aria-label={tr("ProjectPass projekt hozzárendelés", "Assign ProjectPass project")}
-                >
-                  <option value="">{tr("Nincs ProjectPass link", "No ProjectPass link")}</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+      {/* MODE 1: CALM HOME */}
+      {mode === "home" && (
+        <div className="sp-wiz-home">
+          <div className="sp-wiz-hero-grid">
+            <button
+              type="button"
+              className="sp-wiz-action-card is-primary"
+              onClick={() => startFreshWizard("self")}
+            >
+              <div className="sp-wiz-action-icon">
+                <KeyRound size={22} />
               </div>
-              <div className="signpass-inline-row">
-                <select
-                  className="lang-select"
-                  value={newProviderId}
-                  onChange={(e) => setNewProviderId(e.target.value)}
-                  aria-label={tr("Szolgáltató kiválasztása", "Select signing provider")}
-                >
-                  {providers.map((p) => (
-                    <option key={p.id} value={p.id} disabled={!p.enabled}>
-                      {p.display_name} {!p.enabled ? `(${tr("Inaktív", "Disabled")})` : ""}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="lang-select"
-                  value={newLevel}
-                  onChange={(e) => setNewLevel(e.target.value as SignPassLevel)}
-                  aria-label={tr("Joghatási szint", "Signature legal level")}
-                >
-                  <option value="ses">{tr("Egyszerű (SES)", "Simple (SES)")}</option>
-                  <option value="ades">{tr("Fokozott + Időbélyeg (AdES)", "Advanced + TSA (AdES)")}</option>
-                  <option value="ades_qc">{tr("Fokozott + Minősített Tanúsítvány (AdES-QC)", "AdES-QC")}</option>
-                  <option value="qes">{tr("Minősített aláírás (QES)", "Qualified (QES)")}</option>
-                  <option value="qseal">{tr("Minősített céges bélyegző (QSeal)", "Org Seal (QSeal)")}</option>
-                </select>
-                <select
-                  className="lang-select"
-                  value={newDocMdp}
-                  onChange={(e) => setNewDocMdp(e.target.value as SignPassDocMdpMode)}
-                  aria-label={tr("Dokumentum lezárási mód", "DocMDP locking mode")}
-                >
-                  <option value="lock_on_final">{tr("Lánc végén lezárja (DocMDP)", "Lock on Final")}</option>
-                  <option value="lock_strict">{tr("Azonnali teljes lezárás (P=1)", "Strict Lock (P=1)")}</option>
-                  <option value="unlocked">{tr("Nyitott marad (Nem zárja le)", "Unlocked")}</option>
-                </select>
+              <div className="sp-wiz-action-text">
+                <strong>{tr("Saját dokumentum aláírása (0 Ft)", "Sign My Own Document (Free)")}</strong>
+                <span>
+                  {tr(
+                    "Tölts fel egy PDF-et, tedd rá a szignód és hitelesítsd 10 másodperc alatt helyi PAdES tanúsítvánnyal.",
+                    "Drop a PDF, place your signature and seal it cryptographically in seconds."
+                  )}
+                </span>
               </div>
-              {currentLevelMeta && (
-                <div className="signpass-legal-banner">
-                  <ShieldCheck size={14} />
-                  <span>
-                    <strong>{tr(currentLevelMeta.badge_hu, currentLevelMeta.badge_en)}:</strong>{" "}
-                    {tr(currentLevelMeta.tooltip_hu, currentLevelMeta.tooltip_en)}
-                  </span>
-                </div>
-              )}
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={handleCreateEnvelope}
-                disabled={busy || !newTitle.trim()}
-              >
-                <Plus size={14} /> {tr("Boríték létrehozása", "Create Envelope")}
-              </button>
-            </div>
+              <ArrowRight size={18} />
+            </button>
 
-            <div className="signpass-section-head" style={{ marginTop: 12 }}>
-              <h3>{tr("Folyamatban lévő és lezárt iratok", "Active & Completed Envelopes")}</h3>
+            <button
+              type="button"
+              className="sp-wiz-action-card"
+              onClick={() => startFreshWizard("others")}
+            >
+              <div className="sp-wiz-action-icon is-teal">
+                <Send size={22} />
+              </div>
+              <div className="sp-wiz-action-text">
+                <strong>{tr("Aláírás kérése másoktól", "Request Signatures from Others")}</strong>
+                <span>
+                  {tr(
+                    "Válassz partnert a ContactsPass-ból, jelöld ki a helyet a PDF-en, és küldd el linkkel vagy QTSP-vel.",
+                    "Pick recipients from ContactsPass, mark fields on the PDF, and send."
+                  )}
+                </span>
+              </div>
+              <ArrowRight size={18} />
+            </button>
+          </div>
+
+          <div className="sp-wiz-stats-bar">
+            <div className="sp-wiz-stat-pill">
+              <span>{tr("Folyamatban / Vázlat", "In Progress / Draft")}</span>
+              <strong>{envelopes.filter((e) => e.status !== "completed").length}</strong>
             </div>
-            <div className="signpass-list">
-              {filteredEnvelopes.length === 0 ? (
-                <div className="muted-sm">{tr("Még nincs boríték. Hozz létre egyet fentebb!", "No envelopes yet. Create one above!")}</div>
-              ) : (
-                filteredEnvelopes.map((env) => {
-                  const st = formatStatusLabel(env.status, tr);
-                  return (
-                    <button
-                      key={env.id}
-                      type="button"
-                      className={`signpass-env-row ${selectedEnv?.id === env.id ? "active" : ""}`}
-                      onClick={() => setSelectedId(env.id)}
-                    >
-                      <div className="signpass-env-row-top">
-                        <strong>{env.title}</strong>
-                        <span className={`signpass-status-pill tone-${st.tone}`}>{st.label}</span>
-                      </div>
-                      <div className="muted-sm signpass-env-meta">
-                        <span>{env.provider_kind}</span>
-                        <span>· {env.requested_level.toUpperCase()}</span>
-                        <span>
-                          · {env.signers.filter((s) => s.status === "signed").length}/{env.signers.length} {tr("aláíró", "signers")}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
+            <div className="sp-wiz-stat-pill is-ok">
+              <span>{tr("Kész & Hitelesítve", "Signed & Sealed")}</span>
+              <strong>{envelopes.filter((e) => e.status === "completed").length}</strong>
             </div>
+            <div className="sp-wiz-stat-pill">
+              <span>{tr("0 Ft Digital ID", "Free Digital IDs")}</span>
+              <strong>{certs.length}</strong>
+            </div>
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={() => {
+                setToolsTab("verify");
+                setMode("tools");
+              }}
+            >
+              <FileCheck2 size={13} /> {tr("PDF Hitelesítés ellenőrzése", "Verify a PDF")}
+            </button>
           </div>
 
           <div className="sp-surface-card">
-            {!selectedEnv ? (
-              <div className="muted-sm">{tr("Válassz ki egy borítékot a részletekhez.", "Select an envelope to view details.")}</div>
+            <div className="signpass-section-head">
+              <h3>{tr("Dokumentumaid", "Your Documents")}</h3>
+              <div className="mp-search-box" style={{ maxWidth: 260 }}>
+                <Search size={13} />
+                <input
+                  type="text"
+                  value={searchQ}
+                  onChange={(e) => setSearchQ(e.target.value)}
+                  placeholder={tr("Keresés névre vagy partnerre…", "Search documents or signers…")}
+                  aria-label={tr("Dokumentum kereső", "Search documents")}
+                />
+              </div>
+            </div>
+
+            {filteredEnvelopes.length === 0 ? (
+              <div className="sp-wiz-empty">
+                <FileSignature size={28} color="#2563eb" />
+                <strong>{tr("Még nincs aláírandó dokumentumod", "No documents yet")}</strong>
+                <span className="muted-sm">
+                  {tr(
+                    "Válassz fent egy műveletet a Varázsló elindításához!",
+                    "Choose one of the cards above to launch the 4-step Signing Wizard!"
+                  )}
+                </span>
+              </div>
             ) : (
-              <div className="signpass-detail-stack">
-                <div className="signpass-detail-header">
-                  <div>
-                    <h3>{selectedEnv.title}</h3>
-                    <div className="muted-sm">
-                      {tr("Azonosító:", "ID:")} <code>{selectedEnv.id}</code> · {tr("Mód:", "Closing:")} <strong>{selectedEnv.doc_mdp_mode}</strong>
-                    </div>
-                  </div>
-                  <div className="signpass-action-cluster">
-                    <label className="btn-secondary signpass-upload-label">
-                      <Upload size={14} /> {tr("PDF feltöltés", "Upload PDF")}
-                      <input
-                        type="file"
-                        accept="application/pdf,.pdf"
-                        style={{ display: "none" }}
-                        onChange={(e) => void handlePdfFileInput(e.target.files?.[0])}
-                      />
-                    </label>
-                    <button type="button" className="btn-secondary" onClick={() => setActiveTab("editor")}>
-                      <PenTool size={14} /> {tr("Szerkesztő", "Editor")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      onClick={() => void handleSignLocal(selectedEnv)}
-                      disabled={busy || selectedEnv.status === "completed" || selectedEnv.status === "voided"}
-                    >
-                      <Award size={14} /> {tr("Helyi aláírás (0 Ft Digital ID)", "Sign Locally (0 Ft Digital ID)")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() => void handleSendEnvelope(selectedEnv)}
-                      disabled={busy || dapConflict || selectedEnv.signers.length === 0}
-                    >
-                      <Send size={14} /> {tr("Küldés", "Send")}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Dáptv. B2C Guardrail Hard Block Banner (Rule from legal review Ch. 4.2) */}
-                {dapConflict && (
-                  <div className="signpass-danger-banner" role="alert">
-                    <ShieldAlert size={18} />
-                    <div>
-                      <strong>{tr("A DÁP eAláírás céges és vállalkozói aláírásra nem használható", "DÁP e-Signature cannot be used for corporate/business signing")}</strong>
-                      <p className="muted-sm">
-                        {tr(
-                          "A Digitális Állampolgárság Program (DÁP) eAláírása a Dáptv. alapján kizárólag magánszemélyként, magáncélú jognyilatkozatokhoz használható. Cégképviseleti vagy egyéni vállalkozói minőségben válassz üzleti bizalmi szolgáltatót (Netlock, Microsec e-Szignó vagy FlintSign) — a másik fél ettől függetlenül aláírhat magánszemélyként DÁP-pal.",
-                          "Under the Hungarian Dáptv., DÁP e-Signature is strictly limited to private personal acts. For corporate signing, switch to a business QTSP (Netlock, Microsec, or FlintSign)."
-                        )}
-                      </p>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={async () => {
-                          await api.signpassUpdateEnvelope(selectedEnv.id, {
-                            provider_id: "prov_netlock",
-                            provider_kind: "netlock",
-                          });
-                          await loadAll();
-                        }}
-                      >
-                        {tr("Üzleti QTSP választása (Netlock)", "Switch to Business QTSP (Netlock)")}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Shadow Attack Sanitizer Summary */}
-                {selectedEnv.sanitize_report && (
-                  <div className={`signpass-legal-banner ${selectedEnv.sanitize_report.is_clean ? "" : "is-warn"}`}>
-                    <ShieldCheck size={14} />
-                    <span>
-                      {selectedEnv.sanitize_report.is_clean
-                        ? trf(
-                            "Shadow Attack védelem: Tiszta PDF ({0} revízió, SHA-256: {1}…)",
-                            "Shadow Attack check: Clean PDF ({0} revision(s), SHA-256: {1}…)",
-                            [selectedEnv.sanitize_report.revision_count, selectedEnv.sanitize_report.post_sha256.slice(0, 12)]
-                          )
-                        : trf(
-                            "Shadow Attack figyelmeztetés: eltávolítva [{0}], kockázatok: {1}",
-                            "Shadow Attack notice: stripped [{0}], risks: {1}",
-                            [
-                              selectedEnv.sanitize_report.stripped_tokens.join(", ") || "-",
-                              selectedEnv.sanitize_report.shadow_risks.join(" | "),
-                            ]
-                          )}
-                    </span>
-                  </div>
-                )}
-
-                {/* Cross-module quick links: ProjectPass, FilePass, ContactsPass, PdfCraft */}
-                <div className="signpass-action-cluster">
-                  {selectedEnv.project_id && onOpenProjectTask && (
-                    <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={() => onOpenProjectTask(selectedEnv.project_id, selectedEnv.project_task_id)}
-                    >
-                      <FolderKanban size={12} /> {tr("Megnyitás ProjectPass Kanbanban", "Open in ProjectPass Kanban")}
-                    </button>
-                  )}
-                  {(selectedEnv.local_signed_pdf_path || selectedEnv.local_pdf_path) && onOpenUriInFilePass && (
-                    <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={() => {
-                        const target = selectedEnv.local_signed_pdf_path || selectedEnv.local_pdf_path;
-                        const folder = target.replace(/[\\/][^\\/]+$/, "");
-                        onOpenUriInFilePass(`local://${folder}`);
-                      }}
-                    >
-                      <FolderOpen size={12} /> {tr("Mappa megnyitása FilePass-ban", "Open Folder in FilePass")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={async () => {
-                      try {
-                        const r = await api.signpassCraftOpenPdf(selectedEnv.id);
-                        onNotify?.(r.message);
-                      } catch (e) {
-                        onNotify?.(String(e), true);
-                      }
-                    }}
-                  >
-                    <ExternalLink size={12} /> {tr("Megnyitás PdfCraft / Olvasóban", "Open in PdfCraft / Reader")}
-                  </button>
-                  {selectedEnv.status !== "voided" && selectedEnv.status !== "completed" && (
-                    <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={async () => {
-                        await api.signpassEnvelopeAction(selectedEnv.id, "void");
-                        await loadAll();
-                      }}
-                    >
-                      {tr("Visszavonás", "Void")}
-                    </button>
-                  )}
-                </div>
-
-                {/* Signers & ContactsPass 1-click import */}
-                <div className="signpass-subsection">
-                  <div className="signpass-section-head">
-                    <h4>{tr("Aláírók & Szereplők", "Signers & Roles")}</h4>
-                    {onOpenContactsPass && (
-                      <button type="button" className="btn-xs" onClick={onOpenContactsPass}>
-                        <Users size={12} /> ContactsPass CRM
-                      </button>
-                    )}
-                  </div>
-                  <div className="signpass-signer-list">
-                    {selectedEnv.signers.map((s) => (
-                      <div key={s.id} className="signpass-signer-row">
-                        <span
-                          className="signpass-role-dot"
-                          style={{ background: ROLE_COLORS[s.role] || "#2563eb" }}
-                        />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <strong>{s.name}</strong>{" "}
-                          <span className="muted-sm">({s.email})</span>
-                          <div className="muted-sm">
-                            {s.role} · {s.legal_capacity === "company" ? tr("Céges/EV", "Company") : tr("Magánszemély", "Personal")}
-                            {s.company_name ? ` · ${s.company_name}` : ""}
-                            {s.signing_mode === "joint" ? ` · ${tr("EGYÜTTES aláírás", "JOINT signing")}` : ""}
-                          </div>
+              <div className="sp-wiz-doc-list">
+                {filteredEnvelopes.map((env) => {
+                  const st = formatStatusLabel(env.status, tr);
+                  return (
+                    <div key={env.id} className="sp-wiz-doc-row">
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <strong>{env.title}</strong>
+                          <span className={`signpass-status-pill tone-${st.tone}`}>{st.label}</span>
+                          {env.source_file_name && <code className="dict-ref">{env.source_file_name}</code>}
                         </div>
-                        <span className={`signpass-status-pill tone-${s.status === "signed" ? "ok" : "muted"}`}>
-                          {s.status === "signed" ? tr("Aláírva", "Signed") : tr("Várakozik", "Pending")}
-                        </span>
+                        <div className="muted-sm" style={{ marginTop: 4 }}>
+                          {env.signers.length > 0
+                            ? env.signers.map((s) => `${s.name} (${s.email})`).join(", ")
+                            : tr("Csak helyi saját aláírás", "Self-sign / Draft")}
+                          {env.fields.length > 0
+                            ? ` · ${trf("{0} mező", "{0} fields", [env.fields.length])}`
+                            : ""}
+                        </div>
                       </div>
-                    ))}
+                      <div className="signpass-action-cluster">
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => openEnvelopeInWizard(env, env.status === "completed" ? 4 : 3)}
+                        >
+                          {env.status === "completed" ? tr("Részletek", "Details") : tr("Megnyitás", "Continue")}
+                        </button>
+                        {env.local_signed_pdf_path && onOpenUriInFilePass && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() => onOpenUriInFilePass(env.local_signed_pdf_path)}
+                          >
+                            <FolderOpen size={13} /> {tr("Megnyitás", "FilePass")}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={async () => {
+                            await api.signpassDeleteEnvelope(env.id);
+                            if (selectedId === env.id) setSelectedId("");
+                            await loadAll();
+                          }}
+                          aria-label={tr("Törlés", "Delete")}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODE 2: 4-STEP GUIDED WIZARD */}
+      {mode === "wizard" && (
+        <div className="sp-wiz-container">
+          {/* Numbered Horizontal Stepper */}
+          <div className="sp-wiz-stepper" role="navigation" aria-label={tr("Varázsló lépések", "Wizard steps")}>
+            {(
+              [
+                [1, tr("1. Dokumentum", "1. Document")],
+                [2, tr("2. Aláírók & Szint", "2. Signers & Level")],
+                [3, tr("3. Aláírás helye", "3. Place Signature")],
+                [4, tr("4. Aláírás / Küldés", "4. Review & Sign")],
+              ] as Array<[WizardStep, string]>
+            ).map(([stepNum, stepLabel]) => {
+              const isDone = wizStep > stepNum;
+              const isCur = wizStep === stepNum;
+              return (
+                <button
+                  key={stepNum}
+                  type="button"
+                  className={`sp-wiz-step-btn ${isCur ? "active" : ""} ${isDone ? "done" : ""}`}
+                  onClick={() => {
+                    if (stepNum === 1 || selectedEnv || pendingPdfFile || draftTitle.trim()) {
+                      setWizStep(stepNum);
+                    }
+                  }}
+                >
+                  <span className="sp-wiz-step-num">{isDone ? <Check size={12} /> : stepNum}</span>
+                  <span>{stepLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* STEP 1: DOCUMENT & SOURCE */}
+          {wizStep === 1 && (
+            <div className="sp-surface-card sp-wiz-step-card">
+              <h3>{tr("1. Lépés — Melyik PDF dokumentumot szeretnéd aláírni?", "Step 1 — Which PDF document do you want to sign?")}</h3>
+              <p className="muted-sm">
+                {tr(
+                  "Húzd be a PDF fájlt vagy válaszd ki a számítógépről. A rendszer automatikusan ellenőrzi és biztonságossá teszi.",
+                  "Drop a PDF below or browse your device. SignPass automatically sanitizes active PDF threats."
+                )}
+              </p>
+
+              <label
+                className={`sp-wiz-dropzone ${dragOver ? "is-drag" : ""}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) {
+                    setPendingPdfFile(f);
+                    if (!draftTitle.trim()) setDraftTitle(f.name.replace(/\.pdf$/i, ""));
+                    if (selectedEnv) void ensureEnvelopeAndUpload(f);
+                  }
+                }}
+              >
+                <Upload size={26} color="#2563eb" />
+                <strong>
+                  {pendingPdfFile
+                    ? trf("Kiválasztva: {0}", "Selected: {0}", [pendingPdfFile.name])
+                    : selectedEnv?.source_file_name
+                      ? trf("Feltöltött PDF: {0}", "Uploaded PDF: {0}", [selectedEnv.source_file_name])
+                      : tr("Kattints vagy húzd ide a PDF dokumentumot (max. 64 MB)", "Click or drag-and-drop a PDF here (max 64 MB)")}
+                </strong>
+                <span className="muted-sm">
+                  {selectedEnv?.source_sha256
+                    ? trf("SHA-256 ellenőrizve ({0}…)", "SHA-256 verified ({0}…)", [selectedEnv.source_sha256.slice(0, 12)])
+                    : tr("Teljes helyi tárolás — Zero-Knowledge titkosítással", "Local & Zero-Knowledge Vault protected")}
+                </span>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    setPendingPdfFile(f);
+                    if (!draftTitle.trim()) setDraftTitle(f.name.replace(/\.pdf$/i, ""));
+                    if (selectedEnv) void ensureEnvelopeAndUpload(f);
+                  }}
+                />
+              </label>
+
+              <div className="signpass-form-stack" style={{ marginTop: 14 }}>
+                <label className="muted-sm">{tr("Dokumentum neve", "Document title")}</label>
+                <input
+                  type="text"
+                  className="text-input"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  placeholder={tr("Pl. Megbízási szerződés — Minta Kft.", "e.g. Service Agreement — Acme Ltd.")}
+                  aria-label={tr("Dokumentum neve", "Document title")}
+                />
+
+                <div className="signpass-inline-row">
+                  <div style={{ flex: 1 }}>
+                    <label className="muted-sm">{tr("Kapcsolódó ProjectPass projekt (opcionális)", "ProjectPass project (optional)")}</label>
+                    <select
+                      className="lang-select"
+                      value={draftProjectId}
+                      onChange={(e) => setDraftProjectId(e.target.value)}
+                      aria-label={tr("Kapcsolódó projekt", "Linked project")}
+                    >
+                      <option value="">{tr("Nincs projekthez kötve", "Standalone (no project)")}</option>
+                      {projects.map((pr) => (
+                        <option key={pr.id} value={pr.id}>
+                          {pr.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label className="muted-sm">{tr("Sablon alkalmazása (opcionális)", "Apply template (optional)")}</label>
+                    <select
+                      className="lang-select"
+                      value={draftTemplateId}
+                      onChange={(e) => {
+                        setDraftTemplateId(e.target.value);
+                        const t = templates.find((x) => x.id === e.target.value);
+                        if (t && !draftTitle.trim()) setDraftTitle(t.name);
+                      }}
+                      aria-label={tr("Sablon választása", "Template")}
+                    >
+                      <option value="">{tr("Egyedi dokumentum", "Custom document")}</option>
+                      {templates.map((tpl) => (
+                        <option key={tpl.id} value={tpl.id}>
+                          {tpl.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2: SIGNERS & PROVIDER LEVEL */}
+          {wizStep === 2 && (
+            <div className="sp-surface-card sp-wiz-step-card">
+              <h3>{tr("2. Lépés — Kik írják alá és milyen jogi erővel?", "Step 2 — Who signs and at what legal level?")}</h3>
+
+              <div className="sp-wiz-choice-row">
+                <button
+                  type="button"
+                  className={`sp-wiz-choice-btn ${audience === "self" ? "active" : ""}`}
+                  onClick={() => setAudience("self")}
+                >
+                  <KeyRound size={18} />
+                  <div>
+                    <strong>{tr("Csak én írom alá (0 Ft PAdES)", "Only me (Free PAdES)")}</strong>
+                    <span>{tr("Azonnali helyi kulcstáras PDF aláírás", "Instant local keychain cryptographic seal")}</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className={`sp-wiz-choice-btn ${audience === "others" ? "active" : ""}`}
+                  onClick={() => setAudience("others")}
+                >
+                  <Users size={18} />
+                  <div>
+                    <strong>{tr("Másoktól is kérek aláírást", "Invite other signers")}</strong>
+                    <span>{tr("Partnerek, kollégák vagy céges aláírók meghívása", "Invite partners, team members, or company signatories")}</span>
+                  </div>
+                </button>
+              </div>
+
+              {audience === "others" && (
+                <div className="sp-wiz-subcard">
+                  <div className="signpass-section-head">
+                    <strong>{tr("Aláírók hozzáadása", "Add Signers")}</strong>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() => setShowContactsDrawer((v) => !v)}
+                    >
+                      <Users size={12} /> {tr("ContactsPass / Cégjegyzék", "ContactsPass Picker")}
+                    </button>
                   </div>
 
-                  {/* Add custom signer */}
                   <div className="signpass-inline-row" style={{ marginTop: 8 }}>
                     <input
                       type="text"
                       className="text-input"
                       value={signerName}
                       onChange={(e) => setSignerName(e.target.value)}
-                      placeholder={tr("Név", "Name")}
+                      placeholder={tr("Partner teljes neve…", "Full name…")}
                       aria-label={tr("Aláíró neve", "Signer name")}
                     />
                     <input
@@ -1168,21 +1199,9 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
                       className="text-input"
                       value={signerEmail}
                       onChange={(e) => setSignerEmail(e.target.value)}
-                      placeholder={tr("E-mail", "Email")}
-                      aria-label={tr("Aláíró e-mail címe", "Signer email")}
+                      placeholder={tr("E-mail címe…", "Email address…")}
+                      aria-label={tr("Aláíró e-mail", "Signer email")}
                     />
-                    <select
-                      className="lang-select"
-                      value={signerRole}
-                      onChange={(e) => setSignerRole(e.target.value as SignPassRole)}
-                      aria-label={tr("Szerep", "Role")}
-                    >
-                      <option value="signer">{tr("Aláíró", "Signer")}</option>
-                      <option value="approver">{tr("Jóváhagyó", "Approver")}</option>
-                      <option value="witness">{tr("Tanú", "Witness")}</option>
-                      <option value="preparer">{tr("Előkészítő", "Preparer")}</option>
-                      <option value="observer">{tr("Megfigyelő", "Observer")}</option>
-                    </select>
                     <select
                       className="lang-select"
                       value={signerCapacity}
@@ -1190,166 +1209,587 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
                       aria-label={tr("Jogállás", "Capacity")}
                     >
                       <option value="personal">{tr("Magánszemély", "Personal")}</option>
-                      <option value="company">{tr("Céges / EV", "Company / Business")}</option>
+                      <option value="company">{tr("Cég képviseletében", "Company Rep")}</option>
                     </select>
-                    <button type="button" className="btn-secondary" onClick={() => void handleAddSigner()}>
-                      + {tr("Hozzáad", "Add")}
+                    <button type="button" className="btn-primary" onClick={() => void handleAddSigner()} disabled={busy}>
+                      <Plus size={14} /> {tr("Hozzáad", "Add")}
                     </button>
                   </div>
 
-                  {/* ContactsPass 1-click CRM signatory & contact chips */}
-                  {(companies.length > 0 || contacts.length > 0) && (
-                    <div className="signpass-crm-quick-pick">
-                      <span className="muted-sm">{tr("1-kattintásos ContactsPass behúzás:", "1-click ContactsPass import:")}</span>
-                      <div className="signpass-chip-row">
-                        {companies.slice(0, 4).flatMap((comp) =>
-                          (comp.authorized_signatories?.length ?? 0) > 0
-                            ? (comp.authorized_signatories || []).map((sig, idx) => (
-                                <button
-                                  key={`${comp.id}-${idx}`}
-                                  type="button"
-                                  className="btn-xs"
-                                  onClick={() => void handleAddCompanySignatory(comp, idx)}
-                                >
-                                  + {sig.name} ({comp.name})
-                                </button>
-                              ))
-                            : [
-                                <button
-                                  key={comp.id}
-                                  type="button"
-                                  className="btn-xs"
-                                  onClick={() =>
-                                    void api
-                                      .signpassUpdateEnvelope(selectedEnv.id, {
-                                        signers: [
-                                          ...selectedEnv.signers,
-                                          {
-                                            id: `sgn_${Date.now()}`,
-                                            name: comp.name,
-                                            email: comp.billing_email || comp.email || "iroda@ceg.hu",
-                                            phone: comp.phone || "",
-                                            role: "signer",
-                                            legal_capacity: "company",
-                                            signing_order: selectedEnv.signers.length + 1,
-                                            company_id: comp.id,
-                                            company_name: comp.name,
-                                            contact_id: "",
-                                            skillpass_sub: "",
-                                            signing_mode: "sole",
-                                            status: "pending",
-                                            token_hash_sha256: "",
-                                          },
-                                        ],
-                                      })
-                                      .then(loadAll)
-                                  }
-                                >
-                                  + {comp.name}
-                                </button>,
-                              ]
-                        )}
-                        {contacts.slice(0, 4).map((c) => (
+                  {showContactsDrawer && (
+                    <div className="sp-wiz-contacts-drawer">
+                      {companies.flatMap((comp) =>
+                        (comp.authorized_signatories || []).map((sig, idx) => (
                           <button
-                            key={c.id}
+                            key={`${comp.id}-${idx}`}
                             type="button"
                             className="btn-xs"
-                            onClick={() => void handleAddContactSigner(c)}
+                            onClick={() => void handleAddCompanySignatory(comp, idx)}
                           >
-                            + {c.name}
+                            <UserCheck size={12} /> {sig.name} · {comp.name}
                           </button>
-                        ))}
-                      </div>
+                        ))
+                      )}
+                      {contacts.slice(0, 8).map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => void handleAddContactSigner(c)}
+                        >
+                          <Plus size={12} /> {c.name}
+                        </button>
+                      ))}
+                      {onOpenContactsPass && (
+                        <button type="button" className="btn-xs" onClick={onOpenContactsPass}>
+                          {tr("Teljes ContactsPass megnyitása", "Open Full ContactsPass")}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {(selectedEnv?.signers || []).length > 0 && (
+                    <div className="signpass-list" style={{ marginTop: 10 }}>
+                      {selectedEnv?.signers.map((s, idx) => (
+                        <div key={s.id} className="signpass-signer-row">
+                          <div style={{ flex: 1 }}>
+                            <strong>{`${idx + 1}. ${s.name}`}</strong> · {s.email}
+                            {s.company_name ? ` (${s.company_name})` : ""}
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-xs"
+                            onClick={async () => {
+                              const next = selectedEnv.signers.filter((x) => x.id !== s.id);
+                              await api.signpassUpdateEnvelope(selectedEnv.id, { signers: next });
+                              await loadAll();
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
+              )}
 
-                {/* Local BLAKE3 Audit Trail */}
-                <div className="signpass-subsection">
-                  <h4>{tr("BLAKE3 Ellenőrző Napló (Audit Chain)", "BLAKE3 Audit Chain")}</h4>
-                  <div className="signpass-audit-mini">
-                    {auditChain
-                      .filter((a) => a.envelope_id === selectedEnv.id)
-                      .slice(-5)
-                      .map((a) => (
-                        <div key={a.id} className="muted-sm">
-                          <strong>{a.action}</strong> · {a.actor} · <code>{a.entry_hash.slice(0, 12)}</code>
-                        </div>
-                      ))}
+              <div className="sp-wiz-subcard" style={{ marginTop: 12 }}>
+                <strong>{tr("Aláírási mód & Szolgáltató", "Signing Method & Provider")}</strong>
+                <div className="signpass-inline-row" style={{ marginTop: 8 }}>
+                  <select
+                    className="lang-select"
+                    value={draftProviderId}
+                    onChange={(e) => setDraftProviderId(e.target.value)}
+                    aria-label={tr("Aláíró szolgáltató", "Signing provider")}
+                  >
+                    {providers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.display_name} {!p.enabled && p.id !== "prov_skillpass_digital_id" ? tr("(Beállítandó)", "(Needs setup)") : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="lang-select"
+                    value={draftLevel}
+                    onChange={(e) => setDraftLevel(e.target.value as SignPassLevel)}
+                    aria-label={tr("eIDAS jogi szint", "eIDAS Legal Level")}
+                  >
+                    <option value="ses">{tr("Egyszerű (SES) — Belső jóváhagyás", "Simple (SES)")}</option>
+                    <option value="ades">{tr("Fokozott (AdES / PAdES 0 Ft)", "Advanced (AdES / Free PAdES)")}</option>
+                    <option value="qes">{tr("Minősített (QES — Teljes bizonyító erő)", "Qualified (QES)")}</option>
+                  </select>
+                </div>
+
+                {selectedProv?.kind === "dap_b2c" && (
+                  <div className="signpass-legal-banner is-danger" style={{ marginTop: 8 }}>
+                    <AlertTriangle size={16} />
+                    <span>
+                      {tr(
+                        "Figyelem: A DÁP eAláírás kizárólag magánszemélyként használható, cég képviseletében TILOS (a rendszer blokkolja céges aláírónál).",
+                        "Warning: Hungarian DÁP eSign is strictly for personal capacity; company representatives are blocked."
+                      )}
+                    </span>
                   </div>
+                )}
+
+                {selectedProv?.kind === "adobe_sign" && !selectedProv.gdpr_external_opt_in && (
+                  <div className="signpass-legal-banner is-warn" style={{ marginTop: 8 }}>
+                    <AlertTriangle size={16} />
+                    <span>
+                      {tr(
+                        "Az Adobe Acrobat Sign használatához előbb engedélyezd a GDPR külső hozzájárulást az Eszközök → Szolgáltatók fülön.",
+                        "Enable GDPR external opt-in under Tools → Providers before dispatching via Adobe Acrobat Sign."
+                      )}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: VISUAL PDF FIELD PLACEMENT */}
+          {wizStep === 3 && (
+            <div className="sp-surface-card sp-wiz-step-card">
+              <div className="signpass-section-head">
+                <div>
+                  <h3>{tr("3. Lépés — Kattints a PDF-re, ahova az aláírás kerüljön", "Step 3 — Click on the PDF where the signature goes")}</h3>
+                  <span className="muted-sm">
+                    {tr("Válassz egy mezőt alább, majd kattints a dokumentum kívánt pontjára.", "Pick a field button below, then click on the document.")}
+                  </span>
+                </div>
+                <div className="signpass-action-cluster">
+                  <button type="button" className="btn-secondary" onClick={() => setSigPadOpen(true)}>
+                    <PenTool size={13} /> {tr("Kézírás rajzolása", "Draw Signature")}
+                  </button>
+                  <label className="btn-secondary signpass-upload-label">
+                    <Sparkles size={13} /> {tr("Craft import", "Import Craft")}
+                    <input
+                      type="file"
+                      accept=".svg,.png,.jpg,.jpeg,.webp"
+                      style={{ display: "none" }}
+                      onChange={(e) => void handleImportCraftSvgOrPng(e.target.files?.[0])}
+                    />
+                  </label>
                 </div>
               </div>
+
+              <div className="sp-wiz-editor-toolbar">
+                {WIZARD_FIELD_TOOLS.map((ft) => (
+                  <button
+                    key={ft.id}
+                    type="button"
+                    className={`mp-chip ${activeToolFieldType === ft.id ? "active" : ""}`}
+                    onClick={() => setActiveToolFieldType(ft.id)}
+                  >
+                    {tr(ft.hu, ft.en)}
+                  </button>
+                ))}
+                {(selectedEnv?.signers || []).length > 1 && (
+                  <select
+                    className="lang-select"
+                    style={{ width: "auto" }}
+                    value={activeToolSignerId}
+                    onChange={(e) => setActiveToolSignerId(e.target.value)}
+                    aria-label={tr("Melyik aláíróhoz tartozzon", "Target signer")}
+                  >
+                    {selectedEnv?.signers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    disabled={pdfPageIdx <= 0}
+                    onClick={() => setPdfPageIdx((p) => Math.max(0, p - 1))}
+                  >
+                    ←
+                  </button>
+                  <span className="muted-sm">{`${pdfPageIdx + 1} / ${pdfPageCount}`}</span>
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    disabled={pdfPageIdx + 1 >= pdfPageCount}
+                    onClick={() => setPdfPageIdx((p) => p + 1)}
+                  >
+                    →
+                  </button>
+                </div>
+              </div>
+
+              {pdfRenderErr && <div className="muted-sm" style={{ marginBottom: 8 }}>{pdfRenderErr}</div>}
+
+              <div className="signpass-pdf-stage">
+                <canvas ref={canvasRef} className="signpass-pdf-canvas" />
+                <div
+                  ref={overlayRef}
+                  className="signpass-pdf-overlay"
+                  onClick={(e) => void handlePlaceFieldOnCanvas(e)}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={tr("PDF aláírási mező réteg", "PDF signature field overlay")}
+                >
+                  {(selectedEnv?.fields || [])
+                    .filter((f) => f.page_index === pdfPageIdx)
+                    .map((f) => {
+                      const signer = selectedEnv?.signers.find((s) => s.id === f.signer_id);
+                      const color = ROLE_COLORS[signer?.role || "signer"] || "#2563eb";
+                      return (
+                        <div
+                          key={f.id}
+                          className={`signpass-placed-field ${selectedFieldId === f.id ? "selected" : ""}`}
+                          style={{
+                            left: `${f.x_norm * 100}%`,
+                            top: `${f.y_norm * 100}%`,
+                            width: `${f.w_norm * 100}%`,
+                            height: `${f.h_norm * 100}%`,
+                            borderColor: color,
+                          }}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setSelectedFieldId(f.id);
+                          }}
+                        >
+                          <span>{f.label}</span>
+                          <small>{signer?.name || tr("Aláíró", "Signer")}</small>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+
+              {(selectedEnv?.fields || []).length > 0 && (
+                <div className="signpass-action-cluster" style={{ marginTop: 10 }}>
+                  <span className="muted-sm">
+                    {trf("{0} aláírási mező elhelyezve.", "{0} field(s) placed.", [selectedEnv?.fields.length || 0])}
+                  </span>
+                  {selectedFieldId && (
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={async () => {
+                        if (!selectedEnv) return;
+                        const updated = selectedEnv.fields.filter((x) => x.id !== selectedFieldId);
+                        setSelectedFieldId("");
+                        await api.signpassUpdateEnvelope(selectedEnv.id, { fields: updated });
+                        await loadAll();
+                      }}
+                    >
+                      <Trash2 size={12} /> {tr("Kijelölt mező törlése", "Remove Selected Field")}
+                    </button>
+                  )}
+                  <button type="button" className="btn-xs" onClick={() => void handleExportPdfPreview()}>
+                    <FileCheck2 size={12} /> {tr("Előnézet letöltése", "Download Layout Preview")}
+                  </button>
+                </div>
+              )}
+
+              {stamps.length > 0 && (
+                <div className="signpass-action-cluster" style={{ marginTop: 8 }}>
+                  <span className="muted-sm">{tr("Mentett aláírásaid:", "Your saved stamps:")}</span>
+                  {stamps.map((st) => (
+                    <span key={st.id} className="pill-badge">
+                      {st.label}
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        style={{ padding: 2 }}
+                        onClick={async () => {
+                          await api.signpassDeleteStamp(st.id);
+                          await loadAll();
+                        }}
+                        aria-label={tr("Bélyegző törlése", "Delete stamp")}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* STEP 4: SUMMARY & SIGN / SEND */}
+          {wizStep === 4 && selectedEnv && (
+            <div className="sp-surface-card sp-wiz-step-card">
+              {completedBanner ? (
+                <div className="sp-wiz-success-box">
+                  <CheckCircle2 size={36} color="#16a34a" />
+                  <h3>{tr("Kész! A művelet sikeres.", "All Done!")}</h3>
+                  <p>{completedBanner}</p>
+                  <div className="signpass-action-cluster" style={{ justifyContent: "center" }}>
+                    {selectedEnv.local_signed_pdf_path && onOpenUriInFilePass && (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => onOpenUriInFilePass(selectedEnv.local_signed_pdf_path)}
+                      >
+                        <FolderOpen size={14} /> {tr("Megnyitás FilePass-ban", "Open in FilePass")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={async () => {
+                        const rep = await api.signpassVerify({ envelope_id: selectedEnv.id });
+                        setVerifyReport(rep);
+                        setToolsTab("verify");
+                        setMode("tools");
+                      }}
+                    >
+                      <ShieldCheck size={14} /> {tr("Aláírás ellenőrzése (Verify)", "Verify Signature")}
+                    </button>
+                    {selectedEnv.project_id && onOpenProjectTask && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => onOpenProjectTask(selectedEnv.project_id, selectedEnv.project_task_id)}
+                      >
+                        <FolderKanban size={14} /> {tr("Projekt megnyitása", "Open Project")}
+                      </button>
+                    )}
+                    <button type="button" className="btn-secondary" onClick={() => setMode("home")}>
+                      {tr("Vissza a kezdőlapra", "Back to Home")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <h3>{tr("4. Lépés — Ellenőrizd az adatokat és véglegesítsd", "Step 4 — Review and Complete")}</h3>
+                  <div className="sp-wiz-receipt">
+                    <div>
+                      <span className="muted-sm">{tr("Dokumentum", "Document")}</span>
+                      <strong>{selectedEnv.title}</strong>
+                    </div>
+                    <div>
+                      <span className="muted-sm">{tr("PDF fájl", "PDF file")}</span>
+                      <strong>{selectedEnv.source_file_name || tr("Csak adatlap", "Metadata only")}</strong>
+                    </div>
+                    <div>
+                      <span className="muted-sm">{tr("Aláírók", "Signers")}</span>
+                      <strong>
+                        {selectedEnv.signers.length > 0
+                          ? selectedEnv.signers.map((s) => s.name).join(", ")
+                          : tr("Saját Digital ID aláírás", "Self Digital ID Signature")}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="muted-sm">{tr("Mezők / Szint", "Fields / Level")}</span>
+                      <strong>{`${selectedEnv.fields.length} · ${selectedEnv.requested_level.toUpperCase()}`}</strong>
+                    </div>
+                  </div>
+
+                  {dapConflict && (
+                    <div className="signpass-legal-banner is-danger" style={{ marginTop: 12 }}>
+                      <AlertTriangle size={16} />
+                      <span>
+                        {tr(
+                          "A DÁP B2C céges tiltás miatt válts más szolgáltatóra a 2. lépésben.",
+                          "Blocked by DÁP company guardrail — change provider in Step 2."
+                        )}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="signpass-legal-banner" style={{ marginTop: 12 }}>
+                    <KeyRound size={16} />
+                    <span>
+                      {tr(
+                        "A 0 Ft-os SkillPass Digital ID azonnali helyi ECDSA-P256 kriptográfiai PAdES aláírást helyez el a PDF-be (SES/AdES), és automatikusan szinkronizálja a FilePass Sync mappába.",
+                        "Free SkillPass Digital ID embeds an instant ECDSA-P256 cryptographic PAdES seal directly into the PDF (SES/AdES) and syncs to FilePass Sync."
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="sp-wiz-final-cta">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: "12px 20px", fontSize: 14 }}
+                      disabled={busy || dapConflict}
+                      onClick={() => void handleFinishSignLocal()}
+                    >
+                      <Award size={16} />{" "}
+                      {tr("Aláírás most (0 Ft PAdES)", "Sign Now (Free PAdES)")}
+                    </button>
+
+                    {(audience === "others" || selectedEnv.signers.length > 0) && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: "12px 18px", fontSize: 14 }}
+                        disabled={busy || dapConflict}
+                        onClick={() => void handleFinishSendEnvelope()}
+                      >
+                        <Send size={16} />{" "}
+                        {tr("Küldés az aláíróknak", "Send to Signers")}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={async () => {
+                        await api.signpassCraftOpenPdf(selectedEnv.id);
+                        onNotify?.(tr("PdfCraft elindítva.", "Launched PdfCraft."));
+                      }}
+                    >
+                      <Sparkles size={13} /> {tr("PdfCraft előnézet", "Open in PdfCraft")}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Wizard Footer Nav */}
+          <div className="sp-wiz-footer">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                if (wizStep === 1) setMode("home");
+                else setWizStep((s) => Math.max(1, s - 1) as WizardStep);
+              }}
+            >
+              <ArrowLeft size={14} /> {wizStep === 1 ? tr("Mégse", "Cancel") : tr("Előző lépés", "Back")}
+            </button>
+            {wizStep < 4 && (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy}
+                onClick={() => void handleWizardNext()}
+              >
+                {tr("Következő lépés", "Next Step")} <ArrowRight size={14} />
+              </button>
             )}
           </div>
         </div>
       )}
 
-      {/* TAB 2: VISUAL PDF EDITOR (pdfjs-dist + perfect-freehand + pdf-lib) */}
-      {activeTab === "editor" && (
-        <div className="signpass-editor-grid">
-          <div className="sp-surface-card signpass-editor-tools">
-            <h4>{tr("Mezők & Szereplők", "Fields & Roles")}</h4>
-            <label className="muted-sm">{tr("Kijelölt aláíró:", "Target signer:")}</label>
-            <select
-              className="lang-select"
-              value={activeToolSignerId}
-              onChange={(e) => setActiveToolSignerId(e.target.value)}
-              aria-label={tr("Aktív szereplő a mezőkhöz", "Active role for fields")}
-            >
-              {(selectedEnv?.signers || []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.role})
-                </option>
-              ))}
-              {(!selectedEnv || selectedEnv.signers.length === 0) && (
-                <option value="sgn_1">{tr("Alapértelmezett aláíró", "Default Signer")}</option>
-              )}
-            </select>
-            <div className="signpass-palette-grid">
-              {FIELD_TYPES.map((ft) => (
-                <button
-                  key={ft.id}
-                  type="button"
-                  className={`btn-xs signpass-palette-btn ${activeToolFieldType === ft.id ? "active" : ""}`}
-                  onClick={() => setActiveToolFieldType(ft.id)}
-                >
-                  {tr(ft.hu, ft.en)}
-                </button>
-              ))}
-            </div>
-            <p className="muted-sm">
-              {tr(
-                "Kattints a PDF oldalra a kijelölt mező elhelyezéséhez (normalizált 0..1 koordináták).",
-                "Click anywhere on the PDF page to place the selected field (normalized 0..1 geometry)."
-              )}
-            </p>
-            <button type="button" className="btn-secondary" onClick={() => setSigPadOpen((v) => !v)}>
-              <PenTool size={14} /> {tr("Kézírásos aláírás rajzolása", "Draw Handwritten Signature")}
-            </button>
-            <label className="btn-secondary signpass-upload-label">
-              <Sparkles size={14} /> {tr("VectorCraft / PhotoCraft import", "Import VectorCraft / PhotoCraft")}
-              <input
-                type="file"
-                accept=".svg,.png,.jpg,.jpeg,.webp"
-                style={{ display: "none" }}
-                onChange={(e) => void handleImportCraftSvgOrPng(e.target.files?.[0])}
-              />
-            </label>
-            <button type="button" className="btn-primary" onClick={() => void handleExportPdfLibVisualPreview()}>
-              <FileCheck2 size={14} /> {tr("PDF előnézet mentése (pdf-lib)", "Export Visual Preview (pdf-lib)")}
-            </button>
+      {/* MODE 3: CLEAN ORGANIZED TOOLS & SETTINGS */}
+      {mode === "tools" && (
+        <div className="sp-wiz-tools">
+          <div className="sp-pill-tabs" style={{ marginBottom: 12 }}>
+            {(
+              [
+                ["verify", tr("PDF Ellenőrző (Verify)", "Verify PDF")],
+                ["digital_id", tr("0 Ft Digital ID", "Free Digital ID")],
+                ["providers", tr("Szolgáltatók (11)", "Providers (11)")],
+                ["templates", tr("Sablonok & Tömeges küldés", "Templates & Bulk")],
+              ] as Array<[ToolsSubTab, string]>
+            ).map(([tid, tlabel]) => (
+              <button
+                key={tid}
+                type="button"
+                className={`sp-pill-tab ${toolsTab === tid ? "active" : ""}`}
+                onClick={() => setToolsTab(tid)}
+              >
+                {tlabel}
+              </button>
+            ))}
+            {onOpenRolePass && (
+              <button type="button" className="sp-pill-tab" onClick={onOpenRolePass}>
+                {tr("RolePass jogosultságok", "RolePass Rules")}
+              </button>
+            )}
+          </div>
 
-            {stamps.length > 0 && (
-              <div className="signpass-stamps-box">
-                <div className="muted-sm">{tr("Mentett aláírások & pecsétek:", "Saved stamps:")}</div>
-                {stamps.map((st) => (
-                  <div key={st.id} className="signpass-stamp-row">
-                    <span>{st.label}</span>
+          {toolsTab === "verify" && (
+            <div className="sp-surface-card">
+              <h3>{tr("Offline PDF Aláírás-Ellenőrző (Verify)", "Offline PDF Signature Verifier")}</h3>
+              <p className="muted-sm">
+                {tr(
+                  "Ellenőrzi a ByteRange épségét, a CMS kriptográfiai aláírást, a DocMDP lezárást és a Shadow Attack kockázatokat.",
+                  "Verifies ByteRange integrity, CMS cryptographic signatures, DocMDP lock, and Shadow Attack risks offline."
+                )}
+              </p>
+              <div className="signpass-action-cluster">
+                <label className="btn-primary signpass-upload-label">
+                  <FileCheck2 size={14} /> {tr("PDF feltöltése ellenőrzéshez", "Choose PDF to Verify")}
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    style={{ display: "none" }}
+                    onChange={(e) => void handleVerifyUpload(e.target.files?.[0])}
+                  />
+                </label>
+                {selectedEnv && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={async () => {
+                      const rep = await api.signpassVerify({ envelope_id: selectedEnv.id });
+                      setVerifyReport(rep);
+                    }}
+                  >
+                    {trf("Kijelölt ellenőrzése: {0}", "Verify: {0}", [selectedEnv.title])}
+                  </button>
+                )}
+              </div>
+              {verifyReport && (
+                <div className="signpass-verify-card" style={{ marginTop: 12 }}>
+                  <div className={`signpass-status-pill tone-${verifyReport.valid_all ? "ok" : "danger"}`}>
+                    {verifyReport.valid_all
+                      ? tr("ÉRVÉNYES KRIPTOGRÁFIAI ALÁÍRÁS", "VALID CRYPTOGRAPHIC SIGNATURE")
+                      : tr("NINCS ÉRVÉNYES ALÁÍRÁS VAGY MÓDOSÍTOTT PDF", "NO VALID SIGNATURE OR MODIFIED PDF")}
+                  </div>
+                  <div className="muted-sm">
+                    {tr("SHA-256:", "SHA-256:")} <code>{verifyReport.document_sha256.slice(0, 24)}…</code> · {tr("Utólagos bájtok:", "Post-sign bytes:")} {verifyReport.post_signature_bytes}
+                  </div>
+                  {verifyReport.signatures.map((s, idx) => (
+                    <div key={idx} className="signpass-signer-row">
+                      <div>
+                        <strong>{s.signer_cn}</strong> ({s.field_name})
+                        <div className="muted-sm">
+                          {trf(
+                            "Lenyomat: {0} · Aláírás: {1} · DocMDP P={2}",
+                            "Digest: {0} · Sig: {1} · DocMDP P={2}",
+                            [s.digest_matches ? "OK" : "FAIL", s.signature_valid ? "OK" : "FAIL", s.doc_mdp_permission ?? "-"]
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {toolsTab === "digital_id" && (
+            <div className="sp-surface-card">
+              <h3>{tr("SkillPass Digital ID (0 Ft helyi ECDSA-P256)", "SkillPass Digital ID (Free local ECDSA-P256)")}</h3>
+              <div className="signpass-form-stack">
+                <div className="signpass-inline-row">
+                  <input
+                    type="text"
+                    className="text-input"
+                    value={certCn}
+                    onChange={(e) => setCertCn(e.target.value)}
+                    placeholder={tr("Aláíró teljes neve (CN)…", "Signer full name (CN)…")}
+                    aria-label={tr("Tanúsítvány neve", "Certificate common name")}
+                  />
+                  <input
+                    type="text"
+                    className="text-input"
+                    value={certOrg}
+                    onChange={(e) => setCertOrg(e.target.value)}
+                    placeholder={tr("Cég / Szervezet (opcionális)", "Organization (optional)")}
+                    aria-label={tr("Szervezet", "Organization")}
+                  />
+                  <input
+                    type="email"
+                    className="text-input"
+                    value={certEmail}
+                    onChange={(e) => setCertEmail(e.target.value)}
+                    placeholder={tr("E-mail cím", "Email")}
+                    aria-label={tr("E-mail", "Email")}
+                  />
+                </div>
+                <label className="signpass-check-row">
+                  <input type="checkbox" checked={certInstallOs} onChange={(e) => setCertInstallOs(e.target.checked)} />
+                  <span>{tr("Telepítés az OS kulcskarikára is", "Also install in OS Keystore")}</span>
+                </label>
+                <button type="button" className="btn-primary" onClick={() => void handleGenerateDigitalId()} disabled={busy}>
+                  <KeyRound size={14} /> {tr("Új 0 Ft Digital ID generálása", "Generate Free Digital ID")}
+                </button>
+              </div>
+              <div className="signpass-list" style={{ marginTop: 12 }}>
+                {certs.map((c) => (
+                  <div key={c.id} className="signpass-signer-row">
+                    <div style={{ flex: 1 }}>
+                      <strong>{c.label}</strong> ({c.algorithm}) · <code>{c.sha256_fingerprint.slice(0, 14)}…</code>
+                    </div>
                     <button
                       type="button"
                       className="btn-xs"
                       onClick={async () => {
-                        await api.signpassDeleteStamp(st.id);
+                        await api.signpassDeleteCert(c.id);
                         await loadAll();
                       }}
                     >
@@ -1358,870 +1798,362 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
                   </div>
                 ))}
               </div>
-            )}
-          </div>
-
-          <div className="sp-surface-card signpass-editor-canvas-card">
-            <div className="signpass-section-head">
-              <div>
-                <strong>{selectedEnv?.title || tr("Nincs kiválasztott PDF", "No PDF selected")}</strong>
-              </div>
-              <div className="signpass-action-cluster">
-                <button
-                  type="button"
-                  className="btn-xs"
-                  disabled={pdfPageIdx <= 0}
-                  onClick={() => setPdfPageIdx((p) => Math.max(0, p - 1))}
-                >
-                  ←
-                </button>
-                <span className="muted-sm">
-                  {pdfPageIdx + 1} / {pdfPageCount}
-                </span>
-                <button
-                  type="button"
-                  className="btn-xs"
-                  disabled={pdfPageIdx + 1 >= pdfPageCount}
-                  onClick={() => setPdfPageIdx((p) => p + 1)}
-                >
-                  →
-                </button>
-              </div>
             </div>
-            {pdfRenderErr && <div className="muted-sm">{pdfRenderErr}</div>}
-            <div className="signpass-pdf-stage">
-              <canvas ref={canvasRef} className="signpass-pdf-canvas" />
-              <div
-                ref={overlayRef}
-                className="signpass-pdf-overlay"
-                onClick={(e) => void handlePlaceFieldOnCanvas(e)}
-                role="button"
-                tabIndex={0}
-                aria-label={tr("PDF aláírási mező réteg", "PDF signature field overlay")}
-              >
-                {(selectedEnv?.fields || [])
-                  .filter((f) => f.page_index === pdfPageIdx)
-                  .map((f) => {
-                    const signer = selectedEnv?.signers.find((s) => s.id === f.signer_id);
-                    const color = ROLE_COLORS[signer?.role || "signer"] || "#2563eb";
-                    return (
-                      <div
-                        key={f.id}
-                        className={`signpass-placed-field ${selectedFieldId === f.id ? "selected" : ""}`}
-                        style={{
-                          left: `${f.x_norm * 100}%`,
-                          top: `${f.y_norm * 100}%`,
-                          width: `${f.w_norm * 100}%`,
-                          height: `${f.h_norm * 100}%`,
-                          borderColor: color,
-                        }}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setSelectedFieldId(f.id);
-                        }}
-                      >
-                        <span style={{ color }}>{f.label}</span>
+          )}
+
+          {toolsTab === "providers" && (
+            <div className="signpass-providers-layout">
+              <div className="signpass-providers-grid">
+                {providers.map((p) => {
+                  const isAdobe = p.kind === "adobe_sign";
+                  return (
+                    <div key={p.id} className={`sp-surface-card signpass-provider-card ${isAdobe ? "is-highlighted" : ""}`}>
+                      <div className="signpass-section-head">
+                        <div>
+                          <strong>{p.display_name}</strong>
+                          <div className="muted-sm">
+                            {p.has_secret ? tr("PQ Vaultban tárolva ✓", "In PQ Vault ✓") : tr("Nincs kulcs", "No key")}
+                          </div>
+                        </div>
+                        <span className={`signpass-status-pill tone-${p.enabled ? "ok" : "muted"}`}>
+                          {p.enabled ? tr("Aktív", "Enabled") : tr("Inaktív", "Disabled")}
+                        </span>
                       </div>
-                    );
-                  })}
+                      <div className="signpass-action-cluster">
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => {
+                            setEditProvider(p);
+                            setProviderSecretInput("");
+                          }}
+                        >
+                          {tr("Beállítás", "Configure")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => setOpenGuideId((cur) => (cur === p.id ? "" : p.id))}
+                        >
+                          {openGuideId === p.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {tr("Útmutató", "Guide")}
+                        </button>
+                      </div>
+                      {openGuideId === p.id && (
+                        <div className="signpass-guide-box muted-sm">
+                          {isAdobe
+                            ? tr("Adobe Developer Console (eu1/eu2) OAuth · Callback: https://app.skillpass.space/api/v1/signpass/oauth/adobe_sign/callback", "Adobe Developer Console (eu1/eu2) OAuth")
+                            : tr("Add meg az API végpontot és a PQ Vaultba mentett kulcsot.", "Enter API base URL and PQ Vault secret.")}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-            {sigPadOpen && (
-              <div className="sp-surface-card" style={{ marginTop: 12 }}>
-                <div className="signpass-section-head">
-                  <h4>{tr("Szabadkézi aláírás (perfect-freehand)", "Handwritten Pad (perfect-freehand)")}</h4>
-                  <input
-                    type="text"
-                    className="text-input"
-                    value={sigLabel}
-                    onChange={(e) => setSigLabel(e.target.value)}
-                    placeholder={tr("Aláírás neve…", "Signature label…")}
-                    aria-label={tr("Aláírás neve", "Signature label")}
-                    style={{ maxWidth: 180 }}
-                  />
-                </div>
-                <svg
-                  className="signpass-freehand-svg"
-                  viewBox="0 0 360 120"
-                  onPointerDown={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    const pt: [number, number, number] = [
-                      ((e.clientX - r.left) / r.width) * 360,
-                      ((e.clientY - r.top) / r.height) * 120,
-                      e.pressure || 0.5,
-                    ];
-                    setSigPoints([pt]);
-                  }}
-                  onPointerMove={(e) => {
-                    if (e.buttons !== 1) return;
-                    const r = e.currentTarget.getBoundingClientRect();
-                    const pt: [number, number, number] = [
-                      ((e.clientX - r.left) / r.width) * 360,
-                      ((e.clientY - r.top) / r.height) * 120,
-                      e.pressure || 0.5,
-                    ];
-                    setSigPoints((prev) => [...prev, pt]);
-                  }}
-                  onPointerUp={() => {
-                    if (sigPoints.length > 0) {
-                      setSigStrokes((s) => [...s, sigPoints]);
-                      setSigPoints([]);
-                    }
-                  }}
-                >
-                  {[...sigStrokes, ...(sigPoints.length ? [sigPoints] : [])].map((pts, i) => (
-                    <path
-                      key={i}
-                      d={getSvgPathFromStroke(getStroke(pts, { size: 6, thinning: 0.5 }))}
-                      fill="#0f172a"
-                    />
-                  ))}
-                </svg>
-                <div className="signpass-action-cluster">
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={() => {
-                      setSigPoints([]);
-                      setSigStrokes([]);
-                    }}
-                  >
-                    {tr("Törlés", "Clear")}
-                  </button>
-                  <button type="button" className="btn-primary" onClick={() => void handleSaveFreehandStamp()}>
-                    {tr("Mentés pecsétként", "Save as Stamp")}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
 
-          <div className="sp-surface-card signpass-editor-inspector">
-            <h4>{tr("Mező & DocMDP Inspector", "Field & DocMDP Inspector")}</h4>
-            {selectedEnv && selectedFieldId ? (
-              (() => {
-                const fld = selectedEnv.fields.find((f) => f.id === selectedFieldId);
-                if (!fld) return <div className="muted-sm">{tr("Válassz mezőt.", "Select a field.")}</div>;
-                return (
+              {editProvider && (
+                <div className="sp-surface-card" style={{ marginTop: 12 }}>
+                  <div className="signpass-section-head">
+                    <h4>{editProvider.display_name}</h4>
+                    <button type="button" className="btn-xs" onClick={() => setEditProvider(null)}>×</button>
+                  </div>
                   <div className="signpass-form-stack">
-                    <label className="muted-sm">{tr("Címke", "Label")}</label>
                     <input
                       type="text"
                       className="text-input"
-                      value={fld.label}
-                      onChange={async (e) => {
-                        const updated = selectedEnv.fields.map((x) =>
-                          x.id === fld.id ? { ...x, label: e.target.value } : x
-                        );
-                        await api.signpassUpdateEnvelope(selectedEnv.id, { fields: updated });
-                        await loadAll();
-                      }}
+                      value={editProvider.base_url}
+                      onChange={(e) => setEditProvider({ ...editProvider, base_url: e.target.value })}
+                      placeholder={tr("API Base URL", "API Base URL")}
+                      aria-label={tr("Szolgáltató URL", "Provider URL")}
                     />
-                    <label className="muted-sm">{tr("Változó kulcs ({{var}})", "Variable key ({{var}})")}</label>
+                    <div className="signpass-inline-row">
+                      <input
+                        type="text"
+                        className="text-input"
+                        value={editProvider.region_shard}
+                        onChange={(e) => setEditProvider({ ...editProvider, region_shard: e.target.value })}
+                        placeholder={tr("Régió (pl. eu1)", "Region (e.g. eu1)")}
+                        aria-label={tr("Régió", "Region")}
+                      />
+                      <input
+                        type="text"
+                        className="text-input"
+                        value={editProvider.oauth_client_id}
+                        onChange={(e) => setEditProvider({ ...editProvider, oauth_client_id: e.target.value })}
+                        placeholder={tr("Client ID / Felhasználó", "Client ID")}
+                        aria-label={tr("Client ID", "Client ID")}
+                      />
+                    </div>
                     <input
-                      type="text"
+                      type="password"
                       className="text-input"
-                      value={fld.variable_key}
-                      onChange={async (e) => {
-                        const updated = selectedEnv.fields.map((x) =>
-                          x.id === fld.id ? { ...x, variable_key: e.target.value } : x
-                        );
-                        await api.signpassUpdateEnvelope(selectedEnv.id, { fields: updated });
-                        await loadAll();
-                      }}
+                      value={providerSecretInput}
+                      onChange={(e) => setProviderSecretInput(e.target.value)}
+                      placeholder={tr("API kulcs / OAuth Secret (PQ Vaultba titkosítva)…", "API Key / Secret (PQ Vault encrypted)…")}
+                      aria-label={tr("API kulcs", "API Key")}
                     />
+                    {editProvider.kind === "adobe_sign" && (
+                      <label className="signpass-check-row">
+                        <input
+                          type="checkbox"
+                          checked={editProvider.gdpr_external_opt_in}
+                          onChange={(e) => setEditProvider({ ...editProvider, gdpr_external_opt_in: e.target.checked })}
+                        />
+                        <span>
+                          {tr(
+                            "Elfogadom a GDPR 25(2) külső adattovábbítást az Adobe Acrobat Sign felé.",
+                            "I accept external GDPR Art. 25(2) transfer to Adobe Acrobat Sign."
+                          )}
+                        </span>
+                      </label>
+                    )}
                     <label className="signpass-check-row">
                       <input
                         type="checkbox"
-                        checked={fld.locked_by_sign}
-                        onChange={async (e) => {
-                          const updated = selectedEnv.fields.map((x) =>
-                            x.id === fld.id ? { ...x, locked_by_sign: e.target.checked } : x
-                          );
-                          await api.signpassUpdateEnvelope(selectedEnv.id, { fields: updated });
+                        checked={editProvider.enabled}
+                        onChange={(e) => setEditProvider({ ...editProvider, enabled: e.target.checked })}
+                      />
+                      <span>{tr("Szolgáltató aktív", "Provider enabled")}</span>
+                    </label>
+                    <div className="signpass-action-cluster">
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={async () => {
+                          await api.signpassUpsertProvider({
+                            id: editProvider.id,
+                            kind: editProvider.kind,
+                            display_name: editProvider.display_name,
+                            enabled: editProvider.enabled,
+                            is_default: editProvider.is_default,
+                            priority_rank: editProvider.priority_rank,
+                            base_url: editProvider.base_url,
+                            region_shard: editProvider.region_shard,
+                            environment: editProvider.environment,
+                            oauth_client_id: editProvider.oauth_client_id,
+                            database_name: editProvider.database_name,
+                            account_label: editProvider.account_label,
+                            tsa_url: editProvider.tsa_url,
+                            gdpr_external_opt_in: editProvider.gdpr_external_opt_in,
+                            api_secret_plaintext: providerSecretInput || undefined,
+                          });
+                          setEditProvider(null);
                           await loadAll();
                         }}
-                      />
-                      <span><Lock size={12} /> {tr("FieldLock aláíráskor", "FieldLock on sign")}</span>
-                    </label>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={async () => {
-                        const updated = selectedEnv.fields.filter((x) => x.id !== fld.id);
-                        setSelectedFieldId("");
-                        await api.signpassUpdateEnvelope(selectedEnv.id, { fields: updated });
-                        await loadAll();
-                      }}
-                    >
-                      <Trash2 size={14} /> {tr("Mező törlése", "Delete Field")}
-                    </button>
-                  </div>
-                );
-              })()
-            ) : (
-              <div className="muted-sm">
-                {tr(
-                  "Kattints egy elhelyezett mezőre a PDF-en a tulajdonságok szerkesztéséhez.",
-                  "Click a placed field on the PDF to edit its properties."
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: TEMPLATES & BULK SEND */}
-      {activeTab === "templates" && (
-        <div className="signpass-split-grid">
-          <div className="sp-surface-card">
-            <h3>{tr("Dinamikus változós sablonok (eszerzodes.hu szint)", "Dynamic Variable Templates")}</h3>
-            <div className="signpass-form-stack">
-              <input
-                type="text"
-                className="text-input"
-                value={tplName}
-                onChange={(e) => setTplName(e.target.value)}
-                placeholder={tr("Új sablon neve…", "New template name…")}
-                aria-label={tr("Sablon neve", "Template name")}
-              />
-              <textarea
-                className="text-input"
-                rows={4}
-                value={tplBody}
-                onChange={(e) => setTplBody(e.target.value)}
-                placeholder={tr("Sablon szöveg {{ceg_nev}} és {{alairo_nev}} változókkal…", "Template text with {{company}} and {{signer_name}} tokens…")}
-                aria-label={tr("Sablon törzse", "Template body")}
-              />
-              <div className="muted-sm">
-                {trf("Észlelt változók: {0}", "Detected variables: {0}", [
-                  extractTemplateVariables(tplBody).join(", ") || "-",
-                ])}
-              </div>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={async () => {
-                  if (!tplName.trim()) return;
-                  await api.signpassUpsertTemplate({
-                    name: tplName.trim(),
-                    body_markdown: tplBody,
-                    variables: extractTemplateVariables(tplBody),
-                  });
-                  setTplName("");
-                  setTplBody("");
-                  await loadAll();
-                }}
-              >
-                <Plus size={14} /> {tr("Sablon mentése", "Save Template")}
-              </button>
-            </div>
-            <div className="signpass-list" style={{ marginTop: 12 }}>
-              {templates.map((tpl) => (
-                <div key={tpl.id} className="signpass-signer-row">
-                  <div style={{ flex: 1 }}>
-                    <strong>{tpl.name}</strong>
-                    <div className="muted-sm">{tpl.description}</div>
-                    <div className="muted-sm">
-                      <code>{interpolateSignTemplate(tpl.body_markdown.slice(0, 72), { ceg_nev: "SuperSkiller ZRt." })}…</code>
+                      >
+                        {tr("Mentés PQ Vaultba", "Save to PQ Vault")}
+                      </button>
+                      {editProvider.kind === "adobe_sign" && editProvider.oauth_client_id && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={async () => {
+                            const r = await api.signpassAdobeOauthStart(
+                              editProvider.region_shard || "eu1",
+                              editProvider.oauth_client_id
+                            );
+                            if (onOpenExternalUrl) onOpenExternalUrl(r.authorize_url);
+                          }}
+                        >
+                          <ExternalLink size={13} /> {tr("Adobe OAuth indítása", "Start Adobe OAuth")}
+                        </button>
+                      )}
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={() => {
-                      setBulkTplId(tpl.id);
-                      setNewTemplateId(tpl.id);
-                      setNewTitle(tpl.name);
-                      setActiveTab("envelopes");
-                    }}
-                  >
-                    {tr("Használat", "Use")}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="sp-surface-card">
-            <h3>{tr("Tömeges küldés (CSV / Excel paszta)", "Bulk Send (CSV / Excel Paste)")}</h3>
-            <select
-              className="lang-select"
-              value={bulkTplId}
-              onChange={(e) => setBulkTplId(e.target.value)}
-              aria-label={tr("Tömeges küldés sablon", "Bulk send template")}
-            >
-              {templates.map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {tpl.name}
-                </option>
-              ))}
-            </select>
-            <textarea
-              className="text-input"
-              rows={6}
-              value={bulkCsvText}
-              onChange={(e) => setBulkCsvText(e.target.value)}
-              aria-label={tr("Tömeges címzett CSV", "Bulk recipient CSV")}
-            />
-            <div className="muted-sm">
-              {trf("Észlelt sorok száma: {0}", "Parsed recipients: {0}", [
-                parseBulkSignersCsv(bulkCsvText).length,
-              ])}
-            </div>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={busy || !bulkTplId}
-              onClick={async () => {
-                const rows = parseBulkSignersCsv(bulkCsvText);
-                if (rows.length === 0) return;
-                setBusy(true);
-                try {
-                  const res = await api.signpassBulkSend({ template_id: bulkTplId, rows });
-                  onNotify?.(
-                    trf("{0} személyre szabott boríték legenerálva.", "Generated {0} personalized envelopes.", [
-                      res.created_count,
-                    ])
-                  );
-                  await loadAll();
-                } catch (e) {
-                  onNotify?.(String(e), true);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <Send size={14} /> {tr("Tömeges borítékok generálása", "Generate Bulk Envelopes")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: PREPARED-FOR-ME */}
-      {activeTab === "review" && (
-        <div className="sp-surface-card">
-          <h3>{tr("Prepared-for-Me — 1-Kattintásos Vezetői Áttekintés", "Prepared-for-Me — 1-Click Review")}</h3>
-          {!selectedEnv ? (
-            <div className="muted-sm">{tr("Válassz ki egy borítékot az első fülön.", "Select an envelope in the first tab.")}</div>
-          ) : (
-            <div className="signpass-form-stack">
-              <div className="muted-sm">
-                {trf("Kijelölt dokumentum: {0} ({1})", "Selected document: {0} ({1})", [
-                  selectedEnv.title,
-                  selectedEnv.status,
-                ])}
-              </div>
-              <textarea
-                className="text-input"
-                rows={3}
-                value={reviewPointsText}
-                onChange={(e) => setReviewPointsText(e.target.value)}
-                placeholder={tr("3 pontos vezetői összefoglaló (soronként 1 pont)…", "3-point executive summary (1 per line)…")}
-                aria-label={tr("Vezetői összefoglaló pontok", "Executive summary points")}
-              />
-              <input
-                type="text"
-                className="text-input"
-                value={reviewRiskText}
-                onChange={(e) => setReviewRiskText(e.target.value)}
-                placeholder={tr("Kockázati jelzések / kötbér figyelmeztetés…", "Risk flags / penalty alerts…")}
-                aria-label={tr("Kockázati jelzések", "Risk flags")}
-              />
-              <label className="signpass-check-row">
-                <input
-                  type="checkbox"
-                  checked={reviewAnonimChecked}
-                  onChange={(e) => setReviewAnonimChecked(e.target.checked)}
-                />
-                <span>{tr("AnonimPass PII & üzleti titok ellenőrzés elvégezve AI előtt", "AnonimPass PII check verified")}</span>
-              </label>
-              <div className="signpass-action-cluster">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={busy}
-                  onClick={async () => {
-                    await api.signpassPrepareReview(selectedEnv.id, {
-                      summary_points: reviewPointsText.split("\n").filter(Boolean),
-                      risk_flags: reviewRiskText.split(";").filter(Boolean),
-                      anonim_checked: reviewAnonimChecked,
-                    });
-                    onNotify?.(tr("Áttekintésre előkészítve.", "Marked Prepared for Review."));
-                    await loadAll();
-                  }}
-                >
-                  <CheckCircle2 size={14} /> {tr("Előkészítve státuszra állítás", "Mark Ready for Review")}
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  disabled={busy}
-                  onClick={() => void handleSignLocal(selectedEnv)}
-                >
-                  <Award size={14} /> {tr("Jóváhagyom és Aláírom helyben", "Approve & Sign Locally")}
-                </button>
-              </div>
-              {selectedEnv.review_summary && (
-                <div className="signpass-legal-banner">
-                  <Sparkles size={14} />
-                  <div>
-                    <strong>{tr("Mentett Prepared-for-Me összefoglaló:", "Saved Prepared-for-Me summary:")}</strong>
-                    <ul>
-                      {selectedEnv.review_summary.summary_points.map((pt, i) => (
-                        <li key={i}>{pt}</li>
-                      ))}
-                    </ul>
                   </div>
                 </div>
               )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* TAB 5: 0 FT SKILLPASS DIGITAL ID, OS STORE, PKCS#11, CRAFT & VERIFY */}
-      {activeTab === "digital_id" && (
-        <div className="signpass-split-grid">
-          <div className="sp-surface-card">
-            <h3>{tr("SkillPass Digital ID (0 Ft — Beépített helyi tanúsítvány)", "SkillPass Digital ID (Free — Built-in Local Certificate)")}</h3>
-            {/* Audited legal explanation from SIGNPASS_LEGAL_AND_DPA_PACKAGE.md Ch. 4.1 */}
-            <div className="signpass-legal-banner">
-              <KeyRound size={16} />
-              <span>
-                {tr(
-                  "Ingyenes, azonnal használható helyi kriptográfiai aláírás (ECDSA/RSA), amely a készüléked biztonságos kulcstárában tárolt saját kulccsal hitelesíti a PDF-et és módosítás-érzékelést biztosít. Az így készült aláírás az egyszerű/fokozott biztonságú (SES/AdES) körben, szabad bizonyításként használható, de nem helyettesíti az államilag elismert minősített szolgáltató (Netlock, Microsec, FlintSign, DÁP) által kiadott AdES-QC vagy QES tanúsítványt (Pp. 325. § (1) f)). A „zöld pipa” külső PDF-olvasókban (pl. Adobe Acrobat) alapértelmezésben csak az AATL/EUTL megbízhatósági listán szereplő QTSP-k esetén jelenik meg automatikusan.",
-                  "Free, instant local cryptographic PDF signing (ECDSA/RSA) backed by your device keychain to ensure document integrity and tamper detection. Signatures created with a local self-issued certificate qualify as SES/AdES evidence, and do not replace a qualified AdES-QC or QES certificate issued by an accredited EU Trust Service Provider (e.g. Netlock, Microsec, FlintSign, DÁP) for full statutory probative force. An automatic green checkmark in external PDF viewers (such as Adobe Acrobat) only appears automatically for AATL/EUTL-listed Trust Service Providers."
-                )}
-              </span>
-            </div>
-
-            <div className="signpass-form-stack">
-              <div className="signpass-inline-row">
-                <input
-                  type="text"
-                  className="text-input"
-                  value={certCn}
-                  onChange={(e) => setCertCn(e.target.value)}
-                  placeholder={tr("Aláíró teljes neve (CN)…", "Signer full name (CN)…")}
-                  aria-label={tr("Tanúsítvány tulajdonos neve", "Certificate common name")}
-                />
-                <input
-                  type="text"
-                  className="text-input"
-                  value={certOrg}
-                  onChange={(e) => setCertOrg(e.target.value)}
-                  placeholder={tr("Cég / Szervezet (opcionális)", "Company / Org (optional)")}
-                  aria-label={tr("Szervezet", "Organization")}
-                />
-              </div>
-              <div className="signpass-inline-row">
-                <input
-                  type="email"
-                  className="text-input"
-                  value={certEmail}
-                  onChange={(e) => setCertEmail(e.target.value)}
-                  placeholder={tr("E-mail cím", "Email address")}
-                  aria-label={tr("Tanúsítvány e-mail", "Certificate email")}
-                />
-                <input
-                  type="text"
-                  className="text-input"
-                  value={certLabel}
-                  onChange={(e) => setCertLabel(e.target.value)}
-                  placeholder={tr("Becenév (opcionális)", "Label (optional)")}
-                  aria-label={tr("Tanúsítvány neve", "Certificate label")}
-                />
-              </div>
-              <label className="signpass-check-row">
-                <input
-                  type="checkbox"
-                  checked={certInstallOs}
-                  onChange={(e) => setCertInstallOs(e.target.checked)}
-                />
-                <span>{tr("Telepítés az OS kulcskarikára (macOS Keychain / Windows Store)", "Also install in OS Keystore (macOS Keychain / Windows Store)")}</span>
-              </label>
-              <button type="button" className="btn-primary" onClick={() => void handleGenerateDigitalId()} disabled={busy}>
-                <KeyRound size={14} /> {tr("1-Kattintásos 0 Ft Digital ID létrehozása (PQ Vault)", "Generate Free Digital ID (PQ Vault)")}
-              </button>
-            </div>
-
-            <div className="signpass-list" style={{ marginTop: 12 }}>
-              {certs.map((c) => (
-                <div key={c.id} className="signpass-signer-row">
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <strong>{c.label}</strong> ({c.algorithm})
-                    <div className="muted-sm">
-                      {c.common_name} · {tr("SHA-256:", "SHA-256:")} <code>{c.sha256_fingerprint.slice(0, 16)}…</code> · {c.storage_mode}
-                    </div>
-                  </div>
-                  {!c.installed_in_os_store && (
-                    <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={async () => {
-                        const res = await api.signpassInstallCertOs(c.id);
-                        onNotify?.(res.message);
-                        await loadAll();
-                      }}
-                    >
-                      {tr("OS tárba", "Add to OS Store")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-xs"
-                    onClick={async () => {
-                      await api.signpassDeleteCert(c.id);
-                      await loadAll();
-                    }}
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <h4 style={{ marginTop: 14 }}>{tr("OS Keychain / CNG & Hardver Tokenek (e-Személyi PKCS#11)", "OS Store & Hardware Tokens (PKCS#11)")}</h4>
-            <div className="signpass-list">
-              {(data?.os_certificates || []).map((oc, i) => (
-                <div key={i} className="muted-sm">
-                  • <strong>{oc.os_name}:</strong> {oc.subject} ({oc.store_name})
-                </div>
-              ))}
-              {(data?.pkcs11_slots || [])
-                .filter((s) => s.available)
-                .map((slot, i) => (
-                  <div key={i} className="muted-sm">
-                    • <strong>{slot.label}:</strong> <code>{slot.module_path}</code>
-                  </div>
-                ))}
-              {(data?.craft_ecosystem.apps || [])
-                .filter((a) => a.installed)
-                .map((app) => (
-                  <div key={app.id} className="muted-sm">
-                    • <strong>{app.name}:</strong> {app.signpass_role}
-                  </div>
-                ))}
-            </div>
-          </div>
-
-          <div className="sp-surface-card">
-            <h3>{tr("Offline PDF Aláírás-Ellenőrző (Verify)", "Offline PDF Signature Verifier")}</h3>
-            <p className="muted-sm">
-              {tr(
-                "Ellenőrzi a ByteRange épségét, a CMS kriptográfiai aláírást, a DocMDP lezárást és a Shadow Attack kockázatokat külső szerver nélkül.",
-                "Verifies ByteRange integrity, CMS cryptographic signatures, DocMDP locking, and Shadow Attack risks completely offline."
-              )}
-            </p>
-            <div className="signpass-action-cluster">
-              <label className="btn-primary signpass-upload-label">
-                <FileCheck2 size={14} /> {tr("PDF kiválasztása ellenőrzéshez", "Choose PDF to Verify")}
-                <input
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  style={{ display: "none" }}
-                  onChange={(e) => void handleVerifyUpload(e.target.files?.[0])}
-                />
-              </label>
-              {selectedEnv && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={async () => {
-                    const rep = await api.signpassVerify({ envelope_id: selectedEnv.id });
-                    setVerifyReport(rep);
-                  }}
-                >
-                  {tr("Kijelölt boríték ellenőrzése", "Verify Selected Envelope")}
-                </button>
-              )}
-            </div>
-            {verifyReport && (
-              <div className="signpass-verify-card">
-                <div className={`signpass-status-pill tone-${verifyReport.valid_all ? "ok" : "danger"}`}>
-                  {verifyReport.valid_all
-                    ? tr("ÉRVÉNYES KRIPTOGRÁFIAI ALÁÍRÁS", "VALID CRYPTOGRAPHIC SIGNATURE")
-                    : tr("NINCS ÉRVÉNYES ALÁÍRÁS VAGY MÓDOSÍTOTT PDF", "NO VALID SIGNATURE OR MODIFIED PDF")}
-                </div>
-                <div className="muted-sm">
-                  {tr("SHA-256:", "SHA-256:")} <code>{verifyReport.document_sha256.slice(0, 24)}…</code> · {tr("Utólagos bájtok:", "Post-sign bytes:")} {verifyReport.post_signature_bytes}
-                </div>
-                {verifyReport.signatures.map((s, idx) => (
-                  <div key={idx} className="signpass-signer-row">
-                    <div>
-                      <strong>{s.signer_cn}</strong> ({s.field_name})
-                      <div className="muted-sm">
-                        {trf(
-                          "Lenyomat: {0} · Aláírás: {1} · DocMDP P={2}",
-                          "Digest: {0} · Sig: {1} · DocMDP P={2}",
-                          [
-                            s.digest_matches ? "OK" : "FAIL",
-                            s.signature_valid ? "OK" : "FAIL",
-                            s.doc_mdp_permission ?? "-",
-                          ]
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 6: PROVIDERS HUB & GDPR SETTINGS */}
-      {activeTab === "providers" && (
-        <div className="signpass-providers-layout">
-          <div className="signpass-providers-grid">
-            {providers.map((p) => {
-              const isAdobe = p.kind === "adobe_sign";
-              return (
-                <div key={p.id} className={`sp-surface-card signpass-provider-card ${isAdobe ? "is-highlighted" : ""}`}>
-                  <div className="signpass-section-head">
-                    <div>
-                      <strong>{p.display_name}</strong>
-                      <div className="muted-sm">
-                        {p.is_default ? tr("Alapértelmezett", "Default") : `#${p.priority_rank}`} ·{" "}
-                        {p.has_secret ? tr("Titok PQ Vaultban ✓", "Secret in PQ Vault ✓") : tr("Nincs kulcs", "No key")}
-                      </div>
-                    </div>
-                    <span className={`signpass-status-pill tone-${p.enabled ? "ok" : "muted"}`}>
-                      {p.enabled ? tr("Aktív", "Enabled") : tr("Inaktív", "Disabled")}
-                    </span>
-                  </div>
-
-                  {isAdobe && (
-                    <div className="signpass-legal-banner is-warn">
-                      <AlertTriangle size={16} />
-                      <span>
-                        <strong>{tr("GDPR 25(2) / Nem-EU anyavállalat:", "GDPR Art. 25(2) Opt-In:")}</strong>{" "}
-                        {tr(
-                          "Sandbox = Ingyenes teszt (‘Test’ vízjel) · Éles REST API v6 = Adobe Enterprise előfizetés szükséges · Ajánlott shard: eu1 / eu2.",
-                          "Sandbox = Free test (‘Test’ watermark) · Production REST API v6 = Adobe Enterprise required · Recommended shard: eu1 / eu2."
-                        )}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="signpass-action-cluster">
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() => {
-                        setEditProvider(p);
-                        setProviderSecretInput("");
-                      }}
-                    >
-                      {tr("Beállítás & Kulcsok", "Configure & Keys")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-xs"
-                      onClick={() => setOpenGuideId((cur) => (cur === p.id ? "" : p.id))}
-                    >
-                      {openGuideId === p.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}{" "}
-                      {tr("Hogyan állítsd be?", "Setup Guide")}
-                    </button>
-                    {!p.is_default && p.enabled && (
-                      <button
-                        type="button"
-                        className="btn-xs"
-                        onClick={async () => {
-                          await api.signpassUpsertProvider({
-                            id: p.id,
-                            kind: p.kind,
-                            display_name: p.display_name,
-                            enabled: true,
-                            is_default: true,
-                            priority_rank: 1,
-                            base_url: p.base_url,
-                            region_shard: p.region_shard,
-                            environment: p.environment,
-                            oauth_client_id: p.oauth_client_id,
-                            database_name: p.database_name,
-                            account_label: p.account_label,
-                            tsa_url: p.tsa_url,
-                            gdpr_external_opt_in: p.gdpr_external_opt_in,
-                          });
-                          await loadAll();
-                        }}
-                      >
-                        {tr("Alapértelmezetté tétel", "Set Default")}
-                      </button>
-                    )}
-                  </div>
-
-                  {openGuideId === p.id && (
-                    <div className="signpass-guide-box muted-sm">
-                      {isAdobe && (
-                        <>
-                          <div>{tr("1. Adobe Developer Console (eu1/eu2) → CUSTOMER/PARTNER OAuth app", "1. Adobe Developer Console (eu1/eu2) → CUSTOMER/PARTNER OAuth app")}</div>
-                          <div>{tr("2. Redirect URI:", "2. Redirect URI:")} <code>{"https://app.skillpass.space/api/v1/signpass/oauth/adobe_sign/callback"}</code></div>
-                          <div>{tr("3. Jogosultságok (Scopes):", "3. Scopes:")} <code>{"agreement_read agreement_write agreement_send webhook_read webhook_write library_read"}</code></div>
-                        </>
-                      )}
-                      {p.kind === "netlock" && (
-                        <div>{tr("Regisztrálj a NETLOCK Sign felületén a 15 ingyenes QES kreditért, majd másold be az API kulcsot.", "Register at NETLOCK Sign for 15 free QES credits and paste your API key.")}</div>
-                      )}
-                      {p.kind === "microsec" && (
-                        <div>{tr("Add meg a Microsec e-Szignó CSC v2 / REST végpontot + TSA URL-t, vagy használd USB tokennel.", "Enter Microsec e-Szignó CSC v2 / REST endpoint + TSA URL, or plug in your USB token.")}</div>
-                      )}
-                      {p.kind === "odoo_sign" && (
-                        <div>{tr("Odoo Beállítások → API kulcs generálása + JSON-RPC szerver URL + Adatbázis + Automated Action webhook.", "Odoo Settings → Generate API key + JSON-RPC server URL + DB + webhook.")}</div>
-                      )}
-                      {p.kind === "skillpass_digital_id" && (
-                        <div>{tr("Azonnal használható 0 Ft helyi RSA/ECDSA tanúsítvánnyal a PQ Vaultban.", "Ready immediately with 0 Ft local ECDSA certificate in PQ Vault.")}</div>
-                      )}
-                      {!isAdobe &&
-                        p.kind !== "netlock" &&
-                        p.kind !== "microsec" &&
-                        p.kind !== "odoo_sign" &&
-                        p.kind !== "skillpass_digital_id" && (
-                          <div>{tr("Add meg a végpont URL-t és a PQ Vault API hitelesítő adatot a Beállítás gombbal.", "Configure endpoint URL and PQ Vault API credential via Configure.")}</div>
-                        )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {editProvider && (
-            <div className="sp-surface-card" style={{ marginTop: 14 }}>
-              <div className="signpass-section-head">
-                <h4>{editProvider.display_name}</h4>
-                <button type="button" className="btn-xs" onClick={() => setEditProvider(null)}>
-                  ×
-                </button>
-              </div>
-              <div className="signpass-form-stack">
-                <input
-                  type="text"
-                  className="text-input"
-                  value={editProvider.base_url}
-                  onChange={(e) => setEditProvider({ ...editProvider, base_url: e.target.value })}
-                  placeholder={tr("API Base URL (pl. https://api.eu1.adobesign.com/)", "API Base URL")}
-                  aria-label={tr("Szolgáltató Base URL", "Provider base URL")}
-                />
-                <div className="signpass-inline-row">
+          {toolsTab === "templates" && (
+            <div className="signpass-split-grid">
+              <div className="sp-surface-card">
+                <h3>{tr("Szerződés sablonok", "Contract Templates")}</h3>
+                <div className="signpass-form-stack">
                   <input
                     type="text"
                     className="text-input"
-                    value={editProvider.region_shard}
-                    onChange={(e) => setEditProvider({ ...editProvider, region_shard: e.target.value })}
-                    placeholder={tr("Régió / shard (pl. eu1, eu2)", "Region shard (e.g. eu1, eu2)")}
-                    aria-label={tr("Régió shard", "Region shard")}
+                    value={tplName}
+                    onChange={(e) => setTplName(e.target.value)}
+                    placeholder={tr("Sablon neve…", "Template name…")}
+                    aria-label={tr("Sablon neve", "Template name")}
                   />
-                  <input
-                    type="text"
+                  <textarea
                     className="text-input"
-                    value={editProvider.oauth_client_id}
-                    onChange={(e) => setEditProvider({ ...editProvider, oauth_client_id: e.target.value })}
-                    placeholder={tr("OAuth Client ID / API User", "OAuth Client ID / API User")}
-                    aria-label={tr("OAuth Client ID", "OAuth Client ID")}
+                    rows={3}
+                    value={tplBody}
+                    onChange={(e) => setTplBody(e.target.value)}
+                    placeholder={tr("Szöveg {{ceg_nev}} változóval…", "Text with {{company}} variable…")}
+                    aria-label={tr("Sablon szöveg", "Template body")}
                   />
-                </div>
-                {editProvider.kind === "odoo_sign" && (
-                  <input
-                    type="text"
-                    className="text-input"
-                    value={editProvider.database_name}
-                    onChange={(e) => setEditProvider({ ...editProvider, database_name: e.target.value })}
-                    placeholder={tr("Odoo Adatbázis neve", "Odoo Database name")}
-                    aria-label={tr("Odoo adatbázis", "Odoo database")}
-                  />
-                )}
-                <input
-                  type="password"
-                  className="text-input"
-                  value={providerSecretInput}
-                  onChange={(e) => setProviderSecretInput(e.target.value)}
-                  placeholder={tr("Új API kulcs / OAuth Secret (PQ Vaultba titkosítva kerül)…", "New API Key / Client Secret (encrypted in PQ Vault)…")}
-                  aria-label={tr("Titkosított API kulcs", "Encrypted API secret")}
-                />
-                {editProvider.kind === "adobe_sign" && (
-                  <label className="signpass-check-row">
-                    <input
-                      type="checkbox"
-                      checked={editProvider.gdpr_external_opt_in}
-                      onChange={(e) =>
-                        setEditProvider({ ...editProvider, gdpr_external_opt_in: e.target.checked })
-                      }
-                    />
-                    <span>
-                      {tr(
-                        "Megértettem, hogy az Adobe Acrobat Sign külső szolgáltató használatával az aláírási adatok az Adobe rendszerén haladnak keresztül, és saját Adobe előfizetésem / DPA feltételeim alapján kérem az aktiválást.",
-                        "I understand that enabling Adobe Acrobat Sign transmits signing data to Adobe under my own Adobe subscription/DPA terms."
-                      )}
-                    </span>
-                  </label>
-                )}
-                <label className="signpass-check-row">
-                  <input
-                    type="checkbox"
-                    checked={editProvider.enabled}
-                    onChange={(e) => setEditProvider({ ...editProvider, enabled: e.target.checked })}
-                  />
-                  <span>{tr("Szolgáltató bekapcsolva", "Provider enabled")}</span>
-                </label>
-                <div className="signpass-action-cluster">
+                  <div className="muted-sm">
+                    {trf("Észlelt változók: {0}", "Variables: {0}", [
+                      extractTemplateVariables(tplBody).join(", ") || "-",
+                    ])}
+                  </div>
                   <button
                     type="button"
                     className="btn-primary"
                     onClick={async () => {
-                      try {
-                        await api.signpassUpsertProvider({
-                          id: editProvider.id,
-                          kind: editProvider.kind,
-                          display_name: editProvider.display_name,
-                          enabled: editProvider.enabled,
-                          is_default: editProvider.is_default,
-                          priority_rank: editProvider.priority_rank,
-                          base_url: editProvider.base_url,
-                          region_shard: editProvider.region_shard,
-                          environment: editProvider.environment,
-                          oauth_client_id: editProvider.oauth_client_id,
-                          database_name: editProvider.database_name,
-                          account_label: editProvider.account_label,
-                          tsa_url: editProvider.tsa_url,
-                          gdpr_external_opt_in: editProvider.gdpr_external_opt_in,
-                          api_secret_plaintext: providerSecretInput || undefined,
-                        });
-                        setEditProvider(null);
-                        onNotify?.(tr("Szolgáltató elmentve (titok a PQ Vaultban).", "Provider saved (secret in PQ Vault)."));
-                        await loadAll();
-                      } catch (e) {
-                        onNotify?.(String(e), true);
-                      }
+                      if (!tplName.trim()) return;
+                      await api.signpassUpsertTemplate({
+                        name: tplName.trim(),
+                        body_markdown: tplBody,
+                        variables: extractTemplateVariables(tplBody),
+                      });
+                      setTplName("");
+                      setTplBody("");
+                      await loadAll();
                     }}
                   >
-                    {tr("Mentés PQ Vaultba", "Save to PQ Vault")}
+                    <Plus size={14} /> {tr("Sablon mentése", "Save Template")}
                   </button>
-                  {editProvider.kind === "adobe_sign" && editProvider.oauth_client_id && (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={async () => {
-                        try {
-                          const r = await api.signpassAdobeOauthStart(
-                            editProvider.region_shard || "eu1",
-                            editProvider.oauth_client_id
-                          );
-                          if (onOpenExternalUrl) onOpenExternalUrl(r.authorize_url);
-                        } catch (e) {
-                          onNotify?.(String(e), true);
-                        }
-                      }}
-                    >
-                      <ExternalLink size={14} /> {tr("1-Kattintásos Adobe OAuth indítása", "Start 1-Click Adobe OAuth")}
-                    </button>
-                  )}
+                </div>
+                <div className="signpass-list" style={{ marginTop: 10 }}>
+                  {templates.map((tpl) => (
+                    <div key={tpl.id} className="signpass-signer-row">
+                      <div style={{ flex: 1 }}>
+                        <strong>{tpl.name}</strong>
+                        <div className="muted-sm">
+                          <code>{interpolateSignTemplate(tpl.body_markdown.slice(0, 60), { ceg_nev: "SuperSkiller ZRt." })}…</code>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => {
+                          startFreshWizard("others");
+                          setDraftTemplateId(tpl.id);
+                          setDraftTitle(tpl.name);
+                        }}
+                      >
+                        {tr("Használat", "Use")}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sp-surface-card">
+                <h3>{tr("Tömeges küldés (CSV)", "Bulk Send (CSV)")}</h3>
+                <div className="signpass-form-stack">
+                  <select
+                    className="lang-select"
+                    value={bulkTplId}
+                    onChange={(e) => setBulkTplId(e.target.value)}
+                    aria-label={tr("Tömeges küldés sablon", "Bulk template")}
+                  >
+                    {templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name}
+                      </option>
+                    ))}
+                  </select>
+                  <textarea
+                    className="text-input"
+                    rows={4}
+                    value={bulkCsvText}
+                    onChange={(e) => setBulkCsvText(e.target.value)}
+                    aria-label={tr("Tömeges CSV lista", "Bulk CSV")}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={async () => {
+                      const rows = parseBulkSignersCsv(bulkCsvText);
+                      if (!bulkTplId || rows.length === 0) return;
+                      const res = await api.signpassBulkSend({ template_id: bulkTplId, rows });
+                      onNotify?.(
+                        trf("{0} boríték előkészítve, {1} kihagyva/blokkolva.", "Created {0}, skipped {1}.", [
+                          res.created_count,
+                          res.failed_rows.length,
+                        ])
+                      );
+                      await loadAll();
+                    }}
+                  >
+                    <Send size={14} /> {tr("Tömeges előkészítés", "Bulk Prepare")}
+                  </button>
                 </div>
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Hand-drawn Signature Pad Modal (`perfect-freehand`) */}
+      {sigPadOpen && (
+        <div className="modal-backdrop" onClick={() => setSigPadOpen(false)}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="modal-head">
+              <h3>{tr("Kézírásos aláírás rajzolása", "Draw Signature")}</h3>
+              <button type="button" className="icon-btn" onClick={() => setSigPadOpen(false)}>×</button>
+            </div>
+            <div className="modal-body">
+              <input
+                type="text"
+                className="text-input"
+                value={sigLabel}
+                onChange={(e) => setSigLabel(e.target.value)}
+                placeholder={tr("Név (pl. Saját aláírás)", "Label")}
+                aria-label={tr("Aláírás neve", "Signature label")}
+              />
+              <svg
+                className="signpass-sig-pad"
+                viewBox="0 0 360 120"
+                style={{ marginTop: 10, width: "100%", height: 130 }}
+                onPointerDown={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  const pt: [number, number, number] = [
+                    ((e.clientX - box.left) / box.width) * 360,
+                    ((e.clientY - box.top) / box.height) * 120,
+                    e.pressure || 0.5,
+                  ];
+                  setSigPoints([pt]);
+                }}
+                onPointerMove={(e) => {
+                  if (e.buttons !== 1) return;
+                  const box = e.currentTarget.getBoundingClientRect();
+                  const pt: [number, number, number] = [
+                    ((e.clientX - box.left) / box.width) * 360,
+                    ((e.clientY - box.top) / box.height) * 120,
+                    e.pressure || 0.5,
+                  ];
+                  setSigPoints((prev) => [...prev, pt]);
+                }}
+                onPointerUp={() => {
+                  if (sigPoints.length > 0) {
+                    setSigStrokes((prev) => [...prev, sigPoints]);
+                    setSigPoints([]);
+                  }
+                }}
+              >
+                {[...sigStrokes, ...(sigPoints.length > 0 ? [sigPoints] : [])].map((stPts, idx) => (
+                  <path
+                    key={idx}
+                    d={getSvgPathFromStroke(
+                      getStroke(stPts, { size: 6, thinning: 0.5, smoothing: 0.5, streamline: 0.5 })
+                    )}
+                    fill="#0f172a"
+                  />
+                ))}
+              </svg>
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setSigPoints([]);
+                  setSigStrokes([]);
+                }}
+              >
+                {tr("Törlés", "Clear")}
+              </button>
+              <button type="button" className="btn-primary" onClick={() => void handleSaveFreehandStamp()}>
+                {tr("Mentés", "Save")}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
