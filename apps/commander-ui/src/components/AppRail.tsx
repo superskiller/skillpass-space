@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { openAppWindow } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { AppIconBadge } from "../utils/appIcons";
 import type { SpaceAppId, SyncDashboardDto, WorkspaceDto } from "../types/api";
 
 interface AppRailProps {
@@ -439,7 +440,7 @@ export const AppRail: React.FC<AppRailProps> = ({
             }}
             title={item.title}
           >
-            {item.icon}
+            <AppIconBadge appId={id} size="sm" active={activeApp === id} />
             <span>{item.label}</span>
             {item.badge}
           </button>

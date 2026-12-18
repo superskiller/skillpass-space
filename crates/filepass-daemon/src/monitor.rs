@@ -8,13 +8,14 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
@@ -324,6 +325,182 @@ pub struct MonitorSnapshotDto {
     pub cpu_freq_ghz: Option<f64>,
     #[serde(default)]
     pub process_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteDiskBriefDto {
+    pub name: String,
+    pub mount_path: String,
+    pub total_bytes: u64,
+    pub used_bytes: u64,
+    pub used_pct: f64,
+    pub is_removable: bool,
+    pub is_online: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteMachineTelemetryDto {
+    pub device_id: String,
+    pub hostname: String,
+    pub os_name: String,
+    pub os_version: String,
+    pub arch: String,
+    pub cpu_brand: String,
+    pub cpu_usage_pct: f64,
+    pub cpu_physical_cores: usize,
+    pub cpu_logical_cores: usize,
+    pub cpu_freq_ghz: Option<f64>,
+    pub ram_used_bytes: u64,
+    pub ram_total_bytes: u64,
+    pub ram_used_pct: f64,
+    pub swap_used_bytes: u64,
+    pub swap_total_bytes: u64,
+    pub metal_or_gpu: String,
+    #[serde(default)]
+    pub accelerators: Vec<MonitorAcceleratorDto>,
+    pub cpu_temp_celsius: Option<f32>,
+    pub gpu_temp_celsius: Option<f32>,
+    pub uptime_secs: u64,
+    pub primary_lan_ip: Option<String>,
+    pub connection_medium: String,
+    pub link_speed_mbps: Option<u64>,
+    pub rx_kbps: f64,
+    pub tx_kbps: f64,
+    pub process_count: usize,
+    #[serde(default)]
+    pub disks: Vec<RemoteDiskBriefDto>,
+    pub captured_at_ms: u64,
+    #[serde(default)]
+    pub live_telemetry: bool,
+}
+
+fn sanitize_telemetry_key(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches('_');
+    if trimmed.is_empty() {
+        "device".to_string()
+    } else {
+        trimmed.chars().take(96).collect()
+    }
+}
+
+fn snapshot_to_remote_telemetry(snap: &MonitorSnapshotDto, device_id: &str) -> RemoteMachineTelemetryDto {
+    let rx_kbps = snap.networks.iter().map(|n| n.rx_kbps).sum::<f64>();
+    let tx_kbps = snap.networks.iter().map(|n| n.tx_kbps).sum::<f64>();
+    let gpu_temp_celsius = snap
+        .accelerators
+        .iter()
+        .find_map(|a| a.temp_celsius.map(|t| t as f32));
+    let disks = snap
+        .disks
+        .iter()
+        .map(|d| RemoteDiskBriefDto {
+            name: d.name.clone(),
+            mount_path: d.mount_point.clone(),
+            total_bytes: d.total_bytes,
+            used_bytes: d.total_bytes.saturating_sub(d.available_bytes),
+            used_pct: d.used_pct,
+            is_removable: d.is_removable,
+            is_online: true,
+        })
+        .collect();
+    RemoteMachineTelemetryDto {
+        device_id: device_id.to_string(),
+        hostname: snap.hostname.clone(),
+        os_name: snap.os_name.clone(),
+        os_version: snap.os_version.clone(),
+        arch: snap.arch.clone(),
+        cpu_brand: snap.cpu_brand.clone(),
+        cpu_usage_pct: snap.cpu_usage_pct,
+        cpu_physical_cores: snap.cpu_physical_cores,
+        cpu_logical_cores: snap.cpu_logical_cores,
+        cpu_freq_ghz: snap.cpu_freq_ghz,
+        ram_used_bytes: snap.ram_used_bytes,
+        ram_total_bytes: snap.ram_total_bytes,
+        ram_used_pct: snap.ram_used_pct,
+        swap_used_bytes: snap.swap_used_bytes,
+        swap_total_bytes: snap.swap_total_bytes,
+        metal_or_gpu: snap.metal_or_gpu.clone(),
+        accelerators: snap.accelerators.clone(),
+        cpu_temp_celsius: snap.thermal_celsius,
+        gpu_temp_celsius,
+        uptime_secs: snap.uptime_secs,
+        primary_lan_ip: snap.primary_lan_ip.clone(),
+        connection_medium: snap.connection_medium.clone(),
+        link_speed_mbps: snap.link_speed_mbps,
+        rx_kbps,
+        tx_kbps,
+        process_count: snap.process_count.max(snap.running_apps_count),
+        disks,
+        captured_at_ms: snap.collected_at_ms,
+        live_telemetry: true,
+    }
+}
+
+pub(crate) fn publish_local_telemetry_to_sync_dir(
+    sync_dir: &Path,
+    telemetry: &RemoteMachineTelemetryDto,
+) -> std::io::Result<()> {
+    if sync_dir.as_os_str().is_empty() || !sync_dir.exists() {
+        return Ok(());
+    }
+    let dir = sync_dir.join(".skillpass-monitor");
+    fs::create_dir_all(&dir)?;
+    let file_name = format!("{}.json", sanitize_telemetry_key(&telemetry.device_id));
+    let target = dir.join(file_name);
+    let tmp = dir.join(format!(".{}.tmp", sanitize_telemetry_key(&telemetry.device_id)));
+    let bytes = serde_json::to_vec(telemetry)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, &target)?;
+    Ok(())
+}
+
+pub(crate) fn load_remote_peer_telemetry(
+    sync_dir: &Path,
+    device_key: &str,
+) -> Option<RemoteMachineTelemetryDto> {
+    if sync_dir.as_os_str().is_empty() {
+        return None;
+    }
+    let dir = sync_dir.join(".skillpass-monitor");
+    if !dir.is_dir() {
+        return None;
+    }
+    let key_norm = device_key.trim().to_ascii_lowercase();
+    let direct = dir.join(format!("{}.json", sanitize_telemetry_key(device_key)));
+    if let Ok(raw) = fs::read(&direct)
+        && let Ok(parsed) = serde_json::from_slice::<RemoteMachineTelemetryDto>(&raw)
+    {
+        return Some(parsed);
+    }
+    let entries = fs::read_dir(&dir).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(raw) = fs::read(&p)
+            && let Ok(parsed) = serde_json::from_slice::<RemoteMachineTelemetryDto>(&raw)
+        {
+            if parsed.device_id.eq_ignore_ascii_case(&key_norm)
+                || parsed.hostname.eq_ignore_ascii_case(&key_norm)
+            {
+                return Some(parsed);
+            }
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone, Default)]
@@ -3000,7 +3177,184 @@ pub async fn build_monitor_snapshot(state: &AppState) -> MonitorSnapshotDto {
 }
 
 pub async fn monitor_snapshot_handler(State(state): State<AppState>) -> impl IntoResponse {
-    Json(build_monitor_snapshot(&state).await)
+    static LAST_PUBLISH_MS: AtomicU64 = AtomicU64::new(0);
+    let snap = build_monitor_snapshot(&state).await;
+    let now = now_unix_ms();
+    let prev = LAST_PUBLISH_MS.load(Ordering::Relaxed);
+    if now.saturating_sub(prev) >= 5_000 {
+        LAST_PUBLISH_MS.store(now, Ordering::Relaxed);
+        let sync_dir_opt = state.sync.sync_dir().await;
+        if let Some(sync_dir) = sync_dir_opt {
+            let dev_id = snap
+                .peers
+                .iter()
+                .find(|p| p.is_self)
+                .and_then(|p| p.device_id.clone())
+                .unwrap_or_else(|| snap.hostname.clone());
+            let dto = snapshot_to_remote_telemetry(&snap, &dev_id);
+            tokio::task::spawn_blocking(move || {
+                let _ = publish_local_telemetry_to_sync_dir(&sync_dir, &dto);
+            });
+        }
+    }
+    Json(snap)
+}
+
+pub async fn monitor_peer_telemetry_handler(
+    State(state): State<AppState>,
+    AxumPath(device_key): AxumPath<String>,
+) -> Response {
+    let key = device_key.trim().to_string();
+    if key.is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "Missing device key");
+    }
+    let self_label = local_machine_label();
+    let snap = build_monitor_snapshot(&state).await;
+    let self_peer = snap.peers.iter().find(|p| p.is_self);
+    let matches_self = key.eq_ignore_ascii_case("self")
+        || key.eq_ignore_ascii_case("localhost")
+        || key.eq_ignore_ascii_case(&snap.hostname)
+        || key.eq_ignore_ascii_case(&self_label)
+        || self_peer
+            .and_then(|p| p.device_id.as_deref())
+            .map(|d| d.eq_ignore_ascii_case(&key))
+            .unwrap_or(false)
+        || self_peer
+            .map(|p| p.id.eq_ignore_ascii_case(&key))
+            .unwrap_or(false);
+
+    if matches_self {
+        let dev_id = self_peer
+            .and_then(|p| p.device_id.clone())
+            .unwrap_or_else(|| snap.hostname.clone());
+        return Json(snapshot_to_remote_telemetry(&snap, &dev_id)).into_response();
+    }
+
+    let sync_dir_opt = state.sync.sync_dir().await;
+    let peer_match = snap.peers.iter().find(|p| {
+        p.id.eq_ignore_ascii_case(&key)
+            || p.name.eq_ignore_ascii_case(&key)
+            || p.device_id
+                .as_deref()
+                .map(|d| d.eq_ignore_ascii_case(&key))
+                .unwrap_or(false)
+            || p.custom_name.eq_ignore_ascii_case(&key)
+    });
+
+    if let Some(sync_dir) = sync_dir_opt.clone() {
+        let search_keys: Vec<String> = {
+            let mut ks = vec![key.clone()];
+            if let Some(pm) = peer_match {
+                if let Some(ref did) = pm.device_id {
+                    ks.push(did.clone());
+                }
+                ks.push(pm.name.clone());
+                ks.push(pm.id.clone());
+            }
+            ks
+        };
+        let found = tokio::task::spawn_blocking(move || {
+            for k in search_keys {
+                if let Some(dto) = load_remote_peer_telemetry(&sync_dir, &k) {
+                    return Some(dto);
+                }
+            }
+            None
+        })
+        .await
+        .ok()
+        .flatten();
+
+        if let Some(mut dto) = found {
+            let age_ms = now_unix_ms().saturating_sub(dto.captured_at_ms);
+            dto.live_telemetry = age_ms <= 120_000;
+            return Json(dto).into_response();
+        }
+    }
+
+    // Graceful fallback: peer metadata + mesh drives if remote host hasn't published telemetry yet
+    let (self_dev, self_sub, _self_lbl, mesh_dir, online_names) =
+        crate::resolve_drive_identity(&state).await;
+    let peer_name_match = peer_match
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| key.clone());
+    let disks: Vec<RemoteDiskBriefDto> = tokio::task::spawn_blocking(move || {
+        crate::load_remote_mesh_drives(&mesh_dir, &self_dev, &self_sub, &online_names)
+            .into_iter()
+            .filter(|(_, d)| {
+                d.last_device_name.eq_ignore_ascii_case(&peer_name_match)
+                    || d.id.eq_ignore_ascii_case(&peer_name_match)
+            })
+            .map(|(_, d)| {
+                let used = d.total_bytes.saturating_sub(d.available_bytes);
+                let pct = if d.total_bytes > 0 {
+                    (used as f64 / d.total_bytes as f64) * 100.0
+                } else {
+                    0.0
+                };
+                RemoteDiskBriefDto {
+                    name: if d.custom_name.trim().is_empty() {
+                        d.label
+                    } else {
+                        d.custom_name
+                    },
+                    mount_path: d.last_mount_path,
+                    total_bytes: d.total_bytes,
+                    used_bytes: used,
+                    used_pct: pct,
+                    is_removable: d.is_removable,
+                    is_online: d.is_online,
+                }
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default();
+
+    let fallback = RemoteMachineTelemetryDto {
+        device_id: peer_match
+            .and_then(|p| p.device_id.clone())
+            .unwrap_or_else(|| key.clone()),
+        hostname: peer_match
+            .map(|p| {
+                if !p.custom_name.trim().is_empty() {
+                    p.custom_name.clone()
+                } else {
+                    p.name.clone()
+                }
+            })
+            .unwrap_or(key),
+        os_name: peer_match.map(|p| p.os.clone()).unwrap_or_default(),
+        os_version: String::new(),
+        arch: String::new(),
+        cpu_brand: String::new(),
+        cpu_usage_pct: 0.0,
+        cpu_physical_cores: 0,
+        cpu_logical_cores: 0,
+        cpu_freq_ghz: None,
+        ram_used_bytes: 0,
+        ram_total_bytes: 0,
+        ram_used_pct: 0.0,
+        swap_used_bytes: 0,
+        swap_total_bytes: 0,
+        metal_or_gpu: String::new(),
+        accelerators: Vec::new(),
+        cpu_temp_celsius: None,
+        gpu_temp_celsius: None,
+        uptime_secs: 0,
+        primary_lan_ip: peer_match.and_then(|p| p.remote_addr.clone()),
+        connection_medium: peer_match
+            .map(|p| p.connection_kind.clone())
+            .unwrap_or_else(|| "offline".to_string()),
+        link_speed_mbps: None,
+        rx_kbps: 0.0,
+        tx_kbps: 0.0,
+        process_count: 0,
+        disks,
+        captured_at_ms: now_unix_ms(),
+        live_telemetry: false,
+    };
+    Json(fallback).into_response()
 }
 
 pub async fn monitor_processes_handler() -> impl IntoResponse {
@@ -3793,5 +4147,57 @@ mod tests {
         assert_eq!(win_npus[0].vendor, "Intel");
 
         assert!(!cmd_exists("definitely_missing_binary_xyz_12345"));
+    }
+
+    #[test]
+    fn monitor_peer_telemetry_publish_and_load_roundtrip() {
+        let tmp = std::env::temp_dir().join(format!("sp_mon_tel_{}", now_unix_ms()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let dto = RemoteMachineTelemetryDto {
+            device_id: "mac-studio-01".into(),
+            hostname: "Kerek-Mac-Studio".into(),
+            os_name: "macOS".into(),
+            os_version: "15.4".into(),
+            arch: "aarch64".into(),
+            cpu_brand: "Apple M2 Max".into(),
+            cpu_usage_pct: 23.5,
+            cpu_physical_cores: 12,
+            cpu_logical_cores: 12,
+            cpu_freq_ghz: Some(3.5),
+            ram_used_bytes: 18_000_000_000,
+            ram_total_bytes: 64_000_000_000,
+            ram_used_pct: 28.1,
+            swap_used_bytes: 0,
+            swap_total_bytes: 0,
+            metal_or_gpu: "Apple M2 Max (30-core)".into(),
+            accelerators: Vec::new(),
+            cpu_temp_celsius: Some(46.0),
+            gpu_temp_celsius: Some(43.0),
+            uptime_secs: 86400,
+            primary_lan_ip: Some("192.168.1.42".into()),
+            connection_medium: "ethernet".into(),
+            link_speed_mbps: Some(1000),
+            rx_kbps: 120.0,
+            tx_kbps: 45.0,
+            process_count: 320,
+            disks: vec![RemoteDiskBriefDto {
+                name: "Macintosh HD".into(),
+                mount_path: "/".into(),
+                total_bytes: 1_000_000_000_000,
+                used_bytes: 400_000_000_000,
+                used_pct: 40.0,
+                is_removable: false,
+                is_online: true,
+            }],
+            captured_at_ms: now_unix_ms(),
+            live_telemetry: true,
+        };
+        publish_local_telemetry_to_sync_dir(&tmp, &dto).unwrap();
+        let loaded = load_remote_peer_telemetry(&tmp, "Kerek-Mac-Studio").expect("loaded by hostname");
+        assert_eq!(loaded.device_id, "mac-studio-01");
+        assert_eq!(loaded.cpu_brand, "Apple M2 Max");
+        assert_eq!(loaded.disks.len(), 1);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

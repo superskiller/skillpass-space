@@ -70,6 +70,7 @@ import {
   parseBulkSignersCsv,
 } from "../utils/signpassHelpers";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
+import { AppIconBadge } from "../utils/appIcons";
 import { ModuleSkeleton } from "./ModuleSkeleton";
 import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
 
@@ -1572,9 +1573,7 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
       {/* Unified Header (.sp-mod-header) */}
       <div className="sp-mod-header">
         <div className="sp-mod-title-group">
-          <div className="sp-mod-icon-badge" style={{ background: "linear-gradient(135deg, #2563eb, #0f766e)" }}>
-            <FileSignature size={18} color="#ffffff" />
-          </div>
+          <AppIconBadge appId="signpass" size="lg" />
           <div>
             <h2>{tr("SignPass — Aláírás & Hitelesítés", "SignPass — E-Signing Studio")}</h2>
             <p className="muted-sm">

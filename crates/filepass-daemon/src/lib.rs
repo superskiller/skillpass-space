@@ -1008,6 +1008,7 @@ fn build_router_and_state(
         )
         .route("/api/volumes", get(volumes_handler))
         .route("/api/browse/quick-places", get(browse_pass::browse_quick_places_handler))
+        .route("/api/browse/thumb", get(browse_pass::browse_thumb_handler))
         .route("/api/browse/estimate", post(browse_pass::browse_estimate_handler))
         .route("/api/browse/search", get(browse_pass::browse_search_handler))
         .route("/api/browse/save-file", post(browse_pass::browse_save_file_handler))
@@ -1248,6 +1249,10 @@ fn build_router_and_state(
         .route("/api/network/mesh/gossip", post(network_mesh_gossip_handler))
         .route("/api/network/compliance-report", get(network_compliance_report_handler))
         .route("/api/monitor/snapshot", get(monitor::monitor_snapshot_handler))
+        .route(
+            "/api/monitor/peer-telemetry/{device_key}",
+            get(monitor::monitor_peer_telemetry_handler),
+        )
         .route("/api/monitor/processes", get(monitor::monitor_processes_handler))
         .route(
             "/api/monitor/processes/terminate",

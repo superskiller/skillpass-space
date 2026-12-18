@@ -7,7 +7,6 @@ import {
   Cpu,
   Download,
   Eye,
-  EyeOff,
   FileText,
   Film,
   FolderOpen,
@@ -31,6 +30,7 @@ import {
 import { api } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { AppIconBadge } from "../utils/appIcons";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { useI18n } from "../i18n/I18nContext";
 import type {
@@ -571,9 +571,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
       {/* Unified .sp-mod-header */}
       <div className="sp-mod-header">
         <div className="sp-mod-title-group">
-          <div className="anonim-badge-icon">
-            <EyeOff size={18} />
-          </div>
+          <AppIconBadge appId="anonimpass" size="lg" />
           <div>
             <h2>{"AnonimPass"}</h2>
             <div className="muted-sm">

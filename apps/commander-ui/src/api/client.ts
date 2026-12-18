@@ -117,6 +117,7 @@ import type {
   MonitorProcessesResponseDto,
   MonitorSecuritySensorDto,
   MonitorSnapshotDto,
+  RemoteMachineTelemetryDto,
   MonitorSpeedTestResultDto,
   MonitorTerminateProcessReq,
   MonitorTerminateProcessRes,
@@ -719,6 +720,11 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 export async function getRawFileUrl(uri: string): Promise<string> {
   const conn = await getDaemonConnection();
   return `${conn.url}/api/vfs/raw?uri=${encodeURIComponent(uri)}&token=${encodeURIComponent(conn.token)}`;
+}
+
+export function getBrowseThumbUrl(uri: string): string {
+  if (!cachedConn) return "";
+  return `${cachedConn.url}/api/browse/thumb?uri=${encodeURIComponent(uri)}&token=${encodeURIComponent(cachedConn.token)}`;
 }
 
 export async function getTalkAttachmentUrl(attId: string, forceDownload = false): Promise<string> {
@@ -2748,6 +2754,10 @@ export const api = {
     }),
   // MonitorPass Telemetry, Speed Test & Security Sensors
   getMonitorSnapshot: () => apiFetch<MonitorSnapshotDto>("/api/monitor/snapshot"),
+  getMonitorPeerTelemetry: (deviceKey: string) =>
+    apiFetch<RemoteMachineTelemetryDto>(
+      `/api/monitor/peer-telemetry/${encodeURIComponent(deviceKey)}`
+    ),
   getMonitorProcesses: () => apiFetch<MonitorProcessesResponseDto>("/api/monitor/processes"),
   terminateMonitorProcess: (req: MonitorTerminateProcessReq) =>
     apiFetch<MonitorTerminateProcessRes>("/api/monitor/processes/terminate", {

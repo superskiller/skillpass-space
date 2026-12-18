@@ -19,6 +19,7 @@ import {
 import { api, getLocalShareUrl, openExternalBrowserUrl } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { AppIconBadge } from "../utils/appIcons";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { useI18n } from "../i18n/I18nContext";
 import type {
@@ -146,13 +147,16 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
   return (
     <div className="superapp-page">
       <div className="superapp-header">
-        <div>
-          <h2>SkillPass Space Hub</h2>
-          <div className="muted-sm">
-            SharePass · ContactsPass · TicketsPass · NewsPass (aibootcamp.hu) · SkillPass.space
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <AppIconBadge appId="hub" size="lg" />
+          <div>
+            <h2>SkillPass Space Hub</h2>
+            <div className="muted-sm">
+              SharePass · ContactsPass · TicketsPass · NewsPass (aibootcamp.hu) · SkillPass.space
+            </div>
           </div>
         </div>
-        <div className="seg-group">
+        <div className="sp-pill-tabs">
           <button
             type="button"
             className={`seg-btn ${activeTab === "sharepass" ? "active" : ""}`}

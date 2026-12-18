@@ -38,7 +38,7 @@ import {
   Usb,
   X,
 } from "lucide-react";
-import { api, getRawFileUrl } from "../api/client";
+import { api, getBrowseThumbUrl, getRawFileUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import {
   detectHostIsWindows,
@@ -150,8 +150,40 @@ function machineOsIcon(os: string): React.ReactNode {
 
 function isImageName(name: string): boolean {
   const ext = (name.split(".").pop() || "").toLowerCase();
-  return ["png", "jpg", "jpeg", "webp", "gif", "bmp"].includes(ext);
+  return ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"].includes(ext);
 }
+
+// Module-level L1 caches for instant BrowsePass opening & navigation (< 16 ms warm switch)
+let bpQuickPlacesCache: { ts: number; data: BrowseQuickPlacesDto } | null = null;
+const bpDirCache = new Map<string, { ts: number; uri: string; parent_uri: string | null; entries: FileEntry[] }>();
+const BP_QP_TTL_MS = 30_000;
+const BP_DIR_TTL_MS = 15_000;
+
+const BrowseGridThumb: React.FC<{ uri: string; name: string; isDir: boolean }> = ({
+  uri,
+  name,
+  isDir,
+}) => {
+  const [failed, setFailed] = useState(false);
+  const canThumb = !isDir && isImageName(name) && uri.startsWith("local://");
+  const thumbUrl = canThumb ? getBrowseThumbUrl(uri) : "";
+
+  if (canThumb && thumbUrl && !failed) {
+    return (
+      <div className="bp-grid-thumb-box">
+        <img
+          src={thumbUrl}
+          alt={name}
+          className="bp-grid-thumb"
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+        />
+      </div>
+    );
+  }
+  return <div className="bp-grid-icon-box">{entryKindIcon(name, isDir)}</div>;
+};
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -187,7 +219,11 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const saveInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [quickPlaces, setQuickPlaces] = useState<BrowseQuickPlacesDto | null>(null);
+  const [quickPlaces, setQuickPlaces] = useState<BrowseQuickPlacesDto | null>(() =>
+    bpQuickPlacesCache && Date.now() - bpQuickPlacesCache.ts < BP_QP_TTL_MS
+      ? bpQuickPlacesCache.data
+      : null
+  );
   const [selectedMachineId, setSelectedMachineId] = useState<string>("self");
   const [favorites, setFavorites] = useState<BrowseFavoriteFolder[]>(() => loadBrowseFavorites());
   const [pinnedSaveUri, setPinnedSaveUri] = useState<string | null>(() => loadDefaultSaveDir());
@@ -244,18 +280,56 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
 
   const loadDir = useCallback(
     async (uri: string, hiddenFlag: boolean, recordHistory = true) => {
-      setLoading(true);
+      const cleanUri = normalizeToLocalUri(uri);
+      const cacheKey = `${cleanUri}|${hiddenFlag ? "1" : "0"}`;
+      const hit = bpDirCache.get(cacheKey);
+      const hasFresh = Boolean(hit && Date.now() - hit.ts < BP_DIR_TTL_MS);
+      if (hit) {
+        setCurrentDir(hit.uri);
+        setPathDraft(hit.uri);
+        setParentUri(hit.parent_uri);
+        setEntries(hit.entries);
+        setColumnDirs([{ uri: hit.uri, entries: hit.entries }]);
+        if (recordHistory) {
+          setHistory((prev) => {
+            const next = [...prev.slice(0, historyIdx + 1)];
+            if (next[next.length - 1] !== hit.uri) next.push(hit.uri);
+            const trimmed = next.slice(-30);
+            setHistoryIdx(trimmed.length - 1);
+            return trimmed;
+          });
+        }
+        if (hasFresh) {
+          setLoading(false);
+          return;
+        }
+      } else {
+        setLoading(true);
+      }
       setErr(null);
       try {
-        const cleanUri = normalizeToLocalUri(uri);
         const res = await api.listDir(cleanUri, hiddenFlag);
         const resolved = res.uri || cleanUri;
+        const nextParent = res.parent_uri || getParentLocalUri(resolved);
+        const nextEntries = res.entries || [];
+        bpDirCache.set(cacheKey, {
+          ts: Date.now(),
+          uri: resolved,
+          parent_uri: nextParent,
+          entries: nextEntries,
+        });
+        bpDirCache.set(`${resolved}|${hiddenFlag ? "1" : "0"}`, {
+          ts: Date.now(),
+          uri: resolved,
+          parent_uri: nextParent,
+          entries: nextEntries,
+        });
         setCurrentDir(resolved);
         setPathDraft(resolved);
-        setParentUri(res.parent_uri || getParentLocalUri(resolved));
-        setEntries(res.entries || []);
-        setColumnDirs([{ uri: resolved, entries: res.entries || [] }]);
-        if (recordHistory) {
+        setParentUri(nextParent);
+        setEntries(nextEntries);
+        setColumnDirs([{ uri: resolved, entries: nextEntries }]);
+        if (recordHistory && !hit) {
           setHistory((prev) => {
             const next = [...prev.slice(0, historyIdx + 1)];
             if (next[next.length - 1] !== resolved) {
@@ -278,37 +352,47 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
 
   useEffect(() => {
     let mounted = true;
-    api
-      .browseQuickPlaces()
-      .then((qp) => {
-        if (!mounted) return;
-        setQuickPlaces(qp);
-        const selfMachine = qp.machines.find((m) => m.is_self);
-        if (selfMachine) setSelectedMachineId(selfMachine.id || "self");
-        const hostIsWin = detectHostIsWindows(qp.volumes || []);
-        const fallbackUri =
-          (mode === "save" ? pinnedSaveUri || qp.default_save_uri : null) ||
-          qp.quick_folders[0]?.uri ||
-          qp.volumes[0]?.uri ||
-          "local:///";
-        const sanitizedInit = sanitizeSyncedLocalUriForHost(
-          initialUri || fallbackUri,
-          qp.quick_folders[0]?.uri || qp.volumes[0]?.uri || "local:///",
-          qp.default_save_uri || qp.quick_folders[0]?.uri || "local:///",
-          hostIsWin
-        );
-        if (!initialUri || initialUri.trim() === "local:///" || isForeignOsLocalUri(initialUri, hostIsWin)) {
-          if (sanitizedInit) void loadDir(sanitizedInit, showHidden);
-        }
-      })
-      .catch(() => {
-        // ignore quick places failure
-      });
-    const hostWinGuess = detectHostIsWindows([]);
-    const startUri = isForeignOsLocalUri(initialUri, hostWinGuess)
-      ? pinnedSaveUri || "local:///"
-      : initialUri || pinnedSaveUri || "local:///";
-    void loadDir(startUri, showHidden);
+    const hostWinGuess = detectHostIsWindows(bpQuickPlacesCache?.data.volumes || []);
+    let initialLoadedUri = "";
+    const loadQuickPlaces = (qp: BrowseQuickPlacesDto) => {
+      if (!mounted) return;
+      bpQuickPlacesCache = { ts: Date.now(), data: qp };
+      setQuickPlaces(qp);
+      const selfMachine = qp.machines.find((m) => m.is_self);
+      if (selfMachine) setSelectedMachineId(selfMachine.id || "self");
+      const hostIsWin = detectHostIsWindows(qp.volumes || []);
+      const fallbackUri =
+        (mode === "save" ? pinnedSaveUri || qp.default_save_uri : null) ||
+        qp.quick_folders[0]?.uri ||
+        qp.volumes[0]?.uri ||
+        "local:///";
+      const sanitizedInit = sanitizeSyncedLocalUriForHost(
+        initialUri || fallbackUri,
+        qp.quick_folders[0]?.uri || qp.volumes[0]?.uri || "local:///",
+        qp.default_save_uri || qp.quick_folders[0]?.uri || "local:///",
+        hostIsWin
+      );
+      if (sanitizedInit && normalizeToLocalUri(sanitizedInit) !== initialLoadedUri) {
+        initialLoadedUri = normalizeToLocalUri(sanitizedInit);
+        void loadDir(sanitizedInit, showHidden);
+      }
+    };
+
+    if (bpQuickPlacesCache && Date.now() - bpQuickPlacesCache.ts < BP_QP_TTL_MS) {
+      loadQuickPlaces(bpQuickPlacesCache.data);
+    } else {
+      const startUri = isForeignOsLocalUri(initialUri, hostWinGuess)
+        ? pinnedSaveUri || "local:///"
+        : initialUri || pinnedSaveUri || "local:///";
+      initialLoadedUri = normalizeToLocalUri(startUri);
+      void loadDir(startUri, showHidden);
+      api
+        .browseQuickPlaces()
+        .then(loadQuickPlaces)
+        .catch(() => {
+          // ignore quick places failure
+        });
+    }
     return () => {
       mounted = false;
     };
@@ -350,8 +434,15 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
   }, [focusedEntry]);
 
   useEffect(() => {
+    if (mode === "save") {
+      setEstimate(null);
+      setEstimating(false);
+      return;
+    }
     const targetUris = selectedItems.filter((s) => !s.uploadedFile).map((s) => s.uri);
-    if (targetUris.length === 0) {
+    const allFilesWithKnownSize =
+      selectedItems.length > 0 && selectedItems.every((s) => !s.isDir);
+    if (targetUris.length === 0 || allFilesWithKnownSize) {
       if (selectedItems.length > 0) {
         const total = selectedItems.reduce((a, b) => a + b.sizeBytes, 0);
         const speedMbps = transferTarget === "local" ? 350 : transferTarget === "cloud" ? 12 : 24;
@@ -367,34 +458,38 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
       } else {
         setEstimate(null);
       }
+      setEstimating(false);
       return;
     }
     let cancelled = false;
-    setEstimating(true);
-    api
-      .browseEstimate({ uris: targetUris, target: transferTarget })
-      .then((res) => {
-        if (cancelled) return;
-        const upBytes = selectedItems
-          .filter((s) => s.uploadedFile)
-          .reduce((a, b) => a + b.sizeBytes, 0);
-        const total = res.total_bytes + upBytes;
-        setEstimate({
-          ...res,
-          file_count: res.file_count + selectedItems.filter((s) => s.uploadedFile).length,
-          total_bytes: total,
+    const timer = window.setTimeout(() => {
+      setEstimating(true);
+      api
+        .browseEstimate({ uris: targetUris, target: transferTarget })
+        .then((res) => {
+          if (cancelled) return;
+          const upBytes = selectedItems
+            .filter((s) => s.uploadedFile)
+            .reduce((a, b) => a + b.sizeBytes, 0);
+          const total = res.total_bytes + upBytes;
+          setEstimate({
+            ...res,
+            file_count: res.file_count + selectedItems.filter((s) => s.uploadedFile).length,
+            total_bytes: total,
+          });
+        })
+        .catch(() => {
+          if (!cancelled) setEstimate(null);
+        })
+        .finally(() => {
+          if (!cancelled) setEstimating(false);
         });
-      })
-      .catch(() => {
-        if (!cancelled) setEstimate(null);
-      })
-      .finally(() => {
-        if (!cancelled) setEstimating(false);
-      });
+    }, 250);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [selectedItems, transferTarget]);
+  }, [mode, selectedItems, transferTarget]);
 
   const runGlobalSearch = async (queryVal: string, scopeVal: "folder" | "local" | "all", kindVal: string) => {
     setSearching(true);
@@ -1503,7 +1598,7 @@ export const BrowsePassModal: React.FC<BrowsePassModalProps> = ({
                         if (ent.is_dir) void loadDir(ent.uri, showHidden);
                       }}
                     >
-                      {entryKindIcon(ent.name, ent.is_dir)}
+                      <BrowseGridThumb uri={ent.uri} name={ent.name} isDir={ent.is_dir} />
                       <div style={{ wordBreak: "break-word", fontSize: 11.5 }}>{ent.name}</div>
                       <div className="muted-sm" style={{ fontSize: 10.5 }}>
                         {ent.is_dir ? tr("Mappa", "Folder") : formatBytesShort(ent.size)}

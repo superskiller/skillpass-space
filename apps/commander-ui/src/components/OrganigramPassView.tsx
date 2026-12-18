@@ -18,6 +18,7 @@ import {
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { AppIconBadge } from "../utils/appIcons";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   CompanyDto,
@@ -682,12 +683,7 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
       {/* Unified Header */}
       <div className="sp-mod-header">
         <div className="sp-mod-title-group">
-          <div
-            className="sp-mod-icon"
-            style={{ background: "linear-gradient(135deg, #0ea5e9, #6366f1)" }}
-          >
-            <Network size={18} color="#fff" />
-          </div>
+          <AppIconBadge appId="organigrampass" size="lg" />
           <div>
             <h2>OrganigramPass</h2>
             <p className="muted-sm">

@@ -12,7 +12,6 @@ import {
   Plus,
   RefreshCw,
   Save,
-  ShieldCheck,
   Trash2,
   UserCheck,
   Users,
@@ -21,6 +20,7 @@ import {
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
+import { AppIconBadge } from "../utils/appIcons";
 import type {
   RoleChannelPermsDto,
   RoleDefinitionDto,
@@ -305,9 +305,7 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
       {/* NotesPass-grade Header */}
       <div className="vault-header mp-header-notes-style">
         <div className="vault-title">
-          <span className="mp-title-badge" style={{ background: "rgba(124, 58, 237, 0.14)", color: "#7C3AED" }}>
-            <ShieldCheck size={20} />
-          </span>
+          <AppIconBadge appId="rolepass" size="lg" />
           <div style={{ minWidth: 0 }}>
             <h2>{"RolePass"}</h2>
             <p className="muted-sm">

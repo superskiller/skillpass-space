@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
   AppWindow,
   Bell,
@@ -23,6 +22,7 @@ import {
   LayoutGrid,
   List,
   Lock,
+  Monitor,
   Network,
   OctagonX,
   Power,
@@ -46,6 +46,8 @@ import {
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
+import { AppIconBadge as PassAppIconBadge } from "../utils/appIcons";
+import { AdvancedDisclosure } from "./AdvancedDisclosure";
 import type {
   AutomationDto,
   CompanyDto,
@@ -58,6 +60,7 @@ import type {
   MonitorSnapshotDto,
   MonitorSoftwareItemDto,
   MonitorSpeedTestResultDto,
+  RemoteMachineTelemetryDto,
 } from "../types/api";
 import { fmtBytes } from "./FilePane";
 
@@ -67,6 +70,7 @@ interface MonitorPassViewProps {
   onShowToast?: (msg: string) => void;
   onOpenSync?: () => void;
   onOpenDrivePass?: (deviceKey: string, mountPath?: string) => void;
+  onOpenRemotePass?: (deviceKey: string) => void;
   onOpenStore?: () => void;
   onOpenConnectPass?: () => void;
   onOpenAutoPass?: () => void;
@@ -230,6 +234,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   onShowToast,
   onOpenSync,
   onOpenDrivePass,
+  onOpenRemotePass,
   onOpenStore,
   onOpenConnectPass,
   onOpenAutoPass,
@@ -237,6 +242,9 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   const { tr, trf, bcp47 } = useI18n();
   const initialCached = useMemo(() => readCachedSnapshot(), []);
   const [tab, setTab] = useState<MonitorTab>("overview");
+  const [selectedDeviceKey, setSelectedDeviceKey] = useState<string>(focusDeviceKey || "self");
+  const [remoteTelemetry, setRemoteTelemetry] = useState<RemoteMachineTelemetryDto | null>(null);
+  const [remoteLoading, setRemoteLoading] = useState(false);
   const [snapshot, setSnapshot] = useState<MonitorSnapshotDto | null>(initialCached);
   const [usingCache, setUsingCache] = useState<boolean>(Boolean(initialCached));
   const [devices, setDevices] = useState<DeviceDirectoryDto[]>([]);
@@ -573,6 +581,49 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
   const selfPeer = useMemo(() => peers.find((p) => p.is_self) ?? null, [peers]);
   const remotePeers = useMemo(() => peers.filter((p) => !p.is_self), [peers]);
 
+  // Sync external focusDeviceKey into selector
+  useEffect(() => {
+    if (!focusDeviceKey) return;
+    if (
+      focusDeviceKey === "self" ||
+      focusDeviceKey === snapshot?.hostname ||
+      focusDeviceKey === selfPeer?.device_id
+    ) {
+      setSelectedDeviceKey("self");
+    } else {
+      setSelectedDeviceKey(focusDeviceKey);
+    }
+  }, [focusDeviceKey, selfPeer?.device_id, snapshot?.hostname]);
+
+  // Live 3-second polling when viewing a remote machine's streamed telemetry
+  useEffect(() => {
+    if (selectedDeviceKey === "self") {
+      setRemoteTelemetry(null);
+      setRemoteLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setRemoteLoading(true);
+    const poll = async () => {
+      try {
+        const dto = await api.getMonitorPeerTelemetry(selectedDeviceKey);
+        if (!cancelled) setRemoteTelemetry(dto);
+      } catch {
+        // keep last reading
+      } finally {
+        if (!cancelled) setRemoteLoading(false);
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [selectedDeviceKey]);
+
   const distinctGroups = useMemo(() => {
     const s = new Set<string>();
     for (const p of peers) {
@@ -742,9 +793,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
       {/* NotesPass-grade Clean Header (NO top-right speed test) */}
       <div className="vault-header mp-header-notes-style">
         <div className="vault-title">
-          <span className="mp-title-badge">
-            <Activity size={20} />
-          </span>
+          <PassAppIconBadge appId="monitorpass" size="lg" />
           <div style={{ minWidth: 0 }}>
             <h2>{"MonitorPass"}</h2>
             <p className="muted-sm">
@@ -848,69 +897,439 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
           </div>
         ) : tab === "overview" ? (
           <div className="mp-overview-stack">
-            {/* 1. HERO CARD: EZ A GÉP */}
-            <div
-              className="sp-surface-card mp-hero-card"
-              style={{ borderTop: `4px solid ${selfPeer?.color || "#2563EB"}` }}
-            >
-              <div className="mp-hero-top">
-                <div className="mp-hero-title-group">
-                  <span
-                    className="mp-hero-icon"
-                    style={{
-                      background: `${selfPeer?.color || "#2563EB"}18`,
-                      color: selfPeer?.color || "#2563EB",
-                    }}
+            {/* Machine Selector Strip (Switch seamlessly between This Machine & Remote Fleet Peers) */}
+            <div className="mp-machine-strip" role="tablist" aria-label={tr("Gépek kiválasztása", "Select machine")}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedDeviceKey === "self"}
+                className={`mp-machine-chip ${selectedDeviceKey === "self" ? "active" : ""}`}
+                onClick={() => setSelectedDeviceKey("self")}
+              >
+                <span className="mp-machine-dot online" />
+                <Laptop size={13} />
+                <span>{selfDisplayName}</span>
+                <span className="pill-badge ok" style={{ fontSize: 10 }}>{tr("Ez a gép", "Local")}</span>
+              </button>
+              {remotePeers.map((rp) => {
+                const key = rp.device_id || rp.name || rp.id;
+                const active = selectedDeviceKey === key;
+                const disp = rp.custom_name?.trim() || rp.name;
+                return (
+                  <button
+                    key={rp.id || key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`mp-machine-chip ${active ? "active" : ""}`}
+                    onClick={() => setSelectedDeviceKey(key)}
                   >
-                    <Laptop size={20} />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="mp-hero-title-row">
-                      <h3 className="mp-hero-name">{selfDisplayName}</h3>
-                      <span className="pill-badge ok">{tr("Ez a gép", "This machine")}</span>
-                      {selfPeer?.group_name && (
-                        <span className="pill-badge muted">{selfPeer.group_name}</span>
-                      )}
+                    <span className={`mp-machine-dot ${rp.online ? "online" : ""}`} />
+                    <Server size={13} />
+                    <span>{disp}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedDeviceKey !== "self" ? (
+              (() => {
+                const peerMeta =
+                  remotePeers.find((p) => (p.device_id || p.name || p.id) === selectedDeviceKey) || null;
+                const titleName =
+                  peerMeta?.custom_name?.trim() || remoteTelemetry?.hostname || peerMeta?.name || selectedDeviceKey;
+                const isLive = Boolean(remoteTelemetry?.live_telemetry);
+                return (
+                  <>
+                    <div className="sp-surface-card mp-compact-bar">
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                        <PassAppIconBadge appId="remotepass" size="md" />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <strong style={{ fontSize: 15 }}>{titleName}</strong>
+                            <span className={`pill-badge ${isLive ? "ok" : peerMeta?.online ? "primary" : "muted"}`}>
+                              {isLive
+                                ? tr("Élő telemetria stream", "Live Telemetry Stream")
+                                : peerMeta?.online
+                                  ? tr("Online · Alapadatok", "Online · Basic info")
+                                  : tr("Offline", "Offline")}
+                            </span>
+                          </div>
+                          <div className="muted-sm">
+                            {[
+                              remoteTelemetry?.os_name || peerMeta?.os,
+                              remoteTelemetry?.primary_lan_ip || peerMeta?.remote_addr || "",
+                              remoteTelemetry?.uptime_secs ? formatUptime(remoteTelemetry.uptime_secs) : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || tr("Távoli gép adatok betöltése…", "Loading remote machine info…")}
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {onOpenRemotePass && (
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            onClick={() => onOpenRemotePass(selectedDeviceKey)}
+                          >
+                            <Monitor size={13} />
+                            <span>{tr("Távoli asztal (RemotePass)", "Remote Control")}</span>
+                          </button>
+                        )}
+                        {onOpenDrivePass && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() => onOpenDrivePass(peerMeta?.device_id || peerMeta?.name || selectedDeviceKey)}
+                          >
+                            <HardDrive size={13} />
+                            <span>{tr("Meghajtók (DrivePass)", "Drives")}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="mp-hero-sub">
-                      <code>{snapshot.hostname}</code>
-                      <span>·</span>
-                      <span>{`${snapshot.os_name} ${snapshot.os_version}`}</span>
-                      <span>·</span>
-                      <span>
-                        {trf("Kernel: {0}", "Kernel: {0}", [
-                          snapshot.kernel_version || snapshot.arch,
-                        ])}
-                      </span>
-                      <span>·</span>
-                      <span>
-                        {trf("Üzemidő: {0}", "Uptime: {0}", [formatUptime(snapshot.uptime_secs)])}
-                      </span>
+
+                    <div className="mp-compact-stat-grid">
+                      <div className="mp-compact-stat-card" style={{ cursor: "default" }}>
+                        <div className="mp-compact-stat-head">
+                          <span>{tr("CPU terhelés", "CPU")}</span>
+                          <Cpu size={14} color="#2563EB" />
+                        </div>
+                        <div className="mp-compact-stat-val">
+                          {isLive ? `${remoteTelemetry!.cpu_usage_pct.toFixed(1)}%` : "—"}
+                        </div>
+                        <div className="mp-bar-track">
+                          <div
+                            className="mp-bar-fill"
+                            style={{
+                              width: `${isLive ? Math.min(100, Math.max(2, remoteTelemetry!.cpu_usage_pct)) : 0}%`,
+                              background: "#2563EB",
+                            }}
+                          />
+                        </div>
+                        <span className="muted-sm">
+                          {remoteTelemetry?.cpu_brand || tr("Nincs még élő stream", "Awaiting stream")}
+                        </span>
+                      </div>
+
+                      <div className="mp-compact-stat-card" style={{ cursor: "default" }}>
+                        <div className="mp-compact-stat-head">
+                          <span>{tr("Memória (RAM)", "Memory")}</span>
+                          <Layers size={14} color="#059669" />
+                        </div>
+                        <div className="mp-compact-stat-val">
+                          {isLive ? `${remoteTelemetry!.ram_used_pct.toFixed(1)}%` : "—"}
+                        </div>
+                        <div className="mp-bar-track">
+                          <div
+                            className="mp-bar-fill"
+                            style={{
+                              width: `${isLive ? Math.min(100, Math.max(2, remoteTelemetry!.ram_used_pct)) : 0}%`,
+                              background: "#059669",
+                            }}
+                          />
+                        </div>
+                        <span className="muted-sm">
+                          {isLive
+                            ? `${fmtBytes(remoteTelemetry!.ram_used_bytes)} / ${fmtBytes(remoteTelemetry!.ram_total_bytes)}`
+                            : "—"}
+                        </span>
+                      </div>
+
+                      <div className="mp-compact-stat-card" style={{ cursor: "default" }}>
+                        <div className="mp-compact-stat-head">
+                          <span>{tr("GPU / AI Gyorsító", "GPU / AI")}</span>
+                          <Zap size={14} color="#7C3AED" />
+                        </div>
+                        <div className="mp-compact-stat-val" style={{ fontSize: 15 }}>
+                          {remoteTelemetry?.accelerators?.[0]?.utilization_pct != null
+                            ? `${remoteTelemetry.accelerators[0].utilization_pct.toFixed(0)}%`
+                            : remoteTelemetry?.metal_or_gpu
+                              ? tr("Aktív", "Detected")
+                              : "—"}
+                        </div>
+                        <span className="muted-sm">
+                          {remoteTelemetry?.metal_or_gpu || tr("Nincs GPU adat", "No GPU data")}
+                        </span>
+                      </div>
+
+                      <div className="mp-compact-stat-card" style={{ cursor: "default" }}>
+                        <div className="mp-compact-stat-head">
+                          <span>{tr("Hőmérséklet", "Thermal")}</span>
+                          <Thermometer size={14} color="#D97706" />
+                        </div>
+                        <div className="mp-compact-stat-val">
+                          {remoteTelemetry?.cpu_temp_celsius != null
+                            ? `${remoteTelemetry.cpu_temp_celsius.toFixed(1)} °C`
+                            : "—"}
+                        </div>
+                        <span className="muted-sm">
+                          {remoteTelemetry?.gpu_temp_celsius != null
+                            ? `GPU: ${remoteTelemetry.gpu_temp_celsius.toFixed(1)} °C`
+                            : tr("Élő hűtési állapot", "Thermal sensor")}
+                        </span>
+                      </div>
+
+                      <div className="mp-compact-stat-card" style={{ cursor: "default" }}>
+                        <div className="mp-compact-stat-head">
+                          <span>{tr("Hálózat", "Network")}</span>
+                          <Network size={14} color="#0284C7" />
+                        </div>
+                        <div className="mp-compact-stat-val" style={{ fontSize: 16 }}>
+                          {isLive
+                            ? `↓${remoteTelemetry!.rx_kbps.toFixed(0)} ↑${remoteTelemetry!.tx_kbps.toFixed(0)} KB/s`
+                            : peerMeta?.rtt_ms != null
+                              ? `${peerMeta.rtt_ms} ms`
+                              : "—"}
+                        </div>
+                        <span className="muted-sm">
+                          {remoteTelemetry?.primary_lan_ip || peerMeta?.remote_addr || "LAN / P2P"}
+                        </span>
+                      </div>
+
+                      <div className="mp-compact-stat-card" style={{ cursor: "default" }}>
+                        <div className="mp-compact-stat-head">
+                          <span>{tr("Meghajtók", "Drives")}</span>
+                          <HardDrive size={14} color="#0891B2" />
+                        </div>
+                        <div className="mp-compact-stat-val">
+                          {remoteTelemetry?.disks?.length ?? 0}
+                        </div>
+                        <span className="muted-sm">
+                          {onOpenDrivePass
+                            ? tr("Kattints fenn a DrivePass-ra a megnyitáshoz", "Click Drives above to open in DrivePass")
+                            : tr("Csatolt kötetek", "Attached volumes")}
+                        </span>
+                      </div>
                     </div>
+
+                    {!isLive && !remoteLoading && (
+                      <div className="sp-surface-card muted-sm" style={{ padding: 12 }}>
+                        {tr(
+                          "A távoli gép még nem küldött friss telemetria-csomagot (frissítsd a távoli gépet v2.33.0+-ra és győződj meg róla, hogy a P2P szinkron aktív).",
+                          "No fresh live telemetry received from this peer yet (update the remote host to v2.33.0+ with active P2P sync)."
+                        )}
+                      </div>
+                    )}
+
+                    {(remoteTelemetry?.disks?.length ?? 0) > 0 && (
+                      <div className="sp-surface-card" style={{ padding: 14 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                          <strong style={{ fontSize: 13 }}>{tr("Távoli meghajtók", "Remote Drives")}</strong>
+                          {onOpenDrivePass && (
+                            <button
+                              type="button"
+                              className="btn-xs"
+                              onClick={() => onOpenDrivePass(peerMeta?.device_id || peerMeta?.name || selectedDeviceKey)}
+                            >
+                              {tr("Megnyitás DrivePass-ban →", "Open in DrivePass →")}
+                            </button>
+                          )}
+                        </div>
+                        <div className="mp-compact-stat-grid">
+                          {remoteTelemetry!.disks.map((dk) => (
+                            <div key={dk.mount_path || dk.name} className="mp-compact-stat-card" style={{ padding: 10 }}>
+                              <div className="mp-compact-stat-head">
+                                <span>{dk.name}</span>
+                                <span>{`${dk.used_pct.toFixed(0)}%`}</span>
+                              </div>
+                              <div className="mp-bar-track">
+                                <div className="mp-bar-fill" style={{ width: `${Math.min(100, Math.max(2, dk.used_pct))}%`, background: dk.used_pct >= 90 ? "#DC2626" : "#0891B2" }} />
+                              </div>
+                              <span className="muted-sm">{`${fmtBytes(dk.used_bytes)} / ${fmtBytes(dk.total_bytes)}`}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()
+            ) : (
+            <>
+            {/* Compact Selected Machine Bar (Replaces oversized hero banner) */}
+            <div className="sp-surface-card mp-compact-bar">
+              <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                <PassAppIconBadge appId="monitorpass" size="md" />
+                <div style={{ minWidth: 0 }}>
+                  <div className="mp-hero-title-row">
+                    <strong style={{ fontSize: 15.5 }}>{selfDisplayName}</strong>
+                    <span className="pill-badge ok">{tr("Ez a gép", "This machine")}</span>
+                    {selfPeer?.group_name && <span className="pill-badge muted">{selfPeer.group_name}</span>}
+                  </div>
+                  <div className="mp-hero-sub">
+                    <code>{snapshot.hostname}</code>
+                    <span>·</span>
+                    <span>{`${snapshot.os_name} ${snapshot.os_version}`}</span>
+                    <span>·</span>
+                    <span>{snapshot.primary_lan_ip || "127.0.0.1"}</span>
+                    <span>·</span>
+                    <span>{trf("Üzemidő: {0}", "Uptime: {0}", [formatUptime(snapshot.uptime_secs)])}</span>
                   </div>
                 </div>
-                <div className="mp-hero-actions">
-                  <button
-                    type="button"
-                    className="btn-sm"
-                    onClick={() => openEditMachine(selfPeer, false)}
-                  >
-                    <Edit3 size={13} />
-                    <span>{tr("Elnevezés / Tulajdonos", "Rename / Owner")}</span>
+              </div>
+              <div className="mp-hero-actions">
+                <button type="button" className="btn-sm" onClick={() => openEditMachine(selfPeer, false)}>
+                  <Edit3 size={13} />
+                  <span>{tr("Elnevezés / Tulajdonos", "Rename / Owner")}</span>
+                </button>
+                {onOpenRemotePass && (
+                  <button type="button" className="btn-sm" onClick={() => onOpenRemotePass(selfDeviceKey)}>
+                    <Monitor size={13} />
+                    <span>{"RemotePass"}</span>
                   </button>
-                  {onOpenDrivePass && (
-                    <button
-                      type="button"
-                      className="btn-sm primary"
-                      onClick={() => onOpenDrivePass(selfDeviceKey)}
-                    >
-                      <HardDrive size={13} />
-                      <span>{"DrivePass"}</span>
-                    </button>
-                  )}
+                )}
+                {onOpenDrivePass && (
+                  <button type="button" className="btn-sm primary" onClick={() => onOpenDrivePass(selfDeviceKey)}>
+                    <HardDrive size={13} />
+                    <span>{"DrivePass"}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Compact Equal-Weight Telemetry Cards (GPU, CPU, RAM, Temp, Network, Drives) */}
+            <div className="mp-compact-stat-grid">
+              <button
+                type="button"
+                className={`mp-compact-stat-card ${drillTab === "cpu" ? "is-open" : ""}`}
+                onClick={() => openDrill("cpu")}
+              >
+                <div className="mp-compact-stat-head">
+                  <span>{tr("CPU terhelés", "CPU")}</span>
+                  <Cpu size={14} color="#2563EB" />
                 </div>
+                <div className="mp-compact-stat-val">{`${snapshot.cpu_usage_pct.toFixed(1)}%`}</div>
+                <div className="mp-bar-track">
+                  <div
+                    className="mp-bar-fill"
+                    style={{
+                      width: `${Math.min(100, Math.max(2, snapshot.cpu_usage_pct))}%`,
+                      background: snapshot.cpu_usage_pct >= snapshot.rules.cpu_used_pct_max ? "#DC2626" : "#2563EB",
+                    }}
+                  />
+                </div>
+                <span className="muted-sm">{`${snapshot.cpu_physical_cores}C / ${snapshot.cpu_logical_cores}T${snapshot.cpu_freq_ghz ? ` · ${snapshot.cpu_freq_ghz.toFixed(2)} GHz` : ""}`}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`mp-compact-stat-card ${drillTab === "ram" ? "is-open" : ""}`}
+                onClick={() => openDrill("ram")}
+              >
+                <div className="mp-compact-stat-head">
+                  <span>{tr("Memória (RAM)", "Memory")}</span>
+                  <Layers size={14} color="#059669" />
+                </div>
+                <div className="mp-compact-stat-val">{`${snapshot.ram_used_pct.toFixed(1)}%`}</div>
+                <div className="mp-bar-track">
+                  <div
+                    className="mp-bar-fill"
+                    style={{
+                      width: `${Math.min(100, Math.max(2, snapshot.ram_used_pct))}%`,
+                      background: snapshot.ram_used_pct >= snapshot.rules.ram_used_pct_max ? "#DC2626" : "#059669",
+                    }}
+                  />
+                </div>
+                <span className="muted-sm">{`${fmtBytes(snapshot.ram_used_bytes)} / ${fmtBytes(snapshot.ram_total_bytes)}`}</span>
+              </button>
+
+              <div className="mp-compact-stat-card" style={{ cursor: "default" }}>
+                <div className="mp-compact-stat-head">
+                  <span>{tr("GPU / AI Gyorsító", "GPU / AI")}</span>
+                  <Zap size={14} color="#7C3AED" />
+                </div>
+                <div className="mp-compact-stat-val">
+                  {snapshot.accelerators?.[0]?.utilization_pct != null
+                    ? `${snapshot.accelerators[0].utilization_pct.toFixed(0)}%`
+                    : (snapshot.total_vram_gb ?? 0) > 0
+                      ? `${(snapshot.total_vram_gb ?? 0).toFixed(0)} GB`
+                      : tr("Aktív", "Ready")}
+                </div>
+                <div className="mp-bar-track">
+                  <div
+                    className="mp-bar-fill"
+                    style={{
+                      width: `${Math.min(100, Math.max(4, snapshot.accelerators?.[0]?.utilization_pct ?? 12))}%`,
+                      background: "#7C3AED",
+                    }}
+                  />
+                </div>
+                <span className="muted-sm truncate">{snapshot.accelerators?.[0]?.name || snapshot.metal_or_gpu}</span>
               </div>
 
+              <div className="mp-compact-stat-card" style={{ cursor: "default" }}>
+                <div className="mp-compact-stat-head">
+                  <span>{tr("Hőmérséklet", "Thermal")}</span>
+                  <Thermometer size={14} color="#D97706" />
+                </div>
+                <div className="mp-compact-stat-val">
+                  {snapshot.thermal_celsius != null
+                    ? `${snapshot.thermal_celsius.toFixed(1)} °C`
+                    : snapshot.thermal_label || tr("Normál", "Nominal")}
+                </div>
+                <div className="mp-bar-track">
+                  <div
+                    className="mp-bar-fill"
+                    style={{
+                      width: `${snapshot.thermal_celsius != null ? Math.min(100, Math.max(8, snapshot.thermal_celsius)) : 28}%`,
+                      background: (snapshot.thermal_celsius ?? 0) >= 82 ? "#DC2626" : (snapshot.thermal_celsius ?? 0) >= 68 ? "#D97706" : "#10B981",
+                    }}
+                  />
+                </div>
+                <span className="muted-sm">{snapshot.thermal_label || tr("Hővédelem optimális", "Nominal envelope")}</span>
+              </div>
+
+              <button
+                type="button"
+                className={`mp-compact-stat-card ${drillTab === "net" ? "is-open" : ""}`}
+                onClick={() => openDrill("net")}
+              >
+                <div className="mp-compact-stat-head">
+                  <span>{tr("Hálózat & Sebesség", "Network")}</span>
+                  <Network size={14} color="#0284C7" />
+                </div>
+                <div className="mp-compact-stat-val" style={{ fontSize: 16 }}>
+                  {`↓${(snapshot.networks[0]?.rx_kbps ?? 0).toFixed(0)} ↑${(snapshot.networks[0]?.tx_kbps ?? 0).toFixed(0)} KB/s`}
+                </div>
+                <span className="muted-sm truncate">
+                  {activeSpeed?.skillpass_space_mbps != null
+                    ? `SkillPass.space: ${activeSpeed.skillpass_space_mbps.toFixed(0)} Mbps`
+                    : `${snapshot.connection_medium === "wifi" ? "Wi-Fi" : "LAN"} · ${snapshot.primary_lan_ip || "—"}`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="mp-compact-stat-card"
+                onClick={() => onOpenDrivePass?.(selfDeviceKey)}
+              >
+                <div className="mp-compact-stat-head">
+                  <span>{tr("Meghajtók", "Drives")}</span>
+                  <HardDrive size={14} color="#0891B2" />
+                </div>
+                <div className="mp-compact-stat-val">{snapshot.disks.length}</div>
+                <span className="muted-sm">
+                  {snapshot.disks[0]
+                    ? `${snapshot.disks[0].name} · ${snapshot.disks[0].used_pct.toFixed(0)}% → DrivePass`
+                    : tr("Kattints a DrivePass megnyitásához", "Open DrivePass")}
+                </span>
+              </button>
+            </div>
+
+            {/* Progressive Disclosure: Detailed Hardware Specs, 3-Way Speed Test & Full Charts */}
+            <AdvancedDisclosure
+              title={tr(
+                "Bővebben: Részletes grafikonok, 3-szintű sebességmérés és hardver adatok",
+                "More: Detailed Charts, 3-Way Speed Test & Hardware Specs"
+              )}
+              badge={snapshot.accelerators?.length ? `${snapshot.accelerators.length} GPU/NPU` : undefined}
+            >
+            <div
+              className="sp-surface-card mp-hero-card"
+              style={{ borderTop: `3px solid ${selfPeer?.color || "#2563EB"}`, boxShadow: "none" }}
+            >
               {(selfCompany ||
                 selfContact ||
                 selfPeer?.owner_name ||
@@ -1801,6 +2220,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                 </div>
               </div>
             </div>
+            </AdvancedDisclosure>
 
             {/* 2. COLOR-CODED FLEET LIST BELOW HERO */}
             <div className="sp-surface-card mp-fleet-section">
@@ -1984,6 +2404,8 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                 </div>
               )}
             </div>
+            </>
+            )}
           </div>
         ) : tab === "software" ? (
           <div className="vault-list">

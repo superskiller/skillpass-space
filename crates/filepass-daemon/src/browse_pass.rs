@@ -335,15 +335,42 @@ fn collect_quick_folders(sync_dir: Option<PathBuf>) -> Vec<BrowseQuickFolderDto>
 }
 
 pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Response {
+    static QUICK_PLACES_CACHE: std::sync::Mutex<Option<(Instant, BrowseQuickPlacesDto)>> =
+        std::sync::Mutex::new(None);
+    if let Ok(guard) = QUICK_PLACES_CACHE.lock()
+        && let Some((ts, ref cached)) = *guard
+        && ts.elapsed() < Duration::from_secs(15)
+    {
+        return Json(cached.clone()).into_response();
+    }
+
     let sync_dir = state.sync.sync_dir().await;
     let sync_clone = sync_dir.clone();
-    let quick_folders = tokio::task::spawn_blocking(move || collect_quick_folders(sync_clone))
-        .await
-        .unwrap_or_default();
+    let vault = state.vault.clone();
+    let state_for_id = state.clone();
+    let state_for_dir = state.clone();
 
-    let mut volumes = tokio::task::spawn_blocking(list_volumes)
-        .await
-        .unwrap_or_default();
+    let (quick_folders, volumes_res, catalog_volumes, (self_dev, self_sub, _self_label, mesh_sync_dir, online_peer_names), dir) = tokio::join!(
+        async move {
+            tokio::task::spawn_blocking(move || collect_quick_folders(sync_clone))
+                .await
+                .unwrap_or_default()
+        },
+        async move {
+            tokio::task::spawn_blocking(list_volumes)
+                .await
+                .unwrap_or_default()
+        },
+        async move {
+            tokio::task::spawn_blocking(move || vault.list_volumes().unwrap_or_default())
+                .await
+                .unwrap_or_default()
+        },
+        resolve_drive_identity(&state_for_id),
+        talk_mesh::build_talk_directory(&state_for_dir),
+    );
+
+    let mut volumes = volumes_res;
     if let Some(sd) = &sync_dir
         && sd.is_dir()
     {
@@ -361,13 +388,6 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
         });
     }
 
-    let vault = state.vault.clone();
-    let catalog_volumes = tokio::task::spawn_blocking(move || vault.list_volumes().unwrap_or_default())
-        .await
-        .unwrap_or_default();
-
-    let (self_dev, self_sub, _self_label, mesh_sync_dir, online_peer_names) =
-        resolve_drive_identity(&state).await;
     let remote_mesh_drives = tokio::task::spawn_blocking(move || {
         load_remote_mesh_drives(&mesh_sync_dir, &self_dev, &self_sub, &online_peer_names)
     })
@@ -396,7 +416,6 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
         })
         .collect();
 
-    let dir = talk_mesh::build_talk_directory(&state).await;
     let machines: Vec<BrowseMachineDto> = dir
         .machines
         .into_iter()
@@ -463,7 +482,7 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
         .collect();
 
     let default_save = resolve_default_save_dir(None);
-    Json(BrowseQuickPlacesDto {
+    let dto = BrowseQuickPlacesDto {
         quick_folders,
         volumes,
         machines,
@@ -472,8 +491,70 @@ pub async fn browse_quick_places_handler(State(state): State<AppState>) -> Respo
         host_is_windows: cfg!(target_os = "windows"),
         default_save_uri: VfsUri::local(&default_save).raw,
         default_save_path: default_save.to_string_lossy().to_string(),
-    })
-    .into_response()
+    };
+    if let Ok(mut guard) = QUICK_PLACES_CACHE.lock() {
+        *guard = Some((Instant::now(), dto.clone()));
+    }
+    Json(dto).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BrowseThumbQuery {
+    pub uri: String,
+}
+
+fn is_thumb_image_path(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg"
+    )
+}
+
+pub async fn browse_thumb_handler(Query(q): Query<BrowseThumbQuery>) -> Response {
+    const MAX_THUMB_BYTES: u64 = 12 * 1024 * 1024;
+    let uri = q.uri.trim().to_string();
+    let Some(path) = suite::parse_local_uri_path(&uri) else {
+        return api_err(StatusCode::BAD_REQUEST, "Only local image URIs supported for thumbnails");
+    };
+    if !is_thumb_image_path(&path) {
+        return api_err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Not a supported image extension");
+    }
+    let meta = match std::fs::metadata(&path) {
+        Ok(m) if m.is_file() => m,
+        _ => return api_err(StatusCode::NOT_FOUND, "Image not found"),
+    };
+    if meta.len() > MAX_THUMB_BYTES {
+        return api_err(StatusCode::PAYLOAD_TOO_LARGE, "Image exceeds 12 MB thumbnail limit");
+    }
+    let mime = safe_mime_for_name(
+        path.file_name().and_then(|s| s.to_str()).unwrap_or("thumb.png"),
+        None,
+    );
+    let read_res = tokio::task::spawn_blocking(move || std::fs::read(&path)).await;
+    match read_res {
+        Ok(Ok(bytes)) => {
+            let mut resp = Response::new(Body::from(bytes));
+            *resp.status_mut() = StatusCode::OK;
+            let hdrs = resp.headers_mut();
+            if let Ok(v) = HeaderValue::from_str(&mime) {
+                hdrs.insert(header::CONTENT_TYPE, v);
+            }
+            hdrs.insert(
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            );
+            hdrs.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, max-age=300"),
+            );
+            resp
+        }
+        _ => api_err(StatusCode::NOT_FOUND, "Failed to read image"),
+    }
 }
 
 fn estimate_speed_mbps(target: Option<&str>, peer_transport: Option<&str>) -> f64 {
@@ -1434,52 +1515,56 @@ pub async fn browse_save_file_handler(
     Json(req): Json<BrowseSaveFileReq>,
 ) -> Response {
     const MAX_SAVE_BYTES: usize = 64 * 1024 * 1024;
-    let bytes = if let Some(b64_raw) = req.content_base64.as_deref() {
-        let trimmed = b64_raw.trim();
-        let payload = if let Some((_hdr, rest)) = trimmed.split_once(";base64,") {
-            rest
-        } else {
-            trimmed
-        };
-        match STANDARD.decode(payload) {
-            Ok(b) => b,
-            Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("Invalid base64 payload: {e}")),
-        }
-    } else if let Some(txt) = req.content_text {
-        txt.into_bytes()
-    } else {
-        return api_err(
-            StatusCode::BAD_REQUEST,
-            "Provide either content_text or content_base64",
-        );
-    };
-
-    if bytes.len() > MAX_SAVE_BYTES {
-        return api_err(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "File exceeds 64 MB universal save limit",
-        );
-    }
-
-    let len = bytes.len();
+    let b64_opt = req.content_base64.clone();
+    let txt_opt = req.content_text.clone();
     let dest_dir = req.dest_dir.clone();
     let default_subdir = req.default_subdir.clone();
     let raw_name = req.filename.clone();
     let overwrite = req.overwrite.unwrap_or(false);
 
-    let write_res = tokio::task::spawn_blocking(move || {
-        write_bytes_to_target_dir(
+    // Decode base64 + write file off the Tokio async runtime thread for snappy UI responsiveness
+    let write_res = tokio::task::spawn_blocking(move || -> Result<(PathBuf, String, usize), (StatusCode, String)> {
+        let bytes = if let Some(b64_raw) = b64_opt.as_deref() {
+            let trimmed = b64_raw.trim();
+            let payload = if let Some((_hdr, rest)) = trimmed.split_once(";base64,") {
+                rest
+            } else {
+                trimmed
+            };
+            STANDARD
+                .decode(payload)
+                .map_err(|e| (StatusCode::BAD_REQUEST, format!("Invalid base64 payload: {e}")))?
+        } else if let Some(txt) = txt_opt {
+            txt.into_bytes()
+        } else {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Provide either content_text or content_base64".to_string(),
+            ));
+        };
+
+        if bytes.len() > MAX_SAVE_BYTES {
+            return Err((
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "File exceeds 64 MB universal save limit".to_string(),
+            ));
+        }
+
+        let len = bytes.len();
+        let (saved_path, final_name) = write_bytes_to_target_dir(
             dest_dir.as_deref(),
             default_subdir.as_deref(),
             &raw_name,
             &bytes,
             overwrite,
         )
+        .map_err(|e| (StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+        Ok((saved_path, final_name, len))
     })
     .await;
 
     match write_res {
-        Ok(Ok((saved_path, final_name))) => {
+        Ok(Ok((saved_path, final_name, len))) => {
             let path_str = saved_path.to_string_lossy().to_string();
             let local_uri = VfsUri::local(&saved_path).raw;
             let parent_uri = saved_path
@@ -1503,7 +1588,7 @@ pub async fn browse_save_file_handler(
             }))
             .into_response()
         }
-        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Ok(Err((code, msg))) => api_err(code, msg),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
@@ -1626,5 +1711,14 @@ mod tests {
         assert_eq!(std::fs::read(&p1).unwrap(), b"updated");
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn browse_thumb_extension_guard_works() {
+        assert!(is_thumb_image_path(Path::new("/tmp/photo.png")));
+        assert!(is_thumb_image_path(Path::new("/tmp/shot.JPEG")));
+        assert!(is_thumb_image_path(Path::new("/tmp/icon.webp")));
+        assert!(!is_thumb_image_path(Path::new("/tmp/doc.pdf")));
+        assert!(!is_thumb_image_path(Path::new("/tmp/script.sh")));
     }
 }

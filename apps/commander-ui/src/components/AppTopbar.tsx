@@ -32,6 +32,7 @@ import {
 import { api, getGlobalShortcuts, isMobileStoreBuild, openExternalBrowserUrl, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
+import { AppIconBadge } from "../utils/appIcons";
 import {
   loadCustomWebApps,
   saveCustomWebApps,
@@ -456,7 +457,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     onRefreshHistory: onRefreshHistory || (() => {}),
   };
 
-  const currentVerStr = `v${updateStatus?.current_version || "2.32.0"}`;
+  const currentVerStr = `v${updateStatus?.current_version || "2.33.0"}`;
   const hasNewUpdate = Boolean(
     !capabilities.storeMobileRestricted && updateStatus?.update_available
   );
@@ -626,6 +627,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               tr("Ökoszisztéma, Appok & WebPass (Space Deck)", "Ecosystem, Apps & WebPass (Space Deck)")
             }
           >
+            <AppIconBadge appId={activeApp} size="xs" />
             <span className="eco-brand-title">{t("app.title")}</span>
             <span className="sp-header-app-chip">{activeManifest?.passName || activeApp}</span>
             <ChevronDown size={13} className={`eco-brand-chev ${deckOpen ? "open" : ""}`} />

@@ -4536,6 +4536,9 @@ const MainSpaceApp: React.FC = () => {
                     setFocusDriveMountPath(mountPath ?? null);
                     setActiveApp("drives");
                   }}
+                  onOpenRemotePass={() => {
+                    setActiveApp("remotepass");
+                  }}
                 />
               )}
 

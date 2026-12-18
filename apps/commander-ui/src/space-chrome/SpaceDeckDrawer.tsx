@@ -31,6 +31,7 @@ import { STORE_CATALOG, type StoreItemKind } from "../components/StoreModal";
 import type { SettingsTab } from "../components/SettingsModal";
 import { useI18n } from "../i18n/I18nContext";
 import { PASS_MODULE_REGISTRY } from "../pass-sdk";
+import { AppIconBadge } from "../utils/appIcons";
 import type {
   CloudPushConflictDto,
   ProfileHistoryEntryDto,
@@ -750,11 +751,14 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           }}
                           title={tr(mod.descriptionHu, mod.descriptionEn)}
                         >
-                          <strong className="truncate">{mod.passName}</strong>
-                          <span className="muted-sm truncate">
-                            {webBlocked
-                              ? tr("Desktop app szükséges", "Desktop app required")
-                              : tr(mod.descriptionHu, mod.descriptionEn)}
+                          <AppIconBadge appId={mod.id} size="md" active={isActive} />
+                          <span className="sp-deck-mod-text">
+                            <strong className="truncate">{mod.passName}</strong>
+                            <span className="muted-sm truncate">
+                              {webBlocked
+                                ? tr("Desktop app szükséges", "Desktop app required")
+                                : tr(mod.descriptionHu, mod.descriptionEn)}
+                            </span>
                           </span>
                         </button>
                         {!webBlocked && (

@@ -58,6 +58,7 @@ import type {
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { AppIconBadge } from "../utils/appIcons";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 
 interface DrivesViewProps {
@@ -909,7 +910,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
       <div className="dp-topbar">
         <div className="dp-topbar-title">
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <HardDrive size={19} style={{ color: "var(--brand)" }} />
+            <AppIconBadge appId="drives" size="md" />
             <strong style={{ fontSize: 16 }}>DrivePass</strong>
             {(!isMobile || mobileTopToolsOpen) && (
               <div className="dp-stat-pills">
@@ -1008,6 +1009,43 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
 
       {err && <div className="viewer-warn">{err}</div>}
       {msg && <div className="dict-status">{msg}</div>}
+
+      {/* Beginner-Friendly Sync Mode Summary Bar */}
+      {drives.length > 0 && (() => {
+        const localOnly = drives.filter((d) => {
+          const m = d.share_policy?.cloud_sync_mode || (d.cloud_sync_opt_in ? "structure_only" : "off");
+          return m === "off" && !d.share_policy?.own_devices;
+        }).length;
+        const treeOnly = drives.filter((d) => {
+          const m = d.share_policy?.cloud_sync_mode || (d.cloud_sync_opt_in ? "structure_only" : "off");
+          return m === "structure_only";
+        }).length;
+        const fullCloud = drives.filter((d) => {
+          const m = d.share_policy?.cloud_sync_mode || "off";
+          return m === "backup" || m === "backup_3x";
+        }).length;
+        const p2pShared = drives.filter((d) => Boolean(d.share_policy?.own_devices)).length;
+        return (
+          <div className="dp-sync-summary-bar" role="status" aria-label={tr("Meghajtók szinkron állapota", "Drive sync summary")}>
+            <span className="dp-sync-summary-pill is-local">
+              <HardDrive size={12} />
+              <strong>{localOnly}</strong> {tr("Csak helyben", "Local only")}
+            </span>
+            <span className="dp-sync-summary-pill is-tree">
+              <ClipboardList size={12} />
+              <strong>{treeOnly}</strong> {tr("Csak fájlstruktúra (Felhő)", "File list only")}
+            </span>
+            <span className="dp-sync-summary-pill is-cloud">
+              <Cloud size={12} />
+              <strong>{fullCloud}</strong> {tr("Teljes felhő mentés", "Full cloud backup")}
+            </span>
+            <span className="dp-sync-summary-pill is-p2p">
+              <Share2 size={12} />
+              <strong>{p2pShared}</strong> {tr("Gép ↔ Gép (P2P)", "Device ↔ Device (P2P)")}
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Optional Info Banner (collapsible instead of permanently eating vertical space) */}
       {showMeshHint && (
@@ -1903,6 +1941,16 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             "End-to-end encrypted full backup to SkillPass.space cloud."
                           ),
                         },
+                        {
+                          mode: "p2p_sync",
+                          active: Boolean(shareDraft.own_devices),
+                          icon: <Share2 size={15} />,
+                          title: tr("Gép ↔ Gép (P2P Sync)", "Device ↔ Device (P2P)"),
+                          desc: tr(
+                            "Közvetlen szinkronizálás a saját gépeid között felhő közvetítő nélkül.",
+                            "Direct encrypted sync between your own devices without cloud relay."
+                          ),
+                        },
                       ] as const
                     ).map((card) => (
                       <button
@@ -1917,21 +1965,31 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                           setErr(null);
                           setMsg(null);
                           try {
-                            const nextPol: DriveSharePolicy = {
-                              ...shareDraft,
-                              cloud_sync_mode: card.mode,
-                              cloud_sync_opt_in: card.mode !== "off",
-                            };
+                            const nextPol: DriveSharePolicy =
+                              card.mode === "p2p_sync"
+                                ? {
+                                    ...shareDraft,
+                                    own_devices: !shareDraft.own_devices,
+                                  }
+                                : {
+                                    ...shareDraft,
+                                    cloud_sync_mode: card.mode,
+                                    cloud_sync_opt_in: card.mode !== "off",
+                                  };
                             setShareDraft(nextPol);
                             const saved = await api.driveUpdateSharing(detail.summary.id, nextPol);
                             setShareDraft(saved);
                             await loadDrives();
                             setMsg(
-                              card.mode === "off"
-                                ? tr("Mód mentve: Csak ezen a gépen tárolva.", "Saved: Stored on this machine only.")
-                                : card.mode === "structure_only"
-                                  ? tr("Mód mentve: Csak a fájllista szinkronizálva.", "Saved: File list & structure synced.")
-                                  : tr("Mód mentve: Teljes E2E felhő mentés engedélyezve.", "Saved: Full E2E cloud backup enabled.")
+                              card.mode === "p2p_sync"
+                                ? nextPol.own_devices
+                                  ? tr("Gép ↔ Gép (P2P) szinkron engedélyezve.", "Device-to-device P2P sync enabled.")
+                                  : tr("Gép ↔ Gép (P2P) szinkron kikapcsolva.", "Device-to-device P2P sync disabled.")
+                                : card.mode === "off"
+                                  ? tr("Mód mentve: Csak ezen a gépen tárolva.", "Saved: Stored on this machine only.")
+                                  : card.mode === "structure_only"
+                                    ? tr("Mód mentve: Csak a fájllista szinkronizálva.", "Saved: File list & structure synced.")
+                                    : tr("Mód mentve: Teljes E2E felhő mentés engedélyezve.", "Saved: Full E2E cloud backup enabled.")
                             );
                           } catch (e) {
                             setErr(e instanceof Error ? e.message : String(e));

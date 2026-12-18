@@ -34,6 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/client";
+import { AppIconBadge } from "../utils/appIcons";
 import { useI18n } from "../i18n/I18nContext";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
@@ -730,9 +731,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
       {/* NotesPass-grade Header */}
       <div className="vault-header mp-header-notes-style">
         <div className="vault-title">
-          <span className="mp-title-badge" style={{ background: "rgba(5, 150, 105, 0.14)", color: "#059669" }}>
-            <Plug size={20} />
-          </span>
+          <AppIconBadge appId="connectpass" size="lg" />
           <div style={{ minWidth: 0 }}>
             <h2>{"ConnectPass"}</h2>
             <p className="muted-sm">

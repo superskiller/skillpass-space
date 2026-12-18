@@ -27,6 +27,7 @@ import {
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
+import { AppIconBadge } from "../utils/appIcons";
 import type {
   AgentDto,
   BrainComplianceReportDto,
@@ -396,9 +397,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
       {/* NotesPass-grade Header */}
       <div className="vault-header mp-header-notes-style">
         <div className="vault-title">
-          <span className="mp-title-badge" style={{ background: "rgba(37, 99, 235, 0.14)", color: "#2563EB" }}>
-            <Brain size={20} />
-          </span>
+          <AppIconBadge appId="brainpass" size="lg" />
           <div style={{ minWidth: 0 }}>
             <h2>{"BrainPass"}</h2>
             <p className="muted-sm">

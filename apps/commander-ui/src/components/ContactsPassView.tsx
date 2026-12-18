@@ -41,6 +41,7 @@ import {
 import { api, openExternalBrowserUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { AppIconBadge } from "../utils/appIcons";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { ContactFormModal } from "./contacts/ContactFormModal";
 import { CompanyFormModal } from "./contacts/CompanyFormModal";
@@ -1130,12 +1131,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
       {/* Unified Header + Top Search + Collapsible Filter Trigger */}
       <div className="sp-mod-header">
         <div className="sp-mod-title-group">
-          <div
-            className="sp-mod-icon"
-            style={{ background: "linear-gradient(135deg, #2563eb, #4f46e5)" }}
-          >
-            <Users size={18} color="#fff" />
-          </div>
+          <AppIconBadge appId="contactspass" size="lg" />
           <div>
             <h2>ContactsPass</h2>
             <p className="muted-sm">

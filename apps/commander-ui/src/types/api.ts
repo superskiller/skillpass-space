@@ -3468,6 +3468,48 @@ export interface MonitorSnapshotDto {
   process_count?: number;
 }
 
+export interface RemoteDiskBriefDto {
+  name: string;
+  mount_path: string;
+  total_bytes: number;
+  used_bytes: number;
+  used_pct: number;
+  is_removable: boolean;
+  is_online: boolean;
+}
+
+export interface RemoteMachineTelemetryDto {
+  device_id: string;
+  hostname: string;
+  os_name: string;
+  os_version: string;
+  arch: string;
+  cpu_brand: string;
+  cpu_usage_pct: number;
+  cpu_physical_cores: number;
+  cpu_logical_cores: number;
+  cpu_freq_ghz?: number | null;
+  ram_used_bytes: number;
+  ram_total_bytes: number;
+  ram_used_pct: number;
+  swap_used_bytes: number;
+  swap_total_bytes: number;
+  metal_or_gpu: string;
+  accelerators: MonitorAcceleratorDto[];
+  cpu_temp_celsius?: number | null;
+  gpu_temp_celsius?: number | null;
+  uptime_secs: number;
+  primary_lan_ip?: string | null;
+  connection_medium: string;
+  link_speed_mbps?: number | null;
+  rx_kbps: number;
+  tx_kbps: number;
+  process_count: number;
+  disks: RemoteDiskBriefDto[];
+  captured_at_ms: number;
+  live_telemetry: boolean;
+}
+
 export type PartnerAccessMode = "read_only" | "drop_box" | "read_write";
 
 export interface PartnerGrantDto {

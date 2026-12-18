@@ -2903,6 +2903,10 @@
     "Csatolva NotesPass jegyzethez!",
     "ScreenPass"
   ],
+  "Attached volumes": [
+    "Csatolt kötetek",
+    "Core UI"
+  ],
   "attached.": [
     "csatolva.",
     "TalkPass & AI"
@@ -3134,6 +3138,10 @@
   "Available models:": [
     "Elérhető ingyenes / router modellek (kattints a választáshoz):",
     "AgentPass"
+  ],
+  "Awaiting stream": [
+    "Nincs még élő stream",
+    "Core UI"
   ],
   "AWS S3 or S3-compatible MinIO / Wasabi": [
     "AWS S3 vagy S3-kompatibilis MinIO / Wasabi",
@@ -3998,6 +4006,10 @@
   "Click any node circle to configure in a popup": [
     "Kattints bármelyik csomópontra a felugró beállításhoz",
     "AutoPass"
+  ],
+  "Click Drives above to open in DrivePass": [
+    "Kattints fenn a DrivePass-ra a megnyitáshoz",
+    "Core UI"
   ],
   "Click for active apps": [
     "Kattints az appokhoz",
@@ -5251,6 +5263,10 @@
     "Számláló",
     "Core UI"
   ],
+  "CPU": [
+    "CPU terhelés",
+    "Core UI"
+  ],
   "CPU Load": [
     "CPU terhelés",
     "Core UI"
@@ -6155,6 +6171,10 @@
     "Részletek, lépések...",
     "SpaceHub"
   ],
+  "Detected": [
+    "Aktív",
+    "Core UI"
+  ],
   "Detected runtimes:": [
     "Észlelt futtatók:",
     "ModelPass"
@@ -6177,6 +6197,10 @@
   ],
   "Device / User": [
     "Gép / Fiók",
+    "DrivePass"
+  ],
+  "Device ↔ Device (P2P)": [
+    "Gép ↔ Gép (P2P)",
     "DrivePass"
   ],
   "Device assigned: {0}": [
@@ -6202,6 +6226,14 @@
   "Device-Sealed": [
     "Eszközkulcs (titkosítva)",
     "Core UI"
+  ],
+  "Device-to-device P2P sync disabled.": [
+    "Gép ↔ Gép (P2P) szinkron kikapcsolva.",
+    "DrivePass"
+  ],
+  "Device-to-device P2P sync enabled.": [
+    "Gép ↔ Gép (P2P) szinkron engedélyezve.",
+    "DrivePass"
   ],
   "Devices": [
     "Gépek",
@@ -6274,6 +6306,10 @@
   "Direct device link": [
     "Közvetlen gép kapcsolat",
     "TalkPass & AI"
+  ],
+  "Direct encrypted sync between your own devices without cloud relay.": [
+    "Közvetlen szinkronizálás a saját gépeid között felhő közvetítő nélkül.",
+    "DrivePass"
   ],
   "Direct EU (api.eu.mailgun.net)": [
     "Közvetlen EU (api.eu.mailgun.net)",
@@ -6669,6 +6705,10 @@
   ],
   "Drive storage mode": [
     "Meghajtó tárolási módja",
+    "DrivePass"
+  ],
+  "Drive sync summary": [
+    "Meghajtók szinkron állapota",
     "DrivePass"
   ],
   "DrivePass — Drives & Inventory": [
@@ -7919,6 +7959,10 @@
     "Fájlinformációk és tulajdonságok",
     "Core UI"
   ],
+  "File list only": [
+    "Csak fájlstruktúra (Felhő)",
+    "DrivePass"
+  ],
   "File List Only (Structure)": [
     "Csak fájllista (struktúra)",
     "DrivePass"
@@ -8432,7 +8476,7 @@
     "DrivePass"
   ],
   "Full cloud backup": [
-    "Teljes mentés felhőbe",
+    "Teljes felhő mentés",
     "DrivePass"
   ],
   "Full Cloud Backup": [
@@ -8674,6 +8718,10 @@
   "Governance & Approvals": [
     "Jogosultság & Jóváhagyás",
     "AgentPass"
+  ],
+  "GPU / AI": [
+    "GPU / AI Gyorsító",
+    "Core UI"
   ],
   "GPU Temp": [
     "GPU Hőmérséklet",
@@ -9843,10 +9891,6 @@
     "Megőrzött helyi verziók:",
     "Settings & Auth"
   ],
-  "Kernel: {0}": [
-    "Kernel: {0}",
-    "Core UI"
-  ],
   "Key sent: {0}": [
     "Billentyű elküldve: {0}",
     "RemotePass"
@@ -10251,6 +10295,10 @@
     "Élő riport",
     "AutoPass"
   ],
+  "Live Telemetry Stream": [
+    "Élő telemetria stream",
+    "Core UI"
+  ],
   "Live translation of messages & transcripts": [
     "Üzenetek és átiratok élő fordítása",
     "Settings & Auth"
@@ -10370,6 +10418,10 @@
   "Loading note...": [
     "Jegyzet betöltése...",
     "NotesPass"
+  ],
+  "Loading remote machine info…": [
+    "Távoli gép adatok betöltése…",
+    "Core UI"
   ],
   "Loading...": [
     "Napló betöltése...",
@@ -10560,8 +10612,8 @@
     "RemotePass"
   ],
   "Local only": [
-    "Csak helyi gép",
-    "NotesPass"
+    "Csak helyben",
+    "DrivePass"
   ],
   "Local Only": [
     "Csak lokális",
@@ -11419,12 +11471,20 @@
     "Több",
     "DrivePass"
   ],
+  "More / Advanced Settings": [
+    "Bővebben / További beállítások",
+    "Core UI"
+  ],
   "More save options (my folder)": [
     "További mentési opciók (saját mappa)",
     "Core UI"
   ],
   "More tools (drives, tabs, view)": [
     "Bővebb eszközök (meghajtók, fülek, nézet)",
+    "Core UI"
+  ],
+  "More: Detailed Charts, 3-Way Speed Test & Hardware Specs": [
+    "Bővebben: Részletes grafikonok, 3-szintű sebességmérés és hardver adatok",
     "Core UI"
   ],
   "Mosaic Pixelate": [
@@ -11617,6 +11677,10 @@
   ],
   "Negotiation": [
     "Tárgyalás",
+    "Core UI"
+  ],
+  "Network": [
+    "Hálózat",
     "Core UI"
   ],
   "Network Adapter": [
@@ -12155,6 +12219,14 @@
     "Még nincsenek mappák a szinkron mappában.",
     "Core UI"
   ],
+  "No fresh live telemetry received from this peer yet (update the remote host to v2.33.0+ with active P2P sync).": [
+    "A távoli gép még nem küldött friss telemetria-csomagot (frissítsd a távoli gépet v2.33.0+-ra és győződj meg róla, hogy a P2P szinkron aktív).",
+    "Core UI"
+  ],
+  "No GPU data": [
+    "Nincs GPU adat",
+    "Core UI"
+  ],
   "No indexed documents matched. Open the Multi-Source Ingest tab to index folders, contracts, notes, or channels.": [
     "Még nincs dokumentum a találatok között. Nyisd meg az „Adatbegyűjtés (Ingest)” fület mappák, szerződések, jegyzetek vagy csatornák indexeléséhez.",
     "Core UI"
@@ -12481,6 +12553,10 @@
   ],
   "Nominal": [
     "Normál",
+    "Core UI"
+  ],
+  "Nominal envelope": [
+    "Hővédelem optimális",
     "Core UI"
   ],
   "Non-EU / Global (mg.skillpass.space → api.mailgun.net)": [
@@ -12859,6 +12935,10 @@
     "Online",
     "DrivePass"
   ],
+  "Online · Basic info": [
+    "Online · Alapadatok",
+    "Core UI"
+  ],
   "Online · Connected": [
     "Online · Kapcsolódva",
     "Core UI"
@@ -12979,6 +13059,10 @@
     "DocPass Pro szerkesztő / IDE megnyitása",
     "Core UI"
   ],
+  "Open DrivePass": [
+    "Kattints a DrivePass megnyitásához",
+    "Core UI"
+  ],
   "Open DrivePass drive manager": [
     "DrivePass meghajtókezelő & leltár",
     "Core UI"
@@ -13045,6 +13129,10 @@
   ],
   "Open in CopyPass": [
     "Megnyitás CopyPass-ben",
+    "Core UI"
+  ],
+  "Open in DrivePass →": [
+    "Megnyitás DrivePass-ban →",
     "Core UI"
   ],
   "Open in editor right away (F4)": [
@@ -14875,6 +14963,10 @@
     "Olvasható",
     "Settings & Auth"
   ],
+  "Ready": [
+    "Aktív",
+    "Core UI"
+  ],
   "Ready for Review": [
     "Áttekintésre kész",
     "Core UI"
@@ -15139,12 +15231,20 @@
     "A távoli katalógus csak böngészhető; válassz egy helyi vagy P2P Sync mappát a mentéshez.",
     "Core UI"
   ],
+  "Remote Control": [
+    "Távoli asztal (RemotePass)",
+    "Core UI"
+  ],
   "Remote desktop control and NodePass host management": [
     "Távoli képernyővezérlés és NodePass VPS menedzsment",
     "Core UI"
   ],
   "remote desktop screen share monitor p2p control": [
     "távoli elérés asztal monitor p2p képernyő",
+    "Core UI"
+  ],
+  "Remote Drives": [
+    "Távoli meghajtók",
     "Core UI"
   ],
   "Remote Edit (LAN)": [
@@ -16683,6 +16783,10 @@
     "Mappa kiválasztása AutoPass figyeléshez",
     "AutoPass"
   ],
+  "Select machine": [
+    "Gépek kiválasztása",
+    "Core UI"
+  ],
   "Select multiple folders for \"{0}\":": [
     "Mappák kijelölése a(z) \"{0}\" projekthez (több mappa is látható lesz bal oldalt):",
     "EditPass"
@@ -17128,7 +17232,7 @@
     "EditPass"
   ],
   "Show": [
-    "Mutatás",
+    "Megnyitás",
     "AgentPass"
   ],
   "Show / hide notes": [
@@ -19105,6 +19209,10 @@
   ],
   "Thermal envelope nominal": [
     "Hővédelmi szint optimális",
+    "Core UI"
+  ],
+  "Thermal sensor": [
+    "Élő hűtési állapot",
     "Core UI"
   ],
   "This agent/role sees zero matching documents.": [

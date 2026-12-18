@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/client";
+import { AppIconBadge } from "../utils/appIcons";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   ConfidentialEnclaveDto,
@@ -250,9 +251,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
       {/* Unified .sp-mod-header */}
       <div className="sp-mod-header">
         <div className="sp-mod-title-group">
-          <div className="queue-badge-icon">
-            <Network size={18} />
-          </div>
+          <AppIconBadge appId="queuepass" size="lg" />
           <div>
             <h2>{"QueuePass"}</h2>
             <div className="muted-sm">
