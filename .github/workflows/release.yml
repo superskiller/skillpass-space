@@ -210,10 +210,13 @@ jobs:
             $overlay = @{
               bundle = @{
                 windows = @{
-                  signCommand = "pwsh -NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`" %1"
+                  signCommand = @{
+                    cmd = "pwsh"
+                    args = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $scriptPath, "%1")
+                  }
                 }
               }
-            } | ConvertTo-Json -Depth 5
+            } | ConvertTo-Json -Depth 6
             $overlayPath = Join-Path $env:RUNNER_TEMP "tauri-sign-overlay.json"
             [IO.File]::WriteAllText($overlayPath, $overlay, [Text.UTF8Encoding]::new($false))
             npx tauri build --bundles nsis,msi --config $overlayPath
@@ -1429,7 +1432,7 @@ jobs:
                       append("time=").append(fmt.format(Date())).append("\\n")
                       append("version=").append(ver).append("\\n")
                       append("device=").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
-                        .append(" (Android ").append(Build.VERSION.RELEASE).append(", SDK ").append(Build.SDK_INT).append(")\\n")
+                        .append(" (Android ").append(Build.VERSION.RELEASE).append(", SDK ").append(Build.VERSION.SDK_INT).append(")\\n")
                       append("thread=").append(thread.name).append("\\n")
                       append(sw.toString())
                     }}

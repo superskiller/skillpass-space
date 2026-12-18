@@ -33,6 +33,10 @@ if (-not $signCmd) {
   $signCmd = $signCmd.Source
 }
 
+$resolved = (Resolve-Path -LiteralPath $FilePath).Path
+$baseDir = Split-Path -Parent $resolved
+$fileName = Split-Path -Leaf $resolved
+
 $codeHelp = (& $signCmd code --help 2>&1 | Out-String)
 $sub = if ($codeHelp -match "artifact-signing") { "artifact-signing" } else { "trusted-signing" }
 $subHelp = (& $signCmd code $sub --help 2>&1 | Out-String)
@@ -41,35 +45,58 @@ $epFlag = if ($subHelp -match "--artifact-signing-endpoint") {
   "--artifact-signing-endpoint"
 } elseif ($subHelp -match "--trusted-signing-endpoint") {
   "--trusted-signing-endpoint"
+} elseif ($subHelp -match "(?m)(?:^|\s)-tse(?:\s|,|$)") {
+  "-tse"
 } else {
   "--endpoint"
 }
 
 $acctFlag = if ($subHelp -match "--artifact-signing-account") {
   "--artifact-signing-account"
+} elseif ($subHelp -match "--trusted-signing-account") {
+  "--trusted-signing-account"
 } elseif ($subHelp -match "--code-signing-account-name") {
   "--code-signing-account-name"
+} elseif ($subHelp -match "--account-name") {
+  "--account-name"
 } else {
-  "--trusted-signing-account"
+  "-tsa"
 }
 
 $profFlag = if ($subHelp -match "--artifact-signing-certificate-profile") {
   "--artifact-signing-certificate-profile"
+} elseif ($subHelp -match "--trusted-signing-certificate-profile") {
+  "--trusted-signing-certificate-profile"
 } elseif ($subHelp -match "--certificate-profile-name") {
   "--certificate-profile-name"
 } else {
-  "--trusted-signing-certificate-profile"
+  "-tscp"
 }
 
 $tsFlag = if ($subHelp -match "--timestamp-url") { "--timestamp-url" } else { "-t" }
 
-& $signCmd code $sub `
-  $epFlag $endpoint `
-  $acctFlag $account `
-  $profFlag $profile `
-  $tsFlag $tsa `
-  $FilePath
+$signArgs = @(
+  "code", $sub,
+  "-b", $baseDir,
+  $epFlag, $endpoint,
+  $acctFlag, $account,
+  $profFlag, $profile,
+  $tsFlag, $tsa
+)
+
+if ($subHelp -match "--file-digest") {
+  $signArgs += @("--file-digest", "SHA256")
+}
+if ($subHelp -match "--timestamp-digest") {
+  $signArgs += @("--timestamp-digest", "SHA256")
+}
+
+$signArgs += $fileName
+
+& $signCmd @signArgs
 
 if ($LASTEXITCODE -ne 0) {
-  throw "Azure sign CLI ($sub) failed for $FilePath with exit code $LASTEXITCODE"
+  Write-Host "--- dotnet sign code $sub --help ---"
+  Write-Host $subHelp
+  throw "Azure sign CLI ($sub) failed for $resolved with exit code $LASTEXITCODE"
 }
