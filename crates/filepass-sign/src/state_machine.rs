@@ -14,9 +14,13 @@ pub fn can_transition(from: &EnvelopeStatus, to: &EnvelopeStatus) -> bool {
     match (from, to) {
         (EnvelopeStatus::Draft, EnvelopeStatus::ReadyForReview)
         | (EnvelopeStatus::Draft, EnvelopeStatus::Sent)
+        | (EnvelopeStatus::Draft, EnvelopeStatus::PartiallySigned)
+        | (EnvelopeStatus::Draft, EnvelopeStatus::Completed)
         | (EnvelopeStatus::Draft, EnvelopeStatus::Voided)
         | (EnvelopeStatus::ReadyForReview, EnvelopeStatus::Draft)
         | (EnvelopeStatus::ReadyForReview, EnvelopeStatus::Sent)
+        | (EnvelopeStatus::ReadyForReview, EnvelopeStatus::PartiallySigned)
+        | (EnvelopeStatus::ReadyForReview, EnvelopeStatus::Completed)
         | (EnvelopeStatus::ReadyForReview, EnvelopeStatus::Voided)
         | (EnvelopeStatus::Sent, EnvelopeStatus::InProgress)
         | (EnvelopeStatus::Sent, EnvelopeStatus::PartiallySigned)
@@ -146,14 +150,7 @@ pub fn reconcile_after_signer_signed(
     if action_signers_done {
         transition_envelope(env, EnvelopeStatus::Completed, now_ms)?;
     } else {
-        let next = if env.status == EnvelopeStatus::Draft || env.status == EnvelopeStatus::ReadyForReview {
-            // Allow direct local signing from Draft -> Completed or PartiallySigned seamlessly
-            env.status = EnvelopeStatus::Sent;
-            EnvelopeStatus::PartiallySigned
-        } else {
-            EnvelopeStatus::PartiallySigned
-        };
-        transition_envelope(env, next, now_ms)?;
+        transition_envelope(env, EnvelopeStatus::PartiallySigned, now_ms)?;
     }
     Ok(())
 }

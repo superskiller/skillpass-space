@@ -4384,6 +4384,7 @@ const MainSpaceApp: React.FC = () => {
 
               {activeApp === "signpass" && (
                 <SignPassView
+                  authStatus={authStatus}
                   onNotify={showToast}
                   initialEnvelopeId={pendingSignPassEnvelopeId}
                   initialSourceUri={pendingSignPassFileUri}

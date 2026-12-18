@@ -363,10 +363,6 @@
     "{0} arc kockázva",
     "Core UI"
   ],
-  "{0} field(s) placed.": [
-    "{0} aláírási mező elhelyezve.",
-    "Core UI"
-  ],
   "{0} fields": [
     "{0} mező",
     "Core UI"
@@ -1383,8 +1379,8 @@
     "2. ProjectPass — Projektek, feladatok & meghajtók egyben",
     "Core UI"
   ],
-  "2. Signers & Level": [
-    "2. Aláírók & Szint",
+  "2. Signers & Delivery": [
+    "2. Aláírók & Kézbesítés",
     "Core UI"
   ],
   "2. Trust Tiers": [
@@ -1463,8 +1459,8 @@
     "3. DrivePass Meghajtók & Fájl-szintű SkillPass.space Szinkron",
     "Settings & Auth"
   ],
-  "3. Place Signature": [
-    "3. Aláírás helye",
+  "3. Place & Resize": [
+    "3. Aláírás elhelyezése",
     "Core UI"
   ],
   "3. Protected Data Source & Learning DB Guarantees": [
@@ -1507,12 +1503,12 @@
     "4. Telepítés & Indítás",
     "Settings & Auth"
   ],
-  "4. RemotePass & DrivePass — Remote Desktop & Drive Mesh": [
-    "4. RemotePass & DrivePass — Távoli vezérlés & adatleltár",
+  "4. Preview & Complete": [
+    "4. Előnézet & Aláírás",
     "Core UI"
   ],
-  "4. Review & Sign": [
-    "4. Aláírás / Küldés",
+  "4. RemotePass & DrivePass — Remote Desktop & Drive Mesh": [
+    "4. RemotePass & DrivePass — Távoli vezérlés & adatleltár",
     "Core UI"
   ],
   "4. Workspace RBAC & Restricted App View": [
@@ -1707,6 +1703,10 @@
     "aktív átvitel",
     "Core UI"
   ],
+  "Active Visual Signature": [
+    "Aktív vizuális aláírásod",
+    "Core UI"
+  ],
   "Active Volume": [
     "Aktív tároló",
     "Core UI"
@@ -1730,6 +1730,14 @@
   "Add Agent / Project Folder to Scan": [
     "Agent / Projekt mappa hozzáadása a szkenneléshez",
     "AgentPass"
+  ],
+  "Add Another Signature": [
+    "Új saját aláírás hozzáadása",
+    "Core UI"
+  ],
+  "Add at least one recipient in Step 2 before sending.": [
+    "Kiküldéshez adj hozzá legalább egy címzettet a 2. lépésben.",
+    "Core UI"
   ],
   "Add Bank Account": [
     "Számla hozzáadása",
@@ -1857,10 +1865,6 @@
   ],
   "Add Signatory": [
     "Képviselő hozzáadása",
-    "Core UI"
-  ],
-  "Add Signers": [
-    "Aláírók hozzáadása",
     "Core UI"
   ],
   "Add site address...": [
@@ -2263,10 +2267,6 @@
     "Minden monitor",
     "ScreenPass"
   ],
-  "All Done!": [
-    "Kész! A művelet sikeres.",
-    "Core UI"
-  ],
   "All Drives": [
     "Összes meghajtó",
     "ContactsPass"
@@ -2412,7 +2412,7 @@
     "Settings & Auth"
   ],
   "Also install in OS Keystore": [
-    "Telepítés az OS kulcskarikára is",
+    "Telepítés az OS kulcskarikára is (Touch ID / jelszó kérhet)",
     "Core UI"
   ],
   "Always blocked secret paths:": [
@@ -2701,10 +2701,6 @@
   ],
   "Apply Rename ({0})": [
     "Átnevezés indítása ({0} fájl)",
-    "Core UI"
-  ],
-  "Apply template (optional)": [
-    "Sablon alkalmazása (opcionális)",
     "Core UI"
   ],
   "Approval Gate": [
@@ -3115,10 +3111,6 @@
     "Elérhető ingyenes / router modellek (kattints a választáshoz):",
     "AgentPass"
   ],
-  "Awaiting Signature": [
-    "Aláírásra vár",
-    "Core UI"
-  ],
   "AWS S3 or S3-compatible MinIO / Wasabi": [
     "AWS S3 vagy S3-kompatibilis MinIO / Wasabi",
     "CloudPass"
@@ -3133,10 +3125,6 @@
   ],
   "Back to Folder": [
     "Vissza a mappához",
-    "Core UI"
-  ],
-  "Back to Home": [
-    "Vissza a kezdőlapra",
     "Core UI"
   ],
   "Back to list": [
@@ -3263,6 +3251,10 @@
     "Születésnap",
     "Core UI"
   ],
+  "Black Ink": [
+    "Fekete tinta",
+    "Core UI"
+  ],
   "BLAKE3 Audit Chain: {0} ({1} entries)": [
     "BLAKE3 Auditlánc: {0} ({1} bejegyzés)",
     "Core UI"
@@ -3300,7 +3292,7 @@
     "Core UI"
   ],
   "Blocked by DÁP company guardrail — change provider in Step 2.": [
-    "A DÁP B2C céges tiltás miatt válts más szolgáltatóra a 2. lépésben.",
+    "A DÁP B2C céges tiltás miatt válts üzleti szolgáltatóra a 2. lépésben.",
     "Core UI"
   ],
   "Blocked outbound calls: {0} · Zero-Knowledge AEAD: {1} · Vault: {2}": [
@@ -3895,12 +3887,12 @@
     "Másik mappa kiválasztása…",
     "Core UI"
   ],
-  "Choose one of the cards above to launch the 4-step Signing Wizard!": [
-    "Válassz fent egy műveletet a Varázsló elindításához!",
-    "Core UI"
-  ],
   "Choose PDF to Verify": [
     "PDF feltöltése ellenőrzéshez",
+    "Core UI"
+  ],
+  "Choose SVG or PNG signature / stamp": [
+    "Válassz SVG vagy átlátszó PNG aláírást / bélyegzőt",
     "Core UI"
   ],
   "Choose what syncs to SkillPass.space. You can adjust anytime.": [
@@ -3999,12 +3991,20 @@
     "Kattints fenti gombok valamelyikére (vagy nyisd meg:",
     "RemotePass"
   ],
-  "Click or drag-and-drop a PDF here (max 64 MB)": [
-    "Kattints vagy húzd ide a PDF dokumentumot (max. 64 MB)",
+  "Click one of the cards above to launch the Signing Studio!": [
+    "Kattints fenn a három kártya egyikére az új aláírás indításához!",
+    "Core UI"
+  ],
+  "Click or drop a PDF here (max 64 MB)": [
+    "Kattints vagy húzd ide a PDF fájlt (max. 64 MB)",
     "Core UI"
   ],
   "Click Run Test to benchmark local disk, LAN mesh, Internet & SkillPass.space speed.": [
     "Kattints a Mérés indítására a LAN, Internet és SkillPass.space sebesség ellenőrzéséhez.",
+    "Core UI"
+  ],
+  "Click the PDF to insert a field, then drag to reposition or resize using the corner handles.": [
+    "Kattints a PDF-re új mező beszúrásához, majd húzd bárhová és méretezd át a sarki fogantyúkkal.",
     "Core UI"
   ],
   "Click to add (fits!)": [
@@ -4751,6 +4751,10 @@
     "ConnectPass csatorna értesítések",
     "Core UI"
   ],
+  "ConnectPass Channel": [
+    "ConnectPass (SMTP / Telegram / Slack)",
+    "Core UI"
+  ],
   "ConnectPass Channel Permissions": [
     "Csatorna jogosultságok (ConnectPass)",
     "Core UI"
@@ -4987,6 +4991,10 @@
     "{0} elem másolva",
     "Core UI"
   ],
+  "Copied PDF path.": [
+    "PDF elérési út vágólapra másolva.",
+    "Core UI"
+  ],
   "Copied to clipboard: {0}": [
     "Vágólapra másolva: {0}",
     "ClipPass"
@@ -5103,6 +5111,10 @@
     "Útvonal másolása",
     "ModelPass"
   ],
+  "Copy Path": [
+    "Útvonal másolása",
+    "Core UI"
+  ],
   "Copy phrase": [
     "Szavak másolása",
     "Core UI"
@@ -5207,10 +5219,6 @@
     "CPU terhelés (%)",
     "AutoPass"
   ],
-  "Craft signature imported!": [
-    "Craft aláírás importálva!",
-    "Core UI"
-  ],
   "Crawler finished: {0} ingested ({1}).": [
     "Ütemezett indexelés kész: {0} elem ({1}).",
     "Core UI"
@@ -5295,6 +5303,10 @@
     "Link létrehozása",
     "SpaceHub"
   ],
+  "Create My Signature": [
+    "Saját aláírásom beállítása",
+    "Core UI"
+  ],
   "Create New": [
     "Új létrehozása",
     "CloudPass"
@@ -5347,6 +5359,10 @@
     "Szoba létrehozása",
     "TalkPass & AI"
   ],
+  "Create Signature": [
+    "Aláírás rajzolása / írása",
+    "Core UI"
+  ],
   "Create Subproject inside \"{0}\"": [
     "Alprojekt létrehozása a(z) \"{0}\" projekten belül",
     "ProjectPass"
@@ -5374,6 +5390,10 @@
   "Create Workspace": [
     "Munkatér létrehozása",
     "SpaceDeck & Store"
+  ],
+  "Create Your Signature": [
+    "Saját aláírás létrehozása",
+    "Core UI"
   ],
   "Created {0}, skipped {1}.": [
     "{0} boríték előkészítve, {1} kihagyva/blokkolva.",
@@ -5483,6 +5503,10 @@
     "Több eszköz (Mac, Windows, Android) meghajtóinak közös megjelenítése: engedélyezd a meghajtónál a „Megosztás a saját bejelentkezett gépeim között” kapcsolót és párosítsd a gépeket a P2P Sync fülön. A Windows vagy más gépek offline meghajtói a saját gépük kártyája alatt jelennek meg.",
     "DrivePass"
   ],
+  "Cryptographic Level & Provider": [
+    "Kriptográfiai szint & Szolgáltató",
+    "Core UI"
+  ],
   "CSV (Excel)": [
     "CSV (Excel)",
     "Settings & Auth"
@@ -5543,16 +5567,16 @@
     "Egyedi kontakt mezők szerkesztője",
     "Core UI"
   ],
+  "Custom delivery note": [
+    "Kísérő üzenet",
+    "Core UI"
+  ],
   "Custom dept": [
     "Egyéni részleg",
     "ProjectPass"
   ],
   "Custom Display Name": [
     "Egyedi megjelenített név",
-    "Core UI"
-  ],
-  "Custom document": [
-    "Egyedi dokumentum",
     "Core UI"
   ],
   "Custom field saved.": [
@@ -5603,6 +5627,10 @@
     "Egyedi név (eredeti: {0})",
     "DrivePass"
   ],
+  "Custom note for recipients (optional)": [
+    "Kísérő üzenet az aláíróknak (opcionális)",
+    "Core UI"
+  ],
   "Custom override active": [
     "Testreszabott felülírás",
     "Settings & Auth"
@@ -5614,6 +5642,10 @@
   "Custom passphrase (optional)": [
     "Saját jelmondat (opcionális)",
     "Settings & Auth"
+  ],
+  "Custom PDF file": [
+    "Saját PDF fájl",
+    "Core UI"
   ],
   "Custom Rule": [
     "Egyedi szabály",
@@ -5795,6 +5827,10 @@
     "Alapértelmezett beszélgetési nyelv",
     "Settings & Auth"
   ],
+  "Default Email Client": [
+    "Alapértelmezett E-mail kliens",
+    "Core UI"
+  ],
   "Default machine type": [
     "Alapértelmezett gép típus",
     "Settings & Auth"
@@ -5857,6 +5893,10 @@
   ],
   "Delete column": [
     "Oszlop törlése",
+    "Core UI"
+  ],
+  "Delete field": [
+    "Mező törlése",
     "Core UI"
   ],
   "Delete item (Del)": [
@@ -5958,6 +5998,10 @@
   "Delivered to: {0}": [
     "Kézbesítve: {0}",
     "TalkPass & AI"
+  ],
+  "Delivery Report": [
+    "Kézbesítési jelentés",
+    "Core UI"
   ],
   "Department": [
     "Osztály",
@@ -6407,16 +6451,16 @@
     "Dokumentum elemzés ({0}): {1} szó, {2} sor.",
     "EditPass"
   ],
+  "Document cryptographically signed (Free PAdES)!": [
+    "Dokumentum hitelesítve és aláírva (0 Ft PAdES)!",
+    "Core UI"
+  ],
   "Document scope saved": [
     "Hozzáférés és titkosság mentve",
     "Core UI"
   ],
-  "Document signed successfully (Free PAdES) and saved to your FilePass Sync folder!": [
-    "Dokumentum sikeresen aláírva (0 Ft PAdES) és elmentve a FilePass Sync mappádba!",
-    "Core UI"
-  ],
   "Document title": [
-    "Dokumentum neve",
+    "Dokumentum megnevezése",
     "Core UI"
   ],
   "Document Title": [
@@ -6443,6 +6487,10 @@
     "Kész",
     "AutoPass"
   ],
+  "Done · Home": [
+    "Kész · Kezdőlap",
+    "Core UI"
+  ],
   "Done ({0})": [
     "Kész ({0})",
     "QueuePass"
@@ -6463,10 +6511,6 @@
     "Letöltés",
     "SpaceHub"
   ],
-  "Download Layout Preview": [
-    "Előnézet letöltése",
-    "Core UI"
-  ],
   "Download MLX or Ollama models, or run a machine scan.": [
     "Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.",
     "AgentPass"
@@ -6474,6 +6518,10 @@
   "Download progress": [
     "Letöltési állapot",
     "Settings & Auth"
+  ],
+  "Download Signed PDF": [
+    "Aláírt PDF letöltése",
+    "Core UI"
   ],
   "Download via Browser": [
     "Letöltés a böngészőn keresztül",
@@ -6523,8 +6571,20 @@
     "Húzd a kívánt helyre — a bal oldali sáv élőben követi",
     "Core UI"
   ],
-  "Draw Signature": [
-    "Kézírás rajzolása",
+  "Draw": [
+    "Rajzolás",
+    "Core UI"
+  ],
+  "Draw a signature inside the box.": [
+    "Rajzolj aláírást a keretbe.",
+    "Core UI"
+  ],
+  "Draw, type, or upload a signature/stamp — your default one renders automatically inside PDF fields.": [
+    "Rajzolj, gépelj vagy tölts fel aláírást/bélyegzőt — az alapértelmezett azonnal megjelenik a PDF-re helyezett mezőkben.",
+    "Core UI"
+  ],
+  "Drawn": [
+    "Kézírás",
     "Core UI"
   ],
   "Drive Color": [
@@ -6609,14 +6669,6 @@
   ],
   "Drives refreshed ({0})": [
     "Meghajtók frissítve ({0} db)",
-    "Core UI"
-  ],
-  "Drop a PDF below or browse your device. SignPass automatically sanitizes active PDF threats.": [
-    "Húzd be a PDF fájlt vagy válaszd ki a számítógépről. A rendszer automatikusan ellenőrzi és biztonságossá teszi.",
-    "Core UI"
-  ],
-  "Drop a PDF, place your signature and seal it cryptographically in seconds.": [
-    "Tölts fel egy PDF-et, tedd rá a szignód és hitelesítsd 10 másodperc alatt helyi PAdES tanúsítvánnyal.",
     "Core UI"
   ],
   "Drop Box Upload (drop_box)": [
@@ -6797,6 +6849,10 @@
   ],
   "e.g. Omega Ltd.": [
     "pl. Omega Kft.",
+    "Core UI"
+  ],
+  "e.g. Please review and sign this agreement.": [
+    "Pl. Kérlek írd alá a mellékelt szerződést péntekig!",
     "Core UI"
   ],
   "e.g. Precise Senior Architect": [
@@ -7059,8 +7115,8 @@
     "Bekapcsolási hiba",
     "NotesPass"
   ],
-  "Enable GDPR external opt-in under Tools → Providers before dispatching via Adobe Acrobat Sign.": [
-    "Az Adobe Acrobat Sign használatához előbb engedélyezd a GDPR külső hozzájárulást az Eszközök → Szolgáltatók fülön.",
+  "Enable GDPR external opt-in under Providers before dispatching via Adobe Acrobat Sign.": [
+    "Az Adobe Acrobat Sign használatához engedélyezd a GDPR külső hozzájárulást a Szolgáltatók fülön.",
     "Core UI"
   ],
   "Enable Offline Mode Now": [
@@ -7295,6 +7351,10 @@
     "egyenlő",
     "AutoPass"
   ],
+  "Err": [
+    "Hiba",
+    "Core UI"
+  ],
   "Error": [
     "Hiba",
     "Settings & Auth"
@@ -7523,6 +7583,10 @@
     "Export hiba: {0}",
     "SpaceDeck & Store"
   ],
+  "Export Preview PDF": [
+    "Előnézet mentése PDF-ként",
+    "Core UI"
+  ],
   "Export-protected, AI-queryable corporate brand data source.": [
     "Külső letöltés ellen védett, AI-lekérdezhető céges arculati adatforrás.",
     "SpaceDeck & Store"
@@ -7727,8 +7791,12 @@
     "Mező neve (pl. Hitelkeret)...",
     "Core UI"
   ],
-  "Fields / Level": [
-    "Mezők / Szint",
+  "Field text value": [
+    "Mező értéke",
+    "Core UI"
+  ],
+  "Field value / label": [
+    "Szöveg / érték a mezőben",
     "Core UI"
   ],
   "file": [
@@ -7848,7 +7916,7 @@
     "EditPass"
   ],
   "FilePass": [
-    "Megnyitás",
+    "FilePass",
     "Core UI"
   ],
   "FilePass active:": [
@@ -7866,6 +7934,10 @@
   "FilePass SafeCopy copy / move completed": [
     "FilePass SafeCopy másolás / áthelyezés elkészült",
     "AutoPass"
+  ],
+  "FilePass Sync Share": [
+    "FilePass Sync megosztás",
+    "Core UI"
   ],
   "files": [
     "fájl",
@@ -8223,10 +8295,6 @@
     "0 Ft Digital ID létrehozva!",
     "Core UI"
   ],
-  "Free Digital IDs": [
-    "0 Ft Digital ID",
-    "Core UI"
-  ],
   "Free disk percentage (%)": [
     "Minimum szabad lemez (%)",
     "AutoPass"
@@ -8242,10 +8310,6 @@
   "Free machine RAM / disk space (RAM: {{ram_pct}}%, Disk: {{free_pct}}%)": [
     "Gép tárhely / RAM felszabadítása (RAM: {{ram_pct}}%, Lemez: {{free_pct}}%)",
     "AutoPass"
-  ],
-  "Free SkillPass Digital ID embeds an instant ECDSA-P256 cryptographic PAdES seal directly into the PDF (SES/AdES) and syncs to FilePass Sync.": [
-    "A 0 Ft-os SkillPass Digital ID azonnali helyi ECDSA-P256 kriptográfiai PAdES aláírást helyez el a PDF-be (SES/AdES), és automatikusan szinkronizálja a FilePass Sync mappába.",
-    "Core UI"
   ],
   "Free up disk space ({{free_gb}} GB free)": [
     "Lemezterület felszabadítása ({{free_gb}} GB szabad)",
@@ -8671,10 +8735,6 @@
     "Útmutató",
     "Core UI"
   ],
-  "Handwritten Signature": [
-    "Kézírásos aláírás",
-    "Core UI"
-  ],
   "Hard": [
     "Hard",
     "Core UI"
@@ -8915,6 +8975,10 @@
     "Milyen gyakran fusson?",
     "AutoPass"
   ],
+  "How should recipients receive this document?": [
+    "Hogyan kapják meg a dokumentumot?",
+    "Core UI"
+  ],
   "How:": [
     "Hogyan:",
     "Core UI"
@@ -9087,10 +9151,6 @@
     "Importálás",
     "Core UI"
   ],
-  "Import Craft": [
-    "Craft import",
-    "Core UI"
-  ],
   "Import done: {0} new people, {1} new companies, {2} updated.": [
     "Import kész: {0} új személy, {1} új cég, {2} frissítve.",
     "Core UI"
@@ -9214,6 +9274,10 @@
   "Incident Protocols": [
     "Protokollok (Ha valami történik)",
     "AgentPass"
+  ],
+  "Include date & PAdES caption": [
+    "Időbélyeg + PAdES felirat az aláírás alá",
+    "Core UI"
   ],
   "Incoming": [
     "Beérkezett igény",
@@ -9359,6 +9423,10 @@
     "Kattints a Chatbe küldéshez vagy másoláshoz",
     "Core UI"
   ],
+  "Insert My Signature": [
+    "Saját aláírás beszúrása",
+    "Core UI"
+  ],
   "Insert starter template": [
     "Kezdő sablon beszúrása",
     "Core UI"
@@ -9434,10 +9502,6 @@
   "Installing the new version now; the app will restart automatically once complete.": [
     "Most települ az új verzió, ezután az alkalmazás automatikusan újraindul.",
     "Settings & Auth"
-  ],
-  "Instant local keychain cryptographic seal": [
-    "Azonnali helyi kulcstáras PDF aláírás",
-    "Core UI"
   ],
   "Instant ProjectPass project": [
     "Azonnali ProjectPass projekt",
@@ -9531,20 +9595,12 @@
     "Tagok meghívása és szoba láthatósága",
     "TalkPass & AI"
   ],
-  "Invite other signers": [
-    "Másoktól is kérek aláírást",
-    "Core UI"
-  ],
   "Invite participant": [
     "Résztvevő meghívása",
     "Core UI"
   ],
   "Invite participant or browser guest": [
     "Résztvevő vagy böngészős vendég meghívása",
-    "Core UI"
-  ],
-  "Invite partners, team members, or company signatories": [
-    "Partnerek, kollégák vagy céges aláírók meghívása",
     "Core UI"
   ],
   "Invite People / Devices": [
@@ -9758,6 +9814,10 @@
   "Label (e.g. Frontend / Backend)": [
     "Címke (pl. Frontend / Backend)",
     "EditPass"
+  ],
+  "Label (e.g. Official Signature)": [
+    "Elnevezés (pl. Saját hivatalos aláírás)",
+    "Core UI"
   ],
   "Label (e.g. Red USB)": [
     "Címke (pl. Piros USB)",
@@ -10055,6 +10115,10 @@
     "Élő hívás",
     "Core UI"
   ],
+  "Live Document Preview": [
+    "Élő dokumentum előnézet",
+    "Core UI"
+  ],
   "Live execution (Ollama / MLX live reply, CLI agent via MCP queue)": [
     "Élő végrehajtás (Ollama / MLX élő válasz, CLI agentnél MCP várólista)",
     "AgentPass"
@@ -10254,10 +10318,6 @@
   "Local / Off (0× token)": [
     "Local / Kikapcsolva (0× token)",
     "DrivePass"
-  ],
-  "Local & Zero-Knowledge Vault protected": [
-    "Teljes helyi tárolás — Zero-Knowledge titkosítással",
-    "Core UI"
   ],
   "Local AI & Hardware Readiness": [
     "Lokális AI & Gép-kapacitás ellenőrzés",
@@ -10895,6 +10955,10 @@
     "ÉN",
     "Core UI"
   ],
+  "Me + Others": [
+    "Én is + mások is",
+    "Core UI"
+  ],
   "Media device error ({0}) — joined in listener mode.": [
     "Médiaeszköz hiba ({0}) — hallgatói módban csatlakoztál.",
     "TalkPass & AI"
@@ -11021,10 +11085,6 @@
   ],
   "Meta WhatsApp Cloud API (Official)": [
     "Meta WhatsApp Cloud API (Hivatalos)",
-    "Core UI"
-  ],
-  "Metadata only": [
-    "Csak adatlap",
     "Core UI"
   ],
   "Mic": [
@@ -11379,6 +11439,14 @@
     "Saját gépek",
     "Core UI"
   ],
+  "My Signature": [
+    "Saját aláírás",
+    "Core UI"
+  ],
+  "My Signatures": [
+    "Saját aláírásaim",
+    "Core UI"
+  ],
   "Name": [
     "Név",
     "NotesPass"
@@ -11422,6 +11490,10 @@
   "Native Window": [
     "Natív ablak",
     "SpaceDeck & Store"
+  ],
+  "Navy Ink": [
+    "Éjkék tinta",
+    "Core UI"
   ],
   "Negotiation": [
     "Tárgyalás",
@@ -11635,6 +11707,10 @@
     "Új szoba",
     "Core UI"
   ],
+  "New Signature": [
+    "Új saját aláírás",
+    "Core UI"
+  ],
   "New SkillPass Space Update: v{0}": [
     "Új SkillPass Space verzió: v{0}",
     "Settings & Auth"
@@ -11845,6 +11921,10 @@
   ],
   "No configured channels yet. Pick a connector above to link credentials inside PQ Vault.": [
     "Még nincs bekötött csatorna. Kattints fent egy szolgáltatásra a Vault-védett csatlakoztatáshoz.",
+    "Core UI"
+  ],
+  "No ConnectPass channel yet": [
+    "Nincs ConnectPass csatorna beállítva",
     "Core UI"
   ],
   "No contacts match the active filters.": [
@@ -12091,6 +12171,10 @@
     "Nincs persona megadva",
     "AgentPass"
   ],
+  "No personal signatures yet": [
+    "Még nincs elmentett saját aláírásod",
+    "Core UI"
+  ],
   "No popup notifications": [
     "Nincs felugró értesítés",
     "Settings & Auth"
@@ -12245,6 +12329,10 @@
   ],
   "No visual alert scenarios saved yet. Create a multi-branch AND/OR rule in AutoPass!": [
     "Még nincs rögzített vizuális riasztási folyamat. Hozz létre egy többlépcsős ÉS/VAGY szabályt az AutoPass-ban!",
+    "Core UI"
+  ],
+  "No visual signature saved yet — draw or type one below!": [
+    "Még nincs saját grafikus aláírásod — rajzolj vagy gépelj egyet!",
     "Core UI"
   ],
   "No volumes indexed in your 3-2-1 Asset Catalog yet": [
@@ -12671,8 +12759,12 @@
     "Csak mappa választható ki.",
     "Core UI"
   ],
-  "Only me (Free PAdES)": [
-    "Csak én írom alá (0 Ft PAdES)",
+  "Only Me (Self-Sign)": [
+    "Csak én írom alá",
+    "Core UI"
+  ],
+  "Only Others": [
+    "Csak másoktól kérem",
     "Core UI"
   ],
   "Only SkillPass.id Org": [
@@ -12735,6 +12827,10 @@
     "Nyisd meg a console.cloud.google.com/apis/credentials oldalt és válaszd ki a projekted.",
     "CloudPass"
   ],
+  "Open ContactsPass": [
+    "Teljes ContactsPass megnyitása",
+    "Core UI"
+  ],
   "Open directory / archive or preview file": [
     "Belépés mappába/archívumba vagy megnyitás",
     "Core UI"
@@ -12753,6 +12849,10 @@
   ],
   "Open EditPass": [
     "EditPass kipróbálása",
+    "Core UI"
+  ],
+  "Open Email Client": [
+    "E-mail kliens megnyitása",
     "Core UI"
   ],
   "Open External": [
@@ -12785,10 +12885,6 @@
   ],
   "Open folder Hotlist": [
     "Kedvenc mappák (Hotlist) megnyitása",
-    "Core UI"
-  ],
-  "Open Full ContactsPass": [
-    "Teljes ContactsPass megnyitása",
     "Core UI"
   ],
   "Open Full Marketplace": [
@@ -12839,10 +12935,6 @@
     "OrganigramPass megnyitása ↗",
     "ContactsPass"
   ],
-  "Open in PdfCraft": [
-    "PdfCraft előnézet",
-    "Core UI"
-  ],
   "Open in Project ↗": [
     "Megnyitás projektben ↗",
     "NotesPass"
@@ -12886,10 +12978,6 @@
   "Open project": [
     "Ugrás a projektre",
     "NotesPass"
-  ],
-  "Open Project": [
-    "Projekt megnyitása",
-    "Core UI"
   ],
   "Open project or volume": [
     "Projekt vagy meghajtó megnyitása",
@@ -13013,6 +13101,10 @@
   ],
   "Opening login...": [
     "SkillPass.ID belépés megnyitva...",
+    "Core UI"
+  ],
+  "Opens pre-filled invitation email": [
+    "Előkészített meghívó levél megnyitása",
     "Core UI"
   ],
   "Operation": [
@@ -13254,6 +13346,10 @@
   "Own Machines Only (Mesh)": [
     "Csak saját gépeim (P2P Mesh)",
     "QueuePass"
+  ],
+  "Own visual signature + Free PAdES": [
+    "Saját kézírásos aláírás + 0 Ft PAdES",
+    "Core UI"
   ],
   "Owner": [
     "Tulajdonos",
@@ -13531,20 +13627,20 @@
     "A PDF mérete meghaladja a 64 MB korlátot.",
     "Core UI"
   ],
-  "PDF file": [
-    "PDF fájl",
-    "Core UI"
-  ],
   "PDF prepared: {0}": [
     "PDF előkészítve: {0}",
     "Core UI"
   ],
   "PDF preview unavailable — upload a PDF in Step 1 ({0}).": [
-    "PDF előnézet még nem elérhető — tölts fel PDF-et az 1. lépésben ({0}).",
+    "PDF előnézet nem érhető el — tölts fel PDF-et az 1. lépésben ({0}).",
     "Core UI"
   ],
   "PDF signature field overlay": [
     "PDF aláírási mező réteg",
+    "Core UI"
+  ],
+  "PdfCraft": [
+    "PdfCraft",
     "Core UI"
   ],
   "peer": [
@@ -13659,6 +13755,10 @@
     "Személynevek",
     "Core UI"
   ],
+  "Personal signature stamps, draggable & resizable fields, free PAdES sealing, and multi-channel delivery.": [
+    "Saját kézírásos aláírás, húzható-méretezhető mezők, helyi 0 Ft PAdES és többcsatornás kiküldés.",
+    "Core UI"
+  ],
   "Persons & companies extracted from documents receive deterministic SP-CID / SP-ORG IDs in ContactsPass.": [
     "A dokumentumokból kivett személyek és cégek egyedi SP-CID / SP-ORG azonosítóval kerülnek be a ContactsPass-ba.",
     "Core UI"
@@ -13703,10 +13803,6 @@
     "Kattints felül egy részleg-sablonra (Pénzügy, Marketing, Sales, Gyártás, Logisztika…), és hozd létre külön Kanban táblákkal és felelősökkel.",
     "ProjectPass"
   ],
-  "Pick a field button below, then click on the document.": [
-    "Válassz egy mezőt alább, majd kattints a dokumentum kívánt pontjára.",
-    "Core UI"
-  ],
   "Pick a machine and drive for this pane": [
     "Válassz gépet és meghajtót ebbe a panelbe",
     "Core UI"
@@ -13743,8 +13839,8 @@
     "Kattints a fájlnév átvételéhez",
     "Core UI"
   ],
-  "Pick recipients from ContactsPass, mark fields on the PDF, and send.": [
-    "Válassz partnert a ContactsPass-ból, jelöld ki a helyet a PDF-en, és küldd el linkkel vagy QTSP-vel.",
+  "Pick visual signature": [
+    "Vizuális aláírás választása",
     "Core UI"
   ],
   "Pick…": [
@@ -13826,6 +13922,18 @@
   "Pkarr URL": [
     "Pkarr URL",
     "Settings & Auth"
+  ],
+  "Place & resize your own signature on the PDF and seal cryptographically in 1 click.": [
+    "Ráhúzod a saját aláírásodat a PDF-re, átméretezed és 1 kattintással hitelesíted (0 Ft PAdES).",
+    "Core UI"
+  ],
+  "Place signature boxes and choose delivery channel or EU QTSP provider.": [
+    "Kijelölöd az aláírási mezőket és szabadon választasz kézbesítési csatornát vagy EU QTSP-t.",
+    "Core UI"
+  ],
+  "Placed fields": [
+    "Elhelyezett mezők",
+    "Core UI"
   ],
   "Placeholder errors ({0})": [
     "Helyőrző hiba ({0})",
@@ -13965,10 +14073,6 @@
   ],
   "Preload": [
     "Előtöltés",
-    "Core UI"
-  ],
-  "Prepared for Review": [
-    "Áttekintésre kész",
     "Core UI"
   ],
   "Presence Only": [
@@ -14204,7 +14308,7 @@
     "AgentPass"
   ],
   "ProjectPass project (optional)": [
-    "Kapcsolódó ProjectPass projekt (opcionális)",
+    "ProjectPass projekt (opcionális)",
     "Core UI"
   ],
   "ProjectPass Projects": [
@@ -14575,6 +14679,10 @@
     "Tároló újraszkennelése",
     "Core UI"
   ],
+  "Re-sign with Free PAdES": [
+    "Újraaláírás saját 0 Ft PAdES-sel",
+    "Core UI"
+  ],
   "Re-test": [
     "Újramérés",
     "Core UI"
@@ -14615,6 +14723,10 @@
     "Olvasható",
     "Settings & Auth"
   ],
+  "Ready for Review": [
+    "Áttekintésre kész",
+    "Core UI"
+  ],
   "Ready on Machine": [
     "Gépen elérhető",
     "AgentPass"
@@ -14646,6 +14758,10 @@
   "Recent commits": [
     "Legutóbbi commitok",
     "EditPass"
+  ],
+  "Recipients / Signers": [
+    "Címzettek / Aláírók listája",
+    "Core UI"
   ],
   "recommended": [
     "ajánlott",
@@ -14911,6 +15027,10 @@
     "Eltávolítás a kedvencekből",
     "Core UI"
   ],
+  "Remove Field": [
+    "Kijelölt mező törlése",
+    "Core UI"
+  ],
   "Remove from favorite folders": [
     "Eltávolítás a kedvenc mappákból",
     "Core UI"
@@ -14935,13 +15055,13 @@
     "Profil eltávolítása innen",
     "Settings & Auth"
   ],
-  "Remove Selected Field": [
-    "Kijelölt mező törlése",
-    "Core UI"
-  ],
   "Remove shop": [
     "Bolt eltávolítása",
     "SpaceDeck & Store"
+  ],
+  "Remove signer": [
+    "Aláíró törlése",
+    "Core UI"
   ],
   "Remove source": [
     "Eltávolítás a listából",
@@ -15050,10 +15170,6 @@
   "Reporting Hierarchy": [
     "Vezetői hierarchia",
     "OrganigramPass"
-  ],
-  "Request Signatures from Others": [
-    "Aláírás kérése másoktól",
-    "Core UI"
   ],
   "Requests a summary from the selected AgentPass agent every 12 hours.": [
     "12 óránként összefoglalót kér a választott AgentPass agenttől.",
@@ -15439,6 +15555,10 @@
     "sor",
     "EditPass"
   ],
+  "Royal Blue": [
+    "Királykék",
+    "Core UI"
+  ],
   "Rule Name * (e.g. Telegram AI Assistant)": [
     "Szabály neve * (pl. Telegram AI Asszisztens)",
     "AutoPass"
@@ -15779,6 +15899,10 @@
     "Mentés PQ Vaultba",
     "Core UI"
   ],
+  "Save Typed Signature": [
+    "Stílus mentése aláírásként",
+    "Core UI"
+  ],
   "Save:": [
     "Mentés:",
     "EditPass"
@@ -15850,6 +15974,10 @@
   "Saved!": [
     "Elmentve!",
     "CopyPass"
+  ],
+  "Saves shareable PDF to FilePass Sync": [
+    "Azonnal megosztható PDF mentése",
+    "Core UI"
   ],
   "Saving key…": [
     "Kulcs mentése…",
@@ -16407,6 +16535,10 @@
     "Csak kijelölt appok",
     "Settings & Auth"
   ],
+  "Selected Field Settings": [
+    "Kijelölt mező beállításai",
+    "Core UI"
+  ],
   "Selected files/folders ({0}):": [
     "Kijelölt fájlok/mappák ({0}):",
     "Core UI"
@@ -16427,10 +16559,6 @@
     "Kiválasztva: {0}",
     "Core UI"
   ],
-  "Self Digital ID Signature": [
-    "Saját Digital ID aláírás",
-    "Core UI"
-  ],
   "Self-Hosted (BYO)": [
     "Saját szerver (BYO)",
     "Settings & Auth"
@@ -16444,7 +16572,7 @@
     "QueuePass"
   ],
   "Self-sign / Draft": [
-    "Csak helyi saját aláírás",
+    "Saját helyi aláírás",
     "Core UI"
   ],
   "Semicolon (;)": [
@@ -16503,6 +16631,10 @@
     "ScreenPass → NotesPass jegyzet",
     "ScreenPass"
   ],
+  "Send to Others to Sign": [
+    "Kiküldés másoknak aláírásra",
+    "Core UI"
+  ],
   "Send to ProjectPass": [
     "Átadás projekt feladatba",
     "NotesPass"
@@ -16515,12 +16647,16 @@
     "Küldés ProjectPass projektbe…",
     "Core UI"
   ],
-  "Send to Signers": [
-    "Küldés az aláíróknak",
-    "Core UI"
-  ],
   "Send to Telegram": [
     "Küldés Telegramra",
+    "Core UI"
+  ],
+  "Send via selected channels": [
+    "Kiküldés választott csatornán",
+    "Core UI"
+  ],
+  "Send via Selected Channels": [
+    "Kiküldés / Megosztás a kiválasztott csatornákon",
     "Core UI"
   ],
   "Sender + message text": [
@@ -16567,6 +16703,10 @@
     "Aláírásra kiküldve",
     "Core UI"
   ],
+  "Sent · Awaiting": [
+    "Kiküldve · Várakozik",
+    "Core UI"
+  ],
   "Sent screenshot to ClipPass!": [
     "Képernyőkép átadva a ClipPass-ba!",
     "ScreenPass"
@@ -16605,6 +16745,10 @@
   ],
   "Set as my default save folder": [
     "Beállítás saját mentési mappának",
+    "Core UI"
+  ],
+  "Set Default": [
+    "Legyen alapértelmezett",
     "Core UI"
   ],
   "Set due date": [
@@ -16843,6 +16987,10 @@
     "Gépek & Fiókok ({0})",
     "DrivePass"
   ],
+  "Sign + Request Counter-Sign": [
+    "Én + partnerek is aláírják",
+    "Core UI"
+  ],
   "Sign in": [
     "Belépés SkillPass.ID-val",
     "NotesPass"
@@ -16883,21 +17031,25 @@
     "Jelentkezz be a SkillPass.ID fiókoddal a jobb felső menüben.",
     "CloudPass"
   ],
-  "Sign My Own Document (Free)": [
-    "Saját dokumentum aláírása (0 Ft)",
+  "Sign Myself (Own Signature)": [
+    "Én írom alá (Saját aláírás)",
     "Core UI"
   ],
-  "Sign Now (Free PAdES)": [
-    "Aláírás most (0 Ft PAdES)",
-    "Core UI"
-  ],
-  "Sign or request PDF signatures in 4 easy steps — Free built-in PAdES or EU QTSP.": [
-    "4 egyszerű lépésben aláírhatod vagy kiküldheted a PDF-eket — 0 Ft beépített PAdES vagy EU QTSP.",
+  "Sign Now Yourself (Free PAdES)": [
+    "Aláírás most sajáttal (0 Ft PAdES)",
     "Core UI"
   ],
   "Sign Out": [
     "Kijelentkezés",
     "Settings & Auth"
+  ],
+  "Sign your part + deliver to others": [
+    "Saját aláírás elhelyezése + küldés partnernek",
+    "Core UI"
+  ],
+  "Sign your part first, then pick exact delivery channels for co-signers.": [
+    "Előbb te írod alá, majd kiválasztod hol kapja meg a partner (TalkPass, E-mail, ConnectPass).",
+    "Core UI"
   ],
   "Signatories & UBO": [
     "Képviselők & UBO",
@@ -16911,12 +17063,24 @@
     "Aláírás",
     "Core UI"
   ],
+  "Signature / stamp imported!": [
+    "Aláírás / bélyegző importálva!",
+    "Core UI"
+  ],
   "Signature label": [
-    "Aláírás neve",
+    "Aláírás elnevezése",
+    "Core UI"
+  ],
+  "Signature Recorded": [
+    "Aláírás rögzítve",
     "Core UI"
   ],
   "Signature saved.": [
-    "Aláírás elmentve.",
+    "Saját aláírás elmentve.",
+    "Core UI"
+  ],
+  "Signatures & Tools": [
+    "Aláírásaim & Eszközök",
     "Core UI"
   ],
   "Signed": [
@@ -16951,10 +17115,6 @@
     "Aláírt partner bővítmények és céges munkatér sablonok",
     "SpaceDeck & Store"
   ],
-  "Signer": [
-    "Aláíró",
-    "Core UI"
-  ],
   "Signer email": [
     "Aláíró e-mail",
     "Core UI"
@@ -16971,20 +17131,16 @@
     "Aláírók",
     "Core UI"
   ],
-  "Signing Method & Provider": [
-    "Aláírási mód & Szolgáltató",
-    "Core UI"
-  ],
   "Signing provider": [
     "Aláíró szolgáltató",
     "Core UI"
   ],
-  "Signing request sent!": [
-    "Aláírási meghívó sikeresen elküldve!",
+  "Signing request delivered!": [
+    "Aláírási kézbesítés végrehajtva!",
     "Core UI"
   ],
-  "Signing Wizard": [
-    "Aláírás Varázsló",
+  "Signing Studio": [
+    "Aláírás Stúdió",
     "Core UI"
   ],
   "SignPass": [
@@ -16995,8 +17151,8 @@
     "SignPass — E-Aláírás (0 Ft Digital ID, Adobe Sign, DÁP/QTSP, ProjectPass Kanban)",
     "Core UI"
   ],
-  "SignPass — Simple E-Signing": [
-    "SignPass — Dokumentum Aláírás",
+  "SignPass — E-Signing Studio": [
+    "SignPass — Aláírás & Hitelesítés",
     "Core UI"
   ],
   "SignPass (0 Ft Digital ID, Visual E-Sign, QTSP & Contracts)": [
@@ -17169,10 +17325,6 @@
   ],
   "SkillPass Support": [
     "SkillPass Támogatás",
-    "Core UI"
-  ],
-  "SkillPass User": [
-    "SkillPass Felhasználó",
     "Core UI"
   ],
   "SkillPass.ID — RFC 8252 / OIDC + PKCE Sign-In": [
@@ -17492,7 +17644,7 @@
     "Core UI"
   ],
   "Standalone (no project)": [
-    "Nincs projekthez kötve",
+    "Önálló dokumentum",
     "Core UI"
   ],
   "Standalone reusable SafeCopy BLAKE3 studio with green capacity-fit selector, multi-job queue, cloud state backup and OS right-click integration.": [
@@ -17639,20 +17791,20 @@
     "Lépés {0}",
     "AgentPass"
   ],
-  "Step 1 — Which PDF document do you want to sign?": [
-    "1. Lépés — Melyik PDF dokumentumot szeretnéd aláírni?",
+  "Step 1 — Choose the PDF document to sign": [
+    "1. Lépés — Válaszd ki az aláírandó PDF dokumentumot",
     "Core UI"
   ],
-  "Step 2 — Who signs and at what legal level?": [
-    "2. Lépés — Kik írják alá és milyen jogi erővel?",
+  "Step 2 — Signers & Delivery Channels": [
+    "2. Lépés — Kik írják alá és hogyan kapják meg?",
     "Core UI"
   ],
-  "Step 3 — Click on the PDF where the signature goes": [
-    "3. Lépés — Kattints a PDF-re, ahova az aláírás kerüljön",
+  "Step 3 — Place, drag & resize fields on the PDF": [
+    "3. Lépés — Helyezd el, húzd és méretezd az aláírást a PDF-en",
     "Core UI"
   ],
-  "Step 4 — Review and Complete": [
-    "4. Lépés — Ellenőrizd az adatokat és véglegesítsd",
+  "Step 4 — Seal & Deliver": [
+    "4. Lépés — Véglegesítés & Küldés",
     "Core UI"
   ],
   "Step approval": [
@@ -18299,8 +18451,16 @@
     "TalkPass Projekt",
     "TalkPass & AI"
   ],
+  "TalkPass Room": [
+    "TalkPass szoba",
+    "Core UI"
+  ],
   "TalkPass Room / Channel Name": [
     "TalkPass szoba / csatorna név",
+    "Core UI"
+  ],
+  "TalkPass Room / Chat": [
+    "TalkPass szoba / chat",
     "Core UI"
   ],
   "TalkPass Signal WS": [
@@ -18352,7 +18512,7 @@
     "Core UI"
   ],
   "Target signer": [
-    "Melyik aláíróhoz tartozzon",
+    "Kijelölt aláíró",
     "Core UI"
   ],
   "Target storage: ": [
@@ -18561,6 +18721,10 @@
   ],
   "Template": [
     "Sablon választása",
+    "Core UI"
+  ],
+  "Template (optional)": [
+    "Sablon alkalmazása (opcionális)",
     "Core UI"
   ],
   "Template body": [
@@ -18822,6 +18986,10 @@
   "Tip for linking two Mac Studios:": [
     "Tipp két Mac Studio összekötéséhez:",
     "RemotePass"
+  ],
+  "Tip: Select any box on the PDF to drag, resize from corners, or edit.": [
+    "Tipp: Kattints egy elhelyezett mezőre a mozgatáshoz, átméretezéshez vagy törléshez.",
+    "Core UI"
   ],
   "Tip: send this file to ProjectPass as a task in 1 click from the header.": [
     "Tipp: 1 kattintással átküldheted a fájlt ProjectPass feladatnak a fejlécből.",
@@ -19115,9 +19283,21 @@
     "Gépelés küldése a távoli gépre...",
     "RemotePass"
   ],
+  "Type your name…": [
+    "Add meg a neved…",
+    "Core UI"
+  ],
   "Type:": [
     "Típus:",
     "ClipPass"
+  ],
+  "Typed signature saved.": [
+    "Gépelve elkészített aláírás elmentve.",
+    "Core UI"
+  ],
+  "Typed signature text": [
+    "Gépelt aláírás szöveg",
+    "Core UI"
   ],
   "Ultra-fast free Llama / Qwen LPU inference.": [
     "Ultragyors ingyenes Llama / Qwen LPU inferencia.",
@@ -19351,6 +19531,10 @@
     "Fájl tallózása eszközről",
     "Core UI"
   ],
+  "Upload Image": [
+    "Kép / Bélyegző",
+    "Core UI"
+  ],
   "Upload now": [
     "Feltöltés most",
     "Settings & Auth"
@@ -19422,6 +19606,10 @@
   "Valid": [
     "Ép & Hiteles",
     "Settings & Auth"
+  ],
+  "Valid Cryptographic PAdES Seal ✓": [
+    "Hiteles kriptográfiai PAdES aláírás ✓",
+    "Core UI"
   ],
   "VALID CRYPTOGRAPHIC SIGNATURE": [
     "ÉRVÉNYES KRIPTOGRÁFIAI ALÁÍRÁS",
@@ -19558,10 +19746,6 @@
   "Verify PQ Seal": [
     "PQ Attestation Teszt",
     "QueuePass"
-  ],
-  "Verify Signature": [
-    "Aláírás ellenőrzése (Verify)",
-    "Core UI"
   ],
   "Verify: {0}": [
     "Kijelölt ellenőrzése: {0}",
@@ -19764,7 +19948,7 @@
     "AutoPass"
   ],
   "Warning: Hungarian DÁP eSign is strictly for personal capacity; company representatives are blocked.": [
-    "Figyelem: A DÁP eAláírás kizárólag magánszemélyként használható, cég képviseletében TILOS (a rendszer blokkolja céges aláírónál).",
+    "Figyelem: A DÁP eAláírás kizárólag magánszemélyként használható, cég képviseletében TILOS.",
     "Core UI"
   ],
   "Warns and opens a ProjectPass task when free space drops below 15 GB.": [
@@ -20231,8 +20415,8 @@
     "A céged saját szervere végzi a szinkront (saját relay, DNS, registry URL)",
     "Settings & Auth"
   ],
-  "Your saved stamps:": [
-    "Mentett aláírásaid:",
+  "Your Personal Signatures & Stamps": [
+    "Saját kézírásos és gépelt aláírások",
     "Core UI"
   ],
   "Your shared screen": [
@@ -20271,6 +20455,10 @@
     "Zero-Knowledge Titkosított Mentés (AES-256-GCM)",
     "SpaceDeck & Store"
   ],
+  "Zero-Knowledge local processing & sanitization": [
+    "Zero-Knowledge helyi feldolgozás · Aktív fenyegetés-szűréssel",
+    "Core UI"
+  ],
   "Zero-Knowledge preview": [
     "Zero-Knowledge előnézet",
     "Settings & Auth"
@@ -20287,8 +20475,16 @@
     "Nagyítás",
     "AutoPass"
   ],
+  "Zoom In": [
+    "Nagyítás",
+    "Core UI"
+  ],
   "Zoom out": [
     "Kicsinyítés",
     "AutoPass"
+  ],
+  "Zoom Out": [
+    "Kicsinyítés",
+    "Core UI"
   ]
 }

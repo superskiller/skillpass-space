@@ -1239,10 +1239,37 @@ pub async fn signpass_prepare_review_handler(
     Json(updated).into_response()
 }
 
+fn signpass_pct_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 2);
+    for &b in input.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
+#[derive(Deserialize, Default)]
+pub struct SendEnvelopeReq {
+    #[serde(default)]
+    pub delivery_methods: Vec<String>,
+    #[serde(default)]
+    pub talk_channel_id: String,
+    #[serde(default)]
+    pub connect_channel_id: String,
+    #[serde(default)]
+    pub custom_message: String,
+}
+
 pub async fn signpass_send_envelope_handler(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
+    req_opt: Option<Json<SendEnvelopeReq>>,
 ) -> Response {
+    let req = req_opt.map(|j| j.0).unwrap_or_default();
     let mut store = load_signpass_store(&state);
     let Some(env) = store.envelopes.iter().find(|e| e.id == id).cloned() else {
         return api_err(StatusCode::NOT_FOUND, "Boríték nem található");
@@ -1271,46 +1298,305 @@ pub async fn signpass_send_envelope_handler(
         None
     };
 
-    let dispatch_res = match dispatch_envelope_via_provider(&provider, &env, secret_opt.as_deref()).await {
-        Ok(r) => r,
-        Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+    let want_qtsp = req.delivery_methods.iter().any(|m| m == "qtsp")
+        || provider.kind != ProviderKind::SkillpassDigitalId;
+
+    let dispatch_res = if want_qtsp {
+        match dispatch_envelope_via_provider(&provider, &env, secret_opt.as_deref()).await {
+            Ok(r) => r,
+            Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        }
+    } else {
+        filepass_sign::AdapterDispatchResult {
+            external_agreement_id: format!("local:{}", env.id),
+            message: "SignPass kézbesítés elindítva.".to_string(),
+            provider_status: "sent".to_string(),
+        }
     };
+
+    let active_pdf_path = if !env.local_signed_pdf_path.trim().is_empty()
+        && Path::new(&env.local_signed_pdf_path).exists()
+    {
+        env.local_signed_pdf_path.clone()
+    } else {
+        env.local_pdf_path.clone()
+    };
+    let archive_pdf_uri = if !active_pdf_path.trim().is_empty() {
+        VfsUri::local(Path::new(&active_pdf_path)).raw
+    } else {
+        String::new()
+    };
+
+    let signers_summary = env
+        .signers
+        .iter()
+        .map(|s| format!("{} <{}>", s.name, s.email))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let digest_preview = if !env.signed_sha256.is_empty() {
+        &env.signed_sha256[..env.signed_sha256.len().min(16)]
+    } else {
+        &env.source_sha256[..env.source_sha256.len().min(16)]
+    };
+    let subject = format!("SignPass aláírási kérés: {}", env.title);
+    let mut message_lines = vec![
+        format!("Dokumentum: {} ({})", env.title, env.source_file_name),
+        format!("Aláírók: {signers_summary}"),
+        format!("SHA-256: {digest_preview}..."),
+    ];
+    if !req.custom_message.trim().is_empty() {
+        message_lines.push(format!("\nÜzenet:\n{}", req.custom_message.trim()));
+    }
+    if !active_pdf_path.trim().is_empty() {
+        message_lines.push(format!("\nHelyi PDF fájl: {active_pdf_path}"));
+    }
+    let body_text = message_lines.join("\n");
+
+    let mut delivery_results: Vec<serde_json::Value> = Vec::new();
+    let mut mailto_url = String::new();
+    let methods: Vec<String> = if req.delivery_methods.is_empty() {
+        vec!["link_file".to_string()]
+    } else {
+        req.delivery_methods.clone()
+    };
+
+    for method in &methods {
+        match method.as_str() {
+            "talkpass" => {
+                let ch_id = req.talk_channel_id.trim().to_string();
+                if ch_id.is_empty() {
+                    delivery_results.push(serde_json::json!({
+                        "method": "talkpass",
+                        "target": "",
+                        "ok": false,
+                        "detail": "Nincs kiválasztott TalkPass szoba.",
+                    }));
+                    continue;
+                }
+                let local_id = crate::talk_mesh::resolve_local_identity(&state).await;
+                let sender_name = if local_id.display_name.trim().is_empty() {
+                    "SignPass".to_string()
+                } else {
+                    local_id.display_name.clone()
+                };
+                let mut msg_req = filepass_vault::CreateTalkMessageReq {
+                    sender: sender_name,
+                    kind: if archive_pdf_uri.is_empty() {
+                        "text".to_string()
+                    } else {
+                        "file".to_string()
+                    },
+                    body: format!("SignPass dokumentum megosztva: {}\n{}", env.title, body_text),
+                    attachment_uri: archive_pdf_uri.clone(),
+                    attachment_name: env.source_file_name.clone(),
+                    sender_type: "user".to_string(),
+                    ..Default::default()
+                };
+                crate::talk_mesh::stamp_outgoing_message_req(&mut msg_req, &local_id);
+                let vault = state.vault.clone();
+                let cid_clone = ch_id.clone();
+                let talk_res = tokio::task::spawn_blocking(move || {
+                    let ch_name = vault
+                        .list_talk_channels()
+                        .ok()
+                        .and_then(|list| list.into_iter().find(|c| c.id == cid_clone).map(|c| c.name))
+                        .unwrap_or_else(|| cid_clone.clone());
+                    let msg = vault.add_talk_message(&cid_clone, msg_req)?;
+                    Ok::<_, anyhow::Error>((ch_name, msg))
+                })
+                .await;
+                match talk_res {
+                    Ok(Ok((ch_name, msg))) => {
+                        let _ = crate::talk_mesh::broadcast_talk_message(state.clone(), msg).await;
+                        delivery_results.push(serde_json::json!({
+                            "method": "talkpass",
+                            "target": ch_name,
+                            "ok": true,
+                            "detail": format!("TalkPass szobába elküldve: {ch_name}"),
+                        }));
+                    }
+                    Ok(Err(e)) => {
+                        delivery_results.push(serde_json::json!({
+                            "method": "talkpass",
+                            "target": ch_id,
+                            "ok": false,
+                            "detail": format!("TalkPass hiba: {e:#}"),
+                        }));
+                    }
+                    Err(e) => {
+                        delivery_results.push(serde_json::json!({
+                            "method": "talkpass",
+                            "target": ch_id,
+                            "ok": false,
+                            "detail": format!("TalkPass hiba: {e}"),
+                        }));
+                    }
+                }
+            }
+            "connectpass" => {
+                let cid = req.connect_channel_id.trim().to_string();
+                if cid.is_empty() {
+                    delivery_results.push(serde_json::json!({
+                        "method": "connectpass",
+                        "target": "",
+                        "ok": false,
+                        "detail": "Nincs kiválasztott ConnectPass csatorna.",
+                    }));
+                    continue;
+                }
+                let vault = state.vault.clone();
+                let cid_find = cid.clone();
+                let ch_opt = tokio::task::spawn_blocking(move || {
+                    vault
+                        .list_connect_channels()
+                        .ok()
+                        .and_then(|chs| chs.into_iter().find(|c| c.id == cid_find))
+                })
+                .await
+                .ok()
+                .flatten();
+                let Some(ch) = ch_opt else {
+                    delivery_results.push(serde_json::json!({
+                        "method": "connectpass",
+                        "target": cid,
+                        "ok": false,
+                        "detail": "A kiválasztott ConnectPass csatorna nem található.",
+                    }));
+                    continue;
+                };
+                let mut meta = serde_json::Map::new();
+                if let Some(first_email) = env
+                    .signers
+                    .iter()
+                    .find(|s| !s.email.trim().is_empty())
+                    .map(|s| s.email.trim().to_string())
+                {
+                    meta.insert("to_email".into(), serde_json::Value::String(first_email));
+                }
+                match crate::connect::dispatch_connect_outbound(&state, &ch, &subject, &body_text, &mut meta, None).await {
+                    Ok(out) => {
+                        delivery_results.push(serde_json::json!({
+                            "method": "connectpass",
+                            "target": ch.name,
+                            "ok": out.delivered,
+                            "detail": format!("ConnectPass ({}) kézbesítve -> {}", ch.provider, out.target_label),
+                        }));
+                    }
+                    Err(e) => {
+                        delivery_results.push(serde_json::json!({
+                            "method": "connectpass",
+                            "target": ch.name,
+                            "ok": false,
+                            "detail": format!("ConnectPass küldési hiba: {e:#}"),
+                        }));
+                    }
+                }
+            }
+            "email_client" => {
+                let recipients = env
+                    .signers
+                    .iter()
+                    .map(|s| s.email.trim())
+                    .filter(|e| !e.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                mailto_url = format!(
+                    "mailto:{}?subject={}&body={}",
+                    recipients,
+                    signpass_pct_encode(&subject),
+                    signpass_pct_encode(&body_text)
+                );
+                delivery_results.push(serde_json::json!({
+                    "method": "email_client",
+                    "target": recipients,
+                    "ok": true,
+                    "detail": format!("E-mail meghívó előkészítve ({recipients})"),
+                }));
+            }
+            "link_file" => {
+                delivery_results.push(serde_json::json!({
+                    "method": "link_file",
+                    "target": active_pdf_path,
+                    "ok": true,
+                    "detail": format!("Megosztható PDF mentve a FilePass Sync mappába: {active_pdf_path}"),
+                }));
+            }
+            "qtsp" => {
+                delivery_results.push(serde_json::json!({
+                    "method": "qtsp",
+                    "target": provider.display_name,
+                    "ok": true,
+                    "detail": dispatch_res.message.clone(),
+                }));
+            }
+            other => {
+                delivery_results.push(serde_json::json!({
+                    "method": other,
+                    "target": "",
+                    "ok": true,
+                    "detail": dispatch_res.message.clone(),
+                }));
+            }
+        }
+    }
 
     let now = now_ms();
     let updated = {
         let Some(e_mut) = store.envelopes.iter_mut().find(|e| e.id == id) else {
             return api_err(StatusCode::NOT_FOUND, "Boríték nem található");
         };
-        if let Err(e) = transition_envelope(e_mut, EnvelopeStatus::Sent, now) {
-            return api_err(StatusCode::BAD_REQUEST, format!("{e:#}"));
+        if e_mut.status != EnvelopeStatus::Completed && e_mut.status != EnvelopeStatus::PartiallySigned {
+            if let Err(e) = transition_envelope(e_mut, EnvelopeStatus::Sent, now) {
+                return api_err(StatusCode::BAD_REQUEST, format!("{e:#}"));
+            }
+        } else {
+            e_mut.updated_at_ms = now;
         }
         e_mut.external_agreement_id = dispatch_res.external_agreement_id.clone();
         e_mut.clone()
     };
 
+    let audit_action = if updated.status == EnvelopeStatus::Completed {
+        "envelope_shared"
+    } else {
+        "envelope_sent"
+    };
     append_audit_chain(
         &mut store.audit_chain,
         &updated.id,
         "local-operator",
-        "envelope_sent",
-        &dispatch_res.message,
+        audit_action,
+        &format!("methods={}", methods.join(",")),
         &updated.source_sha256,
         now,
     );
     let _ = save_signpass_store(&state, &store);
 
     sync_envelope_to_projectpass(&state, &updated).await;
-    log_envelope_to_contactspass(&state, &updated, "Aláírásra kiküldve").await;
+    log_envelope_to_contactspass(&state, &updated, "Aláírásra / megosztásra elküldve").await;
     record_audit_event(
         &state,
         "signpass_envelope_sent",
         &updated.id,
-        serde_json::json!({ "provider": provider.kind.as_str(), "ext_id": dispatch_res.external_agreement_id }),
+        serde_json::json!({
+            "provider": provider.kind.as_str(),
+            "ext_id": dispatch_res.external_agreement_id,
+            "methods": methods,
+        }),
     )
     .await;
     emit_signpass_ws(&state, "sent", &updated.id, &updated.title, updated.status.as_str());
 
-    Json(serde_json::json!({ "ok": true, "envelope": updated, "dispatch": dispatch_res })).into_response()
+    Json(serde_json::json!({
+        "ok": true,
+        "envelope": updated,
+        "dispatch": dispatch_res,
+        "delivery_results": delivery_results,
+        "mailto_url": if mailto_url.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(mailto_url) },
+        "archive_pdf_uri": archive_pdf_uri,
+        "archive_pdf_path": active_pdf_path,
+    }))
+    .into_response()
 }
 
 #[derive(Deserialize, Default)]

@@ -5662,6 +5662,8 @@ fn apply_downloaded_or_cached_package(
         use std::os::windows::process::CommandExt;
         use std::ptr;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const ASFW_ANY: u32 = 0xFFFF_FFFF;
 
         #[link(name = "user32")]
@@ -5711,16 +5713,27 @@ fn apply_downloaded_or_cached_package(
                 "$ErrorActionPreference = 'SilentlyContinue'\r\n\
                  $log = '{log_ps}'\r\n\
                  \"Started $(Get-Date -Format o)\" | Out-File -FilePath $log -Encoding utf8\r\n\
-                 Start-Sleep -Milliseconds 350\r\n\
+                 $targetExe = 'C:\\Program Files\\SkillPass Space\\skillpass-space.exe'\r\n\
+                 $beforeMtime = if (Test-Path $targetExe) {{ (Get-Item $targetExe).LastWriteTimeUtc.Ticks }} else {{ 0 }}\r\n\
+                 for ($i = 0; $i -lt 20; $i++) {{\r\n\
+                   $running = Get-Process -Name 'skillpass-space','filepass-commander-tauri' -ErrorAction SilentlyContinue\r\n\
+                   if (-not $running) {{ break }}\r\n\
+                   Start-Sleep -Milliseconds 250\r\n\
+                 }}\r\n\
+                 Get-Process -Name 'skillpass-space','filepass-commander-tauri' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\r\n\
+                 Start-Sleep -Milliseconds 500\r\n\
                  $p = Start-Process -FilePath '{setup_ps}' -ArgumentList '/S' -Verb RunAs -PassThru -Wait\r\n\
                  $code = if ($p) {{ $p.ExitCode }} else {{ -1 }}\r\n\
-                 \"SilentExit=$code\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
-                 if ($code -ne 0) {{\r\n\
+                 $afterMtime = if (Test-Path $targetExe) {{ (Get-Item $targetExe).LastWriteTimeUtc.Ticks }} else {{ 0 }}\r\n\
+                 \"SilentExit=$code BeforeMtime=$beforeMtime AfterMtime=$afterMtime\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
+                 if ($code -ne 0 -or $afterMtime -le $beforeMtime) {{\r\n\
+                   \"FallbackInteractive\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
                    Start-Process -FilePath '{setup_ps}' -Verb RunAs -Wait\r\n\
                  }}\r\n\
-                 $exe = 'C:\\Program Files\\SkillPass Space\\skillpass-space.exe'\r\n\
+                 $exe = $targetExe\r\n\
                  if (-not (Test-Path $exe)) {{ $exe = '{cur_exe_ps}' }}\r\n\
-                 if (Test-Path $exe) {{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + $exe + '\"') }}\r\n"
+                 if (Test-Path $exe) {{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + $exe + '\"') }}\r\n\
+                 \"Done\" | Out-File -FilePath $log -Append -Encoding utf8\r\n"
             );
             let ps_path = runner_dir.join("run-update.ps1");
             let mut ps_bytes = vec![0xEF, 0xBB, 0xBF];
@@ -5736,9 +5749,15 @@ fn apply_downloaded_or_cached_package(
                     "-File",
                 ]);
                 cmd.arg(&ps_path);
-                cmd.creation_flags(CREATE_NO_WINDOW);
+                cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
                 match cmd.spawn() {
                     Ok(_) => {
+                        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                            rt.spawn(async {
+                                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                                std::process::exit(0);
+                            });
+                        }
                         return Ok((
                             "silent_installer".to_string(),
                             "Csendes Windows telepítő elindítva — fogadd el az UAC jóváhagyást, és az app automatikusan újraindul.".to_string(),

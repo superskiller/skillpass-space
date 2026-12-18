@@ -10926,43 +10926,51 @@ button.talk-chip.is-clickable:hover {
 .signpass-pdf-stage {
   position: relative;
   width: 100%;
-  overflow: auto;
+  overflow: visible;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: #ffffff;
-  min-height: 420px;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
 }
 
 .signpass-pdf-canvas {
   display: block;
   width: 100%;
   height: auto;
+  border-radius: 10px;
 }
 
 .signpass-pdf-overlay {
   position: absolute;
   inset: 0;
   cursor: crosshair;
+  touch-action: none;
 }
 
 .signpass-placed-field {
   position: absolute;
   border: 2px dashed #2563eb;
-  background: rgba(37, 99, 235, 0.12);
+  background: rgba(239, 246, 255, 0.88);
+  color: #0f172a;
   border-radius: 6px;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
   font-size: 11px;
   font-weight: 600;
-  cursor: pointer;
-  overflow: hidden;
-  padding: 2px 4px;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  transition: box-shadow 0.12s ease;
 }
 
 .signpass-placed-field.selected {
   border-style: solid;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35), 0 6px 16px rgba(37, 99, 235, 0.18);
+  z-index: 4;
 }
 
 .signpass-freehand-svg {
@@ -11441,6 +11449,303 @@ button.talk-chip.is-clickable:hover {
 @media (max-width: 767px) {
   .sp-wiz-stepper {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Unified module header (.sp-mod-header) matching skillpass-module-design */
+.sp-mod-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.sp-mod-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.sp-mod-icon-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.sp-mod-title-group h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.sp-mod-title-group p {
+  margin: 2px 0 0;
+}
+
+.sp-mod-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-wiz-hero-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.sp-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 14px;
+  align-items: start;
+}
+
+.sp-studio-canvas-wrap {
+  background: var(--panel-alt, rgba(148, 163, 184, 0.14));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  overflow: auto;
+  max-height: 70vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.sp-studio-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.sp-field-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 1.1;
+  color: #1e40af;
+}
+
+.sp-field-delete {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.sp-field-visual {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sp-field-sig-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.sp-field-caption {
+  font-size: 9px;
+  line-height: 1.1;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-field-handle {
+  position: absolute;
+  background: #2563eb;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  z-index: 6;
+}
+
+.sp-field-handle.se {
+  width: 12px;
+  height: 12px;
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+
+.sp-field-handle.nw {
+  width: 10px;
+  height: 10px;
+  left: -5px;
+  top: -5px;
+  cursor: nwse-resize;
+}
+
+.sp-field-handle.e {
+  width: 8px;
+  height: 18px;
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.sp-field-handle.s {
+  width: 18px;
+  height: 8px;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.sp-delivery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sp-delivery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.sp-delivery-card.active {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.sp-preview-step4-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(290px, 0.8fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.sp-sig-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.sp-sig-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.sp-sig-card.is-default {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.sp-sig-preview-box {
+  height: 68px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.sp-sig-type-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sp-sig-style-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.sp-sig-style-btn.active {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.28);
+}
+
+.sp-receipt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(22, 163, 74, 0.4);
+  background: rgba(22, 163, 74, 0.07);
+}
+
+.sp-receipt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 960px) {
+  .sp-studio-grid,
+  .sp-preview-step4-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .sp-sig-type-preview-grid {
+    grid-template-columns: 1fr;
   }
 }
 

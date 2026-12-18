@@ -11,13 +11,13 @@
     Abort
   _sp_pre_os_ok:
   ; Stop running SkillPass Space instances before replacing binaries (prevents os error 32 & multi-user lockouts)
-  nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /T /F'
+  nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /F'
   Pop $0
   Pop $1
-  nsExec::ExecToStack 'taskkill /IM "skillpass-space.exe" /T /F'
+  nsExec::ExecToStack 'taskkill /IM "skillpass-space.exe" /F'
   Pop $0
   Pop $1
-  nsExec::ExecToStack 'taskkill /IM "filepass-commander-tauri.exe" /T /F'
+  nsExec::ExecToStack 'taskkill /IM "filepass-commander-tauri.exe" /F'
   Pop $0
   Pop $1
   Sleep 800
@@ -45,13 +45,13 @@
 !macro NSIS_HOOK_PREUNINSTALL
   ; Stop SkillPass Space across all user sessions (requires elevated perMachine uninstaller)
   ; Prevents Tauri's CheckIfAppIsRunning "Insufficient permissions to close" when Fast User Switching is active.
-  nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /T /F'
+  nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /F'
   Pop $0
   Pop $1
-  nsExec::ExecToStack 'taskkill /IM "skillpass-space.exe" /T /F'
+  nsExec::ExecToStack 'taskkill /IM "skillpass-space.exe" /F'
   Pop $0
   Pop $1
-  nsExec::ExecToStack 'taskkill /IM "filepass-commander-tauri.exe" /T /F'
+  nsExec::ExecToStack 'taskkill /IM "filepass-commander-tauri.exe" /F'
   Pop $0
   Pop $1
   Sleep 800

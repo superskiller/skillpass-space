@@ -3299,10 +3299,26 @@ export const api = {
       `/api/signpass/envelopes/${encodeURIComponent(id)}/prepare-review`,
       { method: "POST", body: JSON.stringify(req) }
     ),
-  signpassSendEnvelope: (id: string) =>
-    apiFetch<{ ok: boolean; envelope: SignPassEnvelopeDto; dispatch: { external_agreement_id: string; message: string } }>(
+  signpassSendEnvelope: (
+    id: string,
+    req?: {
+      delivery_methods?: string[];
+      talk_channel_id?: string;
+      connect_channel_id?: string;
+      custom_message?: string;
+    }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      envelope: SignPassEnvelopeDto;
+      dispatch: { external_agreement_id: string; message: string };
+      delivery_results?: Array<{ method: string; target: string; ok: boolean; detail: string }>;
+      mailto_url?: string | null;
+      archive_pdf_uri?: string;
+      archive_pdf_path?: string;
+    }>(
       `/api/signpass/envelopes/${encodeURIComponent(id)}/send`,
-      { method: "POST", body: JSON.stringify({}) }
+      { method: "POST", body: JSON.stringify(req || {}) }
     ),
   signpassSignLocal: (
     id: string,

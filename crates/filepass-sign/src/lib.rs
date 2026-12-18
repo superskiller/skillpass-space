@@ -195,5 +195,11 @@ mod tests {
         assert_eq!(env.status, EnvelopeStatus::PartiallySigned);
         reconcile_after_signer_signed(&mut env, "s2", SignatureLevel::Ades, "local", 302).unwrap();
         assert_eq!(env.status, EnvelopeStatus::Completed);
+
+        // Single-signer direct self-sign from Draft -> Completed must succeed
+        let mut draft_single = sample_envelope(ProviderKind::SkillpassDigitalId, LegalCapacity::Personal);
+        assert_eq!(draft_single.status, EnvelopeStatus::Draft);
+        reconcile_after_signer_signed(&mut draft_single, "s1", SignatureLevel::Ades, "local", 400).unwrap();
+        assert_eq!(draft_single.status, EnvelopeStatus::Completed);
     }
 }
