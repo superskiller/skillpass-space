@@ -931,6 +931,8 @@ pub async fn signpass_create_envelope_handler(
         updated_at_ms: now,
         expires_at_ms: Some(now + (req.retention_days.max(7) as u64) * 86_400_000),
         completed_at_ms: None,
+        last_reminded_at_ms: None,
+        reminder_count: 0,
     };
 
     // If linked to a ProjectPass project without an existing task, create a linked Kanban card automatically!
@@ -1338,17 +1340,32 @@ pub async fn signpass_send_envelope_handler(
     } else {
         &env.source_sha256[..env.source_sha256.len().min(16)]
     };
+    let sign_portal_url = format!(
+        "https://sign.skillpass.space/s/{}?mode={}",
+        env.id,
+        env.auth_policy.as_str()
+    );
+    let access_rule_desc = match env.auth_policy {
+        AuthPolicy::SkillpassRequired => {
+            "Hozzáférés: Csak SkillPass.ID bejelentkezéssel (kulcs mentése a fiókhoz)"
+        }
+        AuthPolicy::GuestEmailOtp => {
+            "Hozzáférés: E-mail link + egyszeri aláírási kulcs (OTP)"
+        }
+        AuthPolicy::SkillpassPreferred => {
+            "Hozzáférés: SkillPass.ID ajánlott vagy e-mail alapú egyszeri aláírási kulcs"
+        }
+    };
     let subject = format!("SignPass aláírási kérés: {}", env.title);
     let mut message_lines = vec![
         format!("Dokumentum: {} ({})", env.title, env.source_file_name),
         format!("Aláírók: {signers_summary}"),
+        format!("Aláírási portál: {sign_portal_url}"),
+        access_rule_desc.to_string(),
         format!("SHA-256: {digest_preview}..."),
     ];
     if !req.custom_message.trim().is_empty() {
         message_lines.push(format!("\nÜzenet:\n{}", req.custom_message.trim()));
-    }
-    if !active_pdf_path.trim().is_empty() {
-        message_lines.push(format!("\nHelyi PDF fájl: {active_pdf_path}"));
     }
     let body_text = message_lines.join("\n");
 
@@ -1464,33 +1481,21 @@ pub async fn signpass_send_envelope_handler(
                     }));
                     continue;
                 };
-                let mut meta = serde_json::Map::new();
-                if let Some(first_email) = env
-                    .signers
-                    .iter()
-                    .find(|s| !s.email.trim().is_empty())
-                    .map(|s| s.email.trim().to_string())
-                {
-                    meta.insert("to_email".into(), serde_json::Value::String(first_email));
-                }
-                match crate::connect::dispatch_connect_outbound(&state, &ch, &subject, &body_text, &mut meta, None).await {
-                    Ok(out) => {
-                        delivery_results.push(serde_json::json!({
-                            "method": "connectpass",
-                            "target": ch.name,
-                            "ok": out.delivered,
-                            "detail": format!("ConnectPass ({}) kézbesítve -> {}", ch.provider, out.target_label),
-                        }));
-                    }
-                    Err(e) => {
-                        delivery_results.push(serde_json::json!({
-                            "method": "connectpass",
-                            "target": ch.name,
-                            "ok": false,
-                            "detail": format!("ConnectPass küldési hiba: {e:#}"),
-                        }));
-                    }
-                }
+                let attach = if !active_pdf_path.trim().is_empty() && Path::new(&active_pdf_path).exists() {
+                    Some(active_pdf_path.as_str())
+                } else {
+                    None
+                };
+                let mut res = dispatch_connect_emails_for_envelope(
+                    &state,
+                    &ch,
+                    &env,
+                    &subject,
+                    &body_text,
+                    attach,
+                )
+                .await;
+                delivery_results.append(&mut res);
             }
             "email_client" => {
                 let recipients = env
@@ -1595,6 +1600,7 @@ pub async fn signpass_send_envelope_handler(
         "mailto_url": if mailto_url.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(mailto_url) },
         "archive_pdf_uri": archive_pdf_uri,
         "archive_pdf_path": active_pdf_path,
+        "sign_portal_url": sign_portal_url,
     }))
     .into_response()
 }
@@ -1815,6 +1821,106 @@ pub async fn signpass_sign_local_handler(
     .into_response()
 }
 
+pub async fn dispatch_connect_emails_for_envelope(
+    state: &AppState,
+    ch: &filepass_vault::ConnectChannelDto,
+    env: &EnvelopeDto,
+    subject: &str,
+    body_text: &str,
+    attachment_path: Option<&str>,
+) -> Vec<serde_json::Value> {
+    let mut results = Vec::new();
+    let pending_emails: Vec<String> = if ch.provider == "email" {
+        env.signers
+            .iter()
+            .filter(|s| s.status != "signed" && !s.email.trim().is_empty())
+            .map(|s| s.email.trim().to_string())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let targets: Vec<Option<String>> = if pending_emails.is_empty() {
+        vec![None]
+    } else {
+        pending_emails.into_iter().map(Some).collect()
+    };
+
+    for to_opt in targets {
+        let mut meta = serde_json::Map::new();
+        if let Some(ref to_email) = to_opt {
+            meta.insert("to_email".into(), serde_json::Value::String(to_email.clone()));
+        }
+        if let Some(path) = attachment_path
+            && !path.trim().is_empty()
+            && Path::new(path).exists()
+        {
+            meta.insert("attachment_path".into(), serde_json::Value::String(path.to_string()));
+        }
+        let target_disp = to_opt.clone().unwrap_or_else(|| ch.name.clone());
+        match crate::connect::dispatch_connect_outbound(state, ch, subject, body_text, &mut meta, None).await {
+            Ok(out) => results.push(serde_json::json!({
+                "method": "connectpass",
+                "target": target_disp,
+                "ok": out.delivered,
+                "detail": format!("ConnectPass ({}) kézbesítve -> {}", ch.provider, out.target_label),
+            })),
+            Err(e) => results.push(serde_json::json!({
+                "method": "connectpass",
+                "target": target_disp,
+                "ok": false,
+                "detail": format!("ConnectPass küldési hiba: {e:#}"),
+            })),
+        }
+    }
+    results
+}
+
+async fn dispatch_reminder_emails_for_envelope(
+    state: &AppState,
+    env: &EnvelopeDto,
+    cfg: &filepass_sign::SignPassReminderConfig,
+) -> Vec<serde_json::Value> {
+    let cid = cfg.connect_channel_id.trim().to_string();
+    if cid.is_empty() {
+        return Vec::new();
+    }
+    let vault = state.vault.clone();
+    let ch_opt = tokio::task::spawn_blocking(move || {
+        vault
+            .list_connect_channels()
+            .ok()
+            .and_then(|chs| chs.into_iter().find(|c| c.id == cid))
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some(ch) = ch_opt else {
+        return Vec::new();
+    };
+    let portal_url = format!(
+        "https://sign.skillpass.space/s/{}?mode={}",
+        env.id,
+        env.auth_policy.as_str()
+    );
+    let subject = format!("SignPass emlékeztető: {} — aláírásra vár", env.title);
+    let mut lines = vec![
+        format!("Emlékeztető a következő dokumentum aláírására: {} ({})", env.title, env.source_file_name),
+        format!("Aláírási portál: {portal_url}"),
+    ];
+    if !cfg.custom_message.trim().is_empty() {
+        lines.push(format!("\nÜzenet:\n{}", cfg.custom_message.trim()));
+    }
+    let body = lines.join("\n");
+    let attach = if !env.local_signed_pdf_path.trim().is_empty() && Path::new(&env.local_signed_pdf_path).exists() {
+        Some(env.local_signed_pdf_path.as_str())
+    } else if !env.local_pdf_path.trim().is_empty() && Path::new(&env.local_pdf_path).exists() {
+        Some(env.local_pdf_path.as_str())
+    } else {
+        None
+    };
+    dispatch_connect_emails_for_envelope(state, &ch, env, &subject, &body, attach).await
+}
+
 pub async fn signpass_void_or_remind_handler(
     State(state): State<AppState>,
     AxumPath((id, action)): AxumPath<(String, String)>,
@@ -1824,6 +1930,7 @@ pub async fn signpass_void_or_remind_handler(
         return api_err(StatusCode::NOT_FOUND, "Boríték nem található");
     };
     let now = now_ms();
+    let reminder_cfg = store.reminder_config.clone();
     let updated = {
         let env = &mut store.envelopes[idx];
         match action.as_str() {
@@ -1834,6 +1941,8 @@ pub async fn signpass_void_or_remind_handler(
             }
             "remind" => {
                 env.updated_at_ms = now;
+                env.last_reminded_at_ms = Some(now);
+                env.reminder_count = env.reminder_count.saturating_add(1);
             }
             _ => return api_err(StatusCode::BAD_REQUEST, "Ismeretlen SignPass művelet"),
         }
@@ -1849,12 +1958,98 @@ pub async fn signpass_void_or_remind_handler(
         now,
     );
     let _ = save_signpass_store(&state, &store);
+    if action == "remind" && !reminder_cfg.connect_channel_id.trim().is_empty() {
+        let _ = dispatch_reminder_emails_for_envelope(&state, &updated, &reminder_cfg).await;
+    }
     sync_envelope_to_projectpass(&state, &updated).await;
     if action == "void" {
         log_envelope_to_contactspass(&state, &updated, "Visszavonva").await;
     }
     emit_signpass_ws(&state, &action, &updated.id, &updated.title, updated.status.as_str());
     Json(updated).into_response()
+}
+
+pub async fn signpass_update_reminder_settings_handler(
+    State(state): State<AppState>,
+    Json(mut req): Json<filepass_sign::SignPassReminderConfig>,
+) -> Response {
+    req.remind_after_hours = req.remind_after_hours.clamp(1, 720);
+    req.max_reminders = req.max_reminders.clamp(1, 20);
+    let mut store = load_signpass_store(&state);
+    store.reminder_config = req.clone();
+    if let Err(e) = save_signpass_store(&state, &store) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    Json(req).into_response()
+}
+
+pub(crate) async fn run_overdue_signpass_reminders(state: &AppState) {
+    static LAST_REMINDER_SWEEP_MS: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(0);
+    let now = now_ms();
+    let prev = LAST_REMINDER_SWEEP_MS.load(std::sync::atomic::Ordering::Relaxed);
+    if now.saturating_sub(prev) < 300_000 {
+        return;
+    }
+    LAST_REMINDER_SWEEP_MS.store(now, std::sync::atomic::Ordering::Relaxed);
+
+    let store = load_signpass_store(state);
+    let cfg = store.reminder_config.clone();
+    if !cfg.enabled || cfg.connect_channel_id.trim().is_empty() {
+        return;
+    }
+    let cutoff_ms = (cfg.remind_after_hours.max(1) as u64) * 3_600_000;
+    let max_rem = cfg.max_reminders.max(1);
+    let candidates: Vec<EnvelopeDto> = store
+        .envelopes
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.status,
+                EnvelopeStatus::Sent | EnvelopeStatus::InProgress | EnvelopeStatus::PartiallySigned
+            ) && e.reminder_count < max_rem
+                && now.saturating_sub(e.last_reminded_at_ms.unwrap_or(e.updated_at_ms)) >= cutoff_ms
+                && e.signers.iter().any(|s| s.status != "signed" && !s.email.trim().is_empty())
+        })
+        .cloned()
+        .collect();
+    if candidates.is_empty() {
+        return;
+    }
+
+    let mut reminded_ids = Vec::new();
+    for env in &candidates {
+        let res = dispatch_reminder_emails_for_envelope(state, env, &cfg).await;
+        if res.iter().any(|r| r.get("ok").and_then(|v| v.as_bool()) == Some(true)) {
+            reminded_ids.push(env.id.clone());
+        }
+    }
+    if reminded_ids.is_empty() {
+        return;
+    }
+
+    let mut updated_store = load_signpass_store(state);
+    for eid in &reminded_ids {
+        if let Some(env) = updated_store.envelopes.iter_mut().find(|e| e.id == *eid) {
+            env.last_reminded_at_ms = Some(now);
+            env.reminder_count = env.reminder_count.saturating_add(1);
+            env.updated_at_ms = now;
+            let sha = env.source_sha256.clone();
+            let title = env.title.clone();
+            let status_s = env.status.as_str().to_string();
+            append_audit_chain(
+                &mut updated_store.audit_chain,
+                eid,
+                "autopass-scheduler",
+                "auto_reminder_sent",
+                &format!("reminder_count={}", env.reminder_count),
+                &sha,
+                now,
+            );
+            emit_signpass_ws(state, "reminded", eid, &title, &status_s);
+        }
+    }
+    let _ = save_signpass_store(state, &updated_store);
 }
 
 #[derive(Deserialize)]
@@ -2414,6 +2609,8 @@ pub async fn signpass_bulk_send_handler(
             updated_at_ms: now,
             expires_at_ms: None,
             completed_at_ms: None,
+            last_reminded_at_ms: None,
+            reminder_count: 0,
         };
         store.envelopes.insert(0, env);
         created_ids.push(eid);

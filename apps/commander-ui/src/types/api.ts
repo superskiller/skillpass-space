@@ -4335,6 +4335,8 @@ export interface SignPassEnvelopeDto {
   updated_at_ms: number;
   expires_at_ms?: number | null;
   completed_at_ms?: number | null;
+  last_reminded_at_ms?: number | null;
+  reminder_count?: number;
 }
 
 export interface SignPassEnvelopeSummaryDto {
@@ -4464,6 +4466,14 @@ export interface SignPassCraftProbeDto {
   apps: SignPassCraftAppStatusDto[];
 }
 
+export interface SignPassReminderConfigDto {
+  enabled: boolean;
+  remind_after_hours: number;
+  max_reminders: number;
+  connect_channel_id: string;
+  custom_message: string;
+}
+
 export interface SignPassStoreFileDto {
   envelopes: SignPassEnvelopeDto[];
   templates: SignPassTemplateDto[];
@@ -4472,6 +4482,7 @@ export interface SignPassStoreFileDto {
   stamps: SignPassStampDto[];
   audit_chain: SignPassAuditEntryDto[];
   last_event_cursor: number;
+  reminder_config?: SignPassReminderConfigDto;
 }
 
 export interface SignPassStateResponseDto {

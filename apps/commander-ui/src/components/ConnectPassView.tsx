@@ -66,7 +66,7 @@ const PROVIDERS: Array<{
   { id: "slack", label: "Slack", color: "#4A154B", authDefault: "webhook", hu: "Csapat csatornák & Bot API", en: "Team channels & Bot API" },
   { id: "telegram", label: "Telegram", color: "#0088CC", authDefault: "bot_token", hu: "Bot Token, kétirányú üzenet & AutoPass", en: "Bot Token, 2-way messaging & AutoPass" },
   { id: "teams", label: "Microsoft Teams", color: "#6264A7", authDefault: "webhook", hu: "Workflow Webhook & Graph API", en: "Workflow Webhook & Graph API" },
-  { id: "email", label: "E-mail (IMAP/SMTP)", color: "#2563EB", authDefault: "smtp_password", hu: "Ügyfél & cég levelezés", en: "IMAP / SMTP / HTTP API" },
+  { id: "email", label: "E-mail (Mailgun / SMTP)", color: "#2563EB", authDefault: "mailgun_api", hu: "Mailgun EU/US proxy, SMTP & IMAP", en: "Mailgun EU/US, SMTP & IMAP" },
   { id: "whatsapp", label: "WhatsApp", color: "#16A34A", authDefault: "meta_cloud", hu: "Üzleti üzenetküldés", en: "Business messaging" },
   { id: "sms", label: "SMS Átjáró", color: "#D97706", authDefault: "twilio", hu: "Kritikus SMS riasztások", en: "Critical SMS alerts" },
   { id: "call", label: "Hanghívás / SIP", color: "#DC2626", authDefault: "sip_auth", hu: "Automatizált vagy SIP hívás", en: "Voice & SIP calls" },
@@ -133,6 +133,8 @@ function authModeBadge(
     case "ntfy_token":
     case "resend_api":
       return "Bearer";
+    case "mailgun_api":
+      return "Mailgun";
     case "api_key_header":
       return "API Key";
     case "basic":
@@ -353,7 +355,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
         : providerId === "api" || providerId === "webhook"
         ? { http_method: "POST", payload_format: "skillpass_json", api_key_header: "X-API-Key", hmac_header: "X-Signature-256" }
         : providerId === "email"
-        ? { smtp_port: "587", smtp_tls: "starttls", imap_port: "993" }
+        ? { mailgun_region: "eu", mailgun_domain: "mg.skillpass.space", smtp_port: "587", smtp_tls: "starttls", imap_port: "993" }
         : providerId === "call"
         ? { sip_port: "5060", sip_transport: "TLS" }
         : providerId === "whatsapp"
@@ -1796,6 +1798,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       value={draft.auth_mode || "smtp_password"}
                       onChange={(e) => setDraft({ ...draft, auth_mode: e.target.value })}
                     >
+                      <option value="mailgun_api">{tr("Mailgun API (EU / Globális · mgeu.skillpass.space)", "Mailgun API (EU / Global · mgeu.skillpass.space)")}</option>
                       <option value="smtp_password">{tr("SMTP / IMAP (Felhasználónév + Jelszó)", "SMTP / IMAP (Username & App Password)")}</option>
                       <option value="smtp_none">{tr("Helyi SMTP Relay (Hitelesítés nélkül)", "Local SMTP Relay (No Auth)")}</option>
                       <option value="resend_api">{tr("HTTP Email API (Resend / Brevo Bearer Token)", "HTTP Email API (Resend / Brevo Bearer)")}</option>
@@ -1821,7 +1824,41 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       />
                     </label>
                   </div>
-                  {draft.auth_mode === "resend_api" ? (
+                  {draft.auth_mode === "mailgun_api" ? (
+                    <>
+                      <div className="mp-modal-2col">
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Mailgun szerver régió", "Mailgun Server Region")}</span>
+                          <select
+                            className="path-input"
+                            value={getStr(cfgMap, "mailgun_region", "eu")}
+                            onChange={(e) => patchCfg({ mailgun_region: e.target.value })}
+                          >
+                            <option value="eu">{tr("EU (Alapértelmezett · mgeu.skillpass.space → api.eu.mailgun.net)", "EU (Default · mgeu.skillpass.space → api.eu.mailgun.net)")}</option>
+                            <option value="us">{tr("Nem EU / Globális (mg.skillpass.space → api.mailgun.net)", "Non-EU / Global (mg.skillpass.space → api.mailgun.net)")}</option>
+                            <option value="direct_eu">{tr("Közvetlen EU (api.eu.mailgun.net)", "Direct EU (api.eu.mailgun.net)")}</option>
+                            <option value="direct_us">{tr("Közvetlen Globális (api.mailgun.net)", "Direct Global (api.mailgun.net)")}</option>
+                          </select>
+                        </label>
+                        <label className="modal-field" style={{ margin: 0 }}>
+                          <span>{tr("Mailgun Domain", "Mailgun Domain")}</span>
+                          <input
+                            className="path-input"
+                            value={getStr(cfgMap, "mailgun_domain")}
+                            onChange={(e) => patchCfg({ mailgun_domain: e.target.value })}
+                            placeholder="mg.skillpass.space"
+                          />
+                        </label>
+                      </div>
+                      {renderSecretInput(tr("Mailgun API Kulcs", "Mailgun API Key"), "key-...")}
+                      <span className="muted-sm">
+                        {tr(
+                          "A mgeu.skillpass.space és mg.skillpass.space aldomainek engedélyezett szerver IP-n keresztül továbbítják a Mailgun kéréseket.",
+                          "Subdomains mgeu.skillpass.space and mg.skillpass.space proxy requests to Mailgun via allowed server IP."
+                        )}
+                      </span>
+                    </>
+                  ) : draft.auth_mode === "resend_api" ? (
                     <>
                       <label className="modal-field" style={{ margin: 0 }}>
                         <span>{tr("API Végpont URL", "API Endpoint URL")}</span>

@@ -1419,6 +1419,7 @@ pub fn spawn_autopass_scheduler(
                             }
                         }
                     }
+                    crate::sign_pass::run_overdue_signpass_reminders(&state).await;
                 }
             }
         }

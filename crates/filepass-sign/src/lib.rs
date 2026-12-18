@@ -86,6 +86,8 @@ mod tests {
             updated_at_ms: 1000,
             expires_at_ms: None,
             completed_at_ms: None,
+            last_reminded_at_ms: None,
+            reminder_count: 0,
         }
     }
 

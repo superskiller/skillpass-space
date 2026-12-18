@@ -1799,6 +1799,105 @@ pub(crate) async fn dispatch_connect_outbound(
                 })
             }
         }
+        "email" if ch.auth_mode == "mailgun_api" => {
+            let api_key = secret_opt
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| anyhow::anyhow!("Hiányzik a Mailgun API kulcs."))?;
+            let domain = cfg_str(&cfg, "mailgun_domain");
+            if domain.is_empty() {
+                anyhow::bail!("Add meg a Mailgun domain nevet (pl. mg.skillpass.space).");
+            }
+            let base = resolve_mailgun_base_url(&cfg, &ch.endpoint_url);
+            let url = format!("{base}/v3/{}/messages", domain.trim());
+            let from = cfg_str(&cfg, "email_from");
+            let from_eff = if from.is_empty() {
+                format!("SkillPass SignPass <noreply@{}>", domain.trim())
+            } else {
+                from.to_string()
+            };
+            let to = meta
+                .get("to_email")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| cfg_str(&cfg, "default_recipient").to_string());
+            if to.trim().is_empty() {
+                anyhow::bail!("Mailgun küldéshez címzett e-mail cím szükséges.");
+            }
+            egress_guard(state, "connectpass_mailgun", &url)?;
+
+            let subj_str = if subject.trim().is_empty() {
+                "SkillPass ConnectPass üzenet"
+            } else {
+                subject.trim()
+            };
+            let att_path_opt = meta
+                .get("attachment_path")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let att_tuple = if let Some(ap) = att_path_opt {
+                let path_obj = std::path::Path::new(ap);
+                if let Ok(bytes) = tokio::fs::read(path_obj).await {
+                    if bytes.len() <= 20 * 1024 * 1024 {
+                        let fname = path_obj
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("document.pdf")
+                            .to_string();
+                        Some((fname, bytes))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            let (boundary, multipart_bytes) = build_mailgun_multipart_body(
+                &from_eff,
+                to.trim(),
+                subj_str,
+                body.trim(),
+                att_tuple.as_ref().map(|(n, b)| (n.as_str(), b.as_slice())),
+            );
+            let resp = client
+                .post(&url)
+                .basic_auth("api", Some(api_key.trim()))
+                .header(
+                    reqwest::header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(multipart_bytes)
+                .send()
+                .await
+                .map_err(|e| anyhow::anyhow!("Mailgun küldési hiba: {}", redact_secret(&e.to_string(), Some(api_key))))?;
+            let status = resp.status();
+            let resp_txt = resp.text().await.unwrap_or_default();
+            if !status.is_success() {
+                anyhow::bail!(
+                    "Mailgun hiba (HTTP {}): {}",
+                    status.as_u16(),
+                    resp_txt.chars().take(200).collect::<String>()
+                );
+            }
+            let ext_id = serde_json::from_str::<Value>(&resp_txt)
+                .ok()
+                .and_then(|v| v.get("id").and_then(|x| x.as_str()).map(str::to_string))
+                .unwrap_or_default();
+            meta.insert("delivered".into(), Value::from(true));
+            meta.insert("mailgun_endpoint".into(), Value::from(base));
+            Ok(OutboundDispatchResult {
+                delivered: true,
+                external_id: ext_id,
+                target_label: format!("{to} ({})", domain.trim()),
+                extra_meta: Value::Null,
+            })
+        }
         "email" if ch.auth_mode == "resend_api" => {
             let url = if ch.endpoint_url.trim().is_empty() {
                 "https://api.resend.com/emails"
@@ -1806,9 +1905,15 @@ pub(crate) async fn dispatch_connect_outbound(
                 ch.endpoint_url.trim()
             };
             let from = cfg_str(&cfg, "email_from");
-            let to = cfg_str(&cfg, "default_recipient");
-            if from.is_empty() || to.is_empty() {
-                anyhow::bail!("HTTP Email küldéshez feladó és alapértelmezett címzett e-mail cím szükséges.");
+            let to = meta
+                .get("to_email")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| cfg_str(&cfg, "default_recipient").to_string());
+            if from.is_empty() || to.trim().is_empty() {
+                anyhow::bail!("HTTP Email küldéshez feladó és címzett e-mail cím szükséges.");
             }
             egress_guard(state, "connectpass_email_api", url)?;
             let payload = serde_json::json!({
@@ -1832,7 +1937,7 @@ pub(crate) async fn dispatch_connect_outbound(
             Ok(OutboundDispatchResult {
                 delivered: true,
                 external_id: String::new(),
-                target_label: to.to_string(),
+                target_label: to,
                 extra_meta: Value::Null,
             })
         }
@@ -2549,7 +2654,29 @@ pub async fn connect_channel_test_handler(
                 }
             }
             "email" => {
-                if ch.auth_mode == "resend_api" {
+                if ch.auth_mode == "mailgun_api" {
+                    let sec = secret_opt
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .ok_or_else(|| anyhow::anyhow!("Hiányzik a Mailgun API kulcs."))?;
+                    let domain = cfg_str(&cfg, "mailgun_domain");
+                    if domain.is_empty() {
+                        anyhow::bail!("Add meg a Mailgun domain nevet (pl. mg.skillpass.space).");
+                    }
+                    let base = resolve_mailgun_base_url(&cfg, &ch.endpoint_url);
+                    let ep = format!("{base}/v3/domains/{}", domain.trim());
+                    egress_guard(&state, "connectpass_mailgun_test", &ep)?;
+                    let resp = client
+                        .get(&ep)
+                        .basic_auth("api", Some(sec.trim()))
+                        .send()
+                        .await
+                        .map_err(|e| anyhow::anyhow!("Mailgun kapcsolódási hiba: {}", redact_secret(&e.to_string(), Some(sec))))?;
+                    if !resp.status().is_success() {
+                        anyhow::bail!("Mailgun API HTTP {} hiba ({base}).", resp.status().as_u16());
+                    }
+                    Ok(format!("Mailgun kapcsolat OK ({base} · {}).", domain.trim()))
+                } else if ch.auth_mode == "resend_api" {
                     let sec = secret_opt
                         .as_deref()
                         .filter(|s| !s.trim().is_empty())
@@ -3170,4 +3297,64 @@ mod tests {
         let parsed = parse_mcp_jsonrpc_body(sse).unwrap();
         assert_eq!(parsed["result"]["serverInfo"]["name"], "SkillPass-MCP");
     }
+
+    #[test]
+    fn mailgun_region_resolves_eu_default_and_global() {
+        let mut cfg_eu = Map::new();
+        assert_eq!(resolve_mailgun_base_url(&cfg_eu, ""), "https://mgeu.skillpass.space");
+        cfg_eu.insert("mailgun_region".into(), Value::String("us".into()));
+        assert_eq!(resolve_mailgun_base_url(&cfg_eu, ""), "https://mg.skillpass.space");
+        cfg_eu.insert("mailgun_region".into(), Value::String("direct_eu".into()));
+        assert_eq!(resolve_mailgun_base_url(&cfg_eu, ""), "https://api.eu.mailgun.net");
+        let (b, raw) = build_mailgun_multipart_body("a@mg.skillpass.space", "b@x.hu", "Teszt", "Helló", None);
+        assert!(!b.is_empty());
+        assert!(String::from_utf8_lossy(&raw).contains("a@mg.skillpass.space"));
+    }
+}
+
+pub(crate) fn resolve_mailgun_base_url(cfg: &Map<String, Value>, endpoint_url: &str) -> String {
+    let ep = endpoint_url.trim().trim_end_matches('/');
+    if ep.starts_with("http://") || ep.starts_with("https://") {
+        return ep.to_string();
+    }
+    match cfg_str(cfg, "mailgun_region") {
+        "us" => "https://mg.skillpass.space".to_string(),
+        "direct_eu" => "https://api.eu.mailgun.net".to_string(),
+        "direct_us" => "https://api.mailgun.net".to_string(),
+        _ => "https://mgeu.skillpass.space".to_string(),
+    }
+}
+
+fn build_mailgun_multipart_body(
+    from: &str,
+    to: &str,
+    subject: &str,
+    text: &str,
+    attachment: Option<(&str, &[u8])>,
+) -> (String, Vec<u8>) {
+    let boundary = "----SkillPassMailgunBoundary9F4A2C";
+    let mut out = Vec::with_capacity(2048);
+    let mut push_field = |name: &str, val: &str| {
+        out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{val}\r\n").as_bytes());
+    };
+    push_field("from", from);
+    push_field("to", to);
+    push_field("subject", subject);
+    push_field("text", text);
+    if let Some((fname, bytes)) = attachment {
+        let safe_name: String = fname
+            .chars()
+            .map(|c| if matches!(c, '"' | '\r' | '\n' | '\\') { '_' } else { c })
+            .collect();
+        out.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"{safe_name}\"\r\nContent-Type: application/pdf\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        out.extend_from_slice(bytes);
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    (boundary.to_string(), out)
 }

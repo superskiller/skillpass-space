@@ -171,6 +171,7 @@ import type {
   SignPassLocalCertDto,
   SignPassProviderConfigDto,
   SignPassProviderKind,
+  SignPassReminderConfigDto,
   SignPassSignerDto,
   SignPassStampDto,
   SignPassStateResponseDto,
@@ -3316,10 +3317,16 @@ export const api = {
       mailto_url?: string | null;
       archive_pdf_uri?: string;
       archive_pdf_path?: string;
+      sign_portal_url?: string;
     }>(
       `/api/signpass/envelopes/${encodeURIComponent(id)}/send`,
       { method: "POST", body: JSON.stringify(req || {}) }
     ),
+  signpassUpdateReminderSettings: (req: SignPassReminderConfigDto) =>
+    apiFetch<SignPassReminderConfigDto>("/api/signpass/reminder-settings", {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
   signpassSignLocal: (
     id: string,
     req: { signer_id?: string; cert_id?: string; signer_name?: string }

@@ -1399,6 +1399,10 @@ fn build_router_and_state(
         .route("/api/signpass/craft/open-pdf", post(sign_pass::signpass_craft_open_handler))
         .route("/api/signpass/sync-events", post(sign_pass::signpass_sync_events_handler))
         .route(
+            "/api/signpass/reminder-settings",
+            axum::routing::put(sign_pass::signpass_update_reminder_settings_handler),
+        )
+        .route(
             "/api/brain/watchers",
             get(brain::brain_watchers_list_handler).post(brain::brain_watchers_upsert_handler),
         )

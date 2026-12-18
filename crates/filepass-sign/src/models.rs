@@ -153,6 +153,16 @@ pub enum AuthPolicy {
     SkillpassPreferred,
 }
 
+impl AuthPolicy {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::GuestEmailOtp => "guest_email_otp",
+            Self::SkillpassRequired => "skillpass_required",
+            Self::SkillpassPreferred => "skillpass_preferred",
+        }
+    }
+}
+
 impl Default for AuthPolicy {
     fn default() -> Self {
         Self::SkillpassPreferred
@@ -416,6 +426,10 @@ pub struct EnvelopeDto {
     pub expires_at_ms: Option<u64>,
     #[serde(default)]
     pub completed_at_ms: Option<u64>,
+    #[serde(default)]
+    pub last_reminded_at_ms: Option<u64>,
+    #[serde(default)]
+    pub reminder_count: u32,
 }
 
 fn default_retention_days() -> u32 {
@@ -596,6 +610,39 @@ pub struct PadesVerifyReport {
     pub signatures: Vec<VerifiedSignatureItem>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SignPassReminderConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_remind_after_hours")]
+    pub remind_after_hours: u32,
+    #[serde(default = "default_max_reminders")]
+    pub max_reminders: u32,
+    #[serde(default)]
+    pub connect_channel_id: String,
+    #[serde(default)]
+    pub custom_message: String,
+}
+
+fn default_remind_after_hours() -> u32 {
+    48
+}
+fn default_max_reminders() -> u32 {
+    3
+}
+
+impl Default for SignPassReminderConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            remind_after_hours: default_remind_after_hours(),
+            max_reminders: default_max_reminders(),
+            connect_channel_id: String::new(),
+            custom_message: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SignPassStoreFile {
     #[serde(default)]
@@ -612,6 +659,8 @@ pub struct SignPassStoreFile {
     pub audit_chain: Vec<SignPassAuditEntry>,
     #[serde(default)]
     pub last_event_cursor: u64,
+    #[serde(default)]
+    pub reminder_config: SignPassReminderConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

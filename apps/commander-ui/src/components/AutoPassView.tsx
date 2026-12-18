@@ -877,6 +877,34 @@ function getRecipes(tr: (hu: string, en: string) => string): RecipePreset[] {
         },
       ],
     },
+    {
+      id: "signpass_overdue_reminder",
+      emoji: "✍️",
+      title: tr("SignPass Lejárt Aláírási Emlékeztető", "SignPass Overdue Signature Reminder"),
+      desc: tr(
+        "Automatikus e-mail emlékeztető a még aláíratlan SignPass borítékokra ConnectPass (Mailgun EU) segítségével.",
+        "Automated email reminder for pending SignPass envelopes via ConnectPass (Mailgun EU)."
+      ),
+      name: tr("SignPass Aláírási Emlékeztető", "SignPass Signature Reminder"),
+      triggerKind: "schedule",
+      eventType: "signpass_overdue",
+      intervalMin: 60,
+      cooldownMin: 1440,
+      conditionLogic: "all",
+      conditions: [],
+      actions: [
+        {
+          kind: "connect_send",
+          config: {
+            branch_label: tr("Emlékeztető E-mail", "Reminder Email"),
+            message: tr(
+              "Emlékeztető: egy SignPass dokumentum még aláírásra vár. Nyisd meg a SignPass Kezdőlapot a részletekért.",
+              "Reminder: a SignPass document is still awaiting signature. Open SignPass Home for details."
+            ),
+          },
+        },
+      ],
+    },
   ];
 }
 

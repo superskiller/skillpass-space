@@ -459,6 +459,10 @@
     "{0} PII kulcspár",
     "Core UI"
   ],
+  "{0} reminders": [
+    "{0} emlékeztető",
+    "Core UI"
+  ],
   "{0} roles · {1} assignments": [
     "{0} szerepkör · {1} hozzárendelés",
     "Core UI"
@@ -1735,8 +1739,8 @@
     "Új saját aláírás hozzáadása",
     "Core UI"
   ],
-  "Add at least one recipient in Step 2 before sending.": [
-    "Kiküldéshez adj hozzá legalább egy címzettet a 2. lépésben.",
+  "Add at least one recipient before sending.": [
+    "Kiküldéshez adj hozzá legalább egy címzettet.",
     "Core UI"
   ],
   "Add Bank Account": [
@@ -2979,6 +2983,10 @@
     "Használatra jogosult felhasználók",
     "Core UI"
   ],
+  "Auto Reminders": [
+    "Automatikus emlékeztetők",
+    "Core UI"
+  ],
   "Auto retries:": [
     "Automatikus újrapróbálás:",
     "CopyPass"
@@ -3011,6 +3019,10 @@
     "Automatikus szünet oka:",
     "Core UI"
   ],
+  "Auto-reminder settings saved!": [
+    "Automatikus emlékeztető beállítások mentve!",
+    "Core UI"
+  ],
   "Auto-save drafts while typing": [
     "Automatikus piszkozat mentés gépelés közben",
     "Settings & Auth"
@@ -3021,6 +3033,14 @@
   ],
   "Automated Alert Scenarios (AutoPass)": [
     "Automatizált riasztási folyamatok (AutoPass)",
+    "Core UI"
+  ],
+  "Automated email reminder for pending SignPass envelopes via ConnectPass (Mailgun EU).": [
+    "Automatikus e-mail emlékeztető a még aláíratlan SignPass borítékokra ConnectPass (Mailgun EU) segítségével.",
+    "AutoPass"
+  ],
+  "Automated Overdue Signature Reminders": [
+    "Automatikus lejárt aláírási emlékeztetők",
     "Core UI"
   ],
   "Automatic": [
@@ -3034,6 +3054,10 @@
   "Automatic E2E encryption active (ChaCha20-Poly1305) — NotesPass, TalkPass & backups sync seamlessly without unlocking your local Vault.": [
     "Automatikus E2E titkosítás aktív (ChaCha20-Poly1305) — a jegyzetek, TalkPass és mentések a Vault külön nyitása nélkül is szinkronizálnak.",
     "Settings & Auth"
+  ],
+  "Automatically emails pending signers via ConnectPass (Mailgun EU / SMTP) when a document stays unsigned past your configured deadline.": [
+    "Ha a kiküldött borítékot egy aláíró nem írja alá a megadott óraszámon belül, a rendszer automatikusan emlékeztető e-mailt küld a ConnectPass (Mailgun EU / SMTP) csatornán keresztül.",
+    "Core UI"
   ],
   "Automation deleted.": [
     "Automatizmus törölve.",
@@ -4599,6 +4623,10 @@
     "Beállítás",
     "AutoPass"
   ],
+  "Configure a channel in ConnectPass": [
+    "Állíts be csatornát a ConnectPass-ban",
+    "Core UI"
+  ],
   "Configure automatic tag → group rules in AutoPass": [
     "Automatikus címke → csoport besorolás beállítása az AutoPass-ban",
     "Core UI"
@@ -4735,6 +4763,10 @@
     "Kapcsolat neve *",
     "CloudPass"
   ],
+  "ConnectPass": [
+    "ConnectPass (Mailgun EU / E-mail / Telegram)",
+    "Core UI"
+  ],
   "ConnectPass — Slack, Telegram, Email, MCP, API & Webhook channels": [
     "ConnectPass — Slack, Telegram, E-mail, MCP, API & Webhook csatornák",
     "Core UI"
@@ -4761,6 +4793,10 @@
   ],
   "ConnectPass Channels": [
     "ConnectPass csatornák",
+    "Core UI"
+  ],
+  "ConnectPass delivery channel": [
+    "ConnectPass kézbesítési csatorna",
     "Core UI"
   ],
   "ConnectPass Telegram channel ID": [
@@ -5085,6 +5121,10 @@
   ],
   "Copy Left → Right": [
     "Másolás Bal → Jobb",
+    "Core UI"
+  ],
+  "Copy Link": [
+    "Link másolása",
     "Core UI"
   ],
   "Copy Link Only (Manual)": [
@@ -5645,6 +5685,14 @@
   ],
   "Custom PDF file": [
     "Saját PDF fájl",
+    "Core UI"
+  ],
+  "Custom reminder message": [
+    "Egyedi emlékeztető üzenet",
+    "Core UI"
+  ],
+  "Custom reminder message (optional)": [
+    "Egyedi emlékeztető szöveg (opcionális)",
     "Core UI"
   ],
   "Custom Rule": [
@@ -6227,6 +6275,14 @@
     "Közvetlen gép kapcsolat",
     "TalkPass & AI"
   ],
+  "Direct EU (api.eu.mailgun.net)": [
+    "Közvetlen EU (api.eu.mailgun.net)",
+    "Core UI"
+  ],
+  "Direct Global (api.mailgun.net)": [
+    "Közvetlen Globális (api.mailgun.net)",
+    "Core UI"
+  ],
   "Direct LAN / VPN Mesh Pairing (sp-peer://)": [
     "Közvetlen LAN / VPN Mesh csatlakoztatás (sp-peer://)",
     "Core UI"
@@ -6519,10 +6575,6 @@
     "Letöltési állapot",
     "Settings & Auth"
   ],
-  "Download Signed PDF": [
-    "Aláírt PDF letöltése",
-    "Core UI"
-  ],
   "Download via Browser": [
     "Letöltés a böngészőn keresztül",
     "Core UI"
@@ -6715,6 +6767,18 @@
     "Duplikátum-detektor",
     "Core UI"
   ],
+  "Duplicate field": [
+    "Mező másolása",
+    "Core UI"
+  ],
+  "Duplicate field (Ctrl/Cmd+D)": [
+    "Mező másolása (Ctrl/Cmd+D)",
+    "Core UI"
+  ],
+  "Duplicate Field (Ctrl/Cmd+D)": [
+    "Mező másolása (Ctrl/Cmd+D)",
+    "Core UI"
+  ],
   "duplicate groups": [
     "ismétlődő csoport",
     "Core UI"
@@ -6810,6 +6874,10 @@
   "e.g. Flux 1 Dev FP8": [
     "Pl. Flux 1 Dev FP8",
     "ModelPass"
+  ],
+  "e.g. Friendly reminder to complete your signature.": [
+    "Pl. Kérjük, írd alá a dokumentumot mielőbb!",
+    "Core UI"
   ],
   "e.g. Fullstack Dev & Security Squad": [
     "Pl. Fullstack Dev & Security Squad",
@@ -7051,6 +7119,18 @@
     "Email API Kulcs",
     "Core UI"
   ],
+  "Email client": [
+    "Levelező kliens (mailto)",
+    "Core UI"
+  ],
+  "Email link + one-time OTP key (no account required)": [
+    "E-mail link + egyszeri OTP aláírókulcs (vendégként is)",
+    "Core UI"
+  ],
+  "Email link + OTP key": [
+    "E-mail link + egyszeri OTP kulcs",
+    "Core UI"
+  ],
   "Embedded trusted ecosystem & web browser frame": [
     "Beágyazott biztonságos ökoszisztéma- és web-böngésző keret",
     "Core UI"
@@ -7106,6 +7186,10 @@
   "Enable anti-exfiltration protection so learning DBs can only be queried via AI inference without raw export.": [
     "Kapcsold be az adatszivárgás-védelmet, hogy a tanuló adatbázist csak AI inference kérdezhesse, de nyersen ne lehessen ellopni/exportálni.",
     "Settings & Auth"
+  ],
+  "Enable automated email reminders": [
+    "Automatikus e-mail emlékeztető engedélyezése",
+    "Core UI"
   ],
   "Enable BLAKE3 bit-rot verification": [
     "BLAKE3 bithiba (bit-rot) ellenőrzés bekapcsolása",
@@ -7407,6 +7491,10 @@
     "Kábel / Ethernet",
     "Core UI"
   ],
+  "EU (Default · mgeu.skillpass.space → api.eu.mailgun.net)": [
+    "EU (Alapértelmezett · mgeu.skillpass.space → api.eu.mailgun.net)",
+    "Core UI"
+  ],
   "EU Cosmos · Zero Big-Tech": [
     "EU Cosmos · 0 Big-Tech",
     "Settings & Auth"
@@ -7582,10 +7670,6 @@
   "Export error: {0}": [
     "Export hiba: {0}",
     "SpaceDeck & Store"
-  ],
-  "Export Preview PDF": [
-    "Előnézet mentése PDF-ként",
-    "Core UI"
   ],
   "Export-protected, AI-queryable corporate brand data source.": [
     "Külső letöltés ellen védett, AI-lekérdezhető céges arculati adatforrás.",
@@ -7934,6 +8018,10 @@
   "FilePass SafeCopy copy / move completed": [
     "FilePass SafeCopy másolás / áthelyezés elkészült",
     "AutoPass"
+  ],
+  "FilePass Sync": [
+    "FilePass Sync",
+    "Core UI"
   ],
   "FilePass Sync Share": [
     "FilePass Sync megosztás",
@@ -9133,10 +9221,6 @@
   ],
   "Images": [
     "Képek",
-    "Core UI"
-  ],
-  "IMAP / SMTP / HTTP API": [
-    "Ügyfél & cég levelezés",
     "Core UI"
   ],
   "IMAP Host (optional)": [
@@ -10759,6 +10843,26 @@
     "Levelezési protokoll & hitelesítés",
     "Core UI"
   ],
+  "Mailgun API (EU / Global · mgeu.skillpass.space)": [
+    "Mailgun API (EU / Globális · mgeu.skillpass.space)",
+    "Core UI"
+  ],
+  "Mailgun API Key": [
+    "Mailgun API Kulcs",
+    "Core UI"
+  ],
+  "Mailgun Domain": [
+    "Mailgun Domain",
+    "Core UI"
+  ],
+  "Mailgun EU/US, SMTP & IMAP": [
+    "Mailgun EU/US proxy, SMTP & IMAP",
+    "Core UI"
+  ],
+  "Mailgun Server Region": [
+    "Mailgun szerver régió",
+    "Core UI"
+  ],
   "Main Board": [
     "Fő tábla",
     "Core UI"
@@ -10917,6 +11021,14 @@
   ],
   "Max RAM usage (%)": [
     "Max RAM használat (%)",
+    "Core UI"
+  ],
+  "Max reminders": [
+    "Maximum emlékeztetők száma",
+    "Core UI"
+  ],
+  "Max reminders per envelope": [
+    "Max. emlékeztetők száma",
     "Core UI"
   ],
   "MB": [
@@ -11431,6 +11543,10 @@
     "Saját gépeim (1 kattintás)",
     "RemotePass"
   ],
+  "My Drafts ({0})": [
+    "Tervezeteim ({0})",
+    "Core UI"
+  ],
   "My Free SkillPass Digital ID": [
     "Saját 0 Ft SkillPass Digital ID",
     "Core UI"
@@ -11493,6 +11609,10 @@
   ],
   "Navy Ink": [
     "Éjkék tinta",
+    "Core UI"
+  ],
+  "Needs My Signature ({0})": [
+    "Nekem aláírásra ({0})",
     "Core UI"
   ],
   "Negotiation": [
@@ -11694,6 +11814,14 @@
   "New Project": [
     "Új Projekt",
     "TalkPass & AI"
+  ],
+  "New recipient email": [
+    "Új címzett e-mail",
+    "Core UI"
+  ],
+  "New recipient name": [
+    "Új címzett neve",
+    "Core UI"
   ],
   "New release": [
     "Új kiadás",
@@ -11959,8 +12087,8 @@
     "Nincs megjeleníthető gép.",
     "TalkPass & AI"
   ],
-  "No documents yet": [
-    "Még nincs aláírandó dokumentumod",
+  "No documents in this view": [
+    "Nincs megjeleníthető dokumentum ebben a nézetben",
     "Core UI"
   ],
   "No due date": [
@@ -12155,6 +12283,10 @@
     "Nincs exportálható oldal.",
     "Core UI"
   ],
+  "No PDF bytes.": [
+    "Nincs PDF tartalom.",
+    "Core UI"
+  ],
   "No peer devices yet. Copy the FilePass key above to your other machine!": [
     "Még nincs társgép. Másold át a fenti FilePass kulcsot a másik gépedre!",
     "Core UI"
@@ -12241,6 +12373,10 @@
   ],
   "No saved Multi-Rename snapshots yet.": [
     "Még nincs mentett Multi-Rename Snapshot.",
+    "Core UI"
+  ],
+  "No saved signing templates yet": [
+    "Még nincs mentett aláírási sablon",
     "Core UI"
   ],
   "No scans recorded yet. Start Quick Scan or Bit-Rot Check on any online drive.": [
@@ -12345,6 +12481,10 @@
   ],
   "Nominal": [
     "Normál",
+    "Core UI"
+  ],
+  "Non-EU / Global (mg.skillpass.space → api.mailgun.net)": [
+    "Nem EU / Globális (mg.skillpass.space → api.mailgun.net)",
     "Core UI"
   ],
   "none": [
@@ -14011,6 +14151,14 @@
     "Külön ablak",
     "Core UI"
   ],
+  "Portal access mode": [
+    "Portál hozzáférési mód",
+    "Core UI"
+  ],
+  "Portal auth policy": [
+    "Portál hozzáférés",
+    "Core UI"
+  ],
   "Position": [
     "Pozíció",
     "ContactsPass"
@@ -14290,6 +14438,10 @@
   "Project:": [
     "Projekt:",
     "AgentPass"
+  ],
+  "ProjectPass": [
+    "ProjectPass",
+    "Core UI"
   ],
   "ProjectPass — Projects & Tasks": [
     "ProjectPass — Projektek & Feladatok",
@@ -14759,6 +14911,10 @@
     "Legutóbbi commitok",
     "EditPass"
   ],
+  "Recipient name…": [
+    "Címzett neve…",
+    "Core UI"
+  ],
   "Recipients / Signers": [
     "Címzettek / Aláírók listája",
     "Core UI"
@@ -14943,6 +15099,34 @@
     "Marad:",
     "CopyPass"
   ],
+  "Remind": [
+    "Emlékeztető",
+    "Core UI"
+  ],
+  "Remind after (hours)": [
+    "Várakozási idő (óra)",
+    "Core UI"
+  ],
+  "Reminder ConnectPass channel": [
+    "Emlékeztető ConnectPass csatorna",
+    "Core UI"
+  ],
+  "Reminder Email": [
+    "Emlékeztető E-mail",
+    "AutoPass"
+  ],
+  "Reminder sent.": [
+    "Emlékeztető elküldve.",
+    "Core UI"
+  ],
+  "Reminder wait hours": [
+    "Emlékeztető várakozási idő órában",
+    "Core UI"
+  ],
+  "Reminder: a SignPass document is still awaiting signature. Open SignPass Home for details.": [
+    "Emlékeztető: egy SignPass dokumentum még aláírásra vár. Nyisd meg a SignPass Kezdőlapot a részletekért.",
+    "AutoPass"
+  ],
   "Remote": [
     "Távoli gép",
     "DrivePass"
@@ -15025,10 +15209,6 @@
   ],
   "Remove favorite": [
     "Eltávolítás a kedvencekből",
-    "Core UI"
-  ],
-  "Remove Field": [
-    "Kijelölt mező törlése",
     "Core UI"
   ],
   "Remove from favorite folders": [
@@ -15727,6 +15907,10 @@
     "Mentés (PNG + PSD)",
     "ScreenPass"
   ],
+  "Save / Download": [
+    "Mentés / Letöltés",
+    "Core UI"
+  ],
   "Save & Close": [
     "Mentés és bezárás",
     "EditPass"
@@ -15851,12 +16035,20 @@
     "Jelenlegi mentése sablonként",
     "Core UI"
   ],
+  "Save Preview PDF": [
+    "Előnézet mentése PDF-ként",
+    "Core UI"
+  ],
   "Save Protocol": [
     "Protokoll mentése",
     "AgentPass"
   ],
   "Save Redacted (.anon.png)": [
     "Kikockázott kép mentése (.anon.png)",
+    "Core UI"
+  ],
+  "Save Reminder Rules": [
+    "Emlékeztető szabály mentése",
     "Core UI"
   ],
   "Save Role": [
@@ -15870,6 +16062,10 @@
   "Save Sharing & Export Bundle": [
     "Megosztás & S3 Csomag Mentése",
     "DrivePass"
+  ],
+  "Save Signed PDF": [
+    "Aláírt PDF mentése",
+    "Core UI"
   ],
   "Save Squad": [
     "Squad mentése",
@@ -16459,6 +16655,10 @@
     "Kamera és mikrofon választása",
     "Core UI"
   ],
+  "Select channel…": [
+    "Válassz csatornát…",
+    "Core UI"
+  ],
   "Select display": [
     "Kijelző választása",
     "ScreenPass"
@@ -16583,6 +16783,14 @@
     "Küldés",
     "RemotePass"
   ],
+  "Send / Forward to Others": [
+    "Átküldés / Kiküldés másoknak aláírásra",
+    "Core UI"
+  ],
+  "Send / Share for Signature": [
+    "Kiküldés / Megosztás aláírásra",
+    "Core UI"
+  ],
   "Send & Export": [
     "Küldés és megosztás",
     "Core UI"
@@ -16655,10 +16863,6 @@
     "Kiküldés választott csatornán",
     "Core UI"
   ],
-  "Send via Selected Channels": [
-    "Kiküldés / Megosztás a kiválasztott csatornákon",
-    "Core UI"
-  ],
   "Sender + message text": [
     "Feladó + üzenet szövege",
     "Settings & Auth"
@@ -16705,6 +16909,10 @@
   ],
   "Sent · Awaiting": [
     "Kiküldve · Várakozik",
+    "Core UI"
+  ],
+  "Sent · In Progress ({0})": [
+    "Kiküldve · Folyamatban ({0})",
     "Core UI"
   ],
   "Sent screenshot to ClipPass!": [
@@ -17087,6 +17295,10 @@
     "Aláírva & Archiválva",
     "Core UI"
   ],
+  "Signed & Done ({0})": [
+    "Aláírva & Kész ({0})",
+    "Core UI"
+  ],
   "Signed & Sealed": [
     "Aláírva & Lezárva",
     "Core UI"
@@ -17115,6 +17327,10 @@
     "Aláírt partner bővítmények és céges munkatér sablonok",
     "SpaceDeck & Store"
   ],
+  "Signer access mode on sign.skillpass.space": [
+    "Aláírói hozzáférés a sign.skillpass.space portálon",
+    "Core UI"
+  ],
   "Signer email": [
     "Aláíró e-mail",
     "Core UI"
@@ -17129,6 +17345,10 @@
   ],
   "Signers": [
     "Aláírók",
+    "Core UI"
+  ],
+  "Signing portal URL copied.": [
+    "Aláírási portál link másolva.",
     "Core UI"
   ],
   "Signing provider": [
@@ -17159,9 +17379,17 @@
     "SignPass (0 Ft Digital ID, Vizuális E-Aláírás, QTSP & Szerződések)",
     "Core UI"
   ],
+  "SignPass Overdue Signature Reminder": [
+    "SignPass Lejárt Aláírási Emlékeztető",
+    "AutoPass"
+  ],
   "SignPass Pending Signatures Widget": [
     "SignPass Függő Aláírások Widget",
     "SpaceDeck & Store"
+  ],
+  "SignPass Signature Reminder": [
+    "SignPass Aláírási Emlékeztető",
+    "AutoPass"
   ],
   "Simple (SES)": [
     "Egyszerű (SES) — Belső jóváhagyás",
@@ -17339,9 +17567,25 @@
     "SkillPass.ID ismerősök (sub / @handle, vesszővel elválasztva)",
     "DrivePass"
   ],
+  "SkillPass.ID login required (saves signing key to account)": [
+    "Csak SkillPass.ID fiók (menti a felhasználó aláírókulcsát)",
+    "Core UI"
+  ],
   "SkillPass.ID Network Pulse Widget": [
     "SkillPass.ID Hálózati Pulzus Widget",
     "SpaceDeck & Store"
+  ],
+  "SkillPass.ID preferred or Email OTP": [
+    "SkillPass.ID ajánlott vagy e-mail OTP (rugalmas)",
+    "Core UI"
+  ],
+  "SkillPass.ID preferred or OTP": [
+    "SkillPass.ID ajánlott vagy OTP",
+    "Core UI"
+  ],
+  "SkillPass.ID required": [
+    "Csak SkillPass.ID belépés (kulcs mentése)",
+    "Core UI"
   ],
   "SkillPass.ID signed in": [
     "SkillPass.ID belépés sikeres",
@@ -18007,6 +18251,10 @@
     "Alkönyvtárak",
     "Core UI"
   ],
+  "Subdomains mgeu.skillpass.space and mg.skillpass.space proxy requests to Mailgun via allowed server IP.": [
+    "A mgeu.skillpass.space és mg.skillpass.space aldomainek engedélyezett szerver IP-n keresztül továbbítják a Mailgun kéréseket.",
+    "Core UI"
+  ],
   "Subheading": [
     "Alcím",
     "NotesPass"
@@ -18387,6 +18635,10 @@
     "Fotó készítése",
     "ScreenPass"
   ],
+  "TalkPass": [
+    "TalkPass",
+    "Core UI"
+  ],
   "TalkPass — Attach Files & Folders": [
     "TalkPass — Fájl & Mappa csatolása",
     "TalkPass & AI"
@@ -18746,6 +18998,10 @@
   "Templates": [
     "Kész sablonok",
     "AutoPass"
+  ],
+  "Templates ({0})": [
+    "Sablonok ({0})",
+    "Core UI"
   ],
   "Templates & Bulk": [
     "Sablonok & Tömeges küldés",
@@ -19581,6 +19837,10 @@
   ],
   "Use Local LLM/Vision": [
     "Lokális LLM/Vision használata",
+    "Core UI"
+  ],
+  "Use Template": [
+    "Használat",
     "Core UI"
   ],
   "used": [
@@ -20479,12 +20739,20 @@
     "Nagyítás",
     "Core UI"
   ],
+  "Zoom in preview": [
+    "Előnézet nagyítása",
+    "Core UI"
+  ],
   "Zoom out": [
     "Kicsinyítés",
     "AutoPass"
   ],
   "Zoom Out": [
     "Kicsinyítés",
+    "Core UI"
+  ],
+  "Zoom out preview": [
+    "Előnézet kicsinyítése",
     "Core UI"
   ]
 }

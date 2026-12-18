@@ -1107,6 +1107,8 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
                 updated_at_ms: now,
                 expires_at_ms: None,
                 completed_at_ms: None,
+                last_reminded_at_ms: None,
+                reminder_count: 0,
             };
             store.envelopes.insert(0, env.clone());
             crate::sign_pass::save_signpass_store(state, &store)?;
