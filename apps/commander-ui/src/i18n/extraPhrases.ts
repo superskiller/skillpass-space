@@ -1,4 +1,32 @@
-export type ExtraPhraseLocale = "de" | "es" | "tr" | "ro" | "sk" | "sr";
+export type ExtraPhraseLocale =
+  | "de"
+  | "es"
+  | "tr"
+  | "ro"
+  | "sk"
+  | "sr"
+  | "he"
+  | "ar"
+  | "fr"
+  | "ru"
+  | "uk"
+  | "pl"
+  | "cs"
+  | "el"
+  | "pt"
+  | "zh"
+  | "hi"
+  | "bn"
+  | "ja"
+  | "ko"
+  | "it"
+  | "vi"
+  | "nl"
+  | "da"
+  | "no"
+  | "sv"
+  | "bg"
+  | "hr";
 
 const EXTRA_PHRASE_LOADERS: Record<
   ExtraPhraseLocale,
@@ -10,6 +38,28 @@ const EXTRA_PHRASE_LOADERS: Record<
   ro: () => import("./phrases/ro.json"),
   sk: () => import("./phrases/sk.json"),
   sr: () => import("./phrases/sr.json"),
+  he: () => import("./phrases/he.json"),
+  ar: () => import("./phrases/ar.json"),
+  fr: () => import("./phrases/fr.json"),
+  ru: () => import("./phrases/ru.json"),
+  uk: () => import("./phrases/uk.json"),
+  pl: () => import("./phrases/pl.json"),
+  cs: () => import("./phrases/cs.json"),
+  el: () => import("./phrases/el.json"),
+  pt: () => import("./phrases/pt.json"),
+  zh: () => import("./phrases/zh.json"),
+  hi: () => import("./phrases/hi.json"),
+  bn: () => import("./phrases/bn.json"),
+  ja: () => import("./phrases/ja.json"),
+  ko: () => import("./phrases/ko.json"),
+  it: () => import("./phrases/it.json"),
+  vi: () => import("./phrases/vi.json"),
+  nl: () => import("./phrases/nl.json"),
+  da: () => import("./phrases/da.json"),
+  no: () => import("./phrases/no.json"),
+  sv: () => import("./phrases/sv.json"),
+  bg: () => import("./phrases/bg.json"),
+  hr: () => import("./phrases/hr.json"),
 };
 
 export const EXTRA_PHRASES: Record<ExtraPhraseLocale, Record<string, string>> = {
@@ -19,6 +69,28 @@ export const EXTRA_PHRASES: Record<ExtraPhraseLocale, Record<string, string>> = 
   ro: {},
   sk: {},
   sr: {},
+  he: {},
+  ar: {},
+  fr: {},
+  ru: {},
+  uk: {},
+  pl: {},
+  cs: {},
+  el: {},
+  pt: {},
+  zh: {},
+  hi: {},
+  bn: {},
+  ja: {},
+  ko: {},
+  it: {},
+  vi: {},
+  nl: {},
+  da: {},
+  no: {},
+  sv: {},
+  bg: {},
+  hr: {},
 };
 
 const loadedLocales = new Set<ExtraPhraseLocale>();

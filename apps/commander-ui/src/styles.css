@@ -4231,7 +4231,7 @@ kbd {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  max-height: 290px;
+  max-height: 340px;
   overflow-y: auto;
 }
 
@@ -4364,6 +4364,28 @@ kbd {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+[dir="rtl"] .lang-popover {
+  right: auto;
+  left: 0;
+}
+
+[dir="rtl"] .lang-popover-search-icon {
+  left: auto;
+  right: 9px;
+}
+
+[dir="rtl"] .lang-popover-search {
+  padding: 6px 28px 6px 10px;
+}
+
+[dir="rtl"] .lang-card,
+[dir="rtl"] .lang-popover-item {
+  text-align: right;
 }
 
 .lang-card {

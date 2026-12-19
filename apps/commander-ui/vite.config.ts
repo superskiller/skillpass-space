@@ -39,6 +39,9 @@ export default defineConfig({
           if (id.includes("/node_modules/@tanstack/react-virtual/")) {
             return "virtual-vendor";
           }
+          if (id.includes("/src/i18n/extraLocales")) {
+            return "i18n-core-locales";
+          }
           return undefined;
         },
       },

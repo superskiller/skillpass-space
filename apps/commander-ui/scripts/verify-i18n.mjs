@@ -6,7 +6,25 @@ import { extractPlaceholders, isHungarianLeak, scanCodebaseI18n } from "./i18n-a
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC_DIR = path.join(ROOT, "src");
 const PHRASES_DIR = path.join(SRC_DIR, "i18n", "phrases");
-const EXTRA_CODES = ["de", "es", "tr", "ro", "sk", "sr"];
+const EXTRA_CODES = [
+  "de", "es", "tr", "ro", "sk", "sr",
+  "he", "ar", "fr", "ru", "uk", "pl", "cs", "el", "pt", "zh",
+  "hi", "bn", "ja", "ko", "it", "vi", "nl", "da", "no", "sv", "bg", "hr",
+];
+
+const SCRIPT_PATTERNS = {
+  he: /[\u0590-\u05FF]/,
+  ar: /[\u0600-\u06FF]/,
+  ru: /[\u0400-\u04FF]/,
+  uk: /[\u0400-\u04FF]/,
+  bg: /[\u0400-\u04FF]/,
+  el: /[\u0370-\u03FF]/,
+  zh: /[\u4E00-\u9FFF]/,
+  ja: /[\u3040-\u30FF\u4E00-\u9FFF]/,
+  ko: /[\uAC00-\uD7AF\u1100-\u11FF]/,
+  hi: /[\u0900-\u097F]/,
+  bn: /[\u0980-\u09FF]/,
+};
 
 let failed = false;
 
@@ -69,7 +87,7 @@ if (!huKeys || !enKeys || huKeys.size === 0) {
     }
   }
   if (extraLocalesOk) {
-    reportPass("All 6 extra locales (de, es, tr, ro, sk, sr) in extraLocales.ts have 100% key parity");
+    reportPass(`All ${EXTRA_CODES.length} extra locales in extraLocales.ts have 100% key parity`);
   }
 }
 
@@ -139,6 +157,9 @@ for (const code of EXTRA_CODES) {
   const huLeaks = [];
   let multiWordTotal = 0;
   let multiWordTranslated = 0;
+  let scriptTotal = 0;
+  let scriptMatched = 0;
+  const scriptRx = SCRIPT_PATTERNS[code];
 
   for (const [enKey, huVal] of scan.phrases.entries()) {
     if (!Object.prototype.hasOwnProperty.call(dict, enKey)) {
@@ -161,6 +182,13 @@ for (const code of EXTRA_CODES) {
     if (enKey.includes(" ") && enKey.length > 12) {
       multiWordTotal++;
       if (val !== enKey) multiWordTranslated++;
+      if (scriptRx && enKey.length > 18 && !/https?:\/\/|local:\/\/\/|@|\.json|\.md|\.exe|\.dmg|CARGO_|meta-llama\//.test(enKey)) {
+        const alphaWords = enKey.match(/[A-Za-z]{4,}/g) || [];
+        if (alphaWords.length >= 2) {
+          scriptTotal++;
+          if (scriptRx.test(val)) scriptMatched++;
+        }
+      }
     }
   }
 
@@ -174,11 +202,15 @@ for (const code of EXTRA_CODES) {
     huLeaks.slice(0, 10).forEach((l) => console.error(`  HU_LEAK [${code}]: ${l}`));
   } else {
     const pct = ((multiWordTranslated / Math.max(1, multiWordTotal)) * 100).toFixed(1);
+    const scriptPct = scriptRx && scriptTotal > 0 ? (scriptMatched / scriptTotal) * 100 : 100;
     if (Number(pct) < 90) {
       reportFail(`phrases/${code}.json multi-word localization too low: ${pct}% (expected >= 90%)`);
+    } else if (scriptPct < 85) {
+      reportFail(`phrases/${code}.json native script coverage too low: ${scriptPct.toFixed(1)}% (expected >= 85%)`);
     } else {
+      const scriptInfo = scriptRx && scriptTotal > 0 ? `, ${scriptPct.toFixed(1)}% native script` : "";
       reportPass(
-        `phrases/${code}.json: 100% coverage (${scan.phrases.size} keys), 0 HU leaks, ${pct}% localized multi-word phrases`
+        `phrases/${code}.json: 100% coverage (${scan.phrases.size} keys), 0 HU leaks, ${pct}% localized multi-word phrases${scriptInfo}`
       );
     }
   }
@@ -203,4 +235,4 @@ if (!fs.existsSync(catalogPath)) {
 if (failed) {
   process.exit(1);
 }
-console.log("All AST & 8-language i18n verification checks passed.");
+console.log(`All AST & ${EXTRA_CODES.length + 2}-language i18n verification checks passed.`);

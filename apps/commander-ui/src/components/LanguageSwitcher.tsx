@@ -21,6 +21,7 @@ const TRICOLORS: Record<string, TricolorSpec> = {
   fr: { dir: "v", colors: ["#002395", "#FFFFFF", "#ED2939"] },
   it: { dir: "v", colors: ["#009246", "#FFFFFF", "#CE2B37"] },
   nl: { dir: "h", colors: ["#AE1C28", "#FFFFFF", "#21468B"] },
+  ru: { dir: "h", colors: ["#FFFFFF", "#0039A6", "#D52B1E"] },
   at: { dir: "h", colors: ["#ED2939", "#FFFFFF", "#ED2939"] },
   hr: { dir: "h", colors: ["#FF0000", "#FFFFFF", "#171796"] },
 };
@@ -290,6 +291,73 @@ export const LanguageFlag: React.FC<{
           <circle cx="9.5" cy="9" r="3" fill="#FFCC00" />
         </>
       );
+    case "he":
+    case "il":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#FFFFFF" />
+          <rect x="0" y="2.2" width="24" height="2.4" fill="#0038B8" />
+          <rect x="0" y="13.4" width="24" height="2.4" fill="#0038B8" />
+          <polygon
+            points="12,5.6 14.9,10.6 9.1,10.6"
+            fill="none"
+            stroke="#0038B8"
+            strokeWidth="0.9"
+          />
+          <polygon
+            points="12,12.4 14.9,7.4 9.1,7.4"
+            fill="none"
+            stroke="#0038B8"
+            strokeWidth="0.9"
+          />
+        </>
+      );
+    case "ar":
+    case "sa":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#006C35" />
+          <path
+            d="M6 7.2 H18 M8.5 5.4 Q12 8.2 15.5 5.4 M7 9.5 H17"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.1"
+            strokeLinecap="round"
+          />
+          <rect x="6.5" y="12.2" width="11" height="1.2" rx="0.6" fill="#FFFFFF" />
+          <rect x="15.2" y="11.4" width="1.1" height="2.8" rx="0.4" fill="#FFFFFF" />
+        </>
+      );
+    case "hi":
+    case "in":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="6" fill="#FF9933" />
+          <rect x="0" y="6" width="24" height="6" fill="#FFFFFF" />
+          <rect x="0" y="12" width="24" height="6" fill="#138808" />
+          <circle cx="12" cy="9" r="2.1" fill="none" stroke="#000080" strokeWidth="0.8" />
+          <circle cx="12" cy="9" r="0.55" fill="#000080" />
+        </>
+      );
+    case "bn":
+    case "bd":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#006A4E" />
+          <circle cx="10.8" cy="9" r="4.6" fill="#F42A41" />
+        </>
+      );
+    case "vi":
+    case "vn":
+      return renderSvg(
+        <>
+          <rect x="0" y="0" width="24" height="18" fill="#DA251D" />
+          <polygon
+            points="12,4.2 13.3,8.1 17.4,8.1 14.1,10.5 15.4,14.4 12,12 8.6,14.4 9.9,10.5 6.6,8.1 10.7,8.1"
+            fill="#FFFF00"
+          />
+        </>
+      );
     case "ch":
       return renderSvg(
         <>
@@ -416,8 +484,21 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
           </div>
         </div>
 
+        {languages.length > 10 && (
+          <div className="lang-popover-search-wrap" style={{ marginBottom: 8 }}>
+            <Search size={13} className="lang-popover-search-icon" />
+            <input
+              type="search"
+              className="lang-popover-search"
+              placeholder={`${activeItem.name} / ${activeItem.code.toUpperCase()}...`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+        )}
+
         <div className="lang-cards-grid" role="radiogroup" aria-label={t("settings.lang_label")}>
-          {languages.map((l) => {
+          {filtered.map((l) => {
             const active = l.code === activeCode;
             return (
               <button

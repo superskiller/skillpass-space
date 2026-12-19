@@ -9,7 +9,11 @@ import esbuild from "../node_modules/esbuild/lib/main.js";
 import { extractPlaceholders, isHungarianLeak, scanCodebaseI18n } from "./i18n-ast-extract.mjs";
 
 const UI_ROOT = path.resolve(import.meta.dirname, "..");
-const EXTRA_CODES = ["de", "es", "tr", "ro", "sk", "sr"];
+const EXTRA_CODES = [
+  "de", "es", "tr", "ro", "sk", "sr",
+  "he", "ar", "fr", "ru", "uk", "pl", "cs", "el", "pt", "zh",
+  "hi", "bn", "ja", "ko", "it", "vi", "nl", "da", "no", "sv", "bg", "hr",
+];
 const ALL_CODES = ["hu", "en", ...EXTRA_CODES];
 
 let core;
@@ -45,7 +49,7 @@ after(() => {
 });
 
 describe("SkillPass i18n Core & Built-in Locales", () => {
-  test("all 8 built-in locales share exact key parity and non-empty strings", () => {
+  test("all 30 built-in locales share exact key parity and non-empty strings", () => {
     const huKeys = Object.keys(core.BUILTIN_LOCALES.hu).sort();
     assert.ok(huKeys.length >= 300, `Expected >= 300 keys, got ${huKeys.length}`);
 
@@ -71,10 +75,30 @@ describe("SkillPass i18n Core & Built-in Locales", () => {
     assert.equal(core.bcp47ForLang("ro"), "ro-RO");
     assert.equal(core.bcp47ForLang("sk"), "sk-SK");
     assert.equal(core.bcp47ForLang("sr"), "sr-RS");
+    assert.equal(core.bcp47ForLang("he"), "he-IL");
+    assert.equal(core.bcp47ForLang("ar"), "ar-SA");
     assert.equal(core.bcp47ForLang("fr"), "fr-FR");
+    assert.equal(core.bcp47ForLang("ru"), "ru-RU");
     assert.equal(core.bcp47ForLang("uk"), "uk-UA");
+    assert.equal(core.bcp47ForLang("pl"), "pl-PL");
+    assert.equal(core.bcp47ForLang("cs"), "cs-CZ");
+    assert.equal(core.bcp47ForLang("el"), "el-GR");
+    assert.equal(core.bcp47ForLang("pt"), "pt-PT");
+    assert.equal(core.bcp47ForLang("zh"), "zh-CN");
+    assert.equal(core.bcp47ForLang("hi"), "hi-IN");
+    assert.equal(core.bcp47ForLang("bn"), "bn-BD");
     assert.equal(core.bcp47ForLang("ja"), "ja-JP");
+    assert.equal(core.bcp47ForLang("ko"), "ko-KR");
+    assert.equal(core.bcp47ForLang("it"), "it-IT");
+    assert.equal(core.bcp47ForLang("vi"), "vi-VN");
+    assert.equal(core.bcp47ForLang("nl"), "nl-NL");
+    assert.equal(core.bcp47ForLang("da"), "da-DK");
+    assert.equal(core.bcp47ForLang("no"), "nb-NO");
+    assert.equal(core.bcp47ForLang("sv"), "sv-SE");
+    assert.equal(core.bcp47ForLang("bg"), "bg-BG");
+    assert.equal(core.bcp47ForLang("hr"), "hr-HR");
     assert.equal(core.isRtlLocale("ar"), true);
+    assert.equal(core.isRtlLocale("he"), true);
     assert.equal(core.isRtlLocale("he-IL"), true);
     assert.equal(core.isRtlLocale("fr"), false);
   });
@@ -136,8 +160,8 @@ describe("SkillPass i18n Core & Built-in Locales", () => {
   });
 });
 
-describe("6-Language Phrase Dictionaries & Screenshot Regression Coverage", () => {
-  test("NotesPass, Topbar, Rail & Widget strings translate natively in Turkish (tr) and German (de)", () => {
+describe("28-Extra-Language Phrase Dictionaries & Screenshot Regression Coverage", () => {
+  test("NotesPass, Topbar, Rail & Widget strings translate natively across core and new languages", () => {
     const scan = scanCodebaseI18n(UI_ROOT);
     const screenshotEnglishKeys = [
       "Notes, tag studio & live ProjectPass task links",
@@ -166,16 +190,19 @@ describe("6-Language Phrase Dictionaries & Screenshot Regression Coverage", () =
     for (const enKey of screenshotEnglishKeys) {
       const hu = scan.phrases.get(enKey);
       assert.ok(hu, `Expected "${enKey}" to exist in codebase AST scan`);
-      const trVal = core.translatePair("tr", hu, enKey);
-      const deVal = core.translatePair("de", hu, enKey);
-      assert.notEqual(trVal, enKey, `Turkish must not fall back to English for "${enKey}"`);
-      assert.notEqual(trVal, hu, `Turkish must not equal Hungarian for "${enKey}"`);
-      assert.notEqual(deVal, enKey, `German must not fall back to English for "${enKey}"`);
-      assert.notEqual(deVal, hu, `German must not equal Hungarian for "${enKey}"`);
+      for (const sampleLang of ["tr", "de", "he", "ar", "fr", "ja", "zh", "uk", "hi", "hr"]) {
+        const val = core.translatePair(sampleLang, hu, enKey);
+        const isExactCognate =
+          sampleLang === "fr" && (enKey === "volumes" || enKey === "Contacts");
+        if (!isExactCognate) {
+          assert.notEqual(val, enKey, `${sampleLang} must not fall back to English for "${enKey}"`);
+        }
+        assert.notEqual(val, hu, `${sampleLang} must not equal Hungarian for "${enKey}"`);
+      }
     }
   });
 
-  test("all 6 phrase JSONs cover 100% of AST phrases with matching placeholders & real localization", () => {
+  test("all 28 phrase JSONs cover 100% of AST phrases with matching placeholders & real localization", () => {
     const scan = scanCodebaseI18n(UI_ROOT);
     for (const code of EXTRA_CODES) {
       const dict = core.EXTRA_PHRASES[code];

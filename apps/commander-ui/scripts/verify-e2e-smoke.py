@@ -26,7 +26,7 @@ def load_phrases(lang: str) -> dict:
         return json.load(f)
 
 
-def assert_localized_shell_and_notes(browser, base_url: str, lang: str, expected_html_lang: str) -> None:
+def assert_localized_shell_and_notes(browser, base_url: str, lang: str, expected_html_lang: str, expected_dir: str = "ltr") -> None:
     phrases = load_phrases(lang)
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     page = ctx.new_page()
@@ -50,6 +50,8 @@ def assert_localized_shell_and_notes(browser, base_url: str, lang: str, expected
 
     doc_lang = page.evaluate("document.documentElement.lang")
     assert doc_lang == expected_html_lang, f"[{lang}] Expected <html lang='{expected_html_lang}'>, got: {doc_lang}"
+    doc_dir = page.evaluate("document.documentElement.dir || 'ltr'")
+    assert doc_dir == expected_dir, f"[{lang}] Expected <html dir='{expected_dir}'>, got: {doc_dir}"
 
     # Verify Topbar + Left Rail + Widget strip localized strings (using exact phrase dictionary)
     shell_keys = ["This workspace", "Everywhere", "New workspace", "Contacts"]
@@ -149,7 +151,11 @@ def assert_localized_shell_and_notes(browser, base_url: str, lang: str, expected
         assert leak not in placeholders, f"[{lang}] Untranslated string leaked in NotesPass placeholder: '{leak}'"
 
     assert_no_alerts_or_errors(page, errors, f"Desktop {lang} NotesPass")
-    print(f"PASS: Desktop 1440x900 {lang} ({expected_html_lang}) Topbar, Rail & NotesPass 100% localized (0 leaks)")
+    overflow_lang = page.evaluate(
+        "document.documentElement.scrollWidth > document.documentElement.clientWidth + 2"
+    )
+    assert not overflow_lang, f"[{lang}] Desktop has horizontal overflow"
+    print(f"PASS: Desktop 1440x900 {lang} ({expected_html_lang}, dir={expected_dir}) Topbar, Rail & NotesPass 100% localized (0 leaks, 0 overflow)")
     ctx.close()
 
 
@@ -284,9 +290,12 @@ def main() -> int:
                 print("PASS: Mobile 390x844 English layout, <html lang='en-US'> & single-row topbar (0 overflow)")
                 mctx.close()
 
-                # 4. Desktop (1440x900) Turkish (tr) & German (de) Live Localization & NotesPass Checks
-                assert_localized_shell_and_notes(browser, base_url, "tr", "tr-TR")
-                assert_localized_shell_and_notes(browser, base_url, "de", "de-DE")
+                # 4. Desktop (1440x900) TR, DE, HE (RTL), AR (RTL) & JA Live Localization & NotesPass Checks
+                assert_localized_shell_and_notes(browser, base_url, "tr", "tr-TR", "ltr")
+                assert_localized_shell_and_notes(browser, base_url, "de", "de-DE", "ltr")
+                assert_localized_shell_and_notes(browser, base_url, "he", "he-IL", "rtl")
+                assert_localized_shell_and_notes(browser, base_url, "ar", "ar-SA", "rtl")
+                assert_localized_shell_and_notes(browser, base_url, "ja", "ja-JP", "ltr")
 
                 # 5. Live LanguageSwitcher check (HU -> TR live switch on NotesPass without reload)
                 sctx = browser.new_context(viewport={"width": 1440, "height": 900})

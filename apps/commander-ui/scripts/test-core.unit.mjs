@@ -505,7 +505,7 @@ describe("Security, Build & Bundle Budgets", () => {
     assert.match(target, /^ES202[3-9]|ESNext$/);
   });
 
-  test("production dist/ keeps main index chunk under 1.2 MB and splits 6 lazy phrase chunks", () => {
+  test("production dist/ keeps main index chunk under 1.2 MB and splits 28 lazy phrase chunks", () => {
     const assetsDir = path.join(UI_ROOT, "dist/assets");
     if (!fs.existsSync(assetsDir)) return;
     const files = fs.readdirSync(assetsDir);
@@ -516,7 +516,12 @@ describe("Security, Build & Bundle Budgets", () => {
       sizeBytes < 1_200_000,
       `Initial bundle ${indexJs} is ${(sizeBytes / 1024).toFixed(1)} KB; expected < 1200 KB (i18n must stay lazy-loaded)`
     );
-    for (const locale of ["de", "es", "ro", "sk", "sr", "tr", "catalog"]) {
+    for (const locale of [
+      "de", "es", "ro", "sk", "sr", "tr",
+      "he", "ar", "fr", "ru", "uk", "pl", "cs", "el", "pt", "zh",
+      "hi", "bn", "ja", "ko", "it", "vi", "nl", "da", "no", "sv", "bg", "hr",
+      "catalog",
+    ]) {
       const chunk = files.find((f) => new RegExp(`^${locale}-.*\\.js$`).test(f));
       assert.ok(chunk, `Expected lazy i18n chunk ${locale}-*.js in dist/assets/`);
     }
