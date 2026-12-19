@@ -1,0 +1,803 @@
+/* ==========================================================================
+   SkillPass Space — Design Kit v4 (Canonical Minimalist White Standard)
+   Cross-platform parity for macOS, Windows, Linux, Tablet, Android & iOS.
+   Imported LAST in main.tsx to enforce uniform control heights, typography,
+   3px left accent stripes, overflow containment, and graceful truncation.
+   ========================================================================== */
+
+:root {
+  /* Spacing Scale */
+  --sp-space-1: 4px;
+  --sp-space-2: 8px;
+  --sp-space-3: 12px;
+  --sp-space-4: 16px;
+  --sp-space-5: 20px;
+  --sp-space-6: 24px;
+
+  /* Control Height Scale */
+  --sp-ctrl-h-xs: 26px;
+  --sp-ctrl-h-sm: 32px;
+  --sp-ctrl-h: 34px;
+  --sp-ctrl-h-lg: 38px;
+
+  /* Radius Scale */
+  --sp-radius-sm: 6px;
+  --sp-radius-md: 8px;
+  --sp-radius-lg: 12px;
+  --sp-radius-pill: 999px;
+
+  /* Canonical Accent Palette */
+  --sp-accent-blue: #2563eb;
+  --sp-accent-emerald: #10b981;
+  --sp-accent-amber: #f59e0b;
+  --sp-accent-violet: #7c3aed;
+  --sp-accent-rose: #ef4444;
+  --sp-accent-sky: #0ea5e9;
+  --sp-accent-slate: #64748b;
+
+  /* Elevation */
+  --sp-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --sp-shadow-card-hover: 0 4px 14px rgba(15, 23, 42, 0.07);
+}
+
+[data-theme="dark"] {
+  --sp-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --sp-shadow-card-hover: 0 6px 18px rgba(0, 0, 0, 0.34);
+}
+
+/* ---------- 1. Root View Scroll Constraints (Fixes AgentPass/ModelPass Clip) ---------- */
+.superapp-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.agp-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------- 2. Global Control Height, Font & Radius Parity ---------- */
+:is(
+  .suite-page,
+  .superapp-view,
+  .superapp-split,
+  .vault-view,
+  .crm-v2-shell,
+  .drive-detail-card,
+  .sp-surface-card,
+  .modal-box,
+  .prj-task-composer,
+  .prj-toolbar,
+  .agp-toolbar,
+  .mp-toolbar,
+  .crm-log-form
+) :is(
+  select,
+  input[type="text"],
+  input[type="search"],
+  input[type="email"],
+  input[type="url"],
+  input[type="tel"],
+  input[type="number"],
+  input[type="date"],
+  input[type="password"],
+  input:not([type])
+):not(.agp-search-field input):not(.superapp-search input):not(.crm-v2-search input) {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.25;
+  height: var(--sp-ctrl-h);
+  min-height: var(--sp-ctrl-h);
+  padding: 0 10px;
+  border-radius: var(--sp-radius-md);
+  border: 1px solid var(--border-strong, var(--border));
+  background: var(--panel);
+  color: var(--text);
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
+/* Keep embedded search inputs crisp inside their outer pill/box */
+.superapp-search input,
+.agp-search-field input,
+.crm-v2-search input {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.25;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.superapp-search,
+.agp-search-field {
+  height: var(--sp-ctrl-h);
+  min-height: var(--sp-ctrl-h);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: var(--sp-radius-md);
+  box-sizing: border-box;
+}
+
+/* Textareas remain resizable and auto-height */
+:is(.suite-page, .superapp-view, .vault-view, .clippass-detail, .modal-box) textarea {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  height: auto;
+  min-height: 76px;
+  padding: 8px 10px;
+  border-radius: var(--sp-radius-md);
+  border: 1px solid var(--border-strong, var(--border));
+  background: var(--panel);
+  color: var(--text);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+/* Consistent Button Heights & Radius (No stray pill vs square mismatches) */
+.btn-primary,
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  height: var(--sp-ctrl-h);
+  min-height: var(--sp-ctrl-h);
+  padding: 0 12px;
+  border-radius: var(--sp-radius-md);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.btn-sm,
+.btn-sm.primary,
+.btn-primary.btn-sm,
+.btn-secondary.btn-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  height: var(--sp-ctrl-h-sm);
+  min-height: var(--sp-ctrl-h-sm);
+  padding: 0 11px;
+  border-radius: var(--sp-radius-md);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.btn-xs,
+.btn-xs.primary,
+.btn-primary.btn-xs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  height: var(--sp-ctrl-h-xs);
+  min-height: var(--sp-ctrl-h-xs);
+  padding: 0 8px;
+  border-radius: var(--sp-radius-sm);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+/* Segmented Tabs Match .btn-sm Height Cleanly (TalkPass header parity) */
+.seg-group {
+  display: inline-flex;
+  align-items: center;
+  height: var(--sp-ctrl-h-sm);
+  min-height: var(--sp-ctrl-h-sm);
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--sp-radius-md);
+  background: var(--panel-alt, #f1f5f9);
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.seg-group::-webkit-scrollbar {
+  display: none;
+}
+
+.seg-group .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: calc(var(--sp-ctrl-h-sm) - 6px);
+  padding: 0 10px;
+  border-radius: var(--sp-radius-sm);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+/* BrainPass / RolePass / MonitorPass / ConnectPass Header Alignment */
+.vault-title {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vault-title h2 {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.vault-title p {
+  margin: 2px 0 0;
+}
+
+/* ---------- 3. Universal Card Accent Stripe Rule (3px Left Accent) ---------- */
+.sp-card-accent {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sp-card-stripe, var(--brand));
+  border-radius: var(--sp-radius-lg);
+  box-shadow: var(--sp-shadow-card);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.sp-card-accent.is-interactive {
+  cursor: pointer;
+}
+
+.sp-card-accent.is-interactive:hover {
+  box-shadow: var(--sp-shadow-card-hover);
+}
+
+/* Unify NotesPass cards to exact ProjectPass 3px left accent stripe */
+.keep-card,
+.keep-card[data-color],
+.keep-card.friendly,
+.keep-card.friendly[data-color] {
+  background: var(--panel) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--sp-radius-lg);
+  box-shadow: var(--sp-shadow-card);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.keep-card[data-color="amber"] { border-left: 3px solid var(--sp-accent-amber) !important; }
+.keep-card[data-color="emerald"] { border-left: 3px solid var(--sp-accent-emerald) !important; }
+.keep-card[data-color="sky"] { border-left: 3px solid var(--sp-accent-sky) !important; }
+.keep-card[data-color="violet"] { border-left: 3px solid var(--sp-accent-violet) !important; }
+.keep-card[data-color="rose"] { border-left: 3px solid var(--sp-accent-rose) !important; }
+.keep-card.friendly[data-color="blue"],
+.keep-card[data-color="blue"] { border-left: 3px solid var(--sp-accent-blue) !important; }
+
+.keep-card.has-accent {
+  padding-left: 16px !important;
+  border-color: var(--border) !important;
+  border-left: 3px solid var(--note-accent, var(--brand)) !important;
+}
+
+.keep-card-spine {
+  display: none !important;
+}
+
+.keep-card.is-task-card:not(.has-accent) {
+  border-color: var(--border) !important;
+  border-left: 3px solid var(--brand) !important;
+}
+
+/* Unify ClipPass cards to 3px left accent stripe */
+.clippass-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sp-card-stripe, var(--sp-accent-slate));
+  border-radius: var(--sp-radius-lg);
+  box-shadow: var(--sp-shadow-card);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.clippass-card.active {
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--border));
+  border-left: 3px solid var(--brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 14%, transparent);
+}
+
+.clippass-detail-editor {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Unify AgentPass cards to 3px left accent stripe (no thick top border) */
+.agp-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sp-card-stripe, var(--border-strong));
+  border-radius: var(--sp-radius-lg);
+  box-shadow: var(--sp-shadow-card);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.agp-card.fit-optimal { border-left-color: var(--sp-accent-emerald); }
+.agp-card.fit-tight { border-left-color: var(--sp-accent-amber); }
+.agp-card.fit-incompatible { border-left-color: var(--sp-accent-rose); }
+
+/* Fix AgentPass 4-step architecture bar title/subtitle spacing */
+.agent-flow-step > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+/* Unify ModelPass cards to 3px left accent stripe */
+.mp-model-card,
+.mp-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sp-card-stripe, var(--border-strong));
+  border-radius: var(--sp-radius-lg);
+  box-shadow: var(--sp-shadow-card);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.mp-model-card.verdict-optimal,
+.mp-card.verdict-optimal,
+.mp-card[data-verdict="optimal"] {
+  border-left-color: var(--sp-accent-emerald) !important;
+}
+
+.mp-model-card.verdict-tight,
+.mp-card.verdict-tight,
+.mp-card[data-verdict="tight"] {
+  border-left-color: var(--sp-accent-amber) !important;
+}
+
+.mp-model-card.verdict-incompatible,
+.mp-card.verdict-incompatible,
+.mp-card[data-verdict="incompatible"] {
+  border-left-color: var(--sp-accent-rose) !important;
+}
+
+/* ---------- 4. ProjectPass Spacing & OrganigramPass Containment ---------- */
+.prj-toolbar {
+  margin-bottom: 10px;
+  row-gap: 8px;
+  column-gap: 8px;
+}
+
+.prj-task-composer {
+  margin-bottom: 14px;
+  row-gap: 8px;
+  column-gap: 8px;
+}
+
+.kanban-board {
+  margin-top: 2px;
+}
+
+.org-device-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+
+.org-device-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+
+.org-device-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- 5. Universal Card Overflow Containment & Truncation ---------- */
+.sp-surface-card,
+.drive-detail-card,
+.crm-rel-card,
+.org-device-card,
+.agp-kpi-card {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.sp-ellipsis {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-ellipsis-inline {
+  display: inline-block;
+  vertical-align: bottom;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-ellipsis:hover,
+.sp-ellipsis-inline:hover {
+  color: var(--brand);
+}
+
+/* Smooth Horizontal Scroll with Graceful Edge Fade (e.g. Drives Strip) */
+.sp-scroll-fade-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 20px;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 26px), transparent 100%);
+}
+
+/* Wrapped Toolbar & Module Header Actions Breathing Room */
+.sp-toolbar-wrap,
+.sp-mod-actions,
+.sp-mod-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 8px;
+  column-gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sp-mod-header {
+  gap: 16px;
+  row-gap: 12px;
+}
+
+.sp-mod-header .sp-mod-actions {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .sp-mod-header .sp-mod-actions {
+    justify-content: flex-start;
+  }
+}
+
+.sp-mod-header .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--sp-ctrl-h-sm);
+  width: var(--sp-ctrl-h-sm);
+  border-radius: var(--sp-radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+/* ContactsPass CRM & Activity Log Form Parity */
+.crm-log-form,
+.crm-interaction-form,
+.crm-quick-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 8px;
+  column-gap: 8px;
+}
+
+/* ---------- 6. Design Kit Reusable Primitives ---------- */
+.sp-option-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.sp-option-card:hover {
+  border-color: var(--border-strong);
+}
+
+.sp-option-card.is-active {
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--border));
+  background: color-mix(in srgb, var(--brand-soft, #eff6ff) 55%, var(--panel));
+}
+
+.sp-option-card-main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sp-kit-icon-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sp-kit-icon-badge.sm {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.sp-kit-icon-badge.lg {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+}
+
+.sp-wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sp-wizard-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  font-family: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.sp-wizard-step:hover {
+  border-color: var(--border-strong);
+}
+
+.sp-wizard-step.active {
+  border-color: var(--brand);
+  background: var(--brand-soft, rgba(37, 99, 235, 0.08));
+}
+
+.sp-wizard-step.done {
+  border-color: color-mix(in srgb, var(--sp-accent-emerald) 50%, var(--border));
+}
+
+.sp-wizard-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: var(--panel-alt, #f1f5f9);
+  color: var(--muted);
+}
+
+.sp-wizard-step.active .sp-wizard-num {
+  background: var(--brand);
+  color: #fff;
+}
+
+.sp-wizard-step.done .sp-wizard-num {
+  background: var(--sp-accent-emerald);
+  color: #fff;
+}
+
+.sp-wizard-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sp-wizard-label strong {
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.sp-wizard-label span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sp-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--sp-radius-pill);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.12s ease;
+}
+
+.sp-filter-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.sp-filter-pill.active {
+  background: var(--brand-soft, rgba(37, 99, 235, 0.12));
+  border-color: color-mix(in srgb, var(--brand) 48%, transparent);
+  color: var(--brand);
+}
+
+.sp-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 32px 20px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--sp-radius-lg);
+  background: var(--panel);
+}
+
+.sp-perm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sp-perm-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  min-width: 0;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.sp-perm-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--sp-shadow-card);
+}
+
+.sp-perm-card.active {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--border));
+  border-left: 3px solid var(--brand);
+  background: color-mix(in srgb, var(--brand-soft, #eff6ff) 60%, var(--panel));
+}
+
+.sp-suit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--sp-radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sp-suit-badge.optimal {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.34);
+}
+
+.sp-suit-badge.tight {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.34);
+}
+
+.sp-suit-badge.incompatible {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+[data-theme="dark"] .sp-suit-badge.optimal { color: #34d399; }
+[data-theme="dark"] .sp-suit-badge.tight { color: #fbbf24; }
+[data-theme="dark"] .sp-suit-badge.incompatible { color: #f87171; }
+
+@media (max-width: 767px) {
+  .sp-wizard-steps,
+  .sp-perm-grid {
+    grid-template-columns: 1fr;
+  }
+}

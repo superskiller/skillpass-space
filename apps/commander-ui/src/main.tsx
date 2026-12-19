@@ -11,6 +11,7 @@ import "./styles/talk-bubble.css";
 import "./styles/browse-pass.css";
 import "./styles/space-deck.css";
 import "./styles/modern-web.css";
+import "./styles/design-kit.css";
 
 async function bootstrap() {
   await ensureExtraPhrasesLoaded(getActiveUiLang());

@@ -601,6 +601,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
                 <div
                   key={it.id}
                   className={`clippass-card ${isSelected ? "active" : ""}`}
+                  style={{ "--sp-card-stripe": meta.color } as React.CSSProperties}
                   onClick={() => setSelectedId(it.id)}
                 >
                   <div className="clippass-card-top">

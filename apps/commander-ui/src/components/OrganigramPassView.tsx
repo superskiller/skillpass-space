@@ -889,7 +889,10 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
                   ).map(([deptName, members]) => (
                     <div key={deptName} className="sp-surface-card">
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                        <strong>🏛 {deptName}</strong>
+                        <strong style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                          <Building2 size={14} color="#2563eb" />
+                          <span className="sp-ellipsis" title={deptName}>{deptName}</span>
+                        </strong>
                         <span className="pill-badge">{members.length}</span>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -903,8 +906,9 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
               {/* External Suppliers Connected to Organization */}
               <div className="sp-surface-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <strong>
-                    🚚 {tr("Külső beszállítók & Partnerek a szervezetben", "External Suppliers & Partners")} (
+                  <strong style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <Building2 size={15} color="#2563eb" />
+                    {tr("Külső beszállítók & Partnerek a szervezetben", "External Suppliers & Partners")} (
                     {externalSuppliers.length})
                   </strong>
                   <button
@@ -929,21 +933,23 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
                       const supDevs = devicesForCompany(sup);
                       const supRoles = rolesForSubject(sup.id, sup.name, sup.email);
                       return (
-                        <div key={sup.id} className="crm-rel-card">
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                            <strong>{sup.name}</strong>
+                        <div key={sup.id} className="crm-rel-card" style={{ borderLeft: "3px solid #2563eb" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, minWidth: 0 }}>
+                            <strong className="sp-ellipsis" title={sup.name} style={{ flex: 1 }}>{sup.name}</strong>
                             {sup.org_department && (
-                              <span className="pill-badge">🏛 {sup.org_department}</span>
+                              <span className="pill-badge sp-ellipsis-inline" title={sup.org_department} style={{ maxWidth: 140 }}>
+                                {sup.org_department}
+                              </span>
                             )}
                           </div>
-                          <div className="muted-sm">
+                          <div className="muted-sm sp-ellipsis" title={`${sup.industry || tr("Külső partner", "External Partner")}${sup.tax_number ? ` · ${sup.tax_number}` : ""}`}>
                             {sup.industry || tr("Külső partner", "External Partner")}
                             {sup.tax_number ? ` · ${sup.tax_number}` : ""}
                           </div>
                           <div className="crm-chip-cloud">
-                            <span className="pill-badge">👤 {supPeople.length}</span>
-                            <span className="pill-badge">💻 {supDevs.length}</span>
-                            <span className="pill-badge">🛡 {supRoles.length}</span>
+                            <span className="pill-badge"><Users size={11} /> {supPeople.length}</span>
+                            <span className="pill-badge"><Laptop size={11} /> {supDevs.length}</span>
+                            <span className="pill-badge"><ShieldCheck size={11} /> {supRoles.length}</span>
                           </div>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
                             <button
@@ -1027,37 +1033,52 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
                     return (
                       <div
                         key={d.id}
-                        className="sp-surface-card"
-                        style={{ borderLeft: `4px solid ${d.color || "#2563eb"}` }}
+                        className="sp-surface-card org-device-card"
+                        style={{ borderLeft: `3px solid ${d.color || "#2563eb"}` }}
                       >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                            {isMob ? <Smartphone size={17} /> : <Laptop size={17} />}
-                            <div>
-                              <strong style={{ fontSize: 14 }}>{d.custom_name || d.device_name}</strong>
-                              <div className="muted-sm">
-                                {d.device_name} · {d.os || "OS"}
-                              </div>
+                        <div className="org-device-card-head">
+                          <span
+                            className="sp-kit-icon-badge"
+                            style={{
+                              background: "rgba(37, 99, 235, 0.1)",
+                              color: d.color || "#2563eb",
+                            }}
+                          >
+                            {isMob ? <Smartphone size={16} /> : <Laptop size={16} />}
+                          </span>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <strong
+                              className="sp-ellipsis"
+                              title={d.custom_name || d.device_name}
+                              style={{ fontSize: 14, lineHeight: 1.3 }}
+                            >
+                              {d.custom_name || d.device_name}
+                            </strong>
+                            <div
+                              className="muted-sm sp-ellipsis"
+                              title={`${d.device_name} · ${d.os || "OS"}`}
+                            >
+                              {d.device_name} · {d.os || "OS"}
                             </div>
                           </div>
-                          <div style={{ display: "flex", gap: 6 }}>
+                        </div>
+                        <div className="org-device-card-actions">
+                          <button
+                            type="button"
+                            className="btn-xs primary"
+                            onClick={() => openDeviceAssignModal(d)}
+                          >
+                            {tr("Kiosztás", "Assign")}
+                          </button>
+                          {onOpenMonitorPass && (
                             <button
                               type="button"
-                              className="btn-xs primary"
-                              onClick={() => openDeviceAssignModal(d)}
+                              className="btn-xs"
+                              onClick={() => onOpenMonitorPass(d.device_name)}
                             >
-                              {tr("Kiosztás", "Assign")}
+                              MonitorPass ↗
                             </button>
-                            {onOpenMonitorPass && (
-                              <button
-                                type="button"
-                                className="btn-xs"
-                                onClick={() => onOpenMonitorPass(d.device_name)}
-                              >
-                                MonitorPass ↗
-                              </button>
-                            )}
-                          </div>
+                          )}
                         </div>
 
                         <div className="crm-role-kv-grid">

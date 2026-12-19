@@ -35,6 +35,7 @@ import type {
 } from "../types/api";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { KitOptionToggleCard } from "./DesignKit";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 
 interface QueuePassViewProps {
@@ -786,33 +787,35 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
             </div>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
-            <label className="modal-check">
-              <input
-                type="checkbox"
-                checked={pqEncrypted}
-                onChange={(e) => setPqEncrypted(e.target.checked)}
-              />
-              <Lock size={13} />
-              <span>
-                {tr(
-                  "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés — a távoli gép nem látja a fájlokat",
-                  "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 blind sharding"
-                )}
-              </span>
-            </label>
-            <label className="modal-check">
-              <input
-                type="checkbox"
-                checked={executeImmediately}
-                onChange={(e) => setExecuteImmediately(e.target.checked)}
-              />
-              <Play size={13} />
-              <span>
-                {tr("Létrehozás után azonnali futtatás a hálózaton", "Execute immediately after creating job")}
-              </span>
-            </label>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+            <KitOptionToggleCard
+              checked={pqEncrypted}
+              onChange={setPqEncrypted}
+              icon={<Lock size={15} />}
+              iconBg="rgba(16, 185, 129, 0.12)"
+              iconColor="#10b981"
+              title={tr(
+                "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés",
+                "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 blind sharding"
+              )}
+              description={tr(
+                "A távoli gép nem látja a fájlok eredeti tartalmát, csak titkosított szeleteket dolgoz fel.",
+                "Remote workers never see plaintext files — only encrypted blind shards."
+              )}
+            />
+            <KitOptionToggleCard
+              checked={executeImmediately}
+              onChange={setExecuteImmediately}
+              icon={<Play size={15} />}
+              iconBg="rgba(37, 99, 235, 0.12)"
+              iconColor="#2563eb"
+              title={tr("Létrehozás után azonnali futtatás a hálózaton", "Execute immediately after creating job")}
+              description={tr(
+                "A köteg kiosztásra kerül a szabad P2P / Enklávé munkagép(ek)re a mentés pillanatában.",
+                "Immediately dispatches shards to available P2P / Enclave workers on submit."
+              )}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
               <button type="button" className="btn-sm" onClick={() => setTab("jobs")}>
                 {tr("Mégse", "Cancel")}
               </button>

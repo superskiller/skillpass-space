@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Box,
   Check,
   CheckCircle2,
   Copy,
@@ -13,13 +12,16 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
   XCircle,
+  Zap,
 } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { AppIconBadge } from "../utils/appIcons";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import type {
   HostHardwareProfileDto,
@@ -220,23 +222,21 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
 
   return (
     <div className="suite-page">
-      {/* Header */}
-      <div className="suite-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div className="mp-brand-icon">
-            <Box size={20} color="#fff" />
-          </div>
-          <div>
-            <h2 style={{ margin: 0 }}>ModellPass</h2>
-            <div className="muted-sm">
+      {/* Unified Header */}
+      <div className="sp-mod-header">
+        <div className="sp-mod-title-group">
+          <AppIconBadge appId="modelpass" size="lg" />
+          <div style={{ minWidth: 0 }}>
+            <h2>ModellPass</h2>
+            <p className="muted-sm">
               {tr(
                 "Helyi LLM, kép-, videó- és hangmodellek hardver-ellenőrzéssel és SkillPass.space letöltéssel",
                 "Local LLM, Image, Video & Audio catalog with hardware verification and SkillPass.space downloads"
               )}
-            </div>
+            </p>
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="sp-mod-actions">
           <button
             type="button"
             className="btn-primary btn-sm"
@@ -264,24 +264,24 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
                   {hardware.metal_or_gpu}
                 </div>
                 <div className="mp-hw-specs">
-                  <span className="mp-hw-spec-chip">
-                    ⚙️ {hardware.cpu_cores} {tr("mag", "cores")}
+                  <span className="mp-hw-spec-chip" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <Cpu size={12} color="#2563eb" /> {hardware.cpu_cores} {tr("mag", "cores")}
                   </span>
-                  <span className="mp-hw-spec-chip">
-                    🧠 {hardware.total_ram_gb.toFixed(0)} GB RAM
+                  <span className="mp-hw-spec-chip" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <Sparkles size={12} color="#7c3aed" /> {hardware.total_ram_gb.toFixed(0)} GB RAM
                   </span>
                   {typeof hardware.total_vram_gb === "number" && hardware.total_vram_gb > 0 && (
-                    <span className="mp-hw-spec-chip">
-                      {`🎮 ${hardware.total_vram_gb.toFixed(1)} GB VRAM`}
+                    <span className="mp-hw-spec-chip" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <Zap size={12} color="#0ea5e9" /> {`${hardware.total_vram_gb.toFixed(1)} GB VRAM`}
                     </span>
                   )}
-                  <span className="mp-hw-spec-chip">
-                    💾 {hardware.free_disk_gb.toFixed(1)} GB {tr("szabad hely", "free")}
+                  <span className="mp-hw-spec-chip" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <HardDrive size={12} color="#10b981" /> {hardware.free_disk_gb.toFixed(1)} GB {tr("szabad hely", "free")}
                   </span>
                   {hardware.accelerators &&
                     hardware.accelerators.slice(0, 2).map((acc, idx) => (
-                      <span key={`${acc.name}-${idx}`} className="mp-hw-spec-chip">
-                        {`⚡ ${acc.vendor} ${acc.kind === "ai_hat" ? "AI HAT" : acc.kind.toUpperCase()} · ${acc.backend}`}
+                      <span key={`${acc.name}-${idx}`} className="mp-hw-spec-chip" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <Zap size={12} color="#f59e0b" /> {`${acc.vendor} ${acc.kind === "ai_hat" ? "AI HAT" : acc.kind.toUpperCase()} · ${acc.backend}`}
                       </span>
                     ))}
                 </div>
@@ -481,7 +481,11 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
             const diskTone = diskPct <= 70 ? "ok" : diskPct <= 95 ? "warn" : "bad";
 
             return (
-              <article key={m.id} className="mp-card" data-verdict={m.verdict}>
+              <article
+                key={m.id}
+                className={`mp-card verdict-${m.verdict}`}
+                data-verdict={m.verdict}
+              >
                 <div className="mp-card-head">
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="mp-card-title" title={m.name}>

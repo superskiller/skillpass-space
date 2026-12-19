@@ -2,24 +2,32 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Cloud,
   Copy,
+  Download,
+  Edit3,
   ExternalLink,
+  Eye,
   FolderKanban,
   FolderOpen,
   LifeBuoy,
   Link2,
   Newspaper,
   Plus,
+  QrCode,
   RefreshCw,
   Share2,
   ShieldCheck,
   Sparkles,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { api, getLocalShareUrl, openExternalBrowserUrl } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { AdvancedDisclosure } from "./AdvancedDisclosure";
+import { KitCard, KitEmptyState, KitTruncate } from "./DesignKit";
 import { AppIconBadge } from "../utils/appIcons";
+import { renderQrPngDataUrl } from "../utils/qrCode";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { useI18n } from "../i18n/I18nContext";
 import type {
@@ -74,6 +82,7 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
   const [shareUri, setShareUri] = useState(pendingShareUri || "");
   const [sharePerm, setSharePerm] = useState<"download" | "view" | "edit">("download");
   const [shareMaxDl, setShareMaxDl] = useState(0);
+  const [qrPreview, setQrPreview] = useState<{ name: string; url: string; dataUrl: string } | null>(null);
 
   // ContactsPass
   const [contacts, setContacts] = useState<ContactDto[]>(() => hubCache?.contacts ?? []);
@@ -205,8 +214,33 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
         <ModuleSkeleton variant="dashboard" />
       ) : activeTab === "sharepass" && (
         <div className="hub-stack">
+          {/* Summary KPI Cards */}
+          <div className="sp-wiz-hero-grid-3">
+            <KitCard accentColor="#10b981" padding="12px 14px">
+              <div className="muted-sm">{tr("Aktív megosztások", "Active Shares")}</div>
+              <strong style={{ fontSize: 22 }}>
+                {shares.filter((s) => !s.revoked).length}
+              </strong>
+            </KitCard>
+            <KitCard accentColor="#2563eb" padding="12px 14px">
+              <div className="muted-sm">{tr("Összes letöltés", "Total Downloads")}</div>
+              <strong style={{ fontSize: 22 }}>
+                {shares.reduce((sum, s) => sum + (s.download_count || 0), 0)}
+              </strong>
+            </KitCard>
+            <KitCard accentColor="#7c3aed" padding="12px 14px">
+              <div className="muted-sm">{tr("Biztonságos csatornák", "Secure Channels")}</div>
+              <strong style={{ fontSize: 13.5, display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+                <ShieldCheck size={15} color="#7c3aed" />
+                <span>{"shr.skillpass.space + LAN P2P"}</span>
+              </strong>
+            </KitCard>
+          </div>
+
+          {/* Guided 3-Step Share Studio */}
           <form
-            className="drive-detail-card"
+            className="sp-surface-card"
+            style={{ borderLeft: "3px solid #2563eb", gap: 14 }}
             onSubmit={async (e) => {
               e.preventDefault();
               if (!shareUri.trim()) return;
@@ -222,108 +256,272 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
               );
             }}
           >
-            <h4>
-              {tr(
-                "Külső fájlmegosztás létrehozása (shr.skillpass.space + helyi LAN link)",
-                "Create External File Share (shr.skillpass.space + local LAN link)"
-              )}
-            </h4>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-              <input
-                required
-                value={shareUri}
-                onChange={(e) => setShareUri(e.target.value)}
-                placeholder={tr("local:///útvonal/a/fájlhoz", "local:///path/to/file")}
-                style={{ flex: 2, minWidth: 220 }}
-              />
-              <button
-                type="button"
-                className="btn-sm"
-                onClick={() => setPickerTarget("share")}
+            <div>
+              <h4 style={{ margin: 0, fontSize: 15 }}>
+                {tr(
+                  "Új biztonságos fájlmegosztás — 3 egyszerű lépésben",
+                  "Create a Secure File Share — in 3 Simple Steps"
+                )}
+              </h4>
+              <div className="muted-sm" style={{ marginTop: 2 }}>
+                {tr(
+                  "Válassz fájlt, állítsd be mit tehet a fogadó, és másolhatod is a linket vagy a QR kódot.",
+                  "Pick a file, choose recipient permissions, and copy the link or QR code."
+                )}
+              </div>
+            </div>
+
+            {/* Step 1: Pick file */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="sp-field-label">
+                {tr("1. Melyik fájlt vagy mappát osztod meg?", "1. Which file or folder are you sharing?")}
+              </span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <input
+                  required
+                  value={shareUri}
+                  onChange={(e) => setShareUri(e.target.value)}
+                  placeholder={tr("Válassz fájlt a Tallózás gombbal...", "Select a file using Browse...")}
+                  style={{ flex: "1 1 240px", minWidth: 0 }}
+                />
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => setPickerTarget("share")}
+                >
+                  <FolderOpen size={14} /> {t("picker.browse")}
+                </button>
+              </div>
+            </div>
+
+            {/* Step 2: Visual Permission Cards */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="sp-field-label">
+                {tr("2. Mit tehet az, aki megnyitja a linket?", "2. What can recipients do?")}
+              </span>
+              <div className="sp-perm-grid">
+                {(
+                  [
+                    {
+                      id: "view" as const,
+                      icon: <Eye size={16} color="#0ea5e9" />,
+                      title: tr("Csak megtekintés", "View Only"),
+                      desc: tr("Böngészőben megnézhető, módosítás nélkül.", "Preview in browser without editing."),
+                    },
+                    {
+                      id: "download" as const,
+                      icon: <Download size={16} color="#10b981" />,
+                      title: tr("Letöltés engedélyezve", "Allow Download"),
+                      desc: tr("A fájl biztonságosan lementhető.", "Recipient can save a copy safely."),
+                    },
+                    {
+                      id: "edit" as const,
+                      icon: <Edit3 size={16} color="#7c3aed" />,
+                      title: tr("Szerkeszthető", "Editable"),
+                      desc: tr("Közös munkához, módosításokkal.", "Collaborative editing allowed."),
+                    },
+                  ]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`sp-perm-card${sharePerm === opt.id ? " active" : ""}`}
+                    onClick={() => setSharePerm(opt.id)}
+                  >
+                    <span className="sp-kit-icon-badge sm" style={{ background: "var(--panel-alt)" }}>
+                      {opt.icon}
+                    </span>
+                    <strong style={{ fontSize: 13 }}>{opt.title}</strong>
+                    <span className="muted-sm" style={{ lineHeight: 1.35 }}>{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Step 3: Limits & Create */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <span className="sp-field-label">
+                {tr("3. Letöltési limit & link létrehozása", "3. Download Limit & Create")}
+              </span>
+              <div className="sp-toolbar-wrap" style={{ justifyContent: "space-between" }}>
+                <div className="sp-filter-bar">
+                  {[
+                    { val: 0, lbl: tr("Korlátlan", "Unlimited") },
+                    { val: 1, lbl: tr("1× egyszeri", "1× Once") },
+                    { val: 5, lbl: "5×" },
+                    { val: 25, lbl: "25×" },
+                  ].map((p) => (
+                    <button
+                      key={p.val}
+                      type="button"
+                      className={`sp-filter-pill${shareMaxDl === p.val ? " active" : ""}`}
+                      onClick={() => setShareMaxDl(p.val)}
+                    >
+                      {p.lbl}
+                    </button>
+                  ))}
+                </div>
+                <button type="submit" className="btn-primary" style={{ height: 38, padding: "0 18px" }}>
+                  <Link2 size={14} /> {tr("Biztonságos link létrehozása", "Create Secure Link")}
+                </button>
+              </div>
+              <AdvancedDisclosure
+                title={tr("Bővebben / Egyedi letöltési szám", "More / Custom Download Limit")}
               >
-                <FolderOpen size={13} /> {t("picker.browse")}
-              </button>
-              <select
-                value={sharePerm}
-                onChange={(e) => setSharePerm(e.target.value as "download" | "view" | "edit")}
-              >
-                <option value="download">{tr("Letöltés", "Download")}</option>
-                <option value="view">{tr("Csak megtekintés", "View only")}</option>
-                <option value="edit">{tr("Szerkeszthető", "Editable")}</option>
-              </select>
-              <input
-                type="number"
-                min={0}
-                value={shareMaxDl}
-                onChange={(e) => setShareMaxDl(Number(e.target.value))}
-                placeholder={tr("Max letöltés (0=korlátlan)", "Max downloads (0=unlimited)")}
-                style={{ width: 150 }}
-              />
-              <button type="submit" className="btn-primary">
-                <Link2 size={14} /> {tr("Link létrehozása", "Create Link")}
-              </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <label className="muted-sm" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <span>{tr("Max. letöltések (0 = korlátlan):", "Max downloads (0 = unlimited):")}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={shareMaxDl}
+                      onChange={(e) => setShareMaxDl(Math.max(0, Number(e.target.value) || 0))}
+                      style={{ width: 110 }}
+                    />
+                  </label>
+                </div>
+              </AdvancedDisclosure>
             </div>
           </form>
 
-          <div className="drive-detail-card">
-            <h4>
-              {tr("Aktív & korábbi megosztások", "Active & Past Shares")} ({shares.length})
-            </h4>
-            {shares.map((s) => (
-              <div key={s.id} className="prj-list-row">
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <strong className="truncate">{s.target_name}</strong>
-                  <div className="muted-sm truncate">
-                    <code>{s.public_url}</code> · {s.permission} · {tr("Letöltések:", "Downloads:")}{" "}
-                    <strong>{s.download_count}</strong>
-                    {s.max_downloads > 0 ? `/${s.max_downloads}` : ""}
+          {/* QR Code Preview Drawer */}
+          {qrPreview && (
+            <KitCard accentColor="#7c3aed" padding="14px 16px">
+              <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+                <img
+                  src={qrPreview.dataUrl}
+                  alt={qrPreview.name}
+                  style={{ width: 112, height: 112, borderRadius: 8, border: "1px solid var(--border)", background: "#fff", padding: 4 }}
+                />
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <strong className="sp-ellipsis" title={qrPreview.name}>{qrPreview.name}</strong>
+                  <div className="muted-sm" style={{ marginTop: 4, wordBreak: "break-all" }}>
+                    <code>{qrPreview.url}</code>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(qrPreview.url);
+                        onShowToast(tr("Link másolva.", "Link copied."));
+                      }}
+                    >
+                      <Copy size={13} /> {tr("Link másolása", "Copy Link")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => setQrPreview(null)}
+                    >
+                      <X size={13} /> {tr("Bezárás", "Close")}
+                    </button>
                   </div>
                 </div>
-                {s.revoked && <span className="pill-badge warn">{tr("Visszavonva", "Revoked")}</span>}
-                <button
-                  type="button"
-                  className="btn-sm"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(s.public_url);
-                    onShowToast(
-                      tr("shr.skillpass.space link másolva.", "shr.skillpass.space link copied.")
-                    );
-                  }}
-                >
-                  <Copy size={13} /> shr.link
-                </button>
-                <button
-                  type="button"
-                  className="btn-sm"
-                  onClick={async () => {
-                    const localUrl = await getLocalShareUrl(s.slug);
-                    navigator.clipboard?.writeText(localUrl);
-                    onShowToast(
-                      tr(
-                        "Közvetlen helyi letöltő link másolva.",
-                        "Direct local download link copied."
-                      )
-                    );
-                  }}
-                >
-                  LAN /s/{s.slug}
-                </button>
-                {!s.revoked && (
-                  <button
-                    type="button"
-                    className="btn-sm danger"
-                    onClick={async () => {
-                      await api.revokeShareLink(s.id);
-                      setShares((prev) =>
-                        prev.map((x) => (x.id === s.id ? { ...x, revoked: true } : x))
-                      );
-                    }}
-                  >
-                    {tr("Visszavonás", "Revoke")}
-                  </button>
-                )}
               </div>
-            ))}
+            </KitCard>
+          )}
+
+          {/* Active & Past Shares List */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <strong style={{ fontSize: 14 }}>
+              {tr("Aktív & korábbi megosztások", "Active & Past Shares")} ({shares.length})
+            </strong>
+            {shares.length === 0 ? (
+              <KitEmptyState
+                icon={<Share2 size={18} />}
+                title={tr("Még nincs aktív megosztás", "No shares yet")}
+                description={tr(
+                  "Válassz ki egy fájlt fent a Tallózás gombbal, és generálj egy biztonságos linket vagy QR kódot.",
+                  "Pick a file above using Browse to generate your first secure link or QR code."
+                )}
+              />
+            ) : (
+              shares.map((s) => (
+                <KitCard
+                  key={s.id}
+                  accentColor={s.revoked ? "#64748b" : "#10b981"}
+                  padding="12px 14px"
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <KitTruncate text={s.target_name} as="strong" style={{ fontSize: 13.5 }} />
+                        <span className={`pill-badge ${s.revoked ? "warn" : "ok"}`}>
+                          {s.revoked ? tr("Visszavonva", "Revoked") : tr("Aktív", "Active")}
+                        </span>
+                        <span className="pill-badge">{s.permission}</span>
+                        <span className="muted-sm">
+                          {tr("Letöltések:", "Downloads:")} <strong>{s.download_count}</strong>
+                          {s.max_downloads > 0 ? `/${s.max_downloads}` : ""}
+                        </span>
+                      </div>
+                      <div className="muted-sm sp-ellipsis" title={s.public_url} style={{ marginTop: 3 }}>
+                        <code>{s.public_url}</code>
+                      </div>
+                    </div>
+                    <div className="sp-toolbar-wrap">
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(s.public_url);
+                          onShowToast(
+                            tr("shr.skillpass.space link másolva.", "shr.skillpass.space link copied.")
+                          );
+                        }}
+                      >
+                        <Copy size={13} /> shr.link
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        onClick={async () => {
+                          const localUrl = await getLocalShareUrl(s.slug);
+                          navigator.clipboard?.writeText(localUrl);
+                          onShowToast(
+                            tr(
+                              "Közvetlen helyi letöltő link másolva.",
+                              "Direct local download link copied."
+                            )
+                          );
+                        }}
+                      >
+                        LAN /s/{s.slug}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        onClick={() => {
+                          try {
+                            const dataUrl = renderQrPngDataUrl(s.public_url, 260, 4);
+                            setQrPreview({ name: s.target_name, url: s.public_url, dataUrl });
+                          } catch (err) {
+                            onShowToast(String(err));
+                          }
+                        }}
+                      >
+                        <QrCode size={13} /> {"QR"}
+                      </button>
+                      {!s.revoked && (
+                        <button
+                          type="button"
+                          className="btn-sm danger"
+                          onClick={async () => {
+                            await api.revokeShareLink(s.id);
+                            setShares((prev) =>
+                              prev.map((x) => (x.id === s.id ? { ...x, revoked: true } : x))
+                            );
+                          }}
+                        >
+                          {tr("Visszavonás", "Revoke")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </KitCard>
+              ))
+            )}
           </div>
         </div>
       )}

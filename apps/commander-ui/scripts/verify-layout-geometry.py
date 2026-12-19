@@ -240,6 +240,36 @@ GEOMETRY_AUDIT_JS = """
     }
   }
 
+  // 9. Card-child right-edge overflow guardrail (Design Kit v4)
+  const cards = document.querySelectorAll(
+    ".sp-surface-card, .sp-card-accent, .drive-detail-card, .agp-card, .mp-card, .clippass-card, .keep-card, .crm-rel-card, .org-device-card"
+  );
+  for (const card of cards) {
+    const cr = visibleRect(card);
+    if (!cr || cr.width < 80) continue;
+    const ctrls = card.querySelectorAll("button, input, select, a");
+    for (const ctrl of ctrls) {
+      const r = visibleRect(ctrl);
+      if (!r) continue;
+      // Skip controls nested inside an intentionally horizontally scrollable strip
+      let insideScroll = false;
+      let p = ctrl.parentElement;
+      while (p && p !== card) {
+        const ox = window.getComputedStyle(p).overflowX;
+        if (ox === "auto" || ox === "scroll") {
+          insideScroll = true;
+          break;
+        }
+        p = p.parentElement;
+      }
+      if (insideScroll) continue;
+      if (r.right > cr.right + 3) {
+        const lbl = (ctrl.innerText || ctrl.placeholder || ctrl.title || ctrl.tagName).trim().slice(0, 32);
+        issues.push(`Card child overflows right edge (${Math.round(r.right)} > ${Math.round(cr.right)}): "${lbl}"`);
+      }
+    }
+  }
+
   return issues;
 }
 """

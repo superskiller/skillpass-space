@@ -66,8 +66,8 @@ const TRIGGER_OPTIONS: Array<{
     titleEn: "Folder / Storage Watcher",
     descHu: "Folyamatosan ellenőrzi a kijelölt mappát vagy szabad lemezhelyet (30 mp-ként).",
     descEn: "Continuously monitors the selected folder or free disk space (every 30s).",
-    badgeHu: "👁️ Figyelő",
-    badgeEn: "👁️ Watcher",
+    badgeHu: "Figyelő",
+    badgeEn: "Watcher",
   },
   {
     id: "event",
@@ -75,8 +75,8 @@ const TRIGGER_OPTIONS: Array<{
     titleEn: "Event-Driven (Files / Telegram)",
     descHu: "Azonnal elindul, ha SafeCopy másolás kész vagy Telegram bot üzenet érkezik.",
     descEn: "Runs immediately when a SafeCopy transfer completes or a Telegram bot message arrives.",
-    badgeHu: "⚡ Esemény",
-    badgeEn: "⚡ Event",
+    badgeHu: "Esemény",
+    badgeEn: "Event",
   },
   {
     id: "schedule",
@@ -84,8 +84,8 @@ const TRIGGER_OPTIONS: Array<{
     titleEn: "Scheduled Interval",
     descHu: "Megadott percenként, óránként vagy naponta automatikusan lefut.",
     descEn: "Runs automatically every N minutes, hours, or days.",
-    badgeHu: "⏰ Időzített",
-    badgeEn: "⏰ Scheduled",
+    badgeHu: "Időzített",
+    badgeEn: "Scheduled",
   },
   {
     id: "manual",
@@ -93,8 +93,8 @@ const TRIGGER_OPTIONS: Array<{
     titleEn: "Manual Trigger",
     descHu: "Akkor fut le, amikor a „Futtatás most” gombra kattintasz.",
     descEn: "Runs only when you click the \"Run\" button.",
-    badgeHu: "👆 Kézi",
-    badgeEn: "👆 Manual",
+    badgeHu: "Kézi",
+    badgeEn: "Manual",
   },
 ];
 
@@ -337,23 +337,23 @@ const CONDITION_TYPES = [
 ];
 
 const ACTION_TYPES = [
-  { id: "notify_in_app", labelHu: "🔔 Értesítés küldése", labelEn: "🔔 Send Notification", shortHu: "🔔 Értesítés", shortEn: "🔔 Notify" },
-  { id: "telegram_reply", labelHu: "✈️ Telegram bot válasz", labelEn: "✈️ Telegram Bot Reply", shortHu: "✈️ Telegram", shortEn: "✈️ Telegram" },
-  { id: "connectpass_alert", labelHu: "📡 ConnectPass riasztás", labelEn: "📡 ConnectPass Alert", shortHu: "📡 ConnectPass", shortEn: "📡 ConnectPass" },
-  { id: "talk_message", labelHu: "💬 TalkPass üzenet", labelEn: "💬 TalkPass Message", shortHu: "💬 TalkPass", shortEn: "💬 TalkPass" },
-  { id: "audit_log", labelHu: "🛡️ BLAKE3 Audit napló", labelEn: "🛡️ BLAKE3 Audit Log", shortHu: "🛡️ Audit", shortEn: "🛡️ Audit" },
-  { id: "create_task", labelHu: "📋 ProjectPass feladat", labelEn: "📋 ProjectPass Task", shortHu: "📋 Új feladat", shortEn: "📋 New Task" },
-  { id: "create_note", labelHu: "📝 NotesPass jegyzet", labelEn: "📝 NotesPass Note", shortHu: "📝 Új jegyzet", shortEn: "📝 New Note" },
-  { id: "sync_now", labelHu: "🔄 Azonnali P2P Sync", labelEn: "🔄 Instant P2P Sync", shortHu: "🔄 P2P Sync", shortEn: "🔄 P2P Sync" },
-  { id: "queue_job", labelHu: "🕸️ QueuePass feladat", labelEn: "🕸️ QueuePass Job", shortHu: "🕸️ QueuePass", shortEn: "🕸️ QueuePass" },
-  { id: "agent_prompt", labelHu: "🤖 AgentPass AI elemzés", labelEn: "🤖 AgentPass AI Analysis", shortHu: "🤖 AI Agent", shortEn: "🤖 AI Agent" },
-  { id: "cloud_probe", labelHu: "☁️ CloudPass ellenőrzés", labelEn: "☁️ CloudPass Check", shortHu: "☁️ Cloud teszt", shortEn: "☁️ Cloud Check" },
-  { id: "terminate_app", labelHu: "⛔ Alkalmazás leállítása", labelEn: "⛔ Stop Running App", shortHu: "⛔ App stop", shortEn: "⛔ Stop App" },
-  { id: "contact_add_tag", labelHu: "🏷️ Kontakt címke hozzáadása", labelEn: "🏷️ Add Contact Tag", shortHu: "🏷️ +Címke", shortEn: "🏷️ +Tag" },
-  { id: "contact_remove_tag", labelHu: "🏷️ Kontakt címke eltávolítása", labelEn: "🏷️ Remove Contact Tag", shortHu: "🏷️ -Címke", shortEn: "🏷️ -Tag" },
-  { id: "contact_assign_group", labelHu: "👥 Kontakt besorolása csoportba", labelEn: "👥 Assign Contact Group", shortHu: "👥 Csoportba", shortEn: "👥 Group" },
-  { id: "contact_assign_company", labelHu: "🏢 Személy céghez kötése", labelEn: "🏢 Assign Person to Company", shortHu: "🏢 Céghez", shortEn: "🏢 Company" },
-  { id: "contact_set_crm_stage", labelHu: "📈 CRM státusz frissítése", labelEn: "📈 Set CRM Stage", shortHu: "📈 CRM fázis", shortEn: "📈 Stage" },
+  { id: "notify_in_app", labelHu: "Értesítés küldése", labelEn: "Send Notification", shortHu: "Értesítés", shortEn: "Notify" },
+  { id: "telegram_reply", labelHu: "Telegram bot válasz", labelEn: "Telegram Bot Reply", shortHu: "Telegram", shortEn: "Telegram" },
+  { id: "connectpass_alert", labelHu: "ConnectPass riasztás", labelEn: "ConnectPass Alert", shortHu: "ConnectPass", shortEn: "ConnectPass" },
+  { id: "talk_message", labelHu: "TalkPass üzenet", labelEn: "TalkPass Message", shortHu: "TalkPass", shortEn: "TalkPass" },
+  { id: "audit_log", labelHu: "BLAKE3 Audit napló", labelEn: "BLAKE3 Audit Log", shortHu: "Audit", shortEn: "Audit" },
+  { id: "create_task", labelHu: "ProjectPass feladat", labelEn: "ProjectPass Task", shortHu: "Új feladat", shortEn: "New Task" },
+  { id: "create_note", labelHu: "NotesPass jegyzet", labelEn: "NotesPass Note", shortHu: "Új jegyzet", shortEn: "New Note" },
+  { id: "sync_now", labelHu: "Azonnali P2P Sync", labelEn: "Instant P2P Sync", shortHu: "P2P Sync", shortEn: "P2P Sync" },
+  { id: "queue_job", labelHu: "QueuePass feladat", labelEn: "QueuePass Job", shortHu: "QueuePass", shortEn: "QueuePass" },
+  { id: "agent_prompt", labelHu: "AgentPass AI elemzés", labelEn: "AgentPass AI Analysis", shortHu: "AI Agent", shortEn: "AI Agent" },
+  { id: "cloud_probe", labelHu: "CloudPass ellenőrzés", labelEn: "CloudPass Check", shortHu: "Cloud teszt", shortEn: "Cloud Check" },
+  { id: "terminate_app", labelHu: "Alkalmazás leállítása", labelEn: "Stop Running App", shortHu: "App stop", shortEn: "Stop App" },
+  { id: "contact_add_tag", labelHu: "Kontakt címke hozzáadása", labelEn: "Add Contact Tag", shortHu: "+Címke", shortEn: "+Tag" },
+  { id: "contact_remove_tag", labelHu: "Kontakt címke eltávolítása", labelEn: "Remove Contact Tag", shortHu: "-Címke", shortEn: "-Tag" },
+  { id: "contact_assign_group", labelHu: "Kontakt besorolása csoportba", labelEn: "Assign Contact Group", shortHu: "Csoportba", shortEn: "Group" },
+  { id: "contact_assign_company", labelHu: "Személy céghez kötése", labelEn: "Assign Person to Company", shortHu: "Céghez", shortEn: "Company" },
+  { id: "contact_set_crm_stage", labelHu: "CRM státusz frissítése", labelEn: "Set CRM Stage", shortHu: "CRM fázis", shortEn: "Stage" },
 ];
 
 const TEMPLATE_VARS = [
@@ -1389,22 +1389,24 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, on
       <div className="auto-filter-strip">
         {(
           [
-            { id: "all", label: `${tr("Összes", "All")} (${counts.all})` },
-            { id: "active", label: `${tr("● Aktív", "● Active")} (${counts.active})` },
-            { id: "paused", label: `${tr("⏸ Szünetel", "⏸ Paused")} (${counts.paused})` },
-            { id: "watch", label: `${tr("👁️ Figyelők", "👁️ Watchers")} (${counts.watch})` },
-            { id: "event", label: `${tr("⚡ Események", "⚡ Events")} (${counts.event})` },
-            { id: "schedule", label: `${tr("⏰ Időzítettek", "⏰ Scheduled")} (${counts.schedule})` },
-            { id: "manual", label: `${tr("👆 Kézi", "👆 Manual")} (${counts.manual})` },
-          ] as Array<{ id: FilterMode; label: string }>
+            { id: "all", label: `${tr("Összes", "All")} (${counts.all})`, icon: null },
+            { id: "active", label: `${tr("Aktív", "Active")} (${counts.active})`, icon: <Activity size={12} color="#10b981" /> },
+            { id: "paused", label: `${tr("Szünetel", "Paused")} (${counts.paused})`, icon: <Minus size={12} color="#64748b" /> },
+            { id: "watch", label: `${tr("Figyelők", "Watchers")} (${counts.watch})`, icon: <Eye size={12} color="#2563eb" /> },
+            { id: "event", label: `${tr("Események", "Events")} (${counts.event})`, icon: <Zap size={12} color="#f59e0b" /> },
+            { id: "schedule", label: `${tr("Időzítettek", "Scheduled")} (${counts.schedule})`, icon: <Clock size={12} color="#7c3aed" /> },
+            { id: "manual", label: `${tr("Kézi", "Manual")} (${counts.manual})`, icon: <Hand size={12} color="#0ea5e9" /> },
+          ] as Array<{ id: FilterMode; label: string; icon: React.ReactNode }>
         ).map((f) => (
           <button
             key={f.id}
             type="button"
             className={`crm-kpi-pill ${filterMode === f.id ? "active" : ""}`}
+            style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
             onClick={() => setFilterMode(f.id)}
           >
-            {f.label}
+            {f.icon}
+            <span>{f.label}</span>
           </button>
         ))}
       </div>
@@ -1413,10 +1415,11 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, on
       {(showRecipes || (!loading && items.length === 0)) && (
         <section className="drive-detail-card" style={{ gap: 10 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong style={{ fontSize: 13.5 }}>
+            <strong style={{ fontSize: 13.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Sparkles size={15} color="#2563eb" />
               {tr(
-                "✨ Válassz egy kész receptet — egy kattintással testreszabhatod",
-                "✨ Pick a ready-made recipe — customize it in one click"
+                "Válassz egy kész receptet — egy kattintással testreszabhatod",
+                "Pick a ready-made recipe — customize it in one click"
               )}
             </strong>
             {items.length > 0 && (
@@ -1432,20 +1435,46 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, on
           <div className="auto-recipe-grid">
             {recipes.map((r) => {
               const tOpt = TRIGGER_OPTIONS.find((t) => t.id === r.triggerKind);
+              const accent =
+                r.triggerKind === "watch"
+                  ? "#2563eb"
+                  : r.triggerKind === "event"
+                    ? "#f59e0b"
+                    : r.triggerKind === "schedule"
+                      ? "#7c3aed"
+                      : "#0ea5e9";
+              const iconNode =
+                r.triggerKind === "watch" ? (
+                  <Eye size={15} />
+                ) : r.triggerKind === "event" ? (
+                  <Zap size={15} />
+                ) : r.triggerKind === "schedule" ? (
+                  <Clock size={15} />
+                ) : (
+                  <Hand size={15} />
+                );
               return (
                 <button
                   key={r.id}
                   type="button"
                   className="auto-recipe-card"
+                  style={{ borderLeft: `3px solid ${accent}` }}
                   onClick={() => openRecipeInBuilder(r)}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontSize: 20 }}>{r.emoji}</span>
-                    <strong style={{ fontSize: 13.5 }}>{r.title}</strong>
+                  <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                    <span
+                      className="sp-kit-icon-badge"
+                      style={{ background: `${accent}18`, color: accent }}
+                    >
+                      {iconNode}
+                    </span>
+                    <strong className="sp-ellipsis" title={r.title} style={{ fontSize: 13.5, flex: 1, textAlign: "left" }}>
+                      {r.title}
+                    </strong>
                   </div>
-                  <div className="muted-sm">{r.desc}</div>
+                  <div className="muted-sm" style={{ textAlign: "left" }}>{r.desc}</div>
                   <div className="auto-recipe-flow">
-                    <span className="auto-flow-pill trigger">
+                    <span className="auto-flow-pill trigger" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                       {tOpt ? tr(tOpt.badgeHu, tOpt.badgeEn) : r.triggerKind}
                     </span>
                     <span className="auto-flow-arrow">→</span>
@@ -1484,12 +1513,12 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, on
             const tKind = (a.trigger_kind as TriggerKind) || "schedule";
             const triggerLabel =
               tKind === "watch"
-                ? `${tr("👁️ Figyelő", "👁️ Watcher")}${a.watch_path ? ` · ${a.watch_path.split("/").filter(Boolean).pop() || a.watch_path}` : ""}`
+                ? `${tr("Figyelő", "Watcher")}${a.watch_path ? ` · ${a.watch_path.split("/").filter(Boolean).pop() || a.watch_path}` : ""}`
                 : tKind === "event"
-                  ? tr("⚡ SafeCopy átvitel kész", "⚡ SafeCopy transfer complete")
+                  ? tr("SafeCopy átvitel kész", "SafeCopy transfer complete")
                   : tKind === "schedule"
-                    ? `⏰ ${formatMinutes(a.interval_minutes || 60, tr, trf)}`
-                    : tr("👆 Kézi indítás", "👆 Manual trigger");
+                    ? formatMinutes(a.interval_minutes || 60, tr, trf)
+                    : tr("Kézi indítás", "Manual trigger");
 
             return (
               <article
@@ -1638,7 +1667,11 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, on
 
                 {/* Quiet Status Metadata Line */}
                 <div className="muted-sm" style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-                  {a.watch_path && <span>📁 {a.watch_path}</span>}
+                  {a.watch_path && (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <FolderOpen size={12} /> {a.watch_path}
+                    </span>
+                  )}
                   <span>
                     {tr("Utolsó állapot:", "Last status:")} <strong>{a.last_status}</strong>
                   </span>
@@ -1707,7 +1740,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, on
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span className="pill-badge">
                       {editingId
-                        ? tr("⚡ Szerkesztés", "⚡ Edit")
+                        ? tr("Szerkesztés", "Edit")
                         : tr("✨ Új Stúdió folyamat", "✨ New Scenario")}
                     </span>
                     <span className="muted-sm">

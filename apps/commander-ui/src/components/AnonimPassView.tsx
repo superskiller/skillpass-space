@@ -30,6 +30,8 @@ import {
 import { api } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { AdvancedDisclosure } from "./AdvancedDisclosure";
+import { KitCard, KitOptionToggleCard, KitTruncate, KitWizardStepper } from "./DesignKit";
 import { AppIconBadge } from "../utils/appIcons";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { useI18n } from "../i18n/I18nContext";
@@ -89,6 +91,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
   );
 
   const [tab, setTab] = useState<AnonimTab>("scan");
+  const [wizardStep, setWizardStep] = useState<number>(1);
   const [caps, setCaps] = useState<AnonimCapabilitiesDto | null>(() => initialCache?.caps ?? null);
   const [jobs, setJobs] = useState<AnonimJobDto[]>(() => initialCache?.jobs ?? []);
   const [items, setItems] = useState<AnonimItemDto[]>(() => initialCache?.items ?? []);
@@ -648,78 +651,81 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
         </button>
       </div>
 
-      {/* TAB 1: SCAN & ANONYMIZE */}
+      {/* TAB 1: BEGINNER-FRIENDLY 3-STEP WIZARD */}
       {tab === "scan" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          {/* Hardware & Local AI Readiness Card */}
-          <section className="sp-surface-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Cpu size={16} color="#0f766e" />
-                <strong>{tr("Lokális AI & Gép-kapacitás ellenőrzés", "Local AI & Hardware Readiness")}</strong>
+          {/* Visual 3-card overview of what AnonimPass does */}
+          <div className="sp-wiz-hero-grid-3">
+            <KitCard accentColor="#0f766e" padding="12px 14px">
+              <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                <span className="sp-kit-icon-badge" style={{ background: "rgba(15,118,110,0.12)", color: "#0f766e" }}>
+                  <FileText size={16} />
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <strong style={{ fontSize: 13 }}>{tr("Dokumentumok → .md", "Documents → .md")}</strong>
+                  <div className="muted-sm">{tr("Word, Excel, PDF, TXT + ContactsPass ID", "Word, Excel, PDF, TXT + ContactsPass IDs")}</div>
+                </div>
               </div>
+            </KitCard>
+            <KitCard accentColor="#0284c7" padding="12px 14px">
+              <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                <span className="sp-kit-icon-badge" style={{ background: "rgba(2,132,199,0.12)", color: "#0284c7" }}>
+                  <ImageIcon size={16} />
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <strong style={{ fontSize: 13 }}>{tr("Fotók & Szkennelések", "Photos & Scans")}</strong>
+                  <div className="muted-sm">{tr("OCR szöveg + helyi arc-kockázás", "OCR text + local face redaction")}</div>
+                </div>
+              </div>
+            </KitCard>
+            <KitCard accentColor="#7c3aed" padding="12px 14px">
+              <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                <span className="sp-kit-icon-badge" style={{ background: "rgba(124,58,237,0.12)", color: "#7c3aed" }}>
+                  <Film size={16} />
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <strong style={{ fontSize: 13 }}>{tr("Videók & Hanganyagok", "Videos & Audio")}</strong>
+                  <div className="muted-sm">{tr("Kereshető Whisper átirat & összefoglaló", "Searchable Whisper transcript & summary")}</div>
+                </div>
+              </div>
+            </KitCard>
+          </div>
+
+          <KitWizardStepper
+            activeStep={wizardStep}
+            onSelectStep={setWizardStep}
+            steps={[
+              {
+                id: 1,
+                title: tr("1. Fájlok kiválasztása", "1. Pick Files"),
+                subtitle: tr("Tallózás & előszkennelés", "Browse & pre-scan"),
+              },
+              {
+                id: 2,
+                title: tr("2. Mit védjünk ki?", "2. Choose Rules"),
+                subtitle: tr("Személyes adatok & titkok", "PII & trade secrets"),
+              },
+              {
+                id: 3,
+                title: tr("3. Futtatás & Eredmény", "3. Run & Review"),
+                subtitle: tr("100% lokális feldolgozás", "100% local processing"),
+              },
+            ]}
+          />
+
+          {/* Step 1: Pick files/folder */}
+          <section className="sp-surface-card" style={{ borderLeft: "3px solid #2563eb" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <strong style={{ fontSize: 14 }}>
+                {tr("1. Melyik fájlt vagy mappát szeretnéd biztonságosan feldolgozni?", "1. Which file or folder would you like to anonymize?")}
+              </strong>
               {caps && (
                 <span className="pill-badge">
-                  {trf(
-                    "{0}/{1} · {2} GB RAM · {3} mag",
-                    "{0}/{1} · {2} GB RAM · {3} cores",
-                    [caps.os, caps.arch, caps.total_ram_gb, caps.cpu_cores]
-                  )}
+                  <Cpu size={11} />{" "}
+                  {trf("{0} GB RAM · {1} mag", "{0} GB RAM · {1} cores", [caps.total_ram_gb, caps.cpu_cores])}
                 </span>
               )}
             </div>
-
-            {caps && (
-              <div className="anonim-cap-grid">
-                <div className="anonim-cap-card">
-                  <div className="muted-sm">{tr("Lokális szövegmodell (Ollama)", "Local Text LLM (Ollama)")}</div>
-                  <strong>
-                    {caps.ollama_online && caps.text_models.length > 0
-                      ? trf("Aktív ({0} modell)", "Online ({0} models)", [caps.text_models.length])
-                      : tr("Offline / Rust motor aktív", "Offline / Rust rule engine active")}
-                  </strong>
-                </div>
-                <div className="anonim-cap-card">
-                  <div className="muted-sm">{tr("Kép OCR & Vision leírás", "Image OCR & Vision Caption")}</div>
-                  <strong>
-                    {caps.vision_models.length > 0
-                      ? caps.vision_models[0]
-                      : caps.has_tesseract
-                        ? "Tesseract OCR"
-                        : tr("Nincs telepítve", "Not installed")}
-                  </strong>
-                </div>
-                <div className="anonim-cap-card">
-                  <div className="muted-sm">{tr("Videó átírás (FFmpeg + Whisper)", "Video Indexer (FFmpeg + Whisper)")}</div>
-                  <strong>
-                    {caps.has_ffmpeg && caps.has_whisper_cli
-                      ? tr("Teljes lokális videó-átírás", "Full local video transcription")
-                      : caps.has_ffmpeg
-                        ? tr("Kockakinyerés kész (Whisper hiányzik)", "Frame extract ready (no Whisper)")
-                        : tr("Nincs ffmpeg", "No ffmpeg")}
-                  </strong>
-                </div>
-                <div className="anonim-cap-card">
-                  <div className="muted-sm">{tr("Fotó arc-kockázó motor", "Photo Face Redactor")}</div>
-                  <strong>{faceEngine?.engineLabel || tr("Helyi Canvas", "Local Canvas")}</strong>
-                </div>
-              </div>
-            )}
-
-            {caps?.warnings.map((w) => (
-              <div key={w.code} className={`anonim-warn-banner ${w.severity === "error" ? "is-error" : ""}`}>
-                <AlertTriangle size={16} style={{ flexShrink: 0, color: "#d97706", marginTop: 2 }} />
-                <div>
-                  <strong>{tr(w.title_hu, w.title_en)}</strong>
-                  <div className="muted-sm">{tr(w.detail_hu, w.detail_en)}</div>
-                </div>
-              </div>
-            ))}
-          </section>
-
-          {/* Target File / Folder Picker + Pipeline Actions */}
-          <section className="sp-surface-card">
-            <strong>{tr("1. Fájl vagy mappa (almappákkal) kijelölése", "1. Select File or Folder (with Subfolders)")}</strong>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <input
                 className="path-input"
@@ -727,20 +733,28 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
                 value={targetPath}
                 onChange={(e) => setTargetPath(e.target.value)}
                 placeholder={tr(
-                  "Fájl vagy mappa útvonal (Word, Excel, PDF, TXT, kép, videó)...",
-                  "File or folder path (Word, Excel, PDF, TXT, images, videos)..."
+                  "Válassz fájlt vagy mappát a Tallózás gombbal...",
+                  "Pick a file or folder with Browse..."
                 )}
               />
-              <button type="button" className="btn-sm" onClick={() => setShowPickerFor("target")}>
-                <FolderOpen size={14} /> {tr("Tallózás (Fájl / Mappa)", "Browse (File / Folder)")}
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                onClick={() => setShowPickerFor("target")}
+              >
+                <FolderOpen size={14} /> {tr("Tallózás (BrowsePass)", "Browse (BrowsePass)")}
               </button>
-              <button type="button" className="btn-sm" disabled={scanning} onClick={() => void handleScan()}>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={scanning}
+                onClick={async () => {
+                  await handleScan();
+                  setWizardStep(2);
+                }}
+              >
                 {scanning ? <Loader2 size={14} className="spin" /> : <ScanSearch size={14} />}{" "}
                 {tr("Előszkennelés", "Pre-Scan")}
-              </button>
-              <button type="button" className="btn-primary btn-sm" disabled={processing} onClick={() => void handleProcess()}>
-                {processing ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}{" "}
-                {tr("Anonimizálás & .md átírás indítása", "Run Anonymize & .md Export")}
               </button>
             </div>
 
@@ -749,15 +763,14 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
                 <span className="muted-sm">{trf("Kijelölt fájlok/mappák ({0}):", "Selected files/folders ({0}):", [selectedPaths.length])}</span>
                 {selectedPaths.map((sp) => (
                   <span key={sp} className="pill-badge" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                    <span className="truncate" style={{ maxWidth: 220 }}>{sp.split("/").pop() || sp}</span>
+                    <KitTruncate text={sp.split("/").pop() || sp} inline style={{ maxWidth: 220 }} />
                     <button
                       type="button"
                       className="icon-btn"
-                      style={{ padding: 0 }}
+                      style={{ padding: 0, width: 16, height: 16 }}
                       onClick={() => setSelectedPaths((prev) => prev.filter((x) => x !== sp))}
                       aria-label={tr("Eltávolítás", "Remove")}
                     >
-                      <Layers size={10} style={{ display: "none" }} />
                       {"×"}
                     </button>
                   </span>
@@ -768,76 +781,22 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
               </div>
             )}
 
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-              <label className={`anonim-toggle-pill ${includeSubfolders ? "active" : ""}`}>
-                <input
-                  type="checkbox"
-                  checked={includeSubfolders}
-                  onChange={(e) => setIncludeSubfolders(e.target.checked)}
-                />
-                <span>{tr("Almappák rekurzív szkennelése", "Scan subfolders recursively")}</span>
-              </label>
-
-              <label className={`anonim-toggle-pill ${syncToContacts ? "active" : ""}`}>
-                <input
-                  type="checkbox"
-                  checked={syncToContacts}
-                  onChange={(e) => setSyncToContacts(e.target.checked)}
-                />
-                <span>{tr("Személyes adatok → ContactsPass + Egyedi ID csere", "Personal data → ContactsPass + Unique ID")}</span>
-              </label>
-
-              <label className={`anonim-toggle-pill ${writeMdFiles ? "active" : ""}`}>
-                <input
-                  type="checkbox"
-                  checked={writeMdFiles}
-                  onChange={(e) => setWriteMdFiles(e.target.checked)}
-                />
-                <span>{tr(".anon.md fájlok mentése lemezre", "Write .anon.md files to disk")}</span>
-              </label>
-
-              <label className={`anonim-toggle-pill ${indexInBrain ? "active" : ""}`}>
-                <input
-                  type="checkbox"
-                  checked={indexInBrain}
-                  onChange={(e) => setIndexInBrain(e.target.checked)}
-                />
-                <span>{tr("Indexelés a BrainPass Vault keresőbe", "Index in BrainPass Vault search")}</span>
-              </label>
+            <div className="sp-wiz-hero-grid-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+              <KitOptionToggleCard
+                checked={includeSubfolders}
+                onChange={setIncludeSubfolders}
+                icon={<FolderOpen size={15} />}
+                iconBg="rgba(37,99,235,0.12)"
+                iconColor="#2563eb"
+                title={tr("Almappák bevonása", "Include Subfolders")}
+                description={tr("A mappa alatti összes fájlt átnézi.", "Recursively scans all nested folders.")}
+              />
             </div>
 
-            {writeMdFiles && (
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <input
-                  className="path-input"
-                  style={{ flex: "1 1 240px", minWidth: 0 }}
-                  value={outputDir}
-                  onChange={(e) => setOutputDir(e.target.value)}
-                  placeholder={tr(
-                    "Kimeneti .anon.md mappa (üres = eredeti mappa/anonim_md)",
-                    "Output .anon.md folder (empty = source/anonim_md)"
-                  )}
-                />
-                <button type="button" className="btn-sm" onClick={() => setShowPickerFor("output")}>
-                  <FolderOpen size={14} /> {tr("Célmappa", "Output Dir")}
-                </button>
-                <select
-                  value={sensitivity}
-                  onChange={(e) => setSensitivity(e.target.value)}
-                  style={{ maxWidth: 180 }}
-                >
-                  <option value="confidential">{tr("Bizalmas", "Confidential")}</option>
-                  <option value="restricted">{tr("Szigorúan bizalmas", "Restricted")}</option>
-                  <option value="internal">{tr("Belső vállalati", "Internal")}</option>
-                </select>
-              </div>
-            )}
-
-            {/* Scan Results Preview */}
             {scanResult && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                  <span className="pill-badge">
+                  <span className="pill-badge ok">
                     <FileText size={12} /> {trf("{0} dokumentum", "{0} documents", [scanResult.docs_count])}
                   </span>
                   <span className="pill-badge">
@@ -859,9 +818,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
                         ) : (
                           <FileText size={14} color="#0f766e" />
                         )}
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {f.rel_path}
-                        </span>
+                        <KitTruncate text={f.rel_path} />
                       </div>
                       <span className="muted-sm" style={{ flexShrink: 0 }}>
                         {`${f.ext.toUpperCase() || "?"} · ${fmtSize(f.byte_size)}`}
@@ -873,90 +830,266 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
             )}
           </section>
 
-          {/* Redaction Policy & Local Model Card */}
-          <section className="sp-surface-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <strong>{tr("2. Anonimizálási szabályok & Üzleti titok védelem", "2. PII Scope & Business Secret Protection")}</strong>
-              <label className={`anonim-toggle-pill ${useLocalLlm ? "active" : ""}`}>
-                <input
-                  type="checkbox"
+          {/* Step 2: Visual Toggle Cards + AdvancedDisclosure */}
+          <section className="sp-surface-card" style={{ borderLeft: "3px solid #10b981" }}>
+            <strong style={{ fontSize: 14 }}>
+              {tr("2. Válaszd ki, mit szeretnél automatikusan elvégezni", "2. Choose what to protect and export")}
+            </strong>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
+              <KitOptionToggleCard
+                checked={syncToContacts}
+                onChange={setSyncToContacts}
+                icon={<Users size={15} />}
+                iconBg="rgba(16,185,129,0.12)"
+                iconColor="#10b981"
+                title={tr("Személyes adatok → ContactsPass ID", "Personal Data → ContactsPass IDs")}
+                description={tr("Nevek, e-mailek, telefonok és cégnevek cseréje visszafejthető kulcspárra.", "Replaces names, emails, phones & companies with reversible IDs.")}
+              />
+              <KitOptionToggleCard
+                checked={redactBusinessSecrets}
+                onChange={(v) => {
+                  setRedactBusinessSecrets(v);
+                  setRedactSecrets(v);
+                }}
+                icon={<ShieldCheck size={15} />}
+                iconBg="rgba(239,68,68,0.12)"
+                iconColor="#ef4444"
+                title={tr("Üzleti titkok & API kulcsok takarása", "Redact Trade Secrets & API Keys")}
+                description={tr("Titoktartási záradékok, kulcsok és kódnevek eltávolítása.", "Strips secrets, API keys, and sensitive clauses.")}
+              />
+              <KitOptionToggleCard
+                checked={writeMdFiles}
+                onChange={setWriteMdFiles}
+                icon={<FileText size={15} />}
+                iconBg="rgba(37,99,235,0.12)"
+                iconColor="#2563eb"
+                title={tr("Tiszta .anon.md fájlok mentése", "Save Clean .anon.md Files")}
+                description={tr("Kereshető Markdown kimenet készül a lemezre.", "Writes searchable anonymized Markdown files to disk.")}
+              />
+              <KitOptionToggleCard
+                checked={indexInBrain}
+                onChange={setIndexInBrain}
+                icon={<Brain size={15} />}
+                iconBg="rgba(124,58,237,0.12)"
+                iconColor="#7c3aed"
+                title={tr("BrainPass Vault indexelés", "Index in BrainPass Vault")}
+                description={tr("Az AI agentek csak a biztonságos verziót kereshetik.", "Allows AI agents to search only the redacted version.")}
+              />
+            </div>
+
+            <AdvancedDisclosure
+              title={tr(
+                "Bővebben / Részletes PII szabályok, kimeneti mappa & lokális AI modellek",
+                "More / Granular PII Rules, Output Folder & Local AI Models"
+              )}
+              badge={tr("Haladó", "Advanced")}
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {caps && (
+                  <div className="anonim-cap-grid">
+                    <div className="anonim-cap-card">
+                      <div className="muted-sm">{tr("Lokális szövegmodell (Ollama)", "Local Text LLM (Ollama)")}</div>
+                      <strong>
+                        {caps.ollama_online && caps.text_models.length > 0
+                          ? trf("Aktív ({0} modell)", "Online ({0} models)", [caps.text_models.length])
+                          : tr("Offline / Rust motor aktív", "Offline / Rust rule engine active")}
+                      </strong>
+                    </div>
+                    <div className="anonim-cap-card">
+                      <div className="muted-sm">{tr("Kép OCR & Vision leírás", "Image OCR & Vision Caption")}</div>
+                      <strong>
+                        {caps.vision_models.length > 0
+                          ? caps.vision_models[0]
+                          : caps.has_tesseract
+                            ? "Tesseract OCR"
+                            : tr("Nincs telepítve", "Not installed")}
+                      </strong>
+                    </div>
+                    <div className="anonim-cap-card">
+                      <div className="muted-sm">{tr("Videó átírás (FFmpeg + Whisper)", "Video Indexer (FFmpeg + Whisper)")}</div>
+                      <strong>
+                        {caps.has_ffmpeg && caps.has_whisper_cli
+                          ? tr("Teljes lokális videó-átírás", "Full local video transcription")
+                          : caps.has_ffmpeg
+                            ? tr("Kockakinyerés kész (Whisper hiányzik)", "Frame extract ready (no Whisper)")
+                            : tr("Nincs ffmpeg", "No ffmpeg")}
+                      </strong>
+                    </div>
+                    <div className="anonim-cap-card">
+                      <div className="muted-sm">{tr("Fotó arc-kockázó motor", "Photo Face Redactor")}</div>
+                      <strong>{faceEngine?.engineLabel || tr("Helyi Canvas", "Local Canvas")}</strong>
+                    </div>
+                  </div>
+                )}
+
+                {caps?.warnings.map((w) => (
+                  <div key={w.code} className={`anonim-warn-banner ${w.severity === "error" ? "is-error" : ""}`}>
+                    <AlertTriangle size={16} style={{ flexShrink: 0, color: "#d97706", marginTop: 2 }} />
+                    <div>
+                      <strong>{tr(w.title_hu, w.title_en)}</strong>
+                      <div className="muted-sm">{tr(w.detail_hu, w.detail_en)}</div>
+                    </div>
+                  </div>
+                ))}
+
+                {writeMdFiles && (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <input
+                      className="path-input"
+                      style={{ flex: "1 1 240px", minWidth: 0 }}
+                      value={outputDir}
+                      onChange={(e) => setOutputDir(e.target.value)}
+                      placeholder={tr(
+                        "Kimeneti .anon.md mappa (üres = eredeti mappa/anonim_md)",
+                        "Output .anon.md folder (empty = source/anonim_md)"
+                      )}
+                    />
+                    <button type="button" className="btn-sm" onClick={() => setShowPickerFor("output")}>
+                      <FolderOpen size={14} /> {tr("Célmappa", "Output Dir")}
+                    </button>
+                    <select
+                      value={sensitivity}
+                      onChange={(e) => setSensitivity(e.target.value)}
+                      style={{ maxWidth: 180 }}
+                    >
+                      <option value="confidential">{tr("Bizalmas", "Confidential")}</option>
+                      <option value="restricted">{tr("Szigorúan bizalmas", "Restricted")}</option>
+                      <option value="internal">{tr("Belső vállalati", "Internal")}</option>
+                    </select>
+                  </div>
+                )}
+
+                <KitOptionToggleCard
                   checked={useLocalLlm}
-                  onChange={(e) => setUseLocalLlm(e.target.checked)}
+                  onChange={setUseLocalLlm}
+                  icon={<Cpu size={15} />}
+                  iconBg="rgba(15,118,110,0.12)"
+                  iconColor="#0f766e"
+                  title={tr("Lokális LLM/Vision használata", "Use Local LLM/Vision")}
+                  description={tr("A feldolgozás internetkapcsolat nélkül a gépeden fut.", "Runs entirely offline on your machine.")}
                 />
-                <span>{tr("Lokális LLM/Vision használata", "Use Local LLM/Vision")}</span>
-              </label>
-            </div>
 
-            {useLocalLlm && caps && (
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 200px" }}>
-                  <span className="muted-sm">{tr("Lokális szövegmodell", "Local Text LLM")}</span>
-                  <select value={textModel} onChange={(e) => setTextModel(e.target.value)}>
-                    <option value="">{tr("Beépített Rust szabálymotor", "Built-in Rust rule engine")}</option>
-                    {caps.text_models.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 200px" }}>
-                  <span className="muted-sm">{tr("Lokális Vision modell (képekhez)", "Local Vision LLM (for images)")}</span>
-                  <select value={visionModel} onChange={(e) => setVisionModel(e.target.value)}>
-                    <option value="">{tr("Tesseract OCR / Metaadatok", "Tesseract OCR / Metadata")}</option>
-                    {caps.vision_models.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {useLocalLlm && caps && (
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 200px" }}>
+                      <span className="muted-sm">{tr("Lokális szövegmodell", "Local Text LLM")}</span>
+                      <select value={textModel} onChange={(e) => setTextModel(e.target.value)}>
+                        <option value="">{tr("Beépített Rust szabálymotor", "Built-in Rust rule engine")}</option>
+                        {caps.text_models.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 200px" }}>
+                      <span className="muted-sm">{tr("Lokális Vision modell (képekhez)", "Local Vision LLM (for images)")}</span>
+                      <select value={visionModel} onChange={(e) => setVisionModel(e.target.value)}>
+                        <option value="">{tr("Tesseract OCR / Metaadatok", "Tesseract OCR / Metadata")}</option>
+                        {caps.vision_models.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+
+                <div className="anonim-policy-grid">
+                  {[
+                    { val: redactNames, set: setRedactNames, hu: "Személynevek", en: "Personal names" },
+                    { val: redactTitles, set: setRedactTitles, hu: "Titulusok / Beosztások", en: "Titles & roles" },
+                    { val: redactCompanies, set: setRedactCompanies, hu: "Cégnevek", en: "Company names" },
+                    { val: redactPhones, set: setRedactPhones, hu: "Telefonszámok", en: "Phone numbers" },
+                    { val: redactEmails, set: setRedactEmails, hu: "E-mail címek", en: "Email addresses" },
+                    { val: redactAddresses, set: setRedactAddresses, hu: "Lakcím / Székhely", en: "Addresses" },
+                    { val: redactWebsites, set: setRedactWebsites, hu: "Weboldalak / URL-ek", en: "Websites & URLs" },
+                    { val: redactFinancialTax, set: setRedactFinancialTax, hu: "IBAN, adószám, kártyák", en: "IBAN, tax IDs, cards" },
+                    { val: redactSecrets, set: setRedactSecrets, hu: "API kulcsok / privát kulcsok", en: "API & private keys" },
+                    { val: redactBusinessSecrets, set: setRedactBusinessSecrets, hu: "Üzleti titok záradékok", en: "Business secrets" },
+                  ].map((opt) => (
+                    <label key={opt.en} className={`anonim-toggle-pill ${opt.val ? "active" : ""}`}>
+                      <input
+                        type="checkbox"
+                        checked={opt.val}
+                        onChange={(e) => opt.set(e.target.checked)}
+                      />
+                      <span>{tr(opt.hu, opt.en)}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {redactBusinessSecrets && (
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span className="muted-sm">
+                      {tr(
+                        "Egyedi üzleti titok kifejezések / kódnevek (vesszővel vagy új sorral elválasztva):",
+                        "Custom trade-secret keywords / codenames (comma or newline separated):"
+                      )}
+                    </span>
+                    <input
+                      className="path-input"
+                      value={customSecretTermsRaw}
+                      onChange={(e) => setCustomSecretTermsRaw(e.target.value)}
+                      placeholder={tr(
+                        "pl. Projekt Főnix, 42% árrés, Exkluzív beszállítói kulcs",
+                        "e.g. Project Phoenix, 42% margin, Exclusive vendor deal"
+                      )}
+                    />
+                  </label>
+                )}
               </div>
-            )}
+            </AdvancedDisclosure>
+          </section>
 
-            <div className="anonim-policy-grid">
-              {[
-                { val: redactNames, set: setRedactNames, hu: "Személynevek", en: "Personal names" },
-                { val: redactTitles, set: setRedactTitles, hu: "Titulusok / Beosztások", en: "Titles & roles" },
-                { val: redactCompanies, set: setRedactCompanies, hu: "Cégnevek", en: "Company names" },
-                { val: redactPhones, set: setRedactPhones, hu: "Telefonszámok", en: "Phone numbers" },
-                { val: redactEmails, set: setRedactEmails, hu: "E-mail címek", en: "Email addresses" },
-                { val: redactAddresses, set: setRedactAddresses, hu: "Lakcím / Székhely", en: "Addresses" },
-                { val: redactWebsites, set: setRedactWebsites, hu: "Weboldalak / URL-ek", en: "Websites & URLs" },
-                { val: redactFinancialTax, set: setRedactFinancialTax, hu: "IBAN, adószám, kártyák", en: "IBAN, tax IDs, cards" },
-                { val: redactSecrets, set: setRedactSecrets, hu: "API kulcsok / privát kulcsok", en: "API & private keys" },
-                { val: redactBusinessSecrets, set: setRedactBusinessSecrets, hu: "Üzleti titok záradékok", en: "Business secrets" },
-              ].map((opt) => (
-                <label key={opt.en} className={`anonim-toggle-pill ${opt.val ? "active" : ""}`}>
-                  <input
-                    type="checkbox"
-                    checked={opt.val}
-                    onChange={(e) => opt.set(e.target.checked)}
-                  />
-                  <span>{tr(opt.hu, opt.en)}</span>
-                </label>
-              ))}
+          {/* Step 3: Prominent Run CTA */}
+          <section
+            className="sp-surface-card"
+            style={{
+              borderLeft: "3px solid #7c3aed",
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ minWidth: 0, flex: "1 1 240px" }}>
+              <strong style={{ fontSize: 14 }}>
+                {tr("3. Készen állsz? Indítsd el a biztonságos feldolgozást", "3. Ready? Start local anonymization")}
+              </strong>
+              <div className="muted-sm">
+                {tr(
+                  "Egyetlen bájt sem hagyja el a gépedet — a kulcspárok titkosítva a Vaultba kerülnek.",
+                  "Zero data leaves your device — key pairs stay encrypted inside your Vault."
+                )}
+              </div>
             </div>
-
-            {redactBusinessSecrets && (
-              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span className="muted-sm">
-                  {tr(
-                    "Egyedi üzleti titok kifejezések / kódnevek (vesszővel vagy új sorral elválasztva):",
-                    "Custom trade-secret keywords / codenames (comma or newline separated):"
-                  )}
-                </span>
-                <input
-                  className="path-input"
-                  value={customSecretTermsRaw}
-                  onChange={(e) => setCustomSecretTermsRaw(e.target.value)}
-                  placeholder={tr(
-                    "pl. Projekt Főnix, 42% árrés, Exkluzív beszállítói kulcs",
-                    "e.g. Project Phoenix, 42% margin, Exclusive vendor deal"
-                  )}
-                />
-              </label>
-            )}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => setTab("faces")}
+              >
+                <UserCheck size={14} /> {tr("Fotó Arc-Kockázó", "Face Pixelator")}
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ height: 38, padding: "0 18px" }}
+                disabled={processing}
+                onClick={async () => {
+                  setWizardStep(3);
+                  await handleProcess();
+                }}
+              >
+                {processing ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}{" "}
+                {tr("Anonimizálás & .md átírás indítása", "Run Anonymize & .md Export")}
+              </button>
+            </div>
           </section>
 
           {/* Recent Jobs Summary */}
@@ -967,7 +1100,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
                 {jobs.slice(0, 6).map((j) => (
                   <div key={j.id} className="anonim-scan-row">
                     <div style={{ minWidth: 0 }}>
-                      <strong style={{ fontSize: 12.5 }}>{j.root_path}</strong>
+                      <KitTruncate text={j.root_path} as="strong" style={{ fontSize: 12.5 }} />
                       <div className="muted-sm">
                         {trf(
                           "{0} fájl · {1} PII token · {2} titok · {3} új ContactsPass",
@@ -976,7 +1109,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
                         )}
                       </div>
                     </div>
-                    <span className="pill-badge">
+                    <span className="pill-badge ok">
                       <CheckCircle2 size={12} /> {j.status}
                     </span>
                   </div>

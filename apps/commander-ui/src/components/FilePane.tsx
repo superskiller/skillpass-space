@@ -546,7 +546,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
 
           {mobileToolsOpen && (
             <div className="mobile-file-tools-drawer">
-              <div className="drive-bar">
+              <div className="drive-bar sp-scroll-fade-x">
                 {renderMachinePicker()}
                 {onRefreshVolumes && (
                   <button
@@ -722,7 +722,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
       ) : (
         <>
           {/* Drive / Volume Switcher Bar */}
-          <div className="drive-bar">
+          <div className="drive-bar sp-scroll-fade-x">
         {renderMachinePicker()}
         {onRefreshVolumes && (
           <button

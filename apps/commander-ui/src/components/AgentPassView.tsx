@@ -234,6 +234,8 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
     "all" | "llm" | "vision" | "audio" | "image_video"
   >("all");
   const [modelRuntimeFilter, setModelRuntimeFilter] = useState("all");
+  const [onlyRecommendedModels, setOnlyRecommendedModels] = useState(false);
+  const [hostRamGb, setHostRamGb] = useState<number>(32);
 
   // Files filters
   const [fileSearch, setFileSearch] = useState("");
@@ -310,7 +312,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
   const loadInitial = useCallback(async () => {
     if (!hasCacheRef.current) setLoading(true);
     try {
-      const [scanRes, sess, prjs, mcp, gov] = await Promise.all([
+      const [scanRes, sess, prjs, mcp, gov, hw] = await Promise.all([
         api
           .scanMachineAgents({
             ollama_url: ollamaUrl.trim() || undefined,
@@ -323,7 +325,11 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
         api.listProjects().catch(() => [] as ProjectDto[]),
         api.mcpConfig().catch(() => null),
         api.getAgentGovernance().catch(() => null),
+        api.getModelHardware().catch(() => null),
       ]);
+      if (hw && typeof hw.total_ram_gb === "number" && hw.total_ram_gb > 0) {
+        setHostRamGb(hw.total_ram_gb);
+      }
       let nextAgents: AgentDto[] = [];
       if (gov && Array.isArray(gov.approvals)) setGovernance(gov);
       if (scanRes && Array.isArray(scanRes.agents)) {
@@ -538,16 +544,28 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
       });
   }, [agents, bcp47, categoryFilter, providerFilter, search]);
 
+  const modelFitVerdict = useCallback(
+    (m: ScannedLocalModelDto): "optimal" | "tight" | "incompatible" => {
+      const sizeGb = (m.size_bytes || 0) / (1024 * 1024 * 1024);
+      const estRamGb = Math.max(0.5, sizeGb * 1.25);
+      if (estRamGb <= hostRamGb * 0.6) return "optimal";
+      if (estRamGb <= hostRamGb * 0.92) return "tight";
+      return "incompatible";
+    },
+    [hostRamGb]
+  );
+
   const filteredModels = useMemo(() => {
     const list = machineScan?.local_models || [];
     return list.filter((m) => {
       if (modelCatFilter !== "all" && m.category !== modelCatFilter) return false;
       if (modelRuntimeFilter !== "all" && m.runtime !== modelRuntimeFilter) return false;
+      if (onlyRecommendedModels && modelFitVerdict(m) === "incompatible") return false;
       if (!modelSearch.trim()) return true;
       const q = modelSearch.toLowerCase();
       return m.name.toLowerCase().includes(q) || m.path.toLowerCase().includes(q);
     });
-  }, [machineScan, modelCatFilter, modelRuntimeFilter, modelSearch]);
+  }, [machineScan, modelCatFilter, modelRuntimeFilter, modelSearch, onlyRecommendedModels, modelFitVerdict]);
 
   const filteredFiles = useMemo(() => {
     const list = machineScan?.workspace_files || [];
@@ -1026,7 +1044,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   <div
                     key={agent.id}
                     className="agp-card"
-                    style={{ borderTop: `3px solid ${meta.color}` }}
+                    style={{ "--sp-card-stripe": meta.color } as React.CSSProperties}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
                       <div style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0 }}>
@@ -1250,7 +1268,15 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   </button>
                 ))}
               </div>
-              <div style={{ display: "flex", gap: 8, marginLeft: "auto", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 8, marginLeft: "auto", flexWrap: "wrap", alignItems: "center" }}>
+                <button
+                  type="button"
+                  className={`agp-chip ${onlyRecommendedModels ? "active" : ""}`}
+                  onClick={() => setOnlyRecommendedModels((v) => !v)}
+                >
+                  <CheckCircle2 size={12} />{" "}
+                  {trf("Ajánlott ehhez a géphez ({0} GB)", "Recommended for this machine ({0} GB)", [Math.round(hostRamGb)])}
+                </button>
                 <select
                   className="lang-select"
                   value={modelRuntimeFilter}
@@ -1292,17 +1318,20 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                       <th>{tr("Modell", "Model")}</th>
                       <th>Runtime</th>
                       <th>{tr("Kategória", "Category")}</th>
+                      <th>{tr("Gép kompatibilitás", "Machine Fit")}</th>
                       <th>{tr("Méret a lemezen", "Size on Disk")}</th>
                       <th>{tr("Állapot", "Status")}</th>
                       <th>{tr("Művelet", "Action")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredModels.map((m) => (
+                    {filteredModels.map((m) => {
+                      const fit = modelFitVerdict(m);
+                      return (
                       <tr key={m.id}>
                         <td>
-                          <strong>{m.name}</strong>
-                          <div className="muted-sm" style={{ fontFamily: "monospace", fontSize: 11 }}>
+                          <strong className="sp-ellipsis" title={m.name}>{m.name}</strong>
+                          <div className="muted-sm sp-ellipsis" title={m.path} style={{ fontFamily: "monospace", fontSize: 11, maxWidth: 320 }}>
                             {m.path}
                           </div>
                         </td>
@@ -1311,6 +1340,16 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                         </td>
                         <td>
                           <span className="pill-badge">{m.category}</span>
+                        </td>
+                        <td>
+                          <span className={`sp-suit-badge ${fit}`}>
+                            {fit === "optimal" ? <CheckCircle2 size={11} /> : fit === "tight" ? <ShieldAlert size={11} /> : <XCircle size={11} />}
+                            {fit === "optimal"
+                              ? tr("Ajánlott", "Optimal")
+                              : fit === "tight"
+                                ? tr("Szűkös", "Tight")
+                                : tr("Túl nagy", "Too Large")}
+                          </span>
                         </td>
                         <td className="mono-num">{m.size_bytes > 0 ? fmtBytes(m.size_bytes) : "—"}</td>
                         <td>
@@ -1347,7 +1386,8 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    );
+                    })}
                   </tbody>
                 </table>
               </div>

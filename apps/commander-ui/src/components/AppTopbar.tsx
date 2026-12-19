@@ -457,7 +457,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     onRefreshHistory: onRefreshHistory || (() => {}),
   };
 
-  const currentVerStr = `v${updateStatus?.current_version || "2.33.0"}`;
+  const currentVerStr = `v${updateStatus?.current_version || "2.34.0"}`;
   const hasNewUpdate = Boolean(
     !capabilities.storeMobileRestricted && updateStatus?.update_available
   );

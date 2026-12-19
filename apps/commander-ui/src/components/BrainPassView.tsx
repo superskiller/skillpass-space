@@ -419,7 +419,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
           )}
           <button
             type="button"
-            className="btn-sm primary"
+            className="btn-primary btn-sm"
             onClick={() => setTab("ingest")}
           >
             <Plus size={13} />

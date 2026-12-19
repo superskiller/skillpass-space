@@ -95,6 +95,10 @@
     "- [ ] Készíts unit tesztet... vagy kérj elemzést a projekthez",
     "ProjectPass"
   ],
+  "-Tag": [
+    "-Címke",
+    "AutoPass"
+  ],
   "— No Agent Filter —": [
     "— Minden Agent / Nincs szűrés —",
     "Core UI"
@@ -383,6 +387,10 @@
     "{0} szabad",
     "Core UI"
   ],
+  "{0} GB RAM · {1} cores": [
+    "{0} GB RAM · {1} mag",
+    "Core UI"
+  ],
   "{0} images": [
     "{0} kép",
     "Core UI"
@@ -537,10 +545,6 @@
   ],
   "{0}: {1} / {2} ({3}% used) · ": [
     "{0}: {1} / {2} ({3}% használt) · ",
-    "Core UI"
-  ],
-  "{0}/{1} · {2} GB RAM · {3} cores": [
-    "{0}/{1} · {2} GB RAM · {3} mag",
     "Core UI"
   ],
   "{0}/100 score": [
@@ -855,6 +859,10 @@
     "+ Átvitel neve",
     "AutoPass"
   ],
+  "+Tag": [
+    "+Címke",
+    "AutoPass"
+  ],
   "+Tag...": [
     "+Címke...",
     "ContactsPass"
@@ -899,33 +907,17 @@
     "⊞ Összes monitor",
     "RemotePass"
   ],
-  "⏰ Scheduled": [
-    "⏰ Időzített",
-    "AutoPass"
-  ],
-  "⏸ Paused": [
-    "⏸ Szünetel",
-    "AutoPass"
-  ],
   "● Active": [
     "● Aktív",
-    "AutoPass"
+    "RemotePass"
   ],
   "● Live P2P": [
     "● Élő P2P",
     "RemotePass"
   ],
-  "☁️ Cloud Check": [
-    "☁️ Cloud teszt",
-    "AutoPass"
-  ],
   "☁️ Cloud Drive": [
     "☁️ Felhő meghajtó",
     "CloudPass"
-  ],
-  "☁️ CloudPass Check": [
-    "☁️ CloudPass ellenőrzés",
-    "AutoPass"
   ],
   "★ Pin to workspace sidebar": [
     "★ Kitűzés az oldalsávra",
@@ -959,30 +951,6 @@
     "⚡ Csatlakozás",
     "RemotePass"
   ],
-  "⚡ Edit": [
-    "⚡ Szerkesztés",
-    "AutoPass"
-  ],
-  "⚡ Event": [
-    "⚡ Esemény",
-    "AutoPass"
-  ],
-  "⚡ Events": [
-    "⚡ Események",
-    "AutoPass"
-  ],
-  "⚡ SafeCopy transfer complete": [
-    "⚡ SafeCopy átvitel kész",
-    "AutoPass"
-  ],
-  "⛔ Stop App": [
-    "⛔ App stop",
-    "AutoPass"
-  ],
-  "⛔ Stop Running App": [
-    "⛔ Alkalmazás leállítása",
-    "AutoPass"
-  ],
   "✅ Copy complete: {{transfer_name}} ({{file_count}} files, {{size_mb}} MB)": [
     "✅ Másolás kész: {{transfer_name}} ({{file_count}} fájl, {{size_mb}} MB)",
     "AutoPass"
@@ -997,14 +965,6 @@
   ],
   "✅ Transfer completed: {{transfer_name}} ({{size_mb}} MB)": [
     "✅ Átvitel befejezve: {{transfer_name}} ({{size_mb}} MB)",
-    "AutoPass"
-  ],
-  "✈️ Telegram": [
-    "✈️ Telegram",
-    "AutoPass"
-  ],
-  "✈️ Telegram Bot Reply": [
-    "✈️ Telegram bot válasz",
     "AutoPass"
   ],
   "✓ Accessibility control permission active!": [
@@ -1055,69 +1015,9 @@
     "✨ Új Stúdió folyamat",
     "AutoPass"
   ],
-  "✨ Pick a ready-made recipe — customize it in one click": [
-    "✨ Válassz egy kész receptet — egy kattintással testreszabhatod",
-    "AutoPass"
-  ],
   "🏠 This machine": [
     "🏠 Ez a gép",
     "RemotePass"
-  ],
-  "🏢 Assign Person to Company": [
-    "🏢 Személy céghez kötése",
-    "AutoPass"
-  ],
-  "🏢 Company": [
-    "🏢 Céghez",
-    "AutoPass"
-  ],
-  "🏷️ -Tag": [
-    "🏷️ -Címke",
-    "AutoPass"
-  ],
-  "🏷️ +Tag": [
-    "🏷️ +Címke",
-    "AutoPass"
-  ],
-  "🏷️ Add Contact Tag": [
-    "🏷️ Kontakt címke hozzáadása",
-    "AutoPass"
-  ],
-  "🏷️ Remove Contact Tag": [
-    "🏷️ Kontakt címke eltávolítása",
-    "AutoPass"
-  ],
-  "👁️ Watcher": [
-    "👁️ Figyelő",
-    "AutoPass"
-  ],
-  "👁️ Watchers": [
-    "👁️ Figyelők",
-    "AutoPass"
-  ],
-  "👆 Manual": [
-    "👆 Kézi",
-    "AutoPass"
-  ],
-  "👆 Manual trigger": [
-    "👆 Kézi indítás",
-    "AutoPass"
-  ],
-  "👥 Assign Contact Group": [
-    "👥 Kontakt besorolása csoportba",
-    "AutoPass"
-  ],
-  "👥 Group": [
-    "👥 Csoportba",
-    "AutoPass"
-  ],
-  "💬 TalkPass": [
-    "💬 TalkPass",
-    "AutoPass"
-  ],
-  "💬 TalkPass Message": [
-    "💬 TalkPass üzenet",
-    "AutoPass"
   ],
   "💾 Virtual Drive": [
     "💾 Virtuális meghajtó",
@@ -1127,38 +1027,6 @@
     "💾+🛡️ Meghajtó & Backup",
     "CloudPass"
   ],
-  "📈 Set CRM Stage": [
-    "📈 CRM státusz frissítése",
-    "AutoPass"
-  ],
-  "📈 Stage": [
-    "📈 CRM fázis",
-    "AutoPass"
-  ],
-  "📋 New Task": [
-    "📋 Új feladat",
-    "AutoPass"
-  ],
-  "📋 ProjectPass Task": [
-    "📋 ProjectPass feladat",
-    "AutoPass"
-  ],
-  "📝 New Note": [
-    "📝 Új jegyzet",
-    "AutoPass"
-  ],
-  "📝 NotesPass Note": [
-    "📝 NotesPass jegyzet",
-    "AutoPass"
-  ],
-  "📡 ConnectPass": [
-    "📡 ConnectPass",
-    "AutoPass"
-  ],
-  "📡 ConnectPass Alert": [
-    "📡 ConnectPass riasztás",
-    "AutoPass"
-  ],
   "📦 AutoPass: {{folder}} reached {{size_mb}} MB.": [
     "📦 AutoPass: {{folder}} elérte a(z) {{size_mb}} MB méretet.",
     "AutoPass"
@@ -1167,45 +1035,13 @@
     "🔀 Erőforrás-küszöb átlépve: RAM {{ram_pct}}%, Szabad lemez {{free_pct}}%",
     "AutoPass"
   ],
-  "🔄 Instant P2P Sync": [
-    "🔄 Azonnali P2P Sync",
-    "AutoPass"
-  ],
-  "🔄 P2P Sync": [
-    "🔄 P2P Sync",
-    "AutoPass"
-  ],
   "🔒 Full Offline / Air-Gapped Mode ACTIVE (0 external data)": [
     "🔒 Teljes Offline / Air-Gapped mód AKTÍV (0 külső adat)",
     "Settings & Auth"
   ],
-  "🔔 Notify": [
-    "🔔 Értesítés",
-    "AutoPass"
-  ],
-  "🔔 Send Notification": [
-    "🔔 Értesítés küldése",
-    "AutoPass"
-  ],
-  "🕸️ QueuePass": [
-    "🕸️ QueuePass",
-    "AutoPass"
-  ],
-  "🕸️ QueuePass Job": [
-    "🕸️ QueuePass feladat",
-    "AutoPass"
-  ],
   "🗺️ Spatial Layout": [
     "🗺️ Valós elrendezés",
     "RemotePass"
-  ],
-  "🤖 AgentPass AI Analysis": [
-    "🤖 AgentPass AI elemzés",
-    "AutoPass"
-  ],
-  "🤖 AI Agent": [
-    "🤖 AI Agent",
-    "AutoPass"
   ],
   "🤖 Hi {{sender_name}}!\n{{monitor_summary}}": [
     "🤖 Szia {{sender_name}}!\n{{monitor_summary}}",
@@ -1215,17 +1051,9 @@
     "🚀 Csatlakozás a géphez",
     "RemotePass"
   ],
-  "🛡️ Audit": [
-    "🛡️ Audit",
-    "AutoPass"
-  ],
   "🛡️ Backup Only": [
     "🛡️ Csak Backup",
     "CloudPass"
-  ],
-  "🛡️ BLAKE3 Audit Log": [
-    "🛡️ BLAKE3 Audit napló",
-    "AutoPass"
   ],
   "0 Ft SkillPass Digital ID (PAdES), Adobe Sign, EU QTSP, Visual PDF Editor & ProjectPass Kanban": [
     "0 Ft SkillPass Digital ID (PAdES), Adobe Sign, DÁP/QTSP, PDF szerkesztő & ProjectPass Kanban",
@@ -1291,17 +1119,25 @@
     "1. Helyi adataid a gépeden maradnak",
     "SpaceDeck & Store"
   ],
+  "1. Pick Files": [
+    "1. Fájlok kiválasztása",
+    "Core UI"
+  ],
   "1. S3 / Sovereign Cloud": [
     "1. S3 / Szuverén Felhő mentés",
     "DrivePass"
   ],
-  "1. Select File or Folder (with Subfolders)": [
-    "1. Fájl vagy mappa (almappákkal) kijelölése",
-    "Core UI"
-  ],
   "1. Trigger": [
     "1. Indító",
     "AutoPass"
+  ],
+  "1. Which file or folder are you sharing?": [
+    "1. Melyik fájlt vagy mappát osztod meg?",
+    "SpaceHub"
+  ],
+  "1. Which file or folder would you like to anonymize?": [
+    "1. Melyik fájlt vagy mappát szeretnéd biztonságosan feldolgozni?",
+    "Core UI"
   ],
   "1) Copy the prompt with missing keys. 2) Run it in any AI (Claude, Gemini, Ollama, etc.). 3) Paste the returned JSON object below:": [
     "1) Másold ki a következő hiányzó kulcsokat tartalmazó promptot. 2) Futtasd le bármelyik AI-val (Claude, Gemini, Ollama, stb.). 3) Illeszd be ide a visszakapott JSON objektumot:",
@@ -1310,6 +1146,10 @@
   "1/3 Hardware": [
     "1/3 Hardver",
     "DrivePass"
+  ],
+  "1× Once": [
+    "1× egyszeri",
+    "SpaceHub"
   ],
   "100 keys / batch": [
     "100 kulcs / kör",
@@ -1322,6 +1162,10 @@
   "100% BigTech-free EU background push (P2P & Vault sync in background)": [
     "100% BigTech-mentes EU háttér-push (háttérben futó P2P & Vault szinkron)",
     "Settings & Auth"
+  ],
+  "100% local processing": [
+    "100% lokális feldolgozás",
+    "Core UI"
   ],
   "100% offline local coding and document synthesis profile for AgentPass.": [
     "100% offline, adatforrás-barát kódoló és dokumentumelemző helyi modell konfiguráció az AgentPass-hoz.",
@@ -1363,6 +1207,14 @@
     "2. Másik gép a hálózaton (P2P)",
     "DrivePass"
   ],
+  "2. Choose Rules": [
+    "2. Mit védjünk ki?",
+    "Core UI"
+  ],
+  "2. Choose what to protect and export": [
+    "2. Válaszd ki, mit szeretnél automatikusan elvégezni",
+    "Core UI"
+  ],
   "2. Conditions": [
     "2. Feltételek",
     "AutoPass"
@@ -1373,10 +1225,6 @@
   ],
   "2. Paste partner's Answer code...": [
     "2. Illeszd be a másik fél Answer kódját...",
-    "Core UI"
-  ],
-  "2. PII Scope & Business Secret Protection": [
-    "2. Anonimizálási szabályok & Üzleti titok védelem",
     "Core UI"
   ],
   "2. ProjectPass — Unified Projects, Tasks & Linked Drives": [
@@ -1394,6 +1242,10 @@
   "2. Verify": [
     "2. Ellenőrzés",
     "Settings & Auth"
+  ],
+  "2. What can recipients do?": [
+    "2. Mit tehet az, aki megnyitja a linket?",
+    "SpaceHub"
   ],
   "2/3 Tree Walk": [
     "2/3 Könyvtárfa",
@@ -1459,6 +1311,10 @@
     "3. Biztonsági mentés",
     "Settings & Auth"
   ],
+  "3. Download Limit & Create": [
+    "3. Letöltési limit & link létrehozása",
+    "SpaceHub"
+  ],
   "3. DrivePass Drives & File-Level SkillPass.space Sync": [
     "3. DrivePass Meghajtók & Fájl-szintű SkillPass.space Szinkron",
     "Settings & Auth"
@@ -1470,6 +1326,14 @@
   "3. Protected Data Source & Learning DB Guarantees": [
     "3. Védett Adatforrás & Tanuló Adatbázis Garanciák",
     "SpaceDeck & Store"
+  ],
+  "3. Ready? Start local anonymization": [
+    "3. Készen állsz? Indítsd el a biztonságos feldolgozást",
+    "Core UI"
+  ],
+  "3. Run & Review": [
+    "3. Futtatás & Eredmény",
+    "Core UI"
   ],
   "3. TalkPass — Meetings, Live Transcript & Whiteboard": [
     "3. TalkPass — Kommunikáció, hangátírás & whiteboard",
@@ -1703,6 +1567,10 @@
     "Aktív szerep:",
     "OrganigramPass"
   ],
+  "Active Shares": [
+    "Aktív megosztások",
+    "SpaceHub"
+  ],
   "active transfers": [
     "aktív átvitel",
     "Core UI"
@@ -1770,6 +1638,10 @@
   "Add Contact (colleague, client, supplier, friend)": [
     "Új kapcsolat felvétele (munkatárs, ügyfél, beszállító, ismerős)",
     "SpaceHub"
+  ],
+  "Add Contact Tag": [
+    "Kontakt címke hozzáadása",
+    "AutoPass"
   ],
   "Add current folder to favorites": [
     "Aktuális mappa hozzáadása a kedvencekhez",
@@ -1951,6 +1823,10 @@
     "Adobe Developer Console (eu1/eu2) OAuth · Callback: https://app.skillpass.space/api/v1/signpass/oauth/adobe_sign/callback",
     "Core UI"
   ],
+  "Advanced": [
+    "Haladó",
+    "Core UI"
+  ],
   "Advanced (AdES / Free PAdES)": [
     "Fokozott (AdES / PAdES 0 Ft)",
     "Core UI"
@@ -2063,6 +1939,10 @@
     "AgentPass + ClipPass + EditPass környezet lokális tanuló adatbázissal (export-zár és audit naplózás alapértelmezett).",
     "SpaceDeck & Store"
   ],
+  "AgentPass AI Analysis": [
+    "AgentPass AI elemzés",
+    "AutoPass"
+  ],
   "agents": [
     "agent",
     "AgentPass"
@@ -2085,7 +1965,7 @@
   ],
   "AI Agent": [
     "AI Agent",
-    "TalkPass & AI"
+    "AutoPass"
   ],
   "AI Agent channel": [
     "AI Agent csatorna",
@@ -2363,6 +2243,10 @@
     "Összes vCard (.vcf)",
     "Core UI"
   ],
+  "Allow Download": [
+    "Letöltés engedélyezve",
+    "SpaceHub"
+  ],
   "Allow encrypted Vault binding for SkillPass.space": [
     "Titkosított Vault referencia engedélyezése SkillPass.space felülethez",
     "AgentPass"
@@ -2409,6 +2293,10 @@
   ],
   "Allowed Widgets:": [
     "Engedélyezett widgetek:",
+    "Core UI"
+  ],
+  "Allows AI agents to search only the redacted version.": [
+    "Az AI agentek csak a biztonságos verziót kereshetik.",
     "Core UI"
   ],
   "Alpha Terms": [
@@ -2795,6 +2683,10 @@
     "Cég hozzárendelése",
     "ContactsPass"
   ],
+  "Assign Contact Group": [
+    "Kontakt besorolása csoportba",
+    "AutoPass"
+  ],
   "Assign Device Owner: {0}": [
     "Gép tulajdonosának kijelölése: {0}",
     "OrganigramPass"
@@ -2806,6 +2698,10 @@
   "Assign Machine (optional)": [
     "Gép hozzárendelése (opcionális)",
     "OrganigramPass"
+  ],
+  "Assign Person to Company": [
+    "Személy céghez kötése",
+    "AutoPass"
   ],
   "Assign Role": [
     "Hozzárendelés mentése",
@@ -2948,8 +2844,8 @@
     "TalkPass & AI"
   ],
   "Audit": [
-    "Előzmények",
-    "Core UI"
+    "Audit",
+    "AutoPass"
   ],
   "Audit Chain Integrity": [
     "Audit lánc integritás",
@@ -3292,8 +3188,8 @@
     "Core UI"
   ],
   "BLAKE3 Audit Log": [
-    "BLAKE3 Audit Napló",
-    "ContactsPass"
+    "BLAKE3 Audit napló",
+    "AutoPass"
   ],
   "BLAKE3 bit-exact verification after copy": [
     "BLAKE3 bitpontos ellenőrzés másolás után",
@@ -3475,6 +3371,10 @@
     "Tallózás",
     "AgentPass"
   ],
+  "Browse (BrowsePass)": [
+    "Tallózás (BrowsePass)",
+    "Core UI"
+  ],
   "Browse (catalog://)": [
     "Böngészés (catalog://)",
     "Core UI"
@@ -3486,6 +3386,10 @@
   "Browse (Files / Folders)": [
     "Tallózás (Fájl / Mappa)",
     "QueuePass"
+  ],
+  "Browse & pre-scan": [
+    "Tallózás & előszkennelés",
+    "Core UI"
   ],
   "Browsed folder:": [
     "Böngészett mappa:",
@@ -4287,6 +4191,10 @@
     "Felhőben tárolt mentések (SkillPass.space · {0} fájl)",
     "DrivePass"
   ],
+  "Cloud Check": [
+    "Cloud teszt",
+    "AutoPass"
+  ],
   "Cloud connection updated.": [
     "Felhő kapcsolat frissítve.",
     "CloudPass"
@@ -4347,6 +4255,10 @@
     "Cloudflare R2 beállítás weben (Cloudflare Dashboard)",
     "CloudPass"
   ],
+  "CloudPass Check": [
+    "CloudPass ellenőrzés",
+    "AutoPass"
+  ],
   "CloudPass Mounts": [
     "CloudPass csatolt felhők",
     "Core UI"
@@ -4398,6 +4310,10 @@
   "Col": [
     "Oszlop",
     "EditPass"
+  ],
+  "Collaborative editing allowed.": [
+    "Közös munkához, módosításokkal.",
+    "SpaceHub"
   ],
   "Collaborative editing, synced settings, token-based compute & storage sharing, and support tickets.": [
     "Kollaboratív szerkesztés, beállítások mentése, token alapú számítási & tárhely megosztás és támogatási jegyek.",
@@ -4500,8 +4416,8 @@
     "Core UI"
   ],
   "Company": [
-    "Cég",
-    "OrganigramPass"
+    "Céghez",
+    "AutoPass"
   ],
   "Company / Supplier": [
     "Cég / Beszállító",
@@ -4776,8 +4692,8 @@
     "CloudPass"
   ],
   "ConnectPass": [
-    "ConnectPass (Mailgun EU / E-mail / Telegram)",
-    "Core UI"
+    "ConnectPass",
+    "AutoPass"
   ],
   "ConnectPass — Slack, Telegram, Email, MCP, API & Webhook channels": [
     "ConnectPass — Slack, Telegram, E-mail, MCP, API & Webhook csatornák",
@@ -4790,6 +4706,10 @@
   "ConnectPass (Channels, MCP, API & Webhooks)": [
     "ConnectPass (Csatornák, MCP, API & Webhook)",
     "Core UI"
+  ],
+  "ConnectPass Alert": [
+    "ConnectPass riasztás",
+    "AutoPass"
   ],
   "ConnectPass Alert Channels": [
     "ConnectPass csatorna értesítések",
@@ -5137,7 +5057,7 @@
   ],
   "Copy Link": [
     "Link másolása",
-    "Core UI"
+    "SpaceHub"
   ],
   "Copy Link Only (Manual)": [
     "Csak link másolása (kézi megnyitás)",
@@ -5307,6 +5227,10 @@
     "Előbb hozz létre egy projektet!",
     "ProjectPass"
   ],
+  "Create a Secure File Share — in 3 Simple Steps": [
+    "Új biztonságos fájlmegosztás — 3 egyszerű lépésben",
+    "SpaceHub"
+  ],
   "Create an App Password named 'SkillPass Space'.": [
     "Hozz létre egy 'Alkalmazásjelszót' (App Password) néven 'SkillPass Space'.",
     "CloudPass"
@@ -5331,10 +5255,6 @@
     "Új gépközi feladat-köteg kiadása (Fájlok & Mappák)",
     "QueuePass"
   ],
-  "Create External File Share (shr.skillpass.space + local LAN link)": [
-    "Külső fájlmegosztás létrehozása (shr.skillpass.space + helyi LAN link)",
-    "SpaceHub"
-  ],
   "Create File": [
     "Fájl létrehozása",
     "Core UI"
@@ -5354,10 +5274,6 @@
   "Create in 1 Click": [
     "Létrehozás 1 kattintással",
     "TalkPass & AI"
-  ],
-  "Create Link": [
-    "Link létrehozása",
-    "SpaceHub"
   ],
   "Create My Signature": [
     "Saját aláírásom beállítása",
@@ -5414,6 +5330,10 @@
   "Create Room": [
     "Szoba létrehozása",
     "TalkPass & AI"
+  ],
+  "Create Secure Link": [
+    "Biztonságos link létrehozása",
+    "SpaceHub"
   ],
   "Create Signature": [
     "Aláírás rajzolása / írása",
@@ -6567,6 +6487,10 @@
     "Dokumentumok",
     "Settings & Auth"
   ],
+  "Documents → .md": [
+    "Dokumentumok → .md",
+    "Core UI"
+  ],
   "Does not mount as a drive — used strictly for encrypted 3-2-1 backups.": [
     "Nem foglal helyet meghajtóként — csak titkosított 3-2-1 mentésre szolgál.",
     "CloudPass"
@@ -6598,10 +6522,6 @@
   "Double-click to edit": [
     "Dupla katt: szerkesztés",
     "Core UI"
-  ],
-  "Download": [
-    "Letöltés",
-    "SpaceHub"
   ],
   "Download MLX or Ollama models, or run a machine scan.": [
     "Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.",
@@ -7564,8 +7484,8 @@
     "AgentPass"
   ],
   "Event": [
-    "Típus",
-    "DrivePass"
+    "Esemény",
+    "AutoPass"
   ],
   "Event HTTP POST / HMAC hook": [
     "Eseményvezérelt HTTP POST / HMAC",
@@ -7582,6 +7502,10 @@
   "events": [
     "naplózott mozgás",
     "CopyPass"
+  ],
+  "Events": [
+    "Események",
+    "AutoPass"
   ],
   "Every {0} days": [
     "{0} naponta",
@@ -7997,10 +7921,6 @@
   ],
   "File Ops": [
     "Fájlműveletek",
-    "Core UI"
-  ],
-  "File or folder path (Word, Excel, PDF, TXT, images, videos)...": [
-    "Fájl vagy mappa útvonal (Word, Excel, PDF, TXT, kép, videó)...",
     "Core UI"
   ],
   "File rules": [
@@ -8792,8 +8712,8 @@
     "AutoPass"
   ],
   "Group": [
-    "Cégcsoport",
-    "ContactsPass"
+    "Csoportba",
+    "AutoPass"
   ],
   "Group / Department": [
     "Osztály / Gépcsoport",
@@ -9279,6 +9199,10 @@
     "Azonnali RolePass szerepkör (opcionális)",
     "OrganigramPass"
   ],
+  "Immediately dispatches shards to available P2P / Enclave workers on submit.": [
+    "A köteg kiosztásra kerül a szabad P2P / Enklávé munkagép(ek)re a mentés pillanatában.",
+    "QueuePass"
+  ],
   "Import Contacts": [
     "Importálás",
     "Core UI"
@@ -9411,6 +9335,10 @@
     "Időbélyeg + PAdES felirat az aláírás alá",
     "Core UI"
   ],
+  "Include Subfolders": [
+    "Almappák bevonása",
+    "Core UI"
+  ],
   "Incoming": [
     "Beérkezett igény",
     "Core UI"
@@ -9447,8 +9375,8 @@
     "Mappa beolvasása a Vault agyba",
     "Core UI"
   ],
-  "Index in BrainPass Vault search": [
-    "Indexelés a BrainPass Vault keresőbe",
+  "Index in BrainPass Vault": [
+    "BrainPass Vault indexelés",
     "Core UI"
   ],
   "Index Path": [
@@ -9634,6 +9562,10 @@
   "Installing the new version now; the app will restart automatically once complete.": [
     "Most települ az új verzió, ezután az alkalmazás automatikusan újraindul.",
     "Settings & Auth"
+  ],
+  "Instant P2P Sync": [
+    "Azonnali P2P Sync",
+    "AutoPass"
   ],
   "Instant ProjectPass project": [
     "Azonnali ProjectPass projekt",
@@ -10163,6 +10095,10 @@
     "Link kimásolva!",
     "Settings & Auth"
   ],
+  "Link copied.": [
+    "Link másolva.",
+    "SpaceHub"
+  ],
   "Link error": [
     "Kapcsolati hiba",
     "Settings & Auth"
@@ -10455,10 +10391,6 @@
     "Local / Kikapcsolva (0× token)",
     "DrivePass"
   ],
-  "Local AI & Hardware Readiness": [
-    "Lokális AI & Gép-kapacitás ellenőrzés",
-    "Core UI"
-  ],
   "Local AI model bundle.": [
     "Helyi AI modell csomag.",
     "ModelPass"
@@ -10704,7 +10636,7 @@
     "NotesPass"
   ],
   "local:///path/to/file": [
-    "local:///útvonal/a/fájlhoz",
+    "local:///útvonal/ellenőrzendő_fájl",
     "SpaceHub"
   ],
   "Locale pack imported and saved: {0} ({1} keys).": [
@@ -10810,6 +10742,10 @@
   "Machine Drives (click to open in DrivePass)": [
     "Gép meghajtói (kattints a DrivePass megnyitásához)",
     "Core UI"
+  ],
+  "Machine Fit": [
+    "Gép kompatibilitás",
+    "AgentPass"
   ],
   "Machine name": [
     "Gép neve (opcionális)",
@@ -10940,8 +10876,8 @@
     "ContactsPass"
   ],
   "Manual": [
-    "Manuális",
-    "Settings & Auth"
+    "Kézi",
+    "AutoPass"
   ],
   "Manual backup": [
     "Kézi backup",
@@ -10962,6 +10898,10 @@
   "Manual P2P Peer": [
     "Kézi P2P Partner",
     "TalkPass & AI"
+  ],
+  "Manual trigger": [
+    "Kézi indítás",
+    "AutoPass"
   ],
   "Manual Trigger": [
     "Kézi gombnyomásra",
@@ -11063,8 +11003,8 @@
     "Max CPU terhelés (%)",
     "Core UI"
   ],
-  "Max downloads (0=unlimited)": [
-    "Max letöltés (0=korlátlan)",
+  "Max downloads (0 = unlimited):": [
+    "Max. letöltések (0 = korlátlan):",
     "SpaceHub"
   ],
   "Max LAN RTT (ms)": [
@@ -11475,6 +11415,14 @@
     "Bővebben / További beállítások",
     "Core UI"
   ],
+  "More / Custom Download Limit": [
+    "Bővebben / Egyedi letöltési szám",
+    "SpaceHub"
+  ],
+  "More / Granular PII Rules, Output Folder & Local AI Models": [
+    "Bővebben / Részletes PII szabályok, kimeneti mappa & lokális AI modellek",
+    "Core UI"
+  ],
   "More save options (my folder)": [
     "További mentési opciók (saját mappa)",
     "Core UI"
@@ -11859,6 +11807,10 @@
     "Új név (Előnézet)",
     "Core UI"
   ],
+  "New Note": [
+    "Új jegyzet",
+    "AutoPass"
+  ],
   "New Person Contact": [
     "Új személy felvétele",
     "Core UI"
@@ -11918,6 +11870,10 @@
   "New task": [
     "Új feladat",
     "TalkPass & AI"
+  ],
+  "New Task": [
+    "Új feladat",
+    "AutoPass"
   ],
   "New task for this note...": [
     "Új feladat ehhez a jegyzethez...",
@@ -11992,7 +11948,7 @@
     "CloudPass"
   ],
   "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 blind sharding": [
-    "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés — a távoli gép nem látja a fájlokat",
+    "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés",
     "QueuePass"
   ],
   "NIST ML-KEM-768 + X25519 isolated compute nodes with zero raw plaintext retention": [
@@ -12479,6 +12435,10 @@
     "Nincs megosztott kötet",
     "Core UI"
   ],
+  "No shares yet": [
+    "Még nincs aktív megosztás",
+    "SpaceHub"
+  ],
   "No signatories added yet.": [
     "Még nincs képviselő felvéve.",
     "Core UI"
@@ -12707,6 +12667,10 @@
     "A NotesPass felhő szinkron jelenleg ki van kapcsolva — ezért nem látszanak még a gépeden lévő jegyzetek.",
     "NotesPass"
   ],
+  "NotesPass Note": [
+    "NotesPass jegyzet",
+    "AutoPass"
+  ],
   "NotesPass notes": [
     "NotesPass jegyzetek",
     "SpaceDeck & Store"
@@ -12741,7 +12705,7 @@
   ],
   "Notify": [
     "Értesítés",
-    "TalkPass & AI"
+    "AutoPass"
   ],
   "Notify TalkPass": [
     "TalkPass riasztás küldése",
@@ -12785,6 +12749,10 @@
   ],
   "OAuth2 Token URL": [
     "OAuth2 Token URL",
+    "Core UI"
+  ],
+  "OCR text + local face redaction": [
+    "OCR szöveg + helyi arc-kockázás",
     "Core UI"
   ],
   "Off": [
@@ -13356,8 +13324,8 @@
     "RemotePass"
   ],
   "Optimal": [
-    "Fut",
-    "ModelPass"
+    "Ajánlott",
+    "AgentPass"
   ],
   "Optional Webhook Authentication": [
     "Opcionális Webhook hitelesítés",
@@ -13650,6 +13618,10 @@
   "P2P signaling ready": [
     "P2P jelzés kész",
     "Core UI"
+  ],
+  "P2P Sync": [
+    "P2P Sync",
+    "AutoPass"
   ],
   "P2P Sync Mesh": [
     "P2P Szinkron Háló",
@@ -13971,8 +13943,8 @@
     "Magánszemély",
     "Core UI"
   ],
-  "Personal data → ContactsPass + Unique ID": [
-    "Személyes adatok → ContactsPass + Egyedi ID csere",
+  "Personal Data → ContactsPass IDs": [
+    "Személyes adatok → ContactsPass ID",
     "Core UI"
   ],
   "Personal Info": [
@@ -14015,6 +13987,10 @@
     "Fotó arc-kockázó motor",
     "Core UI"
   ],
+  "Photos & Scans": [
+    "Fotók & Szkennelések",
+    "Core UI"
+  ],
   "Phrases ({0})": [
     "Kifejezések ({0})",
     "Settings & Auth"
@@ -14031,9 +14007,25 @@
     "Kattints felül egy részleg-sablonra (Pénzügy, Marketing, Sales, Gyártás, Logisztika…), és hozd létre külön Kanban táblákkal és felelősökkel.",
     "ProjectPass"
   ],
+  "Pick a file above using Browse to generate your first secure link or QR code.": [
+    "Válassz ki egy fájlt fent a Tallózás gombbal, és generálj egy biztonságos linket vagy QR kódot.",
+    "SpaceHub"
+  ],
+  "Pick a file or folder with Browse...": [
+    "Válassz fájlt vagy mappát a Tallózás gombbal...",
+    "Core UI"
+  ],
+  "Pick a file, choose recipient permissions, and copy the link or QR code.": [
+    "Válassz fájlt, állítsd be mit tehet a fogadó, és másolhatod is a linket vagy a QR kódot.",
+    "SpaceHub"
+  ],
   "Pick a machine and drive for this pane": [
     "Válassz gépet és meghajtót ebbe a panelbe",
     "Core UI"
+  ],
+  "Pick a ready-made recipe — customize it in one click": [
+    "Válassz egy kész receptet — egy kattintással testreszabhatod",
+    "AutoPass"
   ],
   "Pick a scanned image or load a local photo!": [
     "Válassz egy képet a feldolgozottak közül vagy tölts be fotót!",
@@ -14085,6 +14077,10 @@
   ],
   "Pictures": [
     "Képek",
+    "Core UI"
+  ],
+  "PII & trade secrets": [
+    "Személyes adatok & titkok",
     "Core UI"
   ],
   "PII Redacted": [
@@ -14343,6 +14339,10 @@
     "Küldendő JSON minta megtekintése",
     "Settings & Auth"
   ],
+  "Preview in browser without editing.": [
+    "Böngészőben megnézhető, módosítás nélkül.",
+    "SpaceHub"
+  ],
   "Preview live": [
     "Élő előnézet",
     "Settings & Auth"
@@ -14559,6 +14559,10 @@
     "ProjectPass projektek & feladatok",
     "ContactsPass"
   ],
+  "ProjectPass Task": [
+    "ProjectPass feladat",
+    "AutoPass"
+  ],
   "projects": [
     "projekt",
     "Settings & Auth"
@@ -14767,6 +14771,10 @@
     "Várakozik ({0})",
     "QueuePass"
   ],
+  "QueuePass": [
+    "QueuePass",
+    "AutoPass"
+  ],
   "QueuePass — Distributed cross-machine & post-quantum AI queues & Space Credits": [
     "QueuePass — Gépközi elosztott + poszt-kvantum AI sorok & Space Kredit",
     "Core UI"
@@ -14774,6 +14782,10 @@
   "QueuePass distributed indexing completed ({0}/{1} shards).": [
     "QueuePass elosztott indexelés lefutott ({0}/{1} szelet).",
     "Core UI"
+  ],
+  "QueuePass Job": [
+    "QueuePass feladat",
+    "AutoPass"
   ],
   "Quick Add": [
     "Gyors hozzáadás",
@@ -15003,6 +15015,10 @@
     "Legutóbbi commitok",
     "EditPass"
   ],
+  "Recipient can save a copy safely.": [
+    "A fájl biztonságosan lementhető.",
+    "SpaceHub"
+  ],
   "Recipient name…": [
     "Címzett neve…",
     "Core UI"
@@ -15018,6 +15034,10 @@
   "Recommended (All)": [
     "Ajánlott (Minden modul)",
     "SpaceDeck & Store"
+  ],
+  "Recommended for this machine ({0} GB)": [
+    "Ajánlott ehhez a géphez ({0} GB)",
+    "AgentPass"
   ],
   "Reconciled": [
     "Könyvelve",
@@ -15055,12 +15075,20 @@
     "Téglalap",
     "ScreenPass"
   ],
+  "Recursively scans all nested folders.": [
+    "A mappa alatti összes fájlt átnézi.",
+    "Core UI"
+  ],
   "Red 3-2-1 backup gap alerts": [
     "Piros 3-2-1 mentési hiány figyelmeztetések",
     "Settings & Auth"
   ],
   "Red: {0} · Enclaves: {1}": [
     "Red: {0} · Enklávék: {1}",
+    "Core UI"
+  ],
+  "Redact Trade Secrets & API Keys": [
+    "Üzleti titkok & API kulcsok takarása",
     "Core UI"
   ],
   "Redacted EXIF-free photo saved: {0}": [
@@ -15279,6 +15307,10 @@
     "Távoli útvonal",
     "CloudPass"
   ],
+  "Remote workers never see plaintext files — only encrypted blind shards.": [
+    "A távoli gép nem látja a fájlok eredeti tartalmát, csak titkosított szeleteket dolgoz fel.",
+    "QueuePass"
+  ],
   "RemotePass (saved hosts & VPS endpoints)": [
     "RemotePass (mentett gépek és VPS végpontok)",
     "Settings & Auth"
@@ -15302,6 +15334,10 @@
   "Remove (keeps audit log)": [
     "Eltávolítás a sávról (naplózva marad)",
     "Core UI"
+  ],
+  "Remove Contact Tag": [
+    "Kontakt címke eltávolítása",
+    "AutoPass"
   ],
   "Remove Current Folder from Hotlist": [
     "Aktuális mappa eltávolítása a Hotlistből",
@@ -15417,6 +15453,10 @@
   ],
   "Replace with": [
     "Csere erre",
+    "Core UI"
+  ],
+  "Replaces names, emails, phones & companies with reversible IDs.": [
+    "Nevek, e-mailek, telefonok és cégnevek cseréje visszafejthető kulcspárra.",
     "Core UI"
   ],
   "Reply": [
@@ -15919,6 +15959,10 @@
     "Megadott percenként, óránként vagy naponta automatikusan lefut.",
     "AutoPass"
   ],
+  "Runs entirely offline on your machine.": [
+    "A feldolgozás internetkapcsolat nélkül a gépeden fut.",
+    "Core UI"
+  ],
   "Runs exclusively on your machine, LAN or private VPN; Rust egress firewall blocks all public internet requests (HTTP 451).": [
     "Kizárólag a saját gépeden, LAN-on vagy saját VPN-eden fut; a Rust tűzfal blokkol minden kimenő internetes kérést (HTTP 451).",
     "Settings & Auth"
@@ -15958,6 +16002,10 @@
   "SafeCopy BLAKE3 Status": [
     "SafeCopy BLAKE3 állapot",
     "Core UI"
+  ],
+  "SafeCopy transfer complete": [
+    "SafeCopy átvitel kész",
+    "AutoPass"
   ],
   "Sales": [
     "Sales",
@@ -16077,6 +16125,10 @@
   ],
   "Save Channel": [
     "Mentés",
+    "Core UI"
+  ],
+  "Save Clean .anon.md Files": [
+    "Tiszta .anon.md fájlok mentése",
     "Core UI"
   ],
   "Save Company": [
@@ -16319,10 +16371,6 @@
     "Teljes gép szkennelése",
     "AgentPass"
   ],
-  "Scan subfolders recursively": [
-    "Almappák rekurzív szkennelése",
-    "Core UI"
-  ],
   "Scan with any phone camera to save directly to contacts (no external servers).": [
     "Telefon kamerával beolvasva azonnal menthető a névjegyzékbe (külső szerver nélkül).",
     "Core UI"
@@ -16352,8 +16400,8 @@
     "DrivePass"
   ],
   "Scheduled": [
-    "Ütemezve",
-    "Core UI"
+    "Időzített",
+    "AutoPass"
   ],
   "Scheduled AgentPass Summary": [
     "Ütemezett AgentPass összefoglaló",
@@ -16611,6 +16659,10 @@
     "Kereshető Tároló ({0})",
     "Core UI"
   ],
+  "Searchable Whisper transcript & summary": [
+    "Kereshető Whisper átirat & összefoglaló",
+    "Core UI"
+  ],
   "Searching…": [
     "Keresés…",
     "Core UI"
@@ -16650,6 +16702,10 @@
   "Secrets": [
     "Kulcstár",
     "Core UI"
+  ],
+  "Secure Channels": [
+    "Biztonságos csatornák",
+    "SpaceHub"
   ],
   "Security": [
     "Biztonság",
@@ -16722,6 +16778,10 @@
   "Select a file or folder to scan.": [
     "Válassz ki egy fájlt vagy mappát a szkenneléshez.",
     "Core UI"
+  ],
+  "Select a file using Browse...": [
+    "Válassz fájlt a Tallózás gombbal...",
+    "SpaceHub"
   ],
   "Select a room, machine, SkillPass.ID user, or AI agent.": [
     "Válassz egy szobát, gépet, SkillPass.ID felhasználót vagy AI agentet.",
@@ -16927,6 +16987,10 @@
     "Küldés e-aláírásra (SignPass)…",
     "Core UI"
   ],
+  "Send Notification": [
+    "Értesítés küldése",
+    "AutoPass"
+  ],
   "Send to CopyPass Studio{0}": [
     "Küldés CopyPass-be (Tárhely-tervező){0}",
     "Core UI"
@@ -17058,6 +17122,10 @@
   "Set as my default save folder": [
     "Beállítás saját mentési mappának",
     "Core UI"
+  ],
+  "Set CRM Stage": [
+    "CRM státusz frissítése",
+    "AutoPass"
   ],
   "Set Default": [
     "Legyen alapértelmezett",
@@ -17983,6 +18051,10 @@
     "SSH alapú biztonságos SFTP szerver (port 22)",
     "CloudPass"
   ],
+  "Stage": [
+    "CRM fázis",
+    "AutoPass"
+  ],
   "Stage all changed files (-A)": [
     "Összes módosított fájl (-A)",
     "EditPass"
@@ -18183,9 +18255,17 @@
     "Stop & Átírás",
     "TalkPass & AI"
   ],
+  "Stop App": [
+    "App stop",
+    "AutoPass"
+  ],
   "Stop dictation & transcribe (Whisper CPU)": [
     "Diktálás befejezése és átírás (Whisper CPU)",
     "TalkPass & AI"
+  ],
+  "Stop Running App": [
+    "Alkalmazás leállítása",
+    "AutoPass"
   ],
   "Stopped · {0} on disk": [
     "Áll · {0} lemezen",
@@ -18253,6 +18333,10 @@
   ],
   "Stripped Raw Secrets": [
     "Végleg eltávolított titkok",
+    "Core UI"
+  ],
+  "Strips secrets, API keys, and sensitive clauses.": [
+    "Titoktartási záradékok, kulcsok és kódnevek eltávolítása.",
     "Core UI"
   ],
   "Stroke size: {0}px": [
@@ -18741,7 +18825,7 @@
   ],
   "TalkPass": [
     "TalkPass",
-    "Core UI"
+    "AutoPass"
   ],
   "TalkPass — Attach Files & Folders": [
     "TalkPass — Fájl & Mappa csatolása",
@@ -18782,6 +18866,10 @@
   "TalkPass Floating Space Dock & Mini-Chat ({0})": [
     "TalkPass Lebegő Space Dock & Mini-Chat ({0})",
     "Core UI"
+  ],
+  "TalkPass Message": [
+    "TalkPass üzenet",
+    "AutoPass"
   ],
   "TalkPass messages": [
     "TalkPass szobák & üzenetek",
@@ -19011,6 +19099,10 @@
     "Teams Workflow / Webhook URL",
     "Core UI"
   ],
+  "Telegram": [
+    "Telegram",
+    "AutoPass"
+  ],
   "Telegram ({{sender_name}}): {{command_args}}": [
     "Telegram ({{sender_name}}): {{command_args}}",
     "AutoPass"
@@ -19049,6 +19141,10 @@
   ],
   "Telegram bot command (e.g. /status)": [
     "Telegram bot parancs (pl. /status)",
+    "AutoPass"
+  ],
+  "Telegram Bot Reply": [
+    "Telegram bot válasz",
     "AutoPass"
   ],
   "Telegram Bot Trigger": [
@@ -19333,7 +19429,7 @@
   ],
   "Tight": [
     "Szűkös",
-    "ModelPass"
+    "AgentPass"
   ],
   "Time": [
     "Időpont",
@@ -19463,6 +19559,10 @@
     "Túl nagy",
     "Core UI"
   ],
+  "Too Large": [
+    "Túl nagy",
+    "AgentPass"
+  ],
   "Tool": [
     "Eszköz",
     "AgentPass"
@@ -19498,6 +19598,10 @@
   "Total": [
     "Összes",
     "Core UI"
+  ],
+  "Total Downloads": [
+    "Összes letöltés",
+    "SpaceHub"
   ],
   "Total Items": [
     "Összes elem",
@@ -20167,6 +20271,10 @@
     "Videók",
     "Core UI"
   ],
+  "Videos & Audio": [
+    "Videók & Hanganyagok",
+    "Core UI"
+  ],
   "View": [
     "Nézet",
     "EditPass"
@@ -20194,6 +20302,10 @@
   "View only": [
     "Csak nézet",
     "RemotePass"
+  ],
+  "View Only": [
+    "Csak megtekintés",
+    "SpaceHub"
   ],
   "View your storage quota and credits at app.skillpass.space and skillpass.id/en/account/credits.": [
     "A tárhely kvótádat és krediteket az app.skillpass.space és a skillpass.id/hu/account/credits felületen éred el.",
@@ -20346,6 +20458,14 @@
   "Watched Folder Path": [
     "Figyelt mappa útvonala",
     "Core UI"
+  ],
+  "Watcher": [
+    "Figyelő",
+    "AutoPass"
+  ],
+  "Watchers": [
+    "Figyelők",
+    "AutoPass"
   ],
   "Watermarked queries": [
     "Vízjelezett válasz",
@@ -20587,6 +20707,10 @@
     "Sortörés (Word Wrap)",
     "EditPass"
   ],
+  "Word, Excel, PDF, TXT + ContactsPass IDs": [
+    "Word, Excel, PDF, TXT + ContactsPass ID",
+    "Core UI"
+  ],
   "words": [
     "szó",
     "EditPass"
@@ -20711,10 +20835,6 @@
     "Munkaterek:",
     "SpaceDeck & Store"
   ],
-  "Write .anon.md files to disk": [
-    ".anon.md fájlok mentése lemezre",
-    "Core UI"
-  ],
   "Write a concise technical summary and a - [ ] formatted test plan.": [
     "Készíts rövid technikai összefoglalót és - [ ] formátumú teszttervet.",
     "AgentPass"
@@ -20746,6 +20866,10 @@
   "Write project goals...": [
     "Írd le a projekt céljait, mérföldköveit...",
     "ProjectPass"
+  ],
+  "Writes searchable anonymized Markdown files to disk.": [
+    "Kereshető Markdown kimenet készül a lemezre.",
+    "Core UI"
   ],
   "XXXX-XXXX-XXXX or sp-rem:...": [
     "XXXX-XXXX-XXXX vagy sp-rem:...",
@@ -20798,6 +20922,10 @@
   "Zero Big-Tech · Sync across computers & mobile with encrypted EU server": [
     "0 Big-Tech · Szinkron gépek és mobil között, titkosított EU szerverrel",
     "Settings & Auth"
+  ],
+  "Zero data leaves your device — key pairs stay encrypted inside your Vault.": [
+    "Egyetlen bájt sem hagyja el a gépedet — a kulcspárok titkosítva a Vaultba kerülnek.",
+    "Core UI"
   ],
   "Zero internet · Nothing leaves your office, only local Wi-Fi / LAN P2P": [
     "0 internet · Semmi nem hagyja el az irodát, csak helyi Wi-Fi / LAN P2P",
