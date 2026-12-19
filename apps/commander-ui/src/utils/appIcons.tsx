@@ -40,6 +40,13 @@ export interface AppIconMeta {
 }
 
 export const APP_ICON_META: Record<SpaceAppId, AppIconMeta> = {
+  dashboard: {
+    icon: LayoutGrid,
+    color: "#2563EB",
+    bg: "#EFF6FF",
+    darkBg: "rgba(37, 99, 235, 0.2)",
+    category: "core",
+  },
   hub: {
     icon: LayoutGrid,
     color: "#2563EB",

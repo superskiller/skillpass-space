@@ -16,6 +16,18 @@ export interface PassModuleManifest {
 }
 
 export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
+  dashboard: {
+    id: "dashboard",
+    passName: "Áttekintés",
+    mobileTitle: "Dashboard",
+    descriptionHu: "Projektek állapota, feladatok, szinkron és gyors elérés",
+    descriptionEn: "Project progress, tasks, sync health and quick access",
+    permissions: [],
+    supportsPopout: false,
+    supportsOsIntent: false,
+    webSupported: true,
+    mobileSupported: true,
+  },
   filepass: {
     id: "filepass",
     passName: "FilePass",

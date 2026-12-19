@@ -9,6 +9,8 @@ interface ModuleSkeletonProps {
 
 export function skeletonVariantForApp(appId: string): SkeletonVariant {
   switch (appId) {
+    case "dashboard":
+      return "dashboard";
     case "notespass":
       return "masonry";
     case "projectpass":

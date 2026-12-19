@@ -38,6 +38,23 @@
   background: var(--row-hover, rgba(15, 23, 42, 0.06));
 }
 
+.sp-brand-logo-only.is-active {
+  background: var(--brand-soft, #eff6ff);
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.22);
+}
+
+.sp-nine-dot-icon {
+  color: var(--muted, #64748b);
+  flex-shrink: 0;
+  transition: color 0.14s ease;
+}
+
+.eco-brand-trigger:hover .sp-nine-dot-icon,
+.eco-brand-trigger.active .sp-nine-dot-icon,
+.eco-brand-trigger.open .sp-nine-dot-icon {
+  color: var(--brand, #2563eb);
+}
+
 .sp-brand-ver-btn {
   display: inline-flex;
   align-items: center;
@@ -67,6 +84,15 @@
   border-color: rgba(239, 68, 68, 0.28);
 }
 
+@keyframes sp-update-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12);
+  }
+}
+
 .sp-brand-ver-alert {
   display: inline-flex;
   align-items: center;
@@ -80,6 +106,7 @@
   font-weight: 900;
   line-height: 1;
   box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+  animation: sp-update-pulse 2.2s ease-in-out infinite;
 }
 
 .sp-restart-update-pill {

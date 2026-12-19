@@ -453,6 +453,8 @@ export interface UpdateStatusDto {
   staged_version?: string | null;
   staged_asset_name?: string | null;
   last_checked_ms: number;
+  last_success_ms?: number;
+  checking?: boolean;
   last_error?: string | null;
   releases: ReleaseEntryDto[];
 }
@@ -460,6 +462,7 @@ export interface UpdateStatusDto {
 export interface UpdatePrefsDto {
   mode: "auto" | "notify" | "manual";
   check_interval_hours: number;
+  check_interval_minutes?: number;
   keep_rollback_count: number;
   auto_backup_before_update: boolean;
 }
@@ -1424,6 +1427,7 @@ export interface GitStatusDto {
 }
 
 export type SpaceAppId =
+  | "dashboard"
   | "filepass"
   | "copypass"
   | "editpass"

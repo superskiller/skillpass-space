@@ -18,6 +18,7 @@ let browseUtils;
 let qrCode;
 let vcard;
 let signpassHelpers;
+let updateWatcher;
 let tmpDir;
 
 before(async () => {
@@ -34,6 +35,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/qrCode.ts"),
       path.join(UI_ROOT, "src/utils/vcard.ts"),
       path.join(UI_ROOT, "src/utils/signpassHelpers.ts"),
+      path.join(UI_ROOT, "src/utils/updateCheckPolicy.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -51,6 +53,7 @@ before(async () => {
   qrCode = await import(pathToFileURL(path.join(tmpDir, "qrCode.js")).href);
   vcard = await import(pathToFileURL(path.join(tmpDir, "vcard.js")).href);
   signpassHelpers = await import(pathToFileURL(path.join(tmpDir, "signpassHelpers.js")).href);
+  updateWatcher = await import(pathToFileURL(path.join(tmpDir, "updateCheckPolicy.js")).href);
 });
 
 after(() => {
@@ -628,5 +631,65 @@ describe("Offline QR & vCard / CSV CRM Helpers", () => {
     assert.equal(bulk[0].legal_capacity, "personal");
     assert.equal(bulk[1].legal_capacity, "company");
     assert.equal(bulk[1].company_name, "Példa Kft.");
+  });
+
+  test("shouldTriggerActiveUpdateCheck respects local_only, checking, staleness, and error retry", () => {
+    const now = 1_000_000;
+    assert.equal(updateWatcher.shouldTriggerActiveUpdateCheck(null, now, 600_000, "local_only"), false);
+    assert.equal(updateWatcher.shouldTriggerActiveUpdateCheck(null, now, 600_000, "eu_cosmos"), true);
+    assert.equal(
+      updateWatcher.shouldTriggerActiveUpdateCheck(
+        { repo: "local_only", last_checked_ms: 0, checking: false, last_error: null },
+        now,
+        600_000,
+        "eu_cosmos"
+      ),
+      false
+    );
+    assert.equal(
+      updateWatcher.shouldTriggerActiveUpdateCheck(
+        { repo: "updates.skillpass.space (EU)", last_checked_ms: now - 900_000, checking: true, last_error: null },
+        now,
+        600_000,
+        "eu_cosmos"
+      ),
+      false
+    );
+    assert.equal(
+      updateWatcher.shouldTriggerActiveUpdateCheck(
+        { repo: "updates.skillpass.space (EU)", last_checked_ms: now - 30_000, last_success_ms: now - 30_000, checking: false, last_error: null },
+        now,
+        600_000,
+        "eu_cosmos"
+      ),
+      false
+    );
+    assert.equal(
+      updateWatcher.shouldTriggerActiveUpdateCheck(
+        { repo: "updates.skillpass.space (EU)", last_checked_ms: now - 700_000, last_success_ms: now - 700_000, checking: false, last_error: null },
+        now,
+        600_000,
+        "eu_cosmos"
+      ),
+      true
+    );
+    assert.equal(
+      updateWatcher.shouldTriggerActiveUpdateCheck(
+        { repo: "updates.skillpass.space (EU)", last_checked_ms: now - 65_000, last_success_ms: now - 10_000, checking: false, last_error: "timeout" },
+        now,
+        600_000,
+        "eu_cosmos"
+      ),
+      true
+    );
+    assert.equal(
+      updateWatcher.shouldTriggerActiveUpdateCheck(
+        { repo: "updates.skillpass.space (EU)", last_checked_ms: now - 15_000, last_success_ms: now - 10_000, checking: false, last_error: "timeout" },
+        now,
+        600_000,
+        "eu_cosmos"
+      ),
+      false
+    );
   });
 });

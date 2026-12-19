@@ -535,6 +535,10 @@ pub struct UpdateStatusDto {
     #[serde(default)]
     pub staged_asset_name: Option<String>,
     pub last_checked_ms: u64,
+    #[serde(default)]
+    pub last_success_ms: u64,
+    #[serde(default)]
+    pub checking: bool,
     pub last_error: Option<String>,
     pub releases: Vec<ReleaseEntryDto>,
 }
@@ -624,6 +628,8 @@ impl UpdateStatusDto {
             staged_version: None,
             staged_asset_name: None,
             last_checked_ms: 0,
+            last_success_ms: 0,
+            checking: false,
             last_error: None,
             releases: Vec::new(),
         }
@@ -636,6 +642,8 @@ pub struct UpdatePrefsDto {
     pub mode: String, // "auto" | "notify" | "manual"
     #[serde(default = "default_check_interval_hours")]
     pub check_interval_hours: u32,
+    #[serde(default = "default_check_interval_minutes")]
+    pub check_interval_minutes: u32,
     #[serde(default = "default_keep_rollback_count")]
     pub keep_rollback_count: usize,
     #[serde(default = "default_true_flag")]
@@ -650,6 +658,10 @@ fn default_check_interval_hours() -> u32 {
     6
 }
 
+fn default_check_interval_minutes() -> u32 {
+    10
+}
+
 fn default_keep_rollback_count() -> usize {
     3
 }
@@ -659,6 +671,7 @@ impl Default for UpdatePrefsDto {
         Self {
             mode: default_update_mode(),
             check_interval_hours: default_check_interval_hours(),
+            check_interval_minutes: default_check_interval_minutes(),
             keep_rollback_count: default_keep_rollback_count(),
             auto_backup_before_update: true,
         }
@@ -817,6 +830,12 @@ fn build_router_and_state(
     let transfers = TransferManager::open(cfg.vault_dir.join("transfers"))
         .unwrap_or_else(|_| TransferManager::new());
     let (signal_tx, _) = tokio::sync::broadcast::channel(256);
+    let updater_base = cfg
+        .workspaces_dir
+        .parent()
+        .unwrap_or(&cfg.workspaces_dir);
+    let initial_updates = load_cached_update_status(updater_base)
+        .unwrap_or_else(|| UpdateStatusDto::initial(&cfg.update_repo));
     let state = AppState {
         token: Arc::new(cfg.token.clone()),
         transfers,
@@ -828,7 +847,7 @@ fn build_router_and_state(
         vault_dir: cfg.vault_dir.clone(),
         snapshots_dir: cfg.snapshots_dir.clone(),
         update_repo: cfg.update_repo.clone(),
-        updates: Arc::new(RwLock::new(UpdateStatusDto::initial(&cfg.update_repo))),
+        updates: Arc::new(RwLock::new(initial_updates)),
         signal_tx,
         news_cache: Arc::new(RwLock::new(None)),
         running_automations: Arc::new(tokio::sync::Mutex::new(HashSet::new())),
@@ -4800,7 +4819,72 @@ struct GhReleaseDto {
     html_url: Option<String>,
     draft: bool,
     #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
     assets: Vec<GhReleaseAssetDto>,
+}
+
+fn select_latest_release_tag(releases: &[GhReleaseDto], current_version: &str) -> (Option<String>, bool) {
+    let best_stable = releases
+        .iter()
+        .filter(|r| !r.draft && !r.prerelease)
+        .max_by(|a, b| compare_semver(&a.tag_name, &b.tag_name));
+    let chosen = best_stable.or_else(|| {
+        releases
+            .iter()
+            .filter(|r| !r.draft)
+            .max_by(|a, b| compare_semver(&a.tag_name, &b.tag_name))
+    });
+    match chosen {
+        Some(rel) => {
+            let is_newer = compare_semver(&rel.tag_name, current_version) == Ordering::Greater;
+            (Some(rel.tag_name.clone()), is_newer)
+        }
+        None => (None, false),
+    }
+}
+
+fn update_status_cache_path(base: &Path) -> PathBuf {
+    base.join("update_status_cache.json")
+}
+
+fn load_cached_update_status(base: &Path) -> Option<UpdateStatusDto> {
+    let raw = fs::read_to_string(update_status_cache_path(base)).ok()?;
+    let mut cached: UpdateStatusDto = serde_json::from_str(&raw).ok()?;
+    if cached.current_version != CURRENT_VERSION {
+        return None;
+    }
+    cached.checking = false;
+    cached.update_available = cached
+        .latest_version
+        .as_deref()
+        .is_some_and(|tag| compare_semver(tag, CURRENT_VERSION) == Ordering::Greater);
+    annotate_staged_status(base, &mut cached);
+    Some(cached)
+}
+
+fn save_cached_update_status(base: &Path, status: &UpdateStatusDto) {
+    if fs::create_dir_all(base).is_err() {
+        return;
+    }
+    let mut to_save = status.clone();
+    to_save.checking = false;
+    if let Ok(json) = serde_json::to_vec(&to_save) {
+        let _ = fs::write(update_status_cache_path(base), json);
+    }
+}
+
+fn compute_update_retry_secs(consecutive_failures: u32, normal_interval_secs: u64) -> u64 {
+    if consecutive_failures == 0 {
+        return normal_interval_secs.max(60);
+    }
+    let backoff = match consecutive_failures {
+        1 => 30u64,
+        2 => 60u64,
+        3 => 180u64,
+        _ => 300u64,
+    };
+    backoff.min(normal_interval_secs.max(30))
 }
 
 fn pick_recommended_asset(assets: &[ReleaseAssetDto]) -> Option<&ReleaseAssetDto> {
@@ -4897,33 +4981,38 @@ async fn fetch_releases_from_json_url(
     source_label: &str,
     rewrite_latest_to_cosmos: bool,
 ) -> Result<UpdateStatusDto> {
-    let mut req = client.get(url).header("Accept", "application/json");
+    let request_url = if !url.contains("api.github.com") {
+        let sep = if url.contains('?') { '&' } else { '?' };
+        let minute_bucket = now_unix_ms() / 60_000;
+        format!("{url}{sep}_m={minute_bucket}")
+    } else {
+        url.to_string()
+    };
+    let mut req = client
+        .get(&request_url)
+        .header("Accept", "application/json")
+        .header("Cache-Control", "no-cache")
+        .header("Pragma", "no-cache");
     if url.contains("api.github.com") {
         req = req.header("Accept", "application/vnd.github+json");
     }
     let resp = req.send().await?.error_for_status()?;
     let text = resp.text().await?;
     let gh_releases: Vec<GhReleaseDto> = serde_json::from_str(&text)?;
+    let (latest_version, update_available) = select_latest_release_tag(&gh_releases, CURRENT_VERSION);
     let mut releases = Vec::new();
-    let mut latest_version: Option<String> = None;
-    let mut update_available = false;
 
-    for (idx, r) in gh_releases.into_iter().filter(|r| !r.draft).enumerate() {
+    for r in gh_releases.into_iter().filter(|r| !r.draft) {
         let ord = compare_semver(&r.tag_name, CURRENT_VERSION);
         let is_current = ord == Ordering::Equal;
         let is_newer = ord == Ordering::Greater;
         let is_older = ord == Ordering::Less;
-        if latest_version.is_none()
-            && (is_newer || is_current || r.tag_name.contains("2.") || r.tag_name.contains("3."))
-        {
-            latest_version = Some(r.tag_name.clone());
-            update_available = is_newer;
-        }
+        let is_latest_tag = latest_version.as_deref() == Some(r.tag_name.as_str());
         let assets: Vec<ReleaseAssetDto> = r
             .assets
             .into_iter()
             .map(|a| {
-                let dl = if rewrite_latest_to_cosmos && idx == 0 && !a.name.trim().is_empty() {
+                let dl = if rewrite_latest_to_cosmos && is_latest_tag && !a.name.trim().is_empty() {
                     format!("https://updates.skillpass.space/latest/{}", a.name)
                 } else {
                     a.browser_download_url
@@ -4962,6 +5051,7 @@ async fn fetch_releases_from_json_url(
         });
     }
 
+    let now = now_unix_ms();
     Ok(UpdateStatusDto {
         current_version: CURRENT_VERSION.to_string(),
         target: format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH),
@@ -4970,7 +5060,9 @@ async fn fetch_releases_from_json_url(
         update_available,
         staged_version: None,
         staged_asset_name: None,
-        last_checked_ms: now_unix_ms(),
+        last_checked_ms: now,
+        last_success_ms: now,
+        checking: false,
         last_error: None,
         releases,
     })
@@ -5003,6 +5095,8 @@ async fn fetch_sovereign_updates(
             staged_version: None,
             staged_asset_name: None,
             last_checked_ms: now_unix_ms(),
+            last_success_ms: 0,
+            checking: false,
             last_error: Some("Offline / Local-only network mode active".to_string()),
             releases: Vec::new(),
         }),
@@ -5026,6 +5120,8 @@ async fn fetch_sovereign_updates(
                     staged_version: None,
                     staged_asset_name: None,
                     last_checked_ms: now_unix_ms(),
+                    last_success_ms: 0,
+                    checking: false,
                     last_error: None,
                     releases: Vec::new(),
                 });
@@ -5175,33 +5271,85 @@ fn maybe_spawn_background_staging(state: AppState) {
     });
 }
 
-async fn updates_status_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let base_dir = updater_base_dir(&state);
-    let mut snap = state.updates.read().await.clone();
-    annotate_staged_status(&base_dir, &mut snap);
-    Json(snap)
+fn update_check_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
-async fn updates_check_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let base_dir = updater_base_dir(&state);
+async fn perform_update_check(state: &AppState, force: bool) -> UpdateStatusDto {
+    let _guard = update_check_lock().lock().await;
+    let base_dir = updater_base_dir(state);
+    if !force {
+        let now = now_unix_ms();
+        let snap = state.updates.read().await.clone();
+        if snap.last_success_ms > 0
+            && snap.last_error.is_none()
+            && now.saturating_sub(snap.last_success_ms) < 25_000
+        {
+            return snap;
+        }
+    }
+
+    {
+        let mut guard = state.updates.write().await;
+        guard.checking = true;
+    }
+
     let profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+    let prefs = load_update_prefs(&base_dir);
     match fetch_sovereign_updates(&state.update_repo, &profile).await {
         Ok(mut status) => {
+            status.checking = false;
             annotate_staged_status(&base_dir, &mut status);
             *state.updates.write().await = status.clone();
-            if status.update_available && status.staged_version.is_none() {
+            if profile.mode != filepass_sync::NetworkSovereigntyMode::LocalOnly {
+                save_cached_update_status(&base_dir, &status);
+            }
+            if status.update_available
+                && status.staged_version.is_none()
+                && prefs.mode != "manual"
+            {
                 maybe_spawn_background_staging(state.clone());
             }
-            Json(status).into_response()
+            status
         }
         Err(e) => {
             let mut guard = state.updates.write().await;
             guard.last_checked_ms = now_unix_ms();
+            guard.checking = false;
             guard.last_error = Some(format!("{e:#}"));
             annotate_staged_status(&base_dir, &mut guard);
-            Json(guard.clone()).into_response()
+            guard.clone()
         }
     }
+}
+
+async fn updates_status_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let base_dir = updater_base_dir(&state);
+    let mut snap = state.updates.read().await.clone();
+    if snap.last_checked_ms == 0
+        && let Some(cached) = load_cached_update_status(&base_dir)
+    {
+        *state.updates.write().await = cached.clone();
+        snap = cached;
+    }
+    annotate_staged_status(&base_dir, &mut snap);
+    Json(snap)
+}
+
+#[derive(Deserialize)]
+struct UpdateCheckQuery {
+    #[serde(default)]
+    force: Option<String>,
+}
+
+async fn updates_check_handler(
+    State(state): State<AppState>,
+    Query(query): Query<UpdateCheckQuery>,
+) -> impl IntoResponse {
+    let force = !matches!(query.force.as_deref(), Some("0") | Some("false"));
+    let status = perform_update_check(&state, force).await;
+    Json(status).into_response()
 }
 
 #[derive(Deserialize)]
@@ -5270,6 +5418,11 @@ fn normalize_update_prefs(mut p: UpdatePrefsDto) -> UpdatePrefsDto {
         _ => "notify".to_string(),
     };
     p.check_interval_hours = p.check_interval_hours.clamp(1, 168);
+    p.check_interval_minutes = if p.check_interval_minutes == 0 {
+        default_check_interval_minutes()
+    } else {
+        p.check_interval_minutes.clamp(1, 1440)
+    };
     p.keep_rollback_count = p.keep_rollback_count.clamp(1, 10);
     p
 }
@@ -6478,15 +6631,17 @@ async fn updates_rollback_delete_handler(
 fn spawn_auto_update_loop(state: AppState, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
     tokio::spawn(async move {
         let mut first_delay = true;
+        let mut consecutive_failures = 0u32;
         let mut last_auto_tag = String::new();
         loop {
             let base_dir = updater_base_dir(&state);
             let prefs = load_update_prefs(&base_dir);
+            let normal_interval_secs = (prefs.check_interval_minutes.clamp(1, 1440) as u64) * 60;
             let wait_secs = if first_delay {
                 first_delay = false;
-                25u64
+                3u64
             } else {
-                (prefs.check_interval_hours.max(1) as u64) * 3600
+                compute_update_retry_secs(consecutive_failures, normal_interval_secs)
             };
 
             tokio::select! {
@@ -6500,48 +6655,57 @@ fn spawn_auto_update_loop(state: AppState, mut stop_rx: tokio::sync::watch::Rece
             }
 
             let cur_prefs = load_update_prefs(&base_dir);
+            let sov_profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
+            if sov_profile.mode == filepass_sync::NetworkSovereigntyMode::LocalOnly {
+                consecutive_failures = 0;
+                continue;
+            }
+
+            let status = perform_update_check(&state, true).await;
+            if status.last_error.is_some() {
+                consecutive_failures = consecutive_failures.saturating_add(1);
+                continue;
+            }
+            consecutive_failures = 0;
+
             if cur_prefs.mode == "manual" {
                 continue;
             }
-            let sov_profile = filepass_sync::load_network_sovereignty_profile(&base_dir);
-            if let Ok(mut status) = fetch_sovereign_updates(&state.update_repo, &sov_profile).await {
-                annotate_staged_status(&base_dir, &mut status);
-                *state.updates.write().await = status.clone();
-                if status.update_available
-                    && let Some(rel) = status.releases.iter().find(|r| r.is_newer)
-                    && rel.tag != last_auto_tag
-                    && let Some(url) = rel.recommended_download_url.as_deref()
-                {
-                    let apply_now = cur_prefs.mode == "auto";
-                    if apply_now {
-                        last_auto_tag = rel.tag.clone();
-                    }
-                    let expected_sha256 = rel
-                        .assets
-                        .iter()
-                        .find(|a| {
-                            a.download_url == url
-                                || rel
-                                    .recommended_asset_name
-                                    .as_deref()
-                                    .is_some_and(|n| a.name == n)
-                        })
-                        .and_then(|a| a.sha256.as_deref());
-                    let _ = perform_update_download_and_install(
-                        &base_dir,
-                        url,
-                        rel.recommended_asset_name.as_deref(),
-                        Some(&rel.tag),
-                        expected_sha256,
-                        true,
-                        apply_now,
-                        Some(&state.update_progress),
-                    )
-                    .await;
-                    if !apply_now {
-                        let mut upd = state.updates.write().await;
-                        annotate_staged_status(&base_dir, &mut upd);
-                    }
+
+            if status.update_available
+                && let Some(rel) = status.releases.iter().find(|r| r.is_newer)
+                && rel.tag != last_auto_tag
+                && let Some(url) = rel.recommended_download_url.as_deref()
+            {
+                let apply_now = cur_prefs.mode == "auto";
+                if apply_now {
+                    last_auto_tag = rel.tag.clone();
+                }
+                let expected_sha256 = rel
+                    .assets
+                    .iter()
+                    .find(|a| {
+                        a.download_url == url
+                            || rel
+                                .recommended_asset_name
+                                .as_deref()
+                                .is_some_and(|n| a.name == n)
+                    })
+                    .and_then(|a| a.sha256.as_deref());
+                let _ = perform_update_download_and_install(
+                    &base_dir,
+                    url,
+                    rel.recommended_asset_name.as_deref(),
+                    Some(&rel.tag),
+                    expected_sha256,
+                    true,
+                    apply_now,
+                    Some(&state.update_progress),
+                )
+                .await;
+                if !apply_now {
+                    let mut upd = state.updates.write().await;
+                    annotate_staged_status(&base_dir, &mut upd);
                 }
             }
         }
@@ -12721,6 +12885,7 @@ mod tests {
         let prefs = UpdatePrefsDto {
             mode: "AUTO".to_string(),
             check_interval_hours: 12,
+            check_interval_minutes: 15,
             keep_rollback_count: 2,
             auto_backup_before_update: true,
         };
@@ -14074,5 +14239,78 @@ mod tests {
         assert_eq!(st.staged_asset_name.as_deref(), Some("SkillPass-Setup.exe"));
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn select_latest_release_tag_picks_highest_semver_ignoring_draft_and_prerelease() {
+        let mk = |tag: &str, draft: bool, prerelease: bool| GhReleaseDto {
+            tag_name: tag.to_string(),
+            name: None,
+            published_at: None,
+            body: None,
+            html_url: None,
+            draft,
+            prerelease,
+            assets: Vec::new(),
+        };
+        let list = vec![
+            mk("v2.34.0", false, false),
+            mk("v2.99.0", true, false),
+            mk("v2.50.0-beta.1", false, true),
+            mk("v2.36.2", false, false),
+            mk("v2.35.0", false, false),
+        ];
+        assert_eq!(
+            select_latest_release_tag(&list, "2.35.0"),
+            (Some("v2.36.2".to_string()), true)
+        );
+        assert_eq!(
+            select_latest_release_tag(&list, "2.36.2"),
+            (Some("v2.36.2".to_string()), false)
+        );
+        assert_eq!(
+            select_latest_release_tag(&[mk("v2.40.0-rc.1", false, true)], "2.35.0"),
+            (Some("v2.40.0-rc.1".to_string()), true)
+        );
+        assert_eq!(
+            select_latest_release_tag(&[mk("v2.40.0", true, false)], "2.35.0"),
+            (None, false)
+        );
+    }
+
+    #[test]
+    fn update_status_cache_invalidates_when_current_version_changes() {
+        let tmp = std::env::temp_dir().join(format!(
+            "skillpass_upd_cache_test_{}",
+            generate_session_token()
+        ));
+        let _ = fs::create_dir_all(&tmp);
+        let mut st = UpdateStatusDto::initial("updates.skillpass.space (EU)");
+        st.latest_version = Some("v9.9.9".to_string());
+        st.update_available = true;
+        st.last_checked_ms = 1000;
+        st.last_success_ms = 1000;
+        save_cached_update_status(&tmp, &st);
+
+        let loaded = load_cached_update_status(&tmp).expect("should load fresh cache");
+        assert!(loaded.update_available);
+        assert_eq!(loaded.latest_version.as_deref(), Some("v9.9.9"));
+
+        let mut stale = st.clone();
+        stale.current_version = "0.0.1".to_string();
+        save_cached_update_status(&tmp, &stale);
+        assert!(load_cached_update_status(&tmp).is_none());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn compute_update_retry_secs_backs_off_cleanly() {
+        assert_eq!(compute_update_retry_secs(0, 600), 600);
+        assert_eq!(compute_update_retry_secs(1, 600), 30);
+        assert_eq!(compute_update_retry_secs(2, 600), 60);
+        assert_eq!(compute_update_retry_secs(3, 600), 180);
+        assert_eq!(compute_update_retry_secs(4, 600), 300);
+        assert_eq!(compute_update_retry_secs(10, 120), 120);
     }
 }

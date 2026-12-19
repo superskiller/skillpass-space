@@ -31,6 +31,7 @@ import { STORE_CATALOG, type StoreItemKind } from "../components/StoreModal";
 import type { SettingsTab } from "../components/SettingsModal";
 import { useI18n } from "../i18n/I18nContext";
 import { PASS_MODULE_REGISTRY } from "../pass-sdk";
+import { APP_VERSION_FALLBACK } from "../utils/appVersion";
 import { AppIconBadge } from "../utils/appIcons";
 import type {
   CloudPushConflictDto,
@@ -1464,7 +1465,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   onOpenSettings("updates");
                 }}
               >
-                v{updateStatus?.current_version || "2.17.0"}
+                v{updateStatus?.current_version || APP_VERSION_FALLBACK}
                 {!capabilities.storeMobileRestricted && updateStatus?.update_available
                   ? tr(" · Új frissítés", " · Update")
                   : tr(" · Frissítés", " · Updates")}
@@ -1530,7 +1531,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       )
                 }
               >
-                v{updateStatus?.current_version || "2.11.0"}
+                v{updateStatus?.current_version || APP_VERSION_FALLBACK}
                 {!capabilities.storeMobileRestricted && updateStatus?.update_available
                   ? tr(" · Frissítés elérhető", " · Update available")
                   : capabilities.storeMobileRestricted

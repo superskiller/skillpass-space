@@ -102,8 +102,9 @@ const checks = [
     ),
   },
   {
-    name: "App.tsx passes isMobile to DrivesView, ProjectPassView, TalkPassView, RemotePassView, ScreenPassView, AutoPassView, AnonimPassView, QueuePassView, ContactsPassView & OrganigramPassView",
+    name: "App.tsx passes isMobile to DashboardView, DrivesView, ProjectPassView, TalkPassView, RemotePassView, ScreenPassView, AutoPassView, AnonimPassView, QueuePassView, ContactsPassView & OrganigramPassView",
     ok:
+      /<DashboardView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<DrivesView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<ProjectPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&
       /<TalkPassView[\s\S]*?isMobile=\{isMobile\}/.test(appTsx) &&

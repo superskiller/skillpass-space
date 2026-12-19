@@ -1194,6 +1194,7 @@ def main() -> int:
                     (1440, 900, "Wide Desktop 1440x900"),
                 ]
                 desktop_views = [
+                    "dashboard",
                     "filepass",
                     "talkpass",
                     "notespass",
@@ -1240,7 +1241,7 @@ def main() -> int:
                         page.wait_for_timeout(150)
 
                         for app_id in desktop_views:
-                            if app_id != "filepass":
+                            if app_id != "dashboard":
                                 rail_btn = page.locator(f"aside.app-rail button[data-rail-app='{app_id}']").first
                                 rail_btn.scroll_into_view_if_needed()
                                 rail_btn.click()
@@ -1300,6 +1301,9 @@ def main() -> int:
                         mpage.goto(base_url, wait_until="domcontentloaded")
                         mpage.wait_for_selector(".app-topbar-mobile", timeout=10000)
                         mpage.wait_for_timeout(220)
+                        audit_page(mpage, merrors, f"{lang} | {vp_tag} | dashboard")
+                        mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='filepass']").first.click()
+                        mpage.wait_for_timeout(180)
                         audit_page(mpage, merrors, f"{lang} | {vp_tag} | filepass")
 
                         # Workspace switcher -> SpaceDeck

@@ -32,7 +32,6 @@ import {
 import { api, getGlobalShortcuts, isMobileStoreBuild, openExternalBrowserUrl, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
-import { AppIconBadge } from "../utils/appIcons";
 import {
   loadCustomWebApps,
   saveCustomWebApps,
@@ -63,8 +62,33 @@ import { AccountMenu } from "./AccountMenu";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { SkillPassLogo } from "./SkillPassLogo";
 import type { SettingsTab } from "./SettingsModal";
+import { APP_VERSION_FALLBACK } from "../utils/appVersion";
 import { fmtShortcut } from "../utils/platform";
 import { readCachedSovereignty } from "../utils/sovereignty";
+
+const NineDotsIcon: React.FC<{ size?: number; className?: string }> = ({
+  size = 15,
+  className = "",
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 16 16"
+    fill="currentColor"
+    className={`sp-nine-dot-icon${className ? ` ${className}` : ""}`}
+    aria-hidden="true"
+  >
+    <circle cx="3" cy="3" r="1.45" />
+    <circle cx="8" cy="3" r="1.45" />
+    <circle cx="13" cy="3" r="1.45" />
+    <circle cx="3" cy="8" r="1.45" />
+    <circle cx="8" cy="8" r="1.45" />
+    <circle cx="13" cy="8" r="1.45" />
+    <circle cx="3" cy="13" r="1.45" />
+    <circle cx="8" cy="13" r="1.45" />
+    <circle cx="13" cy="13" r="1.45" />
+  </svg>
+);
 
 interface AppTopbarProps {
   isMobile: boolean;
@@ -457,10 +481,18 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     onRefreshHistory: onRefreshHistory || (() => {}),
   };
 
-  const currentVerStr = `v${updateStatus?.current_version || "2.35.0"}`;
+  const currentVerStr = `v${updateStatus?.current_version || APP_VERSION_FALLBACK}`;
   const hasNewUpdate = Boolean(
     !capabilities.storeMobileRestricted && updateStatus?.update_available
   );
+  const activeAppLabel =
+    activeApp === "dashboard"
+      ? tr("Áttekintés", "Overview")
+      : PASS_MODULE_REGISTRY[activeApp]?.passName || activeApp;
+  const activeMobileAppLabel =
+    activeApp === "dashboard"
+      ? tr("Áttekintés", "Overview")
+      : MOBILE_APP_TITLES[activeApp] || "Space Hub";
 
   if (isMobile) {
     return (
@@ -470,15 +502,21 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             <div className="sp-brand-logo-col mobile">
               <button
                 type="button"
-                className="sp-brand-logo-only"
-                onClick={() => toggleDeckAt("apps")}
-                title={t("app.title")}
+                className={`sp-brand-logo-only${activeApp === "dashboard" ? " is-active" : ""}`}
+                data-testid="topbar-logo-home"
+                onClick={() => {
+                  setDeckOpen(false);
+                  onSelectApp("dashboard");
+                }}
+                title={tr("Áttekintés (Dashboard) megnyitása", "Open Dashboard overview")}
               >
                 <SkillPassLogo size={18} />
               </button>
               <button
                 type="button"
                 className={`sp-brand-ver-btn ${hasNewUpdate ? "has-update" : ""}`}
+                data-testid="topbar-update-badge"
+                data-has-update={hasNewUpdate ? "true" : "false"}
                 onClick={() => onOpenSettings("updates")}
                 title={
                   hasNewUpdate
@@ -495,10 +533,12 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             <button
               type="button"
               className="eco-brand-trigger mobile"
+              data-testid="topbar-app-switcher"
               onClick={() => toggleDeckAt("apps")}
-              title={t("app.title")}
+              title={tr("Alkalmazásváltó megnyitása", "Open app switcher")}
             >
-              <strong>{MOBILE_APP_TITLES[activeApp] || "Space Hub"}</strong>
+              <NineDotsIcon size={13} />
+              <strong>{activeMobileAppLabel}</strong>
               {authStatus?.authenticated && (
                 <span
                   className="auth-pill-dot online"
@@ -584,8 +624,6 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     );
   }
 
-  const activeManifest = PASS_MODULE_REGISTRY[activeApp];
-
   return (
     <div className="sp-chrome-header" data-sync-state={spectrumState}>
       {/* Row 1: Unified Space Header (Empty background stays OS window drag zone) */}
@@ -594,17 +632,21 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           <div className="sp-brand-logo-col">
             <button
               type="button"
-              className="sp-brand-logo-only"
-              onClick={() => toggleDeckAt("apps")}
-              title={
-                tr("Ökoszisztéma, Appok & WebPass (Space Deck)", "Ecosystem, Apps & WebPass (Space Deck)")
-              }
+              className={`sp-brand-logo-only${activeApp === "dashboard" ? " is-active" : ""}`}
+              data-testid="topbar-logo-home"
+              onClick={() => {
+                setDeckOpen(false);
+                onSelectApp("dashboard");
+              }}
+              title={tr("Áttekintés (Dashboard) megnyitása", "Open Dashboard overview")}
             >
               <SkillPassLogo size={20} />
             </button>
             <button
               type="button"
               className={`sp-brand-ver-btn ${hasNewUpdate ? "has-update" : ""}`}
+              data-testid="topbar-update-badge"
+              data-has-update={hasNewUpdate ? "true" : "false"}
               onClick={() => onOpenSettings("updates")}
               title={
                 hasNewUpdate
@@ -621,15 +663,16 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           <button
             type="button"
             className={`eco-brand-trigger ${deckOpen && deckTab === "apps" ? "active" : ""}`}
+            data-testid="topbar-app-switcher"
             onClick={() => toggleDeckAt("apps")}
             aria-expanded={deckOpen && deckTab === "apps"}
             title={
               tr("Ökoszisztéma, Appok & WebPass (Space Deck)", "Ecosystem, Apps & WebPass (Space Deck)")
             }
           >
-            <AppIconBadge appId={activeApp} size="xs" />
+            <NineDotsIcon size={15} />
             <span className="eco-brand-title">{t("app.title")}</span>
-            <span className="sp-header-app-chip">{activeManifest?.passName || activeApp}</span>
+            <span className="sp-header-app-chip">{activeAppLabel}</span>
             <ChevronDown size={13} className={`eco-brand-chev ${deckOpen ? "open" : ""}`} />
           </button>
 

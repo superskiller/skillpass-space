@@ -291,6 +291,10 @@
     "{0} (másolat)",
     "AutoPass"
   ],
+  "{0} / {1} tasks done": [
+    "{0} / {1} feladat kész",
+    "Core UI"
+  ],
   "{0} alerts": [
     "{0} riasztás",
     "Core UI"
@@ -341,6 +345,10 @@
   ],
   "{0} documents": [
     "{0} dokumentum",
+    "Core UI"
+  ],
+  "{0} drives": [
+    "{0} meghajtó",
     "Core UI"
   ],
   "{0} Drives": [
@@ -430,6 +438,14 @@
   "{0} ms": [
     "{0} ms",
     "QueuePass"
+  ],
+  "{0} open · {1} done": [
+    "{0} nyitott · {1} kész",
+    "Core UI"
+  ],
+  "{0} overdue · {1} urgent · {2} to sign": [
+    "{0} lejárt · {1} sürgős · {2} aláírás",
+    "Core UI"
   ],
   "{0} own · {1} Space": [
     "{0} saját · {1} Space",
@@ -539,6 +555,10 @@
     "{0} kötet",
     "Core UI"
   ],
+  "{0} workspaces · {1} projects ({2} tasks) · {3} drives · {4} TalkPass rooms · {5} notes": [
+    "{0} munkatér · {1} projekt ({2} feladat) · {3} meghajtó · {4} TalkPass szoba · {5} jegyzet",
+    "Core UI"
+  ],
   "{0}: {1}": [
     "{0}: {1}",
     "Core UI"
@@ -547,9 +567,17 @@
     "{0}: {1} / {2} ({3}% használt) · ",
     "Core UI"
   ],
+  "{0}/{1} signed": [
+    "{0}/{1} aláírva",
+    "Core UI"
+  ],
   "{0}/100 score": [
     "{0}/100 pont",
     "DrivePass"
+  ],
+  "{0}% done ({1} / {2})": [
+    "{0}% kész ({1} / {2})",
+    "Core UI"
   ],
   "{0}Cloud: {1} — Click for details": [
     "{0}Felhő: {1} — Kattints a részletekért",
@@ -1067,6 +1095,10 @@
     "🛡️ Csak Backup",
     "CloudPass"
   ],
+  "0 external traffic": [
+    "0 külső forgalom",
+    "Core UI"
+  ],
   "0 Ft SkillPass Digital ID (PAdES), Adobe Sign, EU QTSP, Visual PDF Editor & ProjectPass Kanban": [
     "0 Ft SkillPass Digital ID (PAdES), Adobe Sign, DÁP/QTSP, PDF szerkesztő & ProjectPass Kanban",
     "Core UI"
@@ -1162,6 +1194,10 @@
   "1× Once": [
     "1× egyszeri",
     "SpaceHub"
+  ],
+  "10 min (recommended)": [
+    "10 perc (ajánlott)",
+    "Settings & Auth"
   ],
   "100 keys / batch": [
     "100 kulcs / kör",
@@ -1531,6 +1567,10 @@
     "Fókuszált munkatér aktiválva: {0}",
     "Core UI"
   ],
+  "active": [
+    "folyamatban",
+    "Core UI"
+  ],
   "Active": [
     "Aktív",
     "AutoPass"
@@ -1582,6 +1622,10 @@
   "Active profile: {0}": [
     "Aktív profil: {0}",
     "Settings & Auth"
+  ],
+  "Active projects": [
+    "Aktív projektek",
+    "Core UI"
   ],
   "Active Resolved Endpoints": [
     "Aktív feloldott végpontok",
@@ -2652,7 +2696,7 @@
     "Core UI"
   ],
   "Archived": [
-    "Archívum",
+    "Archiválva",
     "NotesPass"
   ],
   "Archived a local backup of the current cloud snapshot in History ({0}).": [
@@ -2839,6 +2883,10 @@
     "Csatolmányok (képek, videók, fájlok, mappák, ScreenPass)",
     "NotesPass"
   ],
+  "Attention": [
+    "Figyelmet kér",
+    "Core UI"
+  ],
   "Attestation:": [
     "Attestáció:",
     "QueuePass"
@@ -2979,6 +3027,14 @@
     "Automatikus E2E titkosítás aktív (ChaCha20-Poly1305) — a jegyzetek, TalkPass és mentések a Vault külön nyitása nélkül is szinkronizálnak.",
     "Settings & Auth"
   ],
+  "Automatic version watcher active": [
+    "Automata verziófigyelő aktív",
+    "Settings & Auth"
+  ],
+  "Automatic version watcher active · Last checked: {0}": [
+    "Automata verziófigyelő aktív · Utoljára ellenőrizve: {0}",
+    "Settings & Auth"
+  ],
   "Automatically emails pending signers via ConnectPass (Mailgun EU / SMTP) when a document stays unsigned past your configured deadline.": [
     "Ha a kiküldött borítékot egy aláíró nem írja alá a megadott óraszámon belül, a rendszer automatikusan emlékeztető e-mailt küld a ConnectPass (Mailgun EU / SMTP) csatornán keresztül.",
     "Core UI"
@@ -3058,6 +3114,10 @@
   "Available models:": [
     "Elérhető ingyenes / router modellek (kattints a választáshoz):",
     "AgentPass"
+  ],
+  "Avg progress: {0}%": [
+    "Átlagos haladás: {0}%",
+    "Core UI"
   ],
   "Awaiting stream": [
     "Nincs még élő stream",
@@ -3782,6 +3842,10 @@
   "chat message channel dictation team voice video": [
     "chat üzenet csatorna diktálás csapat",
     "Core UI"
+  ],
+  "Check interval:": [
+    "Ellenőrzési gyakoriság:",
+    "Settings & Auth"
   ],
   "Check Updates & Version Rollback": [
     "Frissítések ellenőrzése & verzió-visszaállítás (Rollback)",
@@ -5283,6 +5347,10 @@
     "Fájl létrehozása",
     "Core UI"
   ],
+  "Create first project": [
+    "Első projekt létrehozása",
+    "Core UI"
+  ],
   "Create First Project": [
     "Első projekt létrehozása",
     "ProjectPass"
@@ -5547,6 +5615,10 @@
     "Aktuális mappa",
     "Core UI"
   ],
+  "Current version: v{0}. Click to install the update.": [
+    "Jelenlegi verzió: v{0}. Kattints a frissítés indításához.",
+    "Core UI"
+  ],
   "Current: {0} · Threshold: {1}": [
     "Mért: {0} · Küszöb: {1}",
     "Core UI"
@@ -5745,6 +5817,14 @@
   ],
   "Dark Mode": [
     "Sötét mód",
+    "Core UI"
+  ],
+  "Dashboard Overview": [
+    "Áttekintés (Dashboard)",
+    "Core UI"
+  ],
+  "Dashboard refreshed": [
+    "Áttekintés frissítve",
     "Core UI"
   ],
   "Data & Apps": [
@@ -6100,7 +6180,7 @@
     "ProjectPass"
   ],
   "Details": [
-    "Részletek",
+    "Változások",
     "Core UI"
   ],
   "Details & Recovery": [
@@ -6241,6 +6321,10 @@
   ],
   "Digest: {0} · Sig: {1} · DocMDP P={2}": [
     "Lenyomat: {0} · Aláírás: {1} · DocMDP P={2}",
+    "Core UI"
+  ],
+  "Digital signing and contract workflows.": [
+    "Digitális aláírás és szerződések.",
     "Core UI"
   ],
   "Direct (DM) & @mentions only": [
@@ -6721,6 +6805,10 @@
   ],
   "Dropdown": [
     "Legördülő lista",
+    "Core UI"
+  ],
+  "Dual-pane local, cloud & P2P file commander.": [
+    "Kétpaneles helyi, felhős és P2P fájlkezelő.",
     "Core UI"
   ],
   "Dual-pane local, cloud, and remote file commander": [
@@ -7493,6 +7581,10 @@
   ],
   "EU GDPR & 3-2-1 Compliance Report": [
     "EU GDPR & 3-2-1 Kriptográfiai Audit Riport",
+    "Core UI"
+  ],
+  "EU sovereign": [
+    "EU szuverén",
     "Core UI"
   ],
   "EU VAT": [
@@ -9283,6 +9375,10 @@
     "Gyártás alatt",
     "Core UI"
   ],
+  "In progress": [
+    "Folyamatban",
+    "Core UI"
+  ],
   "In Progress": [
     "Folyamatban",
     "NotesPass"
@@ -10243,6 +10339,10 @@
     "Élő figyelés",
     "Core UI"
   ],
+  "Live project progress, open tasks, drives and sync health — all in one view.": [
+    "Projektek állapota, nyitott feladatok, meghajtók és szinkron — egy helyen.",
+    "Core UI"
+  ],
   "Live Registry": [
     "Élő Registry",
     "SpaceDeck & Store"
@@ -10623,6 +10723,10 @@
     "Helyi SMTP Relay (Hitelesítés nélkül)",
     "Core UI"
   ],
+  "Local sovereign workspace active": [
+    "Helyi szuverén munkatér aktív",
+    "Core UI"
+  ],
   "Local Storage": [
     "Helyi tárhely",
     "SpaceDeck & Store"
@@ -10840,7 +10944,11 @@
     "SpaceHub"
   ],
   "Machines & Drives": [
-    "Gépek és meghajtók",
+    "Gépek & Meghajtók",
+    "Core UI"
+  ],
+  "Machines, CPU/RAM/GPU and network speed.": [
+    "Gépek, CPU/RAM/GPU és sebesség.",
     "Core UI"
   ],
   "Machines:": [
@@ -10978,6 +11086,10 @@
   "Markdown source...": [
     "Markdown forrás (# Címsor, **kiemelt**, - lista)...",
     "NotesPass"
+  ],
+  "Markdown, JSON and code editor studio.": [
+    "Markdown, JSON és kódstúdió.",
+    "Core UI"
   ],
   "Marketing": [
     "Marketing",
@@ -11655,6 +11767,10 @@
     "Éjkék tinta",
     "Core UI"
   ],
+  "Needs attention": [
+    "Figyelmet kér",
+    "Core UI"
+  ],
   "Needs My Signature ({0})": [
     "Nekem aláírásra ({0})",
     "Core UI"
@@ -11894,6 +12010,10 @@
   "New SkillPass Space Update: v{0}": [
     "Új SkillPass Space verzió: v{0}",
     "Settings & Auth"
+  ],
+  "New SkillPass Space version available: {0}": [
+    "Új SkillPass Space verzió érhető el: {0}",
+    "Core UI"
   ],
   "New Subfolder here": [
     "Új mappa itt",
@@ -12259,6 +12379,10 @@
     "Még nincs helyi mentés. Kattints a fenti gombra vagy telepíts egy frissítést az automatikus mentéshez.",
     "Settings & Auth"
   ],
+  "No local volume details available.": [
+    "Nincs csatolt helyi kötet információ.",
+    "Core UI"
+  ],
   "No local volume detected": [
     "Nincs felismert helyi kötet",
     "SpaceDeck & Store"
@@ -12331,6 +12455,10 @@
     "Nincs új értesítés. A meghajtó-csatlakozások és profilváltások itt jelennek meg.",
     "Settings & Auth"
   ],
+  "No open tasks.": [
+    "Nincs nyitott feladat.",
+    "Core UI"
+  ],
   "No organization members to display.": [
     "Nincs szereplő a listában.",
     "OrganigramPass"
@@ -12383,9 +12511,21 @@
     "Nincs projekt társítva",
     "TalkPass & AI"
   ],
+  "No projects created yet in this workspace.": [
+    "Még nincs létrehozott projekt ebben a munkatérben.",
+    "Core UI"
+  ],
+  "No projects need attention right now — everything is on track.": [
+    "Nincs figyelmet igénylő projekt — minden rendben halad.",
+    "Core UI"
+  ],
   "No projects yet.": [
     "Még nincs projekt a ProjectPass-ban.",
     "NotesPass"
+  ],
+  "No recent notes or pending signatures yet.": [
+    "Még nincs rögzített jegyzet vagy folyamatban lévő aláírás.",
+    "Core UI"
   ],
   "No recorded transfers yet.": [
     "Még nincs rögzített átviteli audit bejegyzés.",
@@ -12655,6 +12795,10 @@
     "Jegyzetek / Előzmények",
     "Core UI"
   ],
+  "Notes & Signatures": [
+    "Jegyzetek & Aláírások",
+    "Core UI"
+  ],
   "Notes & Transcript": [
     "Jegyzet & Átirat",
     "TalkPass & AI"
@@ -12841,6 +12985,10 @@
   ],
   "Offline · 0 B": [
     "Offline · 0 B",
+    "Core UI"
+  ],
+  "Offline / Air-Gapped mode active": [
+    "Offline / Air-Gapped mód aktív",
     "Core UI"
   ],
   "Offline / Air-Gapped mode active (0 internet traffic · blocked: {0}). Click for network settings.": [
@@ -13039,6 +13187,10 @@
     "Nyisd meg a rendszerbeállítást és engedélyezd a „Minden fájl kezelése” jogosultságot, majd frissítsd a diagnosztikát.",
     "Settings & Auth"
   ],
+  "Open app switcher": [
+    "Alkalmazásváltó megnyitása",
+    "Core UI"
+  ],
   "Open Azure App Registrations (portal.azure.com).": [
     "Nyisd meg az Azure App Registrations felületet (portal.azure.com).",
     "CloudPass"
@@ -13057,6 +13209,10 @@
   ],
   "Open ContactsPass": [
     "Teljes ContactsPass megnyitása",
+    "Core UI"
+  ],
+  "Open Dashboard overview": [
+    "Áttekintés (Dashboard) megnyitása",
     "Core UI"
   ],
   "Open directory / archive or preview file": [
@@ -13203,6 +13359,10 @@
     "Megnyitás beágyazott WebPass keretben ({0})",
     "SpaceDeck & Store"
   ],
+  "Open Kanban board": [
+    "Kanban tábla megnyitása",
+    "Core UI"
+  ],
   "Open Native Window": [
     "Megnyitás natív WebPass ablakban",
     "SpaceDeck & Store"
@@ -13221,6 +13381,10 @@
   ],
   "Open ProjectPass": [
     "ProjectPass megnyitása",
+    "Core UI"
+  ],
+  "Open ProjectPass tasks": [
+    "Nyitott ProjectPass feladatok",
     "Core UI"
   ],
   "Open RemotePass": [
@@ -13543,6 +13707,10 @@
     "Célmappa",
     "Core UI"
   ],
+  "Overdue": [
+    "Lejárt",
+    "Core UI"
+  ],
   "Overdue follow-up": [
     "Lejárt követés",
     "ContactsPass"
@@ -13562,6 +13730,10 @@
   "Overview": [
     "Áttekintés",
     "ContactsPass"
+  ],
+  "Overview (Dashboard) — Projects, tasks & sync": [
+    "Áttekintés (Dashboard) — Projektek, feladatok & szinkron",
+    "Core UI"
   ],
   "Overview & Fleet ({0})": [
     "Áttekintés & Gépek ({0})",
@@ -13907,6 +14079,10 @@
     "gép",
     "Core UI"
   ],
+  "peers online": [
+    "gép online",
+    "Core UI"
+  ],
   "peers P2P": [
     "gép P2P",
     "TalkPass & AI"
@@ -13930,6 +14106,10 @@
   "Pending shards reset.": [
     "Várakozó szeletek visszaállítva.",
     "QueuePass"
+  ],
+  "pending sign": [
+    "aláírásra vár",
+    "Core UI"
   ],
   "Pending/expiring contract counter with 1-click 0 Ft Digital ID signing launcher.": [
     "Aláírásra váró vagy lejáró szerződések és 1-kattintásos 0 Ft Digital ID aláírás gyorsindító.",
@@ -14042,6 +14222,10 @@
   "Phrases ({0})": [
     "Kifejezések ({0})",
     "Settings & Auth"
+  ],
+  "Physical drives and 3-2-1 backup status.": [
+    "Fizikai meghajtók és 3-2-1 mentés.",
+    "Core UI"
   ],
   "Physical hardware & books": [
     "Fizikai eszközök & könyvek",
@@ -14571,6 +14755,14 @@
     "Projektvezető / Felelős",
     "ProjectPass"
   ],
+  "Project progress, tasks, sync health and quick access": [
+    "Projektek állapota, feladatok, szinkron és gyors elérés",
+    "Core UI"
+  ],
+  "Project status": [
+    "Projektek állapota",
+    "Core UI"
+  ],
   "Project:": [
     "Projekt:",
     "AgentPass"
@@ -14622,6 +14814,10 @@
   "Projects & tasks": [
     "ProjectPass projektek & feladatok",
     "SpaceDeck & Store"
+  ],
+  "Projects, Kanban tasks and linked folders.": [
+    "Projektek, Kanban feladatok és mappák.",
+    "Core UI"
   ],
   "Projects, nested subtasks, attachments and cross-machine linked folders.": [
     "Projektek, részfeladatok, csatolmányok és több gépen/meghajtón lévő mappák egységes kezelése.",
@@ -14843,6 +15039,10 @@
     "QueuePass feladat",
     "AutoPass"
   ],
+  "Quick access": [
+    "Gyors elérés",
+    "Core UI"
+  ],
   "Quick Add": [
     "Gyors hozzáadás",
     "ProjectPass"
@@ -14874,6 +15074,10 @@
   "Quick Launcher": [
     "Gyorsvezérlő",
     "ClipPass"
+  ],
+  "Quick notes, checklists and folders.": [
+    "Gyors jegyzetek, checklistek és mappák.",
+    "Core UI"
   ],
   "Quick open ClipPass": [
     "ClipPass gyors megnyitása",
@@ -17371,6 +17575,10 @@
     "Összes ({0}) verzió mutatása",
     "SpaceDeck & Store"
   ],
+  "Show all projects ({0})": [
+    "Összes projekt mutatása ({0})",
+    "Core UI"
+  ],
   "Show Anonymized": [
     "Anonimizált nézet",
     "Core UI"
@@ -17382,6 +17590,10 @@
   "Show Explorer": [
     "Projekt Fájlfa megnyitása",
     "EditPass"
+  ],
+  "Show fewer projects": [
+    "Kevesebb projekt mutatása",
+    "Core UI"
   ],
   "Show Full Enterprise OS Compatibility Matrix": [
     "Teljes vállalati OS kompatibilitási mátrix megnyitása",
@@ -17699,6 +17911,10 @@
     "SkillPass · ModellPass",
     "Core UI"
   ],
+  "SkillPass · Overview": [
+    "SkillPass · Áttekintés",
+    "Core UI"
+  ],
   "SkillPass · WebPass Browser": [
     "SkillPass · WebPass Böngésző",
     "Core UI"
@@ -17750,6 +17966,10 @@
   "SkillPass Space Built-in MCP Server — 1-click integration ({0} tools)": [
     "SkillPass Space Beépített MCP Szerver — 1 kattintásos összekapcsolás ({0} tool)",
     "AgentPass"
+  ],
+  "SkillPass Space connected": [
+    "SkillPass Space csatlakoztatva",
+    "Core UI"
   ],
   "SkillPass Space encountered an unexpected error": [
     "A SkillPass Space felület váratlan hibába ütközött",
@@ -19147,6 +19367,10 @@
     "Csapatbeszélgetések beszélőkhöz kötött élő hangátírással, felirat-fordítással, közös jegyzetekkel, interaktív vászonnal (Whiteboard), fájlmegosztással és 1 kattintásos Projekt/Feladat konverzióval.",
     "Core UI"
   ],
+  "Team chat, rooms and P2P calls.": [
+    "Csapatcsevegés, szobák és hívások.",
+    "Core UI"
+  ],
   "Team ID": [
     "Team ID",
     "Core UI"
@@ -19567,6 +19791,14 @@
     "gombbal add hozzá újra a",
     "RemotePass"
   ],
+  "todo": [
+    "teendő",
+    "Core UI"
+  ],
+  "Todo": [
+    "Teendő",
+    "Core UI"
+  ],
   "todos": [
     "teendő",
     "NotesPass"
@@ -19670,6 +19902,10 @@
   "Total Items": [
     "Összes elem",
     "SpaceDeck & Store"
+  ],
+  "Total open tasks: {0}": [
+    "Összes nyitott feladat: {0}",
+    "Core UI"
   ],
   "Tour": [
     "Gyors bemutató",
@@ -20023,9 +20259,21 @@
     "Frissítési mód mentve: {0}",
     "Settings & Auth"
   ],
+  "Update now": [
+    "Frissítés most",
+    "Core UI"
+  ],
+  "Update package is downloaded & SHA-256 verified — ready for 1-click restart.": [
+    "A frissítőcsomag letöltve és SHA-256 ellenőrizve — 1 kattintással újraindítható.",
+    "Core UI"
+  ],
   "Update Ready / Launching!": [
     "Frissítés készen áll / elindítva!",
     "Settings & Auth"
+  ],
+  "Updated:": [
+    "Frissítve:",
+    "Core UI"
   ],
   "Updates": [
     "Frissítések",
@@ -20646,6 +20894,10 @@
   "Welcome to ProjectPass": [
     "Üdvözlünk a ProjectPass-ban!",
     "ProjectPass"
+  ],
+  "Welcome, {0}": [
+    "Üdvözlünk, {0}",
+    "Core UI"
   ],
   "What is Post-Copy BLAKE3 Read-Back Verification?": [
     "Mi az az „Utólagos BLAKE3 visszaolvasásos ellenőrzés” és miért lassabb vele a másolás?",

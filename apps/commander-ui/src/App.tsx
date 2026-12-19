@@ -92,6 +92,8 @@ import {
   sanitizeSyncedLocalUriForHost,
 } from "./utils/pathSanitize";
 import { writeCachedSovereignty } from "./utils/sovereignty";
+import { APP_VERSION_FALLBACK } from "./utils/appVersion";
+import { useUpdateWatcher } from "./utils/updateWatcher";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { InspectorPane } from "./components/InspectorPane";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -129,6 +131,9 @@ const ViewerEditorModal = lazy(() =>
 import { resolvePopoutSpaceAppId } from "./pass-sdk";
 import { ModuleSkeleton, skeletonVariantForApp } from "./components/ModuleSkeleton";
 
+const DashboardView = lazy(() =>
+  import("./components/DashboardView").then((m) => ({ default: m.DashboardView }))
+);
 const CopyPassView = lazy(() =>
   import("./components/CopyPassView").then((m) => ({ default: m.CopyPassView }))
 );
@@ -350,7 +355,7 @@ const MainSpaceApp: React.FC = () => {
     const raw = new URLSearchParams(window.location.search).get("note");
     return raw && raw.trim() ? raw.trim() : null;
   }, []);
-  const [activeApp, setActiveApp] = useState<SpaceAppId>(() => popoutApp ?? "filepass");
+  const [activeApp, setActiveApp] = useState<SpaceAppId>(() => popoutApp ?? "dashboard");
   const [hubTab, setHubTab] = useState<HubTabId>(() => {
     const raw = new URLSearchParams(window.location.search).get("app");
     if (
@@ -2361,6 +2366,19 @@ const MainSpaceApp: React.FC = () => {
     }
   }, [quickUpdateBusy, showToast, trf]);
 
+  // Continuous reactive update watcher (mount + 4s stale check + 5m poll + focus/online/sovereignty)
+  useUpdateWatcher({
+    enabled: !popoutApp && !isMobileStoreBuild(),
+    onStatus: (st) => setUpdateStatus(st),
+    onNewVersionFound: (latest) => {
+      showToast(
+        trf("Új SkillPass Space verzió érhető el: {0}", "New SkillPass Space version available: {0}", [
+          latest,
+        ])
+      );
+    },
+  });
+
   // Periodically refresh staged update status while a newer desktop version is being staged in background
   useEffect(() => {
     if (popoutApp || isMobile || !updateStatus?.update_available) return;
@@ -3232,6 +3250,12 @@ const MainSpaceApp: React.FC = () => {
         run: () => toggleHotlistUri(activeUri),
       },
       {
+        id: "cmd-app-dashboard",
+        title: tr("Áttekintés (Dashboard)", "Dashboard Overview"),
+        category: "App",
+        run: () => setActiveApp("dashboard"),
+      },
+      {
         id: "cmd-app-filepass",
         title: t("shell.filepass"),
         category: "App",
@@ -3999,11 +4023,37 @@ const MainSpaceApp: React.FC = () => {
               key={activeApp}
               scope="module"
               moduleName={activeApp}
-              onReturnHome={() => setActiveApp("filepass")}
+              onReturnHome={() => setActiveApp("dashboard")}
             >
               <Suspense
                 fallback={<ModuleSkeleton variant={skeletonVariantForApp(activeApp)} />}
               >
+              {activeApp === "dashboard" && (
+                <DashboardView
+                  isMobile={isMobile}
+                  activeWorkspace={activeWorkspace}
+                  workspaces={workspaces}
+                  authStatus={authStatus}
+                  syncSummary={syncSummary}
+                  volumes={volumes}
+                  updateStatus={updateStatus}
+                  quickUpdateBusy={quickUpdateBusy}
+                  quickUpdatePercent={quickUpdatePercent}
+                  onQuickRestartUpdate={handleQuickRestartUpdate}
+                  onSelectApp={(app) => setActiveApp(app)}
+                  onOpenProject={(pid) => {
+                    setTargetProjectId(pid ?? null);
+                    setActiveApp("projectpass");
+                  }}
+                  onOpenSettings={setSettingsTab}
+                  onOpenSignPassEnvelope={(eid) => {
+                    setPendingSignPassEnvelopeId(eid);
+                    setActiveApp("signpass");
+                  }}
+                  onShowToast={showToast}
+                />
+              )}
+
               {activeApp === "sync" && (
                 <SyncView
                   onOpenInCommander={(uri) => {
@@ -4779,6 +4829,7 @@ const MainSpaceApp: React.FC = () => {
           ...DEFAULT_FAV_APPS.filter((id) => !favoriteApps.includes(id)),
         ].slice(0, 4);
         const navMeta: Record<SpaceAppId, { label: string; icon: React.ReactNode }> = {
+          dashboard: { label: tr("Áttekintés", "Overview"), icon: <LayoutGrid size={18} /> },
           filepass: { label: t("shell.filepass"), icon: <HardDrive size={18} /> },
           copypass: { label: "CopyPass", icon: <Copy size={18} /> },
           editpass: { label: "EditPass", icon: <Edit3 size={18} /> },
@@ -6306,7 +6357,7 @@ const MainSpaceApp: React.FC = () => {
               terms_version: CURRENT_ALPHA_TERMS_VERSION,
               accepted_at_ms: Date.now(),
               locale: lang,
-              app_version: updateStatus?.current_version || "2.9.0",
+              app_version: updateStatus?.current_version || APP_VERSION_FALLBACK,
             };
             try {
               window.localStorage.setItem(

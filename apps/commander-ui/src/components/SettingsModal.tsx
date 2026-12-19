@@ -63,6 +63,7 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { BUILTIN_LANGUAGE_META } from "../i18n/core";
+import { APP_VERSION_FALLBACK } from "../utils/appVersion";
 
 const LanguageStudio = lazy(() =>
   import("./LanguageStudio").then((m) => ({ default: m.LanguageStudio }))
@@ -809,6 +810,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [updatePrefs, setUpdatePrefs] = useState<UpdatePrefsDto>({
     mode: "notify",
     check_interval_hours: 6,
+    check_interval_minutes: 10,
     keep_rollback_count: 3,
     auto_backup_before_update: true,
   });
@@ -1047,7 +1049,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const lines: string[] = [
       `=== SkillPass Space Diagnostics Report ===`,
       `Generated: ${new Date().toISOString()}`,
-      `App Version: v${diag?.version || updateStatus?.current_version || "2.11.0"}`,
+      `App Version: v${diag?.version || updateStatus?.current_version || APP_VERSION_FALLBACK}`,
       "",
       `[APP & DEVICE]`,
       `OS / Arch: ${diag?.os || "?"} / ${diag?.arch || "?"}${diag?.hostname ? ` (${diag.hostname})` : ""}`,
@@ -1140,7 +1142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `skillpass-diagnostics-v${diag?.version || updateStatus?.current_version || "2.0.2"}.txt`;
+    a.download = `skillpass-diagnostics-v${diag?.version || updateStatus?.current_version || APP_VERSION_FALLBACK}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1249,7 +1251,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       title: t("settings.tab.updates"),
       sub: updateStatus?.update_available
         ? trf("Új: {0}", "New: {0}", [updateStatus.latest_version || ""])
-        : `v${updateStatus?.current_version || "2.21.0"}`,
+        : `v${updateStatus?.current_version || APP_VERSION_FALLBACK}`,
     },
     {
       id: "support",
@@ -3955,7 +3957,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="ws-card">
               <div>
                 <strong>
-                  {t("settings.updates.current")} v{updateStatus?.current_version || "2.21.0"}
+                  {t("settings.updates.current")} v{updateStatus?.current_version || APP_VERSION_FALLBACK}
                 </strong>
                 <div className="dict-ref" style={{ marginTop: 3 }}>
                   {updateStatus?.last_error
@@ -3970,6 +3972,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       "Kattintásra az app letölti az új verziót, ellenőrzi a hitelességét, elmenti a mostani verziót visszaállításhoz, majd újraindul.",
                       "Clicking update downloads the package, verifies SHA-256 integrity, backs up your current version, and restarts."
                     )}
+                  </div>
+                )}
+                {!mobileStoreBuild && (
+                  <div className="muted-sm" style={{ marginTop: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 999,
+                        background: updateStatus?.last_error ? "#f59e0b" : "#10b981",
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>
+                      {updateStatus?.last_checked_ms
+                        ? trf(
+                            "Automata verziófigyelő aktív · Utoljára ellenőrizve: {0}",
+                            "Automatic version watcher active · Last checked: {0}",
+                            [new Date(updateStatus.last_checked_ms).toLocaleTimeString()]
+                          )
+                        : tr("Automata verziófigyelő aktív", "Automatic version watcher active")}
+                    </span>
                   </div>
                 )}
               </div>
@@ -4260,6 +4284,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }}
                   />
                   {tr("Automatikus helyi mentés frissítés előtt (offline visszaálláshoz)", "Backup current app before updating (offline rollback)")}
+                </label>
+
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span className="muted-sm">
+                    {tr("Ellenőrzési gyakoriság:", "Check interval:")}
+                  </span>
+                  <select
+                    className="filter-input"
+                    style={{ padding: "2px 6px", fontSize: 12 }}
+                    value={updatePrefs.check_interval_minutes || 10}
+                    onChange={async (e) => {
+                      const saved = await api.saveUpdatePrefs({
+                        ...updatePrefs,
+                        check_interval_minutes: Number(e.target.value),
+                      });
+                      setUpdatePrefs(saved);
+                    }}
+                  >
+                    <option value={5}>{tr("5 perc", "5 min")}</option>
+                    <option value={10}>{tr("10 perc (ajánlott)", "10 min (recommended)")}</option>
+                    <option value={30}>{tr("30 perc", "30 min")}</option>
+                    <option value={60}>{tr("1 óra", "1 hour")}</option>
+                    <option value={360}>{tr("6 óra", "6 hours")}</option>
+                  </select>
                 </label>
 
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -4597,7 +4645,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="diag-chip-card">
                 <span className="diag-chip-label">{tr("Verzió & Eszköz", "Version & Device")}</span>
                 <strong>
-                  v{diag?.version || updateStatus?.current_version || "2.0.2"} ·{" "}
+                  v{diag?.version || updateStatus?.current_version || APP_VERSION_FALLBACK} ·{" "}
                   {diagClient.androidDevice
                     ? `${diagClient.androidDevice.manufacturer || ""} ${diagClient.androidDevice.model || ""}`.trim()
                     : `${diag?.os || diagClient.platform || "?"}`}

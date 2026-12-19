@@ -150,6 +150,7 @@ export const AppRail: React.FC<AppRailProps> = ({
   };
 
   const popoutTitles: Record<SpaceAppId, string> = {
+    dashboard: tr("SkillPass · Áttekintés", "SkillPass · Overview"),
     filepass: `SkillPass · ${t("shell.filepass")}`,
     copypass: "SkillPass · CopyPass",
     editpass: "SkillPass · EditPass IDE",
@@ -189,6 +190,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => void;
     }
   > = {
+    dashboard: {
+      label: tr("Áttekintés", "Overview"),
+      title: tr("Áttekintés (Dashboard) — Projektek, feladatok & szinkron", "Overview (Dashboard) — Projects, tasks & sync"),
+      icon: <LayoutGrid size={18} />,
+      onClick: () => onSelectApp("dashboard"),
+    },
     filepass: {
       label: t("shell.filepass"),
       title: t("shell.filepass"),
@@ -396,6 +403,7 @@ export const AppRail: React.FC<AppRailProps> = ({
   };
 
   const visibleItems = favoriteApps
+    .filter((appId) => appId !== "dashboard")
     .map((appId) => ({ id: appId, item: registry[appId] }))
     .filter((entry) => Boolean(entry.item));
 
@@ -413,6 +421,18 @@ export const AppRail: React.FC<AppRailProps> = ({
           <span className="rail-ws-label">{activeWorkspaceName}</span>
         </button>
       )}
+
+      {/* Fixed Home Dashboard button */}
+      <button
+        type="button"
+        data-rail-app="dashboard"
+        className={`rail-btn ${activeApp === "dashboard" ? "active" : ""}`}
+        onClick={() => onSelectApp("dashboard")}
+        title={registry.dashboard.title}
+      >
+        <AppIconBadge appId="dashboard" size="sm" active={activeApp === "dashboard"} />
+        <span>{registry.dashboard.label}</span>
+      </button>
 
       {visibleItems.length === 0 ? (
         <div
