@@ -296,6 +296,25 @@ GEOMETRY_AUDIT_JS = """
     }
   }
 
+  // 9.5 Vertical card-collapse & clipping guardrail for .sp-card-accent (Design Kit v4)
+  for (const card of document.querySelectorAll(".sp-card-accent")) {
+    const cr = visibleRect(card);
+    if (!cr || cr.width < 60) continue;
+    const cs = window.getComputedStyle(card);
+    if (cs.overflowY === "hidden" && card.scrollHeight > card.clientHeight + 4) {
+      const txt = (card.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 40);
+      issues.push(`KitCard vertically clipped/squished (scrollHeight=${card.scrollHeight} > clientHeight=${card.clientHeight}): "${txt}"`);
+    }
+  }
+  const dashSyncStrip = document.querySelector(".dash-sync-strip");
+  if (dashSyncStrip && visibleRect(dashSyncStrip)) {
+    const syncCard = dashSyncStrip.closest(".sp-card-accent");
+    const sr = visibleRect(syncCard);
+    if (sr && sr.height < 50) {
+      issues.push(`Dashboard sync banner card collapsed vertically (${Math.round(sr.height)}px < 50px)`);
+    }
+  }
+
   return issues;
 }
 """

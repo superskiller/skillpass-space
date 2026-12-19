@@ -309,6 +309,7 @@
   border-left: 3px solid var(--sp-card-stripe, var(--brand));
   border-radius: var(--sp-radius-lg);
   box-shadow: var(--sp-shadow-card);
+  flex-shrink: 0;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -491,6 +492,7 @@
 .crm-rel-card,
 .org-device-card,
 .agp-kpi-card {
+  flex-shrink: 0;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;

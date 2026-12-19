@@ -376,6 +376,7 @@ const MainSpaceApp: React.FC = () => {
   const [pendingSignPassEnvelopeId, setPendingSignPassEnvelopeId] = useState<string | null>(null);
   const [pendingSignPassFileUri, setPendingSignPassFileUri] = useState<string | null>(null);
   const [targetProjectId, setTargetProjectId] = useState<string | null>(null);
+  const [targetTaskId, setTargetTaskId] = useState<string | null>(null);
   const [focusDriveDeviceKey, setFocusDriveDeviceKey] = useState<string | null>(null);
   const [focusDriveMountPath, setFocusDriveMountPath] = useState<string | null>(null);
   const [focusMonitorDeviceKey, setFocusMonitorDeviceKey] = useState<string | null>(null);
@@ -4044,8 +4045,9 @@ const MainSpaceApp: React.FC = () => {
                   quickUpdatePercent={quickUpdatePercent}
                   onQuickRestartUpdate={handleQuickRestartUpdate}
                   onSelectApp={(app) => setActiveApp(app)}
-                  onOpenProject={(pid) => {
+                  onOpenProject={(pid, tid) => {
                     setTargetProjectId(pid ?? null);
+                    setTargetTaskId(tid ?? null);
                     setActiveApp("projectpass");
                   }}
                   onOpenSettings={setSettingsTab}
@@ -4284,6 +4286,8 @@ const MainSpaceApp: React.FC = () => {
                   pendingAttachment={pendingProjectAtt}
                   onClearPendingAttachment={() => setPendingProjectAtt(null)}
                   initialProjectId={targetProjectId}
+                  initialTaskId={targetTaskId}
+                  onConsumeInitialTask={() => setTargetTaskId(null)}
                   activeLocalUri={activeUri.startsWith("local://") ? activeUri : undefined}
                   onOpenUriInFilePass={openUriInFilePass}
                   onOpenUriInEditPass={(uri, name) => void openUriInEditPass(uri, name)}

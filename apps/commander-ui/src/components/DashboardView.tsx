@@ -53,7 +53,7 @@ interface DashboardViewProps {
   quickUpdatePercent?: number | null;
   onQuickRestartUpdate?: () => void;
   onSelectApp: (app: SpaceAppId) => void;
-  onOpenProject: (projectId?: string) => void;
+  onOpenProject: (projectId?: string, taskId?: string) => void;
   onOpenSettings: (tab: SettingsTab) => void;
   onOpenSignPassEnvelope?: (envelopeId: string) => void;
   onShowToast?: (msg: string) => void;
@@ -79,6 +79,17 @@ interface ProjectMetrics {
   completionPct: number;
   isProjectOverdue: boolean;
   needsAttention: boolean;
+}
+
+interface AttentionItem {
+  id: string;
+  kind: "overdue_task" | "overdue_project" | "urgent_task" | "pending_sign";
+  title: string;
+  subtitle: string;
+  badgeLabel: string;
+  badgeTone: "danger" | "warn";
+  dueDate?: string;
+  onOpen: () => void;
 }
 
 interface OpenTaskRow {
@@ -157,6 +168,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [projectFilter, setProjectFilter] = useState<"all" | "active" | "attention">("all");
   const [showAllProjects, setShowAllProjects] = useState<boolean>(false);
+  const [showAllAttention, setShowAllAttention] = useState<boolean>(false);
+  const [highlightAttention, setHighlightAttention] = useState<boolean>(false);
+
+  const attentionSectionRef = useRef<HTMLDivElement | null>(null);
+  const projectsSectionRef = useRef<HTMLElement | null>(null);
+  const openTasksSectionRef = useRef<HTMLDivElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   const hasCacheRef = useRef<boolean>(Boolean(initialCache));
   const sovMode = readCachedSovereignty().mode;
@@ -265,14 +291,102 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     });
   }, [projects, lang, nowMs]);
 
+  const attentionItems = useMemo<AttentionItem[]>(() => {
+    const items: AttentionItem[] = [];
+    for (const m of projectMetrics) {
+      if (m.project.status === "archived") continue;
+      if (m.isProjectOverdue) {
+        items.push({
+          id: `prj:${m.project.id}`,
+          kind: "overdue_project",
+          title: m.project.name,
+          subtitle: [m.project.client_name, m.project.owner_name].filter(Boolean).join(" · ") || tr("Projekt", "Project"),
+          badgeLabel: tr("Lejárt projekt", "Overdue project"),
+          badgeTone: "danger",
+          dueDate: m.project.due_date || undefined,
+          onOpen: () => onOpenProject(m.project.id),
+        });
+      }
+      const boards = normalizeProjectBoards(m.project.boards, lang);
+      const doneSet = new Set<string>(["done"]);
+      const inProgSet = new Set<string>(["in_progress"]);
+      const reviewSet = new Set<string>(["review"]);
+      for (const b of boards) {
+        for (const c of b.columns) {
+          const cid = (c.id || "").toLowerCase();
+          if (c.is_done) doneSet.add(cid);
+          else if (cid.includes("review")) reviewSet.add(cid);
+          else if (cid.includes("progress") || cid === "doing") inProgSet.add(cid);
+        }
+      }
+      for (const tk of m.project.tasks ?? []) {
+        const kind = classifyTaskColumn(tk.status, doneSet, inProgSet, reviewSet);
+        if (kind === "done") continue;
+        const dueMs = parseDueDayMs(tk.due_date);
+        const isOverdue = dueMs !== null && dueMs < nowMs;
+        const pr = (tk.priority || "").toLowerCase();
+        const isUrgent = pr === "urgent" || pr === "high";
+        if (!isOverdue && !isUrgent) continue;
+        items.push({
+          id: `task:${tk.id}`,
+          kind: isOverdue ? "overdue_task" : "urgent_task",
+          title: tk.title,
+          subtitle: tk.assignee ? `${m.project.name} · ${tk.assignee}` : m.project.name,
+          badgeLabel: isOverdue
+            ? tr("Lejárt feladat", "Overdue task")
+            : pr === "urgent"
+              ? tr("Sürgős", "Urgent")
+              : tr("Magas prioritás", "High priority"),
+          badgeTone: isOverdue ? "danger" : "warn",
+          dueDate: tk.due_date || undefined,
+          onOpen: () => onOpenProject(m.project.id, tk.id),
+        });
+      }
+    }
+    const pendingSign = signpass.filter((s) =>
+      ["sent", "in_progress", "partially_signed", "ready_for_review"].includes(s.status)
+    );
+    for (const env of pendingSign) {
+      items.push({
+        id: `sign:${env.id}`,
+        kind: "pending_sign",
+        title: env.title,
+        subtitle: trf("{0}/{1} aláírva", "{0}/{1} signed", [env.signed_count, env.total_signers]),
+        badgeLabel: tr("Aláírásra vár", "Pending sign"),
+        badgeTone: "warn",
+        onOpen: () =>
+          onOpenSignPassEnvelope ? onOpenSignPassEnvelope(env.id) : onSelectApp("signpass"),
+      });
+    }
+    const rank = (k: AttentionItem["kind"]) => {
+      switch (k) {
+        case "overdue_task":
+          return 0;
+        case "overdue_project":
+          return 1;
+        case "urgent_task":
+          return 2;
+        case "pending_sign":
+          return 3;
+      }
+    };
+    items.sort((a, b) => rank(a.kind) - rank(b.kind));
+    return items;
+  }, [projectMetrics, signpass, lang, nowMs, tr, trf, onOpenProject, onOpenSignPassEnvelope, onSelectApp]);
+
+  const displayedAttention = showAllAttention ? attentionItems : attentionItems.slice(0, 5);
+
   const kpis = useMemo(() => {
     const active = projectMetrics.filter((m) => m.project.status !== "archived");
     const totalTasks = active.reduce((s, m) => s + m.totalTasks, 0);
     const doneTasks = active.reduce((s, m) => s + m.doneTasks, 0);
     const inProgressTasks = active.reduce((s, m) => s + m.inProgressTasks, 0);
     const openTasks = Math.max(0, totalTasks - doneTasks);
-    const overdueTasks = active.reduce((s, m) => s + m.overdueTasks, 0);
-    const urgentTasks = active.reduce((s, m) => s + m.urgentTasks, 0);
+    const overdueCount = attentionItems.filter(
+      (i) => i.kind === "overdue_task" || i.kind === "overdue_project"
+    ).length;
+    const urgentCount = attentionItems.filter((i) => i.kind === "urgent_task").length;
+    const pendingSignCount = attentionItems.filter((i) => i.kind === "pending_sign").length;
     const completionPct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
     const avgProgress =
       active.length > 0
@@ -288,15 +402,44 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       doneTasks,
       inProgressTasks,
       openTasks,
-      overdueTasks,
-      urgentTasks,
+      overdueCount,
+      urgentCount,
       completionPct,
       avgProgress,
-      pendingSignCount: pendingSign.length,
+      pendingSignCount,
       pendingSignItems: pendingSign.slice(0, 2),
-      attentionCount: overdueTasks + urgentTasks + pendingSign.length,
+      attentionCount: attentionItems.length,
     };
-  }, [projectMetrics, signpass]);
+  }, [projectMetrics, signpass, attentionItems]);
+
+  const jumpToProjects = (filter: "all" | "active" | "attention") => {
+    setProjectFilter(filter);
+    projectsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const jumpToAttention = () => {
+    if (attentionItems.length === 0) {
+      jumpToProjects("all");
+      return;
+    }
+    setProjectFilter("attention");
+    attentionSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setHighlightAttention(true);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightAttention(false);
+    }, 1800);
+  };
+
+  const jumpToOpenTasks = () => {
+    if (kpis.openTasks === 0) {
+      onOpenProject(undefined);
+      return;
+    }
+    openTasksSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const filteredProjects = useMemo(() => {
     const base =
@@ -642,7 +785,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Project Health KPIs */}
         <div className="dash-kpi-grid">
-          <KitCard accentColor="#4f46e5" padding="14px 16px">
+          <KitCard
+            interactive
+            accentColor="#4f46e5"
+            padding="14px 16px"
+            role="button"
+            tabIndex={0}
+            onClick={() => jumpToProjects("active")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                jumpToProjects("active");
+              }
+            }}
+          >
             <div className="dash-kpi-card">
               <div className="dash-kpi-top">
                 <span className="dash-kpi-label">{tr("Aktív projektek", "Active projects")}</span>
@@ -661,7 +817,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </KitCard>
 
-          <KitCard accentColor="#2563eb" padding="14px 16px">
+          <KitCard
+            interactive
+            accentColor="#2563eb"
+            padding="14px 16px"
+            role="button"
+            tabIndex={0}
+            onClick={jumpToOpenTasks}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                jumpToOpenTasks();
+              }
+            }}
+          >
             <div className="dash-kpi-card">
               <div className="dash-kpi-top">
                 <span className="dash-kpi-label">{tr("Folyamatban", "In progress")}</span>
@@ -674,7 +843,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </KitCard>
 
-          <KitCard accentColor="#10b981" padding="14px 16px">
+          <KitCard
+            interactive
+            accentColor="#10b981"
+            padding="14px 16px"
+            role="button"
+            tabIndex={0}
+            onClick={() => onOpenProject(undefined)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onOpenProject(undefined);
+              }
+            }}
+          >
             <div className="dash-kpi-card">
               <div className="dash-kpi-top">
                 <span className="dash-kpi-label">{tr("Elkészült", "Completed")}</span>
@@ -698,31 +880,151 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </KitCard>
 
           <KitCard
-            accentColor={kpis.overdueTasks > 0 ? "#ef4444" : kpis.attentionCount > 0 ? "#f59e0b" : "#10b981"}
+            interactive
+            accentColor={kpis.overdueCount > 0 ? "#ef4444" : kpis.attentionCount > 0 ? "#f59e0b" : "#10b981"}
             padding="14px 16px"
+            role="button"
+            tabIndex={0}
+            data-testid="dashboard-attention-kpi"
+            onClick={jumpToAttention}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                jumpToAttention();
+              }
+            }}
           >
             <div className="dash-kpi-card">
               <div className="dash-kpi-top">
                 <span className="dash-kpi-label">{tr("Figyelmet kér", "Needs attention")}</span>
                 <AlertTriangle
                   size={15}
-                  color={kpis.overdueTasks > 0 ? "#ef4444" : kpis.attentionCount > 0 ? "#f59e0b" : "#10b981"}
+                  color={kpis.overdueCount > 0 ? "#ef4444" : kpis.attentionCount > 0 ? "#f59e0b" : "#10b981"}
                 />
               </div>
               <div className="dash-kpi-value">{kpis.attentionCount}</div>
               <div className="dash-kpi-sub">
                 {trf("{0} lejárt · {1} sürgős · {2} aláírás", "{0} overdue · {1} urgent · {2} to sign", [
-                  kpis.overdueTasks,
-                  kpis.urgentTasks,
+                  kpis.overdueCount,
+                  kpis.urgentCount,
                   kpis.pendingSignCount,
                 ])}
               </div>
+              {kpis.attentionCount > 0 && (
+                <div
+                  className="dash-kpi-action"
+                  style={{ color: kpis.overdueCount > 0 ? "#dc2626" : "#b45309" }}
+                >
+                  <span>{tr("Megtekintés", "View items")}</span>
+                  <ArrowRight size={12} />
+                </div>
+              )}
             </div>
           </KitCard>
         </div>
 
+        {/* Clickable Needs Attention Breakdown Panel */}
+        {attentionItems.length > 0 && (
+          <div ref={attentionSectionRef} data-testid="dashboard-attention-panel">
+            <KitCard
+              accentColor={kpis.overdueCount > 0 ? "#ef4444" : "#f59e0b"}
+              padding="14px 16px"
+              className={highlightAttention ? "dash-attention-highlight" : undefined}
+            >
+              <div className="dash-panel-card">
+                <div className="dash-panel-head">
+                  <div className="dash-panel-title">
+                    <AlertTriangle
+                      size={15}
+                      color={kpis.overdueCount > 0 ? "#ef4444" : "#f59e0b"}
+                    />
+                    <span>{tr("Figyelmet kér", "Needs attention")}</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span className={`dash-badge ${kpis.overdueCount > 0 ? "danger" : "warn"}`}>
+                      {attentionItems.length}
+                    </span>
+                    {kpis.overdueCount > 0 || kpis.urgentCount > 0 ? (
+                      <button
+                        type="button"
+                        className="dash-link-btn"
+                        onClick={() => onOpenProject(undefined)}
+                      >
+                        <span>{"ProjectPass"}</span>
+                        <ArrowRight size={12} />
+                      </button>
+                    ) : null}
+                    {kpis.pendingSignCount > 0 ? (
+                      <button
+                        type="button"
+                        className="dash-link-btn"
+                        onClick={() => onSelectApp("signpass")}
+                      >
+                        <span>{"SignPass"}</span>
+                        <ArrowRight size={12} />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="dash-row-list">
+                  {displayedAttention.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="dash-list-row"
+                      onClick={item.onOpen}
+                    >
+                      <div className="dash-list-row-left">
+                        {item.kind === "pending_sign" ? (
+                          <FileSignature size={14} color="#7c3aed" style={{ flexShrink: 0 }} />
+                        ) : item.badgeTone === "danger" ? (
+                          <Clock size={14} color="#dc2626" style={{ flexShrink: 0 }} />
+                        ) : (
+                          <AlertTriangle size={14} color="#d97706" style={{ flexShrink: 0 }} />
+                        )}
+                        <div className="dash-list-row-text">
+                          <div className="dash-list-row-title">
+                            <KitTruncate text={item.title} />
+                          </div>
+                          <div className="dash-list-row-sub">
+                            <KitTruncate text={item.subtitle} />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="dash-list-row-right">
+                        {item.dueDate && !isMobile ? (
+                          <span className="muted-sm">{item.dueDate}</span>
+                        ) : null}
+                        <span className={`dash-badge ${item.badgeTone}`}>
+                          {item.badgeLabel}
+                        </span>
+                        <ArrowRight size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {attentionItems.length > 5 && (
+                  <div className="dash-panel-foot" style={{ justifyContent: "center" }}>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => setShowAllAttention((v) => !v)}
+                    >
+                      {showAllAttention
+                        ? tr("Kevesebb mutatása", "Show fewer")
+                        : trf("Összes mutatása ({0})", "Show all ({0})", [attentionItems.length])}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </KitCard>
+          </div>
+        )}
+
         {/* Projects Status Grid */}
-        <section className="dash-section">
+        <section ref={projectsSectionRef} className="dash-section">
           <div className="dash-section-head">
             <div className="dash-section-title-group">
               <h2 className="dash-section-title">{tr("Projektek állapota", "Project status")}</h2>
@@ -920,6 +1222,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Two-Column Live Snapshot */}
         <div className="dash-two-col">
           {/* Open Tasks */}
+          <div ref={openTasksSectionRef} style={{ minWidth: 0 }}>
           <KitCard accentColor="#2563eb" padding="14px 16px">
             <div className="dash-panel-card">
               <div className="dash-panel-head">
@@ -947,7 +1250,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       key={row.task.id}
                       type="button"
                       className="dash-list-row"
-                      onClick={() => onOpenProject(row.task.project_id)}
+                      onClick={() => onOpenProject(row.task.project_id, row.task.id)}
                     >
                       <div className="dash-list-row-left">
                         <span
@@ -1011,6 +1314,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </div>
           </KitCard>
+          </div>
 
           {/* Right Stacked Cards */}
           <div className="dash-col-stack">

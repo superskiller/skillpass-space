@@ -9103,6 +9103,10 @@
     "Magas CPU ÉS Hőmérséklet ➔ ConnectPass + Audit",
     "AutoPass"
   ],
+  "High priority": [
+    "Magas prioritás",
+    "Core UI"
+  ],
   "Highlighted field": [
     "Kiemelt mező",
     "Core UI"
@@ -13791,6 +13795,14 @@
     "Csak lejárt követések",
     "ContactsPass"
   ],
+  "Overdue project": [
+    "Lejárt projekt",
+    "Core UI"
+  ],
+  "Overdue task": [
+    "Lejárt feladat",
+    "Core UI"
+  ],
   "Overflow by {0} (free space: {1}). Click \"Auto-Fill What Fits\" or \"Keep Green Only\".": [
     "Túllépés: {0}-tal több van kijelölve, mint amennyi elfér ({1}). Kattints az „Automatikus kitöltés (ami belefér)” vagy „Csak a beleférők” gombra!",
     "CopyPass"
@@ -14177,6 +14189,10 @@
   ],
   "pending sign": [
     "aláírásra vár",
+    "Core UI"
+  ],
+  "Pending sign": [
+    "Aláírásra vár",
     "Core UI"
   ],
   "Pending/expiring contract counter with 1-click 0 Ft Digital ID signing launcher.": [
@@ -17664,7 +17680,7 @@
     "Settings & Auth"
   ],
   "Show all ({0})": [
-    "Összes ({0}) verzió mutatása",
+    "Összes mutatása ({0})",
     "SpaceDeck & Store"
   ],
   "Show all projects ({0})": [
@@ -17682,6 +17698,10 @@
   "Show Explorer": [
     "Projekt Fájlfa megnyitása",
     "EditPass"
+  ],
+  "Show fewer": [
+    "Kevesebb mutatása",
+    "Core UI"
   ],
   "Show fewer projects": [
     "Kevesebb projekt mutatása",
@@ -20698,6 +20718,10 @@
   "View host in MonitorPass": [
     "Gép állapotának megnyitása MonitorPass-ban",
     "DrivePass"
+  ],
+  "View items": [
+    "Megtekintés",
+    "Core UI"
   ],
   "View Mode": [
     "Nézet mód",

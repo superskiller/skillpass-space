@@ -79,6 +79,8 @@ interface ProjectPassViewProps {
   pendingAttachment?: PendingProjectAttachment | null;
   onClearPendingAttachment?: () => void;
   initialProjectId?: string | null;
+  initialTaskId?: string | null;
+  onConsumeInitialTask?: () => void;
   activeLocalUri?: string;
   onOpenUriInFilePass: (uri: string) => void;
   onOpenUriInEditPass?: (uri: string, name: string) => void;
@@ -103,6 +105,8 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   pendingAttachment,
   onClearPendingAttachment,
   initialProjectId,
+  initialTaskId,
+  onConsumeInitialTask,
   activeLocalUri,
   onOpenUriInFilePass,
   onOpenUriInEditPass,
@@ -288,6 +292,26 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  const consumedInitialTaskRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialTaskId) {
+      consumedInitialTaskRef.current = null;
+      return;
+    }
+    if (consumedInitialTaskRef.current === initialTaskId || projects.length === 0) return;
+    for (const prj of projects) {
+      const foundTask = (prj.tasks ?? []).find((t) => t.id === initialTaskId);
+      if (foundTask) {
+        consumedInitialTaskRef.current = initialTaskId;
+        setSelectedId(prj.id);
+        setMobilePane("detail");
+        setTaskModalState({ open: true, task: foundTask });
+        onConsumeInitialTask?.();
+        return;
+      }
+    }
+  }, [initialTaskId, projects, onConsumeInitialTask]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === selectedId) || null,

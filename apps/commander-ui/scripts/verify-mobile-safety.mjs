@@ -198,6 +198,19 @@ const checks = [
       return firstMouseMatches >= 2 && hasWsPillNoShrink && noPointerCaptureInOrb && routesToDashboard;
     })(),
   },
+  {
+    name: "Design Kit cards prevent vertical flex squish and Dashboard renders clickable Attention panel with task deep-links",
+    ok: (() => {
+      const dkCss = fs.readFileSync(path.join(rootDir, "src/styles/design-kit.css"), "utf8");
+      const dashCss = fs.readFileSync(path.join(rootDir, "src/styles/dashboard.css"), "utf8");
+      const dashTsx = fs.readFileSync(path.join(rootDir, "src/components/DashboardView.tsx"), "utf8");
+      const accentNoShrink = /\.sp-card-accent\s*\{[\s\S]*?flex-shrink:\s*0/.test(dkCss);
+      const dashChildNoShrink = /\.dash-scroll\s*>\s*\*\s*\{[\s\S]*?flex-shrink:\s*0/.test(dashCss);
+      const hasAttentionPanel = dashTsx.includes('data-testid="dashboard-attention-panel"');
+      const hasTaskDeepLink = dashTsx.includes("onOpenProject(m.project.id, tk.id)");
+      return accentNoShrink && dashChildNoShrink && hasAttentionPanel && hasTaskDeepLink;
+    })(),
+  },
 ];
 
 let failed = 0;
