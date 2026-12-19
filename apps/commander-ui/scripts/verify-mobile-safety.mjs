@@ -147,6 +147,23 @@ const checks = [
     name: "DrivePass Rust vault implements host-aware online resolution for Android drives",
     ok: vaultRs.includes("pub fn get_drive_details_for_host"),
   },
+  {
+    name: "Design Kit enforces primary button hover contrast (no unguarded .btn-sm:hover override)",
+    ok: (() => {
+      const hasPrimaryHover =
+        /\.btn-sm\.primary:hover:not\(:disabled\)[\s\S]*?var\(--sp-btn-primary-hover\)/.test(
+          superappCss
+        );
+      const rawSuperapp = fs.readFileSync(
+        path.join(rootDir, "src/styles/superapp.css"),
+        "utf8"
+      );
+      const hasUnguardedSmHover = /^\.btn-sm:hover(?::not\(:disabled\))?\s*\{/m.test(
+        rawSuperapp
+      );
+      return hasPrimaryHover && !hasUnguardedSmHover;
+    })(),
+  },
 ];
 
 let failed = 0;

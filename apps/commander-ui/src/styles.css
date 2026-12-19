@@ -955,7 +955,8 @@ kbd {
   cursor: pointer;
   flex-shrink: 0;
 }
-.btn-xs:hover { border-color: var(--brand); color: var(--brand); }
+.btn-xs.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn-xs:not(.primary):not(.danger):not(.warn):hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
 
 .modal-backdrop {
   position: fixed;

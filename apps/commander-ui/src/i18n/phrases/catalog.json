@@ -1119,12 +1119,12 @@
     "1 külső/felhő ({0})",
     "DrivePass"
   ],
-  "1-Click": [
-    "1 kattintásos",
-    "Settings & Auth"
-  ],
   "1-Click Full Offline / Local Network Switch": [
     "1-Kattintásos Teljes Offline / Saját Hálózat Kapcsoló",
+    "Settings & Auth"
+  ],
+  "1-Click notify": [
+    "1 kattintásos értesítés",
     "Settings & Auth"
   ],
   "1-click update & restart ({0})": [
@@ -1138,10 +1138,6 @@
   "1. Document": [
     "1. Dokumentum",
     "Core UI"
-  ],
-  "1. Download": [
-    "1. Letöltés",
-    "Settings & Auth"
   ],
   "1. FilePass & EditPass IDE — Fast File Ops & Multi-Tab Editor": [
     "1. FilePass & EditPass IDE — Gyors fájlkezelés és profi szerkesztés",
@@ -1287,10 +1283,6 @@
     "2. Bizalmi Szintek (Trust Tiers)",
     "SpaceDeck & Store"
   ],
-  "2. Verify": [
-    "2. Ellenőrzés",
-    "Settings & Auth"
-  ],
   "2. What can recipients do?": [
     "2. Mit tehet az, aki megnyitja a linket?",
     "SpaceHub"
@@ -1359,10 +1351,6 @@
     "3. Másik helyi / külső meghajtó",
     "DrivePass"
   ],
-  "3. Backup": [
-    "3. Biztonsági mentés",
-    "Settings & Auth"
-  ],
   "3. Delivery Mode, Security & Limits": [
     "3. Megosztás módja, biztonság & limitek",
     "SpaceHub"
@@ -1421,10 +1409,6 @@
   ],
   "3rd reference language": [
     "3. referencia nyelv",
-    "Settings & Auth"
-  ],
-  "4. Install & Restart": [
-    "4. Telepítés & Indítás",
     "Settings & Auth"
   ],
   "4. Preview & Complete": [
@@ -1907,9 +1891,17 @@
     "Bővebb beállítások, Sablonok & Jobbklikk integráció",
     "CopyPass"
   ],
+  "Advanced: Anonymous Developer Telemetry (Opt-In)": [
+    "Bővebben: Anonim fejlesztési telemetria (Opt-In)",
+    "Settings & Auth"
+  ],
   "Advanced: Custom Telegram Bot API URL": [
     "Haladó: Saját Telegram Bot API szerver URL",
     "Core UI"
+  ],
+  "Advanced: LAN / VPN Mesh Hub & GDPR Audit Chain": [
+    "Bővebben: LAN / VPN Mesh Hub & GDPR Auditlánc",
+    "Settings & Auth"
   ],
   "Agent": [
     "Ügynök",
@@ -2167,6 +2159,10 @@
     "Azonnal jelez, amint egy nagyobb SafeCopy másolás lefutott.",
     "AutoPass"
   ],
+  "Alerts you with a badge so you can update in 1 click when ready.": [
+    "Piros jelzéssel szól, és egy gombnyomással frissíthetsz, amikor jó.",
+    "Settings & Auth"
+  ],
   "All": [
     "Mind",
     "AgentPass"
@@ -2283,13 +2279,13 @@
     "Minden runtime",
     "AgentPass"
   ],
+  "All settings": [
+    "Összes beállítás",
+    "Settings & Auth"
+  ],
   "All Sources": [
     "Minden forrás",
     "Core UI"
-  ],
-  "All steps completed! The updated app will relaunch or complete via the opened installer.": [
-    "Minden lépés sikerült! Ha macOS-en vagy Windows-on még nem indult újra magától, a megnyitott telepítőablak véglegesíti a cserét.",
-    "Settings & Auth"
   ],
   "All Telegram chats": [
     "Minden Telegram chat",
@@ -2310,6 +2306,10 @@
   "All vCards (.vcf)": [
     "Összes vCard (.vcf)",
     "Core UI"
+  ],
+  "All your data, files, and settings stay completely safe during the update.": [
+    "Minden adatod, fájlod és beállításod biztonságban megmarad a frissítés alatt.",
+    "Settings & Auth"
   ],
   "Allow Download": [
     "Letöltés engedélyezve",
@@ -2613,6 +2613,10 @@
   ],
   "App updates are managed automatically via Google Play / Apple App Store. Release notes remain visible below.": [
     "Az alkalmazás frissítéseit a Google Play / Apple App Store kezeli automatikusan. A kiadási jegyzék alább továbbra is megtekinthető.",
+    "Settings & Auth"
+  ],
+  "Appearance": [
+    "Megjelenés",
     "Settings & Auth"
   ],
   "Appears among FilePass drives for instant browsing.": [
@@ -2955,6 +2959,10 @@
     "Használatra jogosult felhasználók",
     "Core UI"
   ],
+  "Auto backup": [
+    "Automatikus mentés",
+    "Settings & Auth"
+  ],
   "Auto Reminders": [
     "Automatikus emlékeztetők",
     "Core UI"
@@ -2966,6 +2974,10 @@
   "Auto Zero-Cloud local AI summary after crawl": [
     "Automatikus Zero-Cloud lokális AI összefoglaló futtatás után",
     "Core UI"
+  ],
+  "Auto-backup before updating": [
+    "Automatikus helyi mentés frissítés előtt",
+    "Settings & Auth"
   ],
   "Auto-backup job state to SkillPass.space": [
     "Állapot automatikus mentése SkillPass.space felhőbe",
@@ -3015,8 +3027,8 @@
     "Automatikus lejárt aláírási emlékeztetők",
     "Core UI"
   ],
-  "Automatic": [
-    "Automatikus",
+  "Automatic (Recommended)": [
+    "Automatikus (Ajánlott)",
     "Settings & Auth"
   ],
   "Automatic discovery over local network (UDP Beacon + mDNS) and synced SkillPass Space folder (Iroh QUIC P2P).": [
@@ -3033,6 +3045,10 @@
   ],
   "Automatic version watcher active · Last checked: {0}": [
     "Automata verziófigyelő aktív · Utoljára ellenőrizve: {0}",
+    "Settings & Auth"
+  ],
+  "Automatically downloads and stages the latest release safely.": [
+    "A háttérben biztonságosan letölti és felkészíti a legújabb verziót.",
     "Settings & Auth"
   ],
   "Automatically emails pending signers via ConnectPass (Mailgun EU / SMTP) when a document stays unsigned past your configured deadline.": [
@@ -3129,7 +3145,7 @@
   ],
   "Back": [
     "Vissza",
-    "SpaceDeck & Store"
+    "Settings & Auth"
   ],
   "Back to A–Z directory": [
     "Vissza az A–Z listához",
@@ -3174,10 +3190,6 @@
   "Backup (including files)": [
     "Biztonsági mentés (fájlokkal együtt)",
     "DrivePass"
-  ],
-  "Backup current app before updating (offline rollback)": [
-    "Automatikus helyi mentés frissítés előtt (offline visszaálláshoz)",
-    "Settings & Auth"
   ],
   "Backup Current Version": [
     "Jelenlegi verzió mentése most",
@@ -3847,6 +3859,10 @@
     "Ellenőrzési gyakoriság:",
     "Settings & Auth"
   ],
+  "Check now": [
+    "Ellenőrzés most",
+    "Settings & Auth"
+  ],
   "Check Updates & Version Rollback": [
     "Frissítések ellenőrzése & verzió-visszaállítás (Rollback)",
     "SpaceDeck & Store"
@@ -3931,6 +3947,10 @@
     "Klasszikus FTP szerver kapcsolat (port 21)",
     "CloudPass"
   ],
+  "Clean minimalist white canvas": [
+    "Tiszta fehér, minimalista megjelenés",
+    "Settings & Auth"
+  ],
   "Cleanup Task": [
     "Karbantartási feladat",
     "AutoPass"
@@ -3979,8 +3999,8 @@
     "Kattints",
     "Core UI"
   ],
-  "Click 'Check for updates now' to load release notes and rollback installers from GitHub.": [
-    "Kattints a „Frissítések keresése most” gombra a GitHub kiadások és visszaállási verziók betöltéséhez.",
+  "Click 'Check now' to load release history.": [
+    "Kattints az „Ellenőrzés most” gombra a kiadási előzmények betöltéséhez.",
     "Settings & Auth"
   ],
   "Click 'Manage R2 API Tokens' -> 'Create API token' (with Read & Write permissions).": [
@@ -4086,10 +4106,6 @@
   "Click-out protected · Use Done / X": [
     "Véletlen bezárás védve · Használd a Kész / X gombot",
     "NotesPass"
-  ],
-  "Clicking update downloads the package, verifies SHA-256 integrity, backs up your current version, and restarts.": [
-    "Kattintásra az app letölti az új verziót, ellenőrzi a hitelességét, elmenti a mostani verziót visszaállításhoz, majd újraindul.",
-    "Settings & Auth"
   ],
   "Client": [
     "Ügyfél",
@@ -4649,6 +4665,10 @@
   ],
   "Configure per drive and per file/folder whether to skip upload, sync folder & file structure only, or run a full backup to your SkillPass.space storage.": [
     "Állítsd be meghajtónként és akár egyedi fájlonként/mappánként is, hogy ne kerüljön fel, csak a könyvtár- és fájlstruktúra menjen fel, vagy teljes biztonsági mentés készüljön a SkillPass.space tárhelyedre.",
+    "Settings & Auth"
+  ],
+  "Configure the essentials in 4 quick steps — you can change anything anytime.": [
+    "Állítsd be a legfontosabbakat 4 gyors lépésben — bármikor módosíthatod később.",
     "Settings & Auth"
   ],
   "Configure this node cleanly — changes update the scenario graph live.": [
@@ -5495,10 +5515,6 @@
     "A /task <szöveg> Telegram üzenetből automatikusan feladatot hoz létre és visszaigazol.",
     "AutoPass"
   ],
-  "Creating a local backup of your current version for 1-click offline rollback.": [
-    "Biztonsági mentést készítünk a jelenlegi verzióról, így bármikor 1 kattintással vissza tudsz állni.",
-    "Settings & Auth"
-  ],
   "Creating folder…": [
     "Mappa létrehozása…",
     "Core UI"
@@ -5815,6 +5831,10 @@
     "Napi token limit (0 = korlátlan)",
     "Core UI"
   ],
+  "Dark mode": [
+    "Sötét mód",
+    "Settings & Auth"
+  ],
   "Dark Mode": [
     "Sötét mód",
     "Core UI"
@@ -5833,6 +5853,10 @@
   ],
   "Data Location": [
     "Adatok helye",
+    "Settings & Auth"
+  ],
+  "Data preserved": [
+    "Adatok megmaradnak",
     "Settings & Auth"
   ],
   "Data source name…": [
@@ -6623,6 +6647,10 @@
     "Kész ({0})",
     "QueuePass"
   ],
+  "Done!": [
+    "Kész!",
+    "Settings & Auth"
+  ],
   "Dossier": [
     "Adatlap",
     "OrganigramPass"
@@ -6635,6 +6663,10 @@
     "Dupla katt: szerkesztés",
     "Core UI"
   ],
+  "Download & verify": [
+    "Letöltés & ellenőrzés",
+    "Settings & Auth"
+  ],
   "Download MLX or Ollama models, or run a machine scan.": [
     "Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.",
     "AgentPass"
@@ -6646,14 +6678,6 @@
   "Download via Browser": [
     "Letöltés a böngészőn keresztül",
     "Core UI"
-  ],
-  "Downloading the installer now. Next we verify SHA-256 integrity, back up your current app, and swap in the new version — your files and settings stay safe.": [
-    "Most töltődik le a frissítőcsomag a gépedre. A letöltés után automatikusan ellenőrizzük az integritását, lementjük a jelenlegi verziót, majd cseréljük az alkalmazást — a fájljaid és beállításaid végig megmaradnak.",
-    "Settings & Auth"
-  ],
-  "Downloading…": [
-    "Letöltés…",
-    "Settings & Auth"
   ],
   "Downloads": [
     "Letöltések",
@@ -7034,6 +7058,14 @@
   "Early Alpha Terms accepted. Welcome to SkillPass Space!": [
     "Early Alpha ÁSZF elfogadva. Üdv a SkillPass Space-ben!",
     "Core UI"
+  ],
+  "Easy on the eyes in low light": [
+    "Kíméli a szemet félhomályban",
+    "Settings & Auth"
+  ],
+  "Easy Setup Wizard": [
+    "Egyszerű Beállítás Varázsló",
+    "Settings & Auth"
   ],
   "Ecosystem & WebPass": [
     "Ökoszisztéma & WebPass",
@@ -7571,6 +7603,10 @@
     "EU (Alapértelmezett · mgeu.skillpass.space → api.eu.mailgun.net)",
     "Core UI"
   ],
+  "EU / Offline": [
+    "EU / Offline",
+    "Settings & Auth"
+  ],
   "EU Cosmos · Zero Big-Tech": [
     "EU Cosmos · 0 Big-Tech",
     "Settings & Auth"
@@ -7583,9 +7619,21 @@
     "EU GDPR & 3-2-1 Kriptográfiai Audit Riport",
     "Core UI"
   ],
+  "EU servers, zero Big-Tech lock-in, end-to-end encrypted sync and safe updates.": [
+    "EU-s szerverek, 0 Big-Tech függés, végponttól végpontig titkosított szinkron és frissítés.",
+    "Settings & Auth"
+  ],
   "EU sovereign": [
     "EU szuverén",
     "Core UI"
+  ],
+  "EU Sovereign": [
+    "EU Szuverén",
+    "Settings & Auth"
+  ],
+  "EU Sovereign (Recommended)": [
+    "EU Szuverén (Ajánlott)",
+    "Settings & Auth"
   ],
   "EU VAT": [
     "EU VAT adószám",
@@ -8566,6 +8614,14 @@
   "Full name…": [
     "Partner teljes neve…",
     "Core UI"
+  ],
+  "Full Offline": [
+    "Teljes Offline",
+    "Settings & Auth"
+  ],
+  "Full Offline (0 internet)": [
+    "Teljes Offline (0 internet)",
+    "Settings & Auth"
   ],
   "Full Offline mode is active: outbound cloud sync calls are automatically blocked by the local firewall.": [
     "Teljes Offline mód aktív: a felhőszinkron kéréseket a helyi tűzfal automatikusan blokkolja.",
@@ -9633,23 +9689,23 @@
   ],
   "Install": [
     "Telepítés",
-    "SpaceDeck & Store"
+    "Settings & Auth"
+  ],
+  "Install & restart": [
+    "Csere & újraindítás",
+    "Settings & Auth"
   ],
   "Install for Local Test": [
     "Telepítés helyi tesztre",
     "SpaceDeck & Store"
   ],
+  "Install new version now ({0})": [
+    "Új verzió telepítése most ({0})",
+    "Settings & Auth"
+  ],
   "Install OS Right-Click": [
     "Jobbklikk menü telepítése",
     "CopyPass"
-  ],
-  "Install Update": [
-    "Frissítés telepítése",
-    "Settings & Auth"
-  ],
-  "Install Update ({0})": [
-    "Frissítés telepítése ({0})",
-    "Settings & Auth"
   ],
   "Installed": [
     "Telepítve",
@@ -9674,14 +9730,6 @@
   "Installed Software ({0})": [
     "Telepített szoftverek ({0})",
     "Core UI"
-  ],
-  "Installer": [
-    "Telepítő",
-    "Settings & Auth"
-  ],
-  "Installing the new version now; the app will restart automatically once complete.": [
-    "Most települ az új verzió, ezután az alkalmazás automatikusan újraindul.",
-    "Settings & Auth"
   ],
   "Instant P2P Sync": [
     "Azonnali P2P Sync",
@@ -10027,6 +10075,14 @@
     "LAN Web-Híd (Thin-Client régi Win 7 / macOS < 11 gépeknek)",
     "Settings & Auth"
   ],
+  "Language": [
+    "Nyelv",
+    "Settings & Auth"
+  ],
+  "Language & Theme": [
+    "Nyelv & Téma",
+    "Settings & Auth"
+  ],
   "Language display name": [
     "Nyelv megjelenített neve",
     "Settings & Auth"
@@ -10178,6 +10234,10 @@
   "less": [
     "kisebb",
     "AutoPass"
+  ],
+  "Light mode": [
+    "Világos mód",
+    "Settings & Auth"
   ],
   "Light Mode": [
     "Világos mód",
@@ -10715,8 +10775,8 @@
     "Helyi profil",
     "TalkPass & AI"
   ],
-  "Local Rollback Archive (No GitHub download required)": [
-    "Helyi Visszaállási Pontok (GitHub letöltés nélkül)",
+  "Local Rollback Archive": [
+    "Helyi Visszaállási Pontok",
     "Settings & Auth"
   ],
   "Local SMTP Relay (No Auth)": [
@@ -10784,7 +10844,7 @@
     "Settings & Auth"
   ],
   "Locally cached versions on disk — restore in 1 click without internet.": [
-    "A gépen helyben megőrzött verziók — internet nélkül 1 kattintással visszaállíthatók.",
+    "A gépen megőrzött verziók — internet nélkül 1 kattintással visszaállíthatók.",
     "Settings & Auth"
   ],
   "Location...": [
@@ -11034,6 +11094,10 @@
   "Manual OIDC endpoints (sios-test SSH tunnel)": [
     "Kézi OIDC végpontok (sios-test SSH-alagút)",
     "Core UI"
+  ],
+  "Manual only": [
+    "Csak kézi",
+    "Settings & Auth"
   ],
   "Manual P2P connection established!": [
     "Kézi P2P kapcsolat felépült!",
@@ -11583,6 +11647,10 @@
     "Bővebben: Részletes grafikonok, 3-szintű sebességmérés és hardver adatok",
     "Core UI"
   ],
+  "More: Rollback backups, check interval & previous versions": [
+    "Bővebben: Visszaállási pontok, ellenőrzési gyakoriság & korábbi verziók",
+    "Settings & Auth"
+  ],
   "Mosaic Pixelate": [
     "Mozaik kockázás",
     "Core UI"
@@ -11781,7 +11849,7 @@
   ],
   "Network": [
     "Hálózat",
-    "Core UI"
+    "Settings & Auth"
   ],
   "Network Adapter": [
     "Hálózati adapter",
@@ -11834,10 +11902,6 @@
   "Never run yet": [
     "Még nem futott",
     "Core UI"
-  ],
-  "new": [
-    "új",
-    "Settings & Auth"
   ],
   "New": [
     "Új munkatér",
@@ -12047,6 +12111,10 @@
     "Új Ticket a SkillPass.ID-n",
     "SpaceHub"
   ],
+  "New version available: {0}": [
+    "Új verzió elérhető: {0}",
+    "Settings & Auth"
+  ],
   "New version available: {0} — Click to update!": [
     "Új verzió elérhető: {0} — Kattints a frissítéshez!",
     "Core UI"
@@ -12081,7 +12149,7 @@
   ],
   "Next": [
     "Tovább",
-    "Core UI"
+    "Settings & Auth"
   ],
   "Next Follow-up": [
     "Következő teendő",
@@ -12254,6 +12322,10 @@
   "No custom fields defined yet.": [
     "Még nincs egyedi mező.",
     "Core UI"
+  ],
+  "No data ever leaves your machine or local network (Air-Gapped mode).": [
+    "Semmilyen adat nem hagyja el a gépedet vagy a helyi hálózatot (Air-Gapped mód).",
+    "Settings & Auth"
   ],
   "No devices found.": [
     "Nincs megjeleníthető gép.",
@@ -14623,6 +14695,10 @@
     "Prioritás",
     "NotesPass"
   ],
+  "Privacy": [
+    "Adatvédelem",
+    "Settings & Auth"
+  ],
   "Privacy / sync setting updated.": [
     "Adatvédelmi / szinkron beállítás frissítve.",
     "ClipPass"
@@ -15126,6 +15202,10 @@
   "Quick toggle AND / OR logic": [
     "Gyors ÉS / VAGY logika váltása",
     "AutoPass"
+  ],
+  "Quick wizard": [
+    "Gyors varázsló",
+    "Settings & Auth"
   ],
   "Quick-access clipboard, prompt snippet and app launcher capsule.": [
     "Bárhonnan előhívható vágólap, prompt és app-vezérlő kapszula.",
@@ -15863,6 +15943,10 @@
     "Visszaállítod a(z) {0} verziót?",
     "EditPass"
   ],
+  "Restore your previous version in 1 click without internet.": [
+    "Internet nélkül is 1 kattintással vissza tudsz állni az előző verzióra.",
+    "Settings & Auth"
+  ],
   "Restore…": [
     "Visszaállítás…",
     "DrivePass"
@@ -16083,12 +16167,16 @@
     "RolePass:",
     "OrganigramPass"
   ],
-  "Roll back to this version": [
-    "Visszaállás erre a verzióra",
+  "Rollback": [
+    "Visszaállás",
     "Settings & Auth"
   ],
   "Rollback (Offline)": [
     "Visszaállás (Offline)",
+    "Settings & Auth"
+  ],
+  "Rollback point": [
+    "Visszaállási pont",
     "Settings & Auth"
   ],
   "Rollback started: {0}": [
@@ -16250,6 +16338,10 @@
   "Safe 3+ ({0} · {1})": [
     "Biztonságos 3+ ({0} · {1})",
     "DrivePass"
+  ],
+  "Safe install": [
+    "Biztonságos csere",
+    "Settings & Auth"
   ],
   "Safe Weights Only (GGUF/ONNX/safetensors)": [
     "Csak biztonságos súlyok (GGUF/ONNX/safetensors)",
@@ -17431,6 +17523,10 @@
     "SFTP / SSH szerver kapcsolat beállítása",
     "CloudPass"
   ],
+  "SHA-256 safety": [
+    "SHA-256 védelem",
+    "Settings & Auth"
+  ],
   "SHA-256 verified ({0}…)": [
     "SHA-256 ellenőrizve ({0}…)",
     "Core UI"
@@ -17981,6 +18077,10 @@
   ],
   "SkillPass Space is also running under another OS account ({0}). Close it from the tray (Quit) in the other session before updating to avoid file lock conflicts.": [
     "Másik bejelentkezett felhasználónál is fut a SkillPass Space ({0}). Windowson az emelt jogú telepítő le tudja zárni, macOS/Linux alatt viszont zárd be a másik fiókban a Tálcáról (Kilépés), hogy ne sérüljön a csere.",
+    "Settings & Auth"
+  ],
+  "SkillPass Space is up to date (v{0})": [
+    "A SkillPass Space naprakész (v{0})",
     "Settings & Auth"
   ],
   "SkillPass Space Marketplace · Quality Assurance (QA) & Zero-Trust Standard": [
@@ -18795,6 +18895,10 @@
     "AI elemzés…",
     "Core UI"
   ],
+  "Summary": [
+    "Összegzés",
+    "Settings & Auth"
+  ],
   "Summary + Test plan": [
     "Összefoglaló + Teszt terv",
     "AgentPass"
@@ -19575,6 +19679,10 @@
     "A core kliens pehelysúlyú marad: minden app, widget, munkatér-sablon, adatforrás, modell és tanuló adatbázis külön repóból (`github.com/superskiller`) érkezik QA + Zero-Trust ellenőrzés után.",
     "SpaceDeck & Store"
   ],
+  "Theme": [
+    "Téma",
+    "Settings & Auth"
+  ],
   "Theme, language & layout": [
     "Téma, nyelv & elrendezés",
     "SpaceDeck & Store"
@@ -20231,6 +20339,10 @@
     "Az új verzió ({0}) előkészítve és SHA-256 ellenőrizve. Kattints az azonnali frissítéshez és újraindításhoz!",
     "Core UI"
   ],
+  "Update & Restart ({0})": [
+    "Frissítés és újraindítás ({0})",
+    "Settings & Auth"
+  ],
   "Update →": [
     "Újraindítás →",
     "Core UI"
@@ -20249,10 +20361,6 @@
   ],
   "Update Interrupted": [
     "A frissítés megszakadt",
-    "Settings & Auth"
-  ],
-  "Update Mode (In-place install & relaunch)": [
-    "Frissítési mód (Helyben telepítés & újraindítás)",
     "Settings & Auth"
   ],
   "Update mode saved: {0}": [
@@ -20281,10 +20389,6 @@
   ],
   "Updates Feed URL": [
     "Frissítési jegyzék URL",
-    "Settings & Auth"
-  ],
-  "Updates verify SHA-256 checksums, back up the current app locally, swap cleanly in place, and relaunch — preserving all settings and data.": [
-    "A frissítés automatikusan ellenőrzi a SHA-256 lenyomatot, félreteszi a jelenlegi verziót a helyi tárba, cseréli az alkalmazást és újraindul — a helyi beállításaid és fájljaid megmaradnak.",
     "Settings & Auth"
   ],
   "Updating ({0})": [
@@ -20543,10 +20647,6 @@
     "Kijelölt ellenőrzése: {0}",
     "Core UI"
   ],
-  "Verifying the SHA-256 cryptographic checksum to ensure the download is authentic and intact.": [
-    "A letöltött fájl digitális SHA-256 ujjlenyomatát ellenőrizzük, hogy biztosan hibátlan és hiteles legyen.",
-    "Settings & Auth"
-  ],
   "Version": [
     "Verzió",
     "SpaceDeck & Store"
@@ -20803,6 +20903,10 @@
     "Figyelő",
     "AutoPass"
   ],
+  "Watcher notifies you of new versions; nothing downloads until you click.": [
+    "A figyelő jelzi az új verziót, de csak te indítasz letöltést.",
+    "Settings & Auth"
+  ],
   "Watchers": [
     "Figyelők",
     "AutoPass"
@@ -20906,6 +21010,10 @@
   "What is this board for?": [
     "Mire szolgál ez a board?",
     "Core UI"
+  ],
+  "What's new?": [
+    "Mi újdonság?",
+    "Settings & Auth"
   ],
   "WhatsApp Gateway Mode": [
     "WhatsApp átjáró mód",
@@ -21239,6 +21347,10 @@
     "Te",
     "TalkPass & AI"
   ],
+  "You are running the latest release. The automatic watcher notifies you quietly when a new version arrives.": [
+    "A legfrissebb verziót használod. Az automata figyelő csendben szól, ha új kiadás jelenik meg.",
+    "Settings & Auth"
+  ],
   "Your 24-word BIP39 Quantum Recovery Phrase (store offline safely!):": [
     "24 szavas BIP39 kvantumbiztos helyreállító szavaid (mentsd el biztonságos helyre!):",
     "Core UI"
@@ -21246,10 +21358,6 @@
   "Your Documents": [
     "Dokumentumaid",
     "Core UI"
-  ],
-  "Your existing app was untouched. Check your connection and retry.": [
-    "A meglévő verziód érintetlen maradt. Ellenőrizd az internetkapcsolatot és próbáld újra!",
-    "Settings & Auth"
   ],
   "Your organization's own server handles sync (custom relay, DNS, registry)": [
     "A céged saját szervere végzi a szinkront (saját relay, DNS, registry URL)",

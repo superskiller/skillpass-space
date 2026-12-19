@@ -40,6 +40,18 @@ Every colored card in **ProjectPass**, **NotesPass**, **ClipPass**, **AgentPass*
 - Wrapped toolbars use `display: flex; flex-wrap: wrap; row-gap: 8px; column-gap: 8px;` (`.sp-toolbar-wrap`).
 - Composers / quick-add bars maintain `margin-bottom: 14px` before boards or lists below them.
 
+### Button State Matrix (`design-kit.css`)
+
+| Variant | Default (Light / Dark) | Hover (`:hover:not(:disabled)`) | Active | Text |
+|---|---|---|---|---|
+| **Primary** (`.btn-primary`, `.btn-sm.primary`, `.btn-xs.primary`) | `#2563eb` / `#3b82f6` | `#1d4ed8` / `#2563eb` | `#1e40af` / `#1d4ed8` | `#ffffff` |
+| **Secondary** (`.btn-secondary`, `.btn-sm`, `.btn-xs`, `.btn-inline`) | `var(--panel)` | `var(--panel-alt)` + tinted border | `#e2e8f0` / `#243044` | `var(--text)` |
+| **Danger Solid** (`.btn-danger`) | `#dc2626` | `#b91c1c` | `#b91c1c` | `#ffffff` |
+| **Danger Outline** (`.btn-sm.danger`, `.btn-xs.danger`) | `#fef2f2` / `rgba(239,68,68,.14)` | `#fee2e2` / `rgba(239,68,68,.24)` | — | `#b91c1c` / `#fca5a5` |
+| **Warn Outline** (`.btn-sm.warn`, `.btn-xs.warn`) | `#fffbeb` / `rgba(245,158,11,.14)` | `#fef3c7` / `rgba(245,158,11,.24)` | — | `#b45309` / `#fcd34d` |
+
+> Bare `.btn-sm:hover` and `.btn-xs:hover` rules MUST always exclude `:not(.primary):not(.danger):not(.warn)` so variant backgrounds are never overridden to white. All buttons share `:focus-visible` (`2px solid var(--brand)` offset `2px`) and `:disabled` (`opacity: 0.48`).
+
 ---
 
 ## 4. Overflow Containment & Graceful Truncation

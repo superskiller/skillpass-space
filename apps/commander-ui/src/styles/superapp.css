@@ -135,8 +135,10 @@
   white-space: nowrap;
 }
 
-.btn-primary:hover {
-  filter: brightness(1.08);
+.btn-primary:hover:not(:disabled) {
+  background: var(--sp-btn-primary-hover, #1d4ed8);
+  border-color: var(--sp-btn-primary-hover, #1d4ed8);
+  color: #ffffff;
 }
 
 .btn-primary:disabled {
@@ -7159,9 +7161,10 @@ button.talk-chip.is-clickable:hover {
   border-radius: 8px;
 }
 
-.btn-primary:hover {
-  background: var(--brand-hover, var(--brand));
-  border-color: var(--brand-hover, var(--brand));
+.btn-primary:hover:not(:disabled) {
+  background: var(--sp-btn-primary-hover, #1d4ed8);
+  border-color: var(--sp-btn-primary-hover, #1d4ed8);
+  color: #ffffff;
 }
 
 .seg-group {
@@ -11857,25 +11860,28 @@ button.talk-chip.is-clickable:hover {
 }
 
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: var(--sp-btn-primary-hover, #1d4ed8);
+  border-color: var(--sp-btn-primary-hover, #1d4ed8);
+  color: #ffffff;
   transform: translateY(-0.5px);
 }
 
 .btn-secondary,
-.btn-sm {
+.btn-sm:not(.primary):not(.danger):not(.warn) {
   border: 1px solid var(--border-strong, #cbd5e1);
   background: var(--panel);
   color: var(--text-strong, var(--text));
   border-radius: 8px;
   font-weight: 500;
   box-shadow: var(--shadow-sm);
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .btn-secondary:hover:not(:disabled),
-.btn-sm:hover:not(:disabled) {
+.btn-sm:not(.primary):not(.danger):not(.warn):hover:not(:disabled) {
   background: var(--panel-alt);
-  border-color: color-mix(in srgb, var(--brand) 32%, var(--border-strong, #cbd5e1));
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--border-strong, #cbd5e1));
+  color: var(--text-strong, var(--text));
 }
 
 .sp-surface-card {

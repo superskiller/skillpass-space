@@ -1277,6 +1277,31 @@ def main() -> int:
                         page.wait_for_timeout(150)
                         audit_page(page, errors, f"{lang} | {vp_label} | SpaceDeck")
                         page.keyboard.press("Escape")
+
+                        # Open SettingsModal (Updates + Wizard) & verify primary button hover contrast on Laptop 1280x800
+                        if vw == 1280:
+                            ver_btn = page.locator("[data-testid='topbar-update-badge']").first
+                            if ver_btn.count() > 0 and ver_btn.is_visible():
+                                ver_btn.click()
+                                page.wait_for_selector("[data-testid='settings-updates-panel']", timeout=5000)
+                                page.wait_for_timeout(180)
+                                audit_page(page, errors, f"{lang} | {vp_label} | Settings-Updates")
+                                prim_btn = page.locator("[data-testid='updates-primary-cta']").first
+                                if prim_btn.count() > 0 and prim_btn.is_visible():
+                                    prim_btn.hover()
+                                    page.wait_for_timeout(180)
+                                    hover_rgb = prim_btn.evaluate("el => { const cs = getComputedStyle(el); return { bg: cs.backgroundColor, fg: cs.color }; }")
+                                    bg_str = hover_rgb.get("bg", "")
+                                    if "255, 255, 255" in bg_str or "241, 245, 249" in bg_str or "248, 250, 252" in bg_str:
+                                        raise AssertionError(f"[{lang}] Primary button hover washed out to light/white: {hover_rgb}")
+                                wiz_btn = page.locator("[data-testid='settings-wizard-toggle']").first
+                                if wiz_btn.count() > 0 and wiz_btn.is_visible():
+                                    wiz_btn.click()
+                                    page.wait_for_selector("[data-testid='settings-guided-wizard']", timeout=5000)
+                                    page.wait_for_timeout(150)
+                                    audit_page(page, errors, f"{lang} | {vp_label} | Settings-Wizard")
+                                page.keyboard.press("Escape")
+                                page.wait_for_timeout(100)
                         ctx.close()
                         print(f"PASS: [{lang}] {vp_label} — {len(desktop_views)} apps + SpaceDeck (0 overlaps, 0 clipping, 0 overflow)")
 

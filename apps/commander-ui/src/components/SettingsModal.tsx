@@ -1,12 +1,16 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Bell,
   Bot,
   Calendar,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Cloud,
   Copy,
   Database,
@@ -14,11 +18,11 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  EyeOff,
   FolderKanban,
   Globe,
   HardDrive,
   HelpCircle,
-  Info,
   KeyRound,
   Laptop,
   Layers,
@@ -27,6 +31,7 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Monitor,
+  Moon,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -34,11 +39,13 @@ import {
   ShieldCheck,
   Sliders,
   Sparkles,
+  Sun,
   Trash2,
   Upload,
   UserCheck,
   Wifi,
   X,
+  Zap,
 } from "lucide-react";
 import {
   api,
@@ -64,6 +71,8 @@ import {
 import { useI18n } from "../i18n/I18nContext";
 import { BUILTIN_LANGUAGE_META } from "../i18n/core";
 import { APP_VERSION_FALLBACK } from "../utils/appVersion";
+import { AdvancedDisclosure, MinimalToggleSwitch } from "./AdvancedDisclosure";
+import { KitCard, KitOptionToggleCard, KitWizardStepper } from "./DesignKit";
 
 const LanguageStudio = lazy(() =>
   import("./LanguageStudio").then((m) => ({ default: m.LanguageStudio }))
@@ -816,6 +825,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   });
   const [localRollbacks, setLocalRollbacks] = useState<LocalRollbackVersionDto[]>([]);
   const [rollbackBusy, setRollbackBusy] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState(1);
 
   const loadUpdaterMeta = async () => {
     try {
@@ -1208,20 +1219,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const navItems: Array<{
     id: SettingsTab;
     icon: React.ReactNode;
+    iconBg: string;
+    iconColor: string;
     title: string;
     sub: string;
     badge?: string;
     badgeOk?: boolean;
+    alertDot?: boolean;
   }> = [
     {
       id: "general",
-      icon: <Sliders size={16} />,
+      icon: <Sliders size={14} />,
+      iconBg: "rgba(37, 99, 235, 0.12)",
+      iconColor: "#2563eb",
       title: t("settings.nav.general"),
       sub: t("settings.nav.general_sub"),
     },
     {
       id: "profile",
-      icon: <Cloud size={16} />,
+      icon: <Cloud size={14} />,
+      iconBg: "rgba(16, 185, 129, 0.12)",
+      iconColor: "#059669",
       title: t("settings.nav.sync"),
       sub: t("settings.nav.sync_sub"),
       badge: profileDraft?.sync_mask.cloud_sync_enabled ? "ON" : "OFF",
@@ -1229,49 +1247,85 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     },
     {
       id: "apps",
-      icon: <Sparkles size={16} />,
+      icon: <Sparkles size={14} />,
+      iconBg: "rgba(124, 58, 237, 0.12)",
+      iconColor: "#7c3aed",
       title: t("settings.nav.apps"),
       sub: t("settings.nav.apps_sub"),
     },
     {
       id: "workspaces",
-      icon: <Layers size={16} />,
+      icon: <Layers size={14} />,
+      iconBg: "rgba(8, 145, 178, 0.12)",
+      iconColor: "#0891b2",
       title: t("settings.tab.workspaces"),
       sub: t("settings.nav.workspaces_sub"),
     },
     {
       id: "i18n",
-      icon: <Globe size={16} />,
+      icon: <Globe size={14} />,
+      iconBg: "rgba(217, 119, 6, 0.12)",
+      iconColor: "#d97706",
       title: t("settings.tab.i18n"),
       sub: t("settings.nav.i18n_sub"),
     },
     {
       id: "updates",
-      icon: <Download size={16} />,
+      icon: <Download size={14} />,
+      iconBg: updateStatus?.update_available ? "rgba(239, 68, 68, 0.12)" : "rgba(16, 185, 129, 0.12)",
+      iconColor: updateStatus?.update_available ? "#dc2626" : "#059669",
       title: t("settings.tab.updates"),
       sub: updateStatus?.update_available
         ? trf("Új: {0}", "New: {0}", [updateStatus.latest_version || ""])
         : `v${updateStatus?.current_version || APP_VERSION_FALLBACK}`,
+      alertDot: Boolean(!mobileStoreBuild && updateStatus?.update_available),
     },
     {
       id: "support",
-      icon: <LifeBuoy size={16} />,
+      icon: <LifeBuoy size={14} />,
+      iconBg: "rgba(100, 116, 139, 0.14)",
+      iconColor: "#475569",
       title: t("settings.tab.support"),
       sub: t("settings.nav.support_sub"),
     },
   ];
 
+  const wizardUpdateModeLabel =
+    updatePrefs.mode === "auto"
+      ? tr("Automatikus (Ajánlott)", "Automatic (Recommended)")
+      : updatePrefs.mode === "notify"
+      ? tr("1 kattintásos értesítés", "1-Click notify")
+      : tr("Csak kézi", "Manual only");
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-box settings-modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <div>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <h3>{t("settings.title")}</h3>
             <span className="muted-sm">{t("settings.subtitle")}</span>
           </div>
-          <button className="icon-btn" onClick={onClose}>
-            <X size={16} />
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            <button
+              type="button"
+              className={`btn-sm ${wizardOpen ? "primary" : ""}`}
+              data-testid="settings-wizard-toggle"
+              onClick={() => {
+                setWizardStep(1);
+                setWizardOpen((v) => !v);
+              }}
+            >
+              <Sparkles size={13} />
+              <span>
+                {wizardOpen
+                  ? tr("Összes beállítás", "All settings")
+                  : tr("Gyors varázsló", "Quick wizard")}
+              </span>
+            </button>
+            <button className="icon-btn" onClick={onClose}>
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <div className="settings-shell-2col">
@@ -1280,13 +1334,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 key={item.id}
                 type="button"
-                className={`settings-nav-btn ${tab === item.id ? "active" : ""}`}
-                onClick={() => setTab(item.id)}
+                className={`settings-nav-btn ${!wizardOpen && tab === item.id ? "active" : ""}`}
+                onClick={() => {
+                  setWizardOpen(false);
+                  setTab(item.id);
+                }}
               >
-                <span style={{ marginTop: 2, opacity: 0.9 }}>{item.icon}</span>
+                <span
+                  className="sp-kit-icon-badge sm sp-settings-nav-ico"
+                  style={{ background: item.iconBg, color: item.iconColor }}
+                >
+                  {item.icon}
+                </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="settings-nav-title">
                     <span className="truncate">{item.title}</span>
+                    {item.alertDot && <span className="sp-settings-nav-dot" aria-hidden="true" />}
                     {item.badge && (
                       <span className={`pill-badge ${item.badgeOk ? "ok" : ""}`}>
                         {item.badge}
@@ -1300,7 +1363,322 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </aside>
 
           <div className="settings-content">
-        {tab === "general" && (
+        {wizardOpen && (
+          <div className="settings-body" data-testid="settings-guided-wizard">
+            <KitCard accentColor="#2563eb" padding="16px 18px">
+              <div className="sp-upd-wizard-card">
+                <div>
+                  <strong style={{ fontSize: 15, color: "var(--text)" }}>
+                    {tr("Egyszerű Beállítás Varázsló", "Easy Setup Wizard")}
+                  </strong>
+                  <div className="muted-sm" style={{ marginTop: 2 }}>
+                    {tr(
+                      "Állítsd be a legfontosabbakat 4 gyors lépésben — bármikor módosíthatod később.",
+                      "Configure the essentials in 4 quick steps — you can change anything anytime."
+                    )}
+                  </div>
+                </div>
+
+                <KitWizardStepper
+                  activeStep={wizardStep}
+                  onSelectStep={setWizardStep}
+                  steps={[
+                    { id: 1, title: tr("Nyelv & Téma", "Language & Theme"), subtitle: tr("Megjelenés", "Appearance") },
+                    { id: 2, title: tr("Adatvédelem", "Privacy"), subtitle: tr("EU / Offline", "EU / Offline") },
+                    { id: 3, title: tr("Frissítések", "Updates"), subtitle: tr("Biztonságos csere", "Safe install") },
+                    { id: 4, title: tr("Kész!", "Done!"), subtitle: tr("Összegzés", "Summary") },
+                  ]}
+                />
+
+                {wizardStep === 1 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                    <LanguageSwitcher
+                      variant="cards"
+                      value={lang}
+                      onChange={setLang}
+                      onManageLanguages={() => {
+                        setWizardOpen(false);
+                        setTab("i18n");
+                      }}
+                    />
+                    <div className="sp-theme-choice-grid">
+                      <KitCard
+                        interactive
+                        accentColor={theme === "light" ? "#2563eb" : "#cbd5e1"}
+                        padding="12px 14px"
+                        onClick={() => onChangeTheme("light")}
+                      >
+                        <div className="sp-theme-choice-card">
+                          <span
+                            className="sp-kit-icon-badge"
+                            style={{ background: "rgba(245, 158, 11, 0.14)", color: "#d97706" }}
+                          >
+                            <Sun size={16} />
+                          </span>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <strong style={{ fontSize: 13 }}>{tr("Világos mód", "Light mode")}</strong>
+                            <div className="muted-sm">{tr("Tiszta fehér, minimalista megjelenés", "Clean minimalist white canvas")}</div>
+                          </div>
+                          {theme === "light" && <CheckCircle2 size={16} color="#2563eb" />}
+                        </div>
+                      </KitCard>
+                      <KitCard
+                        interactive
+                        accentColor={theme === "dark" ? "#3b82f6" : "#cbd5e1"}
+                        padding="12px 14px"
+                        onClick={() => onChangeTheme("dark")}
+                      >
+                        <div className="sp-theme-choice-card">
+                          <span
+                            className="sp-kit-icon-badge"
+                            style={{ background: "rgba(79, 70, 229, 0.14)", color: "#4f46e5" }}
+                          >
+                            <Moon size={16} />
+                          </span>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <strong style={{ fontSize: 13 }}>{tr("Sötét mód", "Dark mode")}</strong>
+                            <div className="muted-sm">{tr("Kíméli a szemet félhomályban", "Easy on the eyes in low light")}</div>
+                          </div>
+                          {theme === "dark" && <CheckCircle2 size={16} color="#3b82f6" />}
+                        </div>
+                      </KitCard>
+                    </div>
+                  </div>
+                )}
+
+                {wizardStep === 2 && (
+                  <div className="sp-theme-choice-grid">
+                    <KitCard
+                      interactive
+                      accentColor={sovDraft.mode === "eu_cosmos" ? "#10b981" : "#cbd5e1"}
+                      padding="14px 16px"
+                      onClick={() => void handleSaveSovereignty({ mode: "eu_cosmos" })}
+                    >
+                      <div className="sp-upd-mode-card">
+                        <div className="sp-upd-mode-head">
+                          <span
+                            className="sp-kit-icon-badge"
+                            style={{ background: "rgba(16, 185, 129, 0.12)", color: "#059669" }}
+                          >
+                            <ShieldCheck size={16} />
+                          </span>
+                          {sovDraft.mode === "eu_cosmos" && (
+                            <span className="pill-badge ok">{tr("Aktív", "Active")}</span>
+                          )}
+                        </div>
+                        <div className="sp-upd-mode-title">
+                          {tr("EU Szuverén (Ajánlott)", "EU Sovereign (Recommended)")}
+                        </div>
+                        <div className="muted-sm">
+                          {tr(
+                            "EU-s szerverek, 0 Big-Tech függés, végponttól végpontig titkosított szinkron és frissítés.",
+                            "EU servers, zero Big-Tech lock-in, end-to-end encrypted sync and safe updates."
+                          )}
+                        </div>
+                      </div>
+                    </KitCard>
+
+                    <KitCard
+                      interactive
+                      accentColor={sovDraft.mode === "local_only" ? "#f59e0b" : "#cbd5e1"}
+                      padding="14px 16px"
+                      onClick={() => void handleSaveSovereignty({ ...sovDraft, mode: "local_only" })}
+                    >
+                      <div className="sp-upd-mode-card">
+                        <div className="sp-upd-mode-head">
+                          <span
+                            className="sp-kit-icon-badge"
+                            style={{ background: "rgba(245, 158, 11, 0.14)", color: "#d97706" }}
+                          >
+                            <EyeOff size={16} />
+                          </span>
+                          {sovDraft.mode === "local_only" && (
+                            <span className="pill-badge warn">{tr("Aktív", "Active")}</span>
+                          )}
+                        </div>
+                        <div className="sp-upd-mode-title">
+                          {tr("Teljes Offline (0 internet)", "Full Offline (0 internet)")}
+                        </div>
+                        <div className="muted-sm">
+                          {tr(
+                            "Semmilyen adat nem hagyja el a gépedet vagy a helyi hálózatot (Air-Gapped mód).",
+                            "No data ever leaves your machine or local network (Air-Gapped mode)."
+                          )}
+                        </div>
+                      </div>
+                    </KitCard>
+                  </div>
+                )}
+
+                {wizardStep === 3 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                    <div className="sp-upd-mode-grid">
+                      {(
+                        [
+                          {
+                            id: "auto" as const,
+                            color: "#10b981",
+                            bg: "rgba(16, 185, 129, 0.12)",
+                            icon: <Zap size={15} />,
+                            title: tr("Automatikus (Ajánlott)", "Automatic (Recommended)"),
+                            desc: tr(
+                              "A háttérben biztonságosan letölti és felkészíti a legújabb verziót.",
+                              "Automatically downloads and stages the latest release safely."
+                            ),
+                          },
+                          {
+                            id: "notify" as const,
+                            color: "#2563eb",
+                            bg: "rgba(37, 99, 235, 0.12)",
+                            icon: <Bell size={15} />,
+                            title: tr("1 kattintásos értesítés", "1-Click notify"),
+                            desc: tr(
+                              "Piros jelzéssel szól, és egy gombnyomással frissíthetsz, amikor jó.",
+                              "Alerts you with a badge so you can update in 1 click when ready."
+                            ),
+                          },
+                          {
+                            id: "manual" as const,
+                            color: "#64748b",
+                            bg: "rgba(100, 116, 139, 0.14)",
+                            icon: <Clock size={15} />,
+                            title: tr("Csak kézi", "Manual only"),
+                            desc: tr(
+                              "A figyelő jelzi az új verziót, de csak te indítasz letöltést.",
+                              "Watcher notifies you of new versions; nothing downloads until you click."
+                            ),
+                          },
+                        ]
+                      ).map((m) => {
+                        const active = updatePrefs.mode === m.id;
+                        return (
+                          <KitCard
+                            key={m.id}
+                            interactive
+                            accentColor={active ? m.color : "#cbd5e1"}
+                            padding="12px 14px"
+                            onClick={async () => {
+                              const saved = await api.saveUpdatePrefs({ ...updatePrefs, mode: m.id });
+                              setUpdatePrefs(saved);
+                            }}
+                          >
+                            <div className="sp-upd-mode-card">
+                              <div className="sp-upd-mode-head">
+                                <span
+                                  className="sp-kit-icon-badge sm"
+                                  style={{ background: m.bg, color: m.color }}
+                                >
+                                  {m.icon}
+                                </span>
+                                {active && <CheckCircle2 size={15} color={m.color} />}
+                              </div>
+                              <div className="sp-upd-mode-title">{m.title}</div>
+                              <div className="muted-sm">{m.desc}</div>
+                            </div>
+                          </KitCard>
+                        );
+                      })}
+                    </div>
+
+                    {!mobileStoreBuild && updateStatus?.update_available && newestDownloadUrl && (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={installingTag !== null}
+                        onClick={() => {
+                          setWizardOpen(false);
+                          setTab("updates");
+                          void handleInstallRelease(
+                            newestRelease?.tag || updateStatus.latest_version || "latest",
+                            newestDownloadUrl,
+                            newestAssetName
+                          );
+                        }}
+                      >
+                        <Download size={14} />
+                        <span>
+                          {trf("Új verzió telepítése most ({0})", "Install new version now ({0})", [
+                            updateStatus.latest_version || "",
+                          ])}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {wizardStep === 4 && (
+                  <div className="sp-upd-summary-grid">
+                    <div className="sp-upd-summary-item">
+                      <Globe size={16} color="#2563eb" />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="muted-sm">{tr("Nyelv", "Language")}</div>
+                        <strong>{lang.toUpperCase()}</strong>
+                      </div>
+                    </div>
+                    <div className="sp-upd-summary-item">
+                      {theme === "dark" ? <Moon size={16} color="#4f46e5" /> : <Sun size={16} color="#d97706" />}
+                      <div style={{ minWidth: 0 }}>
+                        <div className="muted-sm">{tr("Téma", "Theme")}</div>
+                        <strong>{theme === "dark" ? tr("Sötét mód", "Dark mode") : tr("Világos mód", "Light mode")}</strong>
+                      </div>
+                    </div>
+                    <div className="sp-upd-summary-item">
+                      <ShieldCheck size={16} color={sovDraft.mode === "local_only" ? "#d97706" : "#059669"} />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="muted-sm">{tr("Hálózat", "Network")}</div>
+                        <strong>
+                          {sovDraft.mode === "local_only"
+                            ? tr("Teljes Offline", "Full Offline")
+                            : tr("EU Szuverén", "EU Sovereign")}
+                        </strong>
+                      </div>
+                    </div>
+                    <div className="sp-upd-summary-item">
+                      <Download size={16} color="#2563eb" />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="muted-sm">{tr("Frissítés", "Updates")}</div>
+                        <strong>{wizardUpdateModeLabel}</strong>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="sp-settings-wizard-bar">
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    disabled={wizardStep <= 1}
+                    onClick={() => setWizardStep((s) => Math.max(1, s - 1))}
+                  >
+                    <ArrowLeft size={13} />
+                    <span>{tr("Vissza", "Back")}</span>
+                  </button>
+                  {wizardStep < 4 ? (
+                    <button
+                      type="button"
+                      className="btn-sm primary"
+                      onClick={() => setWizardStep((s) => Math.min(4, s + 1))}
+                    >
+                      <span>{tr("Tovább", "Next")}</span>
+                      <ArrowRight size={13} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-sm primary"
+                      onClick={() => setWizardOpen(false)}
+                    >
+                      <Check size={13} />
+                      <span>{tr("Befejezés", "Finish")}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </KitCard>
+          </div>
+        )}
+
+        {!wizardOpen && tab === "general" && (
           <div className="settings-body">
             <div className="settings-benefit-box">
               <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -1316,45 +1694,73 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onManageLanguages={() => setTab("i18n")}
             />
 
-            <label className="modal-field">
-              <span>{t("settings.theme_label")}</span>
-              <select
-                value={theme}
-                onChange={(e) => onChangeTheme(e.target.value as "dark" | "light")}
+            <div className="sp-theme-choice-grid">
+              <KitCard
+                interactive
+                accentColor={theme === "light" ? "#2563eb" : "#cbd5e1"}
+                padding="12px 14px"
+                onClick={() => onChangeTheme("light")}
               >
-                <option value="light">{t("topbar.theme.light")}</option>
-                <option value="dark">{t("topbar.theme.dark")}</option>
-              </select>
-            </label>
+                <div className="sp-theme-choice-card">
+                  <span
+                    className="sp-kit-icon-badge"
+                    style={{ background: "rgba(245, 158, 11, 0.14)", color: "#d97706" }}
+                  >
+                    <Sun size={16} />
+                  </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <strong style={{ fontSize: 13 }}>{t("topbar.theme.light")}</strong>
+                    <div className="muted-sm">{tr("Tiszta fehér, minimalista megjelenés", "Clean minimalist white canvas")}</div>
+                  </div>
+                  {theme === "light" && <CheckCircle2 size={16} color="#2563eb" />}
+                </div>
+              </KitCard>
+              <KitCard
+                interactive
+                accentColor={theme === "dark" ? "#3b82f6" : "#cbd5e1"}
+                padding="12px 14px"
+                onClick={() => onChangeTheme("dark")}
+              >
+                <div className="sp-theme-choice-card">
+                  <span
+                    className="sp-kit-icon-badge"
+                    style={{ background: "rgba(79, 70, 229, 0.14)", color: "#4f46e5" }}
+                  >
+                    <Moon size={16} />
+                  </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <strong style={{ fontSize: 13 }}>{t("topbar.theme.dark")}</strong>
+                    <div className="muted-sm">{tr("Kíméli a szemet félhomályban", "Easy on the eyes in low light")}</div>
+                  </div>
+                  {theme === "dark" && <CheckCircle2 size={16} color="#3b82f6" />}
+                </div>
+              </KitCard>
+            </div>
 
-            <label className="modal-check">
-              <input
-                type="checkbox"
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <KitOptionToggleCard
                 checked={showHidden}
-                onChange={(e) => onChangeShowHidden(e.target.checked)}
+                onChange={onChangeShowHidden}
+                icon={<EyeOff size={15} />}
+                iconBg="rgba(100, 116, 139, 0.14)"
+                iconColor="#475569"
+                title={t("settings.show_hidden")}
+                description={t("help.show_hidden")}
               />
-              <span>{t("settings.show_hidden")}</span>
-              <HelpTip text={t("help.show_hidden")} />
-            </label>
-
-            <label className="modal-check">
-              <input
-                type="checkbox"
+              <KitOptionToggleCard
                 checked={defaultVerify}
-                onChange={(e) => onChangeDefaultVerify(e.target.checked)}
+                onChange={onChangeDefaultVerify}
+                icon={<ShieldCheck size={15} />}
+                iconBg="rgba(16, 185, 129, 0.12)"
+                iconColor="#059669"
+                title={t("settings.verify_default")}
+                description={t("help.verify_blake3")}
               />
-              <span>{t("settings.verify_default")}</span>
-              <HelpTip text={t("help.verify_blake3")} />
-            </label>
-
-            {autostart !== null && (
-              <label className="modal-check">
-                <input
-                  type="checkbox"
+              {autostart !== null && (
+                <KitOptionToggleCard
                   checked={autostart}
                   disabled={autostartBusy}
-                  onChange={async (e) => {
-                    const next = e.target.checked;
+                  onChange={async (next) => {
                     setAutostartBusy(true);
                     try {
                       const applied = await setAutostartEnabled(next);
@@ -1363,10 +1769,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setAutostartBusy(false);
                     }
                   }}
+                  icon={<Zap size={15} />}
+                  iconBg="rgba(37, 99, 235, 0.12)"
+                  iconColor="#2563eb"
+                  title={t("settings.general.autostart")}
                 />
-                <span>{t("settings.general.autostart")}</span>
-              </label>
-            )}
+              )}
+            </div>
 
             <label className="modal-field">
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -1631,6 +2040,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
 
+              {/* Advanced Network Mesh & Audit Tools */}
+              <AdvancedDisclosure
+                title={tr("Bővebben: LAN / VPN Mesh Hub & GDPR Auditlánc", "Advanced: LAN / VPN Mesh Hub & GDPR Audit Chain")}
+              >
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {/* Self-Forming LAN / Own-VPN Mesh Hub */}
               <div className="sov-mesh-card">
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
@@ -1777,41 +2191,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
               </div>
+              </div>
+              </AdvancedDisclosure>
             </section>
 
             {/* Opt-In Anonymous Developer Telemetry */}
-            <section className="settings-app-card" data-testid="telemetry-optin-panel">
+            <AdvancedDisclosure
+              title={tr("Bővebben: Anonim fejlesztési telemetria (Opt-In)", "Advanced: Anonymous Developer Telemetry (Opt-In)")}
+              badge={telPrefs.telemetry_opt_in ? "ON" : "OFF"}
+            >
+            <section className="settings-app-card" data-testid="telemetry-optin-panel" style={{ border: 0, padding: 0, background: "transparent", boxShadow: "none" }}>
               <div className="settings-app-card-head" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <Sparkles size={16} />
                   <span>{tr("Anonim fejlesztési telemetria (Opt-In)", "Anonymous Developer Telemetry (Opt-In)")}</span>
                 </span>
-                <label className="modal-check" style={{ margin: 0, fontWeight: 600 }}>
-                  <input
-                    type="checkbox"
-                    checked={telPrefs.telemetry_opt_in}
-                    disabled={telSaving}
-                    onChange={async (e) => {
-                      const next = { ...telPrefs, telemetry_opt_in: e.target.checked };
-                      setTelPrefs(next);
-                      setTelSaving(true);
-                      try {
-                        const res = await api.saveTelemetryPrefs(next);
-                        setTelPrefs(res.prefs);
-                        if (telShowPreview) {
-                          setTelPreview(await api.getTelemetryPreview());
-                        }
-                      } finally {
-                        setTelSaving(false);
-                      }
-                    }}
-                  />
-                  <span>
-                    {telPrefs.telemetry_opt_in
+                <MinimalToggleSwitch
+                  checked={telPrefs.telemetry_opt_in}
+                  disabled={telSaving}
+                  label={
+                    telPrefs.telemetry_opt_in
                       ? tr("Megosztás aktív", "Sharing Active")
-                      : tr("Kikapcsolva (Alapértelmezett)", "Disabled (Default)")}
-                  </span>
-                </label>
+                      : tr("Kikapcsolva (Alapértelmezett)", "Disabled (Default)")
+                  }
+                  onChange={async (checked) => {
+                    const next = { ...telPrefs, telemetry_opt_in: checked };
+                    setTelPrefs(next);
+                    setTelSaving(true);
+                    try {
+                      const res = await api.saveTelemetryPrefs(next);
+                      setTelPrefs(res.prefs);
+                      if (telShowPreview) {
+                        setTelPreview(await api.getTelemetryPreview());
+                      }
+                    } finally {
+                      setTelSaving(false);
+                    }
+                  }}
+                />
               </div>
               <p className="muted-sm" style={{ margin: "6px 0 10px" }}>
                 {tr(
@@ -1884,10 +2301,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </pre>
               )}
             </section>
+            </AdvancedDisclosure>
           </div>
         )}
 
-        {tab === "profile" && profileDraft && (
+        {!wizardOpen && tab === "profile" && profileDraft && (
           <div className="settings-body">
             <div className="settings-benefit-box">
               <Cloud size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -2817,7 +3235,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         )}
 
-        {tab === "apps" && profileDraft && (
+        {!wizardOpen && tab === "apps" && profileDraft && (
           <div className="settings-body">
             <div className="settings-benefit-box">
               <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -3456,7 +3874,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         )}
 
-        {tab === "workspaces" && (
+        {!wizardOpen && tab === "workspaces" && (
           <div className="settings-body">
             <div className="settings-benefit-box">
               <Layers size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -3938,7 +4356,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         )}
 
-        {tab === "i18n" && (
+        {!wizardOpen && tab === "i18n" && (
           <div className="settings-body">
             <Suspense
               fallback={
@@ -3952,107 +4370,144 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         )}
 
-        {tab === "updates" && (
-          <div className="settings-body">
-            <div className="ws-card">
-              <div>
-                <strong>
-                  {t("settings.updates.current")} v{updateStatus?.current_version || APP_VERSION_FALLBACK}
-                </strong>
-                <div className="dict-ref" style={{ marginTop: 3 }}>
-                  {updateStatus?.last_error
-                    ? `${tr("Hiba", "Error")}: ${updateStatus.last_error}`
-                    : updateStatus?.update_available && updateStatus.latest_version
-                    ? `${t("settings.updates.available")} ${updateStatus.latest_version}`
-                    : t("settings.updates.up_to_date")}
-                </div>
-                {!mobileStoreBuild && (
-                  <div className="muted-sm" style={{ marginTop: 4 }}>
-                    {tr(
-                      "Kattintásra az app letölti az új verziót, ellenőrzi a hitelességét, elmenti a mostani verziót visszaállításhoz, majd újraindul.",
-                      "Clicking update downloads the package, verifies SHA-256 integrity, backs up your current version, and restarts."
+        {!wizardOpen && tab === "updates" && (() => {
+          const hasUpdate = Boolean(!mobileStoreBuild && updateStatus?.update_available && updateStatus?.latest_version);
+          const isUpdating = installingTag !== null || Boolean(updateProgress && updateProgress.phase !== "idle");
+          const prog = updateProgress;
+          const phase = prog?.phase || "idle";
+          const wizardActiveStep = !isUpdating
+            ? 0
+            : phase === "done"
+            ? 4
+            : phase === "downloading" || phase === "verifying"
+            ? 1
+            : phase === "backing_up"
+            ? 2
+            : phase === "installing"
+            ? 3
+            : 1;
+          const latestRel = newestRelease || updateStatus?.releases?.[0] || null;
+          const allReleases = updateStatus?.releases ?? [];
+
+          return (
+          <div className="settings-body" data-testid="settings-updates-panel">
+            {/* Hero Status Card */}
+            <KitCard accentColor={hasUpdate ? "#2563eb" : "#10b981"} padding="18px 20px">
+              <div className="sp-upd-hero">
+                <div className="sp-upd-hero-main">
+                  <span
+                    className="sp-kit-icon-badge lg"
+                    style={{
+                      background: hasUpdate ? "rgba(37, 99, 235, 0.12)" : "rgba(16, 185, 129, 0.12)",
+                      color: hasUpdate ? "#2563eb" : "#059669",
+                    }}
+                  >
+                    {hasUpdate ? <Download size={20} /> : <CheckCircle2 size={20} />}
+                  </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", lineHeight: 1.25 }}>
+                      {hasUpdate
+                        ? trf("Új verzió elérhető: {0}", "New version available: {0}", [
+                            updateStatus?.latest_version || "",
+                          ])
+                        : trf("A SkillPass Space naprakész (v{0})", "SkillPass Space is up to date (v{0})", [
+                            updateStatus?.current_version || APP_VERSION_FALLBACK,
+                          ])}
+                    </div>
+                    <div className="muted-sm" style={{ marginTop: 4, lineHeight: 1.45 }}>
+                      {updateStatus?.last_error
+                        ? `${tr("Hiba", "Error")}: ${updateStatus.last_error}`
+                        : hasUpdate
+                        ? tr(
+                            "Minden adatod, fájlod és beállításod biztonságban megmarad a frissítés alatt.",
+                            "All your data, files, and settings stay completely safe during the update."
+                          )
+                        : tr(
+                            "A legfrissebb verziót használod. Az automata figyelő csendben szól, ha új kiadás jelenik meg.",
+                            "You are running the latest release. The automatic watcher notifies you quietly when a new version arrives."
+                          )}
+                    </div>
+                    {!mobileStoreBuild && (
+                      <div className="muted-sm" style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span
+                          style={{
+                            width: 7,
+                            height: 7,
+                            borderRadius: 999,
+                            background: updateStatus?.last_error ? "#f59e0b" : "#10b981",
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span>
+                          {updateStatus?.last_checked_ms
+                            ? trf(
+                                "Automata verziófigyelő aktív · Utoljára ellenőrizve: {0}",
+                                "Automatic version watcher active · Last checked: {0}",
+                                [new Date(updateStatus.last_checked_ms).toLocaleTimeString()]
+                              )
+                            : tr("Automata verziófigyelő aktív", "Automatic version watcher active")}
+                        </span>
+                      </div>
                     )}
                   </div>
-                )}
-                {!mobileStoreBuild && (
-                  <div className="muted-sm" style={{ marginTop: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: 999,
-                        background: updateStatus?.last_error ? "#f59e0b" : "#10b981",
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span>
-                      {updateStatus?.last_checked_ms
-                        ? trf(
-                            "Automata verziófigyelő aktív · Utoljára ellenőrizve: {0}",
-                            "Automatic version watcher active · Last checked: {0}",
-                            [new Date(updateStatus.last_checked_ms).toLocaleTimeString()]
-                          )
-                        : tr("Automata verziófigyelő aktív", "Automatic version watcher active")}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                {!mobileStoreBuild && updateStatus?.update_available && newestDownloadUrl && (
+                </div>
+
+                <div className="sp-upd-hero-actions">
+                  {hasUpdate && newestDownloadUrl && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      data-testid="updates-primary-cta"
+                      disabled={installingTag !== null}
+                      onClick={() =>
+                        void handleInstallRelease(
+                          newestRelease?.tag || updateStatus?.latest_version || "latest",
+                          newestDownloadUrl,
+                          newestAssetName
+                        )
+                      }
+                    >
+                      {installingTag ? (
+                        <RefreshCw size={14} className="spin" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                      <span>
+                        {installingTag
+                          ? trf("Folyamatban ({0}%)…", "Updating ({0}%)…", [
+                              Math.round(updateProgress?.percent ?? 0),
+                            ])
+                          : trf("Frissítés és újraindítás ({0})", "Update & Restart ({0})", [
+                              updateStatus?.latest_version || "",
+                            ])}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="btn-sm primary"
-                    disabled={installingTag !== null}
-                    onClick={() =>
-                      void handleInstallRelease(
-                        newestRelease?.tag || updateStatus.latest_version || "latest",
-                        newestDownloadUrl,
-                        newestAssetName
-                      )
-                    }
+                    className={`btn-sm ${hasUpdate ? "" : "primary"}`}
+                    disabled={checkingUpdates || installingTag !== null}
+                    onClick={async () => {
+                      setCheckingUpdates(true);
+                      try {
+                        await onRefreshUpdates();
+                      } finally {
+                        setCheckingUpdates(false);
+                      }
+                    }}
                   >
-                    {installingTag ? (
-                      <RefreshCw size={13} className="spin" />
-                    ) : (
-                      <Download size={13} />
-                    )}{" "}
-                    {installingTag
-                      ? trf("Folyamatban ({0}%)…", "Updating ({0}%)…", [
-                          Math.round(updateProgress?.percent ?? 0),
-                        ])
-                      : trf("Frissítés telepítése ({0})", "Install Update ({0})", [
-                          updateStatus.latest_version || tr("új", "new"),
-                        ])}
+                    <RefreshCw size={13} className={checkingUpdates ? "spin" : ""} />
+                    <span>
+                      {checkingUpdates ? t("settings.updates.checking") : tr("Ellenőrzés most", "Check now")}
+                    </span>
                   </button>
-                )}
-                <button
-                  className={`btn-sm ${updateStatus?.update_available ? "" : "primary"}`}
-                  disabled={checkingUpdates || installingTag !== null}
-                  onClick={async () => {
-                    setCheckingUpdates(true);
-                    try {
-                      await onRefreshUpdates();
-                    } finally {
-                      setCheckingUpdates(false);
-                    }
-                  }}
-                >
-                  <RefreshCw size={13} className={checkingUpdates ? "spin" : ""} />{" "}
-                  {checkingUpdates ? t("settings.updates.checking") : t("settings.updates.check")}
-                </button>
+                </div>
               </div>
-            </div>
+            </KitCard>
 
             {!mobileStoreBuild && (compatInfo?.other_active_os_users?.length ?? 0) > 0 && (
-              <div
-                className="ws-card"
-                style={{
-                  borderColor: "rgba(217, 119, 6, 0.45)",
-                  background: "rgba(245, 158, 11, 0.08)",
-                  marginBottom: 10,
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+              <KitCard accentColor="#f59e0b" padding="12px 16px">
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
                   <AlertTriangle size={16} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
                   <div>
                     <strong style={{ fontSize: 12.5 }}>
@@ -4070,341 +4525,347 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
                 </div>
-              </div>
+              </KitCard>
             )}
 
-            {!mobileStoreBuild &&
-              (installingTag !== null || (updateProgress && updateProgress.phase !== "idle")) && (() => {
-                const prog = updateProgress;
-                const phase = prog?.phase || "downloading";
-                const pct =
-                  phase === "done"
-                    ? 100
-                    : phase === "downloading"
-                    ? Math.round(prog?.percent ?? 0)
-                    : phase === "verifying" || phase === "backing_up" || phase === "installing"
-                    ? 100
-                    : Math.round(prog?.percent ?? 0);
-                const dlMb = ((prog?.downloaded_bytes ?? 0) / (1024 * 1024)).toFixed(1);
-                const totMb = ((prog?.total_bytes ?? 0) / (1024 * 1024)).toFixed(1);
-                const spdMb = ((prog?.speed_bps ?? 0) / (1024 * 1024)).toFixed(1);
-                const activeStep =
-                  prog?.step_index && prog.step_index > 0
-                    ? prog.step_index
-                    : phase === "done"
-                    ? 4
-                    : 1;
-                const etaStr =
-                  prog?.eta_secs != null && prog.eta_secs > 0
-                    ? trf("~{0} mp hátra", "~{0}s left", [prog.eta_secs])
-                    : tr("számítás…", "calculating…");
-                const steps = [
-                  { n: 1, label: tr("1. Letöltés", "1. Download") },
-                  { n: 2, label: tr("2. Ellenőrzés", "2. Verify") },
-                  { n: 3, label: tr("3. Biztonsági mentés", "3. Backup") },
-                  { n: 4, label: tr("4. Telepítés & Indítás", "4. Install & Restart") },
-                ];
-                return (
-                  <div className={`sp-upd-progress-card phase-${phase}`}>
-                    <div className="sp-upd-progress-head">
-                      <div>
-                        <strong>
-                          {phase === "done"
-                            ? tr("Frissítés készen áll / elindítva!", "Update Ready / Launching!")
-                            : phase === "error"
-                            ? tr("A frissítés megszakadt", "Update Interrupted")
-                            : trf("Frissítés folyamatban ({0})", "Updating ({0})", [
-                                prog?.version || installingTag || "",
-                              ])}
-                        </strong>
-                        <div className="muted-sm">
-                          {prog?.error || prog?.message || tr("Kapcsolódás…", "Connecting…")}
+            {/* Guided 3-Step Update Stepper + Live Progress */}
+            {!mobileStoreBuild && (isUpdating || hasUpdate) && (() => {
+              const pct =
+                phase === "done"
+                  ? 100
+                  : phase === "downloading"
+                  ? Math.round(prog?.percent ?? 0)
+                  : phase === "verifying" || phase === "backing_up" || phase === "installing"
+                  ? 100
+                  : 0;
+              const dlMb = ((prog?.downloaded_bytes ?? 0) / (1024 * 1024)).toFixed(1);
+              const totMb = ((prog?.total_bytes ?? 0) / (1024 * 1024)).toFixed(1);
+              const spdMb = ((prog?.speed_bps ?? 0) / (1024 * 1024)).toFixed(1);
+              const etaStr =
+                prog?.eta_secs != null && prog.eta_secs > 0
+                  ? trf("~{0} mp hátra", "~{0}s left", [prog.eta_secs])
+                  : tr("számítás…", "calculating…");
+
+              return (
+                <KitCard accentColor="#2563eb" padding="14px 16px">
+                  <div className="sp-upd-wizard-card">
+                    <KitWizardStepper
+                      activeStep={wizardActiveStep}
+                      steps={[
+                        {
+                          id: 1,
+                          title: tr("Letöltés & ellenőrzés", "Download & verify"),
+                          subtitle: tr("SHA-256 védelem", "SHA-256 safety"),
+                        },
+                        {
+                          id: 2,
+                          title: tr("Automatikus mentés", "Auto backup"),
+                          subtitle: tr("Visszaállási pont", "Rollback point"),
+                        },
+                        {
+                          id: 3,
+                          title: tr("Csere & újraindítás", "Install & restart"),
+                          subtitle: tr("Adatok megmaradnak", "Data preserved"),
+                        },
+                      ]}
+                    />
+
+                    {isUpdating && (
+                      <div className={`sp-upd-progress-card phase-${phase}`} style={{ margin: 0 }}>
+                        <div className="sp-upd-progress-head">
+                          <div>
+                            <strong>
+                              {phase === "done"
+                                ? tr("Frissítés készen áll / elindítva!", "Update Ready / Launching!")
+                                : phase === "error"
+                                ? tr("A frissítés megszakadt", "Update Interrupted")
+                                : trf("Frissítés folyamatban ({0})", "Updating ({0})", [
+                                    prog?.version || installingTag || "",
+                                  ])}
+                            </strong>
+                            <div className="muted-sm">
+                              {prog?.error || prog?.message || tr("Kapcsolódás…", "Connecting…")}
+                            </div>
+                          </div>
+                          <span className="sp-upd-pct-pill">{`${pct}%`}</span>
+                        </div>
+                        <div className="sp-upd-bar-track" aria-label={tr("Letöltési állapot", "Download progress")}>
+                          <div
+                            className={`sp-upd-bar-fill ${
+                              phase === "downloading" && (prog?.total_bytes ?? 0) === 0
+                                ? "indeterminate"
+                                : ""
+                            }`}
+                            style={{ width: `${Math.max(4, pct)}%` }}
+                          />
+                        </div>
+                        <div className="sp-upd-metrics-row">
+                          <span>
+                            {(prog?.total_bytes ?? 0) > 0
+                              ? trf("{0} MB / {1} MB letöltve", "{0} MB / {1} MB downloaded", [
+                                  dlMb,
+                                  totMb,
+                                ])
+                              : trf("{0} MB letöltve", "{0} MB downloaded", [dlMb])}
+                          </span>
+                          {phase === "downloading" && (
+                            <span>
+                              {Number(spdMb) > 0 ? `${spdMb} MB/s · ` : ""}
+                              {etaStr}
+                            </span>
+                          )}
                         </div>
                       </div>
-                      <span className="sp-upd-pct-pill">{`${pct}%`}</span>
-                    </div>
-
-                    <div className="sp-upd-bar-track" aria-label={tr("Letöltési állapot", "Download progress")}>
-                      <div
-                        className={`sp-upd-bar-fill ${
-                          phase === "downloading" && (prog?.total_bytes ?? 0) === 0
-                            ? "indeterminate"
-                            : ""
-                        }`}
-                        style={{ width: `${Math.max(4, pct)}%` }}
-                      />
-                    </div>
-
-                    <div className="sp-upd-metrics-row">
-                      <span>
-                        {(prog?.total_bytes ?? 0) > 0
-                          ? trf("{0} MB / {1} MB letöltve", "{0} MB / {1} MB downloaded", [
-                              dlMb,
-                              totMb,
-                            ])
-                          : trf("{0} MB letöltve", "{0} MB downloaded", [dlMb])}
-                      </span>
-                      {phase === "downloading" && (
-                        <span>
-                          {Number(spdMb) > 0 ? `${spdMb} MB/s · ` : ""}
-                          {etaStr}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="sp-upd-stepper">
-                      {steps.map((s) => {
-                        const isDone = phase === "done" || activeStep > s.n;
-                        const isCur = phase !== "done" && phase !== "error" && activeStep === s.n;
-                        return (
-                          <div
-                            key={s.n}
-                            className={`sp-upd-step ${isDone ? "done" : ""} ${
-                              isCur ? "active" : ""
-                            }`}
-                          >
-                            {isDone ? <Check size={11} /> : null}
-                            <span>{s.label}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="muted-sm sp-upd-explain">
-                      {phase === "downloading"
-                        ? tr(
-                            "Most töltődik le a frissítőcsomag a gépedre. A letöltés után automatikusan ellenőrizzük az integritását, lementjük a jelenlegi verziót, majd cseréljük az alkalmazást — a fájljaid és beállításaid végig megmaradnak.",
-                            "Downloading the installer now. Next we verify SHA-256 integrity, back up your current app, and swap in the new version — your files and settings stay safe."
-                          )
-                        : phase === "verifying"
-                        ? tr(
-                            "A letöltött fájl digitális SHA-256 ujjlenyomatát ellenőrizzük, hogy biztosan hibátlan és hiteles legyen.",
-                            "Verifying the SHA-256 cryptographic checksum to ensure the download is authentic and intact."
-                          )
-                        : phase === "backing_up"
-                        ? tr(
-                            "Biztonsági mentést készítünk a jelenlegi verzióról, így bármikor 1 kattintással vissza tudsz állni.",
-                            "Creating a local backup of your current version for 1-click offline rollback."
-                          )
-                        : phase === "installing"
-                        ? tr(
-                            "Most települ az új verzió, ezután az alkalmazás automatikusan újraindul.",
-                            "Installing the new version now; the app will restart automatically once complete."
-                          )
-                        : phase === "done"
-                        ? tr(
-                            "Minden lépés sikerült! Ha macOS-en vagy Windows-on még nem indult újra magától, a megnyitott telepítőablak véglegesíti a cserét.",
-                            "All steps completed! The updated app will relaunch or complete via the opened installer."
-                          )
-                        : tr(
-                            "A meglévő verziód érintetlen maradt. Ellenőrizd az internetkapcsolatot és próbáld újra!",
-                            "Your existing app was untouched. Check your connection and retry."
-                          )}
-                    </div>
+                    )}
                   </div>
-                );
-              })()}
+                </KitCard>
+              );
+            })()}
 
             {installStatusMsg && <div className="dict-status">{installStatusMsg}</div>}
             {installErrorMsg && <div className="viewer-warn">{installErrorMsg}</div>}
 
             {mobileStoreBuild ? (
-              <div className="release-rollback-hint" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <ShieldCheck size={14} style={{ flexShrink: 0 }} />
-                  <span>
-                    {tr(
-                      "Az alkalmazás frissítéseit a Google Play / Apple App Store kezeli automatikusan. A kiadási jegyzék alább továbbra is megtekinthető.",
-                      "App updates are managed automatically via Google Play / Apple App Store. Release notes remain visible below."
-                    )}
-                  </span>
+              <KitCard accentColor="#10b981" padding="14px 16px">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 1 220px" }}>
+                    <ShieldCheck size={16} color="#059669" style={{ flexShrink: 0 }} />
+                    <span className="muted-sm">
+                      {tr(
+                        "Az alkalmazás frissítéseit a Google Play / Apple App Store kezeli automatikusan. A kiadási jegyzék alább továbbra is megtekinthető.",
+                        "App updates are managed automatically via Google Play / Apple App Store. Release notes remain visible below."
+                      )}
+                    </span>
+                  </div>
+                  {typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "") && (
+                    <button
+                      type="button"
+                      className="btn-sm primary"
+                      onClick={() =>
+                        openExternalBrowserUrl(
+                          "https://play.google.com/store/apps/details?id=space.skillpass.desktop"
+                        )
+                      }
+                    >
+                      <ExternalLink size={12} />
+                      <span>{tr("Megnyitás a Google Play Áruházban", "Open in Google Play")}</span>
+                    </button>
+                  )}
                 </div>
-                {typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "") && (
-                  <button
-                    type="button"
-                    className="btn-sm primary"
-                    onClick={() =>
-                      openExternalBrowserUrl(
-                        "https://play.google.com/store/apps/details?id=space.skillpass.desktop"
-                      )
-                    }
-                  >
-                    <ExternalLink size={12} />{" "}
-                    {tr("Megnyitás a Google Play Áruházban", "Open in Google Play")}
-                  </button>
-                )}
-              </div>
+              </KitCard>
             ) : (
               <>
-            {/* Self-Updater Mode & Offline Rollback Preferences */}
-            <div className="ws-subeditor-box" style={{ gap: 10 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                <strong>
-                  {tr("Frissítési mód (Helyben telepítés & újraindítás)", "Update Mode (In-place install & relaunch)")}
-                </strong>
-                <div className="seg-group">
+                {/* 3 Visual Choice Cards for Update Mode */}
+                <div className="sp-upd-mode-grid">
                   {(
                     [
-                      { id: "auto", hu: "Automatikus", en: "Automatic" },
-                      { id: "notify", hu: "1 kattintásos", en: "1-Click" },
-                      { id: "manual", hu: "Kézi", en: "Manual" },
-                    ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className={`seg-btn ${updatePrefs.mode === m.id ? "active" : ""}`}
-                      onClick={async () => {
-                        const saved = await api.saveUpdatePrefs({ ...updatePrefs, mode: m.id });
-                        setUpdatePrefs(saved);
-                        setInstallStatusMsg(
-                          trf("Frissítési mód mentve: {0}", "Update mode saved: {0}", [
-                            tr(m.hu, m.en),
-                          ])
-                        );
-                      }}
-                    >
-                      {tr(m.hu, m.en)}
-                    </button>
-                  ))}
+                      {
+                        id: "auto" as const,
+                        color: "#10b981",
+                        bg: "rgba(16, 185, 129, 0.12)",
+                        icon: <Zap size={15} />,
+                        title: tr("Automatikus (Ajánlott)", "Automatic (Recommended)"),
+                        desc: tr(
+                          "A háttérben biztonságosan letölti és felkészíti a legújabb verziót.",
+                          "Automatically downloads and stages the latest release safely."
+                        ),
+                      },
+                      {
+                        id: "notify" as const,
+                        color: "#2563eb",
+                        bg: "rgba(37, 99, 235, 0.12)",
+                        icon: <Bell size={15} />,
+                        title: tr("1 kattintásos értesítés", "1-Click notify"),
+                        desc: tr(
+                          "Piros jelzéssel szól, és egy gombnyomással frissíthetsz, amikor jó.",
+                          "Alerts you with a badge so you can update in 1 click when ready."
+                        ),
+                      },
+                      {
+                        id: "manual" as const,
+                        color: "#64748b",
+                        bg: "rgba(100, 116, 139, 0.14)",
+                        icon: <Clock size={15} />,
+                        title: tr("Csak kézi", "Manual only"),
+                        desc: tr(
+                          "A figyelő jelzi az új verziót, de csak te indítasz letöltést.",
+                          "Watcher notifies you of new versions; nothing downloads until you click."
+                        ),
+                      },
+                    ]
+                  ).map((m) => {
+                    const active = updatePrefs.mode === m.id;
+                    return (
+                      <KitCard
+                        key={m.id}
+                        interactive
+                        accentColor={active ? m.color : "#cbd5e1"}
+                        padding="12px 14px"
+                        onClick={async () => {
+                          const saved = await api.saveUpdatePrefs({ ...updatePrefs, mode: m.id });
+                          setUpdatePrefs(saved);
+                          setInstallStatusMsg(
+                            trf("Frissítési mód mentve: {0}", "Update mode saved: {0}", [m.title])
+                          );
+                        }}
+                      >
+                        <div className="sp-upd-mode-card">
+                          <div className="sp-upd-mode-head">
+                            <span
+                              className="sp-kit-icon-badge sm"
+                              style={{ background: m.bg, color: m.color }}
+                            >
+                              {m.icon}
+                            </span>
+                            {active && <CheckCircle2 size={15} color={m.color} />}
+                          </div>
+                          <div className="sp-upd-mode-title">{m.title}</div>
+                          <div className="muted-sm">{m.desc}</div>
+                        </div>
+                      </KitCard>
+                    );
+                  })}
                 </div>
-              </div>
+              </>
+            )}
 
-              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
-                <label className="ws-check-chip">
-                  <input
-                    type="checkbox"
-                    checked={updatePrefs.auto_backup_before_update}
-                    onChange={async (e) => {
-                      const saved = await api.saveUpdatePrefs({
-                        ...updatePrefs,
-                        auto_backup_before_update: e.target.checked,
-                      });
-                      setUpdatePrefs(saved);
-                    }}
-                  />
-                  {tr("Automatikus helyi mentés frissítés előtt (offline visszaálláshoz)", "Backup current app before updating (offline rollback)")}
-                </label>
-
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <span className="muted-sm">
-                    {tr("Ellenőrzési gyakoriság:", "Check interval:")}
-                  </span>
-                  <select
-                    className="filter-input"
-                    style={{ padding: "2px 6px", fontSize: 12 }}
-                    value={updatePrefs.check_interval_minutes || 10}
-                    onChange={async (e) => {
-                      const saved = await api.saveUpdatePrefs({
-                        ...updatePrefs,
-                        check_interval_minutes: Number(e.target.value),
-                      });
-                      setUpdatePrefs(saved);
-                    }}
-                  >
-                    <option value={5}>{tr("5 perc", "5 min")}</option>
-                    <option value={10}>{tr("10 perc (ajánlott)", "10 min (recommended)")}</option>
-                    <option value={30}>{tr("30 perc", "30 min")}</option>
-                    <option value={60}>{tr("1 óra", "1 hour")}</option>
-                    <option value={360}>{tr("6 óra", "6 hours")}</option>
-                  </select>
-                </label>
-
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <span className="muted-sm">
-                    {tr("Megőrzött helyi verziók:", "Keep local versions:")}
-                  </span>
-                  <select
-                    className="filter-input"
-                    style={{ padding: "2px 6px", fontSize: 12 }}
-                    value={updatePrefs.keep_rollback_count}
-                    onChange={async (e) => {
-                      const saved = await api.saveUpdatePrefs({
-                        ...updatePrefs,
-                        keep_rollback_count: Number(e.target.value),
-                      });
-                      setUpdatePrefs(saved);
-                      await loadUpdaterMeta();
-                    }}
-                  >
-                    {[1, 2, 3, 5].map((n) => (
-                      <option key={n} value={n}>
-                        {n} {tr("db", "versions")}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </div>
-
-            {/* Local Offline Rollback Archive */}
-            <div className="ws-subeditor-box" style={{ gap: 8 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                <div>
-                  <strong>
-                    {tr("Helyi Visszaállási Pontok (GitHub letöltés nélkül)", "Local Rollback Archive (No GitHub download required)")}
-                  </strong>
-                  <div className="muted-sm">
-                    {tr("A gépen helyben megőrzött verziók — internet nélkül 1 kattintással visszaállíthatók.", "Locally cached versions on disk — restore in 1 click without internet.")}
+            {/* Latest Release Highlights Only */}
+            {latestRel && (
+              <KitCard accentColor={latestRel.is_newer ? "#2563eb" : "#cbd5e1"} padding="14px 16px">
+                <div className="release-head">
+                  <div className="release-title-group">
+                    <strong>{tr("Mi újdonság?", "What's new?")}</strong>
+                    <code>{latestRel.tag}</code>
+                    {formatReleaseDate(latestRel.published_at, bcp47) && (
+                      <span className="release-date">
+                        <Calendar size={11} /> {formatReleaseDate(latestRel.published_at, bcp47)}
+                      </span>
+                    )}
+                    {latestRel.is_newer && (
+                      <span className="pill-badge warn">{tr("Új kiadás", "New release")}</span>
+                    )}
+                    {latestRel.is_current && (
+                      <span className="pill-badge ok">{tr("Jelenlegi", "Current")}</span>
+                    )}
+                  </div>
+                  <div className="release-actions">
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() => openExternalBrowserUrl(latestRel.html_url)}
+                    >
+                      <ExternalLink size={11} />
+                      <span>{"GitHub"}</span>
+                    </button>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn-sm"
-                  disabled={rollbackBusy}
-                  onClick={async () => {
-                    setRollbackBusy(true);
-                    setInstallErrorMsg(null);
-                    try {
-                      const dto = await api.backupCurrentVersion();
-                      await loadUpdaterMeta();
-                      setInstallStatusMsg(
-                        trf("Helyi mentés elkészült: {0} ({1} MB)", "Backup saved: {0} ({1} MB)", [
-                          dto.version,
-                          (dto.size_bytes / 1048576).toFixed(1),
-                        ])
-                      );
-                    } catch (e) {
-                      setInstallErrorMsg(e instanceof Error ? e.message : String(e));
-                    } finally {
-                      setRollbackBusy(false);
-                    }
-                  }}
-                >
-                  <Save size={13} />{" "}
-                  {tr("Jelenlegi verzió mentése most", "Backup Current Version")}
-                </button>
-              </div>
+                {latestRel.body && (
+                  <div className="release-notes-wrap" style={{ marginTop: 8 }}>
+                    {renderReleaseBody(latestRel.body)}
+                  </div>
+                )}
+              </KitCard>
+            )}
 
-              {localRollbacks.length === 0 ? (
-                <div className="muted-sm">
-                  {tr("Még nincs helyi mentés. Kattints a fenti gombra vagy telepíts egy frissítést az automatikus mentéshez.", "No local backups yet. Click Backup Current Version above or install an update.")}
-                </div>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  {localRollbacks.map((rb) => (
-                    <div key={rb.version} className="ws-rbac-row" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <code>{rb.version}</code>
-                        <span className="pill-badge muted">{rb.kind}</span>
-                        <span className="muted-sm">
-                          {(rb.size_bytes / 1048576).toFixed(1)} MB ·{" "}
-                          {new Date(rb.saved_at_ms).toLocaleString(bcp47)}
-                        </span>
-                      </div>
-                      <div style={{ display: "flex", gap: 6 }}>
+            {/* Advanced Disclosure: Rollback Archive, Check Interval & Full Release History */}
+            <AdvancedDisclosure
+              title={tr(
+                "Bővebben: Visszaállási pontok, ellenőrzési gyakoriság & korábbi verziók",
+                "More: Rollback backups, check interval & previous versions"
+              )}
+              badge={localRollbacks.length > 0 ? `${localRollbacks.length}` : undefined}
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {!mobileStoreBuild && (
+                  <>
+                    <KitOptionToggleCard
+                      checked={updatePrefs.auto_backup_before_update}
+                      onChange={async (checked) => {
+                        const saved = await api.saveUpdatePrefs({
+                          ...updatePrefs,
+                          auto_backup_before_update: checked,
+                        });
+                        setUpdatePrefs(saved);
+                      }}
+                      icon={<Save size={15} />}
+                      iconBg="rgba(16, 185, 129, 0.12)"
+                      iconColor="#059669"
+                      title={tr("Automatikus helyi mentés frissítés előtt", "Auto-backup before updating")}
+                      description={tr(
+                        "Internet nélkül is 1 kattintással vissza tudsz állni az előző verzióra.",
+                        "Restore your previous version in 1 click without internet."
+                      )}
+                    />
+
+                    <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <span className="muted-sm">{tr("Ellenőrzési gyakoriság:", "Check interval:")}</span>
+                        <select
+                          value={updatePrefs.check_interval_minutes || 10}
+                          onChange={async (e) => {
+                            const saved = await api.saveUpdatePrefs({
+                              ...updatePrefs,
+                              check_interval_minutes: Number(e.target.value),
+                            });
+                            setUpdatePrefs(saved);
+                          }}
+                        >
+                          <option value={5}>{tr("5 perc", "5 min")}</option>
+                          <option value={10}>{tr("10 perc (ajánlott)", "10 min (recommended)")}</option>
+                          <option value={30}>{tr("30 perc", "30 min")}</option>
+                          <option value={60}>{tr("1 óra", "1 hour")}</option>
+                          <option value={360}>{tr("6 óra", "6 hours")}</option>
+                        </select>
+                      </label>
+
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <span className="muted-sm">{tr("Megőrzött helyi verziók:", "Keep local versions:")}</span>
+                        <select
+                          value={updatePrefs.keep_rollback_count}
+                          onChange={async (e) => {
+                            const saved = await api.saveUpdatePrefs({
+                              ...updatePrefs,
+                              keep_rollback_count: Number(e.target.value),
+                            });
+                            setUpdatePrefs(saved);
+                            await loadUpdaterMeta();
+                          }}
+                        >
+                          {[1, 2, 3, 5].map((n) => (
+                            <option key={n} value={n}>
+                              {n} {tr("db", "versions")}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="ws-subeditor-box" style={{ gap: 8 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                        <div>
+                          <strong>{tr("Helyi Visszaállási Pontok", "Local Rollback Archive")}</strong>
+                          <div className="muted-sm">
+                            {tr(
+                              "A gépen megőrzött verziók — internet nélkül 1 kattintással visszaállíthatók.",
+                              "Locally cached versions on disk — restore in 1 click without internet."
+                            )}
+                          </div>
+                        </div>
                         <button
                           type="button"
-                          className="btn-xs primary"
+                          className="btn-sm"
                           disabled={rollbackBusy}
                           onClick={async () => {
                             setRollbackBusy(true);
                             setInstallErrorMsg(null);
                             try {
-                              const res = await api.rollbackToLocalVersion(rb.version);
+                              const dto = await api.backupCurrentVersion();
+                              await loadUpdaterMeta();
                               setInstallStatusMsg(
-                                res.detail ||
-                                  (trf("Visszaállás elindítva: {0}", "Rollback started: {0}", [rb.version]))
+                                trf("Helyi mentés elkészült: {0} ({1} MB)", "Backup saved: {0} ({1} MB)", [
+                                  dto.version,
+                                  (dto.size_bytes / 1048576).toFixed(1),
+                                ])
                               );
                             } catch (e) {
                               setInstallErrorMsg(e instanceof Error ? e.message : String(e));
@@ -4413,173 +4874,186 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             }
                           }}
                         >
-                          <RotateCcw size={12} />{" "}
-                          {tr("Visszaállás (Offline)", "Rollback (Offline)")}
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title={tr("Mentés törlése", "Delete backup")}
-                          onClick={async () => {
-                            await api.deleteLocalRollback(rb.version);
-                            await loadUpdaterMeta();
-                          }}
-                        >
-                          <Trash2 size={12} />
+                          <Save size={13} />
+                          <span>{tr("Jelenlegi verzió mentése most", "Backup Current Version")}</span>
                         </button>
                       </div>
+
+                      {localRollbacks.length === 0 ? (
+                        <div className="muted-sm">
+                          {tr(
+                            "Még nincs helyi mentés. Kattints a fenti gombra vagy telepíts egy frissítést az automatikus mentéshez.",
+                            "No local backups yet. Click Backup Current Version above or install an update."
+                          )}
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          {localRollbacks.map((rb) => (
+                            <div
+                              key={rb.version}
+                              className="ws-rbac-row"
+                              style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                <code>{rb.version}</code>
+                                <span className="pill-badge muted">{rb.kind}</span>
+                                <span className="muted-sm">
+                                  {(rb.size_bytes / 1048576).toFixed(1)} MB ·{" "}
+                                  {new Date(rb.saved_at_ms).toLocaleString(bcp47)}
+                                </span>
+                              </div>
+                              <div style={{ display: "flex", gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="btn-xs primary"
+                                  disabled={rollbackBusy}
+                                  onClick={async () => {
+                                    setRollbackBusy(true);
+                                    setInstallErrorMsg(null);
+                                    try {
+                                      const res = await api.rollbackToLocalVersion(rb.version);
+                                      setInstallStatusMsg(
+                                        res.detail ||
+                                          trf("Visszaállás elindítva: {0}", "Rollback started: {0}", [rb.version])
+                                      );
+                                    } catch (e) {
+                                      setInstallErrorMsg(e instanceof Error ? e.message : String(e));
+                                    } finally {
+                                      setRollbackBusy(false);
+                                    }
+                                  }}
+                                >
+                                  <RotateCcw size={12} />
+                                  <span>{tr("Visszaállás (Offline)", "Rollback (Offline)")}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  title={tr("Mentés törlése", "Delete backup")}
+                                  onClick={async () => {
+                                    await api.deleteLocalRollback(rb.version);
+                                    await loadUpdaterMeta();
+                                  }}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                  </>
+                )}
 
-            <div className="release-rollback-hint">
-              <Info size={14} style={{ flexShrink: 0 }} />
-              <span>
-                {tr("A frissítés automatikusan ellenőrzi a SHA-256 lenyomatot, félreteszi a jelenlegi verziót a helyi tárba, cseréli az alkalmazást és újraindul — a helyi beállításaid és fájljaid megmaradnak.", "Updates verify SHA-256 checksums, back up the current app locally, swap cleanly in place, and relaunch — preserving all settings and data.")}
-              </span>
-            </div>
-              </>
-            )}
-
-            <div className="release-list">
-              {(!updateStatus?.releases || updateStatus.releases.length === 0) && (
-                <div className="faq-card">
-                  <strong>{tr("Még nincs lekérdezett kiadási lista", "No release history loaded yet")}</strong>
-                  <p>
-                    {tr("Kattints a „Frissítések keresése most” gombra a GitHub kiadások és visszaállási verziók betöltéséhez.", "Click 'Check for updates now' to load release notes and rollback installers from GitHub.")}
-                  </p>
-                </div>
-              )}
-
-              {updateStatus?.releases?.map((r, idx) => {
-                const defaultExpanded = idx < 2 || r.is_current || r.is_newer;
-                const isExpanded = expandedReleases[r.tag] ?? defaultExpanded;
-                const dateLabel = formatReleaseDate(r.published_at, bcp47);
-                const fallback = guessOsAssetFallback(
-                  updateStatus.repo || "superskiller/skillpass-space",
-                  r.tag,
-                  updateStatus.target
-                );
-                const downloadUrl = r.recommended_download_url || fallback.url;
-                const assetName = r.recommended_asset_name || fallback.name;
-
-                return (
-                  <div
-                    key={r.tag}
-                    className={`release-card ${r.is_current ? "current" : ""} ${r.is_newer ? "newer" : ""}`}
-                  >
-                    <div className="release-head">
-                      <div className="release-title-group">
-                        <strong>{r.name || r.tag}</strong>
-                        <code>{r.tag}</code>
-                        {dateLabel && (
-                          <span className="release-date">
-                            <Calendar size={11} /> {dateLabel}
-                          </span>
+                <div className="release-list">
+                  {allReleases.length === 0 ? (
+                    <div className="faq-card">
+                      <strong>{tr("Még nincs lekérdezett kiadási lista", "No release history loaded yet")}</strong>
+                      <p>
+                        {tr(
+                          "Kattints az „Ellenőrzés most” gombra a kiadási előzmények betöltéséhez.",
+                          "Click 'Check now' to load release history."
                         )}
-                        {r.is_current && (
-                          <span className="pill-badge ok">
-                            {tr("Jelenlegi", "Current")}
-                          </span>
-                        )}
-                        {r.is_newer && (
-                          <span className="pill-badge warn">
-                            {tr("Új kiadás", "New release")}
-                          </span>
-                        )}
-                        {r.is_older && (
-                          <span className="pill-badge muted">
-                            {tr("Korábbi verzió", "Previous")}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="release-actions">
-                        {!mobileStoreBuild && r.is_newer && (
-                          <button
-                            type="button"
-                            className="btn-sm primary"
-                            disabled={installingTag !== null}
-                            onClick={() =>
-                              void handleInstallRelease(r.tag, downloadUrl, assetName)
-                            }
-                            title={assetName}
-                          >
-                            {installingTag === r.tag ? (
-                              <RefreshCw size={12} className="spin" />
-                            ) : (
-                              <Download size={12} />
-                            )}{" "}
-                            {installingTag === r.tag
-                              ? tr("Letöltés…", "Downloading…")
-                              : tr("Frissítés telepítése", "Install Update")}
-                          </button>
-                        )}
-                        {!mobileStoreBuild && r.is_older && (
-                          <button
-                            type="button"
-                            className="btn-sm"
-                            disabled={installingTag !== null}
-                            onClick={() =>
-                              void handleInstallRelease(r.tag, downloadUrl, assetName)
-                            }
-                            title={assetName}
-                          >
-                            <RotateCcw size={12} />{" "}
-                            {tr("Visszaállás erre a verzióra", "Roll back to this version")}
-                          </button>
-                        )}
-                        {!mobileStoreBuild && r.is_current && (
-                          <button
-                            type="button"
-                            className="btn-sm"
-                            disabled={installingTag !== null}
-                            onClick={() =>
-                              void handleInstallRelease(r.tag, downloadUrl, assetName)
-                            }
-                            title={assetName}
-                          >
-                            <Download size={12} />{" "}
-                            {tr("Telepítő", "Installer")}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn-sm"
-                          onClick={() => openExternalBrowserUrl(r.html_url)}
-                        >
-                          <ExternalLink size={12} /> GitHub
-                        </button>
-                        {r.body && (
-                          <button
-                            className="btn-sm"
-                            onClick={() =>
-                              setExpandedReleases((prev) => ({
-                                ...prev,
-                                [r.tag]: !isExpanded,
-                              }))
-                            }
-                            title={tr("Részletek mutatása / elrejtése", "Show / hide notes")}
-                          >
-                            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                          </button>
-                        )}
-                      </div>
+                      </p>
                     </div>
+                  ) : (
+                    allReleases.map((r) => {
+                      const isExpanded = expandedReleases[r.tag] ?? false;
+                      const dateLabel = formatReleaseDate(r.published_at, bcp47);
+                      const fallback = guessOsAssetFallback(
+                        updateStatus?.repo || "superskiller/skillpass-space",
+                        r.tag,
+                        updateStatus?.target || ""
+                      );
+                      const downloadUrl = r.recommended_download_url || fallback.url;
+                      const assetName = r.recommended_asset_name || fallback.name;
 
-                    {isExpanded && r.body && (
-                      <div className="release-notes-wrap">{renderReleaseBody(r.body)}</div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                      return (
+                        <div
+                          key={r.tag}
+                          className={`release-card ${r.is_current ? "current" : ""} ${r.is_newer ? "newer" : ""}`}
+                        >
+                          <div className="release-head">
+                            <div className="release-title-group">
+                              <strong>{r.name || r.tag}</strong>
+                              <code>{r.tag}</code>
+                              {dateLabel && (
+                                <span className="release-date">
+                                  <Calendar size={11} /> {dateLabel}
+                                </span>
+                              )}
+                              {r.is_current && <span className="pill-badge ok">{tr("Jelenlegi", "Current")}</span>}
+                              {r.is_newer && <span className="pill-badge warn">{tr("Új kiadás", "New release")}</span>}
+                              {r.is_older && <span className="pill-badge muted">{tr("Korábbi verzió", "Previous")}</span>}
+                            </div>
+
+                            <div className="release-actions">
+                              {!mobileStoreBuild && r.is_newer && (
+                                <button
+                                  type="button"
+                                  className="btn-xs primary"
+                                  disabled={installingTag !== null}
+                                  onClick={() => void handleInstallRelease(r.tag, downloadUrl, assetName)}
+                                  title={assetName}
+                                >
+                                  <Download size={12} />
+                                  <span>{tr("Telepítés", "Install")}</span>
+                                </button>
+                              )}
+                              {!mobileStoreBuild && r.is_older && (
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  disabled={installingTag !== null}
+                                  onClick={() => void handleInstallRelease(r.tag, downloadUrl, assetName)}
+                                  title={assetName}
+                                >
+                                  <RotateCcw size={12} />
+                                  <span>{tr("Visszaállás", "Rollback")}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                onClick={() => openExternalBrowserUrl(r.html_url)}
+                              >
+                                <ExternalLink size={11} />
+                                <span>{"GitHub"}</span>
+                              </button>
+                              {r.body && (
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  onClick={() =>
+                                    setExpandedReleases((prev) => ({
+                                      ...prev,
+                                      [r.tag]: !isExpanded,
+                                    }))
+                                  }
+                                  title={tr("Részletek mutatása / elrejtése", "Show / hide notes")}
+                                >
+                                  {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {isExpanded && r.body && (
+                            <div className="release-notes-wrap">{renderReleaseBody(r.body)}</div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </AdvancedDisclosure>
           </div>
-        )}
+          );
+        })()}
 
-        {tab === "support" && (
+        {!wizardOpen && tab === "support" && (
           <div className="settings-body">
             <div className="faq-first-box">
               <div>
