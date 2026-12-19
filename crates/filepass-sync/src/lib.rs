@@ -36,8 +36,9 @@ pub use remote::{
 };
 pub use remote_host::{
     HostPermissionStatus, RemoteDisplayInfo, RemoteInputEvent, RemoteInputResult,
-    capture_all_displays_parallel, capture_display_jpeg, host_permissions, list_local_displays,
-    request_host_permission, send_local_input,
+    active_display_count, any_display_asleep, capture_all_displays_parallel, capture_display_jpeg,
+    host_permissions, list_local_displays, request_host_permission, send_local_input,
+    wake_local_display,
 };
 pub use service::{
     SyncDashboardDto, SyncFileDto, SyncFolderDto, SyncPeerDto, SyncService,

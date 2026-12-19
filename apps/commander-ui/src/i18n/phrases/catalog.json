@@ -923,6 +923,14 @@
     "★ Kitűzés az oldalsávra",
     "SpaceDeck & Store"
   ],
+  "⚠ {0}: Accessibility needed": [
+    "⚠ {0}: Accessibility kell",
+    "RemotePass"
+  ],
+  "⚠ {0}: Screen Recording needed": [
+    "⚠ {0}: Képernyőfelvétel kell",
+    "RemotePass"
+  ],
   "⚠ Accessibility required for control — Click here": [
     "⚠ Accessibility kell a vezérléshez — Kattints ide",
     "RemotePass"
@@ -6381,6 +6389,10 @@
   ],
   "Display #{0}": [
     "Monitor #{0}",
+    "RemotePass"
+  ],
+  "Display asleep / Headless": [
+    "Kijelző alszik / Headless",
     "RemotePass"
   ],
   "Display Label": [
@@ -12591,6 +12603,10 @@
     "Figyelem: távoli katalógus csak olvasásra — válassz helyi vagy P2P Sync mappát.",
     "Core UI"
   ],
+  "Note: the green badges above reflect THIS controller only. Verify Screen Recording on the remote \"{0}\" machine (toggle OFF → ON, then Quit & Reopen).": [
+    "Fontos: a fenti zöld jelvények csak EZT a vezérlő gépet mutatják. A képernyőmegosztási engedélyt a távoli „{0}” gépen kell ellenőrizni (KI → BE, majd ⌘Q újraindítás).",
+    "RemotePass"
+  ],
   "Note: When connecting to another machine (e.g., Windows), that machine's": [
     "Megjegyzés: Ha egy másik (pl. Windows) gépre csatlakozol, annak a gépnek az",
     "RemotePass"
@@ -13203,6 +13219,10 @@
     "Második hívó fél megnyitása böngészőben teszthez",
     "Core UI"
   ],
+  "Open Settings ({0})": [
+    "Engedély megnyitása ({0})",
+    "RemotePass"
+  ],
   "Open Settings → General and toggle 'Show hidden files (.dotfiles)'. The setting persists automatically per workspace.": [
     "Nyisd meg a Beállítások → Általános fület, és kapcsold be a „Rejtett fájlok (.dotfiles) megjelenítése” kapcsolót. Munkaterületenként automatikusan elmentődik.",
     "Core UI"
@@ -13289,6 +13309,10 @@
   ],
   "Opened macOS Screen Recording settings — enable SkillPass Space!": [
     "Megnyitottuk a macOS Képernyőfelvétel beállításait — kapcsold be a SkillPass Space-t!",
+    "RemotePass"
+  ],
+  "Opened System Settings on {0}": [
+    "Beállítások megnyitva ezen a gépen: {0}",
     "RemotePass"
   ],
   "Opened verified .apk installer in system browser. Tap the downloaded file to update!": [
@@ -19347,6 +19371,10 @@
     "Ez a gép",
     "Core UI"
   ],
+  "This machine (controller):": [
+    "Ez a gép (vezérlő):",
+    "RemotePass"
+  ],
   "This Machine / Local Network Only": [
     "Csak ezen a gépen / Helyi hálózat",
     "Settings & Auth"
@@ -19362,10 +19390,6 @@
   "This Machine Only": [
     "Csak ezen a gépen",
     "DrivePass"
-  ],
-  "This machine:": [
-    "Ez a gép:",
-    "RemotePass"
   ],
   "This note was not found or has been deleted.": [
     "Ez a jegyzet nem található vagy már törölve lett.",
@@ -20414,6 +20438,26 @@
   "Waiting for other peers on P2P": [
     "Várakozás más gépekre P2P-n",
     "TalkPass & AI"
+  ],
+  "Wake": [
+    "Ébresztés",
+    "RemotePass"
+  ],
+  "Wake asleep display on remote machine": [
+    "Alvó kijelző ébresztése a távoli gépen",
+    "RemotePass"
+  ],
+  "Wake Display": [
+    "Képernyő ébresztése",
+    "RemotePass"
+  ],
+  "Wake error: {0}": [
+    "Ébresztési hiba: {0}",
+    "RemotePass"
+  ],
+  "Wake signal sent to {0}. Retrying…": [
+    "Ébresztőjel elküldve: {0}. Újrapróbálkozás…",
+    "RemotePass"
   ],
   "Warn 2 copies ({0} · {1})": [
     "Figyelem 2 példány ({0} · {1})",

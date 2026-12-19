@@ -17,8 +17,10 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, RwLock, watch};
 
 use crate::remote_host::{
-    RemoteDisplayInfo, RemoteInputEvent, RemoteInputResult, capture_all_displays_parallel,
-    capture_display_jpeg, list_local_displays, send_local_input,
+    HostPermissionStatus, RemoteDisplayInfo, RemoteInputEvent, RemoteInputResult,
+    active_display_count, any_display_asleep, capture_all_displays_parallel, capture_display_jpeg,
+    host_permissions, list_local_displays, request_host_permission, send_local_input,
+    wake_local_display,
 };
 
 static LAST_PUBLISHED_SYNC_DOC: OnceLock<StdMutex<HashMap<String, (String, u64)>>> =
@@ -382,6 +384,10 @@ pub enum RemoteRpcOp {
         offset: u64,
         max_bytes: u32,
     },
+    WakeDisplay,
+    RequestPermission {
+        kind: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -425,9 +431,35 @@ pub struct RemoteRpcResp {
     pub queue_result: Option<QueueShardExecResp>,
     #[serde(default)]
     pub attachment_chunk: Option<TalkAttachmentChunkMeta>,
+    #[serde(default)]
+    pub host_permissions: Option<HostPermissionStatus>,
+    #[serde(default)]
+    pub active_display_count: Option<u32>,
+    #[serde(default)]
+    pub display_asleep: Option<bool>,
 }
 
 impl RemoteRpcResp {
+    fn ok_empty(device_name: String, os: String, allow_control: bool) -> Self {
+        Self {
+            ok: true,
+            error: String::new(),
+            device_name,
+            os,
+            allow_control,
+            displays: Vec::new(),
+            thumbs: Vec::new(),
+            input_result: None,
+            text: String::new(),
+            mesh_peers: Vec::new(),
+            queue_result: None,
+            attachment_chunk: None,
+            host_permissions: None,
+            active_display_count: None,
+            display_asleep: None,
+        }
+    }
+
     fn err(msg: impl Into<String>) -> Self {
         Self {
             ok: false,
@@ -442,6 +474,9 @@ impl RemoteRpcResp {
             mesh_peers: Vec::new(),
             queue_result: None,
             attachment_chunk: None,
+            host_permissions: None,
+            active_display_count: None,
+            display_asleep: None,
         }
     }
 }
@@ -1380,39 +1415,27 @@ impl RemoteP2pNode {
                 let displays = tokio::task::spawn_blocking(move || backend.list_displays())
                     .await
                     .unwrap_or_default();
-                RemoteRpcResp {
-                    ok: true,
-                    error: String::new(),
-                    device_name: id_snap.device_name,
-                    os: id_snap.os,
-                    allow_control,
-                    displays,
-                    thumbs: Vec::new(),
-                    input_result: None,
-                    text: String::new(),
-                    mesh_peers: Vec::new(),
-                    queue_result: None,
-                    attachment_chunk: None,
-                }
+                let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                r.displays = displays;
+                r
             }
             RemoteRpcOp::ListDisplays => {
-                let displays = tokio::task::spawn_blocking(move || backend.list_displays())
-                    .await
-                    .unwrap_or_default();
-                RemoteRpcResp {
-                    ok: true,
-                    error: String::new(),
-                    device_name: id_snap.device_name,
-                    os: id_snap.os,
-                    allow_control,
-                    displays,
-                    thumbs: Vec::new(),
-                    input_result: None,
-                    text: String::new(),
-                    mesh_peers: Vec::new(),
-                    queue_result: None,
-                    attachment_chunk: None,
-                }
+                let (displays, perms, active_cnt, asleep) = tokio::task::spawn_blocking(move || {
+                    (
+                        backend.list_displays(),
+                        host_permissions(),
+                        active_display_count(),
+                        any_display_asleep(),
+                    )
+                })
+                .await
+                .unwrap_or_else(|_| (Vec::new(), HostPermissionStatus { screen_recording: false, accessibility: false }, 0, false));
+                let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                r.displays = displays;
+                r.host_permissions = Some(perms);
+                r.active_display_count = Some(active_cnt);
+                r.display_asleep = Some(asleep);
+                r
             }
             RemoteRpcOp::CaptureDisplay {
                 display_index,
@@ -1427,20 +1450,9 @@ impl RemoteP2pNode {
                 match cap {
                     Ok(Ok((displays, bytes))) => {
                         bin_out = bytes;
-                        RemoteRpcResp {
-                            ok: true,
-                            error: String::new(),
-                            device_name: id_snap.device_name,
-                            os: id_snap.os,
-                            allow_control,
-                            displays,
-                            thumbs: Vec::new(),
-                            input_result: None,
-                            text: String::new(),
-                            mesh_peers: Vec::new(),
-                            queue_result: None,
-                            attachment_chunk: None,
-                        }
+                        let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                        r.displays = displays;
+                        r
                     }
                     Ok(Err(e)) => RemoteRpcResp::err(format!("{e:#}")),
                     Err(e) => RemoteRpcResp::err(format!("{e}")),
@@ -1479,20 +1491,10 @@ impl RemoteP2pNode {
                                 }
                             }
                         }
-                        RemoteRpcResp {
-                            ok: true,
-                            error: String::new(),
-                            device_name: id_snap.device_name,
-                            os: id_snap.os,
-                            allow_control,
-                            displays,
-                            thumbs,
-                            input_result: None,
-                            text: String::new(),
-                            mesh_peers: Vec::new(),
-                            queue_result: None,
-                            attachment_chunk: None,
-                        }
+                        let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                        r.displays = displays;
+                        r.thumbs = thumbs;
+                        r
                     }
                     Err(e) => RemoteRpcResp::err(format!("{e}")),
                 }
@@ -1508,53 +1510,24 @@ impl RemoteP2pNode {
                             needs_accessibility: false,
                             detail: e.to_string(),
                         });
-                    RemoteRpcResp {
-                        ok: res.ok,
-                        error: if res.ok { String::new() } else { res.detail.clone() },
-                        device_name: id_snap.device_name,
-                        os: id_snap.os,
-                        allow_control,
-                        displays: Vec::new(),
-                        thumbs: Vec::new(),
-                        input_result: Some(res),
-                        text: String::new(),
-                        mesh_peers: Vec::new(),
-                        queue_result: None,
-                        attachment_chunk: None,
-                    }
+                    let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                    r.ok = res.ok;
+                    r.error = if res.ok { String::new() } else { res.detail.clone() };
+                    r.input_result = Some(res);
+                    r
                 }
             }
             RemoteRpcOp::ClipboardPush { text } => {
                 self.identity.write().await.clipboard_text = text.clone();
-                RemoteRpcResp {
-                    ok: true,
-                    error: String::new(),
-                    device_name: id_snap.device_name,
-                    os: id_snap.os,
-                    allow_control,
-                    displays: Vec::new(),
-                    thumbs: Vec::new(),
-                    input_result: None,
-                    text,
-                    mesh_peers: Vec::new(),
-                    queue_result: None,
-                    attachment_chunk: None,
-                }
+                let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                r.text = text;
+                r
             }
-            RemoteRpcOp::ClipboardPull => RemoteRpcResp {
-                ok: true,
-                error: String::new(),
-                device_name: id_snap.device_name,
-                os: id_snap.os,
-                allow_control,
-                displays: Vec::new(),
-                thumbs: Vec::new(),
-                input_result: None,
-                text: id_snap.clipboard_text,
-                mesh_peers: Vec::new(),
-                queue_result: None,
-                attachment_chunk: None,
-            },
+            RemoteRpcOp::ClipboardPull => {
+                let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                r.text = id_snap.clipboard_text;
+                r
+            }
             RemoteRpcOp::TalkExchange { mut envelope } => {
                 if !caller_node_id.is_empty() {
                     envelope.sender_node_id = caller_node_id.to_string();
@@ -1562,20 +1535,11 @@ impl RemoteP2pNode {
                 let handler_opt = self.talk_handler.read().await.clone();
                 if let Some(handler) = handler_opt {
                     match (handler)(envelope, req.auth.viewer_name.clone(), allow_control).await {
-                        Ok(resp_text) => RemoteRpcResp {
-                            ok: true,
-                            error: String::new(),
-                            device_name: id_snap.device_name,
-                            os: id_snap.os,
-                            allow_control,
-                            displays: Vec::new(),
-                            thumbs: Vec::new(),
-                            input_result: None,
-                            text: resp_text,
-                            mesh_peers: Vec::new(),
-                            queue_result: None,
-                            attachment_chunk: None,
-                        },
+                        Ok(resp_text) => {
+                            let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                            r.text = resp_text;
+                            r
+                        }
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
                 } else {
@@ -1610,39 +1574,20 @@ impl RemoteP2pNode {
                     is_hub: true,
                     last_seen_ms: now_unix_ms_remote(),
                 });
-                RemoteRpcResp {
-                    ok: true,
-                    error: String::new(),
-                    device_name: id_snap.device_name,
-                    os: id_snap.os,
-                    allow_control,
-                    displays: Vec::new(),
-                    thumbs: Vec::new(),
-                    input_result: None,
-                    text: String::new(),
-                    mesh_peers: response_peers,
-                    queue_result: None,
-                    attachment_chunk: None,
-                }
+                let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                r.mesh_peers = response_peers;
+                r
             }
             RemoteRpcOp::QueueExecuteShard { req: shard_req } => {
                 let handler_opt = self.queue_handler.read().await.clone();
                 if let Some(handler) = handler_opt {
                     match (handler)(shard_req, req.auth.viewer_name.clone(), allow_control).await {
-                        Ok(res) => RemoteRpcResp {
-                            ok: res.ok,
-                            error: String::new(),
-                            device_name: id_snap.device_name,
-                            os: id_snap.os,
-                            allow_control,
-                            displays: Vec::new(),
-                            thumbs: Vec::new(),
-                            input_result: None,
-                            text: String::new(),
-                            mesh_peers: Vec::new(),
-                            queue_result: Some(res),
-                            attachment_chunk: None,
-                        },
+                        Ok(res) => {
+                            let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                            r.ok = res.ok;
+                            r.queue_result = Some(res);
+                            r
+                        }
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
                 } else {
@@ -1653,20 +1598,11 @@ impl RemoteP2pNode {
                 let handler_opt = self.monitor_admin_handler.read().await.clone();
                 if let Some(handler) = handler_opt {
                     match (handler)(admin_req, req.auth.viewer_name.clone(), allow_control).await {
-                        Ok(txt) => RemoteRpcResp {
-                            ok: true,
-                            error: String::new(),
-                            device_name: id_snap.device_name,
-                            os: id_snap.os,
-                            allow_control,
-                            displays: Vec::new(),
-                            thumbs: Vec::new(),
-                            input_result: None,
-                            text: txt,
-                            mesh_peers: Vec::new(),
-                            queue_result: None,
-                            attachment_chunk: None,
-                        },
+                        Ok(txt) => {
+                            let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                            r.text = txt;
+                            r
+                        }
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
                 } else {
@@ -1691,25 +1627,66 @@ impl RemoteP2pNode {
                     {
                         Ok((chunk_meta, bytes)) => {
                             bin_out = bytes;
-                            RemoteRpcResp {
-                                ok: true,
-                                error: String::new(),
-                                device_name: id_snap.device_name,
-                                os: id_snap.os,
-                                allow_control,
-                                displays: Vec::new(),
-                                thumbs: Vec::new(),
-                                input_result: None,
-                                text: String::new(),
-                                mesh_peers: Vec::new(),
-                                queue_result: None,
-                                attachment_chunk: Some(chunk_meta),
-                            }
+                            let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                            r.attachment_chunk = Some(chunk_meta);
+                            r
                         }
                         Err(e) => RemoteRpcResp::err(format!("{e:#}")),
                     }
                 } else {
                     RemoteRpcResp::err("TalkPass P2P fájlkiszolgáló nincs inicializálva.")
+                }
+            }
+            RemoteRpcOp::WakeDisplay => {
+                if !allow_control {
+                    RemoteRpcResp::err("Ez a megosztás csak megtekintési módban van (vezérlés tiltva).")
+                } else {
+                    let (msg, displays, perms, active_cnt, asleep) =
+                        tokio::task::spawn_blocking(move || {
+                            let msg = wake_local_display().unwrap_or_else(|e| format!("{e:#}"));
+                            (
+                                msg,
+                                backend.list_displays(),
+                                host_permissions(),
+                                active_display_count(),
+                                any_display_asleep(),
+                            )
+                        })
+                        .await
+                        .unwrap_or_else(|e| {
+                            (
+                                e.to_string(),
+                                Vec::new(),
+                                HostPermissionStatus {
+                                    screen_recording: false,
+                                    accessibility: false,
+                                },
+                                0,
+                                false,
+                            )
+                        });
+                    let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                    r.text = msg;
+                    r.displays = displays;
+                    r.host_permissions = Some(perms);
+                    r.active_display_count = Some(active_cnt);
+                    r.display_asleep = Some(asleep);
+                    r
+                }
+            }
+            RemoteRpcOp::RequestPermission { kind } => {
+                if !allow_control {
+                    RemoteRpcResp::err("Ez a megosztás csak megtekintési módban van (vezérlés tiltva).")
+                } else {
+                    match tokio::task::spawn_blocking(move || request_host_permission(&kind)).await {
+                        Ok(Ok(perms)) => {
+                            let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                            r.host_permissions = Some(perms);
+                            r
+                        }
+                        Ok(Err(e)) => RemoteRpcResp::err(format!("{e:#}")),
+                        Err(e) => RemoteRpcResp::err(format!("{e}")),
+                    }
                 }
             }
         };
@@ -2006,19 +1983,13 @@ impl RemoteP2pNode {
             return Ok((
                 "self".to_string(),
                 code,
-                RemoteRpcResp {
-                    ok: true,
-                    error: String::new(),
-                    device_name: id.device_name,
-                    os: id.os,
-                    allow_control: true,
-                    displays,
-                    thumbs: Vec::new(),
-                    input_result: None,
-                    text: String::new(),
-                    mesh_peers: Vec::new(),
-                    queue_result: None,
-                    attachment_chunk: None,
+                {
+                    let mut r = RemoteRpcResp::ok_empty(id.device_name, id.os, true);
+                    r.displays = displays;
+                    r.host_permissions = Some(host_permissions());
+                    r.active_display_count = Some(active_display_count());
+                    r.display_asleep = Some(any_display_asleep());
+                    r
                 },
             ));
         }
@@ -2179,6 +2150,20 @@ mod tests {
             .unwrap();
         assert_eq!(cap6.displays.len(), 6);
         assert_eq!(bin6, b"JPEG_DISPLAY_6");
+
+        let (list_resp, _) = client
+            .call_peer(host.node_id(), None, RemoteRpcOp::ListDisplays)
+            .await
+            .unwrap();
+        assert_eq!(list_resp.displays.len(), 6);
+        assert!(list_resp.host_permissions.is_some());
+
+        let (wake_resp, _) = client
+            .call_peer(host.node_id(), None, RemoteRpcOp::WakeDisplay)
+            .await
+            .unwrap();
+        assert!(wake_resp.ok);
+        assert!(wake_resp.host_permissions.is_some());
 
         let (_, _) = client
             .call_peer(

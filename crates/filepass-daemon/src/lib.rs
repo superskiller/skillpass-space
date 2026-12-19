@@ -1122,6 +1122,7 @@ fn build_router_and_state(
             "/api/remote/permissions/request",
             post(suite::remote_request_permission_handler),
         )
+        .route("/api/remote/wake", post(suite::remote_wake_display_handler))
         .route("/api/remote/displays", get(suite::remote_displays_handler))
         .route("/api/remote/share-code/create", post(suite::remote_share_code_create_handler))
         .route("/api/remote/share-code/join", post(suite::remote_share_code_join_handler))

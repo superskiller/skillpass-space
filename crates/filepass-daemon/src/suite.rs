@@ -4142,9 +4142,22 @@ pub async fn remote_displays_handler(
         let displays = tokio::task::spawn_blocking(filepass_sync::list_local_displays)
             .await
             .unwrap_or_default();
+        let perms = tokio::task::spawn_blocking(filepass_sync::host_permissions)
+            .await
+            .ok();
+        let active_cnt = tokio::task::spawn_blocking(filepass_sync::active_display_count)
+            .await
+            .ok();
+        let asleep = tokio::task::spawn_blocking(filepass_sync::any_display_asleep)
+            .await
+            .ok();
         return Json(serde_json::json!({
             "peer": "self_host",
+            "allow_control": true,
             "displays": displays,
+            "host_permissions": perms,
+            "active_display_count": active_cnt,
+            "display_asleep": asleep,
         }))
         .into_response();
     }
@@ -4165,6 +4178,9 @@ pub async fn remote_displays_handler(
             "os": resp.os,
             "allow_control": resp.allow_control,
             "displays": resp.displays,
+            "host_permissions": resp.host_permissions,
+            "active_display_count": resp.active_display_count,
+            "display_asleep": resp.display_asleep,
         }))
         .into_response(),
         Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("{e:#}")),
@@ -4428,12 +4444,47 @@ pub async fn remote_screen_frame_handler(
 #[derive(Deserialize)]
 pub struct RequestRemotePermReq {
     pub kind: String,
+    #[serde(default)]
+    pub peer: Option<String>,
+    #[serde(default)]
+    pub code: Option<String>,
 }
 
 pub async fn remote_request_permission_handler(
+    State(state): State<AppState>,
     Json(req): Json<RequestRemotePermReq>,
 ) -> Response {
     let kind = req.kind;
+    if let Some(peer) = req.peer.as_deref()
+        && !is_self_remote_peer(&state, Some(peer))
+    {
+        return match state
+            .remote_p2p
+            .call_peer(
+                peer,
+                req.code.as_deref(),
+                filepass_sync::RemoteRpcOp::RequestPermission { kind },
+            )
+            .await
+        {
+            Ok((resp, _)) => {
+                let perms = resp.host_permissions.unwrap_or(filepass_sync::HostPermissionStatus {
+                    screen_recording: false,
+                    accessibility: false,
+                });
+                Json(serde_json::json!({
+                    "ok": resp.ok,
+                    "screen_recording": perms.screen_recording,
+                    "accessibility": perms.accessibility,
+                    "opened_settings": resp.ok,
+                    "error": resp.error,
+                }))
+                .into_response()
+            }
+            Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("{e:#}")),
+        };
+    }
+
     match tokio::task::spawn_blocking(move || filepass_sync::request_host_permission(&kind)).await {
         Ok(Ok(perms)) => Json(serde_json::json!({
             "ok": true,
@@ -4444,6 +4495,66 @@ pub async fn remote_request_permission_handler(
         .into_response(),
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+#[derive(Default, Deserialize)]
+pub struct RemoteWakeReq {
+    #[serde(default)]
+    pub peer: Option<String>,
+    #[serde(default)]
+    pub code: Option<String>,
+}
+
+pub async fn remote_wake_display_handler(
+    State(state): State<AppState>,
+    body: Option<Json<RemoteWakeReq>>,
+) -> Response {
+    let req = body.map(|b| b.0).unwrap_or_default();
+    if is_self_remote_peer(&state, req.peer.as_deref()) {
+        let _ = tokio::task::spawn_blocking(filepass_sync::wake_local_display).await;
+        let displays = tokio::task::spawn_blocking(filepass_sync::list_local_displays)
+            .await
+            .unwrap_or_default();
+        let perms = tokio::task::spawn_blocking(filepass_sync::host_permissions)
+            .await
+            .ok();
+        let active_cnt = tokio::task::spawn_blocking(filepass_sync::active_display_count)
+            .await
+            .ok();
+        let asleep = tokio::task::spawn_blocking(filepass_sync::any_display_asleep)
+            .await
+            .ok();
+        return Json(serde_json::json!({
+            "ok": true,
+            "displays": displays,
+            "host_permissions": perms,
+            "active_display_count": active_cnt,
+            "display_asleep": asleep,
+        }))
+        .into_response();
+    }
+
+    let peer_id = req.peer.unwrap_or_default();
+    match state
+        .remote_p2p
+        .call_peer(
+            &peer_id,
+            req.code.as_deref(),
+            filepass_sync::RemoteRpcOp::WakeDisplay,
+        )
+        .await
+    {
+        Ok((resp, _)) => Json(serde_json::json!({
+            "ok": resp.ok,
+            "error": resp.error,
+            "displays": resp.displays,
+            "host_permissions": resp.host_permissions,
+            "active_display_count": resp.active_display_count,
+            "display_asleep": resp.display_asleep,
+        }))
+        .into_response(),
+        Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("{e:#}")),
     }
 }
 

@@ -2476,6 +2476,12 @@ export interface RemoteDisplaysResponseDto {
   os?: string;
   allow_control?: boolean;
   displays: RemoteDisplayInfoDto[];
+  host_permissions?: {
+    screen_recording: boolean;
+    accessibility: boolean;
+  } | null;
+  active_display_count?: number | null;
+  display_asleep?: boolean | null;
 }
 
 export interface RemoteDeviceDto {

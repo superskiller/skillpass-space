@@ -147,6 +147,7 @@ import type {
   QueueJobExecuteResponseDto,
   QueueWorkerDto,
   RemoteDevicesResponseDto,
+  RemoteDisplayInfoDto,
   RemoteDisplaysResponseDto,
   RemoteHostDto,
   RoleAccessEvalResp,
@@ -2334,15 +2335,32 @@ export const api = {
     ),
   // RemotePass Enhanced Multi-Monitor & P2P
   listRemoteDevices: () => apiFetch<RemoteDevicesResponseDto>("/api/remote/devices"),
-  requestRemotePermission: (kind: "screen_recording" | "accessibility") =>
+  requestRemotePermission: (
+    kind: "screen_recording" | "accessibility",
+    peer?: string,
+    code?: string
+  ) =>
     apiFetch<{
       ok: boolean;
       screen_recording: boolean;
       accessibility: boolean;
       opened_settings?: boolean;
+      error?: string;
     }>("/api/remote/permissions/request", {
       method: "POST",
-      body: JSON.stringify({ kind }),
+      body: JSON.stringify({ kind, peer, code }),
+    }),
+  wakeRemoteDisplay: (peer?: string, code?: string) =>
+    apiFetch<{
+      ok: boolean;
+      error?: string;
+      displays?: RemoteDisplayInfoDto[];
+      host_permissions?: { screen_recording: boolean; accessibility: boolean } | null;
+      active_display_count?: number | null;
+      display_asleep?: boolean | null;
+    }>("/api/remote/wake", {
+      method: "POST",
+      body: JSON.stringify({ peer, code }),
     }),
   listRemoteDisplays: (peer?: string, code?: string) => {
     const qs = new URLSearchParams();

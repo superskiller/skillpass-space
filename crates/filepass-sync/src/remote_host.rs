@@ -120,6 +120,7 @@ mod mac_ffi {
         pub fn CGDisplayPixelsWide(display: CGDirectDisplayID) -> usize;
         pub fn CGDisplayPixelsHigh(display: CGDirectDisplayID) -> usize;
         pub fn CGDisplayIsMain(display: CGDirectDisplayID) -> u32;
+        pub fn CGDisplayIsAsleep(display: CGDirectDisplayID) -> u32;
         pub fn CGPreflightScreenCaptureAccess() -> bool;
         pub fn CGRequestScreenCaptureAccess() -> bool;
         pub fn CGWarpMouseCursorPosition(new_cursor_position: CGPoint) -> CGError;
@@ -454,6 +455,126 @@ fn scale_jpeg_in_place(tmp_path: &Path, max_width: u32) {
         .output();
 }
 
+pub fn active_display_count() -> u32 {
+    #[cfg(target_os = "macos")]
+    {
+        let mut ids = [0u32; 16];
+        let mut count = 0u32;
+        // SAFETY: Writes up to 16 active display IDs into stack buffer.
+        let rc = unsafe { mac_ffi::CGGetActiveDisplayList(16, ids.as_mut_ptr(), &mut count) };
+        if rc != 0 {
+            return 0;
+        }
+        count
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        list_local_displays().len() as u32
+    }
+}
+
+pub fn any_display_asleep() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let mut ids = [0u32; 16];
+        let mut count = 0u32;
+        let rc = unsafe { mac_ffi::CGGetActiveDisplayList(16, ids.as_mut_ptr(), &mut count) };
+        if rc != 0 || count == 0 {
+            return false;
+        }
+        for &did in &ids[..count.min(16) as usize] {
+            if unsafe { mac_ffi::CGDisplayIsAsleep(did) } != 0 {
+                return true;
+            }
+        }
+        false
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+pub fn wake_local_display() -> Result<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("caffeinate").args(["-u", "-t", "5"]).spawn();
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        Ok("Display wake signal sent (caffeinate -u)".to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok("ok".to_string())
+    }
+}
+
+fn local_host_label() -> String {
+    if let Ok(out) = Command::new("hostname").output() {
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !s.is_empty() {
+            return s;
+        }
+    }
+    std::env::var("HOSTNAME")
+        .or_else(|_| std::env::var("COMPUTERNAME"))
+        .unwrap_or_else(|_| "macOS host".to_string())
+}
+
+pub fn format_macos_capture_error(
+    host_name: &str,
+    idx: u32,
+    perms: HostPermissionStatus,
+    active_displays: u32,
+    asleep: bool,
+    is_app_bundle: bool,
+    stderr: &str,
+) -> String {
+    let clean_err = stderr.trim();
+    if !perms.screen_recording {
+        let bundle_hint = if !is_app_bundle {
+            " FIGYELEM: CLI/daemon bináris fut a /Applications/SkillPass Space.app helyett — az appot indítsd!"
+        } else {
+            ""
+        };
+        return format!(
+            "A(z) {host_name} gépen nincs aktív macOS Képernyőfelvétel jogosultság (Monitor {idx}). Ha már engedélyezted a Rendszerbeállításokban, kapcsold KI → BE a SkillPass Space-t ezen a gépen ({host_name}), majd teljesen lépj ki (⌘Q) és indítsd újra!{bundle_hint}"
+        );
+    }
+    if active_displays == 0 || asleep {
+        let suffix = if clean_err.is_empty() {
+            String::new()
+        } else {
+            format!(" [{clean_err}]")
+        };
+        return format!(
+            "A(z) {host_name} gépen a Képernyőfelvétel OK, de a kijelző alszik, zárolva van, vagy nincs fizikai monitor csatlakoztatva (headless Mac). Nyomd meg az Ébresztés gombot vagy csatlakoztass monitort / HDMI dummy plugot!{suffix}"
+        );
+    }
+    if !clean_err.is_empty() {
+        return format!("Képernyőfelvétel hiba ezen: {host_name} (Monitor {idx}) — {clean_err}");
+    }
+    format!(
+        "Képernyőfelvétel sikertelen ezen: {host_name} (Monitor {idx}). A jogosultság aktívnak látszik — zárd be (⌘Q) és indítsd újra a SkillPass Space-t a(z) {host_name} gépen."
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn try_screencapture_to(tmp_path: &Path, args: &[&str]) -> (bool, String) {
+    let _ = std::fs::remove_file(tmp_path);
+    match Command::new("screencapture").args(args).output() {
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let ok = out.status.success()
+                && tmp_path
+                    .metadata()
+                    .map(|m| m.is_file() && m.len() > 0)
+                    .unwrap_or(false);
+            (ok, err)
+        }
+        Err(e) => (false, e.to_string()),
+    }
+}
+
 pub fn capture_display_jpeg(display_index: u32, max_width: u32) -> Result<(u32, u32, Vec<u8>)> {
     let idx = display_index.max(1);
     let displays = list_local_displays();
@@ -467,17 +588,51 @@ pub fn capture_display_jpeg(display_index: u32, max_width: u32) -> Result<(u32, 
 
     #[cfg(target_os = "macos")]
     {
-        let tmp_path = capture_path_for(idx);
-        let d_arg = idx.to_string();
-        let out = Command::new("screencapture")
-            .args(["-x", "-t", "jpg", "-C", "-D", &d_arg, &tmp_path.to_string_lossy()])
-            .output()?;
-        if (!out.status.success() || !tmp_path.is_file()) && idx == 1 {
-            let _ = Command::new("screencapture")
-                .args(["-x", "-t", "jpg", "-C", "-m", &tmp_path.to_string_lossy()])
-                .output();
+        let perms = host_permissions();
+        let active_cnt = active_display_count();
+        let asleep = any_display_asleep();
+        if asleep || active_cnt == 0 {
+            let _ = Command::new("caffeinate").args(["-u", "-t", "3"]).spawn();
+            std::thread::sleep(std::time::Duration::from_millis(250));
         }
-        if tmp_path.is_file() {
+
+        let tmp_path = capture_path_for(idx);
+        let tmp_str = tmp_path.to_string_lossy().into_owned();
+        let d_arg = idx.to_string();
+
+        let mut last_err = String::new();
+        let (mut ok, e1) = try_screencapture_to(&tmp_path, &["-x", "-t", "jpg", "-C", "-D", &d_arg, &tmp_str]);
+        if !e1.is_empty() {
+            last_err = e1;
+        }
+        if !ok {
+            let (ok2, e2) = try_screencapture_to(&tmp_path, &["-x", "-t", "jpg", "-D", &d_arg, &tmp_str]);
+            ok = ok2;
+            if !e2.is_empty() {
+                last_err = e2;
+            }
+        }
+        if !ok && idx == 1 {
+            let (ok3, e3) = try_screencapture_to(&tmp_path, &["-x", "-t", "jpg", "-m", &tmp_str]);
+            ok = ok3;
+            if !e3.is_empty() {
+                last_err = e3;
+            }
+        }
+        if !ok {
+            let _ = Command::new("caffeinate").args(["-u", "-t", "3"]).spawn();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let (ok4, e4) = if idx == 1 {
+                try_screencapture_to(&tmp_path, &["-x", "-t", "jpg", "-m", &tmp_str])
+            } else {
+                try_screencapture_to(&tmp_path, &["-x", "-t", "jpg", "-D", &d_arg, &tmp_str])
+            };
+            ok = ok4;
+            if !e4.is_empty() {
+                last_err = e4;
+            }
+        }
+        if ok && tmp_path.is_file() {
             scale_jpeg_in_place(&tmp_path, max_width);
             let bytes = std::fs::read(&tmp_path)?;
             let _ = std::fs::remove_file(&tmp_path);
@@ -486,8 +641,22 @@ pub fn capture_display_jpeg(display_index: u32, max_width: u32) -> Result<(u32, 
             }
         }
         let _ = std::fs::remove_file(&tmp_path);
+        let is_app_bundle = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().contains(".app/Contents/MacOS/"))
+            .unwrap_or(false);
+        let host_name = local_host_label();
         bail!(
-            "Képernyőfelvétel sikertelen (Monitor {idx}). macOS: Rendszerbeállítások -> Adatvédelem és biztonság -> Képernyőfelvétel engedélyezése szükséges."
+            "{}",
+            format_macos_capture_error(
+                &host_name,
+                idx,
+                perms,
+                active_display_count(),
+                any_display_asleep(),
+                is_app_bundle,
+                &last_err,
+            )
         );
     }
 
@@ -1113,5 +1282,66 @@ pub fn send_local_input(ev: &RemoteInputEvent) -> RemoteInputResult {
                 ev.action, ev.x_pct, ev.y_pct
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn macos_capture_error_reports_missing_permission_and_cli_warning() {
+        let msg = format_macos_capture_error(
+            "Kerek-Mac-Studio",
+            1,
+            HostPermissionStatus {
+                screen_recording: false,
+                accessibility: true,
+            },
+            1,
+            false,
+            false,
+            "could not create image from display",
+        );
+        assert!(msg.contains("Kerek-Mac-Studio"));
+        assert!(msg.contains("KI → BE"));
+        assert!(msg.contains("CLI/daemon"));
+    }
+
+    #[test]
+    fn macos_capture_error_reports_headless_or_asleep_display() {
+        let msg = format_macos_capture_error(
+            "Kerek-Mac-Studio",
+            1,
+            HostPermissionStatus {
+                screen_recording: true,
+                accessibility: true,
+            },
+            0,
+            true,
+            true,
+            "no display",
+        );
+        assert!(msg.contains("Képernyőfelvétel OK"));
+        assert!(msg.contains("HDMI dummy"));
+        assert!(msg.contains("no display"));
+    }
+
+    #[test]
+    fn macos_capture_error_passes_through_stderr() {
+        let msg = format_macos_capture_error(
+            "Kerek-Mac-Studio",
+            2,
+            HostPermissionStatus {
+                screen_recording: true,
+                accessibility: true,
+            },
+            2,
+            false,
+            true,
+            "invalid display 2",
+        );
+        assert!(msg.contains("Monitor 2"));
+        assert!(msg.contains("invalid display 2"));
     }
 }

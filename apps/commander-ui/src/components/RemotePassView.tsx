@@ -115,6 +115,13 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
   const [lastInputNote, setLastInputNote] = useState("");
   const [showPermGuide, setShowPermGuide] = useState(false);
   const [permBusy, setPermBusy] = useState(false);
+  const [remotePerms, setRemotePerms] = useState<{
+    screen_recording: boolean;
+    accessibility: boolean;
+  } | null>(null);
+  const [remoteActiveDisplays, setRemoteActiveDisplays] = useState<number | null>(null);
+  const [remoteDisplayAsleep, setRemoteDisplayAsleep] = useState(false);
+  const [wakingRemote, setWakingRemote] = useState(false);
 
   // 12-digit share / join state
   const [allowControlNew, setAllowControlNew] = useState(true);
@@ -183,6 +190,9 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
       setSingleError("");
       setWallFrames([]);
       setSingleFrameUrl("");
+      setRemotePerms(null);
+      setRemoteActiveDisplays(null);
+      setRemoteDisplayAsleep(false);
 
       try {
         let list = initialDisplays;
@@ -194,6 +204,11 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
             resolvedTarget = { ...nextTarget, allowControl: resp.allow_control };
             setTarget(resolvedTarget);
           }
+          if (resp.host_permissions) setRemotePerms(resp.host_permissions);
+          if (typeof resp.active_display_count === "number") {
+            setRemoteActiveDisplays(resp.active_display_count);
+          }
+          setRemoteDisplayAsleep(Boolean(resp.display_asleep));
         }
         setDisplays(list);
         if (list.length > 1) {
@@ -680,6 +695,57 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
     return map;
   }, [wallFrames]);
 
+  const handleWakeRemote = useCallback(async () => {
+    if (!target) return;
+    setWakingRemote(true);
+    try {
+      const res = await api.wakeRemoteDisplay(target.peerId, target.shareCode);
+      if (res.host_permissions) setRemotePerms(res.host_permissions);
+      if (typeof res.active_display_count === "number") {
+        setRemoteActiveDisplays(res.active_display_count);
+      }
+      setRemoteDisplayAsleep(Boolean(res.display_asleep));
+      if (res.displays && res.displays.length > 0) setDisplays(res.displays);
+      setSingleError("");
+      setWallError("");
+      onShowToast(
+        trf("Ébresztőjel elküldve: {0}. Újrapróbálkozás…", "Wake signal sent to {0}. Retrying…", [
+          target.name,
+        ])
+      );
+    } catch (err) {
+      onShowToast(trf("Ébresztési hiba: {0}", "Wake error: {0}", [String(err)]));
+    } finally {
+      setWakingRemote(false);
+    }
+  }, [onShowToast, target, trf]);
+
+  const handleRequestRemoteHostPerm = useCallback(
+    async (kind: "screen_recording" | "accessibility") => {
+      if (!target) return;
+      setPermBusy(true);
+      try {
+        const res = await api.requestRemotePermission(kind, target.peerId, target.shareCode);
+        setRemotePerms({
+          screen_recording: res.screen_recording,
+          accessibility: res.accessibility,
+        });
+        onShowToast(
+          trf(
+            "Beállítások megnyitva ezen a gépen: {0}",
+            "Opened System Settings on {0}",
+            [target.name]
+          )
+        );
+      } catch (err) {
+        onShowToast(trf("Engedélykérés hiba: {0}", "Permission request error: {0}", [String(err)]));
+      } finally {
+        setPermBusy(false);
+      }
+    },
+    [onShowToast, target, trf]
+  );
+
   const ownCount = devicesResp?.own_devices.length ?? 0;
 
   return (
@@ -752,7 +818,8 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
           <div className="rem-status-bar">
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13 }}>
-              <strong>{tr("Ez a gép:", "This machine:")}</strong> {devicesResp.self_device.name} (
+              <strong>{tr("Ez a gép (vezérlő):", "This machine (controller):")}</strong>{" "}
+              {devicesResp.self_device.name} (
               {devicesResp.self_display_count ?? 1}{" "}
               {(devicesResp.self_display_count ?? 1) === 1
                 ? tr("monitor", "display")
@@ -1019,9 +1086,44 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
               {selectedDisplay === "all" && wallLatencyMs > 0 && (
                 <span className="pill-badge">{wallLatencyMs} ms</span>
               )}
+              {remotePerms && !remotePerms.screen_recording && (
+                <button
+                  type="button"
+                  className="pill-badge warn clickable"
+                  disabled={permBusy}
+                  onClick={() => void handleRequestRemoteHostPerm("screen_recording")}
+                >
+                  {trf("⚠ {0}: Képernyőfelvétel kell", "⚠ {0}: Screen Recording needed", [target.name])}
+                </button>
+              )}
+              {remotePerms && !remotePerms.accessibility && (
+                <button
+                  type="button"
+                  className="pill-badge warn clickable"
+                  disabled={permBusy}
+                  onClick={() => void handleRequestRemoteHostPerm("accessibility")}
+                >
+                  {trf("⚠ {0}: Accessibility kell", "⚠ {0}: Accessibility needed", [target.name])}
+                </button>
+              )}
+              {(remoteDisplayAsleep || remoteActiveDisplays === 0) && (
+                <span className="pill-badge warn">
+                  {tr("Kijelző alszik / Headless", "Display asleep / Headless")}
+                </span>
+              )}
             </div>
 
             <div className="rem-stage-controls">
+              <button
+                type="button"
+                className="btn-xs"
+                disabled={wakingRemote || !target.allowControl}
+                onClick={() => void handleWakeRemote()}
+                title={tr("Alvó kijelző ébresztése a távoli gépen", "Wake asleep display on remote machine")}
+              >
+                <RefreshCw size={12} className={wakingRemote ? "spin" : ""} />{" "}
+                {tr("Ébresztés", "Wake")}
+              </button>
               {isMobileController && (
                 <button
                   type="button"
@@ -1252,9 +1354,68 @@ export const RemotePassView: React.FC<RemotePassViewProps> = ({
                     }}
                   />
                 ) : (
-                  <div style={{ color: "#94a3b8", padding: 36, textAlign: "center" }}>
-                    {singleError ||
-                      trf("Monitor #{0} élő képkocka betöltése…", "Loading live frame for display #{0}…", [selectedDisplay])}
+                  <div
+                    style={{
+                      color: "#cbd5e1",
+                      padding: "28px 24px",
+                      textAlign: "center",
+                      maxWidth: 680,
+                      margin: "0 auto",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
+                    <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>
+                      {singleError ||
+                        trf(
+                          "Monitor #{0} élő képkocka betöltése…",
+                          "Loading live frame for display #{0}…",
+                          [selectedDisplay]
+                        )}
+                    </div>
+                    {singleError && (
+                      <>
+                        <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.45 }}>
+                          {trf(
+                            "Fontos: a fenti zöld jelvények csak EZT a vezérlő gépet mutatják. A képernyőmegosztási engedélyt a távoli „{0}” gépen kell ellenőrizni (KI → BE, majd ⌘Q újraindítás).",
+                            "Note: the green badges above reflect THIS controller only. Verify Screen Recording on the remote \"{0}\" machine (toggle OFF → ON, then Quit & Reopen).",
+                            [target.name]
+                          )}
+                        </div>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+                          <button
+                            type="button"
+                            className="btn-sm primary"
+                            disabled={wakingRemote || !target.allowControl}
+                            onClick={() => void handleWakeRemote()}
+                          >
+                            <RefreshCw size={13} className={wakingRemote ? "spin" : ""} />{" "}
+                            {tr("Képernyő ébresztése", "Wake Display")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-sm"
+                            disabled={permBusy || !target.allowControl}
+                            onClick={() => void handleRequestRemoteHostPerm("screen_recording")}
+                          >
+                            <ExternalLink size={13} />{" "}
+                            {trf("Engedély megnyitása ({0})", "Open Settings ({0})", [target.name])}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-sm"
+                            onClick={() => {
+                              setSingleError("");
+                              setPaused(false);
+                            }}
+                          >
+                            <RefreshCw size={13} /> {tr("Újrapróbálás", "Retry")}
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
