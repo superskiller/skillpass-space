@@ -514,11 +514,13 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   return (
     <div
       className={`sp-deck-backdrop ${isMobile ? "mobile" : ""}`}
+      data-testid="space-deck-backdrop"
       onClick={onClose}
       role="presentation"
     >
       <div
         className={`sp-deck-panel ${isMobile ? "mobile-sheet" : "desktop-drawer"}`}
+        data-testid="space-deck-panel"
         style={isMobile && dragOffsetY > 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
@@ -599,7 +601,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
         </div>
 
         {/* Scrollable Deck Body */}
-        <div className="sp-deck-body">
+        <div className="sp-deck-body" data-testid="space-deck-body">
           {/* Mobile Workspace Switcher Strip (1-tap switch & create on Tab 1) */}
           {isMobile && activeTab === "apps" && (
             <div className="mobile-drawer-workspaces" data-mobile-workspace-strip style={{ marginBottom: 10 }}>
@@ -1572,8 +1574,6 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
             <span className="muted-sm">Esc · ⌘⇧Space</span>
           </div>
         )}
-
-        {!isMobile && <div className="sp-spectrum-bar sp-deck-bottom-spectrum" aria-hidden="true" />}
       </div>
     </div>
   );

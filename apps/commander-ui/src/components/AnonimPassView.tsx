@@ -1079,7 +1079,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
               <button
                 type="button"
                 className="btn-primary"
-                style={{ height: 38, padding: "0 18px" }}
+                style={{ minHeight: 38, height: "auto", padding: "8px 14px", maxWidth: "100%", whiteSpace: "normal", textAlign: "center", lineHeight: 1.25 }}
                 disabled={processing}
                 onClick={async () => {
                   setWizardStep(3);

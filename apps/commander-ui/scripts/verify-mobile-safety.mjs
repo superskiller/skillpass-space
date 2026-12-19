@@ -164,6 +164,22 @@ const checks = [
       return hasPrimaryHover && !hasUnguardedSmHover;
     })(),
   },
+  {
+    name: "Space Control Deck anchors dynamically to --sp-topbar-bottom with overflow: hidden (no hardcoded top: 48px)",
+    ok: (() => {
+      const deckCss = fs.readFileSync(
+        path.join(rootDir, "src/styles/space-deck.css"),
+        "utf8"
+      );
+      const m = deckCss.match(/\.sp-deck-backdrop\s*\{([\s\S]*?)\}/);
+      if (!m) return false;
+      return (
+        m[1].includes("var(--sp-topbar-bottom") &&
+        m[1].includes("overflow: hidden") &&
+        !m[1].includes("top: 48px")
+      );
+    })(),
+  },
 ];
 
 let failed = 0;

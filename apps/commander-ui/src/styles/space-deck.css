@@ -461,8 +461,9 @@
 .sp-deck-backdrop {
   position: fixed;
   inset: 0;
-  top: 48px;
+  top: var(--sp-topbar-bottom, 54px);
   z-index: 80;
+  overflow: hidden;
   background: rgba(15, 23, 42, 0.22);
   backdrop-filter: blur(3px);
   display: flex;
@@ -483,7 +484,8 @@
 .sp-deck-panel {
   width: 100%;
   max-width: 100%;
-  max-height: min(74vh, 680px);
+  height: auto;
+  max-height: calc(100dvh - var(--sp-topbar-bottom, 54px) - 8px);
   display: flex;
   flex-direction: column;
   background: var(--panel, #ffffff);
@@ -594,15 +596,15 @@
 
 .sp-deck-apps-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 2.35fr) minmax(240px, 0.85fr);
+  gap: 14px;
 }
 
 .sp-deck-col-main,
 .sp-deck-col-side {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -627,20 +629,21 @@
 
 .sp-deck-mod-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 7px;
 }
 
 .sp-deck-mod-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 9px 11px;
-  border-radius: 11px;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--panel, #ffffff);
   box-shadow: var(--shadow-sm);
+  min-width: 0;
   transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
@@ -1650,12 +1653,100 @@
 
 @keyframes spDeckSlideDown {
   from {
-    opacity: 0;
-    transform: translateY(-10px);
+    opacity: 0.96;
+    transform: translateY(-100%);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Responsive Compact Desktop Density — all 28 apps fit without scrolling */
+@media (max-width: 1279px), (max-height: 760px) {
+  .sp-deck-backdrop:not(.mobile) .sp-deck-top {
+    padding: 6px 12px;
+    gap: 8px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-search {
+    height: 30px;
+    min-width: 180px;
+    flex: 1 1 200px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-tab {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-body {
+    padding: 8px 12px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-footer {
+    padding: 5px 12px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-apps-grid {
+    gap: 10px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-col-main,
+  .sp-deck-backdrop:not(.mobile) .sp-deck-col-side {
+    gap: 6px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-mod-grid {
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 5px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-mod-card {
+    padding: 5px 7px;
+    gap: 4px;
+    border-radius: 8px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-mod-card .sp-app-icon-badge {
+    width: 24px !important;
+    height: 24px !important;
+    border-radius: 6px !important;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-mod-card .sp-app-icon-badge svg {
+    width: 13px;
+    height: 13px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-mod-launch {
+    gap: 6px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-mod-launch strong {
+    font-size: 11.5px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-mod-text > span {
+    display: none;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-star {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    padding: 0;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-web-row {
+    padding: 4px 8px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-web-meta > span {
+    display: none;
+  }
+}
+
+@media (max-width: 1079px) {
+  .sp-deck-backdrop:not(.mobile) .sp-deck-apps-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-col-side .sp-deck-web-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-col-side .sp-deck-web-row {
+    flex: 0 1 auto;
+    max-width: 210px;
+  }
+  .sp-deck-backdrop:not(.mobile) .sp-deck-col-side .sp-deck-sec-head {
+    margin-top: 2px !important;
   }
 }
 

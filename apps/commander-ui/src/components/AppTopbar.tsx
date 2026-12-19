@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -269,6 +269,31 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   );
   const [egressAudit, setEgressAudit] = useState<NetworkEgressAuditDto | null>(null);
   const [talkShortcutHint, setTalkShortcutHint] = useState<string>("Alt+Shift+Space");
+  const topbarRef = useRef<HTMLElement | null>(null);
+  const spectrumBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const updateTopbarBottom = () => {
+      const anchor = spectrumBarRef.current ?? topbarRef.current;
+      if (!anchor) return;
+      const bottom = Math.max(0, Math.round(anchor.getBoundingClientRect().bottom));
+      document.documentElement.style.setProperty("--sp-topbar-bottom", `${bottom}px`);
+    };
+    updateTopbarBottom();
+    const rafId = window.requestAnimationFrame(updateTopbarBottom);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(updateTopbarBottom);
+      if (topbarRef.current) ro.observe(topbarRef.current);
+      if (spectrumBarRef.current) ro.observe(spectrumBarRef.current);
+    }
+    window.addEventListener("resize", updateTopbarBottom);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener("resize", updateTopbarBottom);
+    };
+  }, [deckOpen, isMobile, zenStripHidden]);
 
   useEffect(() => {
     void getGlobalShortcuts()
@@ -497,7 +522,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   if (isMobile) {
     return (
       <div className="sp-chrome-header" data-sync-state={spectrumState}>
-        <header className="app-topbar app-topbar-mobile">
+        <header ref={topbarRef} className="app-topbar app-topbar-mobile">
           <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, flex: 1, overflow: "hidden" }}>
             <div className="sp-brand-logo-col mobile">
               <button
@@ -618,8 +643,14 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             />
           </div>
         </header>
+        <div
+          ref={spectrumBarRef}
+          className="sp-spectrum-bar"
+          data-testid="topbar-spectrum-bar"
+          data-state={spectrumState}
+          aria-hidden="true"
+        />
         <SpaceDeckDrawer {...deckProps} />
-        <div className="sp-spectrum-bar" data-state={spectrumState} aria-hidden="true" />
       </div>
     );
   }
@@ -627,7 +658,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   return (
     <div className="sp-chrome-header" data-sync-state={spectrumState}>
       {/* Row 1: Unified Space Header (Empty background stays OS window drag zone) */}
-      <header className="app-topbar" data-tauri-drag-region>
+      <header ref={topbarRef} className="app-topbar" data-tauri-drag-region>
         <div className="app-brand">
           <div className="sp-brand-logo-col">
             <button
@@ -980,11 +1011,15 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
         </div>
       </header>
 
-      {/* Expandable Space Control Deck + Riding Spectrum Ribbon */}
+      {/* Always-visible Spectrum Ribbon + Expandable Space Control Deck underneath */}
+      <div
+        ref={spectrumBarRef}
+        className="sp-spectrum-bar"
+        data-testid="topbar-spectrum-bar"
+        data-state={spectrumState}
+        aria-hidden="true"
+      />
       <SpaceDeckDrawer {...deckProps} />
-      {!deckOpen && (
-        <div className="sp-spectrum-bar" data-state={spectrumState} aria-hidden="true" />
-      )}
 
       {/* Row 2: Slim Workspace Strip & Contextual Actions (Collapsible via Zen toggle) */}
       {!zenStripHidden && (

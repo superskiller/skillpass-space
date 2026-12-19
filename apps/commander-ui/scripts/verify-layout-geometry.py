@@ -1305,6 +1305,80 @@ def main() -> int:
                         ctx.close()
                         print(f"PASS: [{lang}] {vp_label} — {len(desktop_views)} apps + SpaceDeck (0 overlaps, 0 clipping, 0 overflow)")
 
+                # Dedicated Space Control Deck P0 Multi-Viewport Audit (1440x900, 1100x720, 900x640, 768x600)
+                deck_viewports = [
+                    (1440, 900, "Deck 1440x900"),
+                    (1100, 720, "Deck 1100x720"),
+                    (900, 640, "Deck 900x640"),
+                    (768, 600, "Deck 768x600"),
+                ]
+                for lang in ("hu", "tr"):
+                    for vw, vh, vp_label in deck_viewports:
+                        dctx = browser.new_context(viewport={"width": vw, "height": vh})
+                        dpage = dctx.new_page()
+                        derrors = []
+                        dpage.on("pageerror", lambda err: derrors.append(str(err)))
+                        install_mock_daemon_routes(dpage)
+                        dpage.add_init_script(
+                            f"""
+                            localStorage.setItem("filepass2-lang", {json.dumps(lang)});
+                            localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({{
+                                accepted: true,
+                                terms_version: "2026.05-alpha"
+                            }}));
+                            """
+                        )
+                        dpage.goto(base_url, wait_until="domcontentloaded")
+                        dpage.wait_for_selector(".app-topbar", timeout=10000)
+                        dpage.wait_for_timeout(160)
+                        dpage.locator(".sp-deck-trigger-btn").first.click()
+                        dpage.wait_for_selector("[data-testid='space-deck-panel']", timeout=5000)
+                        dpage.wait_for_timeout(280)
+
+                        check = dpage.evaluate(
+                            """
+                            () => {
+                              const spec = document.querySelector("[data-testid='topbar-spectrum-bar']");
+                              const backdrop = document.querySelector("[data-testid='space-deck-backdrop']");
+                              const body = document.querySelector("[data-testid='space-deck-body']");
+                              const cards = Array.from(document.querySelectorAll(".sp-deck-mod-card"));
+                              const specRect = spec ? spec.getBoundingClientRect() : null;
+                              const bdRect = backdrop ? backdrop.getBoundingClientRect() : null;
+                              const bodyRect = body ? body.getBoundingClientRect() : null;
+                              const clippedCards = [];
+                              for (const c of cards) {
+                                const r = c.getBoundingClientRect();
+                                const title = (c.textContent || "").trim().slice(0, 24);
+                                if (!bodyRect || r.top < bodyRect.top - 1 || r.bottom > bodyRect.bottom + 1 || r.bottom > window.innerHeight + 1) {
+                                  clippedCards.push({ title, top: Math.round(r.top), bottom: Math.round(r.bottom), bodyBottom: bodyRect ? Math.round(bodyRect.bottom) : 0, vh: window.innerHeight });
+                                }
+                              }
+                              return {
+                                specVisible: Boolean(specRect && specRect.height > 0),
+                                specBottom: specRect ? Math.round(specRect.bottom) : -1,
+                                bdTop: bdRect ? Math.round(bdRect.top) : -1,
+                                totalCards: cards.length,
+                                clippedCards,
+                              };
+                            }
+                            """
+                        )
+                        if not check["specVisible"]:
+                            raise AssertionError(f"[{lang} | {vp_label}] Spectrum bar is missing or hidden when Space Control Deck opens")
+                        if abs(check["bdTop"] - check["specBottom"]) > 2:
+                            raise AssertionError(
+                                f"[{lang} | {vp_label}] Deck backdrop top ({check['bdTop']}px) != spectrum bar bottom ({check['specBottom']}px)"
+                            )
+                        if check["totalCards"] < 25:
+                            raise AssertionError(f"[{lang} | {vp_label}] Expected >=25 app cards, got {check['totalCards']}")
+                        if check["clippedCards"]:
+                            raise AssertionError(
+                                f"[{lang} | {vp_label}] {len(check['clippedCards'])}/{check['totalCards']} app cards clipped/hidden: {check['clippedCards'][:5]}"
+                            )
+                        audit_page(dpage, derrors, f"{lang} | {vp_label} | SpaceDeck-P0")
+                        dctx.close()
+                        print(f"PASS: [{lang}] {vp_label} — spectrum seam gap={check['bdTop'] - check['specBottom']}px, {check['totalCards']}/{check['totalCards']} app cards visible")
+
                 # Mobile 360x800 + 390x844 geometry audit (Turkish longest strings + Hungarian)
                 for vw, vh in [(360, 800), (390, 844)]:
                     vp_tag = f"Mobile {vw}x{vh}"
