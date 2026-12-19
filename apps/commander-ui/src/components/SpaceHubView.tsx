@@ -25,7 +25,7 @@ import { api, getLocalShareUrl, openExternalBrowserUrl } from "../api/client";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
 import { AdvancedDisclosure } from "./AdvancedDisclosure";
-import { KitCard, KitEmptyState, KitTruncate } from "./DesignKit";
+import { KitCard, KitEmptyState, KitOptionToggleCard, KitTruncate } from "./DesignKit";
 import { AppIconBadge } from "../utils/appIcons";
 import { renderQrPngDataUrl } from "../utils/qrCode";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
@@ -82,7 +82,17 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
   const [shareUri, setShareUri] = useState(pendingShareUri || "");
   const [sharePerm, setSharePerm] = useState<"download" | "view" | "edit">("download");
   const [shareMaxDl, setShareMaxDl] = useState(0);
+  const [sharePublishCloud, setSharePublishCloud] = useState(true);
+  const [shareRequireLogin, setShareRequireLogin] = useState(false);
+  const [shareExpiresHours, setShareExpiresHours] = useState(168);
+  const [creatingShare, setCreatingShare] = useState(false);
   const [qrPreview, setQrPreview] = useState<{ name: string; url: string; dataUrl: string } | null>(null);
+
+  useEffect(() => {
+    if (pendingShareUri) {
+      setShareUri(pendingShareUri);
+    }
+  }, [pendingShareUri]);
 
   // ContactsPass
   const [contacts, setContacts] = useState<ContactDto[]>(() => hubCache?.contacts ?? []);
@@ -243,17 +253,39 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
             style={{ borderLeft: "3px solid #2563eb", gap: 14 }}
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!shareUri.trim()) return;
-              const created = await api.createShareLink({
-                target_uri: shareUri.trim(),
-                permission: sharePerm,
-                max_downloads: shareMaxDl,
-              });
-              setShares((prev) => [created, ...prev]);
-              setShareUri("");
-              onShowToast(
-                trf("Megosztási link létrehozva: {0}", "Share link created: {0}", [created.public_url])
-              );
+              if (!shareUri.trim() || creatingShare) return;
+              setCreatingShare(true);
+              try {
+                const created = await api.createShareLink({
+                  target_uri: shareUri.trim(),
+                  permission: sharePerm,
+                  max_downloads: shareMaxDl,
+                  expires_in_hours: shareExpiresHours,
+                  publish_cloud: sharePublishCloud,
+                  require_skillpass_login: sharePublishCloud ? shareRequireLogin : false,
+                });
+                setShares((prev) => [created, ...prev]);
+                setShareUri("");
+                if (created.cloud_published && created.public_url) {
+                  onShowToast(
+                    trf("Publikus shr.skillpass.space link kész: {0}", "Public shr.skillpass.space link ready: {0}", [
+                      created.public_url,
+                    ])
+                  );
+                } else if (created.cloud_error) {
+                  onShowToast(
+                    trf("Helyi LAN link kész (felhős megjegyzés: {0})", "Local LAN link ready (cloud note: {0})", [
+                      created.cloud_error,
+                    ])
+                  );
+                } else {
+                  onShowToast(tr("Helyi LAN megosztási link létrehozva.", "Local LAN share link created."));
+                }
+              } catch (err) {
+                onShowToast(String(err));
+              } finally {
+                setCreatingShare(false);
+              }
             }}
           >
             <div>
@@ -338,31 +370,85 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
               </div>
             </div>
 
-            {/* Step 3: Limits & Create */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {/* Step 3: Delivery, Security & Limits */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <span className="sp-field-label">
-                {tr("3. Letöltési limit & link létrehozása", "3. Download Limit & Create")}
+                {tr("3. Megosztás módja, biztonság & limitek", "3. Delivery Mode, Security & Limits")}
               </span>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
+                <KitOptionToggleCard
+                  checked={sharePublishCloud}
+                  onChange={setSharePublishCloud}
+                  icon={<Cloud size={15} />}
+                  iconBg="rgba(37,99,235,0.12)"
+                  iconColor="#2563eb"
+                  title={tr("Publikus shr.skillpass.space (+ LAN)", "Public shr.skillpass.space (+ LAN)")}
+                  description={tr(
+                    "Feltölti az EU S3 tárba (max. 50 MB, mappából ZIP), így bárhonnan megnyitható. A fogadónak ajánlja a SkillPass.ID belépést.",
+                    "Uploads to EU S3 (max 50 MB, folders zipped) for access anywhere. Recommends SkillPass.ID login to recipients."
+                  )}
+                />
+                {sharePublishCloud && (
+                  <KitOptionToggleCard
+                    checked={shareRequireLogin}
+                    onChange={setShareRequireLogin}
+                    icon={<ShieldCheck size={15} />}
+                    iconBg="rgba(16,185,129,0.12)"
+                    iconColor="#10b981"
+                    title={tr("Kötelező SkillPass.ID belépés", "Require SkillPass.ID Login")}
+                    description={tr(
+                      "Bekapcsolva csak belépett SkillPass.ID felhasználó töltheti le, és automatikusan a fiókjához társítjuk.",
+                      "When ON, only signed-in SkillPass.ID users can download and save it to their account."
+                    )}
+                  />
+                )}
+              </div>
               <div className="sp-toolbar-wrap" style={{ justifyContent: "space-between" }}>
-                <div className="sp-filter-bar">
-                  {[
-                    { val: 0, lbl: tr("Korlátlan", "Unlimited") },
-                    { val: 1, lbl: tr("1× egyszeri", "1× Once") },
-                    { val: 5, lbl: "5×" },
-                    { val: 25, lbl: "25×" },
-                  ].map((p) => (
-                    <button
-                      key={p.val}
-                      type="button"
-                      className={`sp-filter-pill${shareMaxDl === p.val ? " active" : ""}`}
-                      onClick={() => setShareMaxDl(p.val)}
-                    >
-                      {p.lbl}
-                    </button>
-                  ))}
+                <div className="sp-toolbar-wrap">
+                  <div className="sp-filter-bar">
+                    {[
+                      { val: 0, lbl: tr("Korlátlan", "Unlimited") },
+                      { val: 1, lbl: tr("1× egyszeri", "1× Once") },
+                      { val: 5, lbl: "5×" },
+                      { val: 25, lbl: "25×" },
+                    ].map((p) => (
+                      <button
+                        key={p.val}
+                        type="button"
+                        className={`sp-filter-pill${shareMaxDl === p.val ? " active" : ""}`}
+                        onClick={() => setShareMaxDl(p.val)}
+                      >
+                        {p.lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="sp-filter-bar">
+                    {[
+                      { val: 24, lbl: tr("24 óra", "24h") },
+                      { val: 168, lbl: tr("7 nap", "7d") },
+                      { val: 720, lbl: tr("30 nap", "30d") },
+                    ].map((ex) => (
+                      <button
+                        key={ex.val}
+                        type="button"
+                        className={`sp-filter-pill${shareExpiresHours === ex.val ? " active" : ""}`}
+                        onClick={() => setShareExpiresHours(ex.val)}
+                      >
+                        {ex.lbl}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <button type="submit" className="btn-primary" style={{ height: 38, padding: "0 18px" }}>
-                  <Link2 size={14} /> {tr("Biztonságos link létrehozása", "Create Secure Link")}
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={creatingShare}
+                  style={{ height: 38, padding: "0 18px" }}
+                >
+                  {creatingShare ? <RefreshCw size={14} className="spin" /> : <Link2 size={14} />}{" "}
+                  {creatingShare
+                    ? tr("Feltöltés & link készítés…", "Uploading & creating link…")
+                    : tr("Biztonságos link létrehozása", "Create Secure Link")}
                 </button>
               </div>
               <AdvancedDisclosure
@@ -437,10 +523,12 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                 )}
               />
             ) : (
-              shares.map((s) => (
+              shares.map((s) => {
+                const isLiveCloud = Boolean(s.cloud_published && s.public_url);
+                return (
                 <KitCard
                   key={s.id}
-                  accentColor={s.revoked ? "#64748b" : "#10b981"}
+                  accentColor={s.revoked ? "#64748b" : isLiveCloud ? "#10b981" : "#f59e0b"}
                   padding="12px 14px"
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -450,29 +538,55 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                         <span className={`pill-badge ${s.revoked ? "warn" : "ok"}`}>
                           {s.revoked ? tr("Visszavonva", "Revoked") : tr("Aktív", "Active")}
                         </span>
+                        {isLiveCloud ? (
+                          <span className="pill-badge ok">
+                            {tr("✓ shr.skillpass.space élő", "✓ shr.skillpass.space live")}
+                          </span>
+                        ) : (
+                          <span className="pill-badge warn">
+                            {tr("Helyi LAN", "Local LAN")}
+                          </span>
+                        )}
+                        {s.require_skillpass_login && (
+                          <span className="pill-badge">
+                            {tr("SkillPass.ID védett", "SkillPass.ID gated")}
+                          </span>
+                        )}
                         <span className="pill-badge">{s.permission}</span>
                         <span className="muted-sm">
                           {tr("Letöltések:", "Downloads:")} <strong>{s.download_count}</strong>
                           {s.max_downloads > 0 ? `/${s.max_downloads}` : ""}
                         </span>
                       </div>
-                      <div className="muted-sm sp-ellipsis" title={s.public_url} style={{ marginTop: 3 }}>
-                        <code>{s.public_url}</code>
-                      </div>
+                      {isLiveCloud ? (
+                        <div className="muted-sm sp-ellipsis" title={s.public_url} style={{ marginTop: 3 }}>
+                          <code>{s.public_url}</code>
+                        </div>
+                      ) : s.cloud_error ? (
+                        <div className="muted-sm" style={{ marginTop: 4, color: "#b45309", lineHeight: 1.35 }}>
+                          {s.cloud_error}
+                        </div>
+                      ) : (
+                        <div className="muted-sm" style={{ marginTop: 3 }}>
+                          <code>/s/{s.slug}</code>
+                        </div>
+                      )}
                     </div>
                     <div className="sp-toolbar-wrap">
-                      <button
-                        type="button"
-                        className="btn-sm"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(s.public_url);
-                          onShowToast(
-                            tr("shr.skillpass.space link másolva.", "shr.skillpass.space link copied.")
-                          );
-                        }}
-                      >
-                        <Copy size={13} /> shr.link
-                      </button>
+                      {isLiveCloud && (
+                        <button
+                          type="button"
+                          className="btn-sm primary"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(s.public_url);
+                            onShowToast(
+                              tr("shr.skillpass.space link másolva.", "shr.skillpass.space link copied.")
+                            );
+                          }}
+                        >
+                          <Copy size={13} /> shr.link
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-sm"
@@ -492,10 +606,11 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                       <button
                         type="button"
                         className="btn-sm"
-                        onClick={() => {
+                        onClick={async () => {
                           try {
-                            const dataUrl = renderQrPngDataUrl(s.public_url, 260, 4);
-                            setQrPreview({ name: s.target_name, url: s.public_url, dataUrl });
+                            const url = isLiveCloud ? s.public_url : await getLocalShareUrl(s.slug);
+                            const dataUrl = renderQrPngDataUrl(url, 260, 4);
+                            setQrPreview({ name: s.target_name, url, dataUrl });
                           } catch (err) {
                             onShowToast(String(err));
                           }
@@ -520,7 +635,8 @@ export const SpaceHubView: React.FC<SpaceHubViewProps> = ({
                     </div>
                   </div>
                 </KitCard>
-              ))
+                );
+              })
             )}
           </div>
         </div>

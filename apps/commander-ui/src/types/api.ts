@@ -1758,6 +1758,10 @@ export interface ShareLinkDto {
   created_by: string;
   revoked: boolean;
   created_at_ms: number;
+  cloud_published?: boolean;
+  cloud_token?: string;
+  cloud_error?: string;
+  require_skillpass_login?: boolean;
 }
 
 export interface ContactDto {

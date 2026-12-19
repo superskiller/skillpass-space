@@ -114,7 +114,11 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
             public_url TEXT NOT NULL,
             created_by TEXT NOT NULL DEFAULT '',
             revoked INTEGER NOT NULL DEFAULT 0,
-            created_at_ms INTEGER NOT NULL
+            created_at_ms INTEGER NOT NULL,
+            cloud_published INTEGER NOT NULL DEFAULT 0,
+            cloud_token TEXT NOT NULL DEFAULT '',
+            cloud_error TEXT NOT NULL DEFAULT '',
+            require_skillpass_login INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_share_links_slug ON share_links(slug);
         CREATE TABLE IF NOT EXISTS contacts (
@@ -303,6 +307,10 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
     ensure_column(conn, "talk_messages", "delivered_peers_json", "TEXT NOT NULL DEFAULT '[]'")?;
     ensure_column(conn, "talk_messages", "attachments_json", "TEXT NOT NULL DEFAULT '[]'")?;
     ensure_column(conn, "talk_messages", "sender_avatar_url", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "share_links", "cloud_published", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "share_links", "cloud_token", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "share_links", "cloud_error", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "share_links", "require_skillpass_login", "INTEGER NOT NULL DEFAULT 0")?;
 
     Ok(())
 }
@@ -916,6 +924,14 @@ pub struct ShareLinkDto {
     pub created_by: String,
     pub revoked: bool,
     pub created_at_ms: u64,
+    #[serde(default)]
+    pub cloud_published: bool,
+    #[serde(default)]
+    pub cloud_token: String,
+    #[serde(default)]
+    pub cloud_error: String,
+    #[serde(default)]
+    pub require_skillpass_login: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -931,6 +947,14 @@ pub struct CreateShareLinkReq {
     pub expires_in_hours: u64,
     #[serde(default)]
     pub max_downloads: u64,
+    #[serde(default = "default_share_publish_cloud")]
+    pub publish_cloud: bool,
+    #[serde(default)]
+    pub require_skillpass_login: bool,
+}
+
+fn default_share_publish_cloud() -> bool {
+    true
 }
 
 fn default_share_perm() -> String {
@@ -3025,7 +3049,8 @@ impl VaultManager {
     pub fn list_share_links(&self) -> Result<Vec<ShareLinkDto>> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut stmt = conn.prepare(
-            "SELECT id, slug, target_uri, target_name, permission, password_hint, expires_at_ms, download_count, max_downloads, public_url, created_by, revoked, created_at_ms
+            "SELECT id, slug, target_uri, target_name, permission, password_hint, expires_at_ms, download_count, max_downloads, public_url, created_by, revoked, created_at_ms,
+                    COALESCE(cloud_published, 0), COALESCE(cloud_token, ''), COALESCE(cloud_error, ''), COALESCE(require_skillpass_login, 0)
              FROM share_links ORDER BY created_at_ms DESC",
         )?;
         let out = stmt
@@ -3044,10 +3069,48 @@ impl VaultManager {
                     created_by: r.get(10)?,
                     revoked: r.get::<_, i64>(11)? != 0,
                     created_at_ms: r.get::<_, i64>(12)? as u64,
+                    cloud_published: r.get::<_, i64>(13)? != 0,
+                    cloud_token: r.get(14)?,
+                    cloud_error: r.get(15)?,
+                    require_skillpass_login: r.get::<_, i64>(16)? != 0,
                 })
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(out)
+    }
+
+    pub fn get_share_link_by_id(&self, id: &str) -> Result<Option<ShareLinkDto>> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let item = conn
+            .query_row(
+                "SELECT id, slug, target_uri, target_name, permission, password_hint, expires_at_ms, download_count, max_downloads, public_url, created_by, revoked, created_at_ms,
+                        COALESCE(cloud_published, 0), COALESCE(cloud_token, ''), COALESCE(cloud_error, ''), COALESCE(require_skillpass_login, 0)
+                 FROM share_links WHERE id=?1",
+                params![id],
+                |r| {
+                    Ok(ShareLinkDto {
+                        id: r.get(0)?,
+                        slug: r.get(1)?,
+                        target_uri: r.get(2)?,
+                        target_name: r.get(3)?,
+                        permission: r.get(4)?,
+                        password_hint: r.get(5)?,
+                        expires_at_ms: r.get::<_, i64>(6)? as u64,
+                        download_count: r.get::<_, i64>(7)? as u64,
+                        max_downloads: r.get::<_, i64>(8)? as u64,
+                        public_url: r.get(9)?,
+                        created_by: r.get(10)?,
+                        revoked: r.get::<_, i64>(11)? != 0,
+                        created_at_ms: r.get::<_, i64>(12)? as u64,
+                        cloud_published: r.get::<_, i64>(13)? != 0,
+                        cloud_token: r.get(14)?,
+                        cloud_error: r.get(15)?,
+                        require_skillpass_login: r.get::<_, i64>(16)? != 0,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(item)
     }
 
     pub fn create_share_link(&self, req: CreateShareLinkReq) -> Result<ShareLinkDto> {
@@ -3075,8 +3138,8 @@ impl VaultManager {
         let created_by = self.get_skillpass_auth().account_email;
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         conn.execute(
-            "INSERT INTO share_links (id, slug, target_uri, target_name, permission, password_hint, expires_at_ms, download_count, max_downloads, public_url, created_by, revoked, created_at_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9, ?10, 0, ?11)",
+            "INSERT INTO share_links (id, slug, target_uri, target_name, permission, password_hint, expires_at_ms, download_count, max_downloads, public_url, created_by, revoked, created_at_ms, cloud_published, cloud_token, cloud_error, require_skillpass_login)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9, ?10, 0, ?11, 0, '', '', ?12)",
             params![
                 &id,
                 &slug,
@@ -3089,6 +3152,7 @@ impl VaultManager {
                 &public_url,
                 &created_by,
                 now as i64,
+                if req.require_skillpass_login { 1i64 } else { 0i64 },
             ],
         )?;
         Ok(ShareLinkDto {
@@ -3105,7 +3169,35 @@ impl VaultManager {
             created_by,
             revoked: false,
             created_at_ms: now,
+            cloud_published: false,
+            cloud_token: String::new(),
+            cloud_error: String::new(),
+            require_skillpass_login: req.require_skillpass_login,
         })
+    }
+
+    pub fn update_share_cloud_state(
+        &self,
+        id: &str,
+        cloud_published: bool,
+        cloud_token: &str,
+        public_url: &str,
+        cloud_error: &str,
+    ) -> Result<Option<ShareLinkDto>> {
+        {
+            let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+            conn.execute(
+                "UPDATE share_links SET cloud_published=?1, cloud_token=?2, public_url=?3, cloud_error=?4 WHERE id=?5",
+                params![
+                    if cloud_published { 1i64 } else { 0i64 },
+                    cloud_token,
+                    public_url,
+                    cloud_error,
+                    id,
+                ],
+            )?;
+        }
+        self.get_share_link_by_id(id)
     }
 
     pub fn revoke_share_link(&self, id: &str) -> Result<bool> {
@@ -3122,7 +3214,8 @@ impl VaultManager {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let item = conn
             .query_row(
-                "SELECT id, slug, target_uri, target_name, permission, password_hint, expires_at_ms, download_count, max_downloads, public_url, created_by, revoked, created_at_ms
+                "SELECT id, slug, target_uri, target_name, permission, password_hint, expires_at_ms, download_count, max_downloads, public_url, created_by, revoked, created_at_ms,
+                        COALESCE(cloud_published, 0), COALESCE(cloud_token, ''), COALESCE(cloud_error, ''), COALESCE(require_skillpass_login, 0)
                  FROM share_links WHERE slug=?1",
                 params![slug],
                 |r| {
@@ -3140,6 +3233,10 @@ impl VaultManager {
                         created_by: r.get(10)?,
                         revoked: r.get::<_, i64>(11)? != 0,
                         created_at_ms: r.get::<_, i64>(12)? as u64,
+                        cloud_published: r.get::<_, i64>(13)? != 0,
+                        cloud_token: r.get(14)?,
+                        cloud_error: r.get(15)?,
+                        require_skillpass_login: r.get::<_, i64>(16)? != 0,
                     })
                 },
             )
@@ -5664,9 +5761,27 @@ mod tests {
                 password_hint: String::new(),
                 expires_in_hours: 24,
                 max_downloads: 1,
+                publish_cloud: true,
+                require_skillpass_login: true,
             })
             .unwrap();
         assert!(shr.public_url.starts_with("https://shr.skillpass.space/"));
+        assert!(shr.require_skillpass_login);
+        let upd = vm
+            .update_share_cloud_state(
+                &shr.id,
+                true,
+                "tok_abc123",
+                "https://shr.skillpass.space/tok_abc123",
+                "",
+            )
+            .unwrap()
+            .unwrap();
+        assert!(upd.cloud_published);
+        assert_eq!(upd.cloud_token, "tok_abc123");
+        assert_eq!(upd.public_url, "https://shr.skillpass.space/tok_abc123");
+        let listed = vm.list_share_links().unwrap();
+        assert_eq!(listed[0].cloud_token, "tok_abc123");
         let hit1 = vm.resolve_and_increment_share_slug(&shr.slug).unwrap();
         assert_eq!(hit1.unwrap().download_count, 1);
         // max_downloads=1 exceeded now:

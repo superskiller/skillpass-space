@@ -1019,6 +1019,10 @@
     "✓ Képernyőfelvétel engedély aktív!",
     "RemotePass"
   ],
+  "✓ shr.skillpass.space live": [
+    "✓ shr.skillpass.space élő",
+    "SpaceHub"
+  ],
   "✨ New Scenario": [
     "✨ Új Stúdió folyamat",
     "AutoPass"
@@ -1259,6 +1263,10 @@
     "2/3 Könyvtárfa",
     "DrivePass"
   ],
+  "24h": [
+    "24 óra",
+    "SpaceHub"
+  ],
   "25 keys / batch": [
     "25 kulcs / kör",
     "Settings & Auth"
@@ -1319,8 +1327,8 @@
     "3. Biztonsági mentés",
     "Settings & Auth"
   ],
-  "3. Download Limit & Create": [
-    "3. Letöltési limit & link létrehozása",
+  "3. Delivery Mode, Security & Limits": [
+    "3. Megosztás módja, biztonság & limitek",
     "SpaceHub"
   ],
   "3. DrivePass Drives & File-Level SkillPass.space Sync": [
@@ -1366,6 +1374,10 @@
   "30 min": [
     "30 perc",
     "AutoPass"
+  ],
+  "30d": [
+    "30 nap",
+    "SpaceHub"
   ],
   "3rd ref: None": [
     "3. referencia: Nincs",
@@ -1422,6 +1434,10 @@
   "60 min": [
     "60 perc",
     "Core UI"
+  ],
+  "7d": [
+    "7 nap",
+    "SpaceHub"
   ],
   "A": [
     "É",
@@ -7703,10 +7719,6 @@
     "Külső megosztás (SharePass)",
     "EditPass"
   ],
-  "External Share (SharePass)…": [
-    "Külső megosztás (SharePass)…",
-    "Core UI"
-  ],
   "External sharing, tickets and updates hub": [
     "Külső megosztások, jegyek és hírközpont",
     "Core UI"
@@ -10490,6 +10502,18 @@
   "Local IP & Link Medium": [
     "Helyi IP & Kapcsolódás",
     "Core UI"
+  ],
+  "Local LAN": [
+    "Helyi LAN",
+    "SpaceHub"
+  ],
+  "Local LAN link ready (cloud note: {0})": [
+    "Helyi LAN link kész (felhős megjegyzés: {0})",
+    "SpaceHub"
+  ],
+  "Local LAN share link created.": [
+    "Helyi LAN megosztási link létrehozva.",
+    "SpaceHub"
   ],
   "Local LAN SIP (No Auth)": [
     "Helyi LAN SIP (Hitelesítés nélkül)",
@@ -14707,6 +14731,14 @@
     "Nyílt szoba",
     "TalkPass & AI"
   ],
+  "Public shr.skillpass.space (+ LAN)": [
+    "Publikus shr.skillpass.space (+ LAN)",
+    "SpaceHub"
+  ],
+  "Public shr.skillpass.space link ready: {0}": [
+    "Publikus shr.skillpass.space link kész: {0}",
+    "SpaceHub"
+  ],
   "Publisher filter": [
     "Gyártó szűrő",
     "Core UI"
@@ -15522,6 +15554,10 @@
   "Require human approval for writes": [
     "Emberi jóváhagyás kötelező íráskor",
     "AgentPass"
+  ],
+  "Require SkillPass.ID Login": [
+    "Kötelező SkillPass.ID belépés",
+    "SpaceHub"
   ],
   "Rescan sizes": [
     "Felmérés frissítése",
@@ -17211,6 +17247,10 @@
     "Megosztás",
     "EditPass"
   ],
+  "Share (SharePass · shr.link)…": [
+    "Megosztás (SharePass · shr.link)…",
+    "Core UI"
+  ],
   "Share across my own signed-in devices": [
     "Megosztás a saját bejelentkezett gépeim között",
     "DrivePass"
@@ -17218,10 +17258,6 @@
   "Share Call & P2P Connection": [
     "Hívás megosztása & P2P kapcsolat",
     "Core UI"
-  ],
-  "Share link created: {0}": [
-    "Megosztási link létrehozva: {0}",
-    "SpaceHub"
   ],
   "share link send file portal": [
     "megosztás link fájl küldés",
@@ -17762,6 +17798,10 @@
   "SkillPass.ID Friends (comma-separated)": [
     "SkillPass.ID ismerősök (sub / @handle, vesszővel elválasztva)",
     "DrivePass"
+  ],
+  "SkillPass.ID gated": [
+    "SkillPass.ID védett",
+    "SpaceHub"
   ],
   "SkillPass.ID login required (saves signing key to account)": [
     "Csak SkillPass.ID fiók (menti a felhasználó aláírókulcsát)",
@@ -20051,6 +20091,14 @@
     "Feltöltött PDF: {0}",
     "Core UI"
   ],
+  "Uploading & creating link…": [
+    "Feltöltés & link készítés…",
+    "SpaceHub"
+  ],
+  "Uploads to EU S3 (max 50 MB, folders zipped) for access anywhere. Recommends SkillPass.ID login to recipients.": [
+    "Feltölti az EU S3 tárba (max. 50 MB, mappából ZIP), így bárhonnan megnyitható. A fogadónak ajánlja a SkillPass.ID belépést.",
+    "SpaceHub"
+  ],
   "UPPERCASE": [
     "NAGYBETŰS",
     "Core UI"
@@ -20618,6 +20666,10 @@
   "When a SafeCopy copy / transfer completes": [
     "Amikor egy SafeCopy másolás / átvitel befejeződik",
     "AutoPass"
+  ],
+  "When ON, only signed-in SkillPass.ID users can download and save it to their account.": [
+    "Bekapcsolva csak belépett SkillPass.ID felhasználó töltheti le, és automatikusan a fiókjához társítjuk.",
+    "SpaceHub"
   ],
   "WHEN should it trigger? (Trigger)": [
     "MIKOR induljon el? (Indító)",

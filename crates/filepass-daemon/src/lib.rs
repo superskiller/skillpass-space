@@ -7974,7 +7974,7 @@ fn sanitize_restore_rel_path(raw: &str) -> anyhow::Result<String> {
     Ok(parts.join("/"))
 }
 
-async fn acquire_space_access_token(state: &AppState, purpose: &str) -> Result<String, Response> {
+pub(crate) async fn acquire_space_access_token(state: &AppState, purpose: &str) -> Result<String, Response> {
     state
         .auth
         .access_token()
@@ -12429,9 +12429,11 @@ mod tests {
         let mut out_shr = Vec::new();
         s_shr.read_to_end(&mut out_shr).await.unwrap();
         let shr_resp = String::from_utf8_lossy(&out_shr);
-        assert!(shr_resp.contains("shr.skillpass.space/"));
         let shr_json_start = shr_resp.find('{').unwrap();
         let shr_val: serde_json::Value = serde_json::from_str(&shr_resp[shr_json_start..]).unwrap();
+        assert_eq!(shr_val["cloud_published"].as_bool(), Some(false));
+        assert!(shr_val["public_url"].as_str().unwrap_or("").is_empty());
+        assert!(shr_val["cloud_error"].as_str().unwrap_or("").contains("shr.skillpass.space"));
         let slug = shr_val["slug"].as_str().unwrap();
 
         // Public unauthenticated /s/{slug} download increments counter and streams notes.md

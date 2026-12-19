@@ -279,6 +279,12 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
 
           <div className="ctx-sep" />
           <div className="ctx-label">{tr("Küldés és megosztás", "Send & Export")}</div>
+          {onShareExternal && (
+            <button className="ctx-item" onClick={() => run(() => onShareExternal(entry))}>
+              <Share2 size={14} />
+              <span>{tr("Megosztás (SharePass · shr.link)…", "Share (SharePass · shr.link)…")}</span>
+            </button>
+          )}
           {canSendToSync && (
             <button className="ctx-item" onClick={() => run(onSendToSync)}>
               <Send size={14} />
@@ -303,12 +309,6 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             <button className="ctx-item" onClick={() => run(() => onSendToSignPass(entry))}>
               <FileSignature size={14} />
               <span>{tr("Küldés e-aláírásra (SignPass)…", "Send for E-Signature (SignPass)…")}</span>
-            </button>
-          )}
-          {onShareExternal && !entry.is_dir && (
-            <button className="ctx-item" onClick={() => run(() => onShareExternal(entry))}>
-              <Share2 size={14} />
-              <span>{tr("Külső megosztás (SharePass)…", "External Share (SharePass)…")}</span>
             </button>
           )}
           {entry.uri.startsWith("local://") && (

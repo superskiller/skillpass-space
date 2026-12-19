@@ -469,15 +469,353 @@ pub async fn shares_list_handler(State(state): State<AppState>) -> Response {
     }
 }
 
+const SHARE_CLOUD_MAX_BYTES: u64 = 50 * 1024 * 1024;
+const SHARE_CLOUD_MAX_DIR_FILES: usize = 500;
+
+fn collect_share_dir_files(
+    root: &std::path::Path,
+    dir: &std::path::Path,
+    out: &mut Vec<(String, PathBuf, u64)>,
+    total_bytes: &mut u64,
+) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let ft = entry.file_type()?;
+        if ft.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if ft.is_dir() {
+            collect_share_dir_files(root, &path, out, total_bytes)?;
+        } else if ft.is_file() {
+            if out.len() >= SHARE_CLOUD_MAX_DIR_FILES {
+                anyhow::bail!("A mappa túl sok fájlt tartalmaz (max. {SHARE_CLOUD_MAX_DIR_FILES} fájl) a felhős ZIP megosztáshoz.");
+            }
+            let len = entry.metadata()?.len();
+            *total_bytes = total_bytes.saturating_add(len);
+            if *total_bytes > SHARE_CLOUD_MAX_BYTES {
+                anyhow::bail!("A mappa meghaladja az 50 MB-os felhős megosztási limitet — helyi LAN link továbbra is aktív.");
+            }
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push((rel, path, len));
+        }
+    }
+    Ok(())
+}
+
+fn read_share_payload_bytes(local_path: &std::path::Path) -> Result<(String, Vec<u8>, String)> {
+    if local_path.is_file() {
+        let len = fs::metadata(local_path)?.len();
+        if len > SHARE_CLOUD_MAX_BYTES {
+            anyhow::bail!("A fájl meghaladja az 50 MB-os egyedi felhős megosztási limitet — helyi LAN link aktív.");
+        }
+        let filename = local_path
+            .file_name()
+            .map(|n| n.to_string_lossy().replace('"', ""))
+            .unwrap_or_else(|| "file".to_string());
+        let bytes = fs::read(local_path)?;
+        let mime = filepass_vfs::mime_type_for_name(&filename).to_string();
+        return Ok((filename, bytes, mime));
+    }
+    if local_path.is_dir() {
+        let dir_name = local_path
+            .file_name()
+            .map(|n| n.to_string_lossy().replace('"', ""))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "folder".to_string());
+        let mut files = Vec::new();
+        let mut total = 0u64;
+        collect_share_dir_files(local_path, local_path, &mut files, &mut total)?;
+        let cursor = std::io::Cursor::new(Vec::<u8>::new());
+        let mut writer = zip::ZipWriter::new(cursor);
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (rel, path, _) in files {
+            writer.start_file(rel, opts)?;
+            let mut f = fs::File::open(path)?;
+            let mut buf = Vec::new();
+            f.read_to_end(&mut buf)?;
+            std::io::Write::write_all(&mut writer, &buf)?;
+        }
+        let zip_bytes = writer.finish()?.into_inner();
+        if (zip_bytes.len() as u64) > SHARE_CLOUD_MAX_BYTES {
+            anyhow::bail!("A tömörített ZIP meghaladja az 50 MB-os felhős limitet — helyi LAN link aktív.");
+        }
+        return Ok((format!("{dir_name}.zip"), zip_bytes, "application/zip".to_string()));
+    }
+    anyhow::bail!("A megosztandó fájl vagy mappa nem található ezen a gépen.")
+}
+
+fn encode_share_key_component(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 pub async fn shares_create_handler(
     State(state): State<AppState>,
     Json(req): Json<CreateShareLinkReq>,
 ) -> Response {
+    let publish_cloud = req.publish_cloud;
+    let require_login = req.require_skillpass_login;
+    let expires_hours = if req.expires_in_hours > 0 {
+        req.expires_in_hours.min(24 * 90)
+    } else {
+        168
+    };
+    let max_dl = req.max_downloads;
+    let permission = req.permission.clone();
+
     let vault = state.vault.clone();
-    match tokio::task::spawn_blocking(move || vault.create_share_link(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    let item = match tokio::task::spawn_blocking(move || vault.create_share_link(req)).await {
+        Ok(Ok(it)) => it,
+        Ok(Err(e)) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    if !publish_cloud {
+        let vault2 = state.vault.clone();
+        let id = item.id.clone();
+        let updated = tokio::task::spawn_blocking(move || {
+            vault2.update_share_cloud_state(&id, false, "", "", "")
+        })
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten()
+        .unwrap_or(item);
+        return Json(updated).into_response();
+    }
+
+    let finish_err = |state: &AppState, id: String, msg: String| {
+        let v = state.vault.clone();
+        async move {
+            let updated = tokio::task::spawn_blocking(move || {
+                v.update_share_cloud_state(&id, false, "", "", &msg)
+            })
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten();
+            updated
+        }
+    };
+
+    if crate::enforce_outbound_egress(
+        &state,
+        "sharepass_cloud_publish",
+        "https://app.skillpass.space/api/v1/files/shares",
+    )
+    .is_err()
+    {
+        let upd = finish_err(
+            &state,
+            item.id.clone(),
+            "Helyi / Offline mód aktív — csak helyi LAN link érhető el.".to_string(),
+        )
+        .await
+        .unwrap_or(item);
+        return Json(upd).into_response();
+    }
+
+    let Ok(access_token) =
+        crate::acquire_space_access_token(&state, "SharePass felhő megosztáshoz").await
+    else {
+        let upd = finish_err(
+            &state,
+            item.id.clone(),
+            "Lépj be SkillPass.ID fiókkal a publikus shr.skillpass.space linkhez (helyi LAN link aktív).".to_string(),
+        )
+        .await
+        .unwrap_or(item);
+        return Json(upd).into_response();
+    };
+
+    let Ok(parsed) = VfsUri::parse(&item.target_uri) else {
+        let upd = finish_err(
+            &state,
+            item.id.clone(),
+            "Csak helyi vagy csatolt meghajtóról tölthető fel publikus shr.skillpass.space megosztás.".to_string(),
+        )
+        .await
+        .unwrap_or(item);
+        return Json(upd).into_response();
+    };
+    let Some(local_path) = parsed.as_local_path() else {
+        let upd = finish_err(
+            &state,
+            item.id.clone(),
+            "A kiválasztott forrás nem helyi fájl/mappa — csak LAN hivatkozás készült.".to_string(),
+        )
+        .await
+        .unwrap_or(item);
+        return Json(upd).into_response();
+    };
+
+    let (upload_name, bytes, mime) = match tokio::task::spawn_blocking(move || {
+        read_share_payload_bytes(&local_path)
+    })
+    .await
+    {
+        Ok(Ok(tuple)) => tuple,
+        Ok(Err(e)) => {
+            let upd = finish_err(&state, item.id.clone(), format!("{e:#}"))
+                .await
+                .unwrap_or(item);
+            return Json(upd).into_response();
+        }
+        Err(e) => {
+            let upd = finish_err(&state, item.id.clone(), format!("{e}"))
+                .await
+                .unwrap_or(item);
+            return Json(upd).into_response();
+        }
+    };
+
+    let safe_name: String = upload_name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let cloud_key = format!("shared/{}/{}", item.slug, safe_name);
+    let upload_url = format!(
+        "https://app.skillpass.space/api/v1/space-sync/file?key={}",
+        encode_share_key_component(&cloud_key)
+    );
+
+    let client = filepass_auth::net::build_http_client(
+        Some(&format!("SkillPass/{}", crate::CURRENT_VERSION)),
+        Duration::from_secs(60),
+    );
+
+    let put_res = client
+        .put(&upload_url)
+        .bearer_auth(&access_token)
+        .header("Content-Type", &mime)
+        .body(bytes)
+        .send()
+        .await;
+
+    match put_res {
+        Ok(resp) if resp.status().is_success() => {}
+        Ok(resp) => {
+            let status = resp.status();
+            let upd = finish_err(
+                &state,
+                item.id.clone(),
+                format!("Felhős feltöltés sikertelen (HTTP {status}) — helyi LAN link aktív."),
+            )
+            .await
+            .unwrap_or(item);
+            return Json(upd).into_response();
+        }
+        Err(e) => {
+            let upd = finish_err(
+                &state,
+                item.id.clone(),
+                format!("Felhős feltöltési hiba: {e} — helyi LAN link aktív."),
+            )
+            .await
+            .unwrap_or(item);
+            return Json(upd).into_response();
+        }
+    }
+
+    let sender_name = state.vault.get_skillpass_auth().account_email;
+    let reg_body = serde_json::json!({
+        "key": cloud_key,
+        "expiresInHours": expires_hours,
+        "maxDownloads": if max_dl > 0 { Some(max_dl) } else { None::<u64> },
+        "requireSkillPassLogin": require_login,
+        "permission": permission,
+        "senderName": sender_name,
+    });
+    let reg_bytes = serde_json::to_vec(&reg_body).unwrap_or_default();
+    let reg_res = client
+        .post("https://app.skillpass.space/api/v1/files/shares")
+        .bearer_auth(&access_token)
+        .header("Content-Type", "application/json")
+        .body(reg_bytes)
+        .send()
+        .await;
+
+    match reg_res {
+        Ok(resp) if resp.status().is_success() => {
+            let raw = resp.bytes().await.unwrap_or_default();
+            let json = serde_json::from_slice::<serde_json::Value>(&raw).unwrap_or_default();
+            let token = json
+                .pointer("/share/token")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if token.is_empty() {
+                let upd = finish_err(
+                    &state,
+                    item.id.clone(),
+                    "A felhős szerver nem adott vissza megosztási tokent — helyi LAN link aktív.".to_string(),
+                )
+                .await
+                .unwrap_or(item);
+                return Json(upd).into_response();
+            }
+            let public_url = json
+                .get("publicUrl")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| format!("https://shr.skillpass.space/{token}"));
+            let v2 = state.vault.clone();
+            let id = item.id.clone();
+            let upd = tokio::task::spawn_blocking(move || {
+                v2.update_share_cloud_state(&id, true, &token, &public_url, "")
+            })
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten()
+            .unwrap_or(item);
+            Json(upd).into_response()
+        }
+        Ok(resp) => {
+            let status = resp.status();
+            let upd = finish_err(
+                &state,
+                item.id.clone(),
+                format!(
+                    "A fájl feltöltődött, de a shr.skillpass.space regisztráció HTTP {status} választ adott (várd meg a web frissítést) — helyi LAN link aktív."
+                ),
+            )
+            .await
+            .unwrap_or(item);
+            Json(upd).into_response()
+        }
+        Err(e) => {
+            let upd = finish_err(
+                &state,
+                item.id.clone(),
+                format!("shr.skillpass.space regisztrációs hiba: {e} — helyi LAN link aktív."),
+            )
+            .await
+            .unwrap_or(item);
+            Json(upd).into_response()
+        }
     }
 }
 
@@ -486,11 +824,44 @@ pub async fn shares_revoke_handler(
     AxumPath(id): AxumPath<String>,
 ) -> Response {
     let vault = state.vault.clone();
-    match tokio::task::spawn_blocking(move || vault.revoke_share_link(&id)).await {
-        Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    let lookup_id = id.clone();
+    let existing = tokio::task::spawn_blocking(move || vault.get_share_link_by_id(&lookup_id))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten();
+
+    let vault2 = state.vault.clone();
+    let ok = match tokio::task::spawn_blocking(move || vault2.revoke_share_link(&id)).await {
+        Ok(Ok(ok)) => ok,
+        Ok(Err(e)) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    if let Some(shr) = existing
+        && shr.cloud_published
+        && !shr.cloud_token.is_empty()
+        && crate::enforce_outbound_egress(
+            &state,
+            "sharepass_cloud_revoke",
+            "https://app.skillpass.space/api/v1/files/shares",
+        )
+        .is_ok()
+        && let Ok(access_token) =
+            crate::acquire_space_access_token(&state, "SharePass visszavonásához").await
+    {
+        let client = filepass_auth::net::build_http_client(
+            Some(&format!("SkillPass/{}", crate::CURRENT_VERSION)),
+            Duration::from_secs(15),
+        );
+        let url = format!(
+            "https://app.skillpass.space/api/v1/files/shares?token={}",
+            encode_share_key_component(&shr.cloud_token)
+        );
+        let _ = client.delete(&url).bearer_auth(&access_token).send().await;
     }
+
+    Json(serde_json::json!({ "ok": ok })).into_response()
 }
 
 pub async fn public_share_handler(
@@ -523,22 +894,20 @@ pub async fn public_share_handler(
             .into_response();
     };
 
-    let bytes = match tokio::fs::read(&local_path).await {
-        Ok(b) => b,
-        Err(_) => {
+    let (filename, bytes, mime) = match tokio::task::spawn_blocking(move || {
+        read_share_payload_bytes(&local_path)
+    })
+    .await
+    {
+        Ok(Ok(tuple)) => tuple,
+        _ => {
             return (
                 StatusCode::NOT_FOUND,
-                Html("<html><body style='font-family:sans-serif;padding:40px'><h2>A megosztott fájl jelenleg nem érhető el ezen a gépen.</h2></body></html>"),
+                Html("<html><body style='font-family:sans-serif;padding:40px'><h2>A megosztott fájl vagy mappa jelenleg nem érhető el ezen a gépen.</h2></body></html>"),
             )
                 .into_response();
         }
     };
-
-    let filename = local_path
-        .file_name()
-        .map(|n| n.to_string_lossy().replace('"', ""))
-        .unwrap_or_else(|| resolved.target_name.replace('"', ""));
-    let mime = filepass_vfs::mime_type_for_name(&filename);
     let disp = if q.inline == Some(1) {
         format!("inline; filename=\"{filename}\"")
     } else {

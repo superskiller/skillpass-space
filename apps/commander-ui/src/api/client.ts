@@ -1823,6 +1823,8 @@ export const api = {
     password_hint?: string;
     expires_in_hours?: number;
     max_downloads?: number;
+    publish_cloud?: boolean;
+    require_skillpass_login?: boolean;
   }) =>
     apiFetch<ShareLinkDto>("/api/shares", {
       method: "POST",
