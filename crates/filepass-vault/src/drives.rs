@@ -893,13 +893,17 @@ pub fn detect_hardware_drives() -> Vec<DetectedHardwareDrive> {
         if let Ok(rd) = std::fs::read_dir("/Volumes") {
             for entry in rd.flatten() {
                 let p = entry.path();
+                let mount = p.to_string_lossy().to_string();
+                if seen_mounts.contains(&mount) {
+                    continue;
+                }
                 if std::fs::read_link(&p).is_ok_and(|t| t == Path::new("/")) {
                     continue;
                 }
-                let mount = p.to_string_lossy().to_string();
-                if !p.is_dir() || !seen_mounts.insert(mount.clone()) {
+                if !entry.file_type().is_ok_and(|ft| ft.is_dir()) {
                     continue;
                 }
+                seen_mounts.insert(mount.clone());
                 let label = entry.file_name().to_string_lossy().to_string();
                 let probe = probe_macos_drive(&mount);
                 let phys_size = probe.physical_size;

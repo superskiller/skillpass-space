@@ -3003,9 +3003,18 @@ impl VaultManager {
                     .optional()?;
 
                 let (drive_id, was_wiped) = if let Some((id, prev_uuid, prev_files)) = existing {
-                    let root_empty = fs::read_dir(&d.mount_path)
-                        .map(|mut it| it.next().is_none())
-                        .unwrap_or(false);
+                    // On macOS, calling fs::read_dir() on /Volumes/* or removable volumes
+                    // triggers the TCC "Removable Volumes" modal during passive list_drives().
+                    // Rely on volume_uuid changes passively; contents are read only on explicit open/scan.
+                    let root_empty = if cfg!(target_os = "macos")
+                        && (d.is_removable || d.mount_path.starts_with("/Volumes/"))
+                    {
+                        false
+                    } else {
+                        fs::read_dir(&d.mount_path)
+                            .map(|mut it| it.next().is_none())
+                            .unwrap_or(false)
+                    };
                     let uuid_changed = !prev_uuid.is_empty()
                         && !d.volume_uuid.is_empty()
                         && prev_uuid != d.volume_uuid;

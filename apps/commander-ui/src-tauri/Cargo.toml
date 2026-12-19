@@ -1,6 +1,6 @@
 [package]
 name = "skillpass-space"
-version = "2.38.2"
+version = "2.38.3"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 

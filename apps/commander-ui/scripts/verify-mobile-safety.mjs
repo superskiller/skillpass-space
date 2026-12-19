@@ -211,6 +211,18 @@ const checks = [
       return accentNoShrink && dashChildNoShrink && hasAttentionPanel && hasTaskDeepLink;
     })(),
   },
+  {
+    name: "Passive list_drives() avoids fs::read_dir() on macOS removable /Volumes paths (prevents TCC popup loop)",
+    ok: (() => {
+      const hasGuard =
+        vaultRs.includes('cfg!(target_os = "macos")') &&
+        vaultRs.includes('d.mount_path.starts_with("/Volumes/")') &&
+        /let root_empty = if cfg!\(target_os = "macos"\)[\s\S]{0,200}fs::read_dir\(&d\.mount_path\)/.test(
+          vaultRs
+        );
+      return hasGuard;
+    })(),
+  },
 ];
 
 let failed = 0;

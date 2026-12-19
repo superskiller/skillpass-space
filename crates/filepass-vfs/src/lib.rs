@@ -174,13 +174,17 @@ pub fn list_volumes() -> Vec<VolumeInfo> {
     if let Ok(rd) = fs::read_dir("/Volumes") {
         for (i, entry) in rd.flatten().enumerate() {
             let p = entry.path();
+            let mount_str = p.to_string_lossy().to_string();
+            if seen_mounts.contains(&mount_str) {
+                continue;
+            }
             if fs::read_link(&p).is_ok_and(|t| t == Path::new("/")) {
                 continue;
             }
-            let mount_str = p.to_string_lossy().to_string();
-            if !p.is_dir() || !seen_mounts.insert(mount_str.clone()) {
+            if !entry.file_type().is_ok_and(|ft| ft.is_dir()) {
                 continue;
             }
+            seen_mounts.insert(mount_str.clone());
             let label = entry.file_name().to_string_lossy().to_string();
             let matching_disk = disks
                 .iter()
