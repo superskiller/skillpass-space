@@ -144,6 +144,32 @@ GEOMETRY_AUDIT_JS = """
     }
   }
 
+  // 2.5 Audit .app-rail anti-collapse on desktop (flex-shrink: 0 on .rail-ws-pill & .rail-btn)
+  if (vw >= 768) {
+    const rail = document.querySelector(".app-rail");
+    if (rail && visibleRect(rail)) {
+      const wsPill = rail.querySelector(".rail-ws-pill");
+      const wsPillRect = visibleRect(wsPill);
+      if (wsPill && wsPillRect) {
+        if (wsPillRect.height < 40) {
+          issues.push(`AppRail workspace pill collapsed vertically (${Math.round(wsPillRect.height)}px < 40px)`);
+        }
+        if (wsPill.scrollHeight > wsPill.clientHeight + 2) {
+          issues.push(`AppRail workspace pill clipped vertically (scrollHeight=${wsPill.scrollHeight} > clientHeight=${wsPill.clientHeight})`);
+        }
+      }
+      const railBtns = rail.querySelectorAll(".rail-btn");
+      for (const rb of railBtns) {
+        const rr = visibleRect(rb);
+        if (!rr) continue;
+        if (rr.height < 36) {
+          const lbl = (rb.innerText || rb.title || "").trim().slice(0, 24);
+          issues.push(`AppRail button collapsed vertically (${Math.round(rr.height)}px < 36px): "${lbl}"`);
+        }
+      }
+    }
+  }
+
   // 3. Audit .superapp-split (.superapp-sidebar vs .superapp-main)
   const splits = document.querySelectorAll(".superapp-split");
   for (const split of splits) {

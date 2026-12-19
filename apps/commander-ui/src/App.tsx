@@ -1284,7 +1284,10 @@ const MainSpaceApp: React.FC = () => {
           channelId?: string | null;
         }>("tray-navigate", (ev) => {
           const p = ev.payload || {};
-          if (p.app) setActiveApp(p.app === "nodepass" ? "remotepass" : p.app);
+          if (p.app) {
+            setActiveApp(p.app === "nodepass" ? "remotepass" : p.app);
+            if (!p.settingsTab) setSettingsTab(null);
+          }
           if (p.vaultTab) setVaultTab(p.vaultTab);
           if (p.settingsTab) setSettingsTab(p.settingsTab);
           if (p.channelId) {
@@ -6518,7 +6521,7 @@ const MainSpaceApp: React.FC = () => {
             }
             headsVisible={Object.keys(mobileUnreadHeads).length > 0}
             online={Boolean(syncSummary?.peers?.some((p) => p.online) || authStatus?.authenticated)}
-            tooltip={tr("TalkPass Mini-Chat & Gyorsmenü", "TalkPass Mini-Chat & Quick Hub")}
+            tooltip={tr("Áttekintés (Dashboard) megnyitása", "Open Dashboard overview")}
             closeTooltip={tr("Lebegő buborék elrejtése", "Hide floating orb")}
             openAppTooltip={tr("TalkPass megnyitása", "Open TalkPass")}
             screenshotTooltip={tr("Képernyőkép & Ticket (ScreenPass)", "Screenshot & Ticket (ScreenPass)")}
@@ -6563,12 +6566,8 @@ const MainSpaceApp: React.FC = () => {
                 mobileOrbDragRef.current.moved = false;
                 return;
               }
-              const firstCid = Object.keys(mobileUnreadHeads)[0];
-              const targetCid = firstCid || mobileOrbUnread.channelId || focusTalkChannelId || "chn_general";
-              void markTalkChannelRead(targetCid);
-              setMobileOrbUnread({ count: 0 });
-              setMobileQuickHubTab("chat");
-              setMobileQuickHubOpen(targetCid);
+              setMobileQuickHubOpen(null);
+              setActiveApp("dashboard");
             }}
             onClose={() => {
               setMobileOrbHidden(true);

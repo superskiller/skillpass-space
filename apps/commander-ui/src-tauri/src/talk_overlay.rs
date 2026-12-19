@@ -352,6 +352,7 @@ mod desktop {
             .skip_taskbar(true)
             .resizable(false)
             .visible_on_all_workspaces(true)
+            .accept_first_mouse(true)
             .transparent(true)
             .shadow(false)
             .build()
@@ -514,6 +515,7 @@ mod desktop {
             .always_on_top(true)
             .skip_taskbar(true)
             .resizable(true)
+            .accept_first_mouse(true)
             .shadow(true)
             .build()
             .map_err(|e| e.to_string())?;

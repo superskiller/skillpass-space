@@ -467,7 +467,7 @@ export const AppRail: React.FC<AppRailProps> = ({
         ))
       )}
 
-      <div style={{ flex: 1 }} />
+      <div style={{ flex: "1 0 4px" }} />
 
       <button className="rail-btn" onClick={onOpenStore} title={t("topbar.store")}>
         <Package size={18} />

@@ -67,8 +67,8 @@ export const SkillPassOrb: React.FC<SkillPassOrbProps> = ({
         type="button"
         className="sp-orb-main-btn"
         onClick={onOpen}
-        title={tooltip || tr("SkillPass TalkPass megnyitása", "Open SkillPass TalkPass")}
-        aria-label={tooltip || tr("SkillPass TalkPass megnyitása", "Open SkillPass TalkPass")}
+        title={tooltip || tr("Áttekintés (Dashboard) megnyitása", "Open Dashboard overview")}
+        aria-label={tooltip || tr("Áttekintés (Dashboard) megnyitása", "Open Dashboard overview")}
       >
         <span className="sp-orb-ring" aria-hidden="true" />
         <span className="sp-orb-core idle-core">

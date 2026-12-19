@@ -748,6 +748,7 @@ async fn open_app_window(app: tauri::AppHandle, app_id: String, title: String) -
         .title(title)
         .inner_size(1120.0, 740.0)
         .min_inner_size(760.0, 520.0)
+        .accept_first_mouse(true)
         .build()
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -790,6 +791,7 @@ async fn open_note_window(
         .title(win_title)
         .inner_size(680.0, 640.0)
         .min_inner_size(400.0, 380.0)
+        .accept_first_mouse(true)
         .build()
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -837,6 +839,7 @@ async fn open_webpass_window(
         .title(win_title)
         .inner_size(1200.0, 800.0)
         .min_inner_size(720.0, 500.0)
+        .accept_first_mouse(true)
         .build()
         .map_err(|e| e.to_string())?;
     Ok(())

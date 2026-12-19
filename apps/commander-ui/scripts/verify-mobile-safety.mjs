@@ -180,6 +180,24 @@ const checks = [
       );
     })(),
   },
+  {
+    name: "Floating Orb accepts first mouse, avoids pointer capture blocking click, routes center to Dashboard, and AppRail ws pill sets flex-shrink: 0",
+    ok: (() => {
+      const talkOverlayRs = fs.readFileSync(
+        path.join(rootDir, "src-tauri/src/talk_overlay.rs"),
+        "utf8"
+      );
+      const bubbleTsx = fs.readFileSync(
+        path.join(rootDir, "src/components/TalkBubbleOverlay.tsx"),
+        "utf8"
+      );
+      const firstMouseMatches = (talkOverlayRs.match(/\.accept_first_mouse\(true\)/g) || []).length;
+      const hasWsPillNoShrink = /\.rail-ws-pill\s*\{[\s\S]*?flex-shrink:\s*0/.test(superappCss);
+      const noPointerCaptureInOrb = !bubbleTsx.includes("setPointerCapture");
+      const routesToDashboard = /const handleOpenOrb[\s\S]*?openPassAppInMain\("dashboard"\)/.test(bubbleTsx);
+      return firstMouseMatches >= 2 && hasWsPillNoShrink && noPointerCaptureInOrb && routesToDashboard;
+    })(),
+  },
 ];
 
 let failed = 0;

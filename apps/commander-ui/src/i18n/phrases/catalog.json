@@ -13503,10 +13503,6 @@
     "Kattints a bal felső SkillPass Space gombra appok csillagozásához!",
     "Core UI"
   ],
-  "Open SkillPass TalkPass": [
-    "SkillPass TalkPass megnyitása",
-    "Core UI"
-  ],
   "Open Space Hub": [
     "Space Hub megnyitása",
     "Core UI"
@@ -19262,14 +19258,6 @@
   "TalkPass messages": [
     "TalkPass szobák & üzenetek",
     "SpaceDeck & Store"
-  ],
-  "TalkPass Mini-Chat & Quick Hub": [
-    "TalkPass Mini-Chat & Gyorsmenü",
-    "Core UI"
-  ],
-  "TalkPass Mini-Chat & Quick Hub ({0})": [
-    "TalkPass Mini-Chat & Quick Hub ({0})",
-    "Core UI"
   ],
   "TalkPass notifications re-enabled.": [
     "TalkPass értesítések újra aktívak.",

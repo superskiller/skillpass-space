@@ -5130,8 +5130,11 @@ button.talk-chip.is-clickable:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex-shrink: 0;
   gap: 3px;
   width: calc(100% - 8px);
+  min-height: 44px;
+  box-sizing: border-box;
   margin: 0 4px 4px;
   padding: 6px 4px;
   border-radius: 9px;
@@ -5163,6 +5166,7 @@ button.talk-chip.is-clickable:hover {
 .rail-ws-dot {
   width: 22px;
   height: 22px;
+  flex-shrink: 0;
   border-radius: 7px;
   background: #2563eb;
   color: #fff;
@@ -5177,6 +5181,7 @@ button.talk-chip.is-clickable:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex-shrink: 0;
   gap: 5px;
   padding: 16px 6px;
   text-align: center;

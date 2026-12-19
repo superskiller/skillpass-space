@@ -1494,6 +1494,7 @@ kbd {
 .app-rail {
   width: 74px;
   flex-shrink: 0;
+  min-height: 0;
   background: var(--panel);
   border-right: 1px solid var(--border);
   display: flex;
@@ -1509,6 +1510,7 @@ kbd {
 .rail-btn {
   position: relative;
   width: 62px;
+  flex-shrink: 0;
   padding: 8px 4px;
   border-radius: 8px;
   border: 1px solid transparent;

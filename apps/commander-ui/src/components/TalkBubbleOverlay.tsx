@@ -126,10 +126,20 @@ export const TalkBubbleOverlay: React.FC = () => {
   const seenIdsRef = useRef<Set<string>>(new Set());
   const dragStateRef = useRef<{
     active: boolean;
+    startX: number;
+    startY: number;
     lastX: number;
     lastY: number;
     moved: boolean;
-  }>({ active: false, lastX: 0, lastY: 0, moved: false });
+  }>({ active: false, startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false });
+  const suppressClickRef = useRef(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
 
   useEffect(() => {
     void getGlobalShortcuts()
@@ -388,60 +398,70 @@ export const TalkBubbleOverlay: React.FC = () => {
   );
 
   const onPointerDownOrb = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    dragCleanupRef.current?.();
     dragStateRef.current = {
       active: true,
+      startX: e.screenX,
+      startY: e.screenY,
       lastX: e.screenX,
       lastY: e.screenY,
       moved: false,
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
 
-  const onPointerMoveOrb = (e: React.PointerEvent<HTMLElement>) => {
-    const st = dragStateRef.current;
-    if (!st.active) return;
-    const dx = e.screenX - st.lastX;
-    const dy = e.screenY - st.lastY;
-    if (Math.abs(dx) >= 3 || Math.abs(dy) >= 3) {
+    const onMove = (ev: PointerEvent) => {
+      const st = dragStateRef.current;
+      if (!st.active) return;
+      if (!st.moved && Math.hypot(ev.screenX - st.startX, ev.screenY - st.startY) < 5) {
+        return;
+      }
       st.moved = true;
-      st.lastX = e.screenX;
-      st.lastY = e.screenY;
-      void moveTalkBubbleBy(dx, dy);
-    }
-  };
+      suppressClickRef.current = true;
+      const dx = ev.screenX - st.lastX;
+      const dy = ev.screenY - st.lastY;
+      st.lastX = ev.screenX;
+      st.lastY = ev.screenY;
+      if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+        void moveTalkBubbleBy(dx, dy);
+      }
+    };
 
-  const onPointerUpOrb = (e: React.PointerEvent<HTMLElement>) => {
-    if (!dragStateRef.current.active) return;
-    const wasMoved = dragStateRef.current.moved;
-    dragStateRef.current.active = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore
-    }
-    if (wasMoved) {
-      void snapTalkBubbleToEdge();
-    }
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      dragCleanupRef.current = null;
+    };
+
+    const onUp = () => {
+      cleanup();
+      const st = dragStateRef.current;
+      const wasMoved = st.moved;
+      st.active = false;
+      st.moved = false;
+      if (wasMoved) {
+        void snapTalkBubbleToEdge();
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 60);
+      } else {
+        suppressClickRef.current = false;
+      }
+    };
+
+    dragCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
   };
 
   const handleOpenOrb = () => {
-    if (dragStateRef.current.moved) {
+    if (suppressClickRef.current || dragStateRef.current.moved) {
       dragStateRef.current.moved = false;
       return;
     }
     setScreenshotMenuOpen(false);
-    if (popoverOpen) {
-      void toggleTalkPopover(null);
-      return;
-    }
-    const firstHead = visibleHeads[0];
-    if (firstHead?.channelId) {
-      markChannelClearedLocally(firstHead.channelId);
-      void markTalkChannelRead(firstHead.channelId);
-      void toggleTalkPopover(firstHead.channelId);
-    } else {
-      void openTalkQuickHub("chat");
-    }
+    void openPassAppInMain("dashboard");
   };
 
   const handleSelectHead = async (head: OnlineOrbHead) => {
@@ -506,11 +526,7 @@ export const TalkBubbleOverlay: React.FC = () => {
     }
   };
 
-  const tooltipText = trf(
-    "TalkPass Mini-Chat & Quick Hub ({0})",
-    "TalkPass Mini-Chat & Quick Hub ({0})",
-    [shortcutHint]
-  );
+  const tooltipText = tr("Áttekintés (Dashboard) megnyitása", "Open Dashboard overview");
 
   return (
     <div className="talk-bubble-root">
@@ -597,8 +613,6 @@ export const TalkBubbleOverlay: React.FC = () => {
         }}
         onScreenshotClick={() => setScreenshotMenuOpen((v) => !v)}
         onPointerDown={onPointerDownOrb}
-        onPointerMove={onPointerMoveOrb}
-        onPointerUp={onPointerUpOrb}
       />
     </div>
   );
