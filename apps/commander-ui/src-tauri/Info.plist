@@ -8,6 +8,16 @@
   <string>SkillPass Space needs microphone access for TalkPass audio calls, live speech transcription, and audio recording.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>SkillPass Space uses the local network for P2P file sync, RemotePass, and TalkPass WebRTC calls.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>SkillPass Space requires screen recording permission for ScreenPass captures, TalkPass screen sharing, and RemotePass remote viewing.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>SkillPass Space accesses your Desktop folder only when you browse, copy, or sync Desktop files in FilePass.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>SkillPass Space accesses your Documents folder only when you open, edit, copy, or sync documents in FilePass and EditPass.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>SkillPass Space accesses your Downloads folder only when you browse, import, or save files and TalkPass attachments.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>SkillPass Space uses Automation (Apple Events) only for optional Finder integration, CopyPass context actions, and user-approved RemotePass controls.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
@@ -43,7 +53,7 @@
       <key>NSMenuItem</key>
       <dict>
         <key>default</key>
-        <string>Küldés CopyPass-be (SkillPass Space)</string>
+        <string>Send to CopyPass (SkillPass Space)</string>
       </dict>
       <key>NSMessage</key>
       <string>openWithCopyPass</string>

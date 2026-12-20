@@ -22,11 +22,15 @@ import {
 import { isMobileStoreBuild, openAppWindow, openExternalBrowserUrl } from "../api/client";
 import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import {
+  canAccessMarketplaceTier,
   fetchLiveMarketplaceRegistryWithMeta,
+  resolveVerifiedUserTier,
   type EcosystemWebApp,
+  type MarketplaceAccessTier,
   type MarketplaceRegistryItem,
 } from "../space-chrome";
 import type {
+  SkillPassSessionStatusDto,
   WorkspaceDataSourceDto,
   WorkspaceDto,
   WorkspaceMemberDto,
@@ -46,6 +50,7 @@ export interface StoreCatalogItem {
   id: string;
   kind: StoreItemKind;
   tier: "free" | "paid" | "subscription";
+  accessTier?: MarketplaceAccessTier;
   trustTier: StoreTrustTier;
   onDemand: boolean;
   repoUrl: string;
@@ -443,6 +448,23 @@ export const STORE_CATALOG: StoreCatalogItem[] = [
     version: "1.0.0",
     permissions: ["db:encrypted", "datasource:protect"],
   },
+  {
+    id: "superadmin-diagnostics-lab",
+    kind: "app",
+    tier: "free",
+    accessTier: "superadmin_only",
+    trustTier: "core_certified",
+    onDemand: true,
+    repoUrl: "https://github.com/superskiller/skillpass-space",
+    nameHu: "SuperAdmin Diagnosztika & Topológia Labor",
+    nameEn: "SuperAdmin Diagnostics & Topology Lab",
+    descHu:
+      "Privát belső diagnosztikai és közösségi QueuePass topológia előnézeti modul (kizárólag hitelesített SuperAdmin fiókkal látható).",
+    descEn:
+      "Private internal diagnostics and community QueuePass topology preview module (visible only to verified SuperAdmin accounts).",
+    version: "1.0.0",
+    permissions: ["superadmin:diag", "queue:preview"],
+  },
 ];
 
 interface StoreModalProps {
@@ -450,6 +472,9 @@ interface StoreModalProps {
   pinnedWidgets: string[];
   workspaces?: WorkspaceDto[];
   activeWorkspaceId?: string;
+  authStatus?: SkillPassSessionStatusDto | null;
+  onStartLogin?: () => void;
+  onRefreshAuth?: () => void;
   onToggleApp: (id: string) => void;
   onToggleWidget: (id: string) => void;
   onInstallWorkspaceTemplate?: (tpl: StoreCatalogItem) => Promise<void>;
@@ -464,6 +489,9 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   pinnedWidgets,
   workspaces = [],
   activeWorkspaceId,
+  authStatus,
+  onStartLogin,
+  onRefreshAuth,
   onToggleApp,
   onToggleWidget,
   onInstallWorkspaceTemplate,
@@ -482,6 +510,29 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   const [registryLoading, setRegistryLoading] = useState(false);
   const [registrySource, setRegistrySource] = useState<"live" | "cache" | "error" | null>(null);
   const storeMobileRestricted = isMobileStoreBuild();
+  const realAuth = useMemo(
+    () => resolveVerifiedUserTier(Boolean(authStatus?.authenticated), authStatus?.user),
+    [authStatus?.authenticated, authStatus?.user]
+  );
+  const [previewTier, setPreviewTier] = useState<MarketplaceAccessTier | null>(null);
+  const effectiveTier: MarketplaceAccessTier =
+    realAuth.isSuperAdmin && previewTier ? previewTier : realAuth.tier;
+  const effectiveIsSuperAdmin = realAuth.isSuperAdmin && effectiveTier === "superadmin_only";
+
+  const tierLabel = (tTier: MarketplaceAccessTier): string => {
+    switch (tTier) {
+      case "superadmin_only":
+        return tr("🔒 SuperAdmin (Privát)", "🔒 SuperAdmin (Private)");
+      case "aibootcamp_premium":
+        return tr("AI Bootcamp Prémium szükséges", "AI Bootcamp Premium required");
+      case "book":
+        return tr("Könyv tagság szükséges", "Book membership required");
+      case "skillpass_id":
+        return tr("SkillPass.ID fiók szükséges", "SkillPass.ID account required");
+      default:
+        return tr("Open Source · Ingyenes", "Open Source · Free");
+    }
+  };
 
   const refreshRegistry = async (forceRefresh: boolean) => {
     setRegistryLoading(true);
@@ -498,7 +549,9 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   const items = useMemo(() => {
     if (filter === "webshop") return [];
     const q = query.trim().toLowerCase();
-    return STORE_CATALOG.filter((it) => {
+    const list = STORE_CATALOG.filter((it) => {
+      const reqTier: MarketplaceAccessTier = it.accessTier ?? "public_open";
+      if (reqTier === "superadmin_only" && !effectiveIsSuperAdmin) return false;
       if (filter !== "all" && it.kind !== filter) return false;
       if (!q) return true;
       return (
@@ -509,11 +562,18 @@ export const StoreModal: React.FC<StoreModalProps> = ({
         it.id.toLowerCase().includes(q)
       );
     });
-  }, [filter, query]);
+    return list.sort((a, b) => {
+      const aSa = (a.accessTier ?? "public_open") === "superadmin_only" ? 0 : 1;
+      const bSa = (b.accessTier ?? "public_open") === "superadmin_only" ? 0 : 1;
+      return aSa - bSa;
+    });
+  }, [filter, query, effectiveIsSuperAdmin]);
 
   const liveFilteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return registryItems.filter((it) => {
+    const list = registryItems.filter((it) => {
+      const reqTier: MarketplaceAccessTier = it.accessTier ?? "public_open";
+      if (reqTier === "superadmin_only" && !effectiveIsSuperAdmin) return false;
       if (storeMobileRestricted && it.commerceKind === "digital_goods") return false;
       if (storeMobileRestricted && it.mobileSupported === false) return false;
       if (filter !== "all" && it.kind !== filter) return false;
@@ -525,7 +585,12 @@ export const StoreModal: React.FC<StoreModalProps> = ({
         it.id.toLowerCase().includes(q)
       );
     });
-  }, [registryItems, filter, query, storeMobileRestricted]);
+    return list.sort((a, b) => {
+      const aSa = (a.accessTier ?? "public_open") === "superadmin_only" ? 0 : 1;
+      const bSa = (b.accessTier ?? "public_open") === "superadmin_only" ? 0 : 1;
+      return aSa - bSa;
+    });
+  }, [registryItems, filter, query, storeMobileRestricted, effectiveIsSuperAdmin]);
 
   const activeWs = useMemo(
     () => workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0] || null,
@@ -587,7 +652,22 @@ export const StoreModal: React.FC<StoreModalProps> = ({
             <Package size={18} />
             <h3>{t("store.title")} · github.com/superskiller</h3>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            {realAuth.isSuperAdmin && (
+              <select
+                className="btn-sm"
+                aria-label={tr("Nézet tesztelése mint", "Preview view as")}
+                value={previewTier ?? "superadmin_only"}
+                onChange={(e) => setPreviewTier(e.target.value as MarketplaceAccessTier)}
+                data-testid="superadmin-tier-preview"
+              >
+                <option value="superadmin_only">{tr("Nézet tesztelése mint: SuperAdmin", "Preview as: SuperAdmin")}</option>
+                <option value="aibootcamp_premium">{tr("Nézet tesztelése mint: AI Bootcamp Prémium", "Preview as: AI Bootcamp Premium")}</option>
+                <option value="book">{tr("Nézet tesztelése mint: Könyv tagság", "Preview as: Book member")}</option>
+                <option value="skillpass_id">{tr("Nézet tesztelése mint: SkillPass.ID", "Preview as: SkillPass.ID")}</option>
+                <option value="public_open">{tr("Nézet tesztelése mint: Vendég (public_open)", "Preview as: Guest (public_open)")}</option>
+              </select>
+            )}
             <button
               className={`btn-sm ${viewMode === "catalog" ? "primary" : ""}`}
               onClick={() => setViewMode("catalog")}
@@ -986,6 +1066,8 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                     ? pinnedWidgets.includes(item.id)
                     : activeWs?.marketplace_items?.includes(item.id) || false;
                 const trust = trustBadge(item.trustTier);
+                const reqTier: MarketplaceAccessTier = item.accessTier ?? "public_open";
+                const locked = !canAccessMarketplaceTier(reqTier, effectiveTier);
 
                 return (
                   <div key={item.id} className="store-card">
@@ -1009,6 +1091,9 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                         </span>
                         <span className={`pill-badge ${trust.cls}`}>
                           <ShieldCheck size={10} /> {trust.label}
+                        </span>
+                        <span className={`pill-badge ${reqTier === "public_open" ? "ok" : reqTier === "superadmin_only" ? "warn" : "muted"}`}>
+                          {locked && <Lock size={10} />} {tierLabel(reqTier)}
                         </span>
                         {item.onDemand && (
                           <span
@@ -1034,74 +1119,98 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                     </div>
 
                     <div className="store-card-actions" style={{ gap: 6, flexWrap: "wrap" }}>
-                      <button
-                        className="btn-sm"
-                        title={item.repoUrl}
-                        onClick={() => {
-                          void openExternalBrowserUrl(item.repoUrl);
-                        }}
-                      >
-                        <ExternalLink size={12} /> {tr("Repó", "Repo")}
-                      </button>
-
-                      {active && item.popoutAppId && (
-                        <button
-                          className="btn-sm store-popout-btn"
-                          onClick={() =>
-                            openAppWindow(
-                              item.popoutAppId!,
-                              tr(item.nameHu, item.nameEn)
-                            )
-                          }
-                        >
-                          <ExternalLink size={12} /> {t("shell.popout")}
-                        </button>
-                      )}
-
-                      {item.kind === "workspace" && item.templatePayload ? (
-                        <button
-                          className="btn-sm primary"
-                          disabled={busyId === item.id}
-                          onClick={() => handleInstallTemplate(item)}
-                        >
-                          <Download size={13} /> {tr("Sablon létrehozása", "Create from Template")}
-                        </button>
-                      ) : item.kind === "app" || item.kind === "widget" ? (
-                        <button
-                          className={`btn-sm ${active ? "primary" : ""}`}
-                          onClick={() =>
-                            item.kind === "app"
-                              ? onToggleApp(item.id)
-                              : onToggleWidget(item.id)
-                          }
-                        >
-                          {active ? (
-                            <>
-                              <Check size={13} />{" "}
-                              {item.kind === "app" ? t("store.installed") : t("store.pinned")}
-                            </>
-                          ) : (
-                            <>
-                              {item.kind === "widget" && <Pin size={13} />}
-                              {item.kind === "app" ? t("store.install") : t("store.pin")}
-                            </>
-                          )}
-                        </button>
+                      {locked ? (
+                        <div style={{ display: "grid", gap: 6, width: "100%" }}>
+                          <div className="muted-sm" style={{ fontSize: 11.5 }}>
+                            {tr(
+                              "Ez a funkció a megjelölt SkillPass.ID tagsági szinttel érhető el. A tagsági szintek kezelése az alkalmazáson kívül történik.",
+                              "This feature is available with the indicated SkillPass.ID membership tier. Membership tiers are managed outside this app."
+                            )}
+                          </div>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {!authStatus?.authenticated ? (
+                              <button type="button" className="btn-sm primary" onClick={onStartLogin}>
+                                <Lock size={12} /> {tr("Bejelentkezés SkillPass.ID-val", "Sign in with SkillPass.ID")}
+                              </button>
+                            ) : (
+                              <button type="button" className="btn-sm" onClick={onRefreshAuth}>
+                                <RefreshCw size={12} /> {tr("Jogosultság frissítése", "Refresh access")}
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       ) : (
-                        <button
-                          className="btn-sm"
-                          onClick={() =>
-                            setStatusMsg(
-                              trf(
-                                "„{0}” hozzáadható a Beállítások → Munkaterek → Védett Adatforrások fülön.",
-                                '"{0}" can be attached under Settings → Workspaces → Protected Data Sources.',
-                                [tr(item.nameHu, item.nameEn)]
-                              )
-                            )
-                          }
-                        >
-                          <Lock size={12} /> {tr("Munkatérbe köthető", "Attach to Workspace")}
-                        </button>
+                        <>
+                          <button
+                            className="btn-sm"
+                            title={item.repoUrl}
+                            onClick={() => {
+                              void openExternalBrowserUrl(item.repoUrl);
+                            }}
+                          >
+                            <ExternalLink size={12} /> {tr("Repó", "Repo")}
+                          </button>
+
+                          {active && item.popoutAppId && (
+                            <button
+                              className="btn-sm store-popout-btn"
+                              onClick={() =>
+                                openAppWindow(
+                                  item.popoutAppId!,
+                                  tr(item.nameHu, item.nameEn)
+                                )
+                              }
+                            >
+                              <ExternalLink size={12} /> {t("shell.popout")}
+                            </button>
+                          )}
+
+                          {item.kind === "workspace" && item.templatePayload ? (
+                            <button
+                              className="btn-sm primary"
+                              disabled={busyId === item.id}
+                              onClick={() => handleInstallTemplate(item)}
+                            >
+                              <Download size={13} /> {tr("Sablon létrehozása", "Create from Template")}
+                            </button>
+                          ) : item.kind === "app" || item.kind === "widget" ? (
+                            <button
+                              className={`btn-sm ${active ? "primary" : ""}`}
+                              onClick={() =>
+                                item.kind === "app"
+                                  ? onToggleApp(item.id)
+                                  : onToggleWidget(item.id)
+                              }
+                            >
+                              {active ? (
+                                <>
+                                  <Check size={13} />{" "}
+                                  {item.kind === "app" ? t("store.installed") : t("store.pinned")}
+                                </>
+                              ) : (
+                                <>
+                                  {item.kind === "widget" && <Pin size={13} />}
+                                  {item.kind === "app" ? t("store.install") : t("store.pin")}
+                                </>
+                              )}
+                            </button>
+                          ) : (
+                            <button
+                              className="btn-sm"
+                              onClick={() =>
+                                setStatusMsg(
+                                  trf(
+                                    "„{0}” hozzáadható a Beállítások → Munkaterek → Védett Adatforrások fülön.",
+                                    '"{0}" can be attached under Settings → Workspaces → Protected Data Sources.',
+                                    [tr(item.nameHu, item.nameEn)]
+                                  )
+                                )
+                              }
+                            >
+                              <Lock size={12} /> {tr("Munkatérbe köthető", "Attach to Workspace")}
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

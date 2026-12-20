@@ -1850,12 +1850,33 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                         </label>
                       </div>
                       {renderSecretInput(tr("Mailgun API Kulcs", "Mailgun API Key"), "key-...")}
-                      <span className="muted-sm">
-                        {tr(
-                          "A mgeu.skillpass.space és mg.skillpass.space aldomainek engedélyezett szerver IP-n keresztül továbbítják a Mailgun kéréseket.",
-                          "Subdomains mgeu.skillpass.space and mg.skillpass.space proxy requests to Mailgun via allowed server IP."
-                        )}
-                      </span>
+                      <div className="muted-sm">
+                            <div style={{ fontSize: 11 }}>
+                            {tr(
+                              "A mgeu.skillpass.space és mg.skillpass.space aldomainek engedélyezett szerver IP-n keresztül továbbítják a Mailgun kéréseket.",
+                              "Subdomains mgeu.skillpass.space and mg.skillpass.space proxy requests to Mailgun via allowed server IP."
+                            )}
+                          </div>
+                          {(getStr(cfgMap, "mailgun_region", "eu") === "us" ||
+                            getStr(cfgMap, "mailgun_region", "eu") === "direct_us") && (
+                            <div
+                              role="alert"
+                              style={{
+                                marginTop: 6,
+                                padding: "6px 8px",
+                                borderRadius: 6,
+                                border: "1px solid rgba(217,119,6,0.45)",
+                                background: "rgba(245,158,11,0.08)",
+                                fontSize: 11.5,
+                              }}
+                            >
+                              {tr(
+                                "Schrems II figyelmeztetés: US Mailgun régiót választottál — a továbbított e-mail adatok az USA joghatósága alá kerülnek. Személyes/EU üzleti levelezéshez az EU régió ajánlott.",
+                                "Schrems II notice: US Mailgun region selected — email metadata/content leaves the EEA under US jurisdiction. EU region is recommended for EU data."
+                              )}
+                            </div>
+                          )}
+                      </div>
                     </>
                   ) : draft.auth_mode === "resend_api" ? (
                     <>

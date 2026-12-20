@@ -4830,7 +4830,13 @@ button.talk-chip.is-clickable:hover {
   }
   .auto-trigger-grid,
   .auto-recipe-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auto-recipe-grid > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
   }
   .mp-grid,
   .mp-meters {
@@ -6153,7 +6159,19 @@ button.talk-chip.is-clickable:hover {
     white-space: nowrap;
   }
   .auto-recipe-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auto-recipe-grid > *,
+  .auto-recipe-card {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  .auto-recipe-card > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   .auto-flow-head {
     flex-direction: column;

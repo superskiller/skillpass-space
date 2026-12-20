@@ -7,7 +7,7 @@ A szövegek ellenőrzött hosszúságúak, közvetlenül bemásolhatók a Google
 ## Alapadatok
 
 - **Alkalmazás neve (max. 30 karakter):** `SkillPass Space` *(15 karakter)*
-- **Javasolt Android Package Name:** `com.superskiller.skillpass`
+- **Android Package Name:** `space.skillpass.desktop`
 - **Alapértelmezett nyelv:** Magyar (`hu-HU`) vagy Angol (`en-US`) — javasolt mindkettőt felvenni
 - **Kategória:** Termelékenység (*Productivity*) vagy Eszközök (*Tools*)
 - **Címkék (Tags):** File Manager, Cloud Storage, Team Chat, Collaboration, Project Management, Code Editor
@@ -60,13 +60,18 @@ BIZTONSÁG ÉS ADATVÉDELEM
 A fájlok elsődlegesen a saját eszközeiden maradnak. Nem használunk hirdetési vagy viselkedéskövető SDK-kat. Részletes adatvédelmi tájékoztató: https://superskiller.com/privacy
 ```
 
-### Kiadási megjegyzések — v2.5.2 (`hu-HU`, max. 500 karakter)
+### Kiadási megjegyzések — v2.40.0 (`hu-HU`, max. 500 karakter)
 ```text
-• Egységesített „skillpass-space” alkalmazásazonosító és tisztább háttér-integráció
-• Javított Android külső USB/SD meghajtó felismerés és gyorsabb szinkron
-• EditPass IDE projekt-oldalsáv és „Mentés másként” fejlesztések
-• TalkPass lokális CPU hangdiktálás és stabilabb SkillPass.ID OAuth belépés
+• 30 ellenőrzött nyelv (köztük héber és arab RTL támogatás)
+• SQLCipher (AES-256) helyi adatbázis-titkosítás (választható kikapcsolással)
+• EU AI Act 50. cikk jelvények, GDPR 9. cikk biometrikus hozzájárulás & Annex III HITL
+• Play/Apple/Microsoft Store védelem: cleartext tiltás, in-app fióktörlés, 5-szintű Marketplace
+• FilePass MANAGE_EXTERNAL_STORAGE fókusz, POST_NOTIFICATIONS & Foreground Service (dataSync)
 ```
+
+### Android engedélyek indoklása (Google Play Review)
+- `MANAGE_EXTERNAL_STORAGE`: A **FilePass** kétpaneles fájlkezelő, SafeCopy BLAKE3 másoló és külső USB-OTG / SD meghajtó-szinkron alapfunkciója.
+- `POST_NOTIFICATIONS` + `Foreground Service (dataSync)`: Csapatüzenetek (TalkPass) és titkosított P2P mappaszinkron értesítései háttérben, hirdetés- és Google FCM-függőség nélkül.
 
 ---
 

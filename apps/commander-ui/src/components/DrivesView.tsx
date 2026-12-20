@@ -2212,19 +2212,19 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                             setDriveFiles(refreshed);
                             const modeLabel =
                               mode === "backup_3x"
-                                ? tr("Hetzner 3× biztonság (dupla Space Token)", "Hetzner 3× redundancy (2× Space Token)")
+                                ? tr("Hetzner 3× biztonság (dupla Space Kredit)", "Hetzner 3× redundancy (2× Space Credits)")
                                 : mode === "backup"
-                                  ? tr("Felhő 2× biztonság (1× Space Token)", "Cloud 2× redundancy (1× Space Token)")
+                                  ? tr("Felhő 2× biztonság (1× Space Kredit)", "Cloud 2× redundancy (1× Space Credits)")
                                   : mode === "structure_only"
-                                    ? tr("Csak struktúra (0× token)", "Structure only (0× token)")
-                                    : tr("Local / Kikapcsolva (0× token)", "Local / Off (0× token)");
+                                    ? tr("Csak struktúra (0× kredit)", "Structure only (0× credits)")
+                                    : tr("Local / Kikapcsolva (0× kredit)", "Local / Off (0× credits)");
                             setMsg(trf("Meghajtó mód frissítve: {0}", "Drive mode updated: {0}", [modeLabel]));
                           }}
                         >
-                          <option value="off">{tr("Local · Kikapcsolva (0× token)", "Local · Off (0× token)")}</option>
-                          <option value="structure_only">{tr("Csak a fájl struktúra (0× token)", "Structure only (0× token)")}</option>
-                          <option value="backup">{tr("Felhő 2× biztonság (1× Space Token)", "Cloud 2× redundancy (1× Space Token)")}</option>
-                          <option value="backup_3x">{tr("Hetzner 3× biztonság (dupla Space Token)", "Hetzner 3× redundancy (2× Space Token)")}</option>
+                          <option value="off">{tr("Local · Kikapcsolva (0× kredit)", "Local · Off (0× credits)")}</option>
+                          <option value="structure_only">{tr("Csak a fájl struktúra (0× kredit)", "Structure only (0× credits)")}</option>
+                          <option value="backup">{tr("Felhő 2× biztonság (1× Space Kredit)", "Cloud 2× redundancy (1× Space Credits)")}</option>
+                          <option value="backup_3x">{tr("Hetzner 3× biztonság (dupla Space Kredit)", "Hetzner 3× redundancy (2× Space Credits)")}</option>
                         </select>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                           <button

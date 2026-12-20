@@ -16,7 +16,7 @@ members = [
 exclude = ["apps/commander-ui/src-tauri"]
 
 [workspace.package]
-version = "2.39.0"
+version = "2.40.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
@@ -39,7 +39,7 @@ notify = "8"
 rand = "0.9"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "system-proxy"] }
 ring = "0.17"
-rusqlite = { version = "0.35", features = ["bundled"] }
+rusqlite = { version = "0.35", features = ["bundled-sqlcipher-vendored-openssl"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

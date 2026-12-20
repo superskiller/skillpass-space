@@ -3259,6 +3259,79 @@ export const api = {
         body: JSON.stringify({}),
       }
     ),
+  aiVoiceConsentList: () =>
+    apiFetch<{ consents: Array<{ voice_consent_id: string; subject_full_name: string; subject_email: string; allow_personal_internal: boolean; allow_commercial_public: boolean; allow_team_sharing: boolean; local_only: boolean; status: string; created_at_ms: number; revoked_at_ms?: number | null }> }>("/api/ai/voice-consent"),
+  aiVoiceConsentCreate: (req: {
+    subject_full_name: string;
+    subject_email: string;
+    controller_name?: string;
+    allow_personal_internal: boolean;
+    allow_commercial_public: boolean;
+    commercial_scope_channels_and_territory?: string;
+    valid_until_date?: string;
+    allow_team_sharing: boolean;
+    signed_by_subject: boolean;
+  }) =>
+    apiFetch<{ ok: boolean; consent: { voice_consent_id: string; status: string } }>("/api/ai/voice-consent", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  aiVoiceConsentRevoke: (id: string) =>
+    apiFetch<{ ok: boolean; cascade_deleted_targets: string[] }>(`/api/ai/voice-consent/${encodeURIComponent(id)}/revoke`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  aiAnnexIiiRequestReview: (req: {
+    agent_name: string;
+    approval_id?: string;
+    decision_summary?: string;
+    requester_comment?: string;
+    project_id?: string;
+  }) =>
+    apiFetch<{ ok: boolean; review_id: string; status: string; retention_years: number; projectpass_task_id?: string | null }>("/api/ai/annex-iii/review", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  aiProvenance: (req: {
+    watermark: "AudioSeal" | "C2PA";
+    model_id: string;
+    commercial_ok?: boolean;
+    voice_consent_id?: string | null;
+  }) =>
+    apiFetch<{ ai_generated: boolean; standard: string; watermark: string; model_id: string; commercial_ok: boolean; voice_consent_id: string | null; generated_at_utc: string }>("/api/ai/provenance", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  vaultDbEncryptionStatus: () =>
+    apiFetch<{
+      encrypted: boolean;
+      mode: string;
+      cipher: string;
+      db_path: string;
+      db_bytes: number;
+      on_disk_header_is_plaintext: boolean;
+      key_file_present: boolean;
+      last_blake3?: string | null;
+    }>("/api/vault/db-encryption"),
+  vaultSetDbEncryption: (encrypted: boolean, confirmed_risk: boolean) =>
+    apiFetch<{
+      encrypted: boolean;
+      mode: string;
+      cipher: string;
+      db_path: string;
+      db_bytes: number;
+      on_disk_header_is_plaintext: boolean;
+      key_file_present: boolean;
+      last_blake3?: string | null;
+    }>("/api/vault/db-encryption", {
+      method: "PUT",
+      body: JSON.stringify({ encrypted, confirmed_risk }),
+    }),
+  authDeleteAccount: () =>
+    apiFetch<{ ok: boolean; portal_url: string; local_session_cleared: boolean }>(
+      "/api/auth/skillpass/delete-account",
+      { method: "POST", body: JSON.stringify({}) }
+    ),
   signpassState: () => apiFetch<SignPassStateResponseDto>("/api/signpass/state"),
   signpassSummary: () => apiFetch<SignPassEnvelopeSummaryDto[]>("/api/signpass/envelopes/summary"),
   signpassGetEnvelope: (id: string) =>

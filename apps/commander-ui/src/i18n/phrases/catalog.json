@@ -1079,6 +1079,10 @@
     "🔒 Teljes Offline / Air-Gapped mód AKTÍV (0 külső adat)",
     "Settings & Auth"
   ],
+  "🔒 SuperAdmin (Private)": [
+    "🔒 SuperAdmin (Privát)",
+    "SpaceDeck & Store"
+  ],
   "🗺️ Spatial Layout": [
     "🗺️ Valós elrendezés",
     "RemotePass"
@@ -1201,10 +1205,6 @@
   ],
   "100% anonymous, Zero-PII hardware & speed statistics to help improve SkillPass Space. Hostname, IP addresses, usernames, and file paths are never collected.": [
     "Teljesen anonim, Zero-PII gép- és sebességstatisztika a szoftver fejlesztéséhez. Soha nem küldünk hostnevet, IP-címet, felhasználónevet vagy fájlnevet.",
-    "Settings & Auth"
-  ],
-  "100% BigTech-free EU background push (P2P & Vault sync in background)": [
-    "100% BigTech-mentes EU háttér-push (háttérben futó P2P & Vault szinkron)",
     "Settings & Auth"
   ],
   "100% local processing": [
@@ -1467,6 +1467,10 @@
     "Ilyen nevű fájl már létezik ebben a mappában — mentéskor felül lesz írva.",
     "Core UI"
   ],
+  "A valid SignPass-signed biometric consent (voice_consent_id) is required for voice cloning or face avatars (GDPR Art. 9). Raw samples stay local-only on your device by default.": [
+    "Hangklón vagy arc-avatar létrehozásához érvényes, SignPass-szal aláírt biometrikus hozzájárulás (voice_consent_id) kötelező (GDPR 9. cikk). A nyers mintád alapból a saját eszközödön marad (local-only).",
+    "Core UI"
+  ],
   "A–Z directory, 360° people & company dossier, devices, RolePass & history": [
     "A–Z telefonkönyv, 360°-os partner/cég adatlap, gépek, RolePass & előzmények",
     "Core UI"
@@ -1602,6 +1606,14 @@
   "Active now ✓": [
     "Aktív nyelv ✓",
     "Settings & Auth"
+  ],
+  "Active ONLY after verified cryptographic remote attestation (AMD SEV-SNP / Intel TDX / NVIDIA CC quote + ML-KEM-768). Never send confidential data without valid attestation.": [
+    "Kizárólag sikeres kriptográfiai távoli attestáció (AMD SEV-SNP / Intel TDX / NVIDIA CC Quote + ML-KEM-768) után aktív. Attestáció nélkül TILOS bizalmas adatot küldeni.",
+    "QueuePass"
+  ],
+  "Active ONLY after verified cryptographic remote attestation (AMD SEV-SNP / Intel TDX / NVIDIA CC quote + reproducible hash + ML-KEM-768 key release). Never send confidential data without valid attestation.": [
+    "Kizárólag sikeres kriptográfiai távoli attestáció (AMD SEV-SNP / Intel TDX / NVIDIA CC Quote + reprodukálható hash + ML-KEM-768 kulcs-felszabadítás) után aktív. Attestáció nélkül TILOS bizalmas adatot küldeni.",
+    "QueuePass"
   ],
   "Active profile: {0}": [
     "Aktív profil: {0}",
@@ -2056,11 +2068,15 @@
     "SpaceDeck & Store"
   ],
   "AI Assistant": [
-    "AI Fordító",
+    "AI asszisztens",
     "Settings & Auth"
   ],
   "AI Audit": [
     "Compliance & Eval",
+    "SpaceDeck & Store"
+  ],
+  "AI Bootcamp Premium required": [
+    "AI Bootcamp Prémium szükséges",
     "SpaceDeck & Store"
   ],
   "AI Disabled": [
@@ -2127,6 +2143,10 @@
     "AI Készségek",
     "SpaceDeck & Store"
   ],
+  "AI summary (not legal advice): always review the full original document before signing. AI agents cannot sign on your behalf.": [
+    "AI összefoglaló (nem jogi tanácsadás): aláírás előtt mindig olvasd el a teljes eredeti dokumentumot! AI agent nem írhat alá helyetted.",
+    "Core UI"
+  ],
   "AI Translation Assistant (Batch JSON)": [
     "AI Fordítási Asszisztens (Kötegelt JSON)",
     "Settings & Auth"
@@ -2134,6 +2154,18 @@
   "AI translation prompt copied to clipboard ({0} missing items).": [
     "AI fordítási prompt vágólapra másolva ({0} hiányzó kifejezés).",
     "Settings & Auth"
+  ],
+  "AI Voice Assistant": [
+    "AI hangasszisztens",
+    "Core UI"
+  ],
+  "AI-Generated": [
+    "AI által generált",
+    "Core UI"
+  ],
+  "AI-Generated Media · AudioSeal / C2PA Marked": [
+    "AI-generált média · AudioSeal / C2PA jelölt",
+    "Core UI"
   ],
   "ai, client, Q4": [
     "ai, ügyfél, Q4",
@@ -2206,6 +2238,10 @@
   "All CRM stages": [
     "Minden CRM fázis",
     "ContactsPass"
+  ],
+  "All data classes allowed. Data stays on your own devices over end-to-end encrypted Iroh QUIC + ML-KEM-768 hybrid channels.": [
+    "Minden adatosztály engedélyezett. Az adat nem hagyja el a saját eszközeidet (végponttól végpontig titkosított Iroh QUIC + ML-KEM-768 hibrid csatorna).",
+    "QueuePass"
   ],
   "All departments": [
     "Minden osztály",
@@ -2394,6 +2430,10 @@
   "Amber": [
     "Méz",
     "NotesPass"
+  ],
+  "An AI voice assistant has joined this call.": [
+    "AI hangasszisztens csatlakozott a beszélgetéshez.",
+    "TalkPass & AI"
   ],
   "An entire workspace (apps + widgets + permission profiles + data protection rules) can be exported as a Marketplace template in 1 click.": [
     "Egy egész munkatér (appok + widgetek + jogosultsági profilok + adatforrás védelmi szabályok) 1 kattintással exportálható Marketplace sablonnak.",
@@ -2951,6 +2991,10 @@
     "Hitelesítés típusa",
     "Core UI"
   ],
+  "Authorized channels / territory": [
+    "Engedélyezett csatornák / terület",
+    "Core UI"
+  ],
   "Authorized Signatories": [
     "Cégjegyzésre jogosultak (Képviselők)",
     "Core UI"
@@ -3271,6 +3315,10 @@
     "Bináris / App útvonal (opcionális)",
     "AgentPass"
   ],
+  "Biometric Consent — Voice Clone & Face Avatar (GDPR Art. 9)": [
+    "Biometrikus hozzájárulás — Hangklón & Arc-Avatar (GDPR 9. cikk)",
+    "Core UI"
+  ],
   "Birthday": [
     "Születésnap",
     "Core UI"
@@ -3378,6 +3426,10 @@
   "Bold / Italic / Strikethrough": [
     "Félkövér / Dőlt / Áthúzott",
     "EditPass"
+  ],
+  "Book membership required": [
+    "Könyv tagság szükséges",
+    "SpaceDeck & Store"
   ],
   "Bootcamp": [
     "Képzés & Cikkek",
@@ -3591,8 +3643,8 @@
     "Tartalom szerint (BLAKE3)",
     "Core UI"
   ],
-  "By continuing, you accept the SkillPass Space Terms of Use. ": [
-    "A használattal elfogadod a SkillPass Space felhasználási szabályzatát. ",
+  "By continuing, you accept the SkillPass Space Terms of Use and acknowledge the Privacy Policy. ": [
+    "A használattal elfogadod a SkillPass Space felhasználási szabályzatát és megismered az Adatvédelmi tájékoztatót. ",
     "SpaceDeck & Store"
   ],
   "By CPU %": [
@@ -3685,6 +3737,10 @@
   ],
   "Cancel (Keep Active)": [
     "Mégse (Maradjon aktív)",
+    "Core UI"
+  ],
+  "Cancel (Keep Encrypted)": [
+    "Mégse (Titkosított marad)",
     "Core UI"
   ],
   "Cancel / Reset": [
@@ -4275,8 +4331,8 @@
     "Felhő 2× (1× token)",
     "DrivePass"
   ],
-  "Cloud 2× redundancy (1× Space Token)": [
-    "Felhő 2× biztonság (1× Space Token)",
+  "Cloud 2× redundancy (1× Space Credits)": [
+    "Felhő 2× biztonság (1× Space Kredit)",
     "DrivePass"
   ],
   "Cloud 3×": [
@@ -4331,8 +4387,8 @@
     "Felhő adatok sikeresen letöltve és egyesítve!",
     "Settings & Auth"
   ],
-  "Cloud Storage & Space Tokens": [
-    "Felhő tárhely & Space Tokenek",
+  "Cloud Storage & Space Credits (closed, non-transferable)": [
+    "Felhő tárhely & Space Kredit (zárt, nem átruházható keret)",
     "SpaceDeck & Store"
   ],
   "Cloud storage connectors (Drive, OneDrive, S3, SFTP)": [
@@ -4481,6 +4537,10 @@
   ],
   "Command & workspace search ({0})": [
     "Gyors parancs & munkatér keresés ({0})",
+    "Core UI"
+  ],
+  "Commercial & public use (mandatory AudioSeal / C2PA, EU AI Act Art. 50)": [
+    "Kereskedelmi és nyilvános felhasználás (AudioSeal / C2PA kötelező, EU AI Act 50. cikk)",
     "Core UI"
   ],
   "Commit": [
@@ -4642,10 +4702,6 @@
   "Confidential": [
     "Bizalmas",
     "Core UI"
-  ],
-  "Confidential Compute Enclaves (Tier 2 · Blind RAM)": [
-    "Bérelt Kvantum Enklávék (Tier 2 · Blind RAM)",
-    "QueuePass"
   ],
   "Configs:": [
     "Konfigok:",
@@ -4845,6 +4901,10 @@
   ],
   "Consent Date": [
     "Hozzájárulás dátuma",
+    "Core UI"
+  ],
+  "Consent withdrawn. voice_consent_id invalidated; biometric samples and linked indexes (CozoDB, Tantivy, Qdrant, cache) deleted in a single transaction.": [
+    "A hozzájárulás visszavonva. A voice_consent_id érvénytelenítve, a biometrikus minták és kapcsolódó indexek (CozoDB, Tantivy, Qdrant, cache) 1 tranzakcióban törölve.",
     "Core UI"
   ],
   "Contact": [
@@ -5851,6 +5911,10 @@
     "Adatok és alkalmazások",
     "Settings & Auth"
   ],
+  "Data controller / company": [
+    "Adatkezelő neve / cég",
+    "Core UI"
+  ],
   "Data Location": [
     "Adatok helye",
     "Settings & Auth"
@@ -5866,6 +5930,14 @@
   "Data Sources": [
     "Adatforrások",
     "SpaceDeck & Store"
+  ],
+  "Data subject email*": [
+    "Érintett e-mail címe*",
+    "Core UI"
+  ],
+  "Data subject full name*": [
+    "Érintett teljes neve*",
+    "Core UI"
   ],
   "Databases": [
     "Adatbázisok",
@@ -5983,9 +6055,17 @@
     "Törlés (naplózva)",
     "Core UI"
   ],
+  "Delete Account": [
+    "Fiók törlése",
+    "Core UI"
+  ],
   "Delete Account & Data": [
     "Fiók és adatok törlése",
     "Settings & Auth"
+  ],
+  "Delete Account & Data (Apple / Google Play)": [
+    "Fiók és adatok törlése (Apple / Google Play)",
+    "Core UI"
   ],
   "Delete agent \"{0}\"?": [
     "Törlöd a(z) \"{0}\" agentet?",
@@ -6049,6 +6129,10 @@
   ],
   "Delete selected files / folders": [
     "Kijelölt fájlok / mappák törlése",
+    "Core UI"
+  ],
+  "Delete SkillPass.ID Account": [
+    "SkillPass.ID fiók törlése",
     "Core UI"
   ],
   "Delete snapshot": [
@@ -6414,6 +6498,10 @@
   "dirs": [
     "mappa",
     "DrivePass"
+  ],
+  "Disable at Own Risk": [
+    "Kikapcsolás saját felelősségre",
+    "Core UI"
   ],
   "Disabled": [
     "Tiltva",
@@ -7351,6 +7439,10 @@
     "Enklávé PQ kulcspárral regisztrálva.",
     "QueuePass"
   ],
+  "Encrypt local SQLite database (SQLCipher — Recommended)": [
+    "Helyi SQLite adatbázis titkosítása (SQLCipher — Ajánlott)",
+    "Core UI"
+  ],
   "Encrypted at rest": [
     "Titkosítva tárolva",
     "Settings & Auth"
@@ -7571,6 +7663,10 @@
     "Eszkalálás embernek (HITL)",
     "AgentPass"
   ],
+  "Escalate to ProjectPass": [
+    "Eszkaláció a ProjectPass-ba",
+    "Core UI"
+  ],
   "Escrow: {0} SPC": [
     "Letét: {0} SPC",
     "QueuePass"
@@ -7607,6 +7703,14 @@
     "EU / Offline",
     "Settings & Auth"
   ],
+  "EU AI Act Art. 50 disclosure: You are interacting with an AI voice system. Verify critical outputs with human review.": [
+    "EU AI Act 50. cikk szerinti tájékoztatás: mesterséges intelligencia alapú hangrendszerrel kommunikálsz. A kimenetek pontosságát emberi ellenőrzéssel erősítsd meg.",
+    "Core UI"
+  ],
+  "EU AI Act Art. 50 Greeting": [
+    "EU AI Act 50. cikk köszöntő",
+    "TalkPass & AI"
+  ],
   "EU Cosmos · Zero Big-Tech": [
     "EU Cosmos · 0 Big-Tech",
     "Settings & Auth"
@@ -7642,6 +7746,10 @@
   "EU VAT Number": [
     "Közösségi (EU VAT) adószám",
     "Core UI"
+  ],
+  "EU-datacenter background push (Iron Mountain AMS-1, Haarlem, Netherlands) independent of Big-Tech providers (SSD Nodes / Strasmore, Inc., subprocessor Hivelocity, LLC — GDPR DPA + EU SCCs + mandatory client-side SPZK1 encryption).": [
+    "EU adatközpontban (Iron Mountain AMS-1, Haarlem, Hollandia) futó, Big-Tech szolgáltatóktól függetlenített háttér-push (SSD Nodes / Strasmore, Inc., al-adatfeldolgozó: Hivelocity, LLC — GDPR DPA + EU SCC + kötelező kliensoldali SPZK1 titkosítás).",
+    "Settings & Auth"
   ],
   "Eval": [
     "Eval",
@@ -7785,6 +7893,10 @@
   ],
   "Expiration (days)": [
     "Lejárat (nap)",
+    "Core UI"
+  ],
+  "Explain your point of view for the human reviewer…": [
+    "Fejtsd ki álláspontodat az emberi döntéshozó számára…",
     "Core UI"
   ],
   "Explicit opt-in: GitHub API, HuggingFace & public STUN": [
@@ -8451,6 +8563,10 @@
     "a",
     "RemotePass"
   ],
+  "For confidential, internal, and public data — strictly on organization or partner nodes covered by a signed DPA and Zero-Trust tunnel.": [
+    "Confidential, internal és public adatokhoz — kizárólag érvényes adatfeldolgozói szerződéssel (DPA) és Zero-Trust alagúttal védett szervezeti/partner csomóponton.",
+    "QueuePass"
+  ],
   "Force Hard kill (SIGKILL — Owner permission)": [
     "Azonnali Hard kényszerleállítás (SIGKILL — Tulajdonosi jog)",
     "Core UI"
@@ -9027,8 +9143,8 @@
     "Hetzner 3× (2× token)",
     "DrivePass"
   ],
-  "Hetzner 3× redundancy (2× Space Token)": [
-    "Hetzner 3× biztonság (dupla Space Token)",
+  "Hetzner 3× redundancy (2× Space Credits)": [
+    "Hetzner 3× biztonság (dupla Space Kredit)",
     "DrivePass"
   ],
   "Hidden": [
@@ -9105,6 +9221,10 @@
   ],
   "High priority": [
     "Magas prioritás",
+    "Core UI"
+  ],
+  "High-risk domain (EU AI Act Annex III / GDPR Art. 22): This agent produces HR, financial, or compliance recommendations. Outputs are strictly advisory — mandatory human approval is required before any decision with legal or significant effect. Audit records are retained for 5 years.": [
+    "Magas kockázatú terület (AI Act Annex III / GDPR 22. cikk): Ez az ágens HR, pénzügyi vagy megfelelőségi javaslatot készít. Az eredmény kizárólag előkészítő jellegű — joghatással járó döntés előtt kötelező az emberi jóváhagyás. A jóváhagyási napló 5 évig megőrzésre kerül.",
     "Core UI"
   ],
   "Highlighted field": [
@@ -9279,6 +9399,10 @@
     "Emberi felügyelet (Human-in/on-the-Loop)",
     "AgentPass"
   ],
+  "Human review logged (5-year audit retention + ProjectPass escalation).": [
+    "Emberi felülvizsgálat rögzítve (5 éves audit-napló + ProjectPass eszkaláció).",
+    "Core UI"
+  ],
   "Human-in-the-Loop": [
     "Ember a hurokban",
     "AgentPass"
@@ -9289,6 +9413,18 @@
   ],
   "I accept external GDPR Art. 25(2) transfer to Adobe Acrobat Sign.": [
     "Elfogadom a GDPR 25(2) külső adattovábbítást az Adobe Acrobat Sign felé.",
+    "Core UI"
+  ],
+  "I confirm explicit GDPR Art. 9 consent with SignPass seal (withdrawable anytime).": [
+    "SignPass elektronikus aláírással megerősítem a kifejezett GDPR 9. cikk hozzájárulást (bármikor visszavonható).",
+    "Core UI"
+  ],
+  "I confirm I want to delete my account and sign out from this device.": [
+    "Megerősítem, hogy törölni szeretném a fiókomat és kijelentkezem erről az eszközről.",
+    "Core UI"
+  ],
+  "I understand and accept the risk (audit-logged as plaintext_user_opted_out).": [
+    "Megértettem és elfogadom a kockázatot (naplózott esemény: plaintext_user_opted_out).",
     "Core UI"
   ],
   "I understand this is Early Alpha software, use it at my own risk, and accept the Terms ({0}).": [
@@ -9375,6 +9511,10 @@
     "Azonnali RolePass szerepkör (opcionális)",
     "OrganigramPass"
   ],
+  "Immediately clears your local SkillPass.ID session and opens the permanent deletion portal.": [
+    "Azonnal törli a helyi SkillPass.ID munkamenetet és megnyitja a végleges fióktörlési oldalt.",
+    "Core UI"
+  ],
   "Immediately dispatches shards to available P2P / Enclave workers on submit.": [
     "A köteg kiosztásra kerül a szabad P2P / Enklávé munkagép(ek)re a mentés pillanatában.",
     "QueuePass"
@@ -9422,6 +9562,14 @@
   "In new / current project": [
     "Új / aktuális projektbe",
     "TalkPass & AI"
+  ],
+  "In online mode (unless Offline mode is checked), the client connects to EU-datacenter Cosmos endpoints (Iron Mountain AMS-1, Haarlem, Netherlands; SSD Nodes / Strasmore, Inc., subprocessor Hivelocity, LLC — GDPR DPA + EU SCCs + mandatory client-side SPZK1 encryption).": [
+    "Online módban (ha az Offline mód nincs bepipálva) a kliens az EU adatközpontban (Iron Mountain AMS-1, Haarlem, Hollandia) futó Cosmos végpontokhoz csatlakozik (üzemeltető: SSD Nodes / Strasmore, Inc., al-adatfeldolgozó: Hivelocity, LLC — GDPR DPA + EU SCC + kötelező kliensoldali SPZK1 titkosítás).",
+    "SpaceDeck & Store"
+  ],
+  "In Open (standard) mode, third-party providers (e.g. GitHub, HuggingFace, public STUN) operate under their own privacy policies and jurisdictions; use at your own risk.": [
+    "A Nyílt (standard) módban a kiválasztott harmadik feles szolgáltatók (pl. GitHub, HuggingFace, publikus STUN) saját adatkezelési szabályzata és joghatósága irányadó; használat saját felelősségre.",
+    "Settings & Auth"
   ],
   "In Order": [
     "Sorrendben",
@@ -10071,6 +10219,10 @@
     "Címkék:",
     "NotesPass"
   ],
+  "Labor law notice (HU Mt. 11/A. § / GDPR): remote employee device monitoring requires prior notice, proportionality, and a lawful purpose.": [
+    "Mt. 11/A. § figyelmeztetés: távoli munkahelyi gépfigyelés kizárólag előzetes munkavállalói tájékoztatással, arányossági vizsgálattal és jogos célból végezhető.",
+    "Core UI"
+  ],
   "LAN": [
     "Helyi LAN",
     "Core UI"
@@ -10559,8 +10711,8 @@
     "Helyi",
     "DrivePass"
   ],
-  "Local · Off (0× token)": [
-    "Local · Kikapcsolva (0× token)",
+  "Local · Off (0× credits)": [
+    "Local · Kikapcsolva (0× kredit)",
     "DrivePass"
   ],
   "Local (0× token)": [
@@ -10575,8 +10727,8 @@
     "Helyi / Vendég profil",
     "Settings & Auth"
   ],
-  "Local / Off (0× token)": [
-    "Local / Kikapcsolva (0× token)",
+  "Local / Off (0× credits)": [
+    "Local / Kikapcsolva (0× kredit)",
     "DrivePass"
   ],
   "Local AI model bundle.": [
@@ -10782,6 +10934,10 @@
   "Local Rollback Archive": [
     "Helyi Visszaállási Pontok",
     "Settings & Auth"
+  ],
+  "Local SkillPass.ID session cleared. Opening the official deletion portal to finish deleting your account.": [
+    "A helyi SkillPass.ID munkamenet törölve. A fiók végleges törléséhez megnyílt a hivatalos törlési portál.",
+    "Core UI"
   ],
   "Local SMTP Relay (No Auth)": [
     "Helyi SMTP Relay (Hitelesítés nélkül)",
@@ -12179,10 +12335,6 @@
     "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés",
     "QueuePass"
   ],
-  "NIST ML-KEM-768 + X25519 isolated compute nodes with zero raw plaintext retention": [
-    "ML-KEM-768 + X25519 hardveresen izolált számítási csomópontok nulla nyers-adat hozzáféréssel",
-    "QueuePass"
-  ],
   "No": [
     "Nem",
     "Core UI"
@@ -12939,6 +13091,10 @@
     "NotesPass jegyzetek",
     "ContactsPass"
   ],
+  "Notice · Remote Monitoring": [
+    "Mt. 11/A. § · Távoli figyelés",
+    "Core UI"
+  ],
   "Notification permission: Granted": [
     "Értesítési engedély: OK",
     "Settings & Auth"
@@ -13018,6 +13174,10 @@
   "Off": [
     "Ki",
     "Settings & Auth"
+  ],
+  "OFF · Enable": [
+    "KI · Bekapcsolás",
+    "Core UI"
   ],
   "Off (not synced)": [
     "Kikapcsolva (nem kerül fel)",
@@ -13102,6 +13262,10 @@
   "ON": [
     "BE",
     "RemotePass"
+  ],
+  "ON · Disable": [
+    "BE · Kikapcsolás",
+    "Core UI"
   ],
   "On a local network, the 12-digit code is enough; across separate networks / Internet, use the": [
     "Helyi hálózaton elég a 12 számjegyű kód; külön hálózat / Internet esetén használd az",
@@ -13507,6 +13671,10 @@
     "Kattints a bal felső SkillPass Space gombra appok csillagozásához!",
     "Core UI"
   ],
+  "Open Source · Free": [
+    "Open Source · Ingyenes",
+    "SpaceDeck & Store"
+  ],
   "Open Space Hub": [
     "Space Hub megnyitása",
     "Core UI"
@@ -13530,10 +13698,6 @@
   "Open tasks: {0} · Completed: {1}": [
     "Nyitott teendők: {0} db · Lezárt: {1} db",
     "EditPass"
-  ],
-  "Open Terms": [
-    "ÁSZF megnyitása",
-    "SpaceDeck & Store"
   ],
   "Open the Nextcloud web UI -> Settings -> Security -> Devices & sessions.": [
     "Nyisd meg a Nextcloud webes felületét -> Beállítások -> Biztonság -> Eszközök és munkamenetek.",
@@ -13585,6 +13749,10 @@
   ],
   "Opens pre-filled invitation email": [
     "Előkészített meghívó levél megnyitása",
+    "Core UI"
+  ],
+  "Opens the official SkillPass.ID account deletion portal.": [
+    "Megnyitja a hivatalos SkillPass.ID fióktörlési kérelmet (bejelentkezés nélkül is elérhető).",
     "Core UI"
   ],
   "Operation": [
@@ -13838,10 +14006,6 @@
   "Own Company": [
     "Saját cég",
     "ContactsPass"
-  ],
-  "Own Machines Only (Mesh)": [
-    "Csak saját gépeim (P2P Mesh)",
-    "QueuePass"
   ],
   "Own visual signature + Free PAdES": [
     "Saját kézírásos aláírás + 0 Ft PAdES",
@@ -14255,6 +14419,10 @@
     "Magánszemély",
     "Core UI"
   ],
+  "Personal / internal work use": [
+    "Személyes / belső munkahelyi használat",
+    "Core UI"
+  ],
   "Personal Data → ContactsPass IDs": [
     "Személyes adatok → ContactsPass ID",
     "Core UI"
@@ -14655,6 +14823,26 @@
     "Küldendő JSON minta megtekintése",
     "Settings & Auth"
   ],
+  "Preview as: AI Bootcamp Premium": [
+    "Nézet tesztelése mint: AI Bootcamp Prémium",
+    "SpaceDeck & Store"
+  ],
+  "Preview as: Book member": [
+    "Nézet tesztelése mint: Könyv tagság",
+    "SpaceDeck & Store"
+  ],
+  "Preview as: Guest (public_open)": [
+    "Nézet tesztelése mint: Vendég (public_open)",
+    "SpaceDeck & Store"
+  ],
+  "Preview as: SkillPass.ID": [
+    "Nézet tesztelése mint: SkillPass.ID",
+    "SpaceDeck & Store"
+  ],
+  "Preview as: SuperAdmin": [
+    "Nézet tesztelése mint: SuperAdmin",
+    "SpaceDeck & Store"
+  ],
   "Preview in browser without editing.": [
     "Böngészőben megnézhető, módosítás nélkül.",
     "SpaceHub"
@@ -14666,6 +14854,10 @@
   "Preview this language live across UI": [
     "Nyelv aktiválása az egész felületen",
     "Settings & Auth"
+  ],
+  "Preview view as": [
+    "Nézet tesztelése mint",
+    "SpaceDeck & Store"
   ],
   "Previous": [
     "Korábbi verzió",
@@ -14715,13 +14907,13 @@
     "Adatvédelmi / szinkron beállítás frissítve.",
     "ClipPass"
   ],
+  "Privacy & Database (SQLCipher)": [
+    "Adatvédelem & Adatbázis (SQLCipher)",
+    "Core UI"
+  ],
   "Privacy Policy": [
     "Adatvédelmi tájékoztató",
     "Settings & Auth"
-  ],
-  "Privacy Policy & GDPR consents are handled separately during SkillPass.ID sign-in.": [
-    "Az adatkezelési (GDPR) hozzájárulásokat nem itt, hanem kizárólag a SkillPass.ID belépéskor kezeled.",
-    "SpaceDeck & Store"
   ],
   "Privacy, Terms & Account Deletion": [
     "Adatvédelem, ÁSZF & Fióktörlés (GDPR / Store)",
@@ -14739,6 +14931,10 @@
     "Privát beszélgetés",
     "TalkPass & AI"
   ],
+  "Private internal diagnostics and community QueuePass topology preview module (visible only to verified SuperAdmin accounts).": [
+    "Privát belső diagnosztikai és közösségi QueuePass topológia előnézeti modul (kizárólag hitelesített SuperAdmin fiókkal látható).",
+    "SpaceDeck & Store"
+  ],
   "Private room": [
     "Zárt szoba",
     "TalkPass & AI"
@@ -14746,6 +14942,10 @@
   "Private Room": [
     "Zárt szoba",
     "TalkPass & AI"
+  ],
+  "Proceed to Delete Account": [
+    "Fióktörlés indítása",
+    "Core UI"
   ],
   "Processes": [
     "Folyamatok",
@@ -15267,6 +15467,10 @@
     "Óradíj (SPC)",
     "QueuePass"
   ],
+  "Raw samples: local-only": [
+    "Nyers minta: local-only",
+    "Core UI"
+  ],
   "Re-detect": [
     "Újra-észlelés",
     "Core UI"
@@ -15341,6 +15545,10 @@
   ],
   "Ready! Send this URI to your partner:": [
     "Kész! Ezt küldd el a partnernek:",
+    "Core UI"
+  ],
+  "Reason / Comment": [
+    "Indoklás / Megjegyzés",
     "Core UI"
   ],
   "REC {0}s · Stop": [
@@ -15439,6 +15647,10 @@
     "Red: {0} · Enklávék: {1}",
     "Core UI"
   ],
+  "Redact personal/sensitive data (PII) before attaching to tickets.": [
+    "Hibajegy csatolása előtt takard ki a személyes/bizalmas adatokat (PII).",
+    "ScreenPass"
+  ],
   "Redact Trade Secrets & API Keys": [
     "Üzleti titkok & API kulcsok takarása",
     "Core UI"
@@ -15466,6 +15678,10 @@
   "Refresh": [
     "Frissítés",
     "AgentPass"
+  ],
+  "Refresh access": [
+    "Jogosultság frissítése",
+    "SpaceDeck & Store"
   ],
   "Refresh active pane": [
     "Aktív panel frissítése",
@@ -15799,10 +16015,6 @@
     "Átnevezés…",
     "Core UI"
   ],
-  "Rented Confidential Enclave (Tier 2 · Blind RAM)": [
-    "Bérelt Kvantum Enklávé (Tier 2 · Blind RAM)",
-    "QueuePass"
-  ],
   "Replace with": [
     "Csere erre",
     "Core UI"
@@ -15842,6 +16054,10 @@
   "Reporting Hierarchy": [
     "Vezetői hierarchia",
     "OrganigramPass"
+  ],
+  "Request Human Review": [
+    "Felülvizsgálat kérése",
+    "Core UI"
   ],
   "Requests a summary from the selected AgentPass agent every 12 hours.": [
     "12 óránként összefoglalót kér a választott AgentPass agenttől.",
@@ -16799,6 +17015,10 @@
     "Ütemező & GDPR Audit",
     "Core UI"
   ],
+  "Schrems II notice: US Mailgun region selected — email metadata/content leaves the EEA under US jurisdiction. EU region is recommended for EU data.": [
+    "Schrems II figyelmeztetés: US Mailgun régiót választottál — a továbbított e-mail adatok az USA joghatósága alá kerülnek. Személyes/EU üzleti levelezéshez az EU régió ajánlott.",
+    "Core UI"
+  ],
   "Scopes": [
     "Hatókörök (Scopes)",
     "Core UI"
@@ -17105,6 +17325,10 @@
   ],
   "Security section paused": [
     "Biztonsági szekció szüneteltetve",
+    "Core UI"
+  ],
+  "Security Warning — Disabling SQLCipher": [
+    "Biztonsági figyelmeztetés — SQLCipher kikapcsolása",
     "Core UI"
   ],
   "Seed from English": [
@@ -17751,6 +17975,10 @@
     "Gépek & Fiókok ({0})",
     "DrivePass"
   ],
+  "Sign & issue voice_consent_id": [
+    "voice_consent_id aláírása és rögzítése",
+    "Core UI"
+  ],
   "Sign + Request Counter-Sign": [
     "Én + partnerek is aláírják",
     "Core UI"
@@ -17935,6 +18163,10 @@
     "SignPass (0 Ft Digital ID, Vizuális E-Aláírás, QTSP & Szerződések)",
     "Core UI"
   ],
+  "SignPass biometric consent created: {0} (local-only)": [
+    "SignPass biometrikus hozzájárulás létrehozva: {0} (local-only)",
+    "Core UI"
+  ],
   "SignPass Overdue Signature Reminder": [
     "SignPass Lejárt Aláírási Emlékeztető",
     "AutoPass"
@@ -18107,10 +18339,6 @@
     "SkillPass Space Modulok",
     "SpaceDeck & Store"
   ],
-  "SkillPass Space Network (PQ-Blind + Credits)": [
-    "SkillPass Közösségi Hálózat (PQ-Vak + Space Kredit)",
-    "QueuePass"
-  ],
   "SkillPass Space Sync & Version History": [
     "SkillPass Space Szinkron, Beállítások & Git Verzióelőzmények",
     "Core UI"
@@ -18130,6 +18358,10 @@
   "SkillPass.ID Account": [
     "SkillPass.ID fiók",
     "Settings & Auth"
+  ],
+  "SkillPass.ID account required": [
+    "SkillPass.ID fiók szükséges",
+    "SpaceDeck & Store"
   ],
   "SkillPass.ID Friends (comma-separated)": [
     "SkillPass.ID ismerősök (sub / @handle, vesszővel elválasztva)",
@@ -18423,6 +18655,10 @@
     "Beszélt nyelv",
     "Core UI"
   ],
+  "SQLCipher (AES-256) database encryption enabled — catalog.db encrypted.": [
+    "SQLCipher (AES-256) adatbázis-titkosítás aktív — catalog.db titkosítva.",
+    "Core UI"
+  ],
   "Squad Name*": [
     "Squad neve*",
     "AgentPass"
@@ -18675,6 +18911,10 @@
     "{0} figyelése leállítva",
     "Core UI"
   ],
+  "Storage & Credits": [
+    "Tárhely & Kredit",
+    "SpaceDeck & Store"
+  ],
   "Storage & Tokens": [
     "Tárhely & Token",
     "SpaceDeck & Store"
@@ -18727,6 +18967,10 @@
     "Teljes titoktartás (szöveg elrejtve)",
     "Settings & Auth"
   ],
+  "STRICTLY NO confidential, restricted, or personal (PII) data! Without hardware TEE, the host operator can theoretically inspect RAM. Public, synthetic, or verified anonymized tasks only.": [
+    "TILOS bizalmas (confidential / restricted) vagy személyes (PII) adatot futtatni! Hardveres TEE nélkül a gép gazdája elméletileg hozzáférhet a RAM-hoz. Csak publikus, szintetikus vagy AnonimPass-szal ellenőrzött feladathoz!",
+    "QueuePass"
+  ],
   "Strip accents": [
     "Ékezetek eltávolítása (á→a)",
     "Core UI"
@@ -18759,8 +19003,8 @@
     "Csak fájl struktúra",
     "Settings & Auth"
   ],
-  "Structure only (0× token)": [
-    "Csak struktúra (0× token)",
+  "Structure only (0× credits)": [
+    "Csak struktúra (0× kredit)",
     "DrivePass"
   ],
   "Structure only (0×)": [
@@ -18922,6 +19166,14 @@
   "Super App": [
     "Szuperapp",
     "Core UI"
+  ],
+  "SuperAdmin Diagnostics & Topology Lab": [
+    "SuperAdmin Diagnosztika & Topológia Labor",
+    "SpaceDeck & Store"
+  ],
+  "SuperSkiller Privacy": [
+    "SuperSkiller Privacy",
+    "SpaceDeck & Store"
   ],
   "Supervisor": [
     "Felügyelő",
@@ -19495,6 +19747,10 @@
     "Csapat értesítés",
     "AutoPass"
   ],
+  "Team sharing / third-party transfer (strictly prohibited unless checked)": [
+    "Csapat-megosztás / harmadik félnek való átadás (ha üres, szigorúan tiltott)",
+    "Core UI"
+  ],
   "Teams Workflow / Webhook URL": [
     "Teams Workflow / Webhook URL",
     "Core UI"
@@ -19687,6 +19943,10 @@
     "A core kliens pehelysúlyú marad: minden app, widget, munkatér-sablon, adatforrás, modell és tanuló adatbázis külön repóból (`github.com/superskiller`) érkezik QA + Zero-Trust ellenőrzés után.",
     "SpaceDeck & Store"
   ],
+  "The local database (catalog.db) is encrypted with SQLCipher (AES-256) by default. As an advanced setting, users may freely disable encryption to switch to plaintext SQLite.": [
+    "A helyi adatbázis (catalog.db) alapértelmezés szerint SQLCipher (AES-256) titkosítással védve tárolódik az eszközön. Haladó beállításként a felhasználó szabadon kikapcsolhatja a titkosítást (nyílt SQLite módra).",
+    "Core UI"
+  ],
   "Theme": [
     "Téma",
     "Settings & Auth"
@@ -19715,6 +19975,10 @@
     "Élő hűtési állapot",
     "Core UI"
   ],
+  "Third-party provider notice:": [
+    "Külső szolgáltatói kockázati figyelmeztetés:",
+    "Settings & Auth"
+  ],
   "This agent/role sees zero matching documents.": [
     "Ez a szerepkör/agent jelenleg egyetlen fájlt sem lát.",
     "Core UI"
@@ -19727,9 +19991,17 @@
     "Ez a vágólap-elem már szerepel a ClipPass listában.",
     "ClipPass"
   ],
+  "This content was generated or manipulated using AI. Pursuant to EU AI Act Art. 50, it embeds machine-readable provenance metadata (AudioSeal for audio; C2PA for images, video, and PDFs). Stripping or misrepresenting provenance markers is prohibited.": [
+    "Ez a tartalom mesterséges intelligenciával készült. Az EU AI Act 50. cikke alapján géppel olvasható eredet- és vízjel-metaadatot tartalmaz (hang esetén AudioSeal, kép/videó/PDF esetén C2PA). A jelölés eltávolítása vagy megtévesztő felhasználása tilos.",
+    "Core UI"
+  ],
   "This Device": [
     "Ez a gép",
     "DrivePass"
+  ],
+  "This feature is available with the indicated SkillPass.ID membership tier. Membership tiers are managed outside this app.": [
+    "Ez a funkció a megjelölt SkillPass.ID tagsági szinttel érhető el. A tagsági szintek kezelése az alkalmazáson kívül történik.",
+    "SpaceDeck & Store"
   ],
   "This Folder": [
     "Ez a mappa",
@@ -19738,6 +20010,10 @@
   "This folder is not a Git repository yet.": [
     "Ez a mappa még nem Git repository.",
     "EditPass"
+  ],
+  "This immediately clears your local SkillPass.ID session and tokens on this device, then opens https://skillpass.id/account/delete to complete server-side deletion.": [
+    "A gomb azonnal megszünteti a helyi SkillPass.ID munkamenetet és tokeneket ezen az eszközön, majd megnyitja a https://skillpass.id/account/delete portált a szerveroldali fiók- és adattörlés befejezéséhez.",
+    "Core UI"
   ],
   "This is early-stage software under active development. Bugs or breaking changes may occur — always keep independent backups.": [
     "Ez egy korai, aktív fejlesztés alatt álló verzió. Előfordulhatnak hibák vagy változások — kritikus adataidról mindig tarts független biztonsági mentést.",
@@ -19823,13 +20099,45 @@
     "Tier 0 · Közvetlen helyi futtatás",
     "ModelPass"
   ],
+  "Tier 0 · Own Device / Mesh": [
+    "Tier 0 · Saját gép / Saját P2P",
+    "QueuePass"
+  ],
+  "Tier 0 · Own Device / Mesh Only": [
+    "Tier 0 · Csak saját gépeim / Saját P2P",
+    "QueuePass"
+  ],
   "Tier 1 · OS Sandbox (Networkless, Native GPU)": [
     "Tier 1 · OS Sandbox (Hálózatmentes, natív GPU)",
     "ModelPass"
   ],
+  "Tier 1 · Partner Node (DPA)": [
+    "Tier 1 · Szerződött partner (DPA)",
+    "QueuePass"
+  ],
   "Tier 2 · Container (Podman/Docker --network=none)": [
     "Tier 2 · Konténer (Podman/Docker --network=none)",
     "ModelPass"
+  ],
+  "Tier 2 · Verified TEE Enclave": [
+    "Tier 2 · Verifikált TEE Enklávé",
+    "QueuePass"
+  ],
+  "Tier 2 · Verified TEE Enclave (attestation required)": [
+    "Tier 2 · Verifikált TEE Enklávé (attestációhoz kötve)",
+    "QueuePass"
+  ],
+  "Tier 2 · Verified TEE Enclaves (attestation required)": [
+    "Tier 2 · Verifikált TEE Enklávék (attestációhoz kötve)",
+    "QueuePass"
+  ],
+  "Tier 3 · Community (Public Only — NO PII/confidential)": [
+    "Tier 3 · Közösségi (Csak publikus — PII/bizalmas TILOS)",
+    "QueuePass"
+  ],
+  "Tier 3 · Community (Public Only)": [
+    "Tier 3 · Közösségi (Csak publikus)",
+    "QueuePass"
   ],
   "Tight": [
     "Szűkös",
@@ -20207,6 +20515,10 @@
     "Változatlan",
     "Core UI"
   ],
+  "Under GDPR Art. 22(3), you have the right to request human intervention, express your point of view, and contest an automated recommendation. This request immediately escalates to the ProjectPass \"Awaiting Human Decision\" column.": [
+    "A GDPR 22. cikk (3) bekezdése alapján jogod van emberi beavatkozást kérni, álláspontodat kifejteni és az automatizált javaslatot vitatni. A kérelem azonnal bekerül a ProjectPass „Emberi Döntésre Vár” oszlopába egy felelős munkatárshoz rendelve.",
+    "Core UI"
+  ],
   "Under Liquidation": [
     "Felszámolás / Végelszámolás alatt",
     "Core UI"
@@ -20517,6 +20829,10 @@
   ],
   "VALID CRYPTOGRAPHIC SIGNATURE": [
     "ÉRVÉNYES KRIPTOGRÁFIAI ALÁÍRÁS",
+    "Core UI"
+  ],
+  "Valid until (e.g. 2027-12-31)": [
+    "Érvényesség (pl. 2027-12-31)",
     "Core UI"
   ],
   "Validate": [
@@ -20879,8 +21195,16 @@
     "Figyelem: {{folder}} mérete {{size_mb}} MB ({{file_count}} fájl)!",
     "AutoPass"
   ],
+  "Warning: disabling local database encryption stores ContactsPass CRM, SignPass logs, TalkPass messages, and the file catalog as plaintext SQLite on disk. Use at your own risk; in this mode, physical device security and full-disk encryption (BitLocker / FileVault / LUKS) are strictly your responsibility.": [
+    "Figyelem: a helyi adatbázis titkosításának kikapcsolásával a ContactsPass CRM, SignPass naplók, TalkPass üzenetek és fájlkatalógus nyílt szövegű SQLite fájlként tárolódnak a lemezen. Saját felelősségre használható; ebben az üzemmódban az eszköz fizikai és lemezszintű védelme (BitLocker / FileVault / LUKS) kizárólag a te felelősséged.",
+    "Core UI"
+  ],
   "Warning: Hungarian DÁP eSign is strictly for personal capacity; company representatives are blocked.": [
     "Figyelem: A DÁP eAláírás kizárólag magánszemélyként használható, cég képviseletében TILOS.",
+    "Core UI"
+  ],
+  "Warning: plaintext SQLite mode (plaintext_user_opted_out) enabled and audit-logged.": [
+    "Figyelem: nyílt SQLite mód (plaintext_user_opted_out) bekapcsolva és naplózva.",
     "Core UI"
   ],
   "Warns and opens a ProjectPass task when free space drops below 15 GB.": [
@@ -21147,6 +21471,10 @@
     "Windows .reg fájl letöltve!",
     "CopyPass"
   ],
+  "Withdraw Consent & Delete": [
+    "Hozzájárulás visszavonása és törlés",
+    "Core UI"
+  ],
   "Withdrawn": [
     "Visszavonva",
     "Core UI"
@@ -21358,6 +21686,10 @@
   "You": [
     "Te",
     "TalkPass & AI"
+  ],
+  "You are interacting with an AI assistant (EU AI Act Art. 50). Responses may contain inaccuracies — human review is required before legal, financial, or business decisions.": [
+    "Mesterséges intelligencia alapú asszisztenssel beszélgetsz (EU AI Act 50. cikk). A válaszok hibát vagy pontatlanságot tartalmazhatnak — jogi, pénzügyi vagy üzleti döntés előtt emberi ellenőrzés szükséges.",
+    "Core UI"
   ],
   "You are running the latest release. The automatic watcher notifies you quietly when a new version arrives.": [
     "A legfrissebb verziót használod. Az automata figyelő csendben szól, ha új kiadás jelenik meg.",

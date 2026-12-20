@@ -4,7 +4,7 @@ Patches the Tauri-generated Android project (`src-tauri/gen/android`) with:
 1. Play-compliant Notifications & Android 11+ Bubbles API (NO SYSTEM_ALERT_WINDOW).
 2. Inline Reply (`RemoteInput` + `TalkReplyReceiver`) directly from the notification shade.
 3. Native `TalkBubbleActivity` embedded floating Messenger-style mini-chat window.
-4. 100% BigTech-free EU Sovereign `TalkPushForegroundService` (`dataSync`) polling local daemon.
+4. EU-datacenter, Big-Tech-independent `TalkPushForegroundService` (`dataSync`) polling local daemon.
 5. `MainActivity.kt` JavascriptInterface bridge extensions.
 
 Idempotent: safe to run multiple times on the same Android directory.
@@ -140,7 +140,7 @@ object TalkNotificationHelper {{
       "TalkPass Háttérszinkron",
       NotificationManager.IMPORTANCE_LOW
     ).apply {{
-      description = "100% BigTech-mentes EU titkosított P2P kapcsolat"
+      description = "EU adatközpontban (Iron Mountain AMS-1, Haarlem) futó, kliensoldali SPZK1 titkosított P2P kapcsolat"
       setShowBadge(false)
       setSound(null, null)
     }}

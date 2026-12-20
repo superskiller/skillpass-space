@@ -715,9 +715,9 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                 value={distributionMode}
                 onChange={(e) => setDistributionMode(e.target.value as typeof distributionMode)}
               >
-                <option value="own_machines">{tr("Csak saját gépeim (P2P Mesh)", "Own Machines Only (Mesh)")}</option>
-                <option value="rented_enclave">{tr("Bérelt Kvantum Enklávé (Tier 2 · Blind RAM)", "Rented Confidential Enclave (Tier 2 · Blind RAM)")}</option>
-                <option value="space_network">{tr("SkillPass Közösségi Hálózat (PQ-Vak + Space Kredit)", "SkillPass Space Network (PQ-Blind + Credits)")}</option>
+                <option value="own_machines">{tr("Tier 0 · Csak saját gépeim / Saját P2P", "Tier 0 · Own Device / Mesh Only")}</option>
+                <option value="rented_enclave">{tr("Tier 2 · Verifikált TEE Enklávé (attestációhoz kötve)", "Tier 2 · Verified TEE Enclave (attestation required)")}</option>
+                <option value="space_network">{tr("Tier 3 · Közösségi (Csak publikus — PII/bizalmas TILOS)", "Tier 3 · Community (Public Only — NO PII/confidential)")}</option>
               </select>
             </div>
             <div className="task-modal-field">
@@ -861,8 +861,38 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                     </div>
                   )}
                 </div>
-                <span className="pill-badge">
-                  {w.risk_label || (w.kind === "space_community" ? "Tier 3 · Space" : "Tier 1 · Own")}
+                <span
+                  className="pill-badge"
+                  title={
+                    w.trust_tier === 0 || w.kind === "local" || w.kind === "lan_peer"
+                      ? tr(
+                          "Minden adatosztály engedélyezett. Az adat nem hagyja el a saját eszközeidet (végponttól végpontig titkosított Iroh QUIC + ML-KEM-768 hibrid csatorna).",
+                          "All data classes allowed. Data stays on your own devices over end-to-end encrypted Iroh QUIC + ML-KEM-768 hybrid channels."
+                        )
+                      : w.trust_tier === 1 || w.kind === "org_partner"
+                        ? tr(
+                            "Confidential, internal és public adatokhoz — kizárólag érvényes adatfeldolgozói szerződéssel (DPA) és Zero-Trust alagúttal védett szervezeti/partner csomóponton.",
+                            "For confidential, internal, and public data — strictly on organization or partner nodes covered by a signed DPA and Zero-Trust tunnel."
+                          )
+                        : w.trust_tier === 2 || w.kind === "rented_enclave"
+                          ? tr(
+                              "Kizárólag sikeres kriptográfiai távoli attestáció (AMD SEV-SNP / Intel TDX / NVIDIA CC Quote + reprodukálható hash + ML-KEM-768 kulcs-felszabadítás) után aktív. Attestáció nélkül TILOS bizalmas adatot küldeni.",
+                              "Active ONLY after verified cryptographic remote attestation (AMD SEV-SNP / Intel TDX / NVIDIA CC quote + reproducible hash + ML-KEM-768 key release). Never send confidential data without valid attestation."
+                            )
+                          : tr(
+                              "TILOS bizalmas (confidential / restricted) vagy személyes (PII) adatot futtatni! Hardveres TEE nélkül a gép gazdája elméletileg hozzáférhet a RAM-hoz. Csak publikus, szintetikus vagy AnonimPass-szal ellenőrzött feladathoz!",
+                              "STRICTLY NO confidential, restricted, or personal (PII) data! Without hardware TEE, the host operator can theoretically inspect RAM. Public, synthetic, or verified anonymized tasks only."
+                            )
+                  }
+                >
+                  {w.risk_label ||
+                    (w.trust_tier === 0
+                      ? tr("Tier 0 · Saját gép / Saját P2P", "Tier 0 · Own Device / Mesh")
+                      : w.trust_tier === 1 || w.kind === "org_partner"
+                        ? tr("Tier 1 · Szerződött partner (DPA)", "Tier 1 · Partner Node (DPA)")
+                        : w.trust_tier === 2 || w.kind === "rented_enclave"
+                          ? tr("Tier 2 · Verifikált TEE Enklávé", "Tier 2 · Verified TEE Enclave")
+                          : tr("Tier 3 · Közösségi (Csak publikus)", "Tier 3 · Community (Public Only)"))}
                 </span>
               </div>
             ))}
@@ -873,11 +903,11 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Server size={16} color="#2563EB" />
                 <div>
-                  <strong>{tr("Bérelt Kvantum Enklávék (Tier 2 · Blind RAM)", "Confidential Compute Enclaves (Tier 2 · Blind RAM)")}</strong>
+                  <strong>{tr("Tier 2 · Verifikált TEE Enklávék (attestációhoz kötve)", "Tier 2 · Verified TEE Enclaves (attestation required)")}</strong>
                   <div className="muted-sm">
                     {tr(
-                      "ML-KEM-768 + X25519 hardveresen izolált számítási csomópontok nulla nyers-adat hozzáféréssel",
-                      "NIST ML-KEM-768 + X25519 isolated compute nodes with zero raw plaintext retention"
+                      "Kizárólag sikeres kriptográfiai távoli attestáció (AMD SEV-SNP / Intel TDX / NVIDIA CC Quote + ML-KEM-768) után aktív. Attestáció nélkül TILOS bizalmas adatot küldeni.",
+                      "Active ONLY after verified cryptographic remote attestation (AMD SEV-SNP / Intel TDX / NVIDIA CC quote + ML-KEM-768). Never send confidential data without valid attestation."
                     )}
                   </div>
                 </div>

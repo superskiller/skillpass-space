@@ -51,6 +51,7 @@ import {
   fetchLiveMarketplaceRegistryWithMeta,
   loadDevMarketplaceItems,
   normalizeWebUrlInput,
+  resolveVerifiedUserTier,
   saveDevMarketplaceItems,
   type MarketplaceRegistryItem,
 } from "./ecosystemCatalog";
@@ -262,6 +263,12 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       if (!installedApps.includes(item.id) || !item.entryUrl) continue;
+      if (
+        item.accessTier === "superadmin_only" &&
+        !resolveVerifiedUserTier(Boolean(authStatus?.authenticated), authStatus?.user).isSuperAdmin
+      ) {
+        continue;
+      }
       if (capabilities.storeMobileRestricted && item.commerceKind === "digital_goods") continue;
       if (capabilities.storeMobileRestricted && item.mobileSupported === false) continue;
       try {
@@ -346,6 +353,12 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
       seen.add(item.id);
       if (item.kind !== legoKind) return false;
       if (capabilities.storeMobileRestricted && item.commerceKind === "digital_goods") return false;
+      if (
+        item.accessTier === "superadmin_only" &&
+        !resolveVerifiedUserTier(Boolean(authStatus?.authenticated), authStatus?.user).isSuperAdmin
+      ) {
+        return false;
+      }
       if (capabilities.storeMobileRestricted && item.mobileSupported === false) return false;
       if (
         qLower &&
@@ -1035,7 +1048,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                     </div>
                     <div className="sp-deck-token-line">
                       <Coins size={13} color="#059669" />
-                      <strong>{cloudTokens.toLocaleString(bcp47)} Space Token</strong>
+                      <strong>{cloudTokens.toLocaleString(bcp47)} {tr("Space Kredit", "Space Credits")}</strong>
                     </div>
                     <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                       {!capabilities.storeMobileRestricted && authStatus?.authenticated && (
@@ -1048,7 +1061,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           }}
                         >
                           <ShoppingBag size={11} />{" "}
-                          {tr("Tárhely & Token", "Storage & Tokens")}
+                          {tr("Tárhely & Kredit", "Storage & Credits")}
                         </button>
                       )}
                       {!authStatus?.authenticated && (

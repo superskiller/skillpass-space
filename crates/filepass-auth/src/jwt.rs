@@ -77,6 +77,31 @@ pub struct IdTokenClaims {
     pub preferred_username: Option<String>,
     #[serde(default)]
     pub picture: Option<String>,
+    #[serde(default)]
+    pub membership_tier: Option<String>,
+    #[serde(default)]
+    pub entitlements: Vec<String>,
+    #[serde(default)]
+    pub is_superadmin: bool,
+}
+
+/// Cryptographically safe SuperAdmin check.
+/// Returns `true` ONLY when `email_verified == Some(true)` AND either the signed token/userinfo
+/// sets `is_superadmin: true` OR the verified email case-insensitively matches `istvan.kerek@gmail.com`.
+pub fn compute_verified_superadmin(
+    email: Option<&str>,
+    email_verified: Option<bool>,
+    claim_flag: bool,
+) -> bool {
+    if email_verified != Some(true) {
+        return false;
+    }
+    if claim_flag {
+        return true;
+    }
+    email
+        .map(|e| e.trim().eq_ignore_ascii_case("istvan.kerek@gmail.com"))
+        .unwrap_or(false)
 }
 
 pub fn normalize_issuer(iss: &str) -> &str {

@@ -41,6 +41,8 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { api } from "../api/client";
+import { AiActArt50Banner } from "./AiActComplianceKit";
+import { SignPassVoiceConsentCard } from "./SignPassVoiceConsentCard";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   CompanyDto,
@@ -3488,7 +3490,11 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
           )}
 
           {toolsTab === "digital_id" && (
-            <div className="sp-surface-card">
+            <>
+              <div style={{ marginBottom: 10 }}>
+                <AiActArt50Banner variant="signpass_summary" />
+              </div>
+              <div className="sp-surface-card">
               <h3>{tr("SkillPass Digital ID (0 Ft helyi ECDSA-P256)", "SkillPass Digital ID (Free local ECDSA-P256)")}</h3>
               <div className="signpass-form-stack">
                 <div className="signpass-inline-row">
@@ -3545,6 +3551,8 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
                 ))}
               </div>
             </div>
+            <SignPassVoiceConsentCard />
+            </>
           )}
 
           {toolsTab === "providers" && (

@@ -4,6 +4,43 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.40.0] - 2026-12-20
+
+### Legal, Store Compliance, EU AI Act (2026), Default SQLCipher Encryption & 5-Tier Marketplace
+- **QueuePass Honesty, Space Kredit & Cosmos Disclosure (`suite.rs`, `brain.rs`, `QueuePassView.tsx`, `DrivesView.tsx`, `SpaceDeckDrawer.tsx`, `ecosystemCatalog.ts`)**:
+  - Removed misleading `Blind RAM` / `Blind Enclave` claims on non-attested nodes and hid simulated community preview workers (`space_comm_alpha`/`beta`) behind verified SuperAdmin preview with `online: false`.
+  - Introduced honest `Tier 0–3` trust badges/tooltips (strictly prohibiting `confidential`/`restricted`/PII on `Tier 3`), renamed `"Space Token"` to closed non-transferable `"Space Kredit"`, and standardized the EU Cosmos disclosure (`Iron Mountain AMS-1, Haarlem, NL` · `SSD Nodes / Strasmore, Inc.` · subprocessor `Hivelocity, LLC`).
+- **Google Play, Apple App Store & Microsoft Store Blockers**:
+  - Added compile-time + runtime `is_store_managed_build()` guard disabling `spawn_auto_update_loop` on mobile and `SP_STORE_BUILD=1` builds.
+  - Set Android `cleartextTrafficPermitted="false"` and `android:usesCleartextTraffic="false"` (preserving `127.0.0.1` / `localhost` loopback only).
+  - Added missing macOS TCC descriptions & English `NSServices` default in `Info.plist`, created `PrivacyInfo.xcprivacy` and `tauri.store.conf.json` (`macOSPrivateApi: false`), and added native in-app **Delete Account** button (`POST /api/auth/skillpass/delete-account`).
+  - Localized Windows Explorer context menu to English default in `nsis-hooks.nsh` and added interactive-only WebView2 check while preserving `webviewInstallMode.type: "skip"`.
+- **EU AI Act Art. 50, Annex III & GDPR Art. 9/22 (`ai_compliance.rs`, `AiActComplianceKit.tsx`, `SignPassVoiceConsentCard.tsx`)**:
+  - Added `ai_act.art50.*` badges/banners/tooltips across `TalkPass` (spoken opening greeting), `AgentPass`, and `SignPass` (`AudioSeal` / `C2PA` provenance endpoint).
+  - Added `SignPass` GDPR Art. 9 `voice_consent_id` manager with unchecked-by-default granular opt-in purposes, `local-only` raw sample guarantee, `HTTP 403` `consent_verifier`, and 1-transaction cascade revoke.
+  - Added `high_annex_iii` HITL warning bar & GDPR Art. 22(3) **Request Human Review** modal escalating into `ProjectPass` with 5-year audit retention.
+- **Real `SQLCipher` AES-256 Encryption (`sqlcipher.rs`, `SettingsPrivacySecurityCard.tsx`)**:
+  - Switched `rusqlite` to `bundled-sqlcipher-vendored-openssl`, encrypting `catalog.db` at rest by default with atomic `sqlcipher_export` migration, plus user-freedom toggle in Settings with mandatory red risk-acceptance modal and `plaintext_user_opted_out` audit event.
+- **5-Tier Marketplace, Verified SuperAdmin & Store "Zero Upgrade"**:
+  - Added `membership_tier`, `entitlements`, and `is_superadmin` claims strictly from verified OIDC token / `/userinfo` (`email_verified === true`, never `localStorage`), 5-tier access gating (`public_open`, `skillpass_id`, `book`, `aibootcamp_premium`, `superadmin_only` + preview selector), and Store Zero Upgrade locked UI.
+- **Security & Legal Documentation**:
+  - Added `SECURITY.md` (EU CRA 90-day CVD), CycloneDX 1.5 JSON SBOM in `release.yml`, updated `EarlyAlphaTermsGate.tsx`, risk warnings (`ConnectPass` US Mailgun, `MonitorPass` Mt. 11/A. §, `ScreenPass` PII, `standard` mode), `docs/play-store-handoff/legal/{privacy,terms}.{md,html}`, and `store-listing.md`.
+
+## [2.39.0] - 2026-12-19
+- Expanded built-in UI localization from 8 to **30 QA-verified languages** (including `he` and `ar` RTL CSS mirroring, SVG flags, searchable language picker, and lazy chunk splitting).
+
+## [2.38.0–2.38.3] - 2026-12-19
+- Dynamic `ResizeObserver` anchoring for Space Control Deck (`v2.38.0`), fixed rail workspace pill collapse + macOS `accept_first_mouse(true)` + Orb center click routing (`v2.38.1`), fixed Dashboard card vertical squish + clickable Attention panel (`v2.38.2`), and stopped macOS TCC `Removable Volumes` passive scan prompt loop (`v2.38.3`).
+
+## [2.34.0–2.37.0] - 2026-12-19
+- Design Kit v4, uniform 3px accents & overflow guardrails (`v2.34.0`), RemotePass macOS capture auto-wake (`v2.34.1`), SharePass `shr.skillpass.space` cloud publishing (`v2.35.0`), native project Dashboard & continuous version watcher (`v2.36.0`), canonical button hover system & wizard-first Settings/Update Center (`v2.37.0`).
+
+## [2.29.0–2.33.0] - 2026-12-18 to 2026-12-19
+- SignPass M0–M5 suite (`v2.29.0`), Android FGS/Windows multi-user updater + GPU monitor + SignPass 4-step Wizard (`v2.30.0`), draggable/resizable SignPass Studio (`v2.31.0`), SignPass preview/reminders & ConnectPass Mailgun EU/US (`v2.32.0`), Minimalist White Design System v3 & DrivePass sync modes (`v2.33.0`).
+
+## [2.18.0–2.28.0] - 2026-12-14 to 2026-12-18
+- AnonimPass, OrganigramPass, TalkPass P2P attachments & Meta-style floating Orb (`v2.26.0`–`v2.28.0`), BrowsePass universal picker & OS compat matrix (`v2.22.0`, `v2.25.0`), enterprise ContactsPass CRM & e-Cégjegyzék (`v2.24.0`), Windows ModelPass/AgentPass & cross-platform GPU/NPU telemetry (`v2.23.0`), Azure Artifact Signing & 1-click Restart to Update.
+
 ## [2.17.0] - 2026-12-13
 
 ### Real Two-Way Telegram Bot Engine, Auth-Aware MCP Server, Microsoft Teams & 13 Provider-Specific ConnectPass Forms

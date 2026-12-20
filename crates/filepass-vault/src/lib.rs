@@ -16,6 +16,8 @@ pub use brain::*;
 pub mod anonim;
 pub use anonim::*;
 pub mod pq;
+pub mod sqlcipher;
+pub use sqlcipher::DbEncryptionStatusDto;
 pub mod suite;
 pub use suite::*;
 pub mod contacts_crm;
@@ -459,12 +461,9 @@ impl VaultManager {
         fs::create_dir_all(&vault_dir)
             .with_context(|| format!("Failed to create vault dir {}", vault_dir.display()))?;
         let db_path = vault_dir.join("catalog.db");
-        let conn = Connection::open(&db_path)
-            .with_context(|| format!("Failed to open catalog DB {}", db_path.display()))?;
+        let (conn, _db_mode) = sqlcipher::open_catalog_connection(&vault_dir, &db_path)?;
         conn.execute_batch(
             "
-            PRAGMA journal_mode = WAL;
-            PRAGMA synchronous = NORMAL;
             CREATE TABLE IF NOT EXISTS volumes (
                 id TEXT PRIMARY KEY,
                 label TEXT NOT NULL,
@@ -1936,6 +1935,41 @@ impl VaultManager {
                 format!("BLAKE3 audit chain verified across {total} entries")
             },
         })
+    }
+
+    pub fn db_encryption_status(&self) -> DbEncryptionStatusDto {
+        let db_path = self.vault_dir.join("catalog.db");
+        sqlcipher::build_status_dto(&self.vault_dir, &db_path, None)
+    }
+
+    pub fn set_db_encryption_mode(&self, encrypted: bool) -> Result<DbEncryptionStatusDto> {
+        let db_path = self.vault_dir.join("catalog.db");
+        let mut conn_guard = self.conn.lock().map_err(|_| anyhow::anyhow!("vault conn lock poisoned"))?;
+        let key_hex = sqlcipher::load_or_create_db_key_hex(&self.vault_dir)?;
+
+        // Replace active connection with an in-memory dummy briefly so OS file handles/WAL flush before swap.
+        let temp_mem = Connection::open_in_memory()?;
+        let old_conn = std::mem::replace(&mut *conn_guard, temp_mem);
+        let _ = old_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        drop(old_conn);
+
+        let digest = if db_path.exists() && std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0) > 0 {
+            let on_disk_plain = sqlcipher::is_plaintext_sqlite_header(&db_path);
+            if encrypted && on_disk_plain {
+                Some(sqlcipher::migrate_db_file(&db_path, true, &key_hex)?)
+            } else if !encrypted && !on_disk_plain {
+                Some(sqlcipher::migrate_db_file(&db_path, false, &key_hex)?)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        sqlcipher::save_db_encryption_mode(&self.vault_dir, encrypted)?;
+        let (reopened, _mode) = sqlcipher::open_catalog_connection(&self.vault_dir, &db_path)?;
+        *conn_guard = reopened;
+        Ok(sqlcipher::build_status_dto(&self.vault_dir, &db_path, digest))
     }
 
     pub fn status(&self) -> Result<VaultStatusDto> {

@@ -5811,6 +5811,8 @@ const MainSpaceApp: React.FC = () => {
           pinnedWidgets={pinnedWidgets}
           workspaces={workspaces}
           activeWorkspaceId={activeWorkspaceId}
+          authStatus={authStatus}
+          onRefreshAuth={() => void api.authUserinfo().then((st) => setAuthStatus(st)).catch(() => {})}
           onToggleApp={handleToggleInstalledApp}
           onToggleWidget={handleTogglePinnedWidget}
           onInstallWorkspaceTemplate={async (tpl) => {

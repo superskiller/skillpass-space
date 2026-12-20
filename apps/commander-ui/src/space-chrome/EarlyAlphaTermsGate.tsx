@@ -114,13 +114,31 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
                 {tr("3. Általános Szerződési Feltételek (ÁSZF)", "3. Terms of Use (ÁSZF)")}
               </strong>
               <p>
-                {tr("A használattal elfogadod a SkillPass Space felhasználási szabályzatát. ", "By continuing, you accept the SkillPass Space Terms of Use. ")}
+                {tr("A használattal elfogadod a SkillPass Space felhasználási szabályzatát és megismered az Adatvédelmi tájékoztatót. ", "By continuing, you accept the SkillPass Space Terms of Use and acknowledge the Privacy Policy. ")}
                 <button
                   type="button"
                   className="sp-link-inline"
                   onClick={() => onOpenExternalUrl("https://skillpass.space/aszf")}
                 >
-                  {tr("ÁSZF megnyitása", "Open Terms")}{" "}
+                  {tr("ÁSZF", "Terms")}{" "}
+                  <ExternalLink size={11} />
+                </button>
+                {" · "}
+                <button
+                  type="button"
+                  className="sp-link-inline"
+                  onClick={() => onOpenExternalUrl("https://skillpass.space/adatvedelem")}
+                >
+                  {tr("Adatvédelmi tájékoztató", "Privacy Policy")}{" "}
+                  <ExternalLink size={11} />
+                </button>
+                {" · "}
+                <button
+                  type="button"
+                  className="sp-link-inline"
+                  onClick={() => onOpenExternalUrl("https://superskiller.com/privacy")}
+                >
+                  {tr("SuperSkiller Privacy", "SuperSkiller Privacy")}{" "}
                   <ExternalLink size={11} />
                 </button>
               </p>
@@ -130,7 +148,10 @@ export const EarlyAlphaTermsGate: React.FC<EarlyAlphaTermsGateProps> = ({
           <div className="sp-terms-privacy-note">
             <CheckCircle2 size={13} />
             <span>
-              {tr("Az adatkezelési (GDPR) hozzájárulásokat nem itt, hanem kizárólag a SkillPass.ID belépéskor kezeled.", "Privacy Policy & GDPR consents are handled separately during SkillPass.ID sign-in.")}
+              {tr(
+                "Online módban (ha az Offline mód nincs bepipálva) a kliens az EU adatközpontban (Iron Mountain AMS-1, Haarlem, Hollandia) futó Cosmos végpontokhoz csatlakozik (üzemeltető: SSD Nodes / Strasmore, Inc., al-adatfeldolgozó: Hivelocity, LLC — GDPR DPA + EU SCC + kötelező kliensoldali SPZK1 titkosítás).",
+                "In online mode (unless Offline mode is checked), the client connects to EU-datacenter Cosmos endpoints (Iron Mountain AMS-1, Haarlem, Netherlands; SSD Nodes / Strasmore, Inc., subprocessor Hivelocity, LLC — GDPR DPA + EU SCCs + mandatory client-side SPZK1 encryption)."
+              )}
             </span>
           </div>
 

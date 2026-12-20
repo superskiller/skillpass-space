@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AiActArt50Badge, speakAiVoiceGreeting } from "./AiActComplianceKit";
 import {
   ArrowLeft,
   AtSign,
@@ -2603,6 +2604,22 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       <Brain size={11} />{" "}
                       {tfReady ? tr("TF.js AI Aktív", "TF.js AI Active") : tr("TF.js Indul…", "TF.js Starting…")}
                     </span>
+                    {activeChannel.target_type === "dm_agent" && (
+                      <>
+                        <AiActArt50Badge variant="voice" compact />
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          onClick={() => {
+                            const line = speakAiVoiceGreeting(lang);
+                            onShowToast(line);
+                          }}
+                          title={tr("AI hangasszisztens csatlakozott a beszélgetéshez.", "An AI voice assistant has joined this call.")}
+                        >
+                          <Mic size={11} /> {tr("EU AI Act 50. cikk köszöntő", "EU AI Act Art. 50 Greeting")}
+                        </button>
+                      </>
+                    )}
                     {linkedProject && (
                       <button
                         type="button"

@@ -1618,7 +1618,7 @@ pub(crate) fn build_compliance_report_payload(
         ## 1. Kriptográfiai Integritás & Tamper-Evident Audit Lánc\n\
         - **Audit lánc állapota:** {}\n\
         - **Audit bejegyzések száma:** {} (`{}`)\n\
-        - **Post-Quantum védelem:** `NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20-Poly1305` · Blind RAM enklávék: {}\n\
+        - **Post-Quantum védelem:** `NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20-Poly1305` · Konfigurált TEE enklávék (attestációhoz kötve): {}\n\
         \n\
         ## 2. BrainPass Vállalati Adatvagyon & PII Védelem\n\
         - **Indexelt dokumentumok:** {} db ({} bájt)\n\

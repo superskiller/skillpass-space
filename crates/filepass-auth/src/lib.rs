@@ -25,7 +25,9 @@ use url::Url;
 use zeroize::Zeroizing;
 
 pub use browser::{BrowserOpener, DetectedBrowserDto, SystemBrowserOpener, detect_installed_browsers};
-pub use jwt::{IdTokenClaims, Jwk, JwkSet, JwtVerificationError, verify_id_token};
+pub use jwt::{
+    IdTokenClaims, Jwk, JwkSet, JwtVerificationError, compute_verified_superadmin, verify_id_token,
+};
 pub use store::{MemoryTokenStore, OsKeyringStore, TokenStore};
 
 fn now_unix_secs() -> u64 {
@@ -124,10 +126,21 @@ pub struct SkillPassUserProfile {
     pub preferred_username: Option<String>,
     #[serde(default)]
     pub picture: Option<String>,
+    #[serde(default)]
+    pub membership_tier: Option<String>,
+    #[serde(default)]
+    pub entitlements: Vec<String>,
+    #[serde(default)]
+    pub is_superadmin: bool,
 }
 
 impl SkillPassUserProfile {
     fn from_claims(claims: &IdTokenClaims) -> Self {
+        let is_superadmin = compute_verified_superadmin(
+            claims.email.as_deref(),
+            claims.email_verified,
+            claims.is_superadmin,
+        );
         Self {
             sub: claims.sub.clone(),
             name: claims.name.clone(),
@@ -135,6 +148,9 @@ impl SkillPassUserProfile {
             email_verified: claims.email_verified,
             preferred_username: claims.preferred_username.clone(),
             picture: claims.picture.clone(),
+            membership_tier: claims.membership_tier.clone(),
+            entitlements: claims.entitlements.clone(),
+            is_superadmin,
         }
     }
 }
@@ -159,6 +175,20 @@ pub struct SkillPassSessionStatusDto {
     pub access_token_expires_at_ms: Option<u64>,
     pub storage_backend: String,
     pub last_error: Option<String>,
+}
+
+/// Short-lived assertion handed exclusively over loopback to trusted first-party sibling apps
+/// (e.g. `space.skillpass.squeezy.smm`). Refresh tokens NEVER leave SkillPass Space App.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SiblingSsoAssertionDto {
+    pub ok: bool,
+    pub issuer_url: String,
+    pub client_id: String,
+    pub access_token: String,
+    #[serde(default)]
+    pub id_token: String,
+    pub expires_at_ms: Option<u64>,
+    pub user: Option<SkillPassUserProfile>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -431,6 +461,9 @@ impl SkillPassAuthService {
                 email_verified: None,
                 preferred_username: None,
                 picture: None,
+                membership_tier: None,
+                entitlements: Vec::new(),
+                is_superadmin: false,
             })
         } else {
             guard.profile.clone()
@@ -1129,6 +1162,17 @@ impl SkillPassAuthService {
             if extra.picture.is_some() {
                 profile.picture = extra.picture;
             }
+            if extra.membership_tier.is_some() {
+                profile.membership_tier = extra.membership_tier;
+            }
+            if !extra.entitlements.is_empty() {
+                profile.entitlements = extra.entitlements;
+            }
+            profile.is_superadmin = compute_verified_superadmin(
+                profile.email.as_deref(),
+                profile.email_verified,
+                profile.is_superadmin || extra.is_superadmin,
+            );
         }
 
         let expires_in_secs = token_resp.expires_in.unwrap_or(3600);
@@ -1305,6 +1349,20 @@ impl SkillPassAuthService {
         Ok(self.status().await)
     }
 
+    /// Returns `true` ONLY when the active cryptographically verified SkillPass.ID session
+    /// has `email_verified == Some(true)` and either `is_superadmin` claim or canonical owner email.
+    pub async fn is_verified_superadmin(&self) -> bool {
+        let rt = self.state.read().await;
+        match rt.profile.as_ref() {
+            Some(p) => compute_verified_superadmin(
+                p.email.as_deref(),
+                p.email_verified,
+                p.is_superadmin,
+            ),
+            None => false,
+        }
+    }
+
     pub async fn fetch_userinfo(&self) -> Result<SkillPassSessionStatusDto> {
         let access_token = self.ensure_access_token().await?;
         let cfg = self.vault.get_skillpass_auth();
@@ -1313,9 +1371,14 @@ impl SkillPassAuthService {
             .userinfo_endpoint
             .as_deref()
             .context("OIDC provider does not advertise a userinfo_endpoint")?;
-        let profile = self
+        let mut profile = self
             .call_userinfo_endpoint(userinfo_url, &access_token)
             .await?;
+        profile.is_superadmin = compute_verified_superadmin(
+            profile.email.as_deref(),
+            profile.email_verified,
+            profile.is_superadmin,
+        );
 
         {
             let mut rt = self.state.write().await;
@@ -1405,6 +1468,48 @@ impl SkillPassAuthService {
     /// Internal Rust-only helper for native API callers; never exposed over daemon JSON API.
     pub async fn access_token(&self) -> Result<Zeroizing<String>> {
         self.ensure_access_token().await
+    }
+
+    /// Returns a short-lived SkillPass.ID assertion for trusted first-party sibling desktop apps.
+    /// Keeps rotating Ory Hydra refresh tokens owned exclusively by SkillPass Space App.
+    pub async fn sibling_assertion(&self) -> Result<SiblingSsoAssertionDto> {
+        let access_token = self.ensure_access_token().await?;
+        let cfg = self.vault.get_skillpass_auth();
+        let (id_token, expires_at_ms, mut profile) = {
+            let rt = self.state.read().await;
+            (
+                rt.id_token.clone(),
+                rt.access_token_expires_at_ms,
+                rt.profile.clone(),
+            )
+        };
+        if profile.is_none() {
+            let _ = self.fetch_userinfo().await;
+            let rt = self.state.read().await;
+            profile = rt.profile.clone();
+        }
+        if profile.is_none() && (!cfg.subject_id.is_empty() || !cfg.account_email.is_empty()) {
+            profile = Some(SkillPassUserProfile {
+                sub: cfg.subject_id.clone(),
+                name: None,
+                email: (!cfg.account_email.is_empty()).then(|| cfg.account_email.clone()),
+                email_verified: None,
+                preferred_username: None,
+                picture: None,
+                membership_tier: None,
+                entitlements: Vec::new(),
+                is_superadmin: false,
+            });
+        }
+        Ok(SiblingSsoAssertionDto {
+            ok: true,
+            issuer_url: cfg.issuer_url,
+            client_id: cfg.client_id,
+            access_token: access_token.to_string(),
+            id_token: id_token.map(|z| z.to_string()).unwrap_or_default(),
+            expires_at_ms,
+            user: profile,
+        })
     }
 
     async fn ensure_access_token(&self) -> Result<Zeroizing<String>> {
@@ -2341,5 +2446,15 @@ mod tests {
                 .open_with_browser("file:///etc/passwd", Some("copy_only"))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn superadmin_check_requires_verified_email() {
+        assert!(compute_verified_superadmin(Some("istvan.kerek@gmail.com"), Some(true), false));
+        assert!(compute_verified_superadmin(Some("Istvan.Kerek@GMAIL.com"), Some(true), false));
+        assert!(!compute_verified_superadmin(Some("istvan.kerek@gmail.com"), Some(false), false));
+        assert!(!compute_verified_superadmin(Some("istvan.kerek@gmail.com"), None, true));
+        assert!(!compute_verified_superadmin(Some("other@example.com"), Some(true), false));
+        assert!(compute_verified_superadmin(Some("admin@skillpass.id"), Some(true), true));
     }
 }

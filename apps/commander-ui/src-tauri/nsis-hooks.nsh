@@ -10,6 +10,17 @@
     SetErrorLevel 2
     Abort
   _sp_pre_os_ok:
+  ; Interactive-only WebView2 Evergreen Runtime check (keeps webviewInstallMode=skip for silent Microsoft Store validation)
+  IfSilent _sp_pre_wv2_done
+    ClearErrors
+    ReadRegStr $1 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+    StrCmp $1 "" 0 _sp_pre_wv2_done
+    ReadRegStr $1 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+    StrCmp $1 "" 0 _sp_pre_wv2_done
+    ReadRegStr $1 HKCU "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+    StrCmp $1 "" 0 _sp_pre_wv2_done
+    MessageBox MB_ICONINFORMATION|MB_OK "Microsoft Edge WebView2 Runtime is required to run SkillPass Space on Windows 10.$\r$\nPlease install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 after setup completes."
+  _sp_pre_wv2_done:
   ; Stop running SkillPass Space instances before replacing binaries (prevents os error 32 & multi-user lockouts)
   nsExec::ExecToStack 'taskkill /IM "${MAINBINARYNAME}.exe" /F'
   Pop $0
@@ -31,13 +42,13 @@
   WriteRegStr HKLM "Software\Classes\space.skillpass.desktop" "" "URL:SkillPass Space Protocol"
   WriteRegStr HKLM "Software\Classes\space.skillpass.desktop" "URL Protocol" ""
   WriteRegStr HKLM "Software\Classes\space.skillpass.desktop\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
-  WriteRegStr HKLM "Software\Classes\*\shell\SkillPassCopyPass" "" "Küldés CopyPass-be (SkillPass Space)"
+  WriteRegStr HKLM "Software\Classes\*\shell\SkillPassCopyPass" "" "Send to CopyPass (SkillPass Space)"
   WriteRegStr HKLM "Software\Classes\*\shell\SkillPassCopyPass" "Icon" "$INSTDIR\${MAINBINARYNAME}.exe"
   WriteRegStr HKLM "Software\Classes\*\shell\SkillPassCopyPass\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" --copypass "%1"'
-  WriteRegStr HKLM "Software\Classes\Directory\shell\SkillPassCopyPass" "" "Küldés CopyPass-be (SkillPass Space)"
+  WriteRegStr HKLM "Software\Classes\Directory\shell\SkillPassCopyPass" "" "Send to CopyPass (SkillPass Space)"
   WriteRegStr HKLM "Software\Classes\Directory\shell\SkillPassCopyPass" "Icon" "$INSTDIR\${MAINBINARYNAME}.exe"
   WriteRegStr HKLM "Software\Classes\Directory\shell\SkillPassCopyPass\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" --copypass "%1"'
-  WriteRegStr HKLM "Software\Classes\Directory\Background\shell\SkillPassCopyPass" "" "CopyPass célmappa beállítása (SkillPass Space)"
+  WriteRegStr HKLM "Software\Classes\Directory\Background\shell\SkillPassCopyPass" "" "Set CopyPass destination folder (SkillPass Space)"
   WriteRegStr HKLM "Software\Classes\Directory\Background\shell\SkillPassCopyPass" "Icon" "$INSTDIR\${MAINBINARYNAME}.exe"
   WriteRegStr HKLM "Software\Classes\Directory\Background\shell\SkillPassCopyPass\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" --copypass-dest "%V"'
 !macroend

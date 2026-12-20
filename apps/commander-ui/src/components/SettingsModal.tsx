@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { SettingsPrivacySecurityCard } from "./SettingsPrivacySecurityCard";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1925,6 +1926,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 })}
               </div>
 
+              {sovDraft.mode === "standard" && (
+                <div
+                  role="alert"
+                  style={{
+                    marginTop: 8,
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    border: "1px solid rgba(217,119,6,0.45)",
+                    background: "rgba(245,158,11,0.08)",
+                    fontSize: 12,
+                  }}
+                >
+                  <strong>{tr("Külső szolgáltatói kockázati figyelmeztetés:", "Third-party provider notice:")}</strong>{" "}
+                  {tr(
+                    "A Nyílt (standard) módban a kiválasztott harmadik feles szolgáltatók (pl. GitHub, HuggingFace, publikus STUN) saját adatkezelési szabályzata és joghatósága irányadó; használat saját felelősségre.",
+                    "In Open (standard) mode, third-party providers (e.g. GitHub, HuggingFace, public STUN) operate under their own privacy policies and jurisdictions; use at your own risk."
+                  )}
+                </div>
+              )}
+
               <div className="sov-endpoints-summary">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <strong style={{ fontSize: 12 }}>
@@ -3231,6 +3252,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
 
+            <SettingsPrivacySecurityCard authAuthenticated={authAuthenticated} />
             {privacyLegalCard}
           </div>
         )}
@@ -3596,8 +3618,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         />
                         <span>
                           {tr(
-                            "100% BigTech-mentes EU háttér-push (háttérben futó P2P & Vault szinkron)",
-                            "100% BigTech-free EU background push (P2P & Vault sync in background)"
+                            "EU adatközpontban (Iron Mountain AMS-1, Haarlem, Hollandia) futó, Big-Tech szolgáltatóktól függetlenített háttér-push (SSD Nodes / Strasmore, Inc., al-adatfeldolgozó: Hivelocity, LLC — GDPR DPA + EU SCC + kötelező kliensoldali SPZK1 titkosítás).",
+                            "EU-datacenter background push (Iron Mountain AMS-1, Haarlem, Netherlands) independent of Big-Tech providers (SSD Nodes / Strasmore, Inc., subprocessor Hivelocity, LLC — GDPR DPA + EU SCCs + mandatory client-side SPZK1 encryption)."
                           )}
                         </span>
                       </label>
@@ -5064,6 +5086,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
 
+            <SettingsPrivacySecurityCard authAuthenticated={authAuthenticated} />
             {privacyLegalCard}
 
             <div className="ws-card">

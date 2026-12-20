@@ -954,6 +954,15 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                                   ? tr("Online · Alapadatok", "Online · Basic info")
                                   : tr("Offline", "Offline")}
                             </span>
+                            <span
+                              className="pill-badge warn"
+                              title={tr(
+                                "Mt. 11/A. § figyelmeztetés: távoli munkahelyi gépfigyelés kizárólag előzetes munkavállalói tájékoztatással, arányossági vizsgálattal és jogos célból végezhető.",
+                                "Labor law notice (HU Mt. 11/A. § / GDPR): remote employee device monitoring requires prior notice, proportionality, and a lawful purpose."
+                              )}
+                            >
+                              {tr("Mt. 11/A. § · Távoli figyelés", "Notice · Remote Monitoring")}
+                            </span>
                           </div>
                           <div className="muted-sm">
                             {[

@@ -540,6 +540,9 @@ export interface SkillPassUserProfile {
   email_verified?: boolean | null;
   preferred_username?: string | null;
   picture?: string | null;
+  membership_tier?: string | null;
+  entitlements?: string[];
+  is_superadmin?: boolean;
 }
 
 export interface SkillPassSessionStatusDto {

@@ -12,6 +12,11 @@ import {
   AgentWorkflowsProtocolsPanel,
 } from "./AgentPassProTabs";
 import {
+  AiActAnnexIiiHitlBar,
+  AiActArt50Badge,
+  AiActArt50Banner,
+} from "./AiActComplianceKit";
+import {
   AppWindow,
   Bot,
   Check,
@@ -2036,12 +2041,19 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
             </div>
 
             <div className="prj-overview-card" style={{ marginBottom: 0 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                 <strong>
                   <ShieldAlert size={15} style={{ verticalAlign: "middle", marginRight: 6, color: "#D97706" }} />
                   {tr("Emberi Jóváhagyási Sor (Human-in-the-Loop)", "Human Approval Gate Queue")}
                 </strong>
+                <AiActArt50Badge variant="chat" compact />
               </div>
+              <AiActArt50Banner variant="chat" />
+              <AiActAnnexIiiHitlBar
+                agentName={governance?.approvals?.[0]?.agent_name || "AgentPass"}
+                approvalId={governance?.approvals?.[0]?.id}
+                decisionSummary={governance?.approvals?.[0]?.summary || governance?.approvals?.[0]?.target_uri}
+              />
               {(governance?.approvals ?? []).length === 0 ? (
                 <div className="muted-sm">
                   {tr(

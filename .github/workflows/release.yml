@@ -200,6 +200,7 @@ jobs:
       - name: Build Windows Tauri bundles (nsis, msi)
         shell: pwsh
         env:
+          OPENSSL_NO_ASM: "1"
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
@@ -407,6 +408,7 @@ jobs:
           npm run build
       - name: Build skillpass for amd64 and Raspberry Pi arm64
         env:
+          OPENSSL_NO_ASM: "1"
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
           CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
         run: |
@@ -467,6 +469,10 @@ jobs:
         shell: bash
         run: |
           export NDK_HOME="$(ls -d "${ANDROID_HOME}/ndk/"* | sort -V | tail -n 1)"
+          export ANDROID_NDK_ROOT="$NDK_HOME"
+          export ANDROID_NDK_HOME="$NDK_HOME"
+          export PATH="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          export OPENSSL_NO_ASM=1
           npx tauri android init --ci
           python3 - <<'PY'
           import shutil, subprocess
@@ -512,7 +518,7 @@ jobs:
           cat > src-tauri/gen/android/app/src/main/res/xml/network_security_config.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <network-security-config>
-              <base-config cleartextTrafficPermitted="true">
+              <base-config cleartextTrafficPermitted="false">
                   <trust-anchors>
                       <certificates src="system" />
                   </trust-anchors>
@@ -542,9 +548,9 @@ jobs:
               text = text.replace("<application", f"{missing_perms}\n    <application", 1)
 
           if "android:usesCleartextTraffic=" in text:
-              text = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="true"', text)
+              text = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="false"', text)
           else:
-              text = text.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+              text = text.replace("<application", '<application android:usesCleartextTraffic="false"', 1)
 
           if "android:networkSecurityConfig=" in text:
               text = re.sub(
@@ -1571,6 +1577,66 @@ jobs:
           BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
           (
             cd release-assets
+            python3 - <<'PY'
+          import datetime, json, pathlib, re, uuid
+
+          root = pathlib.Path("..")
+          components = []
+
+          # Parse Cargo.lock
+          cargo_lock = root / "Cargo.lock"
+          if cargo_lock.exists():
+              text = cargo_lock.read_text(encoding="utf-8", errors="ignore")
+              for block in text.split("[[package]]")[1:]:
+                  nm = re.search(r'^name\s*=\s*"([^"]+)"', block, re.M)
+                  ver = re.search(r'^version\s*=\s*"([^"]+)"', block, re.M)
+                  if nm and ver:
+                      name, version = nm.group(1), ver.group(1)
+                      components.append({
+                          "type": "library",
+                          "name": name,
+                          "version": version,
+                          "purl": f"pkg:cargo/{name}@{version}",
+                      })
+
+          # Parse npm package-lock.json
+          pkg_lock = root / "apps/commander-ui/package-lock.json"
+          if pkg_lock.exists():
+              data = json.loads(pkg_lock.read_text(encoding="utf-8"))
+              for path_key, meta in (data.get("packages") or {}).items():
+                  if not path_key or not isinstance(meta, dict):
+                      continue
+                  version = meta.get("version")
+                  if not version:
+                      continue
+                  name = meta.get("name") or path_key.split("node_modules/")[-1]
+                  components.append({
+                      "type": "library",
+                      "name": name,
+                      "version": version,
+                      "purl": f"pkg:npm/{name}@{version}",
+                  })
+
+          sbom = {
+              "bomFormat": "CycloneDX",
+              "specVersion": "1.5",
+              "serialNumber": f"urn:uuid:{uuid.uuid4()}",
+              "version": 1,
+              "metadata": {
+                  "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "component": {
+                      "type": "application",
+                      "name": "SkillPass Space",
+                      "version": "${{ github.event.inputs.tag || github.ref_name }}",
+                  },
+              },
+              "components": components,
+          }
+          pathlib.Path("SkillPass-Space-sbom.cdx.json").write_text(
+              json.dumps(sbom, indent=2), encoding="utf-8"
+          )
+          print(f"Generated SkillPass-Space-sbom.cdx.json with {len(components)} components")
+          PY
             sha256sum * > checksums.txt
             python3 - "$TAG" "$REPO" "$BASE_URL" <<'PY'
           import datetime, glob, json, sys

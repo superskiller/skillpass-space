@@ -39,6 +39,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
 pub(crate) mod agents;
+pub(crate) mod ai_compliance;
 pub(crate) mod anonim;
 pub(crate) mod brain;
 pub(crate) mod browse_pass;
@@ -179,6 +180,7 @@ pub struct DaemonHandle {
     local_node_id: String,
     signal_tx: tokio::sync::broadcast::Sender<String>,
     sync: SyncService,
+    runtime_file: Option<PathBuf>,
     shutdown_tx: Option<oneshot::Sender<()>>,
 }
 
@@ -196,6 +198,9 @@ impl DaemonHandle {
     }
 
     pub fn shutdown(&mut self) {
+        if let Some(rf) = self.runtime_file.take() {
+            cleanup_runtime_discovery_file(&rf);
+        }
         let sync = self.sync.clone();
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
@@ -208,6 +213,9 @@ impl DaemonHandle {
     }
 
     pub async fn shutdown_async(&mut self) {
+        if let Some(rf) = self.runtime_file.take() {
+            cleanup_runtime_discovery_file(&rf);
+        }
         self.sync.shutdown().await;
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(());
@@ -218,6 +226,56 @@ impl DaemonHandle {
         DaemonTrayControl {
             sync: self.sync.clone(),
         }
+    }
+}
+
+fn write_runtime_discovery_file(url: &str, token: &str) -> Option<PathBuf> {
+    let dir = config_base_dir();
+    if fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    let target = dir.join("runtime.json");
+    let tmp = dir.join("runtime.json.tmp");
+    let payload = serde_json::json!({
+        "version": 1,
+        "pid": std::process::id(),
+        "daemon_url": url,
+        "bridge_token": token,
+        "started_at_ms": now_unix_ms(),
+        "sso_handoff": true,
+    });
+    let Ok(bytes) = serde_json::to_vec_pretty(&payload) else {
+        return None;
+    };
+    if fs::write(&tmp, bytes).is_err() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+    }
+    if fs::rename(&tmp, &target).is_err() {
+        let _ = fs::remove_file(&tmp);
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&target, fs::Permissions::from_mode(0o600));
+    }
+    Some(target)
+}
+
+fn cleanup_runtime_discovery_file(path: &Path) {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return;
+    };
+    if val.get("pid").and_then(|v| v.as_u64()) == Some(std::process::id() as u64) {
+        let _ = fs::remove_file(path);
     }
 }
 
@@ -939,6 +997,13 @@ fn build_router_and_state(
         .route("/api/auth/skillpass/refresh", post(auth_skillpass_refresh_handler))
         .route("/api/auth/skillpass/userinfo", post(auth_skillpass_userinfo_handler))
         .route("/api/auth/skillpass/logout", post(auth_skillpass_logout_handler))
+        .route("/api/auth/skillpass/delete-account", post(auth_skillpass_delete_account_handler))
+        .route("/api/auth/skillpass/sibling-assertion", post(auth_skillpass_sibling_assertion_handler))
+        .route("/api/ai/voice-consent", get(ai_compliance::ai_voice_consent_list_handler).post(ai_compliance::ai_voice_consent_create_handler))
+        .route("/api/ai/voice-consent/verify", post(ai_compliance::ai_voice_consent_verify_handler))
+        .route("/api/ai/voice-consent/{id}/revoke", post(ai_compliance::ai_voice_consent_revoke_handler))
+        .route("/api/ai/provenance", post(ai_compliance::ai_provenance_handler))
+        .route("/api/ai/annex-iii/review", post(ai_compliance::ai_annex_iii_review_handler))
         .route("/api/ops/rename/preview", post(ops_rename_preview_handler))
         .route("/api/ops/rename/apply", post(ops_rename_apply_handler))
         .route("/api/ops/rename/snapshots", get(ops_rename_snapshots_handler))
@@ -970,6 +1035,7 @@ fn build_router_and_state(
         .route("/api/vault/status", get(vault_status_handler))
         .route("/api/vault/pq-identity", get(vault_pq_identity_handler))
         .route("/api/vault/auto-lock", axum::routing::put(vault_auto_lock_put_handler))
+        .route("/api/vault/db-encryption", get(vault_db_encryption_get_handler).put(vault_db_encryption_put_handler))
         .route("/api/vault/init", post(vault_init_handler))
         .route("/api/vault/unlock", post(vault_unlock_handler))
         .route("/api/vault/lock", post(vault_lock_handler))
@@ -1850,6 +1916,12 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
         }
     });
 
+    let runtime_file = if !cfg.use_memory_token_store {
+        write_runtime_discovery_file(&url, &token)
+    } else {
+        None
+    };
+
     Ok(DaemonHandle {
         addr,
         url,
@@ -1859,6 +1931,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
         local_node_id: daemon_node_id,
         signal_tx: daemon_signal_tx,
         sync,
+        runtime_file,
         shutdown_tx: Some(shutdown_tx),
     })
 }
@@ -6628,7 +6701,26 @@ async fn updates_rollback_delete_handler(
     Json(serde_json::json!({ "ok": removed })).into_response()
 }
 
+fn is_store_managed_build() -> bool {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return true;
+    }
+    if matches!(option_env!("SP_STORE_BUILD"), Some("1") | Some("true") | Some("TRUE")) {
+        return true;
+    }
+    matches!(
+        std::env::var("SP_STORE_BUILD").as_deref(),
+        Ok("1") | Ok("true") | Ok("TRUE")
+    )
+}
+
 fn spawn_auto_update_loop(state: AppState, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+    // Hard Store-compliance guard (Google Play, Apple App Store, Microsoft Store):
+    // Mobile and store-managed builds MUST NEVER self-check or download binary updates outside the store.
+    if is_store_managed_build() {
+        tracing::info!("Auto-update loop disabled for mobile/store-managed build");
+        return;
+    }
     tokio::spawn(async move {
         let mut first_delay = true;
         let mut consecutive_failures = 0u32;
@@ -7136,6 +7228,54 @@ async fn vault_auto_lock_put_handler(
     }
 }
 
+#[derive(Deserialize)]
+struct VaultDbEncryptionReq {
+    encrypted: bool,
+    #[serde(default)]
+    confirmed_risk: bool,
+}
+
+async fn vault_db_encryption_get_handler(State(state): State<AppState>) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.db_encryption_status()).await {
+        Ok(dto) => Json(dto).into_response(),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn vault_db_encryption_put_handler(
+    State(state): State<AppState>,
+    Json(req): Json<VaultDbEncryptionReq>,
+) -> Response {
+    if !req.encrypted && !req.confirmed_risk {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "Explicit risk confirmation (confirmed_risk: true) is required to switch catalog.db to plaintext SQLite.",
+        );
+    }
+    let vault = state.vault.clone();
+    let target_encrypted = req.encrypted;
+    match tokio::task::spawn_blocking(move || vault.set_db_encryption_mode(target_encrypted)).await {
+        Ok(Ok(dto)) => {
+            record_audit_event(
+                &state,
+                "sqlite_encryption_mode_changed",
+                "catalog.db",
+                serde_json::json!({
+                    "sqlite_encryption_mode": dto.mode,
+                    "encrypted": dto.encrypted,
+                    "confirmed_risk": req.confirmed_risk,
+                    "last_blake3": dto.last_blake3,
+                }),
+            )
+            .await;
+            Json(dto).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 #[derive(Deserialize, Default)]
 struct VaultRevealSecretReq {
     #[serde(default)]
@@ -7524,6 +7664,64 @@ async fn auth_skillpass_logout_handler(
     match state.auth.logout(req).await {
         Ok(st) => Json(st).into_response(),
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+    }
+}
+
+/// Native in-app Account Deletion entry point (Apple App Store 5.1.1(v) + Google Play Data Deletion).
+/// Immediately revokes/clears local SkillPass.ID credentials and returns the official deletion portal URL.
+async fn auth_skillpass_delete_account_handler(State(state): State<AppState>) -> Response {
+    record_audit_event(
+        &state,
+        "account_deletion_initiated",
+        "skillpass.id",
+        serde_json::json!({
+            "portal_url": "https://skillpass.id/account/delete",
+            "local_session_revoked": true,
+        }),
+    )
+    .await;
+    let _ = state
+        .auth
+        .logout(LogoutRequest {
+            revoke: true,
+            browser_logout: false,
+        })
+        .await;
+    Json(serde_json::json!({
+        "ok": true,
+        "portal_url": "https://skillpass.id/account/delete",
+        "local_session_cleared": true,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct SiblingAssertionReq {
+    app_id: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    audience: String,
+}
+
+async fn auth_skillpass_sibling_assertion_handler(
+    State(state): State<AppState>,
+    Json(req): Json<SiblingAssertionReq>,
+) -> Response {
+    const TRUSTED_SIBLINGS: &[&str] = &[
+        "space.skillpass.squeezy.smm",
+        "space.skillpass.squeezy",
+        "space.skillpass.vpe",
+    ];
+    let app_id = req.app_id.trim();
+    if !TRUSTED_SIBLINGS.contains(&app_id) {
+        return api_err(
+            StatusCode::FORBIDDEN,
+            format!("Untrusted sibling app_id for SkillPass SSO assertion: {app_id}"),
+        );
+    }
+    match state.auth.sibling_assertion().await {
+        Ok(dto) => Json(dto).into_response(),
+        Err(e) => api_err(StatusCode::UNAUTHORIZED, format!("{e:#}")),
     }
 }
 

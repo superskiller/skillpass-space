@@ -1235,6 +1235,13 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
             <h2 style={{ margin: 0 }}>ScreenPass</h2>
             <div className="muted-sm">
               {tr("Képernyő, ablak, görgetett oldal & videó felvétel · Rajzoló stúdió · Réteges PSD & Többoldalas PDF", "Screen, region, scrolling & video capture · Layered PSD & Multi-page PDF")}
+              {" · "}
+              <span style={{ color: "#b45309", fontWeight: 500 }}>
+                {tr(
+                  "Hibajegy csatolása előtt takard ki a személyes/bizalmas adatokat (PII).",
+                  "Redact personal/sensitive data (PII) before attaching to tickets."
+                )}
+              </span>
             </div>
           </div>
         </div>

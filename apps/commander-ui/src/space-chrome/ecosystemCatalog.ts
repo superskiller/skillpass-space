@@ -117,11 +117,11 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
 export const ECOSYSTEM_WEBSHOPS: EcosystemWebApp[] = [
   {
     id: "shop-space-storage",
-    name: "SkillPass Tárhely & Token",
+    name: "SkillPass Tárhely & Kredit",
     domain: "app.skillpass.space",
     url: "https://app.skillpass.space/tarhely/#vasarlas",
-    tagHu: "Felhő tárhely & Space Tokenek",
-    tagEn: "Cloud Storage & Space Tokens",
+    tagHu: "Felhő tárhely & Space Kredit (zárt, nem átruházható keret)",
+    tagEn: "Cloud Storage & Space Credits (closed, non-transferable)",
     category: "webshop",
     commerceKind: "digital_goods",
     embedMode: "external",
@@ -189,6 +189,64 @@ export interface WorkspacePresetConfig {
   color?: string;
 }
 
+export type MarketplaceAccessTier =
+  | "public_open"
+  | "skillpass_id"
+  | "book"
+  | "aibootcamp_premium"
+  | "superadmin_only";
+
+export const TIER_RANK: Record<MarketplaceAccessTier, number> = {
+  public_open: 0,
+  skillpass_id: 1,
+  book: 2,
+  aibootcamp_premium: 3,
+  superadmin_only: 4,
+};
+
+/**
+ * Cryptographically-backed client tier resolver.
+ * Accepts ONLY daemon-returned `SkillPassUserProfile` from a verified OIDC session — NEVER localStorage.
+ */
+export function resolveVerifiedUserTier(
+  authenticated: boolean,
+  user?: {
+    email?: string | null;
+    email_verified?: boolean | null;
+    membership_tier?: string | null;
+    entitlements?: string[];
+    is_superadmin?: boolean;
+  } | null
+): { tier: MarketplaceAccessTier; isSuperAdmin: boolean } {
+  if (!authenticated || !user) {
+    return { tier: "public_open", isSuperAdmin: false };
+  }
+  const verified = user.email_verified === true;
+  const isSuperAdmin =
+    verified &&
+    (user.is_superadmin === true ||
+      (user.email || "").trim().toLowerCase() === "istvan.kerek@gmail.com");
+  if (isSuperAdmin) {
+    return { tier: "superadmin_only", isSuperAdmin: true };
+  }
+  const ent = new Set((user.entitlements ?? []).map((s) => s.trim().toLowerCase()));
+  const rawTier = (user.membership_tier || "").trim().toLowerCase();
+  if (rawTier === "aibootcamp_premium" || ent.has("aibootcamp_premium")) {
+    return { tier: "aibootcamp_premium", isSuperAdmin: false };
+  }
+  if (rawTier === "book" || ent.has("book")) {
+    return { tier: "book", isSuperAdmin: false };
+  }
+  return { tier: "skillpass_id", isSuperAdmin: false };
+}
+
+export function canAccessMarketplaceTier(
+  required: MarketplaceAccessTier,
+  effectiveTier: MarketplaceAccessTier
+): boolean {
+  return TIER_RANK[effectiveTier] >= TIER_RANK[required];
+}
+
 export interface MarketplaceRegistryItem {
   id: string;
   kind: "app" | "widget" | "workspace" | "datasource" | "webshop";
@@ -196,6 +254,7 @@ export interface MarketplaceRegistryItem {
   version: string;
   runtimeMode: "native_bundled" | "web_iframe" | "external_browser" | "declarative_json";
   commerceKind: "none" | "physical_goods" | "digital_goods";
+  accessTier?: MarketplaceAccessTier;
   entryUrl?: string;
   repoUrl?: string;
   nativeAppId?: string;

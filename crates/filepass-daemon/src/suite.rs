@@ -2374,10 +2374,10 @@ async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
                 ),
                 pq_ready: true,
                 privacy_guarantee:
-                    "NIST FIPS 203 ML-KEM-768 + X25519 Blind RAM — üzemeltető nem fér hozzá az adathoz"
+                    "Kizárólag sikeres kriptográfiai távoli attestáció (AMD SEV-SNP / Intel TDX / NVIDIA CC Quote + reprodukálható hash + ML-KEM-768 kulcs-felszabadítás) után aktív. Attestáció nélkül TILOS bizalmas adatot küldeni."
                         .to_string(),
                 trust_tier: 2,
-                risk_label: format!("Tier 2 · Bérelt Kvantum Enklávé ({} · Blind RAM)", enc.region),
+                risk_label: format!("Tier 2 · Verifikált TEE Enklávé ({})", enc.region),
                 rtt_ms: Some(18),
                 remote_addr: if enc.endpoint_url.is_empty() {
                     None
@@ -2391,19 +2391,22 @@ async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
         }
     }
 
-    if profile.mode != filepass_sync::NetworkSovereigntyMode::LocalOnly {
-        // Community Space Network blind-compute worker topology preview
+    // Hardcoded community preview nodes are hidden from regular users and marked offline
+    // (superadmin_only diagnostic topology preview). Never advertise simulated nodes as online
+    // or claim hardware-blind RAM guarantees without verified remote attestation.
+    let show_superadmin_preview = state.auth.is_verified_superadmin().await;
+    if show_superadmin_preview && profile.mode != filepass_sync::NetworkSovereigntyMode::LocalOnly {
         workers.push(QueueWorkerDto {
             id: "space_comm_alpha".to_string(),
-            name: "Space Worker #EU-M4-01 (Közösségi)".to_string(),
+            name: "Space Worker #EU-M4-01 (SuperAdmin Előnézet · Offline)".to_string(),
             kind: "space_community".to_string(),
-            online: true,
-            hardware_label: "Apple M4 Max · ML-KEM-768 + X25519 Blind Enclave".to_string(),
-            pq_ready: true,
-            privacy_guarantee: "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak boríték — nyers fájlt nem lát".to_string(),
+            online: false,
+            hardware_label: "Apple M4 Max · Nincs attestált TEE".to_string(),
+            pq_ready: false,
+            privacy_guarantee: "TILOS bizalmas (confidential / restricted) vagy személyes (PII) adatot futtatni! Hardveres TEE nélkül a gép gazdája elméletileg hozzáférhet a RAM-hoz. Csak publikus, szintetikus vagy AnonimPass-szal ellenőrzött feladathoz!".to_string(),
             trust_tier: 3,
-            risk_label: "Tier 3 · Közösségi vak csomópont".to_string(),
-            rtt_ms: Some(24),
+            risk_label: "Tier 3 · Közösségi (Csak publikus)".to_string(),
+            rtt_ms: None,
             remote_addr: None,
             cpu_cores: Some(16),
             ram_gb: Some(128.0),
@@ -2411,15 +2414,15 @@ async fn gather_queue_workers(state: &AppState) -> Vec<QueueWorkerDto> {
         });
         workers.push(QueueWorkerDto {
             id: "space_comm_beta".to_string(),
-            name: "Space Worker #DE-RTX-08 (Közösségi)".to_string(),
+            name: "Space Worker #DE-RTX-08 (SuperAdmin Előnézet · Offline)".to_string(),
             kind: "space_community".to_string(),
-            online: true,
-            hardware_label: "24GB VRAM GPU · ML-KEM-768 + X25519 Blind Enclave".to_string(),
-            pq_ready: true,
-            privacy_guarantee: "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak boríték — nyers fájlt nem lát".to_string(),
+            online: false,
+            hardware_label: "24GB VRAM GPU · Nincs attestált TEE".to_string(),
+            pq_ready: false,
+            privacy_guarantee: "TILOS bizalmas (confidential / restricted) vagy személyes (PII) adatot futtatni! Hardveres TEE nélkül a gép gazdája elméletileg hozzáférhet a RAM-hoz. Csak publikus, szintetikus vagy AnonimPass-szal ellenőrzött feladathoz!".to_string(),
             trust_tier: 3,
-            risk_label: "Tier 3 · Közösségi vak csomópont".to_string(),
-            rtt_ms: Some(32),
+            risk_label: "Tier 3 · Közösségi (Csak publikus)".to_string(),
+            rtt_ms: None,
             remote_addr: None,
             cpu_cores: Some(24),
             ram_gb: Some(64.0),
