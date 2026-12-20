@@ -3652,6 +3652,7 @@ kbd {
 }
 
 .pane-grid-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3662,6 +3663,51 @@ kbd {
   background: var(--panel);
   cursor: pointer;
   user-select: none;
+  -webkit-user-select: none;
+}
+
+.pane-row-check,
+.pane-grid-check {
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid var(--border-active, rgba(100, 116, 139, 0.55));
+  background: var(--panel);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+  flex-shrink: 0;
+}
+
+.pane-grid-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  width: 17px;
+  height: 17px;
+  min-width: 17px;
+}
+
+.pane-row:hover .pane-row-check,
+.pane-grid-card:hover .pane-grid-check,
+.pane-body.has-selection .pane-row-check,
+.pane-body.has-selection .pane-grid-check,
+.pane-row-check.is-checked,
+.pane-grid-check.is-checked {
+  opacity: 1;
+}
+
+.pane-row-check.is-checked,
+.pane-grid-check.is-checked {
+  background: var(--accent, #2563eb);
+  border-color: var(--accent, #2563eb);
 }
 
 .pane-grid-card.cursor {

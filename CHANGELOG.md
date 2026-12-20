@@ -4,6 +4,26 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.41.0] - 2026-12-20
+
+### Windows Single-UAC Updater, FilePass Multi-Select & Transfer Queue, Read-Only/Slash Fixes, Binary Viewer Guard & Cross-OS ProjectPass/ScreenPass Sync
+- **Windows Silent Updater (`crates/filepass-daemon/src/lib.rs`)**:
+  - Replaced the non-elevated hidden PowerShell updater (which triggered 2 UAC prompts and dropped into interactive `uninstall.exe` after the app closed early) with a single-UAC `ShellExecuteW("runas", ..., SW_HIDE)` launcher executed synchronously while `skillpass-space.exe` is still in the foreground.
+  - Added UTF-8 BOM PowerShell script (`build_windows_updater_script`) with `$ErrorActionPreference = 'Continue'`, zero nested `-Verb RunAs`, before/after version+mtime verification, silent `/S` upgrade with interactive fallback & clear `MessageBox` warning including log path, and relaunch via `explorer.exe`. Only exits once UAC is accepted (`rc > 32`).
+- **Windows Transfer `os error 183` & Mixed Slash Fix (`crates/filepass-core/src/uri.rs`, `crates/filepass-transfer/src/lib.rs`)**:
+  - Normalized `/` → `\` on Windows inside `local_string_to_path`, `start_pair_job`, and `expand_transfer_plan`.
+  - Added `clear_readonly_attr` and `finalize_temp_to_dest` (clears read-only attribute on destination, retries `remove_file` + `rename` 3× with 50 ms backoff, falls back to `fs::copy` + cleanup) in both small-file and large-file transfer pipelines so read-only exFAT camera files (e.g. Sony `SONYCARD.IND`) overwrite cleanly.
+- **FilePass Multi-Select Parity (`src/utils/selectionHelpers.ts`, `FilePane.tsx`, `App.tsx`, `styles.css`)**:
+  - Unified Total Commander + macOS Finder + Windows Explorer selection: `Shift+Click` range, `Ctrl/Cmd+Click` toggle (including focused row when selection is empty), `Shift+ArrowUp/Down`, `Insert`/`Space` toggle+advance, `Ctrl/Cmd+A`, `Escape` clear, and subtle desktop hover checkboxes in both List and Grid views.
+- **FilePass Queued vs Parallel Transfer Scheduling (`crates/filepass-core/src/transfer.rs`, `crates/filepass-transfer/src/lib.rs`, `CopyPassView.tsx`, `TransferBar.tsx`, `App.tsx`)**:
+  - Added `queue_mode` (`"queued"` sequential default vs `"parallel"`) persisted in `localStorage`, `POST /api/transfers/{id}/start-now` endpoint, and **Indítás most / Start now** button on queued jobs in `TransferBar`.
+- **Binary Attachment OOM/GPU Guard (`App.tsx`, `ViewerEditorModal.tsx`)**:
+  - Clicking image/PDF/media/binary attachments (e.g. `screenpass_*.png`) in `ProjectPass` / `TaskDetailModal` now routes directly to `ViewerEditorModal` in bounded view mode (`decoding="async"`, `maxHeight: 75vh`) instead of loading raw binary bytes into `EditPass` (fixing WebView2 `Out of Memory` / RTX GPU spike). Added post-fetch binary/size guard (`> 2 MB` or null byte).
+- **Win ↔ Mac ProjectPass LWW Sync & ScreenPass Synced Folder (`crates/filepass-vault/src/superapp.rs`, `crates/filepass-daemon/src/{lib.rs,superapp.rs,suite.rs}`, `ProjectPassView.tsx`)**:
+  - Upgraded `import_superapp_snapshot` to LWW (`updated_at_ms`) merge for projects & tasks and union merge (`INSERT OR IGNORE`) for project folders.
+  - Wired debounced (`1.5s`) `schedule_superapp_cloud_sync` into all 8 project/folder/task mutation handlers and added prominent manual **Szinkron / Sync** buttons in `ProjectPassView` (with `BroadcastChannel("skillpass-projects-sync")` live reload).
+  - ScreenPass now saves into `<sync_dir>/ScreenPass` (fallback `~/SkillPass/ScreenPass`), best-effort mirrors PNGs (`<= 15 MB`) to `space-sync/file?key=ScreenPass/<name>`, and resolves cross-OS attachments via `GET /api/screenpass/resolve`.
+
 ## [2.40.3] - 2026-12-20
 
 ### ConnectPass Mailgun 3-Mode Selector, `?` Help Panel & Authenticated SkillPass Fix-IP Proxy

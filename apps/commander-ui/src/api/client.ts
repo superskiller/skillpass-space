@@ -907,6 +907,8 @@ export const api = {
     apiFetch<{ ok: boolean }>(`/api/transfers/${id}/pause`, { method: "POST" }),
   resumeTransfer: (id: string) =>
     apiFetch<{ ok: boolean }>(`/api/transfers/${id}/resume`, { method: "POST" }),
+  startTransferNow: (id: string) =>
+    apiFetch<TransferJob>(`/api/transfers/${id}/start-now`, { method: "POST" }),
   continueTransfer: (id: string, payload?: ContinueTransferRequest) =>
     apiFetch<TransferJob>(`/api/transfers/${id}/continue`, {
       method: "POST",
@@ -2112,6 +2114,14 @@ export const api = {
       saved_path: string;
       local_uri: string;
     }>("/api/screenpass/latest"),
+  screenPassResolve: (name: string, uri?: string) => {
+    const qs = new URLSearchParams();
+    if (name) qs.set("name", name);
+    if (uri) qs.set("uri", uri);
+    return apiFetch<{ ok: boolean; source: string; local_uri: string }>(
+      `/api/screenpass/resolve?${qs.toString()}`
+    );
+  },
   // AutoPass
   listAutomations: () => apiFetch<AutomationDto[]>("/api/automations"),
   upsertAutomation: (req: {

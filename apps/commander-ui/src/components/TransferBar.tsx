@@ -284,6 +284,11 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                   {tr("Megállítva", "Paused")}
                 </span>
               )}
+              {latest.status === "queued" && (
+                <span className="pill-badge" style={{ whiteSpace: "nowrap" }}>
+                  {tr("Sorban várakozik…", "Waiting in queue…")}
+                </span>
+              )}
               <span className="transfer-meta">
                 {latest.completed_files.toLocaleString(bcp47)}/
                 {latest.total_files.toLocaleString(bcp47)} {t("transfer.files")} ·{" "}
@@ -302,6 +307,19 @@ export const TransferBar: React.FC<TransferBarProps> = ({
             <div className="transfer-actions">
               {isActive && (
                 <>
+                  {latest.status === "queued" && (
+                    <button
+                      className="btn-sm primary"
+                      onClick={() => {
+                        void api.startTransferNow(latest.id).then((upd) => {
+                          onJobUpdated?.(upd);
+                        });
+                      }}
+                      title={tr("Várólista megkerülése és azonnali párhuzamos indítás", "Bypass queue and start immediately in parallel")}
+                    >
+                      <Play size={12} /> {tr("Indítás most", "Start now")}
+                    </button>
+                  )}
                   {latest.status === "paused" ? (
                     <button
                       className="btn-sm primary"

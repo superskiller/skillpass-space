@@ -86,6 +86,9 @@ pub struct TransferOptions {
     pub bandwidth_limit_mbps: u32,
     #[serde(default)]
     pub sync_state_to_cloud: bool,
+    /// Optional scheduling policy across transfer jobs: `"queued"` (wait for running job) or `"parallel"`.
+    #[serde(default)]
+    pub queue_mode: Option<String>,
 }
 
 impl Default for TransferOptions {
@@ -99,6 +102,7 @@ impl Default for TransferOptions {
             exclude_patterns: Vec::new(),
             bandwidth_limit_mbps: 0,
             sync_state_to_cloud: false,
+            queue_mode: None,
         }
     }
 }

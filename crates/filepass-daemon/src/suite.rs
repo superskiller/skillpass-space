@@ -5587,6 +5587,19 @@ fn default_screenpass_dir() -> PathBuf {
     base
 }
 
+async fn resolve_synced_screenpass_dir(state: &AppState) -> PathBuf {
+    if let Ok(dash) = state.sync.dashboard().await {
+        let sd = dash.sync_dir.trim();
+        if !sd.is_empty() {
+            let synced = PathBuf::from(sd).join("ScreenPass");
+            if std::fs::create_dir_all(&synced).is_ok() {
+                return synced;
+            }
+        }
+    }
+    default_screenpass_dir()
+}
+
 fn dirs_home_fallback() -> PathBuf {
     std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
@@ -5615,14 +5628,17 @@ pub async fn screenpass_displays_handler() -> Response {
     }
 }
 
-pub async fn screenpass_capture_handler(Json(req): Json<ScreenPassCaptureReq>) -> Response {
+pub async fn screenpass_capture_handler(
+    State(state): State<AppState>,
+    Json(req): Json<ScreenPassCaptureReq>,
+) -> Response {
     if let Some(delay) = req.delay_ms
         && delay > 0
     {
         tokio::time::sleep(Duration::from_millis(delay.min(10_000))).await;
     }
+    let out_dir = resolve_synced_screenpass_dir(&state).await;
     match tokio::task::spawn_blocking(move || -> anyhow::Result<serde_json::Value> {
-        let out_dir = default_screenpass_dir();
         let ts = now_ms();
         let mode = req.mode.trim();
         let mut captures = Vec::new();
@@ -5782,10 +5798,13 @@ fn latest_screenpass_capture_in_dir(
     })))
 }
 
-pub async fn screenpass_latest_handler() -> Response {
+pub async fn screenpass_latest_handler(State(state): State<AppState>) -> Response {
+    let out_dir = resolve_synced_screenpass_dir(&state).await;
     match tokio::task::spawn_blocking(move || -> anyhow::Result<Option<serde_json::Value>> {
-        let out_dir = default_screenpass_dir();
-        latest_screenpass_capture_in_dir(&out_dir)
+        match latest_screenpass_capture_in_dir(&out_dir)? {
+            Some(v) => Ok(Some(v)),
+            None => latest_screenpass_capture_in_dir(&default_screenpass_dir()),
+        }
     })
     .await
     {
@@ -5804,8 +5823,12 @@ pub struct ScreenPassSaveReq {
     pub folder_path: Option<String>,
 }
 
-pub async fn screenpass_save_handler(Json(req): Json<ScreenPassSaveReq>) -> Response {
-    match tokio::task::spawn_blocking(move || -> anyhow::Result<serde_json::Value> {
+pub async fn screenpass_save_handler(
+    State(state): State<AppState>,
+    Json(req): Json<ScreenPassSaveReq>,
+) -> Response {
+    let default_dir = resolve_synced_screenpass_dir(&state).await;
+    let saved = tokio::task::spawn_blocking(move || -> anyhow::Result<(serde_json::Value, String, Vec<u8>)> {
         let safe_name = Path::new(req.filename.trim())
             .file_name()
             .and_then(|s| s.to_str())
@@ -5819,25 +5842,159 @@ pub async fn screenpass_save_handler(Json(req): Json<ScreenPassSaveReq>) -> Resp
                 std::fs::create_dir_all(&pb)?;
                 pb
             }
-            None => default_screenpass_dir(),
+            None => default_dir,
         };
         let dest = target_dir.join(&safe_name);
         let bytes = decode_base64(&req.base64_data)?;
         std::fs::write(&dest, &bytes)?;
         let path_str = dest.to_string_lossy().to_string();
-        Ok(serde_json::json!({
+        let val = serde_json::json!({
             "ok": true,
             "saved_path": path_str,
             "local_uri": format!("local://{}", path_str.replace('\\', "/")),
             "size_bytes": bytes.len(),
-        }))
+            "synced_folder": true,
+        });
+        Ok((val, safe_name, bytes))
     })
-    .await
-    {
-        Ok(Ok(val)) => Json(val).into_response(),
+    .await;
+    match saved {
+        Ok(Ok((val, safe_name, bytes))) => {
+            if bytes.len() <= 15 * 1024 * 1024 {
+                let st = state.clone();
+                tokio::spawn(async move {
+                    let Ok(cfg) = crate::load_enriched_profile(&st).await else {
+                        return;
+                    };
+                    if !cfg.sync_mask.cloud_sync_enabled {
+                        return;
+                    }
+                    let Ok(access_token) = st.auth.access_token().await else {
+                        return;
+                    };
+                    let remote_key = format!("ScreenPass/{safe_name}");
+                    let url = format!(
+                        "https://app.skillpass.space/api/v1/space-sync/file?key={}",
+                        crate::encode_query_value(&remote_key)
+                    );
+                    if crate::enforce_outbound_egress(&st, "screenpass_cloud_mirror", &url).is_err() {
+                        return;
+                    }
+                    let client = filepass_auth::net::build_http_client(
+                        Some(&format!("SkillPass/{}", crate::CURRENT_VERSION)),
+                        Duration::from_secs(20),
+                    );
+                    let _ = client
+                        .put(&url)
+                        .bearer_auth(access_token.as_str())
+                        .header("Content-Type", "image/png")
+                        .body(bytes)
+                        .send()
+                        .await;
+                });
+            }
+            Json(val).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
+}
+
+#[derive(Deserialize)]
+pub struct ScreenPassResolveQuery {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub uri: String,
+}
+
+/// Resolves a ScreenPass attachment URI across macOS/Windows/Linux:
+/// 1) Original local path, 2) `<sync_dir>/ScreenPass/<name>`, 3) `~/SkillPass/ScreenPass/<name>`,
+/// 4) SkillPass.space cloud mirror `ScreenPass/<name>` (downloaded locally on hit).
+pub async fn screenpass_resolve_handler(
+    State(state): State<AppState>,
+    Query(q): Query<ScreenPassResolveQuery>,
+) -> Response {
+    let raw_uri = q.uri.trim().to_string();
+    let safe_name = Path::new(
+        if !q.name.trim().is_empty() {
+            q.name.trim()
+        } else {
+            raw_uri.rsplit(['/', '\\']).next().unwrap_or("")
+        },
+    )
+    .file_name()
+    .and_then(|s| s.to_str())
+    .filter(|s| !s.is_empty() && !s.contains(".."))
+    .unwrap_or("")
+    .to_string();
+
+    if !raw_uri.is_empty()
+        && let Some(orig_path) = parse_local_uri_path(&raw_uri)
+        && orig_path.is_file()
+    {
+        return Json(serde_json::json!({
+            "ok": true,
+            "source": "original",
+            "local_uri": format!("local://{}", orig_path.to_string_lossy().replace('\\', "/")),
+        }))
+        .into_response();
+    }
+
+    if safe_name.is_empty() {
+        return api_err(StatusCode::NOT_FOUND, "ScreenPass file not found");
+    }
+
+    let sync_sp_dir = resolve_synced_screenpass_dir(&state).await;
+    let candidates = [
+        ("sync_dir", sync_sp_dir.join(&safe_name)),
+        ("home_dir", default_screenpass_dir().join(&safe_name)),
+    ];
+    for (src_kind, cand) in &candidates {
+        if cand.is_file() {
+            return Json(serde_json::json!({
+                "ok": true,
+                "source": src_kind,
+                "local_uri": format!("local://{}", cand.to_string_lossy().replace('\\', "/")),
+            }))
+            .into_response();
+        }
+    }
+
+    if let Ok(access_token) = state.auth.access_token().await {
+        let remote_key = format!("ScreenPass/{safe_name}");
+        let url = format!(
+            "https://app.skillpass.space/api/v1/space-sync/file?key={}",
+            crate::encode_query_value(&remote_key)
+        );
+        if crate::enforce_outbound_egress(&state, "screenpass_cloud_resolve", &url).is_ok() {
+            let client = filepass_auth::net::build_http_client(
+                Some(&format!("SkillPass/{}", crate::CURRENT_VERSION)),
+                Duration::from_secs(20),
+            );
+            if let Ok(resp) = client
+                .get(&url)
+                .bearer_auth(access_token.as_str())
+                .send()
+                .await
+                && resp.status().is_success()
+                && let Ok(bytes) = resp.bytes().await
+                && !bytes.is_empty()
+            {
+                let dest = sync_sp_dir.join(&safe_name);
+                if std::fs::write(&dest, &bytes).is_ok() {
+                    return Json(serde_json::json!({
+                        "ok": true,
+                        "source": "cloud",
+                        "local_uri": format!("local://{}", dest.to_string_lossy().replace('\\', "/")),
+                    }))
+                    .into_response();
+                }
+            }
+        }
+    }
+
+    api_err(StatusCode::NOT_FOUND, "ScreenPass file not available on this device")
 }
 
 #[cfg(test)]

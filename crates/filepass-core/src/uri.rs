@@ -192,8 +192,16 @@ fn local_string_to_path(s: &str) -> PathBuf {
     };
     let tbytes = trimmed.as_bytes();
     if tbytes.len() == 2 && tbytes[0].is_ascii_alphabetic() && tbytes[1] == b':' {
+        #[cfg(target_os = "windows")]
+        return PathBuf::from(format!("{trimmed}\\"));
+        #[cfg(not(target_os = "windows"))]
         return PathBuf::from(format!("{trimmed}/"));
     }
+    #[cfg(target_os = "windows")]
+    {
+        return PathBuf::from(trimmed.replace('/', "\\"));
+    }
+    #[cfg(not(target_os = "windows"))]
     PathBuf::from(trimmed)
 }
 

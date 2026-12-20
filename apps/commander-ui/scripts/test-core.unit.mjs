@@ -19,6 +19,7 @@ let qrCode;
 let vcard;
 let signpassHelpers;
 let updateWatcher;
+let selectionHelpers;
 let tmpDir;
 
 before(async () => {
@@ -36,6 +37,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/vcard.ts"),
       path.join(UI_ROOT, "src/utils/signpassHelpers.ts"),
       path.join(UI_ROOT, "src/utils/updateCheckPolicy.ts"),
+      path.join(UI_ROOT, "src/utils/selectionHelpers.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -54,6 +56,7 @@ before(async () => {
   vcard = await import(pathToFileURL(path.join(tmpDir, "vcard.js")).href);
   signpassHelpers = await import(pathToFileURL(path.join(tmpDir, "signpassHelpers.js")).href);
   updateWatcher = await import(pathToFileURL(path.join(tmpDir, "updateCheckPolicy.js")).href);
+  selectionHelpers = await import(pathToFileURL(path.join(tmpDir, "selectionHelpers.js")).href);
 });
 
 after(() => {
@@ -696,5 +699,77 @@ describe("Offline QR & vCard / CSV CRM Helpers", () => {
       ),
       false
     );
+  });
+});
+
+describe("Selection Helpers (TC + Finder + Explorer)", () => {
+  const uris = ["a", "b", "c", "d", "e"];
+
+  test("plain click sets cursor & anchor and clears multi-selection", () => {
+    const res = selectionHelpers.applyPaneClickSelection({
+      orderedUris: uris,
+      currentSelected: new Set(["a", "b"]),
+      cursorIndex: 1,
+      anchorIndex: 0,
+      clickedIndex: 3,
+      shiftKey: false,
+      ctrlOrMetaKey: false,
+    });
+    assert.deepEqual([...res.selected], []);
+    assert.equal(res.cursorIndex, 3);
+    assert.equal(res.anchorIndex, 3);
+  });
+
+  test("Ctrl/Cmd+Click with empty selection includes focused row first", () => {
+    const res = selectionHelpers.applyPaneClickSelection({
+      orderedUris: uris,
+      currentSelected: new Set(),
+      cursorIndex: 1,
+      anchorIndex: 1,
+      clickedIndex: 3,
+      shiftKey: false,
+      ctrlOrMetaKey: true,
+    });
+    assert.deepEqual([...res.selected].sort(), ["b", "d"]);
+    assert.equal(res.cursorIndex, 3);
+    assert.equal(res.anchorIndex, 3);
+  });
+
+  test("Shift+Click selects contiguous range and preserves anchor", () => {
+    const res = selectionHelpers.applyPaneClickSelection({
+      orderedUris: uris,
+      currentSelected: new Set(),
+      cursorIndex: 1,
+      anchorIndex: 1,
+      clickedIndex: 4,
+      shiftKey: true,
+      ctrlOrMetaKey: false,
+    });
+    assert.deepEqual([...res.selected].sort(), ["b", "c", "d", "e"]);
+    assert.equal(res.cursorIndex, 4);
+    assert.equal(res.anchorIndex, 1);
+  });
+
+  test("Shift+ArrowDown extends contiguous range from anchor", () => {
+    const res = selectionHelpers.applyShiftArrowSelection({
+      orderedUris: uris,
+      cursorIndex: 2,
+      anchorIndex: 1,
+      delta: 1,
+    });
+    assert.deepEqual([...res.selected].sort(), ["b", "c", "d"]);
+    assert.equal(res.cursorIndex, 3);
+    assert.equal(res.anchorIndex, 1);
+  });
+
+  test("Insert/Space toggles item and advances cursor", () => {
+    const res = selectionHelpers.applyInsertSpaceToggle({
+      orderedUris: uris,
+      currentSelected: new Set(["a"]),
+      cursorIndex: 1,
+    });
+    assert.deepEqual([...res.selected].sort(), ["a", "b"]);
+    assert.equal(res.cursorIndex, 2);
+    assert.equal(res.anchorIndex, 1);
   });
 });

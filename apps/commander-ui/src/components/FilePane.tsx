@@ -39,6 +39,7 @@ import type {
 } from "../types/api";
 import { useI18n } from "../i18n/I18nContext";
 import { fmtShortcut } from "../utils/platform";
+import { applyPaneClickSelection } from "../utils/selectionHelpers";
 
 export type FileViewMode = "list" | "compact" | "grid";
 
@@ -108,6 +109,7 @@ interface FilePaneProps {
   selectedUris: Set<string>;
   onCursorChange: (idx: number) => void;
   onToggleSelect: (uri: string) => void;
+  onSelectionChange?: (next: Set<string>) => void;
   onNavigate: (uri: string) => void;
   onOpenFile?: (entry: FileEntry) => void;
   onRefresh: () => void;
@@ -197,6 +199,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   selectedUris,
   onCursorChange,
   onToggleSelect,
+  onSelectionChange,
   onNavigate,
   onOpenFile,
   onRefresh,
@@ -226,6 +229,11 @@ export const FilePane: React.FC<FilePaneProps> = ({
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const parentRef = useRef<HTMLDivElement>(null);
   const crumbsRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    anchorRef.current = null;
+  }, [currentUri]);
 
   const effectiveMeshDevices = useMemo<FilePaneMeshDevice[]>(() => {
     if (meshDevices && meshDevices.length > 0) return meshDevices;
@@ -1015,7 +1023,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
       {/* Virtualized File List */}
       <div
         ref={parentRef}
-        className="pane-body"
+        className={`pane-body ${selectedUris.size > 0 ? "has-selection" : ""}`}
         onContextMenu={(e) => {
           e.preventDefault();
           onActivate();
@@ -1079,11 +1087,29 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     isSelected ? "selected" : ""
                   }`}
                   onClick={(e) => {
-                    onCursorChange(idx);
-                    if (e.metaKey || e.ctrlKey) {
-                      onToggleSelect(entry.uri);
-                    } else if (isMobile) {
+                    const orderedUris = filtered.map((x) => x.uri);
+                    const ctrlOrMetaKey = e.metaKey || e.ctrlKey;
+                    if (isMobile && !ctrlOrMetaKey && !e.shiftKey) {
+                      onCursorChange(idx);
+                      anchorRef.current = idx;
                       openEntry(entry);
+                      return;
+                    }
+                    const nextSel = applyPaneClickSelection({
+                      orderedUris,
+                      currentSelected: selectedUris,
+                      cursorIndex,
+                      anchorIndex: anchorRef.current,
+                      clickedIndex: idx,
+                      shiftKey: e.shiftKey,
+                      ctrlOrMetaKey,
+                    });
+                    anchorRef.current = nextSel.anchorIndex;
+                    onCursorChange(nextSel.cursorIndex);
+                    if (onSelectionChange) {
+                      onSelectionChange(nextSel.selected);
+                    } else if (ctrlOrMetaKey) {
+                      onToggleSelect(entry.uri);
                     }
                   }}
                   onDoubleClick={() => openEntry(entry)}
@@ -1095,6 +1121,23 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     onContextMenuEntry?.(e, entry);
                   }}
                 >
+                  {!isMobile && (
+                    <button
+                      type="button"
+                      className={`pane-grid-check ${isSelected ? "is-checked" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        anchorRef.current = idx;
+                        onCursorChange(idx);
+                        onToggleSelect(entry.uri);
+                      }}
+                      aria-label={tr("Kijelölés", "Select")}
+                      aria-pressed={isSelected}
+                      tabIndex={-1}
+                    >
+                      {isSelected && <Check size={11} strokeWidth={3} />}
+                    </button>
+                  )}
                   <div className="pane-grid-preview">
                     {entry.is_dir ? (
                       <Folder size={30} className="ico-dir" />
@@ -1226,8 +1269,22 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     e.dataTransfer.setData("application/x-filepass-side", side);
                   }}
                   onClick={(e) => {
-                    onCursorChange(vRow.index);
-                    if (e.metaKey || e.ctrlKey) {
+                    const orderedUris = filtered.map((x) => x.uri);
+                    const ctrlOrMetaKey = e.metaKey || e.ctrlKey;
+                    const nextSel = applyPaneClickSelection({
+                      orderedUris,
+                      currentSelected: selectedUris,
+                      cursorIndex,
+                      anchorIndex: anchorRef.current,
+                      clickedIndex: vRow.index,
+                      shiftKey: e.shiftKey,
+                      ctrlOrMetaKey,
+                    });
+                    anchorRef.current = nextSel.anchorIndex;
+                    onCursorChange(nextSel.cursorIndex);
+                    if (onSelectionChange) {
+                      onSelectionChange(nextSel.selected);
+                    } else if (ctrlOrMetaKey) {
                       onToggleSelect(entry.uri);
                     }
                   }}
@@ -1241,6 +1298,21 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   onDoubleClick={() => openEntry(entry)}
                 >
                   <div className="col-name">
+                    <button
+                      type="button"
+                      className={`pane-row-check ${isSelected ? "is-checked" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        anchorRef.current = vRow.index;
+                        onCursorChange(vRow.index);
+                        onToggleSelect(entry.uri);
+                      }}
+                      aria-label={tr("Kijelölés", "Select")}
+                      aria-pressed={isSelected}
+                      tabIndex={-1}
+                    >
+                      {isSelected && <Check size={10} strokeWidth={3} />}
+                    </button>
                     {entry.is_dir ? (
                       <Folder size={15} className="ico-dir" />
                     ) : entry.is_archive ? (

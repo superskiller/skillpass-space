@@ -1059,7 +1059,14 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
                 <img
                   src={mediaUrl}
                   alt={entry.name}
+                  decoding="async"
+                  loading="eager"
                   className={imageZoomFull ? "" : "viewer-image"}
+                  style={
+                    imageZoomFull
+                      ? { maxWidth: "none" }
+                      : { maxWidth: "100%", maxHeight: "75vh", objectFit: "contain" }
+                  }
                 />
               </div>
             ) : isPdf && mediaUrl ? (

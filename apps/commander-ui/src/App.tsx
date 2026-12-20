@@ -87,6 +87,10 @@ import {
 } from "./components/FilePane";
 import { fmtShortcut } from "./utils/platform";
 import {
+  applyInsertSpaceToggle,
+  applyShiftArrowSelection,
+} from "./utils/selectionHelpers";
+import {
   detectHostIsWindows,
   isForeignOsLocalUri,
   sanitizeSyncedLocalUriForHost,
@@ -442,6 +446,10 @@ const MainSpaceApp: React.FC = () => {
   const [right, setRight] = useState<PaneState>(() =>
     emptyPane("local:///", t("pane.tab.initial"))
   );
+  const selectionAnchorRef = useRef<{ left: number | null; right: number | null }>({
+    left: null,
+    right: null,
+  });
   const [jobs, setJobs] = useState<TransferJob[]>([]);
 
   // Workspaces & Store & Updates state
@@ -2241,8 +2249,113 @@ const MainSpaceApp: React.FC = () => {
     return item ? [item.uri] : [];
   }, [activePane]);
 
+  const openUriInViewer = useCallback(
+    async (uri: string, name?: string) => {
+      const fileName =
+        name || uri.replace(/\\/g, "/").split("/").pop() || "attachment";
+      const ext = fileName.includes(".")
+        ? fileName.split(".").pop()?.toLowerCase() || ""
+        : "";
+      let resolvedUri = uri;
+      const looksLikeScreenPass =
+        fileName.toLowerCase().startsWith("screenpass_") ||
+        uri.toLowerCase().includes("screenpass");
+      const foreignOs =
+        uri.startsWith("local://") &&
+        isForeignOsLocalUri(uri, detectHostIsWindows(volumes));
+      if (looksLikeScreenPass || foreignOs) {
+        try {
+          const res = await api.screenPassResolve(fileName, uri);
+          if (res?.ok && res.local_uri) {
+            resolvedUri = res.local_uri;
+          }
+        } catch {
+          // keep original uri; viewer will display clean error if unreachable
+        }
+      }
+      const normPath = resolvedUri.startsWith("local://")
+        ? resolvedUri.slice("local://".length)
+        : resolvedUri;
+      setViewerState({
+        entry: {
+          name: fileName,
+          uri: resolvedUri,
+          path: normPath,
+          is_dir: false,
+          is_archive: false,
+          size: 0,
+          modified_ms: Date.now(),
+          extension: ext,
+          readonly: true,
+          badges: {
+            redundancy: "unknown",
+            copy_count: 1,
+            has_cloud: looksLikeScreenPass,
+            has_ai_md: false,
+            has_par2: false,
+            is_offline: false,
+          },
+        },
+        mode: "view",
+      });
+    },
+    [volumes]
+  );
+
   const openUriInEditPass = useCallback(
     async (uri: string, name?: string) => {
+      const fileName =
+        name || uri.replace(/\\/g, "/").split("/").pop() || "document.md";
+      const ext = fileName.includes(".")
+        ? fileName.split(".").pop()?.toLowerCase() || ""
+        : "";
+      const binaryOrMediaExts = new Set([
+        "png",
+        "jpg",
+        "jpeg",
+        "gif",
+        "webp",
+        "bmp",
+        "ico",
+        "tif",
+        "tiff",
+        "heic",
+        "avif",
+        "pdf",
+        "mp4",
+        "mov",
+        "webm",
+        "mkv",
+        "avi",
+        "mp3",
+        "wav",
+        "ogg",
+        "m4a",
+        "flac",
+        "aac",
+        "zip",
+        "tar",
+        "gz",
+        "7z",
+        "rar",
+        "exe",
+        "msi",
+        "dmg",
+        "pkg",
+        "apk",
+        "bin",
+        "dll",
+        "so",
+        "dylib",
+        "woff",
+        "woff2",
+        "ttf",
+        "otf",
+      ]);
+      if (binaryOrMediaExts.has(ext)) {
+        await openUriInViewer(uri, fileName);
+        return;
+      }
       const existing = editTabs.find((x) => x.uri === uri);
       if (existing) {
         setActiveEditTabId(existing.id);
@@ -2250,11 +2363,20 @@ const MainSpaceApp: React.FC = () => {
         return;
       }
       const id = `ed_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const fileName = name || uri.split("/").pop() || "document.md";
       let content = "";
       let savedContent = "";
       try {
         savedContent = await fetchRawText(uri);
+        if (savedContent.length > 2_000_000 || savedContent.includes("\u0000")) {
+          showToastRef.current(
+            tr(
+              "Ez a fájl bináris vagy túl nagy a szövegszerkesztőhöz — megnyitás előnézetben.",
+              "This file is binary or too large for the text editor — opening in preview."
+            )
+          );
+          await openUriInViewer(uri, fileName);
+          return;
+        }
         content = savedContent;
       } catch {
         savedContent = "";
@@ -2280,7 +2402,7 @@ const MainSpaceApp: React.FC = () => {
       setActiveEditTabId(id);
       setActiveApp("editpass");
     },
-    [editTabs]
+    [editTabs, openUriInViewer, tr]
   );
 
   const handleOpenViewer = useCallback(
@@ -2624,6 +2746,35 @@ const MainSpaceApp: React.FC = () => {
     }
   }, []);
 
+  const handleSyncProjectsNow = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
+    try {
+      let latestCfg: SpaceProfileConfig | null = null;
+      try {
+        latestCfg = await api.profileCloudPull();
+      } catch (pullErr) {
+        const msg = pullErr instanceof Error ? pullErr.message : String(pullErr);
+        if (!msg.includes("404") && !msg.includes("pillanatkép")) {
+          throw pullErr;
+        }
+      }
+      const pushed = await api.profileCloudPush();
+      setProfileConfig(pushed ?? latestCfg);
+      try {
+        const bc = new BroadcastChannel("skillpass-projects-sync");
+        bc.postMessage({ type: "projects-synced", ts: Date.now() });
+        bc.close();
+      } catch {
+        // ignore
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }, []);
+
   const handleEnableNotesCloudSync = useCallback(async (): Promise<{
     ok: boolean;
     error?: string;
@@ -2668,12 +2819,21 @@ const MainSpaceApp: React.FC = () => {
       const side = sideOverride ?? activeSide;
       if (destDir.startsWith("archive://")) return;
       try {
+        let savedQueueMode: "queued" | "parallel" = "queued";
+        try {
+          if (window.localStorage.getItem("skillpass_transfer_queue_mode") === "parallel") {
+            savedQueueMode = "parallel";
+          }
+        } catch {
+          // default to queued
+        }
         const job = await api.createTransfer({
           sources: fileClipboard.uris,
           dest_dir: destDir,
           mode: fileClipboard.mode === "cut" ? "move" : "copy",
           verify_after_copy: defaultVerify,
           conflict_policy: defaultConflict,
+          options: { queue_mode: savedQueueMode },
         });
         setJobs((prev) => [job, ...prev]);
         if (fileClipboard.mode === "cut") setFileClipboard(null);
@@ -2872,31 +3032,76 @@ const MainSpaceApp: React.FC = () => {
       if (e.key === "Tab") {
         e.preventDefault();
         setActiveSide((s) => (s === "left" ? "right" : "left"));
-      } else if (e.key === "ArrowDown") {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
         e.preventDefault();
         const setter = activeSide === "left" ? setLeft : setRight;
         setter((p) => ({
           ...p,
-          cursor: Math.min(Math.max(0, p.entries.length - 1), p.cursor + 1),
+          selected: new Set(p.entries.map((item) => item.uri)),
         }));
+      } else if (e.key === "Escape") {
+        if (activePane.selected.size > 0) {
+          e.preventDefault();
+          const setter = activeSide === "left" ? setLeft : setRight;
+          setter((p) => ({ ...p, selected: new Set() }));
+        }
+      } else if (e.key === "ArrowDown" && e.shiftKey) {
+        e.preventDefault();
+        const setter = activeSide === "left" ? setLeft : setRight;
+        setter((p) => {
+          const orderedUris = p.entries.map((item) => item.uri);
+          const nextSel = applyShiftArrowSelection({
+            orderedUris,
+            cursorIndex: p.cursor,
+            anchorIndex: selectionAnchorRef.current[activeSide],
+            delta: 1,
+          });
+          selectionAnchorRef.current[activeSide] = nextSel.anchorIndex;
+          return { ...p, selected: nextSel.selected, cursor: nextSel.cursorIndex };
+        });
+      } else if (e.key === "ArrowUp" && e.shiftKey) {
+        e.preventDefault();
+        const setter = activeSide === "left" ? setLeft : setRight;
+        setter((p) => {
+          const orderedUris = p.entries.map((item) => item.uri);
+          const nextSel = applyShiftArrowSelection({
+            orderedUris,
+            cursorIndex: p.cursor,
+            anchorIndex: selectionAnchorRef.current[activeSide],
+            delta: -1,
+          });
+          selectionAnchorRef.current[activeSide] = nextSel.anchorIndex;
+          return { ...p, selected: nextSel.selected, cursor: nextSel.cursorIndex };
+        });
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const setter = activeSide === "left" ? setLeft : setRight;
+        setter((p) => {
+          const nextCursor = Math.min(Math.max(0, p.entries.length - 1), p.cursor + 1);
+          selectionAnchorRef.current[activeSide] = nextCursor;
+          return { ...p, cursor: nextCursor };
+        });
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         const setter = activeSide === "left" ? setLeft : setRight;
-        setter((p) => ({ ...p, cursor: Math.max(0, p.cursor - 1) }));
-      } else if (e.key === " ") {
+        setter((p) => {
+          const nextCursor = Math.max(0, p.cursor - 1);
+          selectionAnchorRef.current[activeSide] = nextCursor;
+          return { ...p, cursor: nextCursor };
+        });
+      } else if (e.key === " " || e.key === "Insert") {
         e.preventDefault();
-        const entry = activePane.entries[activePane.cursor];
-        if (!entry) return;
         const setter = activeSide === "left" ? setLeft : setRight;
         setter((p) => {
-          const next = new Set(p.selected);
-          if (next.has(entry.uri)) next.delete(entry.uri);
-          else next.add(entry.uri);
-          return {
-            ...p,
-            selected: next,
-            cursor: Math.min(Math.max(0, p.entries.length - 1), p.cursor + 1),
-          };
+          const orderedUris = p.entries.map((item) => item.uri);
+          if (orderedUris.length === 0) return p;
+          const nextSel = applyInsertSpaceToggle({
+            orderedUris,
+            currentSelected: p.selected,
+            cursorIndex: p.cursor,
+          });
+          selectionAnchorRef.current[activeSide] = nextSel.anchorIndex;
+          return { ...p, selected: nextSel.selected, cursor: nextSel.cursorIndex };
         });
       } else if (e.key === "Enter") {
         const entry = activePane.entries[activePane.cursor];
@@ -3037,6 +3242,8 @@ const MainSpaceApp: React.FC = () => {
         });
       },
       onCursorChange: (idx: number) => setter((p) => ({ ...p, cursor: idx })),
+      onSelectionChange: (next: Set<string>) =>
+        setter((p) => ({ ...p, selected: new Set(next) })),
       onToggleSelect: (uri: string) =>
         setter((p) => {
           const next = new Set(p.selected);
@@ -4304,6 +4511,7 @@ const MainSpaceApp: React.FC = () => {
                     setPendingSignPassEnvelopeId(eid);
                     setActiveApp("signpass");
                   }}
+                  onSyncProjectsNow={handleSyncProjectsNow}
                   onShowToast={showToast}
                 />
               )}

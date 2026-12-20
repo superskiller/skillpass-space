@@ -4330,22 +4330,36 @@ impl VaultManager {
 
         if let Some(projects) = &snap.projects {
             for p in projects {
-                let tags_json = serde_json::to_string(&p.tags)?;
-                let members_json = serde_json::to_string(&p.members)?;
-                let boards_json = serde_json::to_string(&sanitize_boards_or_default(p.boards.clone()))?;
-                conn.execute(
-                    "INSERT OR REPLACE INTO projects (id, name, description, status, color, tags_json, owner_email, client_name, owner_name, start_date, due_date, budget, priority, repository_url, members_json, parent_id, department, boards_json, created_at_ms, updated_at_ms)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
-                    params![
-                        &p.id, &p.name, &p.description, &p.status, &p.color, &tags_json, &p.owner_email,
-                        &p.client_name, &p.owner_name, &p.start_date, &p.due_date, &p.budget, &p.priority,
-                        &p.repository_url, &members_json, &p.parent_id, &p.department, &boards_json,
-                        p.created_at_ms as i64, p.updated_at_ms as i64
-                    ],
-                )?;
+                // LWW merge: only overwrite project row if incoming updated_at_ms >= local updated_at_ms
+                let existing_proj_ts: Option<i64> = conn
+                    .query_row(
+                        "SELECT updated_at_ms FROM projects WHERE id = ?1",
+                        params![&p.id],
+                        |r| r.get(0),
+                    )
+                    .ok();
+                let should_update_proj = existing_proj_ts
+                    .map(|ts| (p.updated_at_ms as i64) >= ts)
+                    .unwrap_or(true);
+                if should_update_proj {
+                    let tags_json = serde_json::to_string(&p.tags)?;
+                    let members_json = serde_json::to_string(&p.members)?;
+                    let boards_json = serde_json::to_string(&sanitize_boards_or_default(p.boards.clone()))?;
+                    conn.execute(
+                        "INSERT OR REPLACE INTO projects (id, name, description, status, color, tags_json, owner_email, client_name, owner_name, start_date, due_date, budget, priority, repository_url, members_json, parent_id, department, boards_json, created_at_ms, updated_at_ms)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+                        params![
+                            &p.id, &p.name, &p.description, &p.status, &p.color, &tags_json, &p.owner_email,
+                            &p.client_name, &p.owner_name, &p.start_date, &p.due_date, &p.budget, &p.priority,
+                            &p.repository_url, &members_json, &p.parent_id, &p.department, &boards_json,
+                            p.created_at_ms as i64, p.updated_at_ms as i64
+                        ],
+                    )?;
+                    stats.projects_imported += 1;
+                }
                 for f in &p.folders {
                     conn.execute(
-                        "INSERT OR REPLACE INTO project_folders (id, project_id, label, uri, kind, drive_id, machine_name, created_at_ms)
+                        "INSERT OR IGNORE INTO project_folders (id, project_id, label, uri, kind, drive_id, machine_name, created_at_ms)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                         params![
                             &f.id, &p.id, &f.label, &f.uri, &f.kind, &f.drive_id, &f.machine_name,
@@ -4354,6 +4368,17 @@ impl VaultManager {
                     )?;
                 }
                 for t in &p.tasks {
+                    // LWW merge per task so Win + Mac task edits union cleanly without losing newer updates
+                    let existing_task_ts: Option<i64> = conn
+                        .query_row(
+                            "SELECT updated_at_ms FROM project_tasks WHERE id = ?1",
+                            params![&t.id],
+                            |r| r.get(0),
+                        )
+                        .ok();
+                    if existing_task_ts.is_some_and(|ts| (t.updated_at_ms as i64) < ts) {
+                        continue;
+                    }
                     let chk_json = serde_json::to_string(&t.checklist)?;
                     let att_json = serde_json::to_string(&t.attachments)?;
                     let bid = if t.board_id.trim().is_empty() {
@@ -4371,7 +4396,6 @@ impl VaultManager {
                         ],
                     )?;
                 }
-                stats.projects_imported += 1;
             }
         }
 
@@ -6419,6 +6443,41 @@ mod tests {
         let found = vm.find_project_tasks_by_source_ref("signpass:env_abc123").unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, t.id);
+
+        // LWW merge test for Win + Mac ProjectPass sync
+        let mac_local = vm
+            .create_project_task(
+                &p.id,
+                CreateProjectTaskReq {
+                    title: "Mac task".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let mut stale_copy = mac_local.clone();
+        stale_copy.title = "Old stale title".into();
+        stale_copy.updated_at_ms = mac_local.updated_at_ms.saturating_sub(10_000);
+        let mut win_only = mac_local.clone();
+        win_only.id = "win_task_001".into();
+        win_only.title = "Windows task".into();
+        win_only.updated_at_ms = mac_local.updated_at_ms + 1_000;
+        let mut incoming_proj = vm.list_projects().unwrap().into_iter().find(|x| x.id == p.id).unwrap();
+        incoming_proj.tasks = vec![stale_copy, win_only];
+        vm.import_superapp_snapshot(&SuperAppSnapshotDto {
+            projects: Some(vec![incoming_proj]),
+            ..Default::default()
+        })
+        .unwrap();
+        let merged_proj = vm.list_projects().unwrap().into_iter().find(|x| x.id == p.id).unwrap();
+        assert_eq!(
+            merged_proj.tasks.iter().find(|x| x.id == mac_local.id).unwrap().title,
+            "Mac task",
+            "stale incoming task must NOT overwrite newer local task"
+        );
+        assert!(
+            merged_proj.tasks.iter().any(|x| x.id == "win_task_001" && x.title == "Windows task"),
+            "union merge must add Windows-only task"
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -147,6 +147,23 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
   const [verify, setVerify] = useState(initialVerify);
   const [conflict, setConflict] = useState<ConflictPolicy>(initialConflict);
   const [concurrency, setConcurrency] = useState<number>(4);
+  const [queueMode, setQueueMode] = useState<"queued" | "parallel">(() => {
+    try {
+      return window.localStorage.getItem("skillpass_transfer_queue_mode") === "parallel"
+        ? "parallel"
+        : "queued";
+    } catch {
+      return "queued";
+    }
+  });
+  const setAndSaveQueueMode = (next: "queued" | "parallel") => {
+    setQueueMode(next);
+    try {
+      window.localStorage.setItem("skillpass_transfer_queue_mode", next);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [maxRetries, setMaxRetries] = useState<number>(1);
   const [stopOnError, setStopOnError] = useState(false);
   const [preserveTimestamps, setPreserveTimestamps] = useState(true);
@@ -665,6 +682,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
           exclude_patterns: parsePatterns(excludeText),
           bandwidth_limit_mbps: bandwidthMbps,
           sync_state_to_cloud: syncStateToCloud,
+          queue_mode: queueMode,
         },
       });
       onJobCreated?.(job);
@@ -729,6 +747,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
           exclude_patterns: parsePatterns(excludeText),
           bandwidth_limit_mbps: bandwidthMbps,
           sync_state_to_cloud: syncStateToCloud,
+          queue_mode: queueMode,
         },
         updated_at_ms: Date.now(),
       });
@@ -1129,6 +1148,31 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                       </option>
                     </select>
                   </label>
+                </div>
+
+                <div
+                  role="radiogroup"
+                  aria-label={tr("Feladat ütemezése", "Transfer job scheduling")}
+                  style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={queueMode === "queued"}
+                    className={`btn-sm ${queueMode === "queued" ? "primary" : ""}`}
+                    onClick={() => setAndSaveQueueMode("queued")}
+                  >
+                    {tr("Sorba állítás (egymás után)", "Queue (sequential)")}
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={queueMode === "parallel"}
+                    className={`btn-sm ${queueMode === "parallel" ? "primary" : ""}`}
+                    onClick={() => setAndSaveQueueMode("parallel")}
+                  >
+                    {tr("Párhuzamos indítás", "Start in parallel")}
+                  </button>
                 </div>
 
                 <div className="transfer-checks-grid" style={{ marginTop: 10 }}>

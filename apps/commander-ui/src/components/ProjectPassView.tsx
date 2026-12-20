@@ -88,6 +88,7 @@ interface ProjectPassViewProps {
   onOpenTalkPass?: () => void;
   onOpenBrainPass?: () => void;
   onOpenSignPassEnvelope?: (envelopeId: string) => void;
+  onSyncProjectsNow?: () => Promise<{ ok: boolean; error?: string }>;
   onShowToast: (msg: string) => void;
 }
 
@@ -114,6 +115,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   onOpenTalkPass,
   onOpenBrainPass,
   onOpenSignPassEnvelope,
+  onSyncProjectsNow,
   onShowToast,
 }) => {
   const { lang, t, tr, trf } = useI18n();
@@ -153,6 +155,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const [agentBusy, setAgentBusy] = useState(false);
   const [ingestDrafts, setIngestDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(!initialCache);
+  const [syncingProjects, setSyncingProjects] = useState(false);
   const [selectedId, setSelectedId] = useState<string>(
     () => initialProjectId || initialCache?.projects?.[0]?.id || ""
   );
@@ -293,6 +296,42 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel("skillpass-projects-sync");
+      bc.onmessage = () => {
+        void loadAll();
+      };
+    } catch {
+      // ignore unsupported BroadcastChannel
+    }
+    return () => {
+      bc?.close();
+    };
+  }, [loadAll]);
+
+  const handleManualSyncProjects = useCallback(async () => {
+    if (syncingProjects) return;
+    setSyncingProjects(true);
+    try {
+      if (onSyncProjectsNow) {
+        const res = await onSyncProjectsNow();
+        if (!res.ok) {
+          onShowToast(
+            res.error || tr("Projekt szinkronizálás sikertelen", "Project sync failed")
+          );
+        } else {
+          onShowToast(tr("Projektek szinkronizálva", "Projects synced"));
+        }
+      }
+      await loadAll();
+    } finally {
+      setSyncingProjects(false);
+    }
+  }, [loadAll, onShowToast, onSyncProjectsNow, syncingProjects, tr]);
 
   const consumedInitialTaskRef = useRef<string | null>(null);
   useEffect(() => {
@@ -949,11 +988,17 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
           <div style={{ display: "flex", gap: 4 }}>
             <button
               type="button"
-              className="icon-btn"
-              onClick={() => loadAll()}
-              title={tr("Frissítés", "Refresh")}
+              className="btn-sm"
+              onClick={() => void handleManualSyncProjects()}
+              disabled={syncingProjects}
+              title={tr(
+                "Projektek szinkronizálása (Win / Mac / Felhő)",
+                "Sync projects (Win / Mac / Cloud)"
+              )}
+              aria-label={tr("Szinkronizálás", "Sync")}
             >
-              <RefreshCw size={14} />
+              <RefreshCw size={13} className={syncingProjects ? "spin" : ""} />
+              <span>{tr("Szinkron", "Sync")}</span>
             </button>
             <button
               type="button"
@@ -1313,6 +1358,20 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               </div>
 
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={() => void handleManualSyncProjects()}
+                  disabled={syncingProjects}
+                  title={tr(
+                    "Projektek szinkronizálása (Win / Mac / Felhő)",
+                    "Sync projects (Win / Mac / Cloud)"
+                  )}
+                >
+                  <Cloud size={13} />
+                  <RefreshCw size={12} className={syncingProjects ? "spin" : ""} />
+                  <span>{tr("Szinkronizálás", "Sync")}</span>
+                </button>
                 <div className="seg-group">
                   <button
                     type="button"

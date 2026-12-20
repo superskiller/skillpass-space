@@ -1320,6 +1320,7 @@ fn build_router_and_state(
                 .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route("/api/screenpass/latest", get(suite::screenpass_latest_handler))
+        .route("/api/screenpass/resolve", get(suite::screenpass_resolve_handler))
         .route("/api/space/quota", get(space_quota_handler))
         .route(
             "/api/network/sovereignty",
@@ -1753,6 +1754,7 @@ fn build_router_and_state(
         .route("/api/transfers/{id}/items", get(transfer_items_handler))
         .route("/api/transfers/{id}/pause", post(pause_transfer_handler))
         .route("/api/transfers/{id}/resume", post(resume_transfer_handler))
+        .route("/api/transfers/{id}/start-now", post(start_now_transfer_handler))
         .route("/api/transfers/{id}/continue", post(continue_transfer_handler))
         .route("/api/transfers/{id}/restart", post(restart_transfer_handler))
         .route("/api/transfers/{id}/cancel", post(cancel_transfer_handler))
@@ -5847,6 +5849,52 @@ fn apply_macos_dmg_in_place(dmg_path: &Path) -> std::result::Result<String, Stri
     res
 }
 
+fn build_windows_updater_script(setup_path: &str, cur_exe: &str, log_path: &str) -> String {
+    let esc_ps = |s: &str| s.replace('\'', "''");
+    let setup_ps = esc_ps(setup_path);
+    let cur_exe_ps = esc_ps(cur_exe);
+    let log_ps = esc_ps(log_path);
+    format!(
+        "$ErrorActionPreference = 'Continue'\r\n\
+         $log = '{log_ps}'\r\n\
+         \"Started $(Get-Date -Format o)\" | Out-File -FilePath $log -Encoding utf8\r\n\
+         $targetExe = 'C:\\Program Files\\SkillPass Space\\skillpass-space.exe'\r\n\
+         $beforeMtime = if (Test-Path $targetExe) {{ (Get-Item $targetExe).LastWriteTimeUtc.Ticks }} else {{ 0 }}\r\n\
+         $beforeVer = if (Test-Path $targetExe) {{ (Get-Item $targetExe).VersionInfo.FileVersion }} else {{ '' }}\r\n\
+         \"BeforeVer=$beforeVer BeforeMtime=$beforeMtime\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
+         for ($i = 0; $i -lt 32; $i++) {{\r\n\
+           $running = Get-Process -Name 'skillpass-space','filepass-commander-tauri' -ErrorAction SilentlyContinue\r\n\
+           if (-not $running) {{ break }}\r\n\
+           Start-Sleep -Milliseconds 250\r\n\
+         }}\r\n\
+         Get-Process -Name 'skillpass-space','filepass-commander-tauri' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\r\n\
+         Start-Sleep -Milliseconds 500\r\n\
+         $p = Start-Process -FilePath '{setup_ps}' -ArgumentList '/S' -PassThru -Wait\r\n\
+         $code = if ($p) {{ $p.ExitCode }} else {{ -1 }}\r\n\
+         $afterMtime = if (Test-Path $targetExe) {{ (Get-Item $targetExe).LastWriteTimeUtc.Ticks }} else {{ 0 }}\r\n\
+         $afterVer = if (Test-Path $targetExe) {{ (Get-Item $targetExe).VersionInfo.FileVersion }} else {{ '' }}\r\n\
+         \"SilentExit=$code AfterVer=$afterVer AfterMtime=$afterMtime\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
+         if ($code -ne 0 -or ($afterMtime -le $beforeMtime -and $afterVer -eq $beforeVer)) {{\r\n\
+           \"FallbackInteractive\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
+           $p2 = Start-Process -FilePath '{setup_ps}' -PassThru -Wait\r\n\
+           $code2 = if ($p2) {{ $p2.ExitCode }} else {{ -1 }}\r\n\
+           $afterMtime = if (Test-Path $targetExe) {{ (Get-Item $targetExe).LastWriteTimeUtc.Ticks }} else {{ 0 }}\r\n\
+           $afterVer = if (Test-Path $targetExe) {{ (Get-Item $targetExe).VersionInfo.FileVersion }} else {{ '' }}\r\n\
+           \"FallbackExit=$code2 AfterVer=$afterVer AfterMtime=$afterMtime\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
+         }}\r\n\
+         if ($afterMtime -le $beforeMtime -and $afterVer -eq $beforeVer) {{\r\n\
+           try {{\r\n\
+             Add-Type -AssemblyName PresentationFramework\r\n\
+             [System.Windows.MessageBox]::Show(\"SkillPass Space update did not complete. Details: $log\", \"SkillPass Space Update\", 'OK', 'Warning') | Out-Null\r\n\
+           }} catch {{}}\r\n\
+         }}\r\n\
+         $exe = $targetExe\r\n\
+         if (-not (Test-Path $exe)) {{ $exe = '{cur_exe_ps}' }}\r\n\
+         if (Test-Path $exe) {{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + $exe + '\"') }}\r\n\
+         \"Done\" | Out-File -FilePath $log -Append -Encoding utf8\r\n"
+    )
+}
+
 fn apply_downloaded_or_cached_package(
     dest_path: &Path,
     silent: bool,
@@ -5895,23 +5943,30 @@ fn apply_downloaded_or_cached_package(
     #[cfg(target_os = "windows")]
     {
         use std::ffi::c_void;
-        use std::os::windows::process::CommandExt;
         use std::ptr;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        const ASFW_ANY: u32 = 0xFFFF_FFFF;
 
         #[link(name = "user32")]
         unsafe extern "system" {
             fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
         }
+        const ASFW_ANY: u32 = 0xFFFF_FFFF;
         unsafe {
             let _ = AllowSetForegroundWindow(ASFW_ANY);
         }
 
+        #[link(name = "shell32")]
+        unsafe extern "system" {
+            fn ShellExecuteW(
+                hwnd: *mut c_void,
+                lp_operation: *const u16,
+                lp_file: *const u16,
+                lp_parameters: *const u16,
+                lp_directory: *const u16,
+                n_show_cmd: i32,
+            ) -> isize;
+        }
+
         if silent && fname.ends_with(".exe") {
-            let esc_ps = |s: &str| s.replace('\'', "''");
             // Stage installer + runner script in an ASCII shared path (C:\ProgramData\SkillPass\Updates)
             // so another Windows admin user (or accented user profile like IstvánKerek) can execute cleanly after UAC.
             let shared_stage = [
@@ -5938,85 +5993,57 @@ fn apply_downloaded_or_cached_package(
                     dest_path.to_path_buf(),
                 ),
             };
-            let setup_ps = esc_ps(&setup_path.to_string_lossy());
             let cur_exe = std::env::current_exe()
                 .ok()
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_else(|| r"C:\Program Files\SkillPass Space\skillpass-space.exe".to_string());
-            let cur_exe_ps = esc_ps(&cur_exe);
-            let log_ps = esc_ps(&runner_dir.join("last-update.log").to_string_lossy());
-            let ps_body = format!(
-                "$ErrorActionPreference = 'SilentlyContinue'\r\n\
-                 $log = '{log_ps}'\r\n\
-                 \"Started $(Get-Date -Format o)\" | Out-File -FilePath $log -Encoding utf8\r\n\
-                 $targetExe = 'C:\\Program Files\\SkillPass Space\\skillpass-space.exe'\r\n\
-                 $beforeMtime = if (Test-Path $targetExe) {{ (Get-Item $targetExe).LastWriteTimeUtc.Ticks }} else {{ 0 }}\r\n\
-                 for ($i = 0; $i -lt 20; $i++) {{\r\n\
-                   $running = Get-Process -Name 'skillpass-space','filepass-commander-tauri' -ErrorAction SilentlyContinue\r\n\
-                   if (-not $running) {{ break }}\r\n\
-                   Start-Sleep -Milliseconds 250\r\n\
-                 }}\r\n\
-                 Get-Process -Name 'skillpass-space','filepass-commander-tauri' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\r\n\
-                 Start-Sleep -Milliseconds 500\r\n\
-                 $p = Start-Process -FilePath '{setup_ps}' -ArgumentList '/S' -Verb RunAs -PassThru -Wait\r\n\
-                 $code = if ($p) {{ $p.ExitCode }} else {{ -1 }}\r\n\
-                 $afterMtime = if (Test-Path $targetExe) {{ (Get-Item $targetExe).LastWriteTimeUtc.Ticks }} else {{ 0 }}\r\n\
-                 \"SilentExit=$code BeforeMtime=$beforeMtime AfterMtime=$afterMtime\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
-                 if ($code -ne 0 -or $afterMtime -le $beforeMtime) {{\r\n\
-                   \"FallbackInteractive\" | Out-File -FilePath $log -Append -Encoding utf8\r\n\
-                   Start-Process -FilePath '{setup_ps}' -Verb RunAs -Wait\r\n\
-                 }}\r\n\
-                 $exe = $targetExe\r\n\
-                 if (-not (Test-Path $exe)) {{ $exe = '{cur_exe_ps}' }}\r\n\
-                 if (Test-Path $exe) {{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + $exe + '\"') }}\r\n\
-                 \"Done\" | Out-File -FilePath $log -Append -Encoding utf8\r\n"
+            let log_path = runner_dir.join("last-update.log");
+            let ps_body = build_windows_updater_script(
+                &setup_path.to_string_lossy(),
+                &cur_exe,
+                &log_path.to_string_lossy(),
             );
             let ps_path = runner_dir.join("run-update.ps1");
             let mut ps_bytes = vec![0xEF, 0xBB, 0xBF];
             ps_bytes.extend_from_slice(ps_body.as_bytes());
             if fs::write(&ps_path, ps_bytes).is_ok() {
-                let mut cmd = std::process::Command::new("powershell");
-                cmd.args([
-                    "-NoProfile",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-WindowStyle",
-                    "Hidden",
-                    "-File",
-                ]);
-                cmd.arg(&ps_path);
-                cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-                match cmd.spawn() {
-                    Ok(_) => {
-                        if let Ok(rt) = tokio::runtime::Handle::try_current() {
-                            rt.spawn(async {
-                                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                                std::process::exit(0);
-                            });
-                        }
-                        return Ok((
-                            "silent_installer".to_string(),
-                            "Csendes Windows telepítő elindítva — fogadd el az UAC jóváhagyást, és az app automatikusan újraindul.".to_string(),
-                        ));
+                // Launch PowerShell ALREADY ELEVATED via ShellExecuteW("runas") synchronously while
+                // skillpass-space.exe is still alive in the foreground. Only exit if UAC was accepted (rc > 32).
+                let args_str = format!(
+                    "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{}\"",
+                    ps_path.to_string_lossy()
+                );
+                let op: Vec<u16> = "runas".encode_utf16().chain(std::iter::once(0)).collect();
+                let exe_w: Vec<u16> = "powershell.exe".encode_utf16().chain(std::iter::once(0)).collect();
+                let params_w: Vec<u16> = args_str.encode_utf16().chain(std::iter::once(0)).collect();
+                let rc = unsafe {
+                    ShellExecuteW(
+                        ptr::null_mut(),
+                        op.as_ptr(),
+                        exe_w.as_ptr(),
+                        params_w.as_ptr(),
+                        ptr::null(),
+                        0, // SW_HIDE
+                    )
+                };
+                if rc > 32 {
+                    if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                        rt.spawn(async {
+                            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                            std::process::exit(0);
+                        });
                     }
-                    Err(e) => {
-                        return Err(format!("Windows silent updater launch failed: {e}"));
-                    }
+                    return Ok((
+                        "silent_installer".to_string(),
+                        "Csendes Windows telepítő elindítva — a frissítés után az app automatikusan újraindul.".to_string(),
+                    ));
                 }
+                return Err(format!(
+                    "UAC jóváhagyás megszakítva vagy sikertelen (ShellExecuteW rc={rc}) — a frissítés nem indult el."
+                ));
             }
         }
 
-        #[link(name = "shell32")]
-        unsafe extern "system" {
-            fn ShellExecuteW(
-                hwnd: *mut c_void,
-                lp_operation: *const u16,
-                lp_file: *const u16,
-                lp_parameters: *const u16,
-                lp_directory: *const u16,
-                n_show_cmd: i32,
-            ) -> isize;
-        }
         let path_str = dest_path.to_string_lossy().to_string();
         let op: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
         let target: Vec<u16> = path_str.encode_utf16().chain(std::iter::once(0)).collect();
@@ -12028,6 +12055,136 @@ async fn resume_transfer_handler(
     }
 }
 
+async fn start_now_transfer_handler(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    match state.transfers.start_queued_now(&id).await {
+        Ok(job) => Json(job).into_response(),
+        Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+    }
+}
+
+/// Debounced background pull → LWW merge → push of the SuperApp snapshot (projects/tasks/etc.)
+/// when cloud sync is enabled and the user is authenticated.
+pub(crate) fn schedule_superapp_cloud_sync(state: &AppState) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static GEN: AtomicU64 = AtomicU64::new(0);
+    let my_gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    let st = state.clone();
+    if let Ok(rt) = tokio::runtime::Handle::try_current() {
+        rt.spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+            if GEN.load(Ordering::SeqCst) != my_gen {
+                return;
+            }
+            let Ok(cfg) = load_enriched_profile(&st).await else {
+                return;
+            };
+            if !cfg.sync_mask.cloud_sync_enabled {
+                return;
+            }
+            let Ok(access_token) = st.auth.access_token().await else {
+                return;
+            };
+            let Ok(endpoint) = validate_cloud_endpoint(&cfg.cloud_endpoint_url) else {
+                return;
+            };
+            if enforce_outbound_egress(&st, "skillpass_space_auto_sync", &endpoint).is_err() {
+                return;
+            }
+            let client = filepass_auth::net::build_http_client(
+                Some(&format!("SkillPass/{CURRENT_VERSION}")),
+                std::time::Duration::from_secs(20),
+            );
+            let active_sub = resolve_active_profile_sub(&st).await.unwrap_or_default();
+            let mut put_etag: Option<String> = cfg
+                .etag
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            if let Ok(get_resp) = client
+                .get(&endpoint)
+                .bearer_auth(access_token.as_str())
+                .send()
+                .await
+            {
+                if get_resp.status().is_success() {
+                    let h_etag = get_resp
+                        .headers()
+                        .get("etag")
+                        .and_then(|v| v.to_str().ok())
+                        .map(str::to_string);
+                    if let Ok(bytes) = get_resp.bytes().await
+                        && let Ok(parsed) = serde_json::from_slice::<SpaceProfileConfig>(&bytes)
+                    {
+                        let opened = if parsed.zk_sections_envelope.is_some() {
+                            match open_profile_from_cloud(&st.vault, &active_sub, parsed) {
+                                Ok(p) => p,
+                                Err(_) => return,
+                            }
+                        } else {
+                            parsed
+                        };
+                        put_etag = h_etag.or(opened.etag.clone());
+                        if let Some(snap) = opened.sections.superapp_snapshot {
+                            let vault = st.vault.clone();
+                            let _ = tokio::task::spawn_blocking(move || {
+                                vault.import_superapp_snapshot(&snap)
+                            })
+                            .await;
+                        }
+                    }
+                } else if get_resp.status() == reqwest::StatusCode::NOT_FOUND {
+                    put_etag = None;
+                }
+            }
+            let mut payload = filter_profile_by_mask(&cfg, &cfg.sync_mask);
+            let exp_mask = build_snapshot_export_mask(&cfg.sync_mask);
+            let vault = st.vault.clone();
+            if let Ok(Ok(snap)) =
+                tokio::task::spawn_blocking(move || vault.export_superapp_snapshot(&exp_mask)).await
+            {
+                payload.sections.superapp_snapshot = Some(snap);
+            }
+            payload.updated_at_ms = now_unix_ms();
+            let Ok(sealed) = seal_profile_for_cloud(&st.vault, &active_sub, payload) else {
+                return;
+            };
+            let Ok(body) = serde_json::to_vec(&sealed) else {
+                return;
+            };
+            let mut req_b = client
+                .put(&endpoint)
+                .bearer_auth(access_token.as_str())
+                .header("Content-Type", "application/json")
+                .header(HEADER_ZK_AEAD, HEADER_ZK_AEAD_VAL);
+            if let Some(ref et) = put_etag {
+                req_b = req_b.header("If-Match", et.as_str());
+            }
+            if let Ok(resp) = req_b.body(body).send().await
+                && resp.status().is_success()
+            {
+                let new_etag = resp
+                    .headers()
+                    .get("etag")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                if let Some(et) = new_etag {
+                    let mut updated = cfg.clone();
+                    updated.etag = Some(et);
+                    let prof_path = profile_file_path_for(
+                        &st,
+                        if active_sub.is_empty() { None } else { Some(active_sub.as_str()) },
+                    );
+                    let _ = save_profile_file(&prof_path, &updated);
+                }
+            }
+        });
+    }
+}
+
 async fn cancel_transfer_handler(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
@@ -14500,6 +14657,22 @@ mod tests {
         assert!(load_cached_update_status(&tmp).is_none());
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn windows_updater_script_has_no_nested_runas_and_logs_fallback() {
+        let script = build_windows_updater_script(
+            r"C:\ProgramData\SkillPass\Updates\O'Brien Setup.exe",
+            r"C:\Program Files\SkillPass Space\skillpass-space.exe",
+            r"C:\ProgramData\SkillPass\Updates\last-update.log",
+        );
+        assert!(!script.contains("-Verb RunAs"), "must run already elevated without nested RunAs");
+        assert!(script.contains("O''Brien Setup.exe"), "must escape single quotes for PowerShell");
+        assert!(script.contains("FallbackInteractive"));
+        assert!(script.contains("ArgumentList '/S'"));
+        assert!(script.contains("MessageBox"));
+        assert!(script.contains("explorer.exe"));
+        assert!(script.contains("$ErrorActionPreference = 'Continue'"));
     }
 
     #[test]

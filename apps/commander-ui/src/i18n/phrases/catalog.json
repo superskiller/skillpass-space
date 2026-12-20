@@ -3691,6 +3691,10 @@
     "Típus szerint",
     "ContactsPass"
   ],
+  "Bypass queue and start immediately in parallel": [
+    "Várólista megkerülése és azonnali párhuzamos indítás",
+    "Core UI"
+  ],
   "Byte-Exact": [
     "Byte-pontos",
     "Core UI"
@@ -15175,6 +15179,10 @@
     "Projektek állapota",
     "Core UI"
   ],
+  "Project sync failed": [
+    "Projekt szinkronizálás sikertelen",
+    "ProjectPass"
+  ],
   "Project:": [
     "Projekt:",
     "AgentPass"
@@ -15226,6 +15234,10 @@
   "Projects & tasks": [
     "ProjectPass projektek & feladatok",
     "SpaceDeck & Store"
+  ],
+  "Projects synced": [
+    "Projektek szinkronizálva",
+    "ProjectPass"
   ],
   "Projects, Kanban tasks and linked folders.": [
     "Projektek, Kanban feladatok és mappák.",
@@ -15418,6 +15430,10 @@
   "Queue": [
     "Várólista",
     "Core UI"
+  ],
+  "Queue (sequential)": [
+    "Sorba állítás (egymás után)",
+    "CopyPass"
   ],
   "Queue & Jobs ({0})": [
     "Aktív & Sor ({0})",
@@ -18927,9 +18943,17 @@
     "Indítás 100% Teljes Offline / Air-Gapped módban (0 internetes forgalom — csak helyi gép, LAN és saját VPN)",
     "SpaceDeck & Store"
   ],
+  "Start in parallel": [
+    "Párhuzamos indítás",
+    "CopyPass"
+  ],
   "Start Move": [
     "Áthelyezés indítása",
     "CopyPass"
+  ],
+  "Start now": [
+    "Indítás most",
+    "Core UI"
   ],
   "Start P2P Copy via CopyPass": [
     "Teljes mentés indítása CopyPass-szal",
@@ -19409,7 +19433,7 @@
   ],
   "Sync": [
     "Szinkron",
-    "Core UI"
+    "ProjectPass"
   ],
   "Sync & Versions": [
     "Szinkron & Verziók",
@@ -19474,6 +19498,10 @@
   "Sync preset:": [
     "Szinkron mód:",
     "Core UI"
+  ],
+  "Sync projects (Win / Mac / Cloud)": [
+    "Projektek szinkronizálása (Win / Mac / Felhő)",
+    "ProjectPass"
   ],
   "Sync Pulse": [
     "P2P Szinkron pulzus",
@@ -20167,6 +20195,10 @@
     "Ez a funkció a megjelölt SkillPass.ID tagsági szinttel érhető el. A tagsági szintek kezelése az alkalmazáson kívül történik.",
     "SpaceDeck & Store"
   ],
+  "This file is binary or too large for the text editor — opening in preview.": [
+    "Ez a fájl bináris vagy túl nagy a szövegszerkesztőhöz — megnyitás előnézetben.",
+    "Core UI"
+  ],
   "This Folder": [
     "Ez a mappa",
     "Core UI"
@@ -20542,6 +20574,10 @@
   "Transfer History & Cloud Backups": [
     "Sikeres másolások, mozgások nyomkövetése és felhő mentések",
     "Core UI"
+  ],
+  "Transfer job scheduling": [
+    "Feladat ütemezése",
+    "CopyPass"
   ],
   "Transfer name contains": [
     "Átvitel neve tartalmazza",
@@ -21334,6 +21370,10 @@
   "Waiting for other peers on P2P": [
     "Várakozás más gépekre P2P-n",
     "TalkPass & AI"
+  ],
+  "Waiting in queue…": [
+    "Sorban várakozik…",
+    "Core UI"
   ],
   "Wake": [
     "Ébresztés",

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -484,6 +484,8 @@ pub struct TransferManager {
     mem_audit: Arc<Mutex<Vec<TransferAuditEntry>>>,
     journal: Option<Arc<JournalDb>>,
     volume_locks: Arc<Mutex<HashMap<String, Arc<Semaphore>>>>,
+    queue_notify: Arc<Notify>,
+    force_parallel_ids: Arc<RwLock<HashSet<String>>>,
     events_tx: broadcast::Sender<TransferEvent>,
 }
 
@@ -504,6 +506,8 @@ impl TransferManager {
             mem_audit: Arc::new(Mutex::new(Vec::new())),
             journal: None,
             volume_locks: Arc::new(Mutex::new(HashMap::new())),
+            queue_notify: Arc::new(Notify::new()),
+            force_parallel_ids: Arc::new(RwLock::new(HashSet::new())),
             events_tx,
         }
     }
@@ -527,6 +531,8 @@ impl TransferManager {
             mem_audit: Arc::new(Mutex::new(Vec::new())),
             journal: Some(db),
             volume_locks: Arc::new(Mutex::new(HashMap::new())),
+            queue_notify: Arc::new(Notify::new()),
+            force_parallel_ids: Arc::new(RwLock::new(HashSet::new())),
             events_tx,
         })
     }
@@ -1100,7 +1106,26 @@ impl TransferManager {
             self.persist_job_snapshot(&j).await;
             let _ = self.record_audit_event(&j, Some("paused")).await;
         }
+        self.queue_notify.notify_waiters();
         Ok(())
+    }
+
+    /// Bypasses queue serialization for a waiting job so it starts immediately in parallel.
+    pub async fn start_queued_now(&self, job_id: &str) -> Result<TransferJob> {
+        let exists = self.jobs.read().await.contains_key(job_id);
+        if !exists {
+            bail!("Transfer job not found");
+        }
+        self.force_parallel_ids
+            .write()
+            .await
+            .insert(job_id.to_string());
+        self.queue_notify.notify_waiters();
+        if let Some(ctrl) = self.controls.read().await.get(job_id).cloned() {
+            ctrl.paused.store(false, Ordering::SeqCst);
+            ctrl.notify.notify_waiters();
+        }
+        self.get_job(job_id).await.context("Transfer job not found")
     }
 
     pub async fn resume(&self, job_id: &str) -> Result<()> {
@@ -1313,9 +1338,9 @@ impl TransferManager {
         }
         let source_summary = source_paths
             .first()
-            .map(|p| p.display().to_string())
+            .map(|p| normalize_local_path(p).display().to_string())
             .unwrap_or_default();
-        let dest_summary = dest_dir.display().to_string();
+        let dest_summary = normalize_local_path(&dest_dir).display().to_string();
         let target_name = req.target_name;
         let options = req.options;
         let opts_for_plan = options.clone();
@@ -1369,8 +1394,8 @@ impl TransferManager {
                 let size = meta.map(|m| m.len()).unwrap_or(0);
                 list.push(TransferItem {
                     id: Uuid::new_v4().to_string(),
-                    source_path: src.to_string_lossy().to_string(),
-                    dest_path: dst.to_string_lossy().to_string(),
+                    source_path: normalize_local_path(&src).to_string_lossy().to_string(),
+                    dest_path: normalize_local_path(&dst).to_string_lossy().to_string(),
                     total_bytes: size,
                     bytes_done: 0,
                     status: TransferItemStatus::Pending,
@@ -1652,11 +1677,51 @@ impl TransferManager {
     }
 
     async fn run_job(&self, job_id: String, ctrl: Arc<JobControl>) {
+        // Optional job-level queue serialization ("queued" waits until no other job is Running).
+        loop {
+            let should_wait = {
+                let forced = self.force_parallel_ids.read().await.contains(&job_id);
+                let jobs = self.jobs.read().await;
+                let Some(me) = jobs.get(&job_id) else {
+                    return;
+                };
+                if me.status == TransferJobStatus::Cancelled
+                    || ctrl.cancelled.load(Ordering::SeqCst)
+                    || ctrl.replaced.load(Ordering::SeqCst)
+                {
+                    return;
+                }
+                let is_queued_mode = me.options.queue_mode.as_deref() == Some("queued");
+                if is_queued_mode && !forced {
+                    jobs.values().any(|other| {
+                        other.id != job_id
+                            && other.status == TransferJobStatus::Running
+                    })
+                } else {
+                    false
+                }
+            };
+            if !should_wait {
+                break;
+            }
+            tokio::select! {
+                _ = self.queue_notify.notified() => {}
+                _ = ctrl.notify.notified() => {}
+                _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {}
+            }
+        }
+
         let (items_snapshot, mode, verify_after_copy, conflict_policy, options) = {
             let mut jobs = self.jobs.write().await;
             let Some(job) = jobs.get_mut(&job_id) else {
                 return;
             };
+            if job.status == TransferJobStatus::Cancelled
+                || ctrl.cancelled.load(Ordering::SeqCst)
+                || ctrl.replaced.load(Ordering::SeqCst)
+            {
+                return;
+            }
             job.status = TransferJobStatus::Running;
             job.pause_reason = None;
             self.emit_job_updated(job);
@@ -1981,6 +2046,77 @@ impl TransferManager {
             self.persist_job_snapshot(&j).await;
             self.record_audit(&j).await;
         }
+        self.force_parallel_ids.write().await.remove(&job_id);
+        self.queue_notify.notify_waiters();
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn normalize_windows_separators(raw: &str) -> String {
+    if raw.starts_with(r"\\") {
+        format!(r"\\{}", raw[2..].replace('/', "\\"))
+    } else {
+        raw.replace('/', "\\")
+    }
+}
+
+fn normalize_local_path(p: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        return PathBuf::from(normalize_windows_separators(&p.to_string_lossy()));
+    }
+    #[cfg(not(target_os = "windows"))]
+    p.to_path_buf()
+}
+
+fn clear_readonly_attr(path: &Path) {
+    if let Ok(meta) = fs::metadata(path) {
+        let mut perms = meta.permissions();
+        if perms.readonly() {
+            perms.set_readonly(false);
+            let _ = fs::set_permissions(path, perms);
+        }
+    }
+}
+
+/// Safely replaces `dst` with `tmp` even when `dst` is read-only (e.g. Sony camera `SONYCARD.IND`
+/// on USB exFAT) or momentarily held by AV/indexer, preventing Windows `os error 183`.
+fn finalize_temp_to_dest(tmp: &Path, dst: &Path) -> Result<()> {
+    let mut last_err: Option<std::io::Error> = None;
+    for attempt in 0..3 {
+        if dst.exists() {
+            clear_readonly_attr(dst);
+            let _ = fs::remove_file(dst);
+        }
+        match fs::rename(tmp, dst) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < 2 {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+        }
+    }
+    // Fallback: clear read-only on dst, copy contents directly, then clean up tmp.
+    clear_readonly_attr(dst);
+    match fs::copy(tmp, dst) {
+        Ok(_) => {
+            let _ = fs::remove_file(tmp);
+            Ok(())
+        }
+        Err(copy_err) => {
+            let _ = fs::remove_file(tmp);
+            let rename_msg = last_err
+                .map(|e| format!("{e}"))
+                .unwrap_or_else(|| "unknown rename error".to_string());
+            Err(copy_err).with_context(|| {
+                format!(
+                    "Failed to finalize destination {} (rename: {rename_msg})",
+                    dst.display()
+                )
+            })
+        }
     }
 }
 
@@ -2219,18 +2355,21 @@ async fn execute_single_item(
                 None
             };
 
-            if dst_p.exists() {
-                let _ = fs::remove_file(&dst_p);
-            }
-            if let Err(e) = fs::rename(&tmp_p, &dst_p) {
-                let _ = fs::remove_file(&tmp_p);
-                return Err(e).with_context(|| format!("Failed to finalize destination {}", dst_p.display()));
+            if let Err(e) = finalize_temp_to_dest(&tmp_p, &dst_p) {
+                return Err(e);
             }
             if preserve_timestamps
                 && let Some(mtime) = src_mtime
-                && let Ok(f) = fs::OpenOptions::new().write(true).open(&dst_p)
             {
-                let _ = f.set_modified(mtime);
+                let open_res = fs::OpenOptions::new().write(true).open(&dst_p);
+                if let Ok(f) = open_res {
+                    let _ = f.set_modified(mtime);
+                } else {
+                    clear_readonly_attr(&dst_p);
+                    if let Ok(f) = fs::OpenOptions::new().write(true).open(&dst_p) {
+                        let _ = f.set_modified(mtime);
+                    }
+                }
             }
             if mode == TransferMode::Move {
                 fs::remove_file(&src_p).with_context(|| {
@@ -2462,17 +2601,19 @@ async fn execute_single_item(
         None
     };
 
-    if dst.exists() {
-        let _ = fs::remove_file(&dst);
-    }
-    fs::rename(&tmp_dst, &dst)
-        .with_context(|| format!("Failed to finalize destination {}", dst.display()))?;
+    finalize_temp_to_dest(&tmp_dst, &dst)?;
     let _ = fs::remove_file(&meta_path);
     if preserve_timestamps
         && let Some(mtime) = src_mtime
-        && let Ok(f) = fs::OpenOptions::new().write(true).open(&dst)
     {
-        let _ = f.set_modified(mtime);
+        if let Ok(f) = fs::OpenOptions::new().write(true).open(&dst) {
+            let _ = f.set_modified(mtime);
+        } else {
+            clear_readonly_attr(&dst);
+            if let Ok(f) = fs::OpenOptions::new().write(true).open(&dst) {
+                let _ = f.set_modified(mtime);
+            }
+        }
     }
 
     if mode == TransferMode::Move {
@@ -2658,9 +2799,8 @@ fn expand_transfer_plan(
                 .unwrap_or_else(|| src.file_name().unwrap_or_default());
             items.push(TransferItem {
                 id: Uuid::new_v4().to_string(),
-                source_path: src.to_string_lossy().to_string(),
-                dest_path: dest_dir
-                    .join(fallback_name)
+                source_path: normalize_local_path(src).to_string_lossy().to_string(),
+                dest_path: normalize_local_path(&dest_dir.join(fallback_name))
                     .to_string_lossy()
                     .to_string(),
                 total_bytes: 0,
@@ -2681,8 +2821,10 @@ fn expand_transfer_plan(
             };
             items.push(TransferItem {
                 id: Uuid::new_v4().to_string(),
-                source_path: src.to_string_lossy().to_string(),
-                dest_path: dest_dir.join(name).to_string_lossy().to_string(),
+                source_path: normalize_local_path(src).to_string_lossy().to_string(),
+                dest_path: normalize_local_path(&dest_dir.join(name))
+                    .to_string_lossy()
+                    .to_string(),
                 total_bytes: target_meta.len(),
                 bytes_done: 0,
                 status: TransferItemStatus::Pending,
@@ -2722,8 +2864,12 @@ fn expand_transfer_plan(
                     let size = fs::metadata(entry.path()).map(|m| m.len()).unwrap_or(0);
                     items.push(TransferItem {
                         id: Uuid::new_v4().to_string(),
-                        source_path: entry.path().to_string_lossy().to_string(),
-                        dest_path: dest_dir.join(&rel).to_string_lossy().to_string(),
+                        source_path: normalize_local_path(entry.path())
+                            .to_string_lossy()
+                            .to_string(),
+                        dest_path: normalize_local_path(&dest_dir.join(&rel))
+                            .to_string_lossy()
+                            .to_string(),
                         total_bytes: size,
                         bytes_done: 0,
                         status: TransferItemStatus::Pending,
@@ -3463,6 +3609,135 @@ mod tests {
         assert!(audit.iter().any(|a| a.job_id == job.id && a.status == "restarted"));
         assert!(audit.iter().any(|a| a.job_id == job.id && a.status == "completed"));
         assert!(audit.iter().any(|a| a.job_id == job.id && a.status == "deleted"));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn overwrite_replaces_readonly_destination_without_error_183() {
+        let root = std::env::temp_dir().join(format!("fp_ro_overwrite_{}", Uuid::new_v4()));
+        let src_dir = root.join("src");
+        let dst_dir = root.join("dst");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+
+        let src_file = src_dir.join("SONYCARD.IND");
+        let dst_file = dst_dir.join("SONYCARD.IND");
+        fs::write(&src_file, b"NEW_SONY_INDEX_DATA").unwrap();
+        fs::write(&dst_file, b"OLD_RO_INDEX").unwrap();
+        let mut perms = fs::metadata(&dst_file).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&dst_file, perms).unwrap();
+
+        let mgr = TransferManager::new();
+        let mut rx = mgr.subscribe();
+        let job = mgr
+            .start_job(CreateTransferRequest {
+                sources: vec![VfsUri::local(&src_file).raw],
+                dest_dir: VfsUri::local(&dst_dir).raw,
+                mode: TransferMode::Copy,
+                verify_after_copy: true,
+                conflict_policy: ConflictPolicy::Overwrite,
+                target_name: None,
+                options: TransferOptions::default(),
+            })
+            .await
+            .unwrap();
+
+        let mut final_status = None;
+        let mut failed_files = 0;
+        while let Ok(ev) = rx.recv().await {
+            if let TransferEvent::JobUpdated { job: upd } = ev
+                && upd.id == job.id
+                && matches!(
+                    upd.status,
+                    TransferJobStatus::Completed | TransferJobStatus::CompletedWithErrors
+                )
+            {
+                final_status = Some(upd.status);
+                failed_files = upd.failed_files;
+                break;
+            }
+        }
+        assert_eq!(final_status, Some(TransferJobStatus::Completed));
+        assert_eq!(failed_files, 0);
+        assert_eq!(fs::read(&dst_file).unwrap(), b"NEW_SONY_INDEX_DATA");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn normalize_windows_separators_cleans_mixed_slashes() {
+        assert_eq!(
+            normalize_windows_separators(r"F:/AI_SUMMIT26_NYERS\20260908/SONYCARD.IND"),
+            r"F:\AI_SUMMIT26_NYERS\20260908\SONYCARD.IND"
+        );
+        assert_eq!(
+            normalize_windows_separators(r"\\server/share/folder\file.txt"),
+            r"\\server\share\folder\file.txt"
+        );
+    }
+
+    #[tokio::test]
+    async fn queued_mode_waits_for_running_job_and_start_now_bypasses() {
+        let root = std::env::temp_dir().join(format!("fp_queue_mode_{}", Uuid::new_v4()));
+        let src_dir = root.join("src");
+        let dst_dir = root.join("dst");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+
+        let f1 = src_dir.join("a.bin");
+        let f2 = src_dir.join("b.bin");
+        fs::write(&f1, vec![1u8; 4096]).unwrap();
+        fs::write(&f2, vec![2u8; 4096]).unwrap();
+
+        let mgr = TransferManager::new();
+        let mut rx = mgr.subscribe();
+        let j1 = mgr
+            .start_job(CreateTransferRequest {
+                sources: vec![VfsUri::local(&f1).raw],
+                dest_dir: VfsUri::local(&dst_dir).raw,
+                mode: TransferMode::Copy,
+                verify_after_copy: true,
+                conflict_policy: ConflictPolicy::Overwrite,
+                target_name: None,
+                options: TransferOptions {
+                    queue_mode: Some("queued".into()),
+                    ..TransferOptions::default()
+                },
+            })
+            .await
+            .unwrap();
+        let j2 = mgr
+            .start_job(CreateTransferRequest {
+                sources: vec![VfsUri::local(&f2).raw],
+                dest_dir: VfsUri::local(&dst_dir).raw,
+                mode: TransferMode::Copy,
+                verify_after_copy: true,
+                conflict_policy: ConflictPolicy::Overwrite,
+                target_name: None,
+                options: TransferOptions {
+                    queue_mode: Some("queued".into()),
+                    ..TransferOptions::default()
+                },
+            })
+            .await
+            .unwrap();
+        let _ = mgr.start_queued_now(&j2.id).await.unwrap();
+
+        let mut done_ids = HashSet::new();
+        while let Ok(ev) = rx.recv().await {
+            if let TransferEvent::JobUpdated { job: upd } = ev
+                && upd.status == TransferJobStatus::Completed
+            {
+                done_ids.insert(upd.id);
+                if done_ids.contains(&j1.id) && done_ids.contains(&j2.id) {
+                    break;
+                }
+            }
+        }
+        assert!(done_ids.contains(&j1.id) && done_ids.contains(&j2.id));
+        assert!(dst_dir.join("a.bin").is_file() && dst_dir.join("b.bin").is_file());
 
         let _ = fs::remove_dir_all(&root);
     }

@@ -105,6 +105,7 @@ export interface TransferOptions {
   exclude_patterns: string[];
   bandwidth_limit_mbps: number;
   sync_state_to_cloud: boolean;
+  queue_mode?: "queued" | "parallel";
 }
 
 export interface TransferPreflightResponse {
