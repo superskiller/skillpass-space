@@ -326,6 +326,65 @@ def main() -> int:
                 print("PASS: Live LanguageSwitcher (HU -> TR) updates Topbar & NotesPass immediately")
                 sctx.close()
 
+                # 6. Regression test: switching workspace must NOT revert selected language back to Hungarian
+                wctx = browser.new_context(viewport={"width": 1440, "height": 900})
+                wpage = wctx.new_page()
+                w_errors = []
+                wpage.on("pageerror", lambda err: w_errors.append(str(err)))
+                wpage.add_init_script("""
+                    localStorage.setItem("filepass2-lang", "zh");
+                    localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({
+                        accepted: true,
+                        terms_version: "2026.05-alpha"
+                    }));
+                """)
+                # Mock daemon /api/workspaces returning workspaces whose saved .language is "hu"
+                def mock_ws_route(route):
+                    route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps([
+                            {
+                                "id": "ws-proj",
+                                "name": "Project",
+                                "color": "#2563EB",
+                                "language": "hu",
+                                "theme": "light",
+                                "left_uri": "local:///",
+                                "right_uri": "local:///",
+                                "installed_apps": ["dashboard", "notespass", "projectpass"],
+                                "pinned_widgets": [],
+                            },
+                            {
+                                "id": "ws-drive",
+                                "name": "Drive",
+                                "color": "#D97706",
+                                "language": "hu",
+                                "theme": "light",
+                                "left_uri": "local:///",
+                                "right_uri": "local:///",
+                                "installed_apps": ["dashboard", "drives", "filepass"],
+                                "pinned_widgets": [],
+                            },
+                        ]),
+                    )
+                wpage.route("**/api/workspaces", mock_ws_route)
+                wpage.goto(base_url, wait_until="domcontentloaded")
+                wpage.wait_for_selector(".app-topbar", timeout=10000)
+                wpage.wait_for_timeout(400)
+                assert wpage.evaluate("document.documentElement.lang") == "zh-CN"
+                ws_tabs = wpage.locator(".sp-ws-tab")
+                if ws_tabs.count() >= 2:
+                    ws_tabs.nth(1).click()
+                    wpage.wait_for_timeout(300)
+                assert wpage.evaluate("document.documentElement.lang") == "zh-CN", "Workspace switch reverted language from zh-CN!"
+                zh_phrases = load_phrases("zh")
+                rail_text = wpage.locator("aside.app-rail").inner_text()
+                assert zh_phrases["Notes"] in rail_text or "Notes" not in rail_text, "AppRail Notes label was not localized in zh!"
+                assert_no_alerts_or_errors(wpage, w_errors, "Workspace Switch Language Persistence (zh)")
+                print("PASS: Workspace switch preserves selected language (zh-CN) & localizes built-in labels")
+                wctx.close()
+
             finally:
                 browser.close()
         print("All Playwright E2E smoke checks passed.")

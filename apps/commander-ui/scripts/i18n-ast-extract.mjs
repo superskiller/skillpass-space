@@ -58,6 +58,9 @@ export const INTERNATIONAL_COGNATE_TRANSLATIONS = new Set([
   "E-mail / SkillPass.ID…",
   "Tabulátor",
   "1/3 Hardver",
+  "E-mail (Mailgun / SMTP)",
+  "Referencia",
+  "Kábel / Ethernet",
 ]);
 
 export function isHungarianLeak(enKey, huVal, val) {

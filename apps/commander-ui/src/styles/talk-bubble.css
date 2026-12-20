@@ -509,6 +509,11 @@
   height: 116px;
 }
 
+[dir="rtl"] .sp-mobile-orb-anchor {
+  right: auto;
+  left: 10px;
+}
+
 .sp-mobile-orb-stack {
   position: absolute;
   bottom: 118px;

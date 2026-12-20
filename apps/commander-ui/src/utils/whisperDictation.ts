@@ -31,7 +31,7 @@ export const WHISPER_LANGUAGES = [
   { code: "german", label: "Deutsch" },
   { code: "spanish", label: "Español" },
   { code: "french", label: "Français" },
-  { code: "auto", label: "Automatikus" },
+  { code: "auto", label: "Auto" },
 ];
 
 export interface DictationState {

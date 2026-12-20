@@ -639,9 +639,9 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   };
 
   const trustBadge = (tier: StoreTrustTier) => {
-    if (tier === "core_certified") return { label: "Core Certified", cls: "ok" };
-    if (tier === "verified_partner") return { label: "Verified Partner", cls: "muted" };
-    return { label: "Community", cls: "warn" };
+    if (tier === "core_certified") return { label: tr("Alap · Hitelesített", "Core Certified"), cls: "ok" };
+    if (tier === "verified_partner") return { label: tr("Ellenőrzött Partner", "Verified Partner"), cls: "muted" };
+    return { label: tr("Közösségi", "Community"), cls: "warn" };
   };
 
   return (

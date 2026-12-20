@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import {
   StickyNote as SuiteStickyNoteIcon,
   Zap as SuiteZapIcon,
@@ -535,7 +536,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                   className={`eco-ws-pill ${ws.id === activeWorkspaceId ? "active" : ""}`}
                   onClick={() => onSelectWorkspace(ws)}
                 >
-                  {ws.name}
+                  {localizeBuiltinWorkspaceName(ws.name, tr)}
                 </button>
               ))}
             </div>

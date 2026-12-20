@@ -2519,6 +2519,10 @@
     "AnonimPass PII & .md köteg",
     "QueuePass"
   ],
+  "Anonymize": [
+    "Anonimizáló",
+    "Core UI"
+  ],
   "Anonymize & .md Export (AnonimPass)…": [
     "Anonimizálás & MD átírás (AnonimPass)…",
     "Core UI"
@@ -3001,6 +3005,10 @@
   ],
   "Authorized Users (Contacts)": [
     "Használatra jogosult felhasználók",
+    "Core UI"
+  ],
+  "Auto": [
+    "Automatizmus",
     "Core UI"
   ],
   "Auto backup": [
@@ -4415,6 +4423,10 @@
     "Cloudflare R2 beállítás weben (Cloudflare Dashboard)",
     "CloudPass"
   ],
+  "CloudPass — Google Drive, OneDrive, S3, R2 & FTP/SFTP": [
+    "CloudPass — Google Drive, OneDrive, S3, R2 & FTP/SFTP",
+    "Core UI"
+  ],
   "CloudPass Check": [
     "CloudPass ellenőrzés",
     "AutoPass"
@@ -4558,6 +4570,10 @@
   "Commit saved.": [
     "Commit elmentve.",
     "EditPass"
+  ],
+  "Community": [
+    "Közösségi",
+    "SpaceDeck & Store"
   ],
   "Community Sandbox": [
     "Közösségi Sandbox",
@@ -4944,7 +4960,7 @@
     "Core UI"
   ],
   "Contacts": [
-    "Kapcsolat",
+    "Kapcsolatok",
     "Core UI"
   ],
   "contacts crm company client vendor organization": [
@@ -5320,7 +5336,7 @@
     "NotesPass"
   ],
   "Core Certified": [
-    "Core Hitelesített",
+    "Alap · Hitelesített",
     "SpaceDeck & Store"
   ],
   "Core UI ({0})": [
@@ -5801,6 +5817,10 @@
   ],
   "Custom reminder message (optional)": [
     "Egyedi emlékeztető szöveg (opcionális)",
+    "Core UI"
+  ],
+  "Custom REST API": [
+    "Egyedi REST API",
     "Core UI"
   ],
   "Custom Rule": [
@@ -7294,6 +7314,10 @@
   "Email (login_hint)…": [
     "E-mail cím (login_hint)…",
     "Settings & Auth"
+  ],
+  "Email (Mailgun / SMTP)": [
+    "E-mail (Mailgun / SMTP)",
+    "Core UI"
   ],
   "Email (optional)": [
     "E-mail (opcionális)",
@@ -9375,6 +9399,10 @@
     "Magyar szivárgás: {0}",
     "Settings & Auth"
   ],
+  "Hub": [
+    "Központ",
+    "Core UI"
+  ],
   "hub center share news tickets": [
     "hub központ megosztás hírek jegyek",
     "Core UI"
@@ -11415,6 +11443,10 @@
     "MCP Kész",
     "AgentPass"
   ],
+  "MCP Server": [
+    "MCP Szerver",
+    "Core UI"
+  ],
   "MCP Server URL": [
     "MCP Szerver URL",
     "Core UI"
@@ -11555,6 +11587,10 @@
     "üzenet",
     "TalkPass & AI"
   ],
+  "Messenger": [
+    "Messenger",
+    "Core UI"
+  ],
   "Messenger Mode": [
     "Messenger mód",
     "Core UI"
@@ -11594,6 +11630,10 @@
   "Microsoft OneDrive Web Setup (Azure Entra ID)": [
     "Microsoft OneDrive beállítás weben (Azure Entra ID)",
     "CloudPass"
+  ],
+  "Microsoft Teams": [
+    "Microsoft Teams",
+    "Core UI"
   ],
   "Microsoft Teams Mode": [
     "Microsoft Teams csatlakozási mód",
@@ -11642,6 +11682,10 @@
   "Mobile Controller Mode": [
     "Mobil vezérlő mód",
     "RemotePass"
+  ],
+  "Mobile Push (iOS / Android)": [
+    "Mobil Push (iOS / Android)",
+    "Core UI"
   ],
   "Mobile Push Auth & Mode": [
     "Mobil Push hitelesítés & szolgáltató",
@@ -15287,6 +15331,10 @@
     "Minőségellenőrzés",
     "Core UI"
   ],
+  "Queue": [
+    "Várólista",
+    "Core UI"
+  ],
   "Queue & Jobs ({0})": [
     "Aktív & Sor ({0})",
     "CopyPass"
@@ -18463,6 +18511,10 @@
     "SLA / Szerződéses szint",
     "Core UI"
   ],
+  "Slack": [
+    "Slack",
+    "Core UI"
+  ],
   "Slack Bot OAuth Token (xoxb-... · 2-way)": [
     "Slack Bot OAuth Token (xoxb-... · kétirányú)",
     "Core UI"
@@ -18517,6 +18569,10 @@
   ],
   "Smart watch active for {0}": [
     "{0} okos figyelése aktív",
+    "Core UI"
+  ],
+  "SMS Gateway": [
+    "SMS Átjáró",
     "Core UI"
   ],
   "SMS Gateway HTTP URL": [
@@ -18617,6 +18673,14 @@
   ],
   "Space Hub (Share · Contacts · Tickets · News)": [
     "Space Hub (Megosztás · Kapcsolat · Ticketek · Hírek)",
+    "Core UI"
+  ],
+  "Space Hub (Share, Tickets, News)": [
+    "Space Hub (Megosztás, Hibajegyek, Hírek)",
+    "Core UI"
+  ],
+  "Space Hub (SharePass, Contacts, Tickets, News)": [
+    "Space Hub (Megosztás, Kapcsolatok, Hibajegyek, Hírek)",
     "Core UI"
   ],
   "Speaker-attributed Transcript & Log": [
@@ -19494,6 +19558,10 @@
   "TalkPass (channels, notes, messages)": [
     "TalkPass (csatornák, jegyzetek, üzenetek)",
     "Settings & Auth"
+  ],
+  "TalkPass (P2P)": [
+    "TalkPass (P2P)",
+    "Core UI"
   ],
   "TalkPass (P2P) internal Iroh channels are end-to-end encrypted by default and need no external API key.": [
     "A TalkPass (P2P) belső Iroh csatorna alapból kvantumtitkosított és hálózatfüggetlen, nem igényel külső API kulcsot.",
@@ -20924,7 +20992,7 @@
     "SpaceDeck & Store"
   ],
   "Verified Partner": [
-    "Hitelesített Partner",
+    "Ellenőrzött Partner",
     "SpaceDeck & Store"
   ],
   "Verified SkillPass.ID chat · {0}": [
@@ -21123,6 +21191,10 @@
     "Automatizált vagy SIP hívás",
     "Core UI"
   ],
+  "Voice Call / SIP": [
+    "Hanghívás / SIP",
+    "Core UI"
+  ],
   "Voice dictation via local free CPU model (Whisper ONNX)": [
     "Hangdiktálás helyi ingyenes CPU modellel (Whisper ONNX)",
     "TalkPass & AI"
@@ -21271,6 +21343,10 @@
     "WebCrypto (crypto.subtle) nem érhető el ebben a környezetben.",
     "Core UI"
   ],
+  "Webhook": [
+    "Webhook",
+    "Core UI"
+  ],
   "Webhook Endpoint (optional)": [
     "Webhook Végpont (opcionális)",
     "Core UI"
@@ -21350,6 +21426,10 @@
   "What's new?": [
     "Mi újdonság?",
     "Settings & Auth"
+  ],
+  "WhatsApp": [
+    "WhatsApp",
+    "Core UI"
   ],
   "WhatsApp Gateway Mode": [
     "WhatsApp átjáró mód",

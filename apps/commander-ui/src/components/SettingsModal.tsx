@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { SettingsPrivacySecurityCard } from "./SettingsPrivacySecurityCard";
+import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -4307,7 +4308,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               }}
                             />
                             <Layers size={14} />
-                            <strong>{ws.name}</strong>
+                            <strong>{localizeBuiltinWorkspaceName(ws.name, tr)}</strong>
                             {active && (
                               <span className="pill-badge ok">
                                 <Check size={11} /> {tr("Aktív", "Active")}

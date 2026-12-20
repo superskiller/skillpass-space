@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { api, getGlobalShortcuts, isMobileStoreBuild, openExternalBrowserUrl, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
 import {
   loadCustomWebApps,
@@ -1046,13 +1047,13 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                     title={
                       ws.description
                         ? `${ws.description} (${tr("Dupla katt: szerkesztés", "Double-click to edit")})`
-                        : `${ws.name} (${tr("Dupla katt: szerkesztés", "Double-click to edit")})`
+                        : `${localizeBuiltinWorkspaceName(ws.name, tr)} (${tr("Dupla katt: szerkesztés", "Double-click to edit")})`
                     }
                   >
                     <span className="sp-ws-badge" style={{ background: badgeColor }}>
                       {idx === 0 || ws.id === "default" ? <Layers size={11} /> : initial}
                     </span>
-                    <span className="sp-ws-name">{ws.name}</span>
+                    <span className="sp-ws-name">{localizeBuiltinWorkspaceName(ws.name, tr)}</span>
                     <span className="sp-ws-app-tag">
                       {favCount} {tr("app", "apps")}
                     </span>

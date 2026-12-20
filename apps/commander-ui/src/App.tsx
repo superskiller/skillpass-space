@@ -860,7 +860,8 @@ const MainSpaceApp: React.FC = () => {
     ) => {
       setActiveWorkspaceId(ws.id);
       setTheme(ws.theme === "dark" ? "dark" : "light");
-      if (ws.language) setLang(ws.language);
+      // UI language is a global user preference (persisted via I18nContext / localStorage);
+      // switching workspaces must NOT reset the user's selected language back to Hungarian.
       setShowHidden(Boolean(ws.show_hidden));
       setDefaultVerify(Boolean(ws.verify_after_copy));
       setDefaultConflict(ws.conflict_policy || "overwrite_newer");
@@ -3383,7 +3384,10 @@ const MainSpaceApp: React.FC = () => {
       },
       {
         id: "cmd-app-cloudpass",
-        title: "CloudPass — Google Drive, OneDrive, S3, R2 & FTP/SFTP",
+        title: tr(
+          "CloudPass — Google Drive, OneDrive, S3, R2 & FTP/SFTP",
+          "CloudPass — Google Drive, OneDrive, S3, R2 & FTP/SFTP"
+        ),
         category: "App",
         run: () => setActiveApp("cloudpass"),
       },
@@ -3461,7 +3465,10 @@ const MainSpaceApp: React.FC = () => {
       },
       {
         id: "cmd-app-hub",
-        title: "Space Hub (SharePass, Contacts, Tickets, News)",
+        title: tr(
+          "Space Hub (Megosztás, Kapcsolatok, Hibajegyek, Hírek)",
+          "Space Hub (SharePass, Contacts, Tickets, News)"
+        ),
         category: "App",
         run: () => setActiveApp("hub"),
       },
@@ -4849,8 +4856,8 @@ const MainSpaceApp: React.FC = () => {
           talkpass: { label: t("shell.talkpass"), icon: <MessageSquare size={18} /> },
           remotepass: { label: "RemotePass", icon: <Monitor size={18} /> },
           agentpass: { label: "AgentPass", icon: <Bot size={18} /> },
-          contactspass: { label: "Contacts", icon: <SuiteUsersIcon size={18} /> },
-          organigrampass: { label: "Organigram", icon: <SuiteNetworkIcon size={18} /> },
+          contactspass: { label: tr("Kapcsolatok", "Contacts"), icon: <SuiteUsersIcon size={18} /> },
+          organigrampass: { label: tr("Szervezet", "Organigram"), icon: <SuiteNetworkIcon size={18} /> },
           cloudpass: { label: "CloudPass", icon: <SuiteCloudIcon size={18} /> },
           queuepass: { label: "QueuePass", icon: <SuiteNetworkIcon size={18} /> },
           modelpass: { label: "ModelPass", icon: <SuiteBoxIcon size={18} /> },

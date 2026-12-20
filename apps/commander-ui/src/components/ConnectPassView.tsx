@@ -58,25 +58,26 @@ type ViewMode = "grid" | "list";
 
 const PROVIDERS: Array<{
   id: string;
-  label: string;
+  labelHu: string;
+  labelEn: string;
   color: string;
   authDefault: string;
   hu: string;
   en: string;
 }> = [
-  { id: "slack", label: "Slack", color: "#4A154B", authDefault: "webhook", hu: "Csapat csatornák & Bot API", en: "Team channels & Bot API" },
-  { id: "telegram", label: "Telegram", color: "#0088CC", authDefault: "bot_token", hu: "Bot Token, kétirányú üzenet & AutoPass", en: "Bot Token, 2-way messaging & AutoPass" },
-  { id: "teams", label: "Microsoft Teams", color: "#6264A7", authDefault: "webhook", hu: "Workflow Webhook & Graph API", en: "Workflow Webhook & Graph API" },
-  { id: "email", label: "E-mail (Mailgun / SMTP)", color: "#2563EB", authDefault: "mailgun_api", hu: "Mailgun EU/US proxy, SMTP & IMAP", en: "Mailgun EU/US, SMTP & IMAP" },
-  { id: "whatsapp", label: "WhatsApp", color: "#16A34A", authDefault: "meta_cloud", hu: "Üzleti üzenetküldés", en: "Business messaging" },
-  { id: "sms", label: "SMS Átjáró", color: "#D97706", authDefault: "twilio", hu: "Kritikus SMS riasztások", en: "Critical SMS alerts" },
-  { id: "call", label: "Hanghívás / SIP", color: "#DC2626", authDefault: "sip_auth", hu: "Automatizált vagy SIP hívás", en: "Voice & SIP calls" },
-  { id: "messenger", label: "Messenger", color: "#0284C7", authDefault: "meta_page_token", hu: "Közösségi csatorna", en: "Social messaging" },
-  { id: "mobile_push", label: "Mobil Push (iOS / Android)", color: "#059669", authDefault: "ntfy_none", hu: "Közvetlen telefonos értesítés", en: "Direct mobile device alerts" },
-  { id: "talkpass", label: "TalkPass (P2P)", color: "#7C3AED", authDefault: "talkpass", hu: "Belső Iroh titkosított csevegés", en: "Encrypted P2P internal chat" },
-  { id: "mcp", label: "MCP Szerver", color: "#9333EA", authDefault: "none", hu: "Model Context Protocol eszközök", en: "Model Context Protocol tools" },
-  { id: "api", label: "Egyedi REST API", color: "#475569", authDefault: "bearer", hu: "REST végpont rugalmas hitelesítéssel", en: "REST endpoint with flexible auth" },
-  { id: "webhook", label: "Webhook", color: "#EA580C", authDefault: "none", hu: "Eseményvezérelt HTTP POST / HMAC", en: "Event HTTP POST / HMAC hook" },
+  { id: "slack", labelHu: "Slack", labelEn: "Slack", color: "#4A154B", authDefault: "webhook", hu: "Csapat csatornák & Bot API", en: "Team channels & Bot API" },
+  { id: "telegram", labelHu: "Telegram", labelEn: "Telegram", color: "#0088CC", authDefault: "bot_token", hu: "Bot Token, kétirányú üzenet & AutoPass", en: "Bot Token, 2-way messaging & AutoPass" },
+  { id: "teams", labelHu: "Microsoft Teams", labelEn: "Microsoft Teams", color: "#6264A7", authDefault: "webhook", hu: "Workflow Webhook & Graph API", en: "Workflow Webhook & Graph API" },
+  { id: "email", labelHu: "E-mail (Mailgun / SMTP)", labelEn: "Email (Mailgun / SMTP)", color: "#2563EB", authDefault: "mailgun_api", hu: "Mailgun EU/US proxy, SMTP & IMAP", en: "Mailgun EU/US, SMTP & IMAP" },
+  { id: "whatsapp", labelHu: "WhatsApp", labelEn: "WhatsApp", color: "#16A34A", authDefault: "meta_cloud", hu: "Üzleti üzenetküldés", en: "Business messaging" },
+  { id: "sms", labelHu: "SMS Átjáró", labelEn: "SMS Gateway", color: "#D97706", authDefault: "twilio", hu: "Kritikus SMS riasztások", en: "Critical SMS alerts" },
+  { id: "call", labelHu: "Hanghívás / SIP", labelEn: "Voice Call / SIP", color: "#DC2626", authDefault: "sip_auth", hu: "Automatizált vagy SIP hívás", en: "Voice & SIP calls" },
+  { id: "messenger", labelHu: "Messenger", labelEn: "Messenger", color: "#0284C7", authDefault: "meta_page_token", hu: "Közösségi csatorna", en: "Social messaging" },
+  { id: "mobile_push", labelHu: "Mobil Push (iOS / Android)", labelEn: "Mobile Push (iOS / Android)", color: "#059669", authDefault: "ntfy_none", hu: "Közvetlen telefonos értesítés", en: "Direct mobile device alerts" },
+  { id: "talkpass", labelHu: "TalkPass (P2P)", labelEn: "TalkPass (P2P)", color: "#7C3AED", authDefault: "talkpass", hu: "Belső Iroh titkosított csevegés", en: "Encrypted P2P internal chat" },
+  { id: "mcp", labelHu: "MCP Szerver", labelEn: "MCP Server", color: "#9333EA", authDefault: "none", hu: "Model Context Protocol eszközök", en: "Model Context Protocol tools" },
+  { id: "api", labelHu: "Egyedi REST API", labelEn: "Custom REST API", color: "#475569", authDefault: "bearer", hu: "REST végpont rugalmas hitelesítéssel", en: "REST endpoint with flexible auth" },
+  { id: "webhook", labelHu: "Webhook", labelEn: "Webhook", color: "#EA580C", authDefault: "none", hu: "Eseményvezérelt HTTP POST / HMAC", en: "Event HTTP POST / HMAC hook" },
 ];
 
 function parseConfigJson(raw?: string): Record<string, unknown> {
@@ -368,7 +369,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
         : {};
     setCfgMap(defaultCfg);
     setDraft({
-      name: p.label,
+      name: tr(p.labelHu, p.labelEn),
       provider: p.id,
       auth_mode: p.authDefault,
       secret_value: "",
@@ -829,7 +830,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                     <div className="mp-sw-top">
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         {providerIcon(p.id, p.color)}
-                        <strong>{p.label}</strong>
+                        <strong>{tr(p.labelHu, p.labelEn)}</strong>
                       </div>
                       <Plus size={13} className="muted-ico" />
                     </div>
@@ -1479,15 +1480,15 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                         provider: nextP,
                         auth_mode: pMeta?.authDefault ?? draft.auth_mode,
                         name:
-                          !editingId && PROVIDERS.some((x) => x.label === draft.name)
-                            ? pMeta?.label ?? draft.name
+                          !editingId && PROVIDERS.some((x) => tr(x.labelHu, x.labelEn) === draft.name || x.labelHu === draft.name || x.labelEn === draft.name)
+                            ? pMeta ? tr(pMeta.labelHu, pMeta.labelEn) : draft.name
                             : draft.name,
                       });
                     }}
                   >
                     {PROVIDERS.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.label}
+                        {tr(p.labelHu, p.labelEn)}
                       </option>
                     ))}
                   </select>

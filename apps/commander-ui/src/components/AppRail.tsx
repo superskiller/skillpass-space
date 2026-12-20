@@ -33,6 +33,7 @@ import {
   Users,
 } from "lucide-react";
 import { openAppWindow } from "../api/client";
+import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { useI18n } from "../i18n/I18nContext";
 import { AppIconBadge } from "../utils/appIcons";
 import type { SpaceAppId, SyncDashboardDto, WorkspaceDto } from "../types/api";
@@ -229,7 +230,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("projectpass"),
     },
     notespass: {
-      label: "Notes",
+      label: tr("Jegyzetek", "Notes"),
       title: tr(
         "NotesPass (Keep jegyzetek és feladatlisták)",
         "NotesPass (Keep notes and checklists)"
@@ -256,7 +257,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("clippass"),
     },
     autopass: {
-      label: "Auto",
+      label: tr("Automatizmus", "Auto"),
       title: tr(
         "AutoPass (Automatizmusok és ütemezett feladatok)",
         "AutoPass (Automations and scheduled tasks)"
@@ -289,7 +290,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("drives"),
     },
     cloudpass: {
-      label: "Cloud",
+      label: tr("Felhő", "Cloud"),
       title: "CloudPass (Google Drive, OneDrive, S3, R2, FTP/SFTP)",
       icon: <SuiteCloudIcon size={18} />,
       onClick: () => onSelectApp("cloudpass"),
@@ -331,7 +332,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("organigrampass"),
     },
     queuepass: {
-      label: "Queue",
+      label: tr("Várólista", "Queue"),
       title: "QueuePass",
       icon: <SuiteNetworkIcon size={18} />,
       onClick: () => onSelectApp("queuepass"),
@@ -367,7 +368,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("brainpass"),
     },
     anonimpass: {
-      label: "Anonim",
+      label: tr("Anonimizáló", "Anonymize"),
       title: tr("AnonimPass (PII & Üzleti Titok Anonimizáló, Kép/Videó & Arc-kockázó)", "AnonimPass (PII Anonymizer, Media Index & Face Pixelator)"),
       icon: <EyeOff size={18} />,
       onClick: () => onSelectApp("anonimpass"),
@@ -388,8 +389,8 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("webpass"),
     },
     hub: {
-      label: "Hub",
-      title: "Space Hub (Share, Tickets, News)",
+      label: tr("Központ", "Hub"),
+      title: tr("Space Hub (Megosztás, Hibajegyek, Hírek)", "Space Hub (Share, Tickets, News)"),
       icon: <LayoutGrid size={18} />,
       onClick: () => onSelectApp("hub"),
     },
@@ -418,7 +419,7 @@ export const AppRail: React.FC<AppRailProps> = ({
           title={trf("Munkatér kedvencei: {0} (kattints a váltáshoz)", "Workspace favorites: {0} (click to switch)", [activeWorkspaceName])}
         >
           <span className="rail-ws-dot">{activeWorkspaceName.slice(0, 2).toUpperCase()}</span>
-          <span className="rail-ws-label">{activeWorkspaceName}</span>
+          <span className="rail-ws-label">{localizeBuiltinWorkspaceName(activeWorkspaceName, tr)}</span>
         </button>
       )}
 

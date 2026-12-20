@@ -4,6 +4,17 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.40.1] - 2026-12-20
+
+### Full 30-Language i18n Audit, Workspace Language Persistence Fix & RTL Orb Mirroring
+- **Fixed workspace switch reverting selected language back to Hungarian (`App.tsx`)**: removed `if (ws.language) setLang(ws.language)` inside `applyWorkspace` so the selected UI language remains a global user preference across all workspaces.
+- **Full hardcoded-label & built-in name localization (`builtinNames.ts`, `AppRail.tsx`, `AppTopbar.tsx`, `DashboardView.tsx`, `ProjectPassView.tsx`, `EcosystemSwitcher.tsx`, `SettingsModal.tsx`, `ConnectPassView.tsx`, `StoreModal.tsx`, `whisperDictation.ts`, `App.tsx`)**:
+  - Added dynamic localization for built-in workspace names (`Project`, `Drive`, `Agent`, `Default`, `Kreatív & Ügynökségi Munkatér Sablon`, `AI Kutató & Tanuló Adatbázis Munkatér`) and built-in seeded project name (`Általános · SkillPass Space`) without renaming user-created items.
+  - Localized previously hardcoded AppRail labels (`Notes`, `Auto`, `Cloud`, `Queue`, `Anonim`, `Hub`), `Contacts`/`Organigram`, `ConnectPass` provider labels, `StoreModal` trust badges, `whisperDictation` Auto label, and command-palette entries.
+- **Translated all remaining missing & English-fallback phrases across all 28 extra languages (`phrases/*.json`)** to eliminate stray English/Hungarian UI strings.
+- **RTL Floating Orb Positioning (`talk-bubble.css`)**: mirrored `.sp-mobile-orb-anchor` from `right: 10px` to `left: 10px` under `[dir="rtl"]` so the Orb no longer overlaps the right-side AppRail Store button in Hebrew/Arabic.
+- **E2E Regression Test (`verify-e2e-smoke.py`)**: verifies language persistence across workspace switches and localized built-in workspace/rail labels.
+
 ## [2.40.0] - 2026-12-20
 
 ### Legal, Store Compliance, EU AI Act (2026), Default SQLCipher Encryption & 5-Tier Marketplace

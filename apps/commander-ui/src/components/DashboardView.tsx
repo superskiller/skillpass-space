@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api, isMobileStoreBuild } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { localizeBuiltinProjectName, localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { AppIconBadge } from "../utils/appIcons";
 import { readCachedSovereignty } from "../utils/sovereignty";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
@@ -299,7 +300,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         items.push({
           id: `prj:${m.project.id}`,
           kind: "overdue_project",
-          title: m.project.name,
+          title: localizeBuiltinProjectName(m.project.name, tr),
           subtitle: [m.project.client_name, m.project.owner_name].filter(Boolean).join(" · ") || tr("Projekt", "Project"),
           badgeLabel: tr("Lejárt projekt", "Overdue project"),
           badgeTone: "danger",
@@ -331,7 +332,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           id: `task:${tk.id}`,
           kind: isOverdue ? "overdue_task" : "urgent_task",
           title: tk.title,
-          subtitle: tk.assignee ? `${m.project.name} · ${tk.assignee}` : m.project.name,
+          subtitle: tk.assignee
+            ? `${localizeBuiltinProjectName(m.project.name, tr)} · ${tk.assignee}`
+            : localizeBuiltinProjectName(m.project.name, tr),
           badgeLabel: isOverdue
             ? tr("Lejárt feladat", "Overdue task")
             : pr === "urgent"
@@ -483,7 +486,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         const isUrgent = pr === "urgent" || pr === "high";
         rows.push({
           task: tk,
-          projectName: m.project.name,
+          projectName: localizeBuiltinProjectName(m.project.name, tr),
           projectColor: m.project.color || "#2563eb",
           isOverdue,
           isUrgent,
@@ -596,7 +599,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="dash-header">
           <div className="dash-header-left">
             <span className="dash-eyebrow">
-              {activeWorkspace?.name || "SkillPass Space"}
+              {activeWorkspace?.name ? localizeBuiltinWorkspaceName(activeWorkspace.name, tr) : "SkillPass Space"}
               {loadedAtMs > 0
                 ? ` · ${tr("Frissítve:", "Updated:")} ${new Date(loadedAtMs).toLocaleTimeString([], {
                     hour: "2-digit",
@@ -1104,7 +1107,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div className="dash-project-card">
                         <div className="dash-project-head">
                           <div className="dash-project-name">
-                            <KitTruncate text={m.project.name} />
+                            <KitTruncate text={localizeBuiltinProjectName(m.project.name, tr)} />
                           </div>
                           <div className="dash-project-badges">
                             {m.overdueTasks > 0 || m.isProjectOverdue ? (

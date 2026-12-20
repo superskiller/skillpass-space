@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { localizeBuiltinProjectName } from "../i18n/builtinNames";
 import {
   ArrowLeft,
   Bot,
@@ -1005,7 +1006,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               <option value="">{tr("Főprojekt (legfelső szint)", "Top-level Project")}</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  ↳ {tr("Alprojekt:", "Under:")} {p.name}
+                  ↳ {tr("Alprojekt:", "Under:")} {localizeBuiltinProjectName(p.name, tr)}
                 </option>
               ))}
             </select>
@@ -1119,7 +1120,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                       }}
                     />
                     <strong className="truncate" style={{ flex: 1, textAlign: "left" }}>
-                      {p.name}
+                      {localizeBuiltinProjectName(p.name, tr)}
                     </strong>
                     <span className="pill-badge">
                       {done}/{p.tasks.length}
@@ -2533,7 +2534,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                           .filter((p) => !descendantIdsOfActive.has(p.id))
                           .map((p) => (
                             <option key={p.id} value={p.id}>
-                              {p.name}
+                              {localizeBuiltinProjectName(p.name, tr)}
                             </option>
                           ))}
                       </select>
