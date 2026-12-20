@@ -245,7 +245,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
               {tr("Mégse", "Cancel")}
             </button>
             <button type="submit" className="btn-primary" disabled={busy || !fileName.trim()}>
-              <Save size={14} /> {busy ? "Mentés…" : tr("Mentés ide", "Save Here")}
+              <Save size={14} /> {busy ? tr("Mentés…", "Saving…") : tr("Mentés ide", "Save Here")}
             </button>
           </div>
         </form>

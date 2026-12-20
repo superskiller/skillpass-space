@@ -633,7 +633,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 </span>
               </>
             )}
-            {mcpConfig && <span className="pill-badge">{mcpConfig.tool_count} MCP tool</span>}
+            {mcpConfig && <span className="pill-badge">{trf("{0} MCP eszköz", "{0} MCP tool", [mcpConfig.tool_count])}</span>}
           </div>
           <p className="muted-sm" style={{ margin: "4px 0 0" }}>
             {machineScan
@@ -852,7 +852,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 </div>
                 <div>
                   <div className="agp-kpi-val">
-                    {machineScan?.installed_apps.length ?? 0} App · {machineScan?.agent_homes.length ?? 0} Home
+                    {trf("{0} app · {1} mappa", "{0} App · {1} Home", [machineScan?.installed_apps.length ?? 0, machineScan?.agent_homes.length ?? 0])}
                   </div>
                   <div className="agp-kpi-label">{tr("Asztali Appok & Mappák", "Desktop Apps & Folders")}</div>
                   <div className="agp-kpi-sub">
@@ -971,7 +971,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                     />
                   </div>
                   <div className="task-modal-field">
-                    <label>Provider</label>
+                    <label>{tr("Szolgáltató", "Provider")}</label>
                     <select value={newProvider} onChange={(e) => setNewProvider(e.target.value)}>
                       {Object.entries(PROVIDER_META).map(([k, v]) => (
                         <option key={k} value={k}>
@@ -997,7 +997,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                     />
                   </div>
                   <div className="task-modal-field">
-                    <label>Endpoint URL</label>
+                    <label>{tr("Végpont URL", "Endpoint URL")}</label>
                     <input
                       value={newEndpoint}
                       onChange={(e) => setNewEndpoint(e.target.value)}
@@ -1321,7 +1321,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                   <thead>
                     <tr>
                       <th>{tr("Modell", "Model")}</th>
-                      <th>Runtime</th>
+                      <th>{tr("Futtatókörnyezet", "Runtime")}</th>
                       <th>{tr("Kategória", "Category")}</th>
                       <th>{tr("Gép kompatibilitás", "Machine Fit")}</th>
                       <th>{tr("Méret a lemezen", "Size on Disk")}</th>
@@ -1482,10 +1482,10 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                         </div>
                         <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                           {hm.skills_count > 0 && (
-                            <span className="pill-badge ok">{hm.skills_count} skill</span>
+                            <span className="pill-badge ok">{trf("{0} készség", "{0} skill", [hm.skills_count])}</span>
                           )}
                           {hm.sessions_count > 0 && (
-                            <span className="pill-badge">{hm.sessions_count} session/log</span>
+                            <span className="pill-badge">{trf("{0} munkamenet/napló", "{0} session/log", [hm.sessions_count])}</span>
                           )}
                           {hm.mcp_servers.map((srv) => (
                             <span key={srv} className="pill-badge" style={{ background: "rgba(37,99,235,0.12)", color: "#2563eb" }}>
@@ -1900,7 +1900,7 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
                 </div>
                 <div className="task-modal-field">
                   <label>
-                    <KeyRound size={12} /> Bearer Token
+                    <KeyRound size={12} /> {tr("Bearer token", "Bearer Token")}
                   </label>
                   <div style={{ display: "flex", gap: 6 }}>
                     <input

@@ -3,6 +3,8 @@ import type { SpaceAppId } from "../types/api";
 export interface PassModuleManifest {
   id: SpaceAppId;
   passName: string;
+  passNameHu?: string;
+  passNameEn?: string;
   mobileTitle: string;
   descriptionHu: string;
   descriptionEn: string;
@@ -18,8 +20,10 @@ export interface PassModuleManifest {
 export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
   dashboard: {
     id: "dashboard",
-    passName: "Áttekintés",
-    mobileTitle: "Dashboard",
+    passName: "Overview",
+    passNameHu: "Áttekintés",
+    passNameEn: "Overview",
+    mobileTitle: "Overview",
     descriptionHu: "Projektek állapota, feladatok, szinkron és gyors elérés",
     descriptionEn: "Project progress, tasks, sync health and quick access",
     permissions: [],
@@ -250,8 +254,10 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
   },
   modelpass: {
     id: "modelpass",
-    passName: "ModellPass",
-    mobileTitle: "ModellPass",
+    passName: "ModelPass",
+    passNameHu: "ModellPass",
+    passNameEn: "ModelPass",
+    mobileTitle: "ModelPass",
     descriptionHu: "Lokális LLM, képgeneráló és hangmodellek",
     descriptionEn: "Local LLM, vision and speech models",
     permissions: ["models:run"],
@@ -334,8 +340,8 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
   },
   hub: {
     id: "hub",
-    passName: "SharePass Hub",
-    mobileTitle: "Space Hub",
+    passName: "SharePass",
+    mobileTitle: "SharePass",
     descriptionHu: "Külső megosztások, jegyek és hírközpont",
     descriptionEn: "External sharing, tickets and updates hub",
     permissions: ["hub:read", "hub:write"],
@@ -345,6 +351,13 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
     mobileSupported: true,
   },
 };
+
+export function getLocalizedModuleName(
+  mod: PassModuleManifest,
+  tr: (hu: string, en: string) => string
+): string {
+  return mod.passNameHu && mod.passNameEn ? tr(mod.passNameHu, mod.passNameEn) : mod.passName;
+}
 
 export function getPassManifest(id: SpaceAppId): PassModuleManifest {
   return PASS_MODULE_REGISTRY[id];

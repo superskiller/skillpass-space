@@ -4,6 +4,24 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.41.1] - 2026-12-20
+
+### Comprehensive 30-Language Localization Audit, Space Deck & App Naming Consistency, Collapsible Release Notes & Hardened AST Scanner
+- **Space Deck & App Naming Consistency (`src/pass-sdk/manifest.ts`, `src/space-chrome/SpaceDeckDrawer.tsx`, `src/space-chrome/ecosystemCatalog.ts`, `src/components/EcosystemSwitcher.tsx`, `src/components/AppRail.tsx`, `src/components/AppTopbar.tsx`)**:
+  - Added `passNameHu`/`passNameEn` + `getLocalizedModuleName()` so `Overview` (never hardcoded Hungarian `"Áttekintés"`), `ModelPass`/`ModellPass`, and `SharePass` (no truncation) localize consistently across Space Deck, AppTopbar, and Mobile headers.
+  - Standardized all 27 `*Pass` modules in `AppRail` to display their consistent `*Pass` brand name while keeping localized rich tooltips and localized `Overview`.
+  - Added `nameHu`/`nameEn` to `EcosystemWebApp` (`AI Agents in Practice`, `SkillPass Storage & Credits`, `SuperSkiller Hardware & Books`), replaced `"Core 5"` and `"Lego"` with localized `Core 5` / `Modules`, and wrapped built-in workspace names (`Drive`, `Creative & Agency Workspace`, `AI Research & Learning DB`) everywhere with `localizeBuiltinWorkspaceName()`.
+- **Settings → Updates Tab Polish (`src/components/SettingsModal.tsx`, `src/styles.css`)**:
+  - Localized `ON`/`OFF` badges (`settings.nav.sync`, telemetry), `Online`/`Offline`, `Android Bubbles API`, `macOS Floating Dock`, `Windows Toast`, `rb.kind`, and `"GitHub"` → `Release page` buttons.
+  - Mapped `updateProgress.phase` to localized progress messages instead of displaying raw English daemon strings.
+  - Wrapped `latestRel.body` in a collapsible clipped preview (`max-height: 170px` with fade mask + `Show full release notes` / `Collapse` toggle), added `Technical changelog (EN)` badge, and reset scroll position on tab switch.
+- **Hardened i18n AST Scanner & Full Codebase Sweep (`scripts/i18n-ast-extract.mjs`, `scripts/verify-i18n.mjs`, `src/components/*`)**:
+  - Fixed all remaining hardcoded UI strings (`SaveAsModal`, `InspectorPane`, `App`, `DrivesView`, `VaultView`, `AgentPassView`, `AgentPassProTabs`, `CloudPassView`, `CompareModal`, `ModelPassView`, `MonitorPassView`, `ContactsPassView`, `NotesPassView`, `ClipPassView`, `TalkPassView`, `signpassHelpers`).
+  - Fixed all 7 missing `bcp47` locale args in `.toLocaleString()` / `.toLocaleTimeString()`.
+  - Enabled AST scanning of `src/i18n/builtinNames.ts`, added `["passNameHu", "passNameEn"]` pair extraction, tightened `ALLOW_RAW_UI_TOKEN`, and added zero-arg `toLocale*String()` & stray Hungarian (`[őűŐŰ]`) AST gates.
+- **Professional 30-Language Translation & Proofread Sweep (`src/i18n/phrases/*.json`, `src/i18n/extraLocales.ts`)**:
+  - Translated all new keys, remaining untranslated entries, and proofread high-visibility Core UI / Kanban / Dashboard / Updates terms across all 28 extra languages (including fixing Russian `"todo"`/`"todos"` from `"дело"`/`"дел"` → `"к выполнению"`/`"задач"`).
+
 ## [2.41.0] - 2026-12-20
 
 ### Windows Single-UAC Updater, FilePass Multi-Select & Transfer Queue, Read-Only/Slash Fixes, Binary Viewer Guard & Cross-OS ProjectPass/ScreenPass Sync

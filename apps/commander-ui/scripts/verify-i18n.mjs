@@ -136,6 +136,20 @@ if (scan.hardcodedAttrs.length > 0) {
   reportPass("Zero unlocalized UI attributes (placeholder/title/aria-label/alt)");
 }
 
+if (scan.missingLocaleArgCalls.length > 0) {
+  reportFail(`Found ${scan.missingLocaleArgCalls.length} toLocale*String() call(s) missing bcp47 locale argument:`);
+  scan.missingLocaleArgCalls.slice(0, 30).forEach((v) => console.error(`  ${v}`));
+} else {
+  reportPass("Zero toLocale*String() calls missing explicit bcp47 locale");
+}
+
+if (scan.strayHungarianStrings.length > 0) {
+  reportFail(`Found ${scan.strayHungarianStrings.length} stray Hungarian string literal(s) outside tr/trf/*Hu:`);
+  scan.strayHungarianStrings.slice(0, 30).forEach((v) => console.error(`  ${v}`));
+} else {
+  reportPass("Zero stray Hungarian string literals outside tr()/trf()/*Hu");
+}
+
 // 3. 100% phrase dictionary completeness + placeholder parity + anti-leakage across all 6 JSONs
 for (const code of EXTRA_CODES) {
   const jsonPath = path.join(PHRASES_DIR, `${code}.json`);

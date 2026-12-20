@@ -1448,7 +1448,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                         <span className="pill-badge ok">{tr("Ez a gép", "Local")}</span>
                       ) : (
                         <span className={`pill-badge ${grp.isOnline ? "ok" : "muted"}`}>
-                          {grp.isOnline ? "Online" : "Offline"}
+                          {grp.isOnline ? tr("Online", "Online") : tr("Offline", "Offline")}
                         </span>
                       )}
                       {grp.legacyAlias && (

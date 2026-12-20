@@ -445,13 +445,13 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
                       <strong>
                         {r.ai_model_allowed
                           ? r.ai_daily_token_limit > 0
-                            ? trf("{0} token / nap", "{0} tokens / day", [r.ai_daily_token_limit.toLocaleString()])
+                            ? trf("{0} token / nap", "{0} tokens / day", [r.ai_daily_token_limit.toLocaleString(bcp47)])
                             : tr("Korlátlan AI", "Unlimited AI")
                           : tr("AI letiltva", "AI Disabled")}
                       </strong>
                       <span className="muted-sm">
                         {r.ai_model_allowed && r.ai_monthly_token_limit > 0
-                          ? trf("Havi max: {0}", "Monthly max: {0}", [r.ai_monthly_token_limit.toLocaleString()])
+                          ? trf("Havi max: {0}", "Monthly max: {0}", [r.ai_monthly_token_limit.toLocaleString(bcp47)])
                           : tr("Gazdagép MonitorPass alapján", "Bound by MonitorPass host")}
                       </span>
                     </div>

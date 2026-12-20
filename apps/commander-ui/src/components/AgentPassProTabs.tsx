@@ -81,7 +81,8 @@ export const AgentProvidersPanel: React.FC<{
   const presets = [
     {
       id: "openrouter",
-      name: "OpenRouter (:free + Router)",
+      nameHu: "OpenRouter (:free + Router)",
+      nameEn: "OpenRouter (:free + Router)",
       descHu: "Ingyenes :free LLM modellek + egyetlen API kulcs több 100 modellhez.",
       descEn: "Free :free LLM models + single API key for 100+ models.",
       defaultModel: "meta-llama/llama-3.3-70b-instruct:free",
@@ -89,7 +90,8 @@ export const AgentProvidersPanel: React.FC<{
     },
     {
       id: "fal_ai",
-      name: "Fal.ai (Flux / Kling Video / Whisper)",
+      nameHu: "Fal.ai (Flux / Kling Videó / Whisper)",
+      nameEn: "Fal.ai (Flux / Kling Video / Whisper)",
       descHu: "Kép-, videó- és hang-generáló felhő API bekötése az agentekhez.",
       descEn: "Connect image, video & audio generation cloud APIs for agents.",
       defaultModel: "fal-ai/flux/schnell",
@@ -97,7 +99,8 @@ export const AgentProvidersPanel: React.FC<{
     },
     {
       id: "gemini_free",
-      name: "Google Gemini Free Tier",
+      nameHu: "Google Gemini ingyenes keret",
+      nameEn: "Google Gemini Free Tier",
       descHu: "Ingyenes Gemini Flash/Pro kvóta Vault-tárolt kulccsal.",
       descEn: "Free Gemini Flash/Pro quota with Vault-stored key.",
       defaultModel: "gemini-2.5-flash",
@@ -105,7 +108,8 @@ export const AgentProvidersPanel: React.FC<{
     },
     {
       id: "groq_free",
-      name: "Groq Free Tier",
+      nameHu: "Groq ingyenes keret",
+      nameEn: "Groq Free Tier",
       descHu: "Ultragyors ingyenes Llama / Qwen LPU inferencia.",
       descEn: "Ultra-fast free Llama / Qwen LPU inference.",
       defaultModel: "llama-3.3-70b-versatile",
@@ -113,7 +117,8 @@ export const AgentProvidersPanel: React.FC<{
     },
     {
       id: "huggingface_free",
-      name: "HuggingFace Inference (Free)",
+      nameHu: "HuggingFace Inference (ingyenes)",
+      nameEn: "HuggingFace Inference (Free)",
       descHu: "Nyílt súlyú modellek ingyenes Serverless API-val.",
       descEn: "Open-weight models via free Serverless API.",
       defaultModel: "Qwen/Qwen2.5-72B-Instruct",
@@ -163,7 +168,7 @@ export const AgentProvidersPanel: React.FC<{
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>{p.name}</strong>
+              <strong>{tr(p.nameHu, p.nameEn)}</strong>
               {provider === p.id && <Check size={14} color="var(--brand)" />}
             </div>
             <div className="muted-sm">{tr(p.descHu, p.descEn)}</div>
@@ -196,7 +201,7 @@ export const AgentProvidersPanel: React.FC<{
             >
               {presets.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {tr(p.nameHu, p.nameEn)}
                 </option>
               ))}
             </select>

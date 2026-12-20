@@ -1439,6 +1439,25 @@ kbd {
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
+.release-notes-clip {
+  position: relative;
+  max-height: 170px;
+  overflow: hidden;
+}
+.release-notes-clip:not(.expanded)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 52px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--panel));
+}
+.release-notes-clip.expanded {
+  max-height: none;
+  overflow: visible;
+}
 .release-md {
   display: flex;
   flex-direction: column;

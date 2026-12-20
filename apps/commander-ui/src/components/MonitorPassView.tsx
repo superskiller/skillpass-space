@@ -1741,7 +1741,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                               <strong>{fmtBytes(Math.max(0, snapshot.ram_total_bytes - snapshot.ram_used_bytes))}</strong>
                             </div>
                             <div>
-                              <span className="muted-sm">Swap</span>
+                              <span className="muted-sm">{tr("Swap (lapozó)", "Swap")}</span>
                               <strong>{snapshot.swap_total_bytes > 0 ? `${fmtBytes(snapshot.swap_used_bytes)} / ${fmtBytes(snapshot.swap_total_bytes)}` : "—"}</strong>
                             </div>
                           </div>
@@ -2342,7 +2342,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                                   <code className="dict-ref">{p.name}</code>
                                 )}
                               </div>
-                              <span className="muted-sm">{p.os || "SkillPass Peer"}</span>
+                              <span className="muted-sm">{p.os || tr("SkillPass gép", "SkillPass Peer")}</span>
                             </div>
                           </div>
                           <div className="mp-peer-badges">

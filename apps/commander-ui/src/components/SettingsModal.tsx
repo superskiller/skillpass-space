@@ -473,6 +473,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     include_crash_error_counts: true,
     updated_at_ms: 0,
   });
+  const [latestNotesExpanded, setLatestNotesExpanded] = useState(false);
+  const updatesBodyRef = useRef<HTMLDivElement | null>(null);
   const [telPreview, setTelPreview] = useState<Record<string, unknown> | null>(null);
   const [telShowPreview, setTelShowPreview] = useState(false);
   const [telSaving, setTelSaving] = useState(false);
@@ -845,6 +847,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (tab === "updates" && !mobileStoreBuild) {
+      setLatestNotesExpanded(false);
+      if (updatesBodyRef.current) updatesBodyRef.current.scrollTop = 0;
       void loadUpdaterMeta();
       void api
         .getUpdateProgress()
@@ -1244,7 +1248,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       iconColor: "#059669",
       title: t("settings.nav.sync"),
       sub: t("settings.nav.sync_sub"),
-      badge: profileDraft?.sync_mask.cloud_sync_enabled ? "ON" : "OFF",
+      badge: profileDraft?.sync_mask.cloud_sync_enabled ? tr("BE", "ON") : tr("KI", "OFF"),
       badgeOk: Boolean(profileDraft?.sync_mask.cloud_sync_enabled),
     },
     {
@@ -2220,7 +2224,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Opt-In Anonymous Developer Telemetry */}
             <AdvancedDisclosure
               title={tr("Bővebben: Anonim fejlesztési telemetria (Opt-In)", "Advanced: Anonymous Developer Telemetry (Opt-In)")}
-              badge={telPrefs.telemetry_opt_in ? "ON" : "OFF"}
+              badge={telPrefs.telemetry_opt_in ? tr("BE", "ON") : tr("KI", "OFF")}
             >
             <section className="settings-app-card" data-testid="telemetry-optin-panel" style={{ border: 0, padding: 0, background: "transparent", boxShadow: "none" }}>
               <div className="settings-app-card-head" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
@@ -2636,7 +2640,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <div>
                             <strong>{d.label}</strong>{" "}
                             <span className={`pill-badge ${d.is_online ? "ok" : ""}`}>
-                              {d.is_online ? "Online" : "Offline"}
+                              {d.is_online ? tr("Online", "Online") : tr("Offline", "Offline")}
                             </span>
                             <div className="muted-sm">
                               {d.file_count} {tr("fájl", "files")} · <code>{d.last_mount_path}</code>
@@ -3495,14 +3499,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {talkCaps && (
                       <span className="pill-badge" style={{ fontSize: 11 }}>
                         {talkCaps.platform === "android"
-                          ? "Android Bubbles API (Play Safe)"
+                          ? tr("Android Bubbles API (Play-kompatibilis)", "Android Bubbles API (Play Safe)")
                           : talkCaps.macos_floating_dock
-                            ? "macOS Floating Dock + Notification Center"
+                            ? tr("macOS Lebegő Dokk + Értesítési Központ", "macOS Floating Dock + Notification Center")
                             : talkCaps.wayland_limited
                               ? tr("Linux Wayland (Push + Tálca)", "Linux Wayland (Push + Tray)")
                               : talkCaps.platform === "windows"
-                                ? "Windows Toast + Floating Chat Head"
-                                : "Desktop Overlay + Push"}
+                                ? tr("Windows Értesítés + Lebegő Chat Buborék", "Windows Toast + Floating Chat Head")
+                                : tr("Asztali lebegő ablak + Push", "Desktop Overlay + Push")}
                       </span>
                     )}
                   </div>
@@ -4413,7 +4417,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           const allReleases = updateStatus?.releases ?? [];
 
           return (
-          <div className="settings-body" data-testid="settings-updates-panel">
+          <div ref={updatesBodyRef} className="settings-body" data-testid="settings-updates-panel">
             {/* Hero Status Card */}
             <KitCard accentColor={hasUpdate ? "#2563eb" : "#10b981"} padding="18px 20px">
               <div className="sp-upd-hero">
@@ -4466,7 +4470,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             ? trf(
                                 "Automata verziófigyelő aktív · Utoljára ellenőrizve: {0}",
                                 "Automatic version watcher active · Last checked: {0}",
-                                [new Date(updateStatus.last_checked_ms).toLocaleTimeString()]
+                                [new Date(updateStatus.last_checked_ms).toLocaleTimeString(bcp47)]
                               )
                             : tr("Automata verziófigyelő aktív", "Automatic version watcher active")}
                         </span>
@@ -4607,7 +4611,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   ])}
                             </strong>
                             <div className="muted-sm">
-                              {prog?.error || prog?.message || tr("Kapcsolódás…", "Connecting…")}
+                              {phase === "error"
+                                ? prog?.error || tr("A frissítés során hiba történt.", "An error occurred during update.")
+                                : phase === "downloading"
+                                  ? tr("Telepítő letöltése…", "Downloading installer…")
+                                  : phase === "verifying"
+                                    ? tr("SHA-256 ellenőrzés…", "Verifying SHA-256 checksum…")
+                                    : phase === "backing_up"
+                                      ? tr("Helyi visszaállási pont mentése…", "Creating local rollback backup…")
+                                      : phase === "installing"
+                                        ? tr("Telepítés és újraindítás…", "Installing and restarting…")
+                                        : phase === "done"
+                                          ? tr("Kész! Az alkalmazás újraindul.", "Ready! The application is restarting.")
+                                          : tr("Kapcsolódás…", "Connecting…")}
                             </div>
                           </div>
                           <span className="sp-upd-pct-pill">{`${pct}%`}</span>
@@ -4759,6 +4775,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="release-title-group">
                     <strong>{tr("Mi újdonság?", "What's new?")}</strong>
                     <code>{latestRel.tag}</code>
+                    <span className="pill-badge muted" style={{ fontSize: 10.5 }}>
+                      {tr("Műszaki kiadási jegyzék (EN)", "Technical changelog (EN)")}
+                    </span>
                     {formatReleaseDate(latestRel.published_at, bcp47) && (
                       <span className="release-date">
                         <Calendar size={11} /> {formatReleaseDate(latestRel.published_at, bcp47)}
@@ -4776,15 +4795,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="button"
                       className="btn-xs"
                       onClick={() => openExternalBrowserUrl(latestRel.html_url)}
+                      title="GitHub"
                     >
                       <ExternalLink size={11} />
-                      <span>{"GitHub"}</span>
+                      <span>{tr("Kiadási oldal", "Release page")}</span>
                     </button>
                   </div>
                 </div>
                 {latestRel.body && (
                   <div className="release-notes-wrap" style={{ marginTop: 8 }}>
-                    {renderReleaseBody(latestRel.body)}
+                    <div className={`release-notes-clip${latestNotesExpanded ? " expanded" : ""}`}>
+                      {renderReleaseBody(latestRel.body)}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      style={{ marginTop: 8 }}
+                      onClick={() => setLatestNotesExpanded((v) => !v)}
+                    >
+                      {latestNotesExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                      <span>
+                        {latestNotesExpanded
+                          ? tr("Összecsukás", "Collapse")
+                          : tr("Teljes jegyzék megjelenítése", "Show full release notes")}
+                      </span>
+                    </button>
                   </div>
                 )}
               </KitCard>
@@ -4919,7 +4954,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             >
                               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                 <code>{rb.version}</code>
-                                <span className="pill-badge muted">{rb.kind}</span>
+                                <span className="pill-badge muted">
+                                  {rb.kind === "auto"
+                                    ? tr("Automatikus", "Automatic")
+                                    : rb.kind === "manual"
+                                      ? tr("Kézi", "Manual")
+                                      : rb.kind === "backup"
+                                        ? tr("Mentés", "Backup")
+                                        : rb.kind}
+                                </span>
                                 <span className="muted-sm">
                                   {(rb.size_bytes / 1048576).toFixed(1)} MB ·{" "}
                                   {new Date(rb.saved_at_ms).toLocaleString(bcp47)}
@@ -5040,9 +5083,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 type="button"
                                 className="btn-xs"
                                 onClick={() => openExternalBrowserUrl(r.html_url)}
+                                title="GitHub"
                               >
                                 <ExternalLink size={11} />
-                                <span>{"GitHub"}</span>
+                                <span>{tr("Kiadási oldal", "Release page")}</span>
                               </button>
                               {r.body && (
                                 <button

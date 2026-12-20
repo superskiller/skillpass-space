@@ -7,8 +7,12 @@ import type {
 
 export const DAP_COMPANY_BLOCK_TITLE_HU =
   "A DÁP eAláírás céges és vállalkozói aláírásra nem használható";
+export const DAP_COMPANY_BLOCK_TITLE_EN =
+  "DÁP eSignature cannot be used for company or business signing";
 export const DAP_COMPANY_BLOCK_TEXT_HU =
   "A Digitális Állampolgárság Program (DÁP) eAláírása a Dáptv. alapján kizárólag magánszemélyként, magáncélú jognyilatkozatokhoz használható. Cégképviseleti, szervezeti vagy egyéni vállalkozói minőségben történő aláíráshoz válassz üzleti bizalmi szolgáltatót (Netlock, Microsec e-Szignó vagy FlintSign) — a másik fél ettől függetlenül továbbra is aláírhat magánszemélyként DÁP-pal.";
+export const DAP_COMPANY_BLOCK_TEXT_EN =
+  "Under the Hungarian DÁP Act (Dáptv.), DÁP eSignature may only be used by private individuals for personal legal statements. For company, organizational, or sole-proprietor signing, choose a business trust service provider (Netlock, Microsec e-Szignó, or FlintSign) — the counterparty may still sign as a private individual with DÁP.";
 
 export function clampNormCoord(v: number, min = 0, max = 1): number {
   if (!Number.isFinite(v)) return min;

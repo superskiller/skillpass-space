@@ -98,7 +98,7 @@ export const ContactCrmTimelineTab: React.FC<ContactCrmTimelineTabProps> = ({
 
         {dealValue > 0 && (
           <span className="pill-badge">
-            {dealValue.toLocaleString()} {dealCurrency || "HUF"}
+            {dealValue.toLocaleString(bcp47)} {dealCurrency || "HUF"}
           </span>
         )}
 

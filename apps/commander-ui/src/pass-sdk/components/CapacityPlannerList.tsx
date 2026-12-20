@@ -73,7 +73,7 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
   onToggleExpandDir,
   onRemoveRootSource,
 }) => {
-  const { tr, trf } = useI18n();
+  const { tr, trf, bcp47 } = useI18n();
   return (
   <>
     <div className="copypass-fit-toolbar">
@@ -226,7 +226,7 @@ export const CapacityPlannerList: React.FC<CapacityPlannerListProps> = ({
                 )}
               </div>
               <span className="copypass-item-files mono-num">
-                {item.file_count.toLocaleString()} {tr("fájl", "f")}
+                {item.file_count.toLocaleString(bcp47)} {tr("fájl", "f")}
               </span>
               <span className="copypass-item-size mono-num">
                 {fmtBytes(item.size_bytes)}

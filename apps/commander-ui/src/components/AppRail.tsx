@@ -198,8 +198,8 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("dashboard"),
     },
     filepass: {
-      label: t("shell.filepass"),
-      title: t("shell.filepass"),
+      label: "FilePass",
+      title: tr("FilePass (Kétpaneles fájlkezelő)", "FilePass (Dual-pane file manager)"),
       icon: <HardDrive size={18} />,
       onClick: () => onSelectApp("filepass"),
     },
@@ -230,7 +230,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("projectpass"),
     },
     notespass: {
-      label: tr("Jegyzetek", "Notes"),
+      label: "NotesPass",
       title: tr(
         "NotesPass (Keep jegyzetek és feladatlisták)",
         "NotesPass (Keep notes and checklists)"
@@ -257,7 +257,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("clippass"),
     },
     autopass: {
-      label: tr("Automatizmus", "Auto"),
+      label: "AutoPass",
       title: tr(
         "AutoPass (Automatizmusok és ütemezett feladatok)",
         "AutoPass (Automations and scheduled tasks)"
@@ -266,7 +266,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("autopass"),
     },
     sync: {
-      label: t("shell.sync"),
+      label: "SyncPass",
       title: t("shell.sync"),
       icon: <RefreshCw size={18} />,
       badge:
@@ -278,43 +278,43 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("sync"),
     },
     vault: {
-      label: t("shell.vault"),
+      label: "VaultPass",
       title: t("shell.vault"),
       icon: <Database size={18} />,
       onClick: onSelectVaultCatalog,
     },
     drives: {
-      label: t("shell.drives_short"),
+      label: "DrivePass",
       title: t("shell.drives"),
       icon: <Disc3 size={18} />,
       onClick: () => onSelectApp("drives"),
     },
     cloudpass: {
-      label: tr("Felhő", "Cloud"),
+      label: "CloudPass",
       title: "CloudPass (Google Drive, OneDrive, S3, R2, FTP/SFTP)",
       icon: <SuiteCloudIcon size={18} />,
       onClick: () => onSelectApp("cloudpass"),
     },
     talkpass: {
-      label: t("shell.talkpass"),
+      label: "TalkPass",
       title: t("shell.talkpass"),
       icon: <MessageSquare size={18} />,
       onClick: () => onSelectApp("talkpass"),
     },
     remotepass: {
-      label: t("shell.remote_short"),
+      label: "RemotePass",
       title: "RemotePass & NodePass",
       icon: <Monitor size={18} />,
       onClick: () => onSelectApp("remotepass"),
     },
     agentpass: {
-      label: t("shell.agentpass"),
+      label: "AgentPass",
       title: "AgentPass & MCP",
       icon: <Bot size={18} />,
       onClick: () => onSelectApp("agentpass"),
     },
     contactspass: {
-      label: tr("Kapcsolat", "Contacts"),
+      label: "ContactsPass",
       title: tr(
         "ContactsPass (Cégek, Emberek, Agentek, Szervezetek)",
         "ContactsPass (Companies, People, Agents, Organizations)"
@@ -323,7 +323,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("contactspass"),
     },
     organigrampass: {
-      label: tr("Szervezet", "Organigram"),
+      label: "OrganigramPass",
       title: tr(
         "OrganigramPass (Munkatársak, Beszállítók, Gépek & RolePass)",
         "OrganigramPass (Employees, Suppliers, Devices & RolePass)"
@@ -332,19 +332,19 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("organigrampass"),
     },
     queuepass: {
-      label: tr("Várólista", "Queue"),
+      label: "QueuePass",
       title: "QueuePass",
       icon: <SuiteNetworkIcon size={18} />,
       onClick: () => onSelectApp("queuepass"),
     },
     modelpass: {
-      label: tr("Modellek", "Models"),
+      label: tr("ModellPass", "ModelPass"),
       title: tr("ModellPass", "ModelPass"),
       icon: <SuiteBoxIcon size={18} />,
       onClick: () => onSelectApp("modelpass"),
     },
     monitorpass: {
-      label: tr("Monitor", "Monitor"),
+      label: "MonitorPass",
       title: "MonitorPass",
       icon: <Activity size={18} />,
       onClick: () => onSelectApp("monitorpass"),
@@ -368,7 +368,7 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("brainpass"),
     },
     anonimpass: {
-      label: tr("Anonimizáló", "Anonymize"),
+      label: "AnonimPass",
       title: tr("AnonimPass (PII & Üzleti Titok Anonimizáló, Kép/Videó & Arc-kockázó)", "AnonimPass (PII Anonymizer, Media Index & Face Pixelator)"),
       icon: <EyeOff size={18} />,
       onClick: () => onSelectApp("anonimpass"),
@@ -389,8 +389,8 @@ export const AppRail: React.FC<AppRailProps> = ({
       onClick: () => onSelectApp("webpass"),
     },
     hub: {
-      label: tr("Központ", "Hub"),
-      title: tr("Space Hub (Megosztás, Hibajegyek, Hírek)", "Space Hub (Share, Tickets, News)"),
+      label: "SharePass",
+      title: tr("SharePass Hub (Megosztás, Hibajegyek, Hírek)", "SharePass Hub (Share, Tickets, News)"),
       icon: <LayoutGrid size={18} />,
       onClick: () => onSelectApp("hub"),
     },
@@ -408,6 +408,8 @@ export const AppRail: React.FC<AppRailProps> = ({
     .map((appId) => ({ id: appId, item: registry[appId] }))
     .filter((entry) => Boolean(entry.item));
 
+  const localizedWsName = localizeBuiltinWorkspaceName(activeWorkspaceName, tr);
+
   return (
     <aside className="app-rail">
       {/* Compact Workspace Favorites Switcher Pill */}
@@ -416,10 +418,10 @@ export const AppRail: React.FC<AppRailProps> = ({
           type="button"
           className="rail-ws-pill"
           onClick={handleCycleWorkspace}
-          title={trf("Munkatér kedvencei: {0} (kattints a váltáshoz)", "Workspace favorites: {0} (click to switch)", [activeWorkspaceName])}
+          title={trf("Munkatér kedvencei: {0} (kattints a váltáshoz)", "Workspace favorites: {0} (click to switch)", [localizedWsName])}
         >
-          <span className="rail-ws-dot">{activeWorkspaceName.slice(0, 2).toUpperCase()}</span>
-          <span className="rail-ws-label">{localizeBuiltinWorkspaceName(activeWorkspaceName, tr)}</span>
+          <span className="rail-ws-dot">{localizedWsName.slice(0, 2).toUpperCase()}</span>
+          <span className="rail-ws-label">{localizedWsName}</span>
         </button>
       )}
 

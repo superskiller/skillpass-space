@@ -32,7 +32,7 @@ import {
 import { api, getGlobalShortcuts, isMobileStoreBuild, openExternalBrowserUrl, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
-import { getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
+import { getLocalizedModuleName, getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
 import {
   loadCustomWebApps,
   saveCustomWebApps,
@@ -511,14 +511,13 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   const hasNewUpdate = Boolean(
     !capabilities.storeMobileRestricted && updateStatus?.update_available
   );
-  const activeAppLabel =
-    activeApp === "dashboard"
-      ? tr("Áttekintés", "Overview")
-      : PASS_MODULE_REGISTRY[activeApp]?.passName || activeApp;
+  const activeAppLabel = getLocalizedModuleName(PASS_MODULE_REGISTRY[activeApp], tr);
   const activeMobileAppLabel =
     activeApp === "dashboard"
       ? tr("Áttekintés", "Overview")
-      : MOBILE_APP_TITLES[activeApp] || "Space Hub";
+      : activeApp === "modelpass"
+        ? tr("ModellPass", "ModelPass")
+        : MOBILE_APP_TITLES[activeApp] || "SharePass";
 
   if (isMobile) {
     return (
@@ -1030,7 +1029,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               const isActive = ws.id === activeWorkspaceId;
               const badgeColor = ws.color || WS_BADGE_COLORS[idx % WS_BADGE_COLORS.length];
               const favCount = favoritesByWorkspace[ws.id]?.length ?? 6;
-              const initial = (ws.name.trim()[0] || "W").toUpperCase();
+              const localizedWs = localizeBuiltinWorkspaceName(ws.name, tr);
+              const initial = (localizedWs.trim()[0] || "W").toUpperCase();
               const openWsEdit = () => {
                 setEditingWsId(ws.id);
                 setEditWsName(ws.name);
@@ -1134,7 +1134,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               title={tr("Marketplace & Munkaterek", "Marketplace & Workspaces")}
             >
               <SlidersHorizontal size={12} />
-              <span>{tr("Lego", "Lego")}</span>
+              <span>{tr("Modulok", "Modules")}</span>
             </button>
           </div>
 
@@ -1306,7 +1306,12 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           title={tr("Munkatér sáv visszakapcsolása", "Show workspace bar")}
         >
           <ChevronDown size={11} />
-          <span>{workspaces.find((w) => w.id === activeWorkspaceId)?.name || "Workspace"}</span>
+          <span>
+            {(() => {
+              const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
+              return activeWs ? localizeBuiltinWorkspaceName(activeWs.name, tr) : tr("Munkatér", "Workspace");
+            })()}
+          </span>
         </button>
       )}
     </div>

@@ -732,7 +732,7 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
                   </select>
                 </label>
                 <label className="task-modal-field">
-                  <span>Min RAM (GB)</span>
+                  <span>{tr("Min. RAM (GB)", "Min RAM (GB)")}</span>
                   <input
                     type="number"
                     min={1}

@@ -29,8 +29,9 @@ import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { SkillPassLogo } from "../components/SkillPassLogo";
 import { STORE_CATALOG, type StoreItemKind } from "../components/StoreModal";
 import type { SettingsTab } from "../components/SettingsModal";
+import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { useI18n } from "../i18n/I18nContext";
-import { PASS_MODULE_REGISTRY } from "../pass-sdk";
+import { getLocalizedModuleName, PASS_MODULE_REGISTRY } from "../pass-sdk";
 import { APP_VERSION_FALLBACK } from "../utils/appVersion";
 import { AppIconBadge } from "../utils/appIcons";
 import type {
@@ -243,14 +244,19 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
 
   const filteredModules = useMemo(
     () =>
-      allModules.filter(
-        (m) =>
-          !qLower ||
+      allModules.filter((m) => {
+        if (!qLower) return true;
+        const localizedName = getLocalizedModuleName(m, tr).toLowerCase();
+        const localizedDesc = tr(m.descriptionHu, m.descriptionEn).toLowerCase();
+        return (
           m.passName.toLowerCase().includes(qLower) ||
+          localizedName.includes(qLower) ||
+          localizedDesc.includes(qLower) ||
           m.descriptionHu.toLowerCase().includes(qLower) ||
           m.descriptionEn.toLowerCase().includes(qLower)
-      ),
-    [allModules, qLower]
+        );
+      }),
+    [allModules, qLower, tr]
   );
 
   const installedRegistryWebApps = useMemo<EcosystemWebApp[]>(() => {
@@ -681,7 +687,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       }}
                     >
                       <span className="sp-mobile-ws-dot" style={{ background: dotColor }} />
-                      <span>{ws.name}</span>
+                      <span>{localizeBuiltinWorkspaceName(ws.name, tr)}</span>
                     </button>
                   );
                 })}
@@ -706,11 +712,11 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           onClick={() =>
                             onApplyFavoritePreset(
                               ["filepass", "drives", "sync", "vault", "projectpass"],
-                              "Core 5"
+                              tr("Alap 5", "Core 5")
                             )
                           }
                         >
-                          {"Core 5"}
+                          {tr("Alap 5", "Core 5")}
                         </button>
                         <button
                           type="button"
@@ -769,7 +775,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                         >
                           <AppIconBadge appId={mod.id} size="md" active={isActive} />
                           <span className="sp-deck-mod-text">
-                            <strong className="truncate">{mod.passName}</strong>
+                            <strong className="truncate">{getLocalizedModuleName(mod, tr)}</strong>
                             <span className="muted-sm truncate">
                               {webBlocked
                                 ? tr("Desktop app szükséges", "Desktop app required")
@@ -859,7 +865,9 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           <Globe size={13} color="#2563eb" />
                         )}
                         <div className="sp-deck-web-meta">
-                          <strong className="truncate">{app.name}</strong>
+                          <strong className="truncate">
+                            {app.nameHu && app.nameEn ? tr(app.nameHu, app.nameEn) : app.name}
+                          </strong>
                           <span className="muted-sm truncate">
                             {app.domain} · {tr(app.tagHu, app.tagEn)}
                           </span>
@@ -909,7 +917,9 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           >
                             <ShoppingBag size={13} color="#ea580c" />
                             <div className="sp-deck-web-meta">
-                              <strong className="truncate">{shop.name}</strong>
+                              <strong className="truncate">
+                                {shop.nameHu && shop.nameEn ? tr(shop.nameHu, shop.nameEn) : shop.name}
+                              </strong>
                               <span className="muted-sm truncate">
                                 {tr(shop.tagHu, shop.tagEn)}
                               </span>
@@ -1096,7 +1106,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       <div key={p.endpoint_id} className="sp-deck-vol-row">
                         <span className="truncate">{p.device_name}</span>
                         <span className={`pill-badge ${p.online ? "ok" : ""}`}>
-                          {p.online ? "Online" : "Offline"}
+                          {p.online ? tr("Online", "Online") : tr("Offline", "Offline")}
                         </span>
                       </div>
                     ))}
@@ -1137,7 +1147,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       {liveRegistrySource === "live"
                         ? tr("Registry: Élő", "Registry: Live")
                         : liveRegistrySource === "cache"
-                          ? "Registry: Cache"
+                          ? tr("Registry: Gyorsítótár", "Registry: Cache")
                           : tr("Registry: Offline", "Registry: Offline")}
                     </span>
                   )}
@@ -1186,7 +1196,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                     className={`pill-badge clickable ${ws.id === activeWorkspaceId ? "ok" : ""}`}
                     onClick={() => onSelectWorkspace(ws)}
                   >
-                    {ws.name}
+                    {localizeBuiltinWorkspaceName(ws.name, tr)}
                   </button>
                 ))}
               </div>

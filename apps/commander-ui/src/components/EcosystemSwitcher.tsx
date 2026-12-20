@@ -100,6 +100,8 @@ const ECOSYSTEM_APPS = [
   },
   {
     name: "AI Agentek a Gyakorlatban",
+    nameHu: "AI Agentek a Gyakorlatban",
+    nameEn: "AI Agents in Practice",
     domain: "app.aiagentekagyakorlatban.hu",
     url: "https://app.aiagentekagyakorlatban.hu",
     tagHu: "Gyakorlat",
@@ -557,11 +559,11 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                       onClick={() =>
                         onApplyFavoritePreset(
                           ["filepass", "drives", "sync", "vault", "projectpass"],
-                          "Core 5"
+                          tr("Alap 5", "Core 5")
                         )
                       }
                     >
-                      {"Core 5"}
+                      {tr("Alap 5", "Core 5")}
                     </button>
                     <button
                       type="button"
@@ -735,7 +737,11 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
                   >
                     <Globe size={14} />
                     <div className="eco-site-meta">
-                      <strong>{site.name}</strong>
+                      <strong>
+                        {"nameHu" in site && "nameEn" in site && site.nameHu && site.nameEn
+                          ? tr(site.nameHu, site.nameEn)
+                          : site.name}
+                      </strong>
                       <span>{site.domain}</span>
                     </div>
                     <span className="pill-badge">

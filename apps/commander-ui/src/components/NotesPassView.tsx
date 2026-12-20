@@ -3231,7 +3231,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
 
               {selectedPromoteBoards.length > 0 && (
                 <label className="task-modal-field">
-                  <span>Kanban Board</span>
+                  <span>{tr("Kanban tábla", "Kanban Board")}</span>
                   <select
                     value={promoteBoardId}
                     onChange={(e) => {

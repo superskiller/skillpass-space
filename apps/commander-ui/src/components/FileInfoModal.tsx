@@ -115,7 +115,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
             <div className="info-val">
               {entry.is_dir
                 ? "—"
-                : `${fmtBytes(info?.size ?? entry.size)} (${(info?.size ?? entry.size).toLocaleString()} B)`}
+                : `${fmtBytes(info?.size ?? entry.size)} (${(info?.size ?? entry.size).toLocaleString(bcp47)} B)`}
             </div>
 
             <div className="info-label">{tr("Módosítva", "Modified")}</div>
@@ -124,7 +124,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
             {info?.line_count != null && (
               <>
                 <div className="info-label">{tr("Sorok száma", "Line count")}</div>
-                <div className="info-val">{info.line_count.toLocaleString()}</div>
+                <div className="info-val">{info.line_count.toLocaleString(bcp47)}</div>
               </>
             )}
 

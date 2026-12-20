@@ -54,7 +54,7 @@ def assert_localized_shell_and_notes(browser, base_url: str, lang: str, expected
     assert doc_dir == expected_dir, f"[{lang}] Expected <html dir='{expected_dir}'>, got: {doc_dir}"
 
     # Verify Topbar + Left Rail + Widget strip localized strings (using exact phrase dictionary)
-    shell_keys = ["This workspace", "Everywhere", "New workspace", "Contacts"]
+    shell_keys = ["This workspace", "Everywhere", "New workspace", "Overview"]
     body_text = page.locator("body").inner_text()
     for en_key in shell_keys:
         translated = phrases.get(en_key)
@@ -380,7 +380,9 @@ def main() -> int:
                 assert wpage.evaluate("document.documentElement.lang") == "zh-CN", "Workspace switch reverted language from zh-CN!"
                 zh_phrases = load_phrases("zh")
                 rail_text = wpage.locator("aside.app-rail").inner_text()
-                assert zh_phrases["Notes"] in rail_text or "Notes" not in rail_text, "AppRail Notes label was not localized in zh!"
+                assert zh_phrases["Overview"] in rail_text, "AppRail Overview label was not localized in zh!"
+                ws_strip_text = wpage.locator(".sp-ws-strip").inner_text()
+                assert zh_phrases["Drive"] in ws_strip_text, "Built-in Drive workspace name was not localized in zh!"
                 assert_no_alerts_or_errors(wpage, w_errors, "Workspace Switch Language Persistence (zh)")
                 print("PASS: Workspace switch preserves selected language (zh-CN) & localizes built-in labels")
                 wctx.close()

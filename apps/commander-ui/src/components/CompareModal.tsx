@@ -498,7 +498,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                                   setTab("files");
                                 }}
                               >
-                                Diff
+                                {tr("Eltérés", "Diff")}
                               </button>
                             )}
                         </td>
@@ -562,10 +562,10 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   checked={forceHex}
                   onChange={(e) => setForceHex(e.target.checked)}
                 />
-                <span>Hex Diff</span>
+                <span>{tr("Hex eltérés", "Hex Diff")}</span>
               </label>
               <button className="btn-sm primary" disabled={busy} onClick={runFileDiff}>
-                Diff
+                {tr("Eltérés", "Diff")}
               </button>
             </div>
 
@@ -586,7 +586,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     <table className="sync-table">
                       <thead>
                         <tr>
-                          <th>Offset</th>
+                          <th>{tr("Eltolás", "Offset")}</th>
                           <th>{fileDiff.left_name}</th>
                           <th>{fileDiff.right_name}</th>
                         </tr>

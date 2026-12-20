@@ -130,7 +130,7 @@ export const InspectorPane: React.FC<InspectorPaneProps> = ({
                 ) : (
                   <FileText size={28} />
                 )}
-                <span>{entry.extension.toUpperCase() || "FILE"}</span>
+                <span>{entry.extension.toUpperCase() || tr("FÁJL", "FILE")}</span>
               </div>
             )}
           </div>
@@ -156,17 +156,17 @@ export const InspectorPane: React.FC<InspectorPaneProps> = ({
               <span>3-2-1</span>
               <span>
                 {entry.badges.redundancy === "green_three_plus"
-                  ? "🟢 3+ copies"
+                  ? tr("🟢 3+ másolat", "🟢 3+ copies")
                   : entry.badges.redundancy === "yellow_two_copies"
-                    ? "🟡 2 copies"
+                    ? tr("🟡 2 másolat", "🟡 2 copies")
                     : entry.badges.redundancy === "red_one_copy"
-                      ? "🔴 1 copy"
-                      : "⚪ Local"}
+                      ? tr("🔴 1 másolat", "🔴 1 copy")
+                      : tr("⚪ Helyi", "⚪ Local")}
               </span>
             </div>
             {entry.badges.share_mode && (
               <div className="inspector-meta-row">
-                <span>P2P Sync</span>
+                <span>{t("shell.sync")}</span>
                 <code>{entry.badges.share_mode}</code>
               </div>
             )}

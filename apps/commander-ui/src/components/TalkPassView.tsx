@@ -2950,7 +2950,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                               )}
                               {status === "mesh_synced" && (
                                 <span className="talk-v2-delivery mesh">
-                                  <Clock size={11} /> Sync
+                                  <Clock size={11} /> {tr("Szinkron", "Sync")}
                                 </span>
                               )}
                             </div>

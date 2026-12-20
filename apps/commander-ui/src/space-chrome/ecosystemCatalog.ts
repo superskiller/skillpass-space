@@ -67,6 +67,8 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
   {
     id: "eco-aiagentek",
     name: "AI Agentek a Gyakorlatban",
+    nameHu: "AI Agentek a Gyakorlatban",
+    nameEn: "AI Agents in Practice",
     domain: "app.aiagentekagyakorlatban.hu",
     url: "https://app.aiagentekagyakorlatban.hu",
     tagHu: "Gyakorlat",
@@ -118,6 +120,8 @@ export const ECOSYSTEM_WEBSHOPS: EcosystemWebApp[] = [
   {
     id: "shop-space-storage",
     name: "SkillPass Tárhely & Kredit",
+    nameHu: "SkillPass Tárhely & Kredit",
+    nameEn: "SkillPass Storage & Credits",
     domain: "app.skillpass.space",
     url: "https://app.skillpass.space/tarhely/#vasarlas",
     tagHu: "Felhő tárhely & Space Kredit (zárt, nem átruházható keret)",
@@ -130,6 +134,8 @@ export const ECOSYSTEM_WEBSHOPS: EcosystemWebApp[] = [
   {
     id: "shop-superskiller-store",
     name: "SuperSkiller Hardware & Kiadványok",
+    nameHu: "SuperSkiller Hardware & Kiadványok",
+    nameEn: "SuperSkiller Hardware & Books",
     domain: "superskiller.com",
     url: "https://superskiller.com",
     tagHu: "Fizikai eszközök & könyvek",

@@ -2036,7 +2036,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
                       )}
                       {onOpenOrganigramPass && (
                         <button type="button" className="btn-xs" onClick={onOpenOrganigramPass}>
-                          <Network size={12} /> Organigram
+                          <Network size={12} /> {tr("Szervezet", "Organigram")}
                         </button>
                       )}
                       {onOpenRolePass && (

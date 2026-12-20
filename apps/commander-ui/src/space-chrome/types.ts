@@ -20,6 +20,8 @@ export type EcosystemEmbedMode = "iframe" | "native_window" | "external";
 export interface EcosystemWebApp {
   id: string;
   name: string;
+  nameHu?: string;
+  nameEn?: string;
   domain: string;
   url: string;
   tagHu: string;

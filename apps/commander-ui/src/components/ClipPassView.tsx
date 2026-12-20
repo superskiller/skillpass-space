@@ -405,7 +405,7 @@ export const ClipPassView: React.FC<ClipPassViewProps> = ({
             </button>
             {onOpenStore && (
               <button className="btn-sm" onClick={onOpenStore}>
-                <Store size={13} /> Marketplace
+                <Store size={13} /> {tr("Piactér", "Marketplace")}
               </button>
             )}
             {onClose && (

@@ -819,7 +819,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   value={secKind}
                   onChange={(e) => setSecKind(e.target.value)}
                 >
-                  <option value="ai_api">AI API Key (BYOK)</option>
+                  <option value="ai_api">{tr("AI API kulcs (BYOK)", "AI API Key (BYOK)")}</option>
                   <option value="ssh_key">{tr("SSH / SFTP Kulcs", "SSH / SFTP Key")}</option>
                   <option value="folder_key">{tr("Mappakulcs (FP-FLD)", "Folder Key (FP-FLD)")}</option>
                   <option value="server_cred">{tr("Szerver jelszó / token", "Server password / token")}</option>
@@ -1229,7 +1229,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 </div>
               </div>
               <span className="pill-badge">
-                {sessionStatus?.storage_backend || "OS Keychain"}
+                {sessionStatus?.storage_backend || tr("OS Kulcstartó", "OS Keychain")}
               </span>
             </div>
 
@@ -1288,7 +1288,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                         {sessionStatus.user?.email || "—"} · <code>{sessionStatus.user?.sub}</code>
                       </div>
                       <div style={{ fontSize: 11, opacity: 0.65, marginTop: 2 }}>
-                        Refresh token:{" "}
+                        {tr("Frissítési token:", "Refresh token:")}{" "}
                         {sessionStatus.has_refresh_token
                           ? sessionStatus.storage_backend
                           : tr("Memória", "Memory")}

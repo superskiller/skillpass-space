@@ -299,6 +299,10 @@
     "{0} riasztás",
     "Core UI"
   ],
+  "{0} App · {1} Home": [
+    "{0} app · {1} mappa",
+    "AgentPass"
+  ],
   "{0} authorized users": [
     "{0} engedélyezett felhasználó",
     "Core UI"
@@ -423,6 +427,10 @@
     "{0} MB letöltve",
     "Settings & Auth"
   ],
+  "{0} MCP tool": [
+    "{0} MCP eszköz",
+    "AgentPass"
+  ],
   "{0} MCP tool(s)": [
     "{0} MCP eszköz",
     "Core UI"
@@ -499,6 +507,10 @@
     "{0} titok",
     "Core UI"
   ],
+  "{0} session/log": [
+    "{0} munkamenet/napló",
+    "AgentPass"
+  ],
   "{0} sets X-Frame-Options / CSP frame-ancestors.": [
     "{0} letiltotta az iframe beágyazást (X-Frame-Options / CSP).",
     "SpaceDeck & Store"
@@ -506,6 +518,10 @@
   "{0} shards executed ({1} P2P, {2} local).": [
     "{0} szelet lefuttatva ({1} P2P, {2} helyi).",
     "QueuePass"
+  ],
+  "{0} skill": [
+    "{0} készség",
+    "AgentPass"
   ],
   "{0} snapshots · {1} cloud logs": [
     "{0} mentés · {1} felhőbejegyzés",
@@ -987,6 +1003,10 @@
     "⚡ Csatlakozás",
     "RemotePass"
   ],
+  "⚪ Local": [
+    "⚪ Helyi",
+    "Core UI"
+  ],
   "✅ Copy complete: {{transfer_name}} ({{file_count}} files, {{size_mb}} MB)": [
     "✅ Másolás kész: {{transfer_name}} ({{file_count}} fájl, {{size_mb}} MB)",
     "AutoPass"
@@ -1083,6 +1103,10 @@
     "🔒 SuperAdmin (Privát)",
     "SpaceDeck & Store"
   ],
+  "🔴 1 copy": [
+    "🔴 1 másolat",
+    "Core UI"
+  ],
   "🗺️ Spatial Layout": [
     "🗺️ Valós elrendezés",
     "RemotePass"
@@ -1098,6 +1122,14 @@
   "🛡️ Backup Only": [
     "🛡️ Csak Backup",
     "CloudPass"
+  ],
+  "🟡 2 copies": [
+    "🟡 2 másolat",
+    "Core UI"
+  ],
+  "🟢 3+ copies": [
+    "🟢 3+ másolat",
+    "Core UI"
   ],
   "0 external traffic": [
     "0 külső forgalom",
@@ -2067,6 +2099,10 @@
     "AI Agentek",
     "ContactsPass"
   ],
+  "AI Agents in Practice": [
+    "AI Agentek a Gyakorlatban",
+    "SpaceDeck & Store"
+  ],
   "AI agents, squads and MCP tool integrations": [
     "AI agentek, csapatok (Squads) és MCP integrációk",
     "Core UI"
@@ -2078,6 +2114,10 @@
   "AI Analyst (Read-only)": [
     "AI Elemző (Csak olvasás)",
     "SpaceDeck & Store"
+  ],
+  "AI API Key (BYOK)": [
+    "AI API kulcs (BYOK)",
+    "Core UI"
   ],
   "AI Assistant": [
     "AI asszisztens",
@@ -2142,6 +2182,10 @@
   "AI quota:": [
     "AI keret:",
     "ContactsPass"
+  ],
+  "AI Research & Learning DB": [
+    "AI Kutató & Tanuló Adatbázis",
+    "Core UI"
   ],
   "AI Research & Protected Learning DB Workspace": [
     "AI Kutató & Tanuló Adatbázis Munkatér",
@@ -2451,6 +2495,10 @@
     "Egy egész munkatér (appok + widgetek + jogosultsági profilok + adatforrás védelmi szabályok) 1 kattintással exportálható Marketplace sablonnak.",
     "SpaceDeck & Store"
   ],
+  "An error occurred during update.": [
+    "A frissítés során hiba történt.",
+    "Settings & Auth"
+  ],
   "An unexpected rendering error occurred.": [
     "Váratlan megjelenítési hiba történt.",
     "Core UI"
@@ -2489,6 +2537,10 @@
   ],
   "Android Bubble settings": [
     "Android Buborék beállítások",
+    "Settings & Auth"
+  ],
+  "Android Bubbles API (Play Safe)": [
+    "Android Bubbles API (Play-kompatibilis)",
     "Settings & Auth"
   ],
   "Android Chat Bubbles enabled. Allow bubbles in system settings if prompted.": [
@@ -2530,10 +2582,6 @@
   "AnonimPass PII & .md Batch": [
     "AnonimPass PII & .md köteg",
     "QueuePass"
-  ],
-  "Anonymize": [
-    "Anonimizáló",
-    "Core UI"
   ],
   "Anonymize & .md Export (AnonimPass)…": [
     "Anonimizálás & MD átírás (AnonimPass)…",
@@ -3019,10 +3067,6 @@
     "Használatra jogosult felhasználók",
     "Core UI"
   ],
-  "Auto": [
-    "Automatizmus",
-    "Core UI"
-  ],
   "Auto backup": [
     "Automatikus mentés",
     "Settings & Auth"
@@ -3090,6 +3134,10 @@
   "Automated Overdue Signature Reminders": [
     "Automatikus lejárt aláírási emlékeztetők",
     "Core UI"
+  ],
+  "Automatic": [
+    "Automatikus",
+    "Settings & Auth"
   ],
   "Automatic (Recommended)": [
     "Automatikus (Ajánlott)",
@@ -3312,8 +3360,8 @@
     "Core UI"
   ],
   "Bearer Token": [
-    "Bearer Token",
-    "Core UI"
+    "Bearer token",
+    "AgentPass"
   ],
   "Bearer Token / Key": [
     "Bearer Token / Kulcs",
@@ -3602,6 +3650,10 @@
   "Bubble ON": [
     "Buborék BE",
     "TalkPass & AI"
+  ],
+  "Bucket": [
+    "Tároló (Bucket)",
+    "CloudPass"
   ],
   "Budget / Hours": [
     "Költségkeret / Órakeret",
@@ -5371,6 +5423,10 @@
     "Korall",
     "NotesPass"
   ],
+  "Core 5": [
+    "Alap 5",
+    "SpaceDeck & Store"
+  ],
   "Core Certified": [
     "Alap · Hitelesített",
     "SpaceDeck & Store"
@@ -5631,6 +5687,10 @@
     "Mappa létrehozása…",
     "Core UI"
   ],
+  "Creating local rollback backup…": [
+    "Helyi visszaállási pont mentése…",
+    "Settings & Auth"
+  ],
   "Creating partner invite…": [
     "Partner meghívó létrehozása…",
     "Core UI"
@@ -5638,6 +5698,10 @@
   "Creating…": [
     "Létrehozás…",
     "Settings & Auth"
+  ],
+  "Creative & Agency Workspace": [
+    "Kreatív & Ügynökségi Munkatér",
+    "Core UI"
   ],
   "Creative & Agency Workspace Template": [
     "Kreatív & Ügynökségi Munkatér Sablon",
@@ -5923,6 +5987,10 @@
     "Daemon & Kapcsolat",
     "Settings & Auth"
   ],
+  "Daemon Online": [
+    "Háttérszolgáltatás online",
+    "Core UI"
+  ],
   "Daily": [
     "Naponta",
     "AutoPass"
@@ -6052,7 +6120,7 @@
     "Core UI"
   ],
   "Default": [
-    "Saját",
+    "Alapértelmezett",
     "ClipPass"
   ],
   "Default (no color)": [
@@ -6318,6 +6386,10 @@
   "Desktop Apps & Folders": [
     "Asztali Appok & Mappák",
     "AgentPass"
+  ],
+  "Desktop Overlay + Push": [
+    "Asztali lebegő ablak + Push",
+    "Settings & Auth"
   ],
   "Destination drive / folder:": [
     "Cél meghajtó / mappa:",
@@ -6839,6 +6911,10 @@
     "Letöltés a böngészőn keresztül",
     "Core UI"
   ],
+  "Downloading installer…": [
+    "Telepítő letöltése…",
+    "Settings & Auth"
+  ],
   "Downloads": [
     "Letöltések",
     "Core UI"
@@ -6889,6 +6965,10 @@
   ],
   "Drawn": [
     "Kézírás",
+    "Core UI"
+  ],
+  "Drive": [
+    "Meghajtók",
     "Core UI"
   ],
   "Drive Color": [
@@ -7605,7 +7685,7 @@
   ],
   "Endpoint URL": [
     "Végpont URL",
-    "Core UI"
+    "AgentPass"
   ],
   "Endpoint URL (optional)": [
     "Végpont URL (opcionális)",
@@ -8143,6 +8223,10 @@
     "Nem sikerült menteni a munkatér módosításait.",
     "Core UI"
   ],
+  "Fal.ai (Flux / Kling Video / Whisper)": [
+    "Fal.ai (Flux / Kling Videó / Whisper)",
+    "AgentPass"
+  ],
   "Fallback Model": [
     "Átváltás fallback modellre",
     "AgentPass"
@@ -8210,6 +8294,10 @@
   "File": [
     "Fájl",
     "NotesPass"
+  ],
+  "FILE": [
+    "FÁJL",
+    "Core UI"
   ],
   "File / Folder": [
     "Fájl / Mappa",
@@ -8321,6 +8409,10 @@
   ],
   "FilePass": [
     "FilePass",
+    "Core UI"
+  ],
+  "FilePass (Dual-pane file manager)": [
+    "FilePass (Kétpaneles fájlkezelő)",
     "Core UI"
   ],
   "FilePass active:": [
@@ -8903,6 +8995,10 @@
     "Általános",
     "AgentPass"
   ],
+  "General · SkillPass Space": [
+    "Általános · SkillPass Space",
+    "Core UI"
+  ],
   "General / No Project": [
     "Általános / Projekt nélkül",
     "AgentPass"
@@ -9011,6 +9107,10 @@
     "Google Drive beállítás weben (Google Cloud Console)",
     "CloudPass"
   ],
+  "Google Gemini Free Tier": [
+    "Google Gemini ingyenes keret",
+    "AgentPass"
+  ],
   "Gossip sync": [
     "Mesh szinkron",
     "Settings & Auth"
@@ -9086,6 +9186,10 @@
   "Grid & Thumbnails": [
     "Rács / Kép előnézet",
     "Core UI"
+  ],
+  "Groq Free Tier": [
+    "Groq ingyenes keret",
+    "AgentPass"
   ],
   "group": [
     "csoport",
@@ -9239,6 +9343,10 @@
     "Hetzner 3× biztonság (dupla Space Kredit)",
     "DrivePass"
   ],
+  "Hex Diff": [
+    "Hex eltérés",
+    "Core UI"
+  ],
   "Hidden": [
     "Rejtett",
     "ContactsPass"
@@ -9359,6 +9467,10 @@
     "Helyi gép",
     "ContactsPass"
   ],
+  "Host / Endpoint": [
+    "Kiszolgáló / Végpont",
+    "CloudPass"
+  ],
   "Host / User": [
     "Gép / Fiók",
     "CopyPass"
@@ -9366,6 +9478,10 @@
   "Host capacity (MonitorPass): {0} · {1} GB RAM · {2}": [
     "Gazdagép kapacitás (MonitorPass): {0} · {1} GB RAM · {2}",
     "Core UI"
+  ],
+  "Host:": [
+    "Kiszolgáló:",
+    "CloudPass"
   ],
   "hosts": [
     "gép",
@@ -9467,13 +9583,13 @@
     "Magyar szivárgás: {0}",
     "Settings & Auth"
   ],
-  "Hub": [
-    "Központ",
-    "Core UI"
-  ],
   "hub center share news tickets": [
     "hub központ megosztás hírek jegyek",
     "Core UI"
+  ],
+  "HuggingFace Inference (Free)": [
+    "HuggingFace Inference (ingyenes)",
+    "AgentPass"
   ],
   "Human Approval": [
     "Emberi jóváhagyás",
@@ -9983,6 +10099,10 @@
     "Telepített szoftverek ({0})",
     "Core UI"
   ],
+  "Installing and restarting…": [
+    "Telepítés és újraindítás…",
+    "Settings & Auth"
+  ],
   "Instant P2P Sync": [
     "Azonnali P2P Sync",
     "AutoPass"
@@ -10216,8 +10336,8 @@
     "Settings & Auth"
   ],
   "Kanban Board": [
-    "Kanban board",
-    "Core UI"
+    "Kanban tábla",
+    "NotesPass"
   ],
   "Kanban Boards": [
     "Kanban boardok",
@@ -10481,10 +10601,6 @@
   ],
   "Legitimate Interest": [
     "Jogos érdek",
-    "Core UI"
-  ],
-  "Lego": [
-    "Lego",
     "Core UI"
   ],
   "less": [
@@ -11283,6 +11399,10 @@
     "macOS Finder Quick Action szkript a vágólapra másolva!",
     "CopyPass"
   ],
+  "macOS Floating Dock + Notification Center": [
+    "macOS Lebegő Dokk + Értesítési Központ",
+    "Settings & Auth"
+  ],
   "macOS Permissions Setup (Screen Recording & Accessibility)": [
     "macOS Jogosultságok Beállítása (Képernyőfelvétel & Accessibility)",
     "RemotePass"
@@ -11739,6 +11859,10 @@
     "Min internet sávszélesség (Mbps)",
     "Core UI"
   ],
+  "Min RAM (GB)": [
+    "Min. RAM (GB)",
+    "ModelPass"
+  ],
   "Mirror Drive with CopyPass": [
     "Meghajtó tükrözése CopyPass-szal",
     "DrivePass"
@@ -11871,8 +11995,8 @@
     "modul",
     "SpaceDeck & Store"
   ],
-  "Monitor": [
-    "Monitor",
+  "Modules": [
+    "Modulok",
     "Core UI"
   ],
   "monitor cpu ram disk network speed test alerts security av eset": [
@@ -13303,6 +13427,10 @@
     "Ki",
     "Settings & Auth"
   ],
+  "OFF": [
+    "KI",
+    "Settings & Auth"
+  ],
   "OFF · Enable": [
     "KI · Bekapcsolás",
     "Core UI"
@@ -13345,7 +13473,7 @@
   ],
   "Offline": [
     "Offline",
-    "Core UI"
+    "DrivePass"
   ],
   "Offline · 0 B": [
     "Offline · 0 B",
@@ -13381,6 +13509,10 @@
   ],
   "Offline Shield Active (0 internet) · Space Deck": [
     "Offline Pajzs aktív (0 külső internet) · Space Deck",
+    "Core UI"
+  ],
+  "Offset": [
+    "Eltolás",
     "Core UI"
   ],
   "Ollama Local URL": [
@@ -13454,6 +13586,10 @@
   "once — macOS applies new screen recording permissions only after a restart.": [
     "appot — a macOS csak újraindítás után érvényesíti az új képernyőfelvételi engedélyt.",
     "RemotePass"
+  ],
+  "online": [
+    "online",
+    "Core UI"
   ],
   "Online": [
     "Online",
@@ -13875,6 +14011,10 @@
     "SkillPass.ID belépés megnyitva...",
     "Core UI"
   ],
+  "OpenRouter (:free + Router)": [
+    "OpenRouter (:free + Router)",
+    "AgentPass"
+  ],
   "Opens pre-filled invitation email": [
     "Előkészített meghívó levél megnyitása",
     "Core UI"
@@ -13981,7 +14121,7 @@
   ],
   "Organigram": [
     "Szervezet",
-    "Core UI"
+    "ContactsPass"
   ],
   "Organigram Department": [
     "Organigram osztály",
@@ -14058,6 +14198,10 @@
   "OS context menu installed!": [
     "Rendszer jobbklikk menü telepítve!",
     "CopyPass"
+  ],
+  "OS Keychain": [
+    "OS Kulcstartó",
+    "Core UI"
   ],
   "OTHER NOTES": [
     "EGYÉB JEGYZETEK",
@@ -14847,6 +14991,10 @@
     "Külön ablak",
     "Core UI"
   ],
+  "Port": [
+    "Port",
+    "CloudPass"
+  ],
   "Portal access mode": [
     "Portál hozzáférési mód",
     "Core UI"
@@ -15427,10 +15575,6 @@
     "Minőségellenőrzés",
     "Core UI"
   ],
-  "Queue": [
-    "Várólista",
-    "Core UI"
-  ],
   "Queue (sequential)": [
     "Sorba állítás (egymás után)",
     "CopyPass"
@@ -15695,6 +15839,10 @@
     "Kész! Ezt küldd el a partnernek:",
     "Core UI"
   ],
+  "Ready! The application is restarting.": [
+    "Kész! Az alkalmazás újraindul.",
+    "Settings & Auth"
+  ],
   "Reason / Comment": [
     "Indoklás / Megjegyzés",
     "Core UI"
@@ -15863,6 +16011,10 @@
     "Telemetria frissítése",
     "Core UI"
   ],
+  "Refresh token:": [
+    "Frissítési token:",
+    "Core UI"
+  ],
   "Region": [
     "Régió",
     "CloudPass"
@@ -15903,6 +16055,10 @@
     "Cégjegyzék státusz",
     "Core UI"
   ],
+  "Registry: Cache": [
+    "Registry: Gyorsítótár",
+    "SpaceDeck & Store"
+  ],
   "Registry: Live": [
     "Registry: Élő",
     "SpaceDeck & Store"
@@ -15930,6 +16086,10 @@
   "Relative Path": [
     "Relatív útvonal",
     "DrivePass"
+  ],
+  "Release page": [
+    "Kiadási oldal",
+    "Settings & Auth"
   ],
   "Reload": [
     "Újratöltés",
@@ -16718,6 +16878,10 @@
   "Runs P2P sync and Cloud connection check every hour.": [
     "Minden órában lefuttatja a P2P szinkront és Cloud ellenőrzést.",
     "AutoPass"
+  ],
+  "Runtime": [
+    "Futtatókörnyezet",
+    "AgentPass"
   ],
   "Safe 3+ ({0} · {1})": [
     "Biztonságos 3+ ({0} · {1})",
@@ -18003,6 +18167,10 @@
     "SharePass & TicketsPass (megosztások és jegyek)",
     "Settings & Auth"
   ],
+  "SharePass Hub (Share, Tickets, News)": [
+    "SharePass Hub (Megosztás, Hibajegyek, Hírek)",
+    "Core UI"
+  ],
   "SharePass Links": [
     "SharePass megosztási linkek",
     "ContactsPass"
@@ -18089,6 +18257,10 @@
   ],
   "Show Full Enterprise OS Compatibility Matrix": [
     "Teljes vállalati OS kompatibilitási mátrix megnyitása",
+    "Settings & Auth"
+  ],
+  "Show full release notes": [
+    "Teljes jegyzék megjelenítése",
     "Settings & Auth"
   ],
   "Show hidden (.) files": [
@@ -18447,6 +18619,10 @@
     "SkillPass Szervezet neve",
     "Core UI"
   ],
+  "SkillPass Peer": [
+    "SkillPass gép",
+    "Core UI"
+  ],
   "SkillPass Quantum Vault & 3-2-1 Catalog": [
     "SkillPass Kvantum Vault & 3-2-1 Katalógus",
     "Core UI"
@@ -18506,6 +18682,10 @@
   "SkillPass Space Wizard": [
     "SkillPass Space Varázsló (Útmutató)",
     "Core UI"
+  ],
+  "SkillPass Storage & Credits": [
+    "SkillPass Tárhely & Kredit",
+    "SpaceDeck & Store"
   ],
   "SkillPass Support": [
     "SkillPass Támogatás",
@@ -18785,10 +18965,6 @@
   ],
   "Space Hub (Share · Contacts · Tickets · News)": [
     "Space Hub (Megosztás · Kapcsolat · Ticketek · Hírek)",
-    "Core UI"
-  ],
-  "Space Hub (Share, Tickets, News)": [
-    "Space Hub (Megosztás, Hibajegyek, Hírek)",
     "Core UI"
   ],
   "Space Hub (SharePass, Contacts, Tickets, News)": [
@@ -19355,6 +19531,10 @@
     "SuperAdmin Diagnosztika & Topológia Labor",
     "SpaceDeck & Store"
   ],
+  "SuperSkiller Hardware & Books": [
+    "SuperSkiller Hardware & Kiadványok",
+    "SpaceDeck & Store"
+  ],
   "SuperSkiller Privacy": [
     "SuperSkiller Privacy",
     "SpaceDeck & Store"
@@ -19401,6 +19581,10 @@
   ],
   "Suspended": [
     "Adószám felfüggesztve",
+    "Core UI"
+  ],
+  "Swap": [
+    "Swap (lapozó)",
     "Core UI"
   ],
   "Switch": [
@@ -19946,6 +20130,10 @@
   "Teams Workflow / Webhook URL": [
     "Teams Workflow / Webhook URL",
     "Core UI"
+  ],
+  "Technical changelog (EN)": [
+    "Műszaki kiadási jegyzék (EN)",
+    "Settings & Auth"
   ],
   "Telegram": [
     "Telegram",
@@ -21175,6 +21363,10 @@
     "Kijelölt ellenőrzése: {0}",
     "Core UI"
   ],
+  "Verifying SHA-256 checksum…": [
+    "SHA-256 ellenőrzés…",
+    "Settings & Auth"
+  ],
   "Version": [
     "Verzió",
     "SpaceDeck & Store"
@@ -21690,6 +21882,10 @@
   "Windows .reg file downloaded!": [
     "Windows .reg fájl letöltve!",
     "CopyPass"
+  ],
+  "Windows Toast + Floating Chat Head": [
+    "Windows Értesítés + Lebegő Chat Buborék",
+    "Settings & Auth"
   ],
   "Withdraw Consent & Delete": [
     "Hozzájárulás visszavonása és törlés",

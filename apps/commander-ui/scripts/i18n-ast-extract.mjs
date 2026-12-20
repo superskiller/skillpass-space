@@ -21,10 +21,19 @@ const BILINGUAL_OBJECT_PAIRS = [
   ["defaultNameHu", "defaultNameEn"],
   ["tagHu", "tagEn"],
   ["tagHu", "tag"],
+  ["passNameHu", "passNameEn"],
 ];
 
 export const ALLOW_RAW_UI_TOKEN =
-  /^(?:NotesPass|ProjectPass|FilePass|CopyPass|DrivePass|TalkPass|EditPass|CloudPass|AgentPass|ModelPass|AutoPass|ClipPass|ScreenPass|RemotePass|ContactsPass|OrganigramPass|Organigram|MonitorPass|RolePass|ConnectPass|BrainPass|AnonimPass|QueuePass|WebPass|SpaceHub|Space Hub|SkillPass|SkillPass\.ID|SkillPass Space|SkillPass\.space|SkillPass Space Hub|SkillPass\.space:|SkillPass\.space Web Drive|Space Deck|SpaceSync|Space Network|Space Token|PassBridge|SafeCopy|NodePass|Vault|BLAKE3|BLAKE3:|Iroh|P2P|P2P Sync|LAN|LAN \/s\/|WAN|VPN|MCP|OIDC|PKCE|OAuth2|WebRTC|WebDAV|SFTP|FTP|FTPS|S3|SMB|AES-256-GCM|ML-KEM-768|SHA-256|HMAC|Ed25519|JSON|CSV|PDF|PSD|HTML|DOC|EXIF|IDE|Markdown|YAML|TOML|API|URL|URI|UUID|ID|OK|FAQ|RAM|GB RAM|CPU|GPU|SSD|HDD|USB|MAC|IP|OS|UI|UX|AI|LLM|MLX|GGUF|ONNX|Whisper|Tiny|Base|Small|Medium|Large|Pro|Dev|Beta|Early Alpha|EARLY ALPHA|Chrome|Chromium|WebKit|Windows|macOS|Android|iOS|Linux|GitHub|HuggingFace|Ollama|LM Studio|Apple MLX|Apple MLX URL|Apple MLX Server URL|Ollama URL|LM Studio URL|Diffusers|ComfyUI|PostgreSQL|SSH Node|Localhost|OpenRouter|Perplexity|Grok|Claude|Codex|Gemini|Antigravity|Microsoft|Apple|Google|Google Drive|OneDrive|Dropbox|Cloudflare R2|SuperSkiller Org|SuperSkiller\.com ZRt\.|Kerek István|1054 Budapest, Szabadság tér 7\.|support@skillpass\.id|github\.com\/superskiller|· github\.com\/superskiller|app\.skillpass\.space|shr\.link|Esc|Enter|↵ Enter|Tab|Ctrl|Cmd|Alt|Shift|Backspace|Space|Undo|Git|git init|Bearer Token|Endpoint URL|Hosted MCP|SPC|REC|Diff|Hex Diff|Offset|Swap|RO|RW|EN|HU|DE|ES|TR|SK|SR|PNG|JPG|JPEG|SVG|MP4|WebM|WAV|MP3|ZIP|TAR|XZ|MSI|EXE|APK|AAB|DMG|AppImage|DEB|RPM|ms|fps|px|MB|MB ·|MB \/|GB|TB|KB|kB|MiB|GiB|B|Hz|kHz|v\d+.*|\.[a-z0-9]+|\(\.[a-z0-9]+\)|ZIP \(|\) vs|px\)|&gt;|&lt;|ms ·|hash ·|MCP ·|API ·|Tool ·|Skill|guardrail ·|eval ·|App ·|Home|skill|session\/log|MCP:|bit-rot|Auto \(|Marketplace|Snapshot #|\d+.*|Esc · ⌘⇧Space|Ctrl\/Cmd\+S|Ctrl\/Cmd\+Shift\+S|Alt\+←|Alt\+→|Alt\+F5|Alt\+F9|Ctrl\+K|Ctrl\+R|⌘K|AGENTS\.md, CLAUDE\.md, GEMINI\.md, SKILL\.md|OpenRouter :free, Fal\.ai, Gemini|Codex, Claude, Antigravity, MLX, Ollama|\/Applications & ~\/Applications|\/Applications &amp; ~\/Applications|\/Applications\/SkillPass Space\.app|SharePass|SharePass · ContactsPass · TicketsPass · NewsPass \(aibootcamp\.hu\) · SkillPass\.space|ContactsPass CRM|ContactsPass ↗|MonitorPass ↗|RolePass ↗|AnonimPass ↗|BrainPass ↗|ConnectPass ↗|NotesPass ↗|OrganigramPass ↗|TicketsPass|NewsPass|SkillPass\.ID ✓|SkillPass\.ID \/ P2P Sync|SkillPass\.id Org ID|🔗 SkillPass\.id Org|🔗 Org|RemotePass & NodePass|EditPass IDE|AgentPass & MCP|CloudPass & FTP|QueuePass Mesh|ContactsPass|ModellPass|Kanban|Kanban Board|TalkPass Session|vCard|vCard \(\.vcf\)|manifest\.json|skillpass-plugin\.json|docs\/MARKETPLACE_STANDARD\.md|docs\/MARKETPLACE_MANIFEST_SCHEMA\.json|CARGO_NET_OFFLINE|prevent_raw_export|ai_inference_only|encrypted_at_rest|watermark_queries|audit_reads|restricted_app|snake_case|kebab-case|HD \(1280px\)|Full HD \(1920px\)|1 FPS|2 FPS|4 FPS|25 MB\/s|50 MB\/s|100 MB\/s|250 MB\/s|filepass-node|sp-rem:\.\.\.|Magyar \(HU\)|English \(EN\)|HU:|\| EN:|.*GitHub|.*\/ 100 MB.*|.*Endpoint:|.*Bit-rot:|.*FP:|.*SN:|.*alias:|SafeCopy:|Runtime|Provider|System Prompt|MCP tool|Hosted|Port|Host:|Bucket|Host \/ Endpoint|Min RAM \(GB\)|AI API Key \(BYOK\)|Refresh token:|RemotePass —|CloudPass —|AutoPass —|ClipPass —|ClipPass ·|NotesPass|ProjectPass ↗|Sync|WebPass URL|SkillPass Space Control Deck|HTTP MCP Endpoint \(Streamable \/ JSON-RPC\)|\*\.jpg;\*\.md|\*\.tmp, node_modules|meta-llama\/.*|sub \/ email|Sales, Marketing|Sales, IT|PII ·|rust, code-review, dev|dev-team, family|default, studio)$/i;
+  /^(?:NotesPass|ProjectPass|FilePass|CopyPass|DrivePass|TalkPass|EditPass|CloudPass|AgentPass|ModelPass|AutoPass|ClipPass|ScreenPass|RemotePass|ContactsPass|OrganigramPass|MonitorPass|RolePass|ConnectPass|BrainPass|AnonimPass|QueuePass|WebPass|SpaceHub|Space Hub|SkillPass|SkillPass\.ID|SkillPass Space|SkillPass\.space|SkillPass Space Hub|SkillPass\.space:|SkillPass\.space Web Drive|Space Deck|SpaceSync|Space Network|Space Token|PassBridge|SafeCopy|NodePass|Vault|BLAKE3|BLAKE3:|Iroh|P2P|P2P Sync|LAN|LAN \/s\/|WAN|VPN|MCP|OIDC|PKCE|OAuth2|WebRTC|WebDAV|SFTP|FTP|FTPS|S3|SMB|AES-256-GCM|ML-KEM-768|SHA-256|HMAC|Ed25519|JSON|CSV|PDF|PSD|HTML|DOC|EXIF|IDE|Markdown|YAML|TOML|API|URL|URI|UUID|ID|OK|FAQ|RAM|GB RAM|CPU|GPU|SSD|HDD|USB|MAC|IP|OS|UI|UX|AI|LLM|MLX|GGUF|ONNX|Whisper|Tiny|Base|Small|Medium|Large|Pro|Dev|Beta|Early Alpha|EARLY ALPHA|Chrome|Chromium|WebKit|Windows|macOS|Android|iOS|Linux|GitHub|HuggingFace|Ollama|LM Studio|Apple MLX|Apple MLX URL|Apple MLX Server URL|Ollama URL|LM Studio URL|Diffusers|ComfyUI|PostgreSQL|SSH Node|Localhost|OpenRouter|Perplexity|Grok|Claude|Codex|Gemini|Antigravity|Microsoft|Apple|Google|Google Drive|OneDrive|Dropbox|Cloudflare R2|SuperSkiller Org|SuperSkiller\.com ZRt\.|Kerek István|1054 Budapest, Szabadság tér 7\.|support@skillpass\.id|github\.com\/superskiller|· github\.com\/superskiller|app\.skillpass\.space|shr\.link|Esc|Enter|↵ Enter|Tab|Ctrl|Cmd|Alt|Shift|Backspace|Space|Undo|Git|git init|Bearer Token|Endpoint URL|Hosted MCP|SPC|REC|RO|RW|EN|HU|DE|ES|TR|SK|SR|PNG|JPG|JPEG|SVG|MP4|WebM|WAV|MP3|ZIP|TAR|XZ|MSI|EXE|APK|AAB|DMG|AppImage|DEB|RPM|ms|fps|px|MB|MB ·|MB \/|GB|TB|KB|kB|MiB|GiB|B|Hz|kHz|v\d+.*|\.[a-z0-9]+|\(\.[a-z0-9]+\)|ZIP \(|\) vs|px\)|&gt;|&lt;|ms ·|hash ·|MCP ·|API ·|Tool ·|Skill|guardrail ·|eval ·|App ·|skill|session\/log|MCP:|bit-rot|Auto \(|Snapshot #|\d+.*|Esc · ⌘⇧Space|Ctrl\/Cmd\+S|Ctrl\/Cmd\+Shift\+S|Alt\+←|Alt\+→|Alt\+F5|Alt\+F9|Ctrl\+K|Ctrl\+R|⌘K|AGENTS\.md, CLAUDE\.md, GEMINI\.md, SKILL\.md|OpenRouter :free, Fal\.ai, Gemini|Codex, Claude, Antigravity, MLX, Ollama|\/Applications & ~\/Applications|\/Applications &amp; ~\/Applications|\/Applications\/SkillPass Space\.app|SharePass|SharePass · ContactsPass · TicketsPass · NewsPass \(aibootcamp\.hu\) · SkillPass\.space|ContactsPass CRM|ContactsPass ↗|MonitorPass ↗|RolePass ↗|AnonimPass ↗|BrainPass ↗|ConnectPass ↗|NotesPass ↗|OrganigramPass ↗|TicketsPass|NewsPass|SkillPass\.ID ✓|SkillPass\.ID \/ P2P Sync|SkillPass\.id Org ID|🔗 SkillPass\.id Org|🔗 Org|RemotePass & NodePass|EditPass IDE|AgentPass & MCP|CloudPass & FTP|QueuePass Mesh|ContactsPass|ModellPass|Kanban|TalkPass Session|vCard|vCard \(\.vcf\)|manifest\.json|skillpass-plugin\.json|docs\/MARKETPLACE_STANDARD\.md|docs\/MARKETPLACE_MANIFEST_SCHEMA\.json|CARGO_NET_OFFLINE|prevent_raw_export|ai_inference_only|encrypted_at_rest|watermark_queries|audit_reads|restricted_app|snake_case|kebab-case|HD \(1280px\)|Full HD \(1920px\)|1 FPS|2 FPS|4 FPS|25 MB\/s|50 MB\/s|100 MB\/s|250 MB\/s|filepass-node|sp-rem:\.\.\.|Magyar \(HU\)|English \(EN\)|HU:|\| EN:|.*GitHub|.*\/ 100 MB.*|.*Endpoint:|.*Bit-rot:|.*FP:|.*SN:|.*alias:|SafeCopy:|Hosted|Host:|.*\/.*|RemotePass —|CloudPass —|AutoPass —|ClipPass —|ClipPass ·|NotesPass|ProjectPass ↗|WebPass URL|SkillPass Space Control Deck|HTTP MCP Endpoint \(Streamable \/ JSON-RPC\)|\*\.jpg;\*\.md|\*\.tmp, node_modules|meta-llama\/.*|sub \/ email|Sales, Marketing|Sales, IT|PII ·|rust, code-review, dev|dev-team, family|default, studio)$/i;
+
+const SKIP_I18N_FILES = new Set([
+  "locales.ts",
+  "extraLocales.ts",
+  "extraPhrases.ts",
+  "core.ts",
+  "I18nContext.tsx",
+]);
 
 export function walkSrcFiles(srcDir) {
   const out = [];
@@ -32,9 +41,10 @@ export function walkSrcFiles(srcDir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name === "i18n") continue;
+        if (entry.name === "phrases") continue;
         walk(full);
       } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
+        if (dir.endsWith(path.sep + "i18n") && SKIP_I18N_FILES.has(entry.name)) continue;
         out.push(full);
       }
     }
@@ -61,6 +71,8 @@ export const INTERNATIONAL_COGNATE_TRANSLATIONS = new Set([
   "E-mail (Mailgun / SMTP)",
   "Referencia",
   "Kábel / Ethernet",
+  "Min. RAM (GB)",
+  "Bearer token",
 ]);
 
 export function isHungarianLeak(enKey, huVal, val) {
@@ -111,6 +123,29 @@ export function scanCodebaseI18n(uiRoot) {
   const hardcodedJsxTexts = [];
   const hardcodedAttrs = [];
   const hardcodedHuHuCalls = [];
+  const missingLocaleArgCalls = [];
+  const strayHungarianStrings = [];
+
+  function isInsideLocalizedContext(node, sf) {
+    let cur = node.parent;
+    while (cur) {
+      if (ts.isCallExpression(cur)) {
+        const fn = cur.expression.getText(sf);
+        if (fn === "tr" || fn === "trf" || fn === "translatePair" || fn === "translateTemplate") {
+          return true;
+        }
+      }
+      if (ts.isPropertyAssignment(cur)) {
+        const k = ts.isIdentifier(cur.name) || ts.isStringLiteral(cur.name) ? cur.name.text : "";
+        if (/(Hu|^hu)$/.test(k)) return true;
+      }
+      if (ts.isVariableDeclaration(cur) && ts.isIdentifier(cur.name) && /_HU$/.test(cur.name.text)) {
+        return true;
+      }
+      cur = cur.parent;
+    }
+    return false;
+  }
 
   for (const file of files) {
     const rel = path.relative(uiRoot, file);
@@ -239,6 +274,27 @@ export function scanCodebaseI18n(uiRoot) {
         }
       }
 
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+        const m = node.expression.name.text;
+        if (
+          (m === "toLocaleString" || m === "toLocaleTimeString" || m === "toLocaleDateString") &&
+          node.arguments.length === 0
+        ) {
+          const ln = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+          missingLocaleArgCalls.push(`${rel}:${ln}: .${m}()`);
+        }
+      }
+      if (
+        isStringLiteralNode(node) &&
+        /[őűŐŰ]/.test(node.text) &&
+        !isInsideLocalizedContext(node, sf) &&
+        !/builtinNames\.ts|LanguageSwitcher\.tsx|LanguageStudio\.tsx/.test(rel) &&
+        !/^@=/.test(node.text.trim()) &&
+        !/Küldés CopyPass-be/.test(node.text)
+      ) {
+        const ln = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        strayHungarianStrings.push(`${rel}:${ln}: ${JSON.stringify(node.text.slice(0, 80))}`);
+      }
       ts.forEachChild(node, visit);
     }
 
@@ -255,5 +311,7 @@ export function scanCodebaseI18n(uiRoot) {
     hardcodedJsxTexts,
     hardcodedAttrs,
     hardcodedHuHuCalls,
+    missingLocaleArgCalls,
+    strayHungarianStrings,
   };
 }

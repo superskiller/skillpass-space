@@ -649,11 +649,11 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
             />
           </label>
           <label className="task-modal-field">
-            <span>Host / Endpoint</span>
+            <span>{tr("Kiszolgáló / Végpont", "Host / Endpoint")}</span>
             <input value={host} onChange={(e) => setHost(e.target.value)} />
           </label>
           <label className="task-modal-field">
-            <span>Port</span>
+            <span>{tr("Port", "Port")}</span>
             <input
               type="number"
               value={port}
@@ -663,7 +663,7 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
           {isS3Like && (
             <>
               <label className="task-modal-field">
-                <span>Bucket</span>
+                <span>{tr("Tároló (Bucket)", "Bucket")}</span>
                 <input
                   value={bucket}
                   onChange={(e) => setBucket(e.target.value)}
@@ -896,8 +896,8 @@ export const CloudPassView: React.FC<CloudPassViewProps> = ({
                 </div>
 
                 <div className="muted-sm">
-                  Host: {c.host}:{c.port} · {tr("Útvonal", "Path")}: {c.remote_path}
-                  {c.bucket ? ` · Bucket: ${c.bucket}` : ""}
+                  {tr("Kiszolgáló:", "Host:")} {c.host}:{c.port} · {tr("Útvonal", "Path")}: {c.remote_path}
+                  {c.bucket ? ` · ${tr("Tároló (Bucket)", "Bucket")}: ${c.bucket}` : ""}
                   {c.has_secret ? tr(" · 🔐 Vault titkosítva", " · 🔐 Vault encrypted") : ""}
                   {c.mount_local_dir
                     ? trf(" · Helyi pont: {0}", " · Local mount: {0}", [c.mount_local_dir])

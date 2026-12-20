@@ -3830,10 +3830,10 @@ const MainSpaceApp: React.FC = () => {
             >
               <span className="pulse-dot" />
               <span>
-                {activeWorkspace?.name || "Default"} · P2P:{" "}
+                {activeWorkspace?.name || tr("Alapértelmezett", "Default")} · P2P:{" "}
                 {syncSummary
-                  ? `${syncSummary.peers.filter((p) => p.online).length}/${syncSummary.peers.length} online`
-                  : "Daemon Online"}
+                  ? `${syncSummary.peers.filter((p) => p.online).length}/${syncSummary.peers.length} ${tr("online", "online")}`
+                  : tr("Háttérszolgáltatás online", "Daemon Online")}
               </span>
             </div>
           )}
@@ -3849,7 +3849,7 @@ const MainSpaceApp: React.FC = () => {
             onReorderFavoriteApps={reorderFavoriteApps}
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}
-            activeWorkspaceName={activeWorkspace?.name || "Default"}
+            activeWorkspaceName={activeWorkspace?.name || tr("Alapértelmezett", "Default")}
             onSelectWorkspace={(ws) =>
               applyWorkspace(ws, volumes[0]?.uri || leftUri, volumes[1]?.uri || rightUri)
             }
