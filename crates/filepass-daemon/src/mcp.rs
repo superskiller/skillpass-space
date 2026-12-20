@@ -416,6 +416,9 @@ fn is_sensitive_blocked_path(path: &std::path::Path) -> bool {
         "/catalog.db",
         "/catalog.db-wal",
         "/catalog.db-shm",
+        "/catalog_db.key",
+        "/catalog_db.key.tmp",
+        "/connect_seal.key",
     ] {
         if lower_full.contains(seg) || lower_full.ends_with(seg.trim_end_matches('/')) {
             return true;
@@ -426,7 +429,15 @@ fn is_sensitive_blocked_path(path: &std::path::Path) -> bool {
         if lower_name.ends_with(".spvault")
             || matches!(
                 lower_name.as_str(),
-                "device.key" | "master.key" | "ui_token" | "catalog.db" | "catalog.db-wal" | "catalog.db-shm"
+                "device.key"
+                    | "master.key"
+                    | "ui_token"
+                    | "catalog.db"
+                    | "catalog.db-wal"
+                    | "catalog.db-shm"
+                    | "catalog_db.key"
+                    | "catalog_db.key.tmp"
+                    | "connect_seal.key"
             )
         {
             return true;
@@ -1641,7 +1652,19 @@ pub async fn agent_governance_get_handler(State(state): State<AppState>) -> Resp
         "policies": gov.policies,
         "approvals": gov.approvals,
         "effective_sandbox_roots": effective_roots,
-        "blocked_patterns": [".ssh", ".gnupg", ".aws", "master.key", "device.key", "catalog.db", "*.spvault"],
+        "blocked_patterns": [
+            ".ssh",
+            ".gnupg",
+            ".aws",
+            "master.key",
+            "device.key",
+            "ui_token",
+            "catalog.db",
+            "catalog_db.key",
+            "catalog_db.key.tmp",
+            "connect_seal.key",
+            "*.spvault"
+        ],
     }))
     .into_response()
 }
@@ -1901,14 +1924,22 @@ mod tests {
         .await;
         assert!(ssh_res.is_err());
 
-        // 5. Vault catalog.db -> denied
-        let catalog_res = execute_tool(
-            &srv.state,
-            "skillpass_read_file",
-            &json!({ "uri": base.join("vault").join("catalog.db").to_string_lossy() }),
-        )
-        .await;
-        assert!(catalog_res.is_err());
+        // 5. Vault catalog.db & SQLCipher/ConnectSeal keyfiles -> denied
+        for blocked_name in ["catalog.db", "catalog_db.key", "catalog_db.key.tmp", "connect_seal.key"] {
+            let blocked_res = execute_tool(
+                &srv.state,
+                "skillpass_read_file",
+                &json!({ "uri": base.join("vault").join(blocked_name).to_string_lossy() }),
+            )
+            .await;
+            assert!(
+                blocked_res.is_err(),
+                "expected vault sensitive file '{blocked_name}' to be denied"
+            );
+        }
+        assert!(is_sensitive_blocked_path(&allowed_dir.join("catalog_db.key")));
+        assert!(is_sensitive_blocked_path(&allowed_dir.join("catalog_db.key.tmp")));
+        assert!(is_sensitive_blocked_path(&allowed_dir.join("connect_seal.key")));
 
         let _ = std::fs::remove_dir_all(&base);
     }

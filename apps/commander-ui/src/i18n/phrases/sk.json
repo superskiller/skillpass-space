@@ -4212,7 +4212,7 @@
   "Running first": "Spustené prvé",
   "Running · {0} models": "Beží · {0} modelov",
   "Running…": "Prebieha…",
-  "Runs 100% EU GDPR-compliant, Big-Tech-free Cosmos infrastructure by default, with zero vendor lock-in so companies can switch anytime to self-hosted servers, air-gapped LAN, or public interop.": "Predvolene beží na 100 % EU GDPR kompatibilnej infraštruktúre Cosmos bez Big-Tech a bez viazanosti na dodávateľa – firmy môžu kedykoľvek prejsť na vlastné servery, izolovanú LAN alebo verejnú sieť.",
+  "Runs 100% EU GDPR-compliant, Big-Tech-free Cosmos infrastructure by default, with zero vendor lock-in so companies can switch anytime to self-hosted servers, air-gapped LAN, or public interop.": "Predvolene beží na infraštruktúre Cosmos prevádzkovanej v dátovom centre EÚ a nezávislej od Big-Tech, bez viazanosti na dodávateľa – firmy môžu kedykoľvek prejsť na vlastné servery, izolovanú LAN alebo verejnú sieť.",
   "Runs P2P sync and Cloud connection check every hour.": "Každú hodinu spustí P2P synchronizáciu a kontrolu cloudového pripojenia.",
   "Runs an AgentPass agent for '/ai <prompt>' messages and sends the AI answer back to Telegram.": "Spustí agenta AgentPass pre správy „/ai <výzva>“ a odošle odpoveď AI späť na Telegram.",
   "Runs automatically every N minutes, hours, or days.": "Spúšťa sa automaticky každých N minút, hodín alebo dní.",

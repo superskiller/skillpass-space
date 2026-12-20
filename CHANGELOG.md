@@ -4,6 +4,20 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.40.2] - 2026-12-20
+
+### Security, Apple Privacy Manifest, Legal Parity & i18n Cleanup Hotfix
+- **MCP Vault Keyfile Hardening (`crates/filepass-daemon/src/mcp.rs`)**:
+  - Added `catalog_db.key`, `catalog_db.key.tmp`, and `connect_seal.key` to `is_sensitive_blocked_path` and the governance `blocked_patterns` list (alongside `ui_token`), with unit tests asserting denial for all three keyfiles.
+- **macOS `PrivacyInfo.xcprivacy` Bundle Wiring (`src-tauri/PrivacyInfo.xcprivacy`, `tauri.conf.json`, `.github/workflows/release.yml`)**:
+  - Wired `PrivacyInfo.xcprivacy` into `Contents/Resources/PrivacyInfo.xcprivacy` via `bundle.macOS.files`, added a CI presence + `plutil -lint` check before `codesign`, and populated `NSPrivacyCollectedDataTypes` (`Name`, `EmailAddress`, `UserID`, all `Linked = true`, `Tracking = false`, `AppFunctionality`).
+- **Store & Legal Document Parity (`docs/play-store-handoff/`)**:
+  - Removed the contradictory Google Play Billing line from the English summary of `terms.md` and aligned `terms.md` / `terms.html` 100% with the HU text (Zero Upgrade / Zero IAP in Store builds, closed Space Credits, 45/2014. Korm. r. § 29(1)(m), Ptk. § 6:152, EU AI Act Art. 4/5/50 & Annex III, EU CRA CVD, EU DSA Art. 11–12 & 16).
+  - Updated `store-listing.md` EN Release Notes (`v2.5.2` → `v2.40.2`), removed `"vagy In-App előkészítéssel"`, and corrected `"Post-Quantum S3"` → `"Zero-Knowledge AEAD (SPZK1) S3"`.
+  - Updated `privacy.md` / `privacy.html` with `POST_NOTIFICATIONS` and `FOREGROUND_SERVICE_DATA_SYNC` justifications, `vault/catalog_db.key` (`0600`, MCP-blocked) note, and aligned account deletion URL (`https://skillpass.id/account/delete` + in-app button, fallback `https://skillpass.id/hu/account`).
+- **i18n Cleanup (`phrases/*.json`)**:
+  - Replaced legacy `"100% EU GDPR-compliant"` wording in `de.json`, `es.json`, `ro.json`, `sk.json`, `sr.json`, and `tr.json` with the approved EU-datacenter, Big-Tech-independent Cosmos wording.
+
 ## [2.40.1] - 2026-12-20
 
 ### Full 30-Language i18n Audit, Workspace Language Persistence Fix & RTL Orb Mirroring

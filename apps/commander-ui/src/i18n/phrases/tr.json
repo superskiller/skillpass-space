@@ -4212,7 +4212,7 @@
   "Running first": "Önce çalışanlar",
   "Running · {0} models": "Çalışıyor · {0} model",
   "Running…": "Çalışıyor…",
-  "Runs 100% EU GDPR-compliant, Big-Tech-free Cosmos infrastructure by default, with zero vendor lock-in so companies can switch anytime to self-hosted servers, air-gapped LAN, or public interop.": "Varsayılan olarak %100 AB GDPR uyumlu, Big-Tech bağımlılığı olmayan Cosmos altyapısıyla çalışır; şirketler istediği zaman kendi sunucularına, izole LAN ağına veya genel ağa geçebilir.",
+  "Runs 100% EU GDPR-compliant, Big-Tech-free Cosmos infrastructure by default, with zero vendor lock-in so companies can switch anytime to self-hosted servers, air-gapped LAN, or public interop.": "Varsayılan olarak AB veri merkezinde barındırılan, Big-Tech bağımsız Cosmos altyapısıyla çalışır; şirketler satıcı kilidi olmadan istediği zaman kendi sunucularına, izole LAN ağına veya genel ağa geçebilir.",
   "Runs P2P sync and Cloud connection check every hour.": "Her saat P2P eşitlemesini ve Bulut bağlantı denetimini çalıştırır.",
   "Runs an AgentPass agent for '/ai <prompt>' messages and sends the AI answer back to Telegram.": "'/ai <istem>' mesajları için bir AgentPass ajanı çalıştırır ve AI yanıtını Telegram'a geri gönderir.",
   "Runs automatically every N minutes, hours, or days.": "Her N dakikada, saatte veya günde bir otomatik olarak çalışır.",

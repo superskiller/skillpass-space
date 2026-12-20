@@ -12,7 +12,7 @@ A szövegek ellenőrzött hosszúságúak, közvetlenül bemásolhatók a Google
 - **Kategória:** Termelékenység (*Productivity*) vagy Eszközök (*Tools*)
 - **Címkék (Tags):** File Manager, Cloud Storage, Team Chat, Collaboration, Project Management, Code Editor
 - **Tartalom besorolás (Content rating):** Minden korosztálynak (*PEGI 3 / Everyone*) — nincs hirdetés, nincs szerencsejáték
-- **Árazás:** Ingyenes (*Free* — opcionális fizetős tárhely/szolgáltatás külső SkillPass.ID fiókhoz kötve vagy In-App előkészítéssel)
+- **Árazás:** Ingyenes (*Free* — opcionális fizetős tárhely/szolgáltatás külső SkillPass.ID fiókhoz kötve)
 - **Elérhetőségek (Store Contact):**
   - Webhely: `https://skillpass.space`
   - E-mail: `support@skillpass.id`
@@ -53,20 +53,20 @@ FŐBB MODULOK ÉS FUNKCIÓK
   - Beépített, eszközön (lokális CPU-n) futó beszédfelismerés és hangdiktálás külső hangfeltöltés nélkül.
 
 • Vault & SkillPass.ID — Titkosított kulcstartó és 3-2-1 mentés
-  - Argon2id + ChaCha20-Poly1305 alapú helyi széf, fájlkatalógus-kereső és poszt-kvantum S3 tárhely-integráció.
+  - Argon2id + ChaCha20-Poly1305 alapú helyi széf, fájlkatalógus-kereső és Zero-Knowledge AEAD (SPZK1) S3 tárhely-integráció.
   - Biztonságos OIDC + PKCE belépés a SkillPass.ID fiókkal és közvetlen hibajegy-beküldés az alkalmazásból.
 
 BIZTONSÁG ÉS ADATVÉDELEM
 A fájlok elsődlegesen a saját eszközeiden maradnak. Nem használunk hirdetési vagy viselkedéskövető SDK-kat. Részletes adatvédelmi tájékoztató: https://superskiller.com/privacy
 ```
 
-### Kiadási megjegyzések — v2.40.0 (`hu-HU`, max. 500 karakter)
+### Kiadási megjegyzések — v2.40.2 (`hu-HU`, max. 500 karakter)
 ```text
-• 30 ellenőrzött nyelv (köztük héber és arab RTL támogatás)
-• SQLCipher (AES-256) helyi adatbázis-titkosítás (választható kikapcsolással)
+• 30 ellenőrzött nyelv (köztük héber és arab RTL + javított munkatér-nyelv & Orb)
+• SQLCipher (AES-256) helyi adatbázis-titkosítás & megerősített MCP kulcsfájl-védelem
 • EU AI Act 50. cikk jelvények, GDPR 9. cikk biometrikus hozzájárulás & Annex III HITL
-• Play/Apple/Microsoft Store védelem: cleartext tiltás, in-app fióktörlés, 5-szintű Marketplace
-• FilePass MANAGE_EXTERNAL_STORAGE fókusz, POST_NOTIFICATIONS & Foreground Service (dataSync)
+• Play/Apple/Microsoft Store védelem: cleartext tiltás, in-app fióktörlés, PrivacyInfo.xcprivacy
+• Zero-Knowledge AEAD (SPZK1) S3, POST_NOTIFICATIONS & Foreground Service (dataSync)
 ```
 
 ### Android engedélyek indoklása (Google Play Review)
@@ -106,16 +106,17 @@ KEY FEATURES
   - Collaborate with @mentions, +project / #task shortcuts, audio/video calls, screen sharing, and on-device CPU speech-to-text dictation without sending audio to third-party ad clouds.
 
 • Vault & SkillPass.ID
-  - Local Argon2id + ChaCha20-Poly1305 vault, 3-2-1 redundancy catalog, optional Post-Quantum S3 cloud storage, and secure OIDC + PKCE sign-in.
+  - Local Argon2id + ChaCha20-Poly1305 vault, 3-2-1 redundancy catalog, optional Zero-Knowledge AEAD (SPZK1) S3 cloud storage, and secure OIDC + PKCE sign-in.
 
 PRIVACY FIRST
 Zero ad trackers, zero third-party ad SDKs. Read our privacy policy at https://superskiller.com/privacy
 ```
 
-### Release Notes — v2.5.2 (`en-US`, max. 500 chars)
+### Release Notes — v2.40.2 (`en-US`, max. 500 chars)
 ```text
-• Unified skillpass-space binary & cleaner OS background service integration
-• Improved Android USB/SD external storage hot-plug detection
-• EditPass IDE explorer sidebar and Save As support
-• TalkPass offline CPU dictation and hardened SkillPass.ID OAuth sign-in
+• 30 QA-verified languages (incl. Hebrew/Arabic RTL, workspace-switch fix & Orb mirroring)
+• Default SQLCipher (AES-256) DB encryption & hardened MCP vault keyfile denylist
+• EU AI Act Art. 50 badges, GDPR Art. 9 biometric consent & Annex III human oversight
+• Play/Apple/Microsoft Store compliance: cleartext block, in-app Delete Account, PrivacyInfo.xcprivacy
+• Zero-Knowledge AEAD (SPZK1) S3, POST_NOTIFICATIONS & Foreground Service (dataSync)
 ```
