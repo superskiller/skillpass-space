@@ -3,13 +3,16 @@ import {
   AlertTriangle,
   Bell,
   Bot,
+  Check,
   CheckCircle2,
+  Copy,
   Cpu,
   Edit3,
   Eye,
   EyeOff,
   Globe,
   HardDrive,
+  HelpCircle,
   Inbox,
   KeyRound,
   LayoutGrid,
@@ -221,6 +224,8 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
   const [cfgMap, setCfgMap] = useState<Record<string, unknown>>({});
   const [showSecret, setShowSecret] = useState(false);
   const [showAdvancedTgUrl, setShowAdvancedTgUrl] = useState(false);
+  const [showMailgunHelp, setShowMailgunHelp] = useState(false);
+  const [copiedMailgunIp, setCopiedMailgunIp] = useState(false);
   const [probingTg, setProbingTg] = useState(false);
   const [probeMsg, setProbeMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [savingCh, setSavingCh] = useState(false);
@@ -1824,62 +1829,294 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
                       />
                     </label>
                   </div>
-                  {draft.auth_mode === "mailgun_api" ? (
-                    <>
-                      <div className="mp-modal-2col">
-                        <label className="modal-field" style={{ margin: 0 }}>
-                          <span>{tr("Mailgun szerver régió", "Mailgun Server Region")}</span>
-                          <select
-                            className="path-input"
-                            value={getStr(cfgMap, "mailgun_region", "eu")}
-                            onChange={(e) => patchCfg({ mailgun_region: e.target.value })}
-                          >
-                            <option value="eu">{tr("EU (Alapértelmezett · mgeu.skillpass.space → api.eu.mailgun.net)", "EU (Default · mgeu.skillpass.space → api.eu.mailgun.net)")}</option>
-                            <option value="us">{tr("Nem EU / Globális (mg.skillpass.space → api.mailgun.net)", "Non-EU / Global (mg.skillpass.space → api.mailgun.net)")}</option>
-                            <option value="direct_eu">{tr("Közvetlen EU (api.eu.mailgun.net)", "Direct EU (api.eu.mailgun.net)")}</option>
-                            <option value="direct_us">{tr("Közvetlen Globális (api.mailgun.net)", "Direct Global (api.mailgun.net)")}</option>
-                          </select>
-                        </label>
-                        <label className="modal-field" style={{ margin: 0 }}>
-                          <span>{tr("Mailgun Domain", "Mailgun Domain")}</span>
-                          <input
-                            className="path-input"
-                            value={getStr(cfgMap, "mailgun_domain")}
-                            onChange={(e) => patchCfg({ mailgun_domain: e.target.value })}
-                            placeholder="mg.skillpass.space"
-                          />
-                        </label>
-                      </div>
-                      {renderSecretInput(tr("Mailgun API Kulcs", "Mailgun API Key"), "key-...")}
-                      <div className="muted-sm">
-                            <div style={{ fontSize: 11 }}>
-                            {tr(
-                              "A mgeu.skillpass.space és mg.skillpass.space aldomainek engedélyezett szerver IP-n keresztül továbbítják a Mailgun kéréseket.",
-                              "Subdomains mgeu.skillpass.space and mg.skillpass.space proxy requests to Mailgun via allowed server IP."
-                            )}
+                  {draft.auth_mode === "mailgun_api" ? (() => {
+                    const mgRegion = getStr(cfgMap, "mailgun_region", "eu");
+                    const mgMode: "proxy" | "direct" | "custom" =
+                      mgRegion === "custom"
+                        ? "custom"
+                        : mgRegion === "direct_eu" || mgRegion === "direct_us"
+                          ? "direct"
+                          : "proxy";
+                    const mgIsUs = mgRegion === "us" || mgRegion === "direct_us";
+                    const mgCustomUrl = (draft.endpoint_url ?? "").trim();
+                    const mgCustomInvalidHttp =
+                      mgMode === "custom" &&
+                      mgCustomUrl.length > 0 &&
+                      mgCustomUrl.toLowerCase().startsWith("http://");
+                    const setMgMode = (next: "proxy" | "direct" | "custom") => {
+                      if (next === "proxy") {
+                        patchCfg({ mailgun_region: mgIsUs ? "us" : "eu" });
+                        setDraft({ ...draft, endpoint_url: "" });
+                      } else if (next === "direct") {
+                        patchCfg({ mailgun_region: mgIsUs ? "direct_us" : "direct_eu" });
+                        setDraft({ ...draft, endpoint_url: "" });
+                      } else {
+                        patchCfg({ mailgun_region: "custom" });
+                      }
+                    };
+                    const copyProxyIp = async () => {
+                      try {
+                        await navigator.clipboard.writeText("195.242.153.253");
+                        setCopiedMailgunIp(true);
+                        onShowToast?.(tr("Fix proxy IP kimásolva: 195.242.153.253", "Fixed proxy IP copied: 195.242.153.253"));
+                        window.setTimeout(() => setCopiedMailgunIp(false), 1800);
+                      } catch {
+                        onShowToast?.(tr("Másolás sikertelen — másold kézzel: 195.242.153.253", "Copy failed — copy manually: 195.242.153.253"));
+                      }
+                    };
+                    return (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                            <span style={{ fontSize: 12, fontWeight: 600 }}>
+                              {tr("Mailgun kapcsolat módja", "Mailgun Connection Mode")}
+                            </span>
+                            <button
+                              type="button"
+                              className="sp-btn sp-btn-ghost"
+                              style={{ height: 24, padding: "0 7px", gap: 4, fontSize: 11.5 }}
+                              aria-label={tr("Mailgun kapcsolat módok súgója", "Mailgun connection mode help")}
+                              aria-expanded={showMailgunHelp}
+                              onClick={() => setShowMailgunHelp((v) => !v)}
+                            >
+                              <HelpCircle size={13} />
+                              <span>{tr("Súgó", "Help")}</span>
+                            </button>
                           </div>
-                          {(getStr(cfgMap, "mailgun_region", "eu") === "us" ||
-                            getStr(cfgMap, "mailgun_region", "eu") === "direct_us") && (
+                          <div
+                            role="radiogroup"
+                            aria-label={tr("Mailgun kapcsolat módja", "Mailgun Connection Mode")}
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                              gap: 6,
+                            }}
+                          >
+                            {([
+                              {
+                                id: "proxy" as const,
+                                title: tr("SkillPass Fix IP Proxy", "SkillPass Fixed IP Proxy"),
+                                sub: tr("Dinamikus IP-hez · ajánlott", "Dynamic IP · recommended"),
+                              },
+                              {
+                                id: "direct" as const,
+                                title: tr("Közvetlen Mailgun API", "Direct Mailgun API"),
+                                sub: tr("Saját fix IP-hez", "For your own static IP"),
+                              },
+                              {
+                                id: "custom" as const,
+                                title: tr("Saját egyéni proxy / host", "Custom Proxy / Host"),
+                                sub: tr("Céges HTTPS gateway", "Company HTTPS gateway"),
+                              },
+                            ]).map((opt) => {
+                              const active = mgMode === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={active}
+                                  onClick={() => setMgMode(opt.id)}
+                                  style={{
+                                    textAlign: "left",
+                                    padding: "8px 10px",
+                                    borderRadius: 8,
+                                    border: active ? "1px solid #2563EB" : "1px solid var(--border, rgba(148,163,184,0.35))",
+                                    borderLeft: active ? "3px solid #2563EB" : "1px solid var(--border, rgba(148,163,184,0.35))",
+                                    background: active ? "rgba(37,99,235,0.08)" : "var(--bg-surface, transparent)",
+                                    color: "inherit",
+                                    cursor: "pointer",
+                                    minWidth: 0,
+                                  }}
+                                >
+                                  <div style={{ fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {opt.title}
+                                  </div>
+                                  <div className="muted-sm" style={{ fontSize: 10.5, marginTop: 2 }}>
+                                    {opt.sub}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {showMailgunHelp && (
                             <div
-                              role="alert"
+                              role="region"
+                              aria-label={tr("Mailgun kapcsolat módok magyarázata", "Mailgun connection modes explained")}
                               style={{
-                                marginTop: 6,
-                                padding: "6px 8px",
-                                borderRadius: 6,
-                                border: "1px solid rgba(217,119,6,0.45)",
-                                background: "rgba(245,158,11,0.08)",
+                                padding: "10px 12px",
+                                borderRadius: 8,
+                                border: "1px solid var(--border, rgba(148,163,184,0.35))",
+                                borderLeft: "3px solid #2563EB",
+                                background: "rgba(37,99,235,0.04)",
                                 fontSize: 11.5,
+                                lineHeight: 1.5,
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 6,
                               }}
                             >
-                              {tr(
-                                "Schrems II figyelmeztetés: US Mailgun régiót választottál — a továbbított e-mail adatok az USA joghatósága alá kerülnek. Személyes/EU üzleti levelezéshez az EU régió ajánlott.",
-                                "Schrems II notice: US Mailgun region selected — email metadata/content leaves the EEA under US jurisdiction. EU region is recommended for EU data."
-                              )}
+                              <div>
+                                <strong>{tr("1. SkillPass Fix IP Proxy:", "1. SkillPass Fixed IP Proxy:")}</strong>{" "}
+                                {tr(
+                                  "Ha a gépednek nincs fix IP-címe (Wi-Fi, mobilnet, laptop, több gép), a Mailgun kérések a SkillPass fix EU szerver IP-címén keresztül mennek át — így a Mailgun IP Allowlistbe elég egyetlen IP-t felvenni. Aktív SkillPass.ID bejelentkezés szükséges; a Mailgun API kulcsod soha nem tárolódik a SkillPass szerverein.",
+                                  "If your device has no static IP (Wi-Fi, mobile hotspot, laptop, multiple machines), Mailgun requests route securely through SkillPass's fixed EU server IP — so you only need to allowlist one IP in Mailgun. Requires an active SkillPass.ID sign-in; your Mailgun API key is never stored on SkillPass servers."
+                                )}
+                              </div>
+                              <div>
+                                <strong>{tr("2. Közvetlen Mailgun API:", "2. Direct Mailgun API:")}</strong>{" "}
+                                {tr(
+                                  "Akkor ajánlott, ha fix IP-címed van (vagy nem használsz Mailgun IP Allowlistet). Bekapcsolt IP Allowlist esetén a saját fix IP-címedet kell engedélyezni a Mailgun felületén.",
+                                  "Recommended when you have a static IP (or do not use Mailgun IP Allowlist). If IP Allowlist is enabled, allowlist your own static IP in Mailgun."
+                                )}
+                              </div>
+                              <div>
+                                <strong>{tr("3. Saját egyéni proxy / host:", "3. Custom Proxy / Host:")}</strong>{" "}
+                                {tr(
+                                  "Saját HTTPS reverse proxy vagy céges Mailgun gateway cím megadása (pl. https://mailgun-proxy.cegem.hu). HTTP nem engedélyezett.",
+                                  "Specify your own HTTPS reverse proxy or company Mailgun gateway (e.g. https://mailgun-proxy.company.com). Plain HTTP is blocked."
+                                )}
+                              </div>
                             </div>
                           )}
+                        </div>
+
+                        <div className="mp-modal-2col">
+                          {mgMode === "proxy" ? (
+                            <label className="modal-field" style={{ margin: 0 }}>
+                              <span>{tr("Proxy régió", "Proxy Region")}</span>
+                              <select
+                                className="path-input"
+                                value={mgIsUs ? "us" : "eu"}
+                                onChange={(e) => patchCfg({ mailgun_region: e.target.value })}
+                              >
+                                <option value="eu">{tr("EU (Alapértelmezett · mgeu.skillpass.space → api.eu.mailgun.net)", "EU (Default · mgeu.skillpass.space → api.eu.mailgun.net)")}</option>
+                                <option value="us">{tr("US / Globális (mg.skillpass.space → api.mailgun.net)", "US / Global (mg.skillpass.space → api.mailgun.net)")}</option>
+                              </select>
+                            </label>
+                          ) : mgMode === "direct" ? (
+                            <label className="modal-field" style={{ margin: 0 }}>
+                              <span>{tr("Mailgun régió", "Mailgun Region")}</span>
+                              <select
+                                className="path-input"
+                                value={mgIsUs ? "direct_us" : "direct_eu"}
+                                onChange={(e) => patchCfg({ mailgun_region: e.target.value })}
+                              >
+                                <option value="direct_eu">{tr("Közvetlen EU (api.eu.mailgun.net)", "Direct EU (api.eu.mailgun.net)")}</option>
+                                <option value="direct_us">{tr("Közvetlen US / Globális (api.mailgun.net)", "Direct US / Global (api.mailgun.net)")}</option>
+                              </select>
+                            </label>
+                          ) : (
+                            <label className="modal-field" style={{ margin: 0 }}>
+                              <span>{tr("Egyéni HTTPS proxy URL", "Custom HTTPS Proxy URL")}</span>
+                              <input
+                                className="path-input"
+                                value={draft.endpoint_url ?? ""}
+                                onChange={(e) => setDraft({ ...draft, endpoint_url: e.target.value })}
+                                placeholder="https://mailgun-proxy.cegem.hu"
+                              />
+                            </label>
+                          )}
+                          <label className="modal-field" style={{ margin: 0 }}>
+                            <span>{tr("Mailgun Domain", "Mailgun Domain")}</span>
+                            <input
+                              className="path-input"
+                              value={getStr(cfgMap, "mailgun_domain")}
+                              onChange={(e) => patchCfg({ mailgun_domain: e.target.value })}
+                              placeholder="mg.skillpass.space"
+                            />
+                          </label>
+                        </div>
+
+                        {mgMode === "proxy" && (
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              flexWrap: "wrap",
+                              gap: 8,
+                              padding: "7px 10px",
+                              borderRadius: 8,
+                              border: "1px solid rgba(37,99,235,0.28)",
+                              background: "rgba(37,99,235,0.05)",
+                              fontSize: 11.5,
+                            }}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 600 }}>
+                                {tr("Mailgun IP Allowlist cím:", "Mailgun IP Allowlist address:")}{" "}
+                                <code style={{ fontWeight: 700 }}>195.242.153.253</code>
+                              </div>
+                              <div className="muted-sm" style={{ fontSize: 10.5, marginTop: 2 }}>
+                                {tr(
+                                  "Aktív SkillPass.ID belépés szükséges. A Mailgun API kulcsod soha nem tárolódik a SkillPass szerverein.",
+                                  "Requires active SkillPass.ID sign-in. Your Mailgun API key is never stored on SkillPass servers."
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="sp-btn sp-btn-secondary"
+                              style={{ height: 28, padding: "0 9px", gap: 5, fontSize: 11.5, flexShrink: 0 }}
+                              onClick={copyProxyIp}
+                              title={tr("Fix IP cím másolása", "Copy fixed IP address")}
+                            >
+                              {copiedMailgunIp ? <Check size={13} /> : <Copy size={13} />}
+                              <span>{copiedMailgunIp ? tr("Másolva", "Copied") : tr("IP másolása", "Copy IP")}</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {mgMode === "direct" && (
+                          <div className="muted-sm" style={{ fontSize: 11 }}>
+                            {tr(
+                              "Közvetlen hívás a Mailgun felé — IP Allowlist esetén a saját fix IP-címedet engedélyezd a Mailgun fiókodban.",
+                              "Direct request to Mailgun — if IP Allowlist is enabled, allowlist your own static IP in your Mailgun account."
+                            )}
+                          </div>
+                        )}
+
+                        {mgCustomInvalidHttp && (
+                          <div
+                            role="alert"
+                            style={{
+                              padding: "6px 8px",
+                              borderRadius: 6,
+                              border: "1px solid rgba(220,38,38,0.45)",
+                              background: "rgba(239,68,68,0.08)",
+                              fontSize: 11.5,
+                            }}
+                          >
+                            {tr(
+                              "Biztonsági okokból a saját proxy címének https:// előtaggal kell kezdődnie (a sima HTTP tiltott).",
+                              "For security, your custom proxy URL must start with https:// (plain HTTP is blocked)."
+                            )}
+                          </div>
+                        )}
+
+                        {renderSecretInput(tr("Mailgun API Kulcs", "Mailgun API Key"), "key-...")}
+
+                        {mgIsUs && mgMode !== "custom" && (
+                          <div
+                            role="alert"
+                            style={{
+                              padding: "6px 8px",
+                              borderRadius: 6,
+                              border: "1px solid rgba(217,119,6,0.45)",
+                              background: "rgba(245,158,11,0.08)",
+                              fontSize: 11.5,
+                            }}
+                          >
+                            {tr(
+                              "Schrems II figyelmeztetés: US Mailgun régiót választottál — a továbbított e-mail adatok az USA joghatósága alá kerülnek. Személyes/EU üzleti levelezéshez az EU régió ajánlott.",
+                              "Schrems II notice: US Mailgun region selected — email metadata/content leaves the EEA under US jurisdiction. EU region is recommended for EU data."
+                            )}
+                          </div>
+                        )}
                       </div>
-                    </>
-                  ) : draft.auth_mode === "resend_api" ? (
+                    );
+                  })() : draft.auth_mode === "resend_api" ? (
                     <>
                       <label className="modal-field" style={{ margin: 0 }}>
                         <span>{tr("API Végpont URL", "API Endpoint URL")}</span>

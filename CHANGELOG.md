@@ -4,6 +4,18 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.40.3] - 2026-12-20
+
+### ConnectPass Mailgun 3-Mode Selector, `?` Help Panel & Authenticated SkillPass Fix-IP Proxy
+- **Authenticated Mailgun Proxy (`crates/filepass-daemon/src/connect.rs`, `diagnostics.rs`)**:
+  - Extended `resolve_mailgun_base_url()` across all 5 modes (`eu`, `us`, `direct_eu`, `direct_us`, `custom`) with strict `https://` + no-userinfo validation for custom proxies (blocking plain `http://`).
+  - Added `is_skillpass_mailgun_proxy_url()` (exact `https://mgeu.skillpass.space` / `https://mg.skillpass.space`, port `None | Some(443)`, no userinfo) and `attach_mailgun_proxy_auth()` so `X-SkillPass-Auth: Bearer <access_token>` is attached **exclusively** to SkillPass's own fixed-IP proxy endpoints (on both send and test) and never leaked to `api.eu.mailgun.net`, `api.mailgun.net`, or custom hosts.
+  - Updated error redaction (`redact_secrets`) to mask both `api_key` and `access_token` (including HTTP error bodies), and added `x-skillpass-auth` / `x_skillpass_auth` to `diagnostics.rs`.
+  - Added unit tests covering all 5 modes, `http://` and userinfo rejection, host-check invariants, and dual secret redaction.
+- **ConnectPass Mailgun 3-Mode UI (`apps/commander-ui/src/components/ConnectPassView.tsx`)**:
+  - Replaced the flat region dropdown with 3 clear Design Kit v4 modes (**SkillPass Fixed IP Proxy**, **Direct Mailgun API**, **Custom Proxy / Host**), a collapsible **`?` Help** explanation panel, 1-click copy button for fixed IP `195.242.153.253`, EU/US region sub-select, inline `http://` warning for custom URLs, and preserved the Schrems II notice on US regions.
+  - Translated all 28 new UI phrases across all 28 extra languages (`5 468` → `5 493` catalog phrases).
+
 ## [2.40.2] - 2026-12-20
 
 ### Security, Apple Privacy Manifest, Legal Parity & i18n Cleanup Hotfix

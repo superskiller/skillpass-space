@@ -142,11 +142,18 @@ pub(crate) fn base64_encode_std(input: &[u8]) -> String {
     out
 }
 
+fn redact_secrets(msg: &str, secrets: &[Option<&str>]) -> String {
+    let mut out = msg.to_string();
+    for secret in secrets {
+        if let Some(s) = secret.map(str::trim).filter(|v| !v.is_empty()) {
+            out = out.replace(s, "***");
+        }
+    }
+    out
+}
+
 fn redact_secret(msg: &str, secret: Option<&str>) -> String {
-    let Some(s) = secret.map(str::trim).filter(|v| !v.is_empty()) else {
-        return msg.to_string();
-    };
-    msg.replace(s, "***")
+    redact_secrets(msg, &[secret])
 }
 
 fn sanitize_telegram_err(msg: &str, token: &str) -> String {
@@ -1808,7 +1815,7 @@ pub(crate) async fn dispatch_connect_outbound(
             if domain.is_empty() {
                 anyhow::bail!("Add meg a Mailgun domain nevet (pl. mg.skillpass.space).");
             }
-            let base = resolve_mailgun_base_url(&cfg, &ch.endpoint_url);
+            let base = resolve_mailgun_base_url(&cfg, &ch.endpoint_url)?;
             let url = format!("{base}/v3/{}/messages", domain.trim());
             let from = cfg_str(&cfg, "email_from");
             let from_eff = if from.is_empty() {
@@ -1865,25 +1872,32 @@ pub(crate) async fn dispatch_connect_outbound(
                 body.trim(),
                 att_tuple.as_ref().map(|(n, b)| (n.as_str(), b.as_slice())),
             );
-            let resp = client
+            let req = client
                 .post(&url)
                 .basic_auth("api", Some(api_key.trim()))
                 .header(
                     reqwest::header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={boundary}"),
                 )
-                .body(multipart_bytes)
+                .body(multipart_bytes);
+            let (req, proxy_token) = attach_mailgun_proxy_auth(state, &url, req).await?;
+            let resp = req
                 .send()
                 .await
-                .map_err(|e| anyhow::anyhow!("Mailgun küldési hiba: {}", redact_secret(&e.to_string(), Some(api_key))))?;
+                .map_err(|e| {
+                    anyhow::anyhow!(
+                        "Mailgun küldési hiba: {}",
+                        redact_secrets(&e.to_string(), &[Some(api_key), proxy_token.as_deref()])
+                    )
+                })?;
             let status = resp.status();
             let resp_txt = resp.text().await.unwrap_or_default();
             if !status.is_success() {
-                anyhow::bail!(
-                    "Mailgun hiba (HTTP {}): {}",
-                    status.as_u16(),
-                    resp_txt.chars().take(200).collect::<String>()
+                let safe_body = redact_secrets(
+                    &resp_txt.chars().take(200).collect::<String>(),
+                    &[Some(api_key), proxy_token.as_deref()],
                 );
+                anyhow::bail!("Mailgun hiba (HTTP {}): {}", status.as_u16(), safe_body);
             }
             let ext_id = serde_json::from_str::<Value>(&resp_txt)
                 .ok()
@@ -2663,15 +2677,22 @@ pub async fn connect_channel_test_handler(
                     if domain.is_empty() {
                         anyhow::bail!("Add meg a Mailgun domain nevet (pl. mg.skillpass.space).");
                     }
-                    let base = resolve_mailgun_base_url(&cfg, &ch.endpoint_url);
+                    let base = resolve_mailgun_base_url(&cfg, &ch.endpoint_url)?;
                     let ep = format!("{base}/v3/domains/{}", domain.trim());
                     egress_guard(&state, "connectpass_mailgun_test", &ep)?;
-                    let resp = client
+                    let req = client
                         .get(&ep)
-                        .basic_auth("api", Some(sec.trim()))
+                        .basic_auth("api", Some(sec.trim()));
+                    let (req, proxy_token) = attach_mailgun_proxy_auth(&state, &ep, req).await?;
+                    let resp = req
                         .send()
                         .await
-                        .map_err(|e| anyhow::anyhow!("Mailgun kapcsolódási hiba: {}", redact_secret(&e.to_string(), Some(sec))))?;
+                        .map_err(|e| {
+                            anyhow::anyhow!(
+                                "Mailgun kapcsolódási hiba: {}",
+                                redact_secrets(&e.to_string(), &[Some(sec), proxy_token.as_deref()])
+                            )
+                        })?;
                     if !resp.status().is_success() {
                         anyhow::bail!("Mailgun API HTTP {} hiba ({base}).", resp.status().as_u16());
                     }
@@ -3300,28 +3321,134 @@ mod tests {
 
     #[test]
     fn mailgun_region_resolves_eu_default_and_global() {
-        let mut cfg_eu = Map::new();
-        assert_eq!(resolve_mailgun_base_url(&cfg_eu, ""), "https://mgeu.skillpass.space");
-        cfg_eu.insert("mailgun_region".into(), Value::String("us".into()));
-        assert_eq!(resolve_mailgun_base_url(&cfg_eu, ""), "https://mg.skillpass.space");
-        cfg_eu.insert("mailgun_region".into(), Value::String("direct_eu".into()));
-        assert_eq!(resolve_mailgun_base_url(&cfg_eu, ""), "https://api.eu.mailgun.net");
+        let mut cfg = Map::new();
+        assert_eq!(resolve_mailgun_base_url(&cfg, "").unwrap(), "https://mgeu.skillpass.space");
+        cfg.insert("mailgun_region".into(), Value::String("eu".into()));
+        assert_eq!(resolve_mailgun_base_url(&cfg, "").unwrap(), "https://mgeu.skillpass.space");
+        cfg.insert("mailgun_region".into(), Value::String("us".into()));
+        assert_eq!(resolve_mailgun_base_url(&cfg, "").unwrap(), "https://mg.skillpass.space");
+        cfg.insert("mailgun_region".into(), Value::String("direct_eu".into()));
+        assert_eq!(resolve_mailgun_base_url(&cfg, "").unwrap(), "https://api.eu.mailgun.net");
+        cfg.insert("mailgun_region".into(), Value::String("direct_us".into()));
+        assert_eq!(resolve_mailgun_base_url(&cfg, "").unwrap(), "https://api.mailgun.net");
+        cfg.insert("mailgun_region".into(), Value::String("custom".into()));
+        assert_eq!(
+            resolve_mailgun_base_url(&cfg, "https://mailgun-proxy.cegem.hu/").unwrap(),
+            "https://mailgun-proxy.cegem.hu"
+        );
+        assert!(resolve_mailgun_base_url(&cfg, "http://mailgun-proxy.cegem.hu").is_err());
+        assert!(resolve_mailgun_base_url(&cfg, "").is_err());
+        assert!(resolve_mailgun_base_url(&cfg, "https://user:pass@mailgun-proxy.cegem.hu").is_err());
+
+        // Host check for X-SkillPass-Auth invariant
+        assert!(is_skillpass_mailgun_proxy_url("https://mgeu.skillpass.space/v3/domains/test"));
+        assert!(is_skillpass_mailgun_proxy_url("https://mg.skillpass.space/v3/test/messages"));
+        assert!(is_skillpass_mailgun_proxy_url("https://mgeu.skillpass.space:443/v3/test/messages"));
+        assert!(!is_skillpass_mailgun_proxy_url("http://mgeu.skillpass.space/v3/test/messages"));
+        assert!(!is_skillpass_mailgun_proxy_url("https://api.eu.mailgun.net/v3/test/messages"));
+        assert!(!is_skillpass_mailgun_proxy_url("https://api.mailgun.net/v3/test/messages"));
+        assert!(!is_skillpass_mailgun_proxy_url("https://mgeu.skillpass.space.evil.com/v3/test"));
+        assert!(!is_skillpass_mailgun_proxy_url("https://user:pass@mgeu.skillpass.space/v3/test"));
+        assert!(!is_skillpass_mailgun_proxy_url("https://mailgun-proxy.cegem.hu/v3/test"));
+        assert!(!is_skillpass_mailgun_proxy_url("https://mgeu.skillpass.space:8443/v3/test"));
+
+        // Redaction masks both api_key and access_token
+        let redacted = redact_secrets(
+            "err key-abc123 and ory_at_xyz987",
+            &[Some("key-abc123"), Some("ory_at_xyz987")],
+        );
+        assert!(!redacted.contains("key-abc123"));
+        assert!(!redacted.contains("ory_at_xyz987"));
+        assert_eq!(redacted, "err *** and ***");
+
         let (b, raw) = build_mailgun_multipart_body("a@mg.skillpass.space", "b@x.hu", "Teszt", "Helló", None);
         assert!(!b.is_empty());
         assert!(String::from_utf8_lossy(&raw).contains("a@mg.skillpass.space"));
     }
 }
 
-pub(crate) fn resolve_mailgun_base_url(cfg: &Map<String, Value>, endpoint_url: &str) -> String {
-    let ep = endpoint_url.trim().trim_end_matches('/');
-    if ep.starts_with("http://") || ep.starts_with("https://") {
-        return ep.to_string();
+pub(crate) fn is_skillpass_mailgun_proxy_url(raw_url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(raw_url.trim()) else {
+        return false;
+    };
+    if parsed.scheme() != "https" {
+        return false;
     }
-    match cfg_str(cfg, "mailgun_region") {
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return false;
+    }
+    if !matches!(parsed.port(), None | Some(443)) {
+        return false;
+    }
+    matches!(
+        parsed.host_str().map(|h| h.to_ascii_lowercase()).as_deref(),
+        Some("mgeu.skillpass.space") | Some("mg.skillpass.space")
+    )
+}
+
+pub(crate) fn resolve_mailgun_base_url(
+    cfg: &Map<String, Value>,
+    endpoint_url: &str,
+) -> anyhow::Result<String> {
+    let region = cfg_str(cfg, "mailgun_region");
+    let ep_raw = if !endpoint_url.trim().is_empty() {
+        endpoint_url.trim()
+    } else {
+        cfg_str(cfg, "mailgun_custom_url")
+    };
+    let ep = ep_raw.trim_end_matches('/');
+
+    if region == "custom" || !endpoint_url.trim().is_empty() {
+        if ep.is_empty() {
+            anyhow::bail!("Saját Mailgun proxy módban add meg a HTTPS címet (pl. https://mailgun-proxy.cegem.hu).");
+        }
+        let parsed = reqwest::Url::parse(ep)
+            .map_err(|_| anyhow::anyhow!("Érvénytelen Mailgun proxy URL: https://... formátum szükséges."))?;
+        if parsed.scheme() != "https" {
+            anyhow::bail!("Biztonsági okokból a saját Mailgun proxy csak https:// címet használhat (HTTP tiltott).");
+        }
+        if !parsed.username().is_empty() || parsed.password().is_some() {
+            anyhow::bail!("A Mailgun proxy URL nem tartalmazhat beágyazott felhasználónevet vagy jelszót.");
+        }
+        if parsed.host_str().is_none_or(str::is_empty) {
+            anyhow::bail!("A Mailgun proxy URL-ből hiányzik a hostnév.");
+        }
+        return Ok(ep.to_string());
+    }
+
+    Ok(match region {
         "us" => "https://mg.skillpass.space".to_string(),
         "direct_eu" => "https://api.eu.mailgun.net".to_string(),
         "direct_us" => "https://api.mailgun.net".to_string(),
         _ => "https://mgeu.skillpass.space".to_string(),
+    })
+}
+
+async fn attach_mailgun_proxy_auth(
+    state: &AppState,
+    url: &str,
+    req: reqwest::RequestBuilder,
+) -> anyhow::Result<(reqwest::RequestBuilder, Option<String>)> {
+    if !is_skillpass_mailgun_proxy_url(url) {
+        return Ok((req, None));
+    }
+    match crate::acquire_space_access_token(state, "Mailgun fix IP proxy használatához").await {
+        Ok(token) => Ok((
+            req.header("X-SkillPass-Auth", format!("Bearer {token}")),
+            Some(token),
+        )),
+        Err(resp) => {
+            let status = resp.status();
+            if status == axum::http::StatusCode::UNAUTHORIZED {
+                anyhow::bail!(
+                    "A SkillPass Fix IP Proxy használatához aktív SkillPass.ID bejelentkezés szükséges. Lépj be a SkillPass.ID fiókoddal, vagy válts Közvetlen / Saját host módra."
+                );
+            }
+            anyhow::bail!(
+                "Nem sikerült lekérni a SkillPass.ID hozzáférési tokent a Mailgun fix IP proxyhoz (HTTP {}). Lépj be újra, vagy válts Közvetlen / Saját host módra.",
+                status.as_u16()
+            );
+        }
     }
 }
 

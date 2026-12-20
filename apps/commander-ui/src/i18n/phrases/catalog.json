@@ -1171,6 +1171,10 @@
     "1. S3 / Szuverén Felhő mentés",
     "DrivePass"
   ],
+  "1. SkillPass Fixed IP Proxy:": [
+    "1. SkillPass Fix IP Proxy:",
+    "Core UI"
+  ],
   "1. Trigger": [
     "1. Indító",
     "AutoPass"
@@ -1263,6 +1267,10 @@
     "2. Feltételek",
     "AutoPass"
   ],
+  "2. Direct Mailgun API:": [
+    "2. Közvetlen Mailgun API:",
+    "Core UI"
+  ],
   "2. Early Alpha — Use strictly at your own risk": [
     "2. Early Alpha — Saját felelősségre használható",
     "SpaceDeck & Store"
@@ -1350,6 +1358,10 @@
   "3. Another Local / USB Drive": [
     "3. Másik helyi / külső meghajtó",
     "DrivePass"
+  ],
+  "3. Custom Proxy / Host:": [
+    "3. Saját egyéni proxy / host:",
+    "Core UI"
   ],
   "3. Delivery Mode, Security & Limits": [
     "3. Megosztás módja, biztonság & limitek",
@@ -4611,6 +4623,10 @@
     "Szervezeti felépítés, munkatársak, külső beszállító cégek, gép-tulajdonos kiosztás és RolePass jogosultságok",
     "OrganigramPass"
   ],
+  "Company HTTPS gateway": [
+    "Céges HTTPS gateway",
+    "Core UI"
+  ],
   "Company Name (Text)": [
     "Cégnév (szabad szöveg)",
     "Core UI"
@@ -5139,6 +5155,10 @@
     "Együttműködési stratégia",
     "AgentPass"
   ],
+  "Copied": [
+    "Másolva",
+    "Core UI"
+  ],
   "Copied {0} item(s)": [
     "{0} elem másolva",
     "Core UI"
@@ -5199,6 +5219,10 @@
     "Másolási hiba: {0}",
     "ClipPass"
   ],
+  "Copy failed — copy manually: 195.242.153.253": [
+    "Másolás sikertelen — másold kézzel: 195.242.153.253",
+    "Core UI"
+  ],
   "Copy File Name{0}": [
     "Fájlnév másolása{0}",
     "Core UI"
@@ -5206,6 +5230,10 @@
   "Copy file path": [
     "Fájl útvonal másolása",
     "EditPass"
+  ],
+  "Copy fixed IP address": [
+    "Fix IP cím másolása",
+    "Core UI"
   ],
   "Copy folder path": [
     "Mappa útvonal másolása",
@@ -5225,6 +5253,10 @@
   ],
   "Copy Invite URI": [
     "Meghívó másolása",
+    "Core UI"
+  ],
+  "Copy IP": [
+    "IP másolása",
     "Core UI"
   ],
   "Copy IP address": [
@@ -5771,6 +5803,10 @@
     "Egyedi HTTP Fejlécek (JSON)",
     "Core UI"
   ],
+  "Custom HTTPS Proxy URL": [
+    "Egyéni HTTPS proxy URL",
+    "Core UI"
+  ],
   "Custom language removed.": [
     "Egyéni nyelv törölve.",
     "Settings & Auth"
@@ -5809,6 +5845,10 @@
   ],
   "Custom PDF file": [
     "Saját PDF fájl",
+    "Core UI"
+  ],
+  "Custom Proxy / Host": [
+    "Saját egyéni proxy / host",
     "Core UI"
   ],
   "Custom reminder message": [
@@ -6471,10 +6511,6 @@
     "Közvetlen EU (api.eu.mailgun.net)",
     "Core UI"
   ],
-  "Direct Global (api.mailgun.net)": [
-    "Közvetlen Globális (api.mailgun.net)",
-    "Core UI"
-  ],
   "Direct LAN / VPN Mesh Pairing (sp-peer://)": [
     "Közvetlen LAN / VPN Mesh csatlakoztatás (sp-peer://)",
     "Core UI"
@@ -6482,6 +6518,10 @@
   "Direct local download link copied.": [
     "Közvetlen helyi letöltő link másolva.",
     "SpaceHub"
+  ],
+  "Direct Mailgun API": [
+    "Közvetlen Mailgun API",
+    "Core UI"
   ],
   "Direct Manager": [
     "Közvetlen felettes",
@@ -6499,8 +6539,16 @@
     "Beosztottak:",
     "ContactsPass"
   ],
+  "Direct request to Mailgun — if IP Allowlist is enabled, allowlist your own static IP in your Mailgun account.": [
+    "Közvetlen hívás a Mailgun felé — IP Allowlist esetén a saját fix IP-címedet engedélyezd a Mailgun fiókodban.",
+    "Core UI"
+  ],
   "Direct SDP Offer/Answer exchange without signaling server:": [
     "Közvetlen SDP Offer/Answer csere jelzőszerver nélkül:",
+    "Core UI"
+  ],
+  "Direct US / Global (api.mailgun.net)": [
+    "Közvetlen US / Globális (api.mailgun.net)",
     "Core UI"
   ],
   "Director / Partner": [
@@ -7009,6 +7057,10 @@
   ],
   "During normal fast copy, FilePass computes BLAKE3 hashes on-the-fly while reading. Enabling read-back re-reads the entire written file from the destination volume afterwards to verify byte-level storage integrity (2x disk I/O; recommended mainly for external USB drives).": [
     "Normál (gyors) másoláskor a FilePass egy lépésben számolja a BLAKE3 ellenőrzőösszeget olvasás közben. Ha bekapcsolod a visszaolvasásos ellenőrzést, írás után újra beolvassa a célfájlt a teljes lemezfelületről — ez dupla I/O időbe telik, ezért csak külső USB/hálózati adathordozónál érdemes bekapcsolni.",
+    "Core UI"
+  ],
+  "Dynamic IP · recommended": [
+    "Dinamikus IP-hez · ajánlott",
     "Core UI"
   ],
   "e.g. {0} backlog triage": [
@@ -8439,6 +8491,10 @@
     "Fix loopback port (üres = automatikus)",
     "Core UI"
   ],
+  "Fixed proxy IP copied: 195.242.153.253": [
+    "Fix proxy IP kimásolva: 195.242.153.253",
+    "Core UI"
+  ],
   "Fixing": [
     "Javítás folyamatban",
     "Core UI"
@@ -8590,6 +8646,14 @@
   "For confidential, internal, and public data — strictly on organization or partner nodes covered by a signed DPA and Zero-Trust tunnel.": [
     "Confidential, internal és public adatokhoz — kizárólag érvényes adatfeldolgozói szerződéssel (DPA) és Zero-Trust alagúttal védett szervezeti/partner csomóponton.",
     "QueuePass"
+  ],
+  "For security, your custom proxy URL must start with https:// (plain HTTP is blocked).": [
+    "Biztonsági okokból a saját proxy címének https:// előtaggal kell kezdődnie (a sima HTTP tiltott).",
+    "Core UI"
+  ],
+  "For your own static IP": [
+    "Saját fix IP-hez",
+    "Core UI"
   ],
   "Force Hard kill (SIGKILL — Owner permission)": [
     "Azonnali Hard kényszerleállítás (SIGKILL — Tulajdonosi jog)",
@@ -9506,6 +9570,10 @@
   "IF what condition matches? (Router)": [
     "HA milyen feltétel teljesül? (Elágazás)",
     "AutoPass"
+  ],
+  "If your device has no static IP (Wi-Fi, mobile hotspot, laptop, multiple machines), Mailgun requests route securely through SkillPass's fixed EU server IP — so you only need to allowlist one IP in Mailgun. Requires an active SkillPass.ID sign-in; your Mailgun API key is never stored on SkillPass servers.": [
+    "Ha a gépednek nincs fix IP-címe (Wi-Fi, mobilnet, laptop, több gép), a Mailgun kérések a SkillPass fix EU szerver IP-címén keresztül mennek át — így a Mailgun IP Allowlistbe elég egyetlen IP-t felvenni. Aktív SkillPass.ID bejelentkezés szükséges; a Mailgun API kulcsod soha nem tárolódik a SkillPass szerverein.",
+    "Core UI"
   ],
   "Ignore date": [
     "Dátum mellőzése",
@@ -11231,6 +11299,18 @@
     "Mailgun API Kulcs",
     "Core UI"
   ],
+  "Mailgun Connection Mode": [
+    "Mailgun kapcsolat módja",
+    "Core UI"
+  ],
+  "Mailgun connection mode help": [
+    "Mailgun kapcsolat módok súgója",
+    "Core UI"
+  ],
+  "Mailgun connection modes explained": [
+    "Mailgun kapcsolat módok magyarázata",
+    "Core UI"
+  ],
   "Mailgun Domain": [
     "Mailgun Domain",
     "Core UI"
@@ -11239,8 +11319,12 @@
     "Mailgun EU/US proxy, SMTP & IMAP",
     "Core UI"
   ],
-  "Mailgun Server Region": [
-    "Mailgun szerver régió",
+  "Mailgun IP Allowlist address:": [
+    "Mailgun IP Allowlist cím:",
+    "Core UI"
+  ],
+  "Mailgun Region": [
+    "Mailgun régió",
     "Core UI"
   ],
   "Main Board": [
@@ -12965,10 +13049,6 @@
   ],
   "Nominal envelope": [
     "Hővédelem optimális",
-    "Core UI"
-  ],
-  "Non-EU / Global (mg.skillpass.space → api.mailgun.net)": [
-    "Nem EU / Globális (mg.skillpass.space → api.mailgun.net)",
     "Core UI"
   ],
   "none": [
@@ -15243,6 +15323,10 @@
     "Szolgáltatók (11)",
     "Core UI"
   ],
+  "Proxy Region": [
+    "Proxy régió",
+    "Core UI"
+  ],
   "Public": [
     "Nyilvános",
     "TalkPass & AI"
@@ -15646,6 +15730,10 @@
   "Recommended for this machine ({0} GB)": [
     "Ajánlott ehhez a géphez ({0} GB)",
     "AgentPass"
+  ],
+  "Recommended when you have a static IP (or do not use Mailgun IP Allowlist). If IP Allowlist is enabled, allowlist your own static IP in Mailgun.": [
+    "Akkor ajánlott, ha fix IP-címed van (vagy nem használsz Mailgun IP Allowlistet). Bekapcsolt IP Allowlist esetén a saját fix IP-címedet kell engedélyezni a Mailgun felületén.",
+    "Core UI"
   ],
   "Reconciled": [
     "Könyvelve",
@@ -16118,6 +16206,10 @@
   "Require SkillPass.ID Login": [
     "Kötelező SkillPass.ID belépés",
     "SpaceHub"
+  ],
+  "Requires active SkillPass.ID sign-in. Your Mailgun API key is never stored on SkillPass servers.": [
+    "Aktív SkillPass.ID belépés szükséges. A Mailgun API kulcsod soha nem tárolódik a SkillPass szerverein.",
+    "Core UI"
   ],
   "Rescan sizes": [
     "Felmérés frissítése",
@@ -18327,6 +18419,10 @@
     "SkillPass Ökoszisztéma Munkaterek",
     "Core UI"
   ],
+  "SkillPass Fixed IP Proxy": [
+    "SkillPass Fix IP Proxy",
+    "Core UI"
+  ],
   "SkillPass Mobile P2P Push (Internal)": [
     "SkillPass Mobil App P2P Push (Belső)",
     "Core UI"
@@ -18697,6 +18793,10 @@
   ],
   "Specify a file or folder path!": [
     "Adj meg egy fájl vagy mappa útvonalat!",
+    "Core UI"
+  ],
+  "Specify your own HTTPS reverse proxy or company Mailgun gateway (e.g. https://mailgun-proxy.company.com). Plain HTTP is blocked.": [
+    "Saját HTTPS reverse proxy vagy céges Mailgun gateway cím megadása (pl. https://mailgun-proxy.cegem.hu). HTTP nem engedélyezett.",
     "Core UI"
   ],
   "Speed": [
@@ -19145,10 +19245,6 @@
   ],
   "Subdirs": [
     "Alkönyvtárak",
-    "Core UI"
-  ],
-  "Subdomains mgeu.skillpass.space and mg.skillpass.space proxy requests to Mailgun via allowed server IP.": [
-    "A mgeu.skillpass.space és mg.skillpass.space aldomainek engedélyezett szerver IP-n keresztül továbbítják a Mailgun kéréseket.",
     "Core UI"
   ],
   "Subheading": [
@@ -20854,6 +20950,10 @@
   "Urgent": [
     "Kritikus",
     "NotesPass"
+  ],
+  "US / Global (mg.skillpass.space → api.mailgun.net)": [
+    "US / Globális (mg.skillpass.space → api.mailgun.net)",
+    "Core UI"
   ],
   "Use": [
     "Használat",

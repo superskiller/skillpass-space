@@ -19,6 +19,8 @@ fn is_sensitive_key(key: &str) -> bool {
         || lower.contains(".pfx")
         || lower.contains("oauth")
         || lower.contains("bearer")
+        || lower.contains("x-skillpass-auth")
+        || lower.contains("x_skillpass_auth")
         || lower.contains("signer_key")
 }
 
