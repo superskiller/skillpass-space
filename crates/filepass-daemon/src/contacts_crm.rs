@@ -43,7 +43,10 @@ pub async fn custom_fields_upsert_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_custom_field_def(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -57,7 +60,10 @@ pub async fn custom_fields_update_handler(
     req.id = Some(id);
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_custom_field_def(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -69,7 +75,12 @@ pub async fn custom_fields_delete_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_custom_field_def(&id)).await {
-        Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Ok(Ok(ok)) => {
+            if ok {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(serde_json::json!({ "ok": ok })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -90,7 +101,10 @@ pub async fn contact_groups_upsert_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_contact_group(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -104,7 +118,10 @@ pub async fn contact_groups_update_handler(
     req.id = Some(id);
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_contact_group(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -116,7 +133,12 @@ pub async fn contact_groups_delete_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_contact_group(&id)).await {
-        Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Ok(Ok(ok)) => {
+            if ok {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(serde_json::json!({ "ok": ok })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -140,7 +162,10 @@ pub async fn contact_interactions_create_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.add_contact_interaction(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -152,7 +177,12 @@ pub async fn contact_interactions_delete_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_contact_interaction(&id)).await {
-        Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Ok(Ok(ok)) => {
+            if ok {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(serde_json::json!({ "ok": ok })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -164,7 +194,10 @@ pub async fn contacts_merge_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.merge_contacts(req)).await {
-        Ok(Ok(val)) => Json(val).into_response(),
+        Ok(Ok(val)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(val).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -176,7 +209,12 @@ pub async fn contacts_unmerge_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.unmerge_contact(req)).await {
-        Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Ok(Ok(ok)) => {
+            if ok {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(serde_json::json!({ "ok": ok })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -202,7 +240,10 @@ pub async fn contacts_bulk_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.bulk_update_contacts(req)).await {
-        Ok(Ok(updated)) => Json(serde_json::json!({ "updated": updated })).into_response(),
+        Ok(Ok(updated)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(serde_json::json!({ "updated": updated })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -214,7 +255,10 @@ pub async fn contacts_import_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.import_contacts_batch(req)).await {
-        Ok(Ok(res)) => Json(res).into_response(),
+        Ok(Ok(res)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(res).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }

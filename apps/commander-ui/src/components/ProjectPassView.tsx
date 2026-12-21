@@ -1918,6 +1918,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                           key={ai}
                                           type="button"
                                           className="btn-xs"
+                                          title={att.name}
                                           onClick={(e) => {
                                             e.stopPropagation();
                                             onOpenUriInEditPass
@@ -1925,7 +1926,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                               : onOpenUriInFilePass(att.uri);
                                           }}
                                         >
-                                          {att.name}
+                                          <span className="att-label">{att.name}</span>
                                         </button>
                                       ))}
                                     </div>

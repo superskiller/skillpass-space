@@ -459,6 +459,8 @@
   flex: 1 0 235px;
   min-width: 235px;
   max-width: 340px;
+  box-sizing: border-box;
+  overflow: hidden;
   background: var(--bg-soft, rgba(128, 128, 128, 0.04));
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -490,6 +492,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  width: 100%;
 }
 
 .kanban-card {
@@ -498,8 +502,13 @@
   border-radius: 8px;
   padding: 8px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   font-size: 12.5px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .kanban-card.prio-urgent {
@@ -515,6 +524,13 @@
   justify-content: space-between;
   gap: 6px;
   align-items: flex-start;
+  min-width: 0;
+}
+
+.kanban-card-top > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .kanban-card-desc {
@@ -524,6 +540,9 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .kanban-card-meta,
@@ -531,6 +550,42 @@
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.kanban-atts .btn-xs,
+.kanban-card .btn-xs,
+.kanban-card .pill-badge,
+.kanban-atts .pill-badge {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.kanban-atts .btn-xs > .att-label,
+.kanban-atts .pill-badge > .att-label {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.kanban-move-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kanban-move-row select {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .prj-list-table {
@@ -547,6 +602,11 @@
   border: 1px solid var(--border);
   background: var(--surface);
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .quick-pick-row {
@@ -12032,6 +12092,8 @@ button.talk-chip.is-clickable:hover {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 10px;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .kanban-card,
@@ -12041,6 +12103,10 @@ button.talk-chip.is-clickable:hover {
   border-left: 3px solid var(--kanban-accent, #2563eb);
   border-radius: 10px;
   box-shadow: var(--shadow-sm);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
 }
 

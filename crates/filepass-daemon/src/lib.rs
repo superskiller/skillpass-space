@@ -4420,6 +4420,15 @@ async fn profile_cloud_push_handler(
         Ok(b) => b,
         Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     };
+    if body.len() > 19 * 1024 * 1024 {
+        return api_err(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "A felhőszinkron pillanatkép túl nagy ({:.1} MB, limit ~19 MB). Nagy képernyőképek/bináris elemek ne kerüljenek a szinkron adatbázisba.",
+                body.len() as f64 / (1024.0 * 1024.0)
+            ),
+        );
+    }
     let mut push_resp: Option<reqwest::Response> = None;
     let mut last_push_err: Option<reqwest::Error> = None;
     for attempt in 0..2 {
@@ -4472,6 +4481,15 @@ async fn profile_cloud_push_handler(
         return api_err(
             StatusCode::NOT_FOUND,
             "A SkillPass.space felhőszinkron végpont (app.skillpass.space/api/v1/space-sync) nem érhető el (404).",
+        );
+    }
+    if status == reqwest::StatusCode::PAYLOAD_TOO_LARGE {
+        return api_err(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "A SkillPass.space szerver visszautasította a szinkront, mert túl nagy a pillanatkép ({:.1} MB, limit 20 MB).",
+                body.len() as f64 / (1024.0 * 1024.0)
+            ),
         );
     }
     if !status.is_success() {
@@ -4546,7 +4564,34 @@ async fn profile_cloud_push_handler(
     Json(updated).into_response()
 }
 
-async fn profile_cloud_pull_handler(State(state): State<AppState>) -> Response {
+#[derive(Debug, Default, Deserialize)]
+struct ProfilePullQuery {
+    #[serde(default)]
+    if_changed: bool,
+    #[serde(default)]
+    wrap: bool,
+}
+
+fn build_profile_pull_response(saved: SpaceProfileConfig, changed: bool, wrap: bool) -> Response {
+    let mut resp = if wrap {
+        Json(serde_json::json!({
+            "changed": changed,
+            "profile": saved,
+        }))
+        .into_response()
+    } else {
+        Json(saved).into_response()
+    };
+    if let Ok(val) = axum::http::HeaderValue::from_str(if changed { "1" } else { "0" }) {
+        resp.headers_mut().insert("X-SkillPass-Sync-Changed", val);
+    }
+    resp
+}
+
+async fn profile_cloud_pull_handler(
+    State(state): State<AppState>,
+    Query(query): Query<ProfilePullQuery>,
+) -> Response {
     let cfg = match load_enriched_profile(&state).await {
         Ok(c) => c,
         Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
@@ -4646,6 +4691,12 @@ async fn profile_cloud_pull_handler(State(state): State<AppState>) -> Response {
         .get("etag")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
+    if query.if_changed
+        && let (Some(remote_et), Some(local_et)) = (header_etag.as_deref(), cfg.etag.as_deref())
+        && remote_et.trim() == local_et.trim()
+    {
+        return build_profile_pull_response(cfg, false, query.wrap);
+    }
     let bytes = match resp.bytes().await {
         Ok(b) => b,
         Err(e) => return api_err(StatusCode::BAD_GATEWAY, e),
@@ -4703,7 +4754,7 @@ async fn profile_cloud_pull_handler(State(state): State<AppState>) -> Response {
     }
 
     match merged {
-        Ok(Ok(saved)) => Json(saved).into_response(),
+        Ok(Ok(saved)) => build_profile_pull_response(saved, true, query.wrap),
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -7738,6 +7789,12 @@ async fn auth_skillpass_sibling_assertion_handler(
         "space.skillpass.squeezy.smm",
         "space.skillpass.squeezy",
         "space.skillpass.vpe",
+        "space.skillpass.aibuilder",
+        "space.skillpass.cjm",
+        "space.skillpass.cmn",
+        "pics.cmn.studio",
+        "space.skillpass.everengine",
+        "com.everengine.creative-agency",
     ];
     let app_id = req.app_id.trim();
     if !TRUSTED_SIBLINGS.contains(&app_id) {
@@ -8222,6 +8279,7 @@ async fn drive_update_sharing_handler(
                 })
                 .await;
             }
+            schedule_superapp_cloud_sync(&state);
             Json(policy).into_response()
         }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
@@ -8253,6 +8311,7 @@ async fn drive_update_metadata_handler(
                 })
                 .await;
             }
+            schedule_superapp_cloud_sync(&state);
             Json(summary).into_response()
         }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
@@ -12140,45 +12199,142 @@ pub(crate) fn schedule_superapp_cloud_sync(state: &AppState) {
                     put_etag = None;
                 }
             }
+            let payload_ts = now_unix_ms();
             let mut payload = filter_profile_by_mask(&cfg, &cfg.sync_mask);
             let exp_mask = build_snapshot_export_mask(&cfg.sync_mask);
             let vault = st.vault.clone();
-            if let Ok(Ok(snap)) =
-                tokio::task::spawn_blocking(move || vault.export_superapp_snapshot(&exp_mask)).await
+            match tokio::task::spawn_blocking(move || vault.export_superapp_snapshot(&exp_mask)).await
             {
-                payload.sections.superapp_snapshot = Some(snap);
+                Ok(Ok(snap)) => {
+                    payload.sections.superapp_snapshot = Some(snap);
+                }
+                Ok(Err(e)) => {
+                    tracing::warn!("auto cloud sync: export_superapp_snapshot failed: {e:#}");
+                    return;
+                }
+                Err(e) => {
+                    tracing::warn!("auto cloud sync: export_superapp_snapshot join failed: {e}");
+                    return;
+                }
             }
-            payload.updated_at_ms = now_unix_ms();
-            let Ok(sealed) = seal_profile_for_cloud(&st.vault, &active_sub, payload) else {
-                return;
+            payload.updated_at_ms = payload_ts;
+            let sealed = match seal_profile_for_cloud(&st.vault, &active_sub, payload) {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::warn!("auto cloud sync: seal_profile_for_cloud failed: {e:#}");
+                    return;
+                }
             };
-            let Ok(body) = serde_json::to_vec(&sealed) else {
-                return;
+            let body = match serde_json::to_vec(&sealed) {
+                Ok(b) => b,
+                Err(e) => {
+                    tracing::warn!("auto cloud sync: serialize failed: {e}");
+                    return;
+                }
             };
-            let mut req_b = client
-                .put(&endpoint)
-                .bearer_auth(access_token.as_str())
-                .header("Content-Type", "application/json")
-                .header(HEADER_ZK_AEAD, HEADER_ZK_AEAD_VAL);
-            if let Some(ref et) = put_etag {
-                req_b = req_b.header("If-Match", et.as_str());
+            if body.len() > 19 * 1024 * 1024 {
+                tracing::warn!(
+                    "auto cloud sync: aborting PUT because snapshot is {:.1} MB (limit ~19 MB)",
+                    body.len() as f64 / (1024.0 * 1024.0)
+                );
+                return;
             }
-            if let Ok(resp) = req_b.body(body).send().await
-                && resp.status().is_success()
+            let send_put = |cli: &reqwest::Client, et: Option<&str>, data: Vec<u8>| {
+                let mut rb = cli
+                    .put(&endpoint)
+                    .bearer_auth(access_token.as_str())
+                    .header("Content-Type", "application/json")
+                    .header(HEADER_ZK_AEAD, HEADER_ZK_AEAD_VAL);
+                if let Some(tag) = et {
+                    rb = rb.header("If-Match", tag);
+                }
+                rb.body(data).send()
+            };
+            let mut put_result = send_put(&client, put_etag.as_deref(), body.clone()).await;
+            if let Ok(ref resp) = put_result
+                && resp.status() == reqwest::StatusCode::PRECONDITION_FAILED
             {
-                let new_etag = resp
-                    .headers()
-                    .get("etag")
-                    .and_then(|v| v.to_str().ok())
-                    .map(str::to_string);
-                if let Some(et) = new_etag {
+                tracing::warn!("auto cloud sync: 412 precondition failed, pulling & retrying once");
+                if let Ok(get_resp) = client
+                    .get(&endpoint)
+                    .bearer_auth(access_token.as_str())
+                    .send()
+                    .await
+                    && get_resp.status().is_success()
+                {
+                    let h_etag = get_resp
+                        .headers()
+                        .get("etag")
+                        .and_then(|v| v.to_str().ok())
+                        .map(str::to_string);
+                    if let Ok(bytes) = get_resp.bytes().await
+                        && let Ok(parsed) = serde_json::from_slice::<SpaceProfileConfig>(&bytes)
+                    {
+                        let opened = if parsed.zk_sections_envelope.is_some() {
+                            match open_profile_from_cloud(&st.vault, &active_sub, parsed) {
+                                Ok(p) => p,
+                                Err(e) => {
+                                    tracing::warn!("auto cloud sync: retry decrypt failed: {e:#}");
+                                    return;
+                                }
+                            }
+                        } else {
+                            parsed
+                        };
+                        put_etag = h_etag.or(opened.etag.clone());
+                        if let Some(snap) = opened.sections.superapp_snapshot {
+                            let vault = st.vault.clone();
+                            let _ = tokio::task::spawn_blocking(move || {
+                                vault.import_superapp_snapshot(&snap)
+                            })
+                            .await;
+                        }
+                        let mut retry_payload = filter_profile_by_mask(&cfg, &cfg.sync_mask);
+                        let retry_mask = build_snapshot_export_mask(&cfg.sync_mask);
+                        let vault_r = st.vault.clone();
+                        if let Ok(Ok(snap_r)) =
+                            tokio::task::spawn_blocking(move || vault_r.export_superapp_snapshot(&retry_mask)).await
+                        {
+                            retry_payload.sections.superapp_snapshot = Some(snap_r);
+                        }
+                        retry_payload.updated_at_ms = now_unix_ms();
+                        if let Ok(retry_sealed) = seal_profile_for_cloud(&st.vault, &active_sub, retry_payload)
+                            && let Ok(retry_body) = serde_json::to_vec(&retry_sealed)
+                            && retry_body.len() <= 19 * 1024 * 1024
+                        {
+                            put_result = send_put(&client, put_etag.as_deref(), retry_body).await;
+                        }
+                    }
+                }
+            }
+            match put_result {
+                Ok(resp) if resp.status().is_success() => {
+                    let new_etag = resp
+                        .headers()
+                        .get("etag")
+                        .and_then(|v| v.to_str().ok())
+                        .map(str::to_string);
                     let mut updated = cfg.clone();
-                    updated.etag = Some(et);
+                    if let Some(et) = new_etag {
+                        updated.etag = Some(et);
+                    }
+                    updated.updated_at_ms = payload_ts;
                     let prof_path = profile_file_path_for(
                         &st,
                         if active_sub.is_empty() { None } else { Some(active_sub.as_str()) },
                     );
                     let _ = save_profile_file(&prof_path, &updated);
+                }
+                Ok(resp) => {
+                    let status = resp.status();
+                    let err_txt = resp.text().await.unwrap_or_default();
+                    tracing::warn!(
+                        "auto cloud sync: PUT failed with HTTP {status} ({} bytes): {err_txt}",
+                        body.len()
+                    );
+                }
+                Err(e) => {
+                    tracing::warn!("auto cloud sync: PUT network error: {e:#}");
                 }
             }
         });

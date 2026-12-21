@@ -4301,7 +4301,9 @@ impl VaultManager {
             None
         };
         let clipboard_items = if mask.clipboard_items {
-            Some(self.list_clipboard_items()?)
+            Some(sanitize_clipboard_items_for_cloud(
+                self.list_clipboard_items()?,
+            ))
         } else {
             None
         };
@@ -4667,7 +4669,11 @@ impl VaultManager {
                     "INSERT OR REPLACE INTO clipboard_items (
                         id, kind, title, content, image_data, source_app, tags_json, pinned, favorite,
                         workspace_id, sync_scope, share_scope, created_at_ms, updated_at_ms
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                     ) VALUES (
+                        ?1, ?2, ?3, ?4,
+                        COALESCE(NULLIF(?5, ''), (SELECT image_data FROM clipboard_items WHERE id=?1), ''),
+                        ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
+                     )",
                     params![
                         &c.id,
                         &c.kind,
@@ -5642,6 +5648,65 @@ fn map_connect_message_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectMes
     })
 }
 
+const MAX_CLOUD_CLIP_IMAGE_BYTES: usize = 24 * 1024;
+const MAX_CLOUD_CLIP_CONTENT_BYTES: usize = 64 * 1024;
+const MAX_CLOUD_CLIP_TOTAL_BYTES: usize = 512 * 1024;
+const MAX_CLOUD_CLIP_ITEMS: usize = 80;
+
+fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
+}
+
+/// Prevents multi-megabyte inline Base64 screenshots stored in ClipPass from bloating
+/// the JSON cloud sync snapshot past the server's 20 MB limit (HTTP 413).
+/// Full screenshot binaries stay local on each device and are preserved during import.
+fn sanitize_clipboard_items_for_cloud(
+    mut items: Vec<crate::ClipboardItemDto>,
+) -> Vec<crate::ClipboardItemDto> {
+    items.sort_by(|a, b| {
+        b.pinned
+            .cmp(&a.pinned)
+            .then_with(|| b.updated_at_ms.cmp(&a.updated_at_ms))
+    });
+
+    let mut out = Vec::new();
+    let mut total_bytes: usize = 0;
+
+    for mut item in items {
+        if out.len() >= MAX_CLOUD_CLIP_ITEMS {
+            break;
+        }
+        if item.image_data.len() > MAX_CLOUD_CLIP_IMAGE_BYTES {
+            item.image_data.clear();
+        }
+        if item.content.starts_with("data:") && item.content.len() > MAX_CLOUD_CLIP_IMAGE_BYTES {
+            item.content.clear();
+        }
+        if item.content.len() > MAX_CLOUD_CLIP_CONTENT_BYTES {
+            item.content = truncate_utf8_bytes(&item.content, MAX_CLOUD_CLIP_CONTENT_BYTES);
+        }
+        // Skip pure-screenshot entries that have no text/content payload after stripping image_data.
+        if item.kind == "image" && item.image_data.is_empty() && item.content.trim().is_empty() {
+            continue;
+        }
+        let item_bytes = item.title.len() + item.content.len() + item.image_data.len() + 256;
+        if total_bytes + item_bytes > MAX_CLOUD_CLIP_TOTAL_BYTES {
+            continue;
+        }
+        total_bytes += item_bytes;
+        out.push(item);
+    }
+
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6477,6 +6542,110 @@ mod tests {
         assert!(
             merged_proj.tasks.iter().any(|x| x.id == "win_task_001" && x.title == "Windows task"),
             "union merge must add Windows-only task"
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_export_superapp_snapshot_strips_large_clipboard_images_and_preserves_local_on_import() {
+        let tmp = std::env::temp_dir().join(format!("sp_clip_sync_{}", Uuid::new_v4().simple()));
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+        let big_img = format!("data:image/png;base64,{}", "A".repeat(1_500_000));
+        let mut created_ids = Vec::new();
+        for i in 0..12 {
+            let item = vm
+                .create_clipboard_item(crate::CreateClipboardItemReq {
+                    kind: if i == 0 { "text".into() } else { "image".into() },
+                    title: format!("Screenshot {i}"),
+                    content: if i == 0 {
+                        "Important caption kept in cloud".into()
+                    } else {
+                        String::new()
+                    },
+                    image_data: big_img.clone(),
+                    source_app: "ScreenPass".into(),
+                    tags: vec!["capture".into()],
+                    pinned: i == 0,
+                    ..Default::default()
+                })
+                .unwrap();
+            created_ids.push(item.id);
+        }
+        vm.create_clipboard_item(crate::CreateClipboardItemReq {
+            kind: "text".into(),
+            title: "Snippet".into(),
+            content: "Hello cross-device sync".into(),
+            source_app: "ClipPass".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        let p = vm
+            .create_project(CreateProjectReq {
+                name: "Sync Verify Project".into(),
+                description: "Must stay intact".into(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let snap = vm
+            .export_superapp_snapshot(&SnapshotExportMask {
+                projects: true,
+                clipboard_items: true,
+                ..Default::default()
+            })
+            .unwrap();
+        let serialized = serde_json::to_vec(&snap).unwrap();
+        assert!(
+            serialized.len() < 100 * 1024,
+            "cloud snapshot must stay compact (<100KB), got {} bytes",
+            serialized.len()
+        );
+        let exported_clips = snap.clipboard_items.clone().unwrap();
+        assert!(
+            exported_clips
+                .iter()
+                .any(|c| c.content == "Hello cross-device sync"),
+            "text clipboard item must be exported"
+        );
+        assert!(
+            exported_clips
+                .iter()
+                .any(|c| c.id == created_ids[0] && c.image_data.is_empty() && c.content == "Important caption kept in cloud"),
+            "annotated image item must keep text while stripping oversized image_data"
+        );
+        assert!(
+            !exported_clips
+                .iter()
+                .any(|c| c.kind == "image" && c.image_data.is_empty() && c.content.trim().is_empty()),
+            "pure screenshot items stripped of image_data must be omitted from JSON cloud snapshot"
+        );
+        assert_eq!(snap.projects.as_ref().unwrap().len(), 1);
+        assert_eq!(snap.projects.as_ref().unwrap()[0].id, p.id);
+
+        // Re-importing the stripped cloud snapshot with a newer timestamp must NOT wipe local image_data.
+        let mut incoming_clip = exported_clips
+            .into_iter()
+            .find(|c| c.id == created_ids[0])
+            .unwrap();
+        incoming_clip.updated_at_ms += 5_000;
+        incoming_clip.title = "Updated on Windows".into();
+        vm.import_superapp_snapshot(&SuperAppSnapshotDto {
+            clipboard_items: Some(vec![incoming_clip]),
+            ..Default::default()
+        })
+        .unwrap();
+        let reloaded = vm
+            .list_clipboard_items()
+            .unwrap()
+            .into_iter()
+            .find(|c| c.id == created_ids[0])
+            .unwrap();
+        assert_eq!(reloaded.title, "Updated on Windows");
+        assert_eq!(
+            reloaded.image_data.len(),
+            big_img.len(),
+            "local image_data must be preserved when importing stripped cloud entry"
         );
 
         let _ = fs::remove_dir_all(&tmp);

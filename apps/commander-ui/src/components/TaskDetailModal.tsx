@@ -574,8 +574,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             {attachments.length > 0 && (
               <div className="kanban-atts" style={{ marginTop: 4 }}>
                 {attachments.map((att, idx) => (
-                  <div key={idx} className="pill-badge" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                  <div key={idx} className="pill-badge" style={{ display: "inline-flex", gap: 4, alignItems: "center", maxWidth: "100%" }}>
                     <span
+                      className="att-label"
+                      title={att.name}
                       style={{ cursor: "pointer", textDecoration: "underline" }}
                       onClick={() => {
                         if (onOpenUriInEditPass) onOpenUriInEditPass(att.uri, att.name);

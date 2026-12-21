@@ -415,6 +415,22 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
   }, [loadAll]);
 
   useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel("skillpass-contacts-sync");
+      bc.onmessage = () => {
+        void loadAll();
+      };
+    } catch {
+      // BroadcastChannel unavailable
+    }
+    return () => {
+      bc?.close();
+    };
+  }, [loadAll]);
+
+  useEffect(() => {
     if (!focusTarget) return;
     setSelected(focusTarget);
     if (focusTarget.kind === "company") setPrimaryTab("companies");

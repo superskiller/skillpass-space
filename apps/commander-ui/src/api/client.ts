@@ -1254,6 +1254,11 @@ export const api = {
     }),
   profileCloudPull: () =>
     apiFetch<SpaceProfileConfig>("/api/profile/cloud/pull", { method: "POST" }),
+  profileCloudPullIfChanged: () =>
+    apiFetch<{ changed: boolean; profile: SpaceProfileConfig }>(
+      "/api/profile/cloud/pull?if_changed=true&wrap=true",
+      { method: "POST" }
+    ),
   profileHistoryList: () => apiFetch<ProfileHistoryEntryDto[]>("/api/profile/history"),
   profileHistorySnapshot: (label?: string) =>
     apiFetch<ProfileHistoryEntryDto>("/api/profile/history/snapshot", {

@@ -1840,9 +1840,17 @@ const MainSpaceApp: React.FC = () => {
                   );
                 }
                 try {
-                  const bc = new BroadcastChannel("skillpass-notes-sync");
-                  bc.postMessage({ type: "note-updated", noteId: "*", ts: Date.now() });
-                  bc.close();
+                  const ts = Date.now();
+                  for (const ch of [
+                    "skillpass-projects-sync",
+                    "skillpass-notes-sync",
+                    "skillpass-contacts-sync",
+                    "skillpass-dashboard-sync",
+                  ]) {
+                    const bc = new BroadcastChannel(ch);
+                    bc.postMessage({ type: ch === "skillpass-notes-sync" ? "note-updated" : "db-synced", noteId: "*", ts });
+                    bc.close();
+                  }
                 } catch {
                   // ignore
                 }
@@ -2224,9 +2232,17 @@ const MainSpaceApp: React.FC = () => {
                   );
                 }
                 try {
-                  const bc = new BroadcastChannel("skillpass-notes-sync");
-                  bc.postMessage({ type: "note-updated", noteId: "*", ts: Date.now() });
-                  bc.close();
+                  const ts = Date.now();
+                  for (const ch of [
+                    "skillpass-projects-sync",
+                    "skillpass-notes-sync",
+                    "skillpass-contacts-sync",
+                    "skillpass-dashboard-sync",
+                  ]) {
+                    const bc = new BroadcastChannel(ch);
+                    bc.postMessage({ type: ch === "skillpass-notes-sync" ? "note-updated" : "db-synced", noteId: "*", ts });
+                    bc.close();
+                  }
                 } catch {
                   // ignore
                 }
@@ -2716,6 +2732,84 @@ const MainSpaceApp: React.FC = () => {
     ]
   );
 
+  const broadcastDatabaseSync = useCallback((ts = Date.now()) => {
+    for (const ch of [
+      "skillpass-projects-sync",
+      "skillpass-notes-sync",
+      "skillpass-contacts-sync",
+      "skillpass-dashboard-sync",
+    ]) {
+      try {
+        const bc = new BroadcastChannel(ch);
+        bc.postMessage({
+          type:
+            ch === "skillpass-notes-sync"
+              ? "note-updated"
+              : ch === "skillpass-projects-sync"
+                ? "projects-synced"
+                : ch === "skillpass-contacts-sync"
+                  ? "contacts-synced"
+                  : "db-synced",
+          noteId: "*",
+          ts,
+        });
+        bc.close();
+      } catch {
+        // ignore unsupported BroadcastChannel
+      }
+    }
+  }, []);
+
+  const bgPullInFlightRef = useRef(false);
+  const lastBgPullAtRef = useRef(0);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated || !profileConfig?.sync_mask?.cloud_sync_enabled) {
+      return;
+    }
+    const runBgPull = async (forceCheck = false) => {
+      if (bgPullInFlightRef.current) return;
+      const now = Date.now();
+      if (!forceCheck && now - lastBgPullAtRef.current < 15_000) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      bgPullInFlightRef.current = true;
+      lastBgPullAtRef.current = now;
+      try {
+        const res = await api.profileCloudPullIfChanged();
+        if (res.changed) {
+          setProfileConfig(res.profile);
+          broadcastDatabaseSync(Date.now());
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.includes("404") && !msg.includes("pillanatkép")) {
+          console.warn("[SkillPass] Background cloud sync pull failed:", msg);
+        }
+      } finally {
+        bgPullInFlightRef.current = false;
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      void runBgPull(false);
+    }, 45_000);
+    const onFocus = () => {
+      void runBgPull(false);
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        void runBgPull(false);
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [authStatus?.authenticated, profileConfig?.sync_mask?.cloud_sync_enabled, broadcastDatabaseSync]);
+
   const handleSyncNotesNow = useCallback(async (): Promise<{
     ok: boolean;
     error?: string;
@@ -2733,18 +2827,12 @@ const MainSpaceApp: React.FC = () => {
       }
       const pushed = await api.profileCloudPush();
       setProfileConfig(pushed ?? latestCfg);
-      try {
-        const bc = new BroadcastChannel("skillpass-notes-sync");
-        bc.postMessage({ type: "note-updated", noteId: "*", ts: Date.now() });
-        bc.close();
-      } catch {
-        // ignore
-      }
+      broadcastDatabaseSync(Date.now());
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
-  }, []);
+  }, [broadcastDatabaseSync]);
 
   const handleSyncProjectsNow = useCallback(async (): Promise<{
     ok: boolean;
@@ -2762,18 +2850,12 @@ const MainSpaceApp: React.FC = () => {
       }
       const pushed = await api.profileCloudPush();
       setProfileConfig(pushed ?? latestCfg);
-      try {
-        const bc = new BroadcastChannel("skillpass-projects-sync");
-        bc.postMessage({ type: "projects-synced", ts: Date.now() });
-        bc.close();
-      } catch {
-        // ignore
-      }
+      broadcastDatabaseSync(Date.now());
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
-  }, []);
+  }, [broadcastDatabaseSync]);
 
   const handleEnableNotesCloudSync = useCallback(async (): Promise<{
     ok: boolean;

@@ -1511,16 +1511,17 @@ kbd {
 }
 
 .app-rail {
-  width: 74px;
+  width: 78px;
   flex-shrink: 0;
   min-height: 0;
+  box-sizing: border-box;
   background: var(--panel);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 8px 6px;
+  padding: 8px 5px;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
@@ -1528,9 +1529,12 @@ kbd {
 
 .rail-btn {
   position: relative;
-  width: 62px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   flex-shrink: 0;
-  padding: 8px 4px;
+  padding: 7px 3px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -1539,11 +1543,22 @@ kbd {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 500;
   cursor: pointer;
   text-align: center;
   line-height: 1.15;
+  overflow: hidden;
+}
+
+.rail-btn > span:not(.rail-badge):not(.sp-app-ico-badge) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
 }
 
 .rail-btn:hover {
@@ -3912,11 +3927,12 @@ kbd {
 
 @media (max-width: 1024px) {
   .app-rail {
-    width: 60px;
-    padding: 6px 4px;
+    width: 62px;
+    padding: 6px 3px;
   }
   .rail-btn {
-    width: 52px;
+    width: 100%;
+    max-width: 100%;
   }
   .pane-thead, .pane-row {
     grid-template-columns: minmax(110px, 1fr) 52px 72px 52px;

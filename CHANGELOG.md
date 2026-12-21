@@ -4,6 +4,24 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.41.2] - 2026-12-21
+
+### Cross-Machine Database Sync Fix (150× Snapshot Reduction + Auto-Pull + Full Triggers) & UI Overflow Containment
+- **Cloud Sync Snapshot Bloat Fix (`crates/filepass-vault/src/superapp.rs`)**:
+  - Added `sanitize_clipboard_items_for_cloud()` inside `export_superapp_snapshot()` to strip oversized inline Base64 screenshots (`> 24 KB`) from JSON cloud sync snapshots (fixing HTTP `413 payload_too_large` caused by ~18.7 MB of ClipPass screenshots expanding to ~25 MB after ChaCha20-Poly1305 + Base64 encoding while real DB tables were only ~120 KB).
+  - Kept text/metadata items (capped at 64 KB/item, 80 items, 512 KB total) and updated `clipboard_items` import SQL with `COALESCE(NULLIF(?5, ''), (SELECT image_data FROM clipboard_items WHERE id=?1), '')` so local full-resolution screenshots are never wiped during import.
+  - Added unit test `test_export_superapp_snapshot_strips_large_clipboard_images_and_preserves_local_on_import`.
+- **Daemon Auto-Sync Wiring & Conditional Pull (`crates/filepass-daemon/src/lib.rs`, `suite.rs`, `superapp.rs`, `contacts_crm.rs`)**:
+  - Wired `schedule_superapp_cloud_sync(&state)` into all remaining database mutation handlers: Notes (`create`/`update`/`delete`/`to_task`), AutoPass (`upsert`/`update`/`delete`), ClipPass (text/annotated items `create`/`update`/`delete`), Contacts (`upsert`/`update`/`delete`), Contacts CRM (custom fields, groups, interactions, merge/unmerge, bulk update, import), and Drives (`update_sharing`/`update_metadata`).
+  - Added pre-PUT size guard (~19 MB), explicit `413` error reporting, `tracing::warn!` logging on background sync failures, and automatic pull-merge-retry once on `412 Precondition Failed`.
+  - Added `if_changed` & `wrap` query parameters + `X-SkillPass-Sync-Changed` header to `POST /api/profile/cloud/pull` for zero-overhead ETag polling across both Tauri IPC proxy and HTTP fetch.
+- **Live Frontend Auto-Pull & Cross-View BroadcastChannel Refresh (`src/api/client.ts`, `src/App.tsx`, `src/components/ContactsPassView.tsx`, `src/components/DashboardView.tsx`)**:
+  - Added `profileCloudPullIfChanged()` and a throttled background poller (45s interval + window `focus` / `visibilitychange`, 15s cooldown) while authenticated with cloud sync enabled.
+  - Unified `broadcastDatabaseSync()` across `skillpass-projects-sync`, `skillpass-notes-sync`, `skillpass-contacts-sync`, and `skillpass-dashboard-sync` and wired listeners in `ContactsPassView` and `DashboardView`.
+- **UI Overflow Containment (`src/styles.css`, `src/styles/superapp.css`, `src/components/ProjectPassView.tsx`, `src/components/TaskDetailModal.tsx`)**:
+  - Fixed `AppRail` horizontal overflow (e.g., `OrganigramPass`) by constraining `.rail-btn` to `width: 100%; max-width: 100%; min-width: 0; overflow: hidden;` with ellipsized labels and full-name tooltips.
+  - Fixed `ProjectPass` Kanban card & attachment overflow (e.g., long unbroken PDF filenames overlapping adjacent columns) with `min-width: 0; max-width: 100%; overflow: hidden;`, `grid-template-columns: minmax(0, 1fr);`, `overflow-wrap: anywhere;`, `.att-label` ellipsis truncation, and `title={att.name}` tooltips on cards and `TaskDetailModal`, plus overflow containment on `.prj-list-row` and `.kanban-move-row select`.
+
 ## [2.41.1] - 2026-12-20
 
 ### Comprehensive 30-Language Localization Audit, Space Deck & App Naming Consistency, Collapsible Release Notes & Hardened AST Scanner

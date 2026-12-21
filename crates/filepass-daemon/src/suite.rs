@@ -55,7 +55,10 @@ pub async fn notes_create_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.create_note(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -68,7 +71,10 @@ pub async fn notes_update_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.update_note(&id, req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -80,7 +86,12 @@ pub async fn notes_delete_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_note(&id)).await {
-        Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Ok(Ok(ok)) => {
+            if ok {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(serde_json::json!({ "ok": ok })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -93,7 +104,10 @@ pub async fn notes_to_task_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.promote_note_to_task(&id, req)).await {
-        Ok(Ok(res)) => Json(res).into_response(),
+        Ok(Ok(res)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(res).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -1441,7 +1455,10 @@ pub async fn automations_upsert_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_automation(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -1455,7 +1472,10 @@ pub async fn automations_update_handler(
     req.id = Some(id);
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_automation(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -1467,7 +1487,12 @@ pub async fn automations_delete_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_automation(&id)).await {
-        Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Ok(Ok(ok)) => {
+            if ok {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(serde_json::json!({ "ok": ok })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -5390,7 +5415,12 @@ pub async fn clippass_create_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.create_clipboard_item(req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            if item.kind != "image" || !item.content.trim().is_empty() {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -5403,7 +5433,12 @@ pub async fn clippass_update_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.update_clipboard_item(&id, req)).await {
-        Ok(Ok(item)) => Json(item).into_response(),
+        Ok(Ok(item)) => {
+            if item.kind != "image" || !item.content.trim().is_empty() {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(item).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -5415,7 +5450,12 @@ pub async fn clippass_delete_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_clipboard_item(&id)).await {
-        Ok(Ok(ok)) => Json(serde_json::json!({ "ok": ok })).into_response(),
+        Ok(Ok(ok)) => {
+            if ok {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(serde_json::json!({ "ok": ok })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }

@@ -232,6 +232,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     void loadAll(false);
   }, [loadAll]);
 
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channels: BroadcastChannel[] = [];
+    for (const name of [
+      "skillpass-dashboard-sync",
+      "skillpass-projects-sync",
+      "skillpass-notes-sync",
+    ]) {
+      try {
+        const bc = new BroadcastChannel(name);
+        bc.onmessage = () => {
+          void loadAll(false);
+        };
+        channels.push(bc);
+      } catch {
+        // BroadcastChannel unavailable
+      }
+    }
+    return () => {
+      for (const bc of channels) bc.close();
+    };
+  }, [loadAll]);
+
   const nowMs = Date.now();
 
   const projectMetrics = useMemo<ProjectMetrics[]>(() => {
