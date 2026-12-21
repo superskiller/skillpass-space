@@ -234,6 +234,20 @@ pub struct TransferJob {
     pub options: TransferOptions,
     #[serde(default)]
     pub items_truncated: bool,
+    #[serde(default)]
+    pub transfer_kind: String,
+    #[serde(default)]
+    pub source_machine: String,
+    #[serde(default)]
+    pub dest_machine: String,
+    #[serde(default)]
+    pub encryption_alg: String,
+    #[serde(default)]
+    pub transport_route: String,
+    #[serde(default)]
+    pub delta_saved_bytes: u64,
+    #[serde(default)]
+    pub wire_bytes: u64,
     pub items: Vec<TransferItem>,
 }
 
@@ -256,6 +270,20 @@ pub struct TransferAuditEntry {
     pub started_at_ms: u64,
     pub finished_at_ms: u64,
     pub duration_ms: u64,
+    #[serde(default)]
+    pub transfer_kind: String,
+    #[serde(default)]
+    pub source_machine: String,
+    #[serde(default)]
+    pub dest_machine: String,
+    #[serde(default)]
+    pub encryption_alg: String,
+    #[serde(default)]
+    pub transport_route: String,
+    #[serde(default)]
+    pub delta_saved_bytes: u64,
+    #[serde(default)]
+    pub wire_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

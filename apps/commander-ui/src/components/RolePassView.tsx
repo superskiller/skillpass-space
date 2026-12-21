@@ -151,6 +151,9 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
   const [asgnSubjectId, setAsgnSubjectId] = useState("");
   const [asgnSubjectLabel, setAsgnSubjectLabel] = useState("");
   const [asgnMachines, setAsgnMachines] = useState("");
+  const [asgnDrivePaths, setAsgnDrivePaths] = useState("");
+  const [asgnActions, setAsgnActions] = useState<string[]>(["list", "read", "write", "mkdir"]);
+  const [asgnTtlHours, setAsgnTtlHours] = useState("0");
   const [savingAsgn, setSavingAsgn] = useState(false);
 
   // History filter
@@ -244,6 +247,8 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
     e.preventDefault();
     if (!asgnRoleId || !asgnSubjectId.trim()) return;
     setSavingAsgn(true);
+    const ttlH = Number(asgnTtlHours) || 0;
+    const expiresAtMs = ttlH > 0 ? Date.now() + ttlH * 3600 * 1000 : 0;
     try {
       await api.saveRoleAssignment({
         role_id: asgnRoleId,
@@ -256,10 +261,18 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
           .filter(Boolean),
         workspace_ids: [],
         channel_ids: [],
+        drive_paths: asgnDrivePaths
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        actions_override: asgnActions,
+        expires_at_ms: expiresAtMs,
       });
       setAsgnSubjectId("");
       setAsgnSubjectLabel("");
       setAsgnMachines("");
+      setAsgnDrivePaths("");
+      setAsgnTtlHours("0");
       onShowToast?.(tr("Hozzárendelés mentve", "Role assignment saved"));
       await loadAll();
     } catch (err) {
@@ -528,6 +541,62 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
                     placeholder={"Kerek-Mac-Studio, filepass-node"}
                   />
                 </label>
+                <label className="modal-field">
+                  <span>{tr("Lejárat (TTL)", "Expiration (TTL)")}</span>
+                  <select
+                    className="path-input"
+                    value={asgnTtlHours}
+                    onChange={(e) => setAsgnTtlHours(e.target.value)}
+                  >
+                    <option value="0">{tr("Soha (állandó)", "Never (permanent)")}</option>
+                    <option value="24">{tr("24 óra", "24 hours")}</option>
+                    <option value="168">{tr("7 nap", "7 days")}</option>
+                    <option value="720">{tr("30 nap", "30 days")}</option>
+                  </select>
+                </label>
+              </div>
+              <label className="modal-field">
+                <span>
+                  {tr(
+                    "Engedélyezett meghajtók / mappák (soronként egy, üres = szerepkör alapértelmezett)",
+                    "Allowed drives / folders (one per line, blank = role default)"
+                  )}
+                </span>
+                <textarea
+                  className="path-input"
+                  rows={2}
+                  value={asgnDrivePaths}
+                  onChange={(e) => setAsgnDrivePaths(e.target.value)}
+                  placeholder={"/Volumes/EVERAI2601\nD:\\Projects"}
+                />
+              </label>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <span className="muted-sm">{tr("Műveletek:", "Actions:")}</span>
+                {(
+                  [
+                    ["list", tr("Listázás", "List")],
+                    ["read", tr("Olvasás", "Read")],
+                    ["write", tr("Írás", "Write")],
+                    ["mkdir", tr("Új mappa", "Mkdir")],
+                    ["delete", tr("Törlés", "Delete")],
+                    ["delta_sync", tr("Delta Sync", "Delta Sync")],
+                  ] as [string, string][]
+                ).map(([act, lbl]) => (
+                  <label key={act} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}>
+                    <input
+                      type="checkbox"
+                      checked={asgnActions.includes(act)}
+                      onChange={(e) =>
+                        setAsgnActions((prev) =>
+                          e.target.checked
+                            ? Array.from(new Set([...prev, act]))
+                            : prev.filter((x) => x !== act)
+                        )
+                      }
+                    />
+                    <span>{lbl}</span>
+                  </label>
+                ))}
               </div>
               <div>
                 <button type="submit" className="btn-sm primary" disabled={savingAsgn}>
@@ -553,10 +622,26 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
                         <code className="dict-ref">{a.subject_id}</code>
                         {role && <span className="pill-badge primary">{role.name}</span>}
                       </div>
-                      <div className="muted-sm" style={{ marginTop: 4 }}>
-                        {a.machine_ids.length > 0
-                          ? trf("Gépek: {0}", "Machines: {0}", [a.machine_ids.join(", ")])
-                          : tr("Összes engedélyezett gépre érvényes", "Applies across allowed machines")}
+                      <div className="muted-sm" style={{ marginTop: 4, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <span>
+                          {a.machine_ids.length > 0
+                            ? trf("Gépek: {0}", "Machines: {0}", [a.machine_ids.join(", ")])
+                            : tr("Összes engedélyezett gépre érvényes", "Applies across allowed machines")}
+                        </span>
+                        {a.drive_paths && a.drive_paths.length > 0 && (
+                          <span className="pill-badge">
+                            {a.drive_paths.join(", ")}
+                          </span>
+                        )}
+                        {a.expires_at_ms && a.expires_at_ms > 0 ? (
+                          <span className={`pill-badge ${a.expires_at_ms > Date.now() ? "warn" : "danger"}`}>
+                            {a.expires_at_ms > Date.now()
+                              ? trf("Lejár: {0}", "Expires: {0}", [
+                                  new Date(a.expires_at_ms).toLocaleDateString(bcp47),
+                                ])
+                              : tr("Lejárt", "Expired")}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                     <button

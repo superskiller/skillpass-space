@@ -4,6 +4,26 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.42.0] - 2026-12-21
+
+### Quantum-Encrypted P2P Machine Picker (`SP-PQT1`), RolePass Drive/Folder ACL + TTL & Rsync-Delta CopyPass Engine
+- **Post-Quantum P2P Tunnel (`SP-PQT1`) (`crates/filepass-sync/src/pq_tunnel.rs`, `remote.rs`)**:
+  - Added ephemeral hybrid **NIST FIPS 203 `ML-KEM-768` + RFC 7748 `X25519`** handshake with domain-separated `BLAKE3` transcript KDF, deterministic epoch key ratcheting every 1 GiB, and per-block **`ChaCha20-Poly1305`** AEAD encryption with bound AAD (`session_id | path_hash | offset | len | compressed | epoch | counter`).
+  - Added adaptive deflate compression (automatically skipping already-compressed media/archives like `.mp4`, `.mov`, `.jpg`, `.zip`, `.dmg`, `.pdf`) with hard decompression cap against zip bombs.
+  - Extended `RemoteP2pNode` with `actor_sub`/`actor_email` auth propagation, `RemoteRpcOp::PeerFs`, live transport route detection (`lan` / `wan_p2p` / `relay`), and `call_peer_fs()`.
+- **RolePass Per-SkillPass.ID Drive & Folder ACL + TTL (`crates/filepass-vault/src/superapp.rs`, `src/components/RolePassView.tsx`)**:
+  - Migrated `role_assignments` with `expires_at_ms` (TTL), `drive_paths_json`, and `actions_override_json` (`list`, `read`, `write`, `mkdir`, `delete`, `delta_sync`).
+  - Added `evaluate_peer_fs_access()` enforcing `SkillPass.ID` / email grants, LAN-only mode, TTL expiration, component-safe root containment (blocking sibling prefix tricks like `/Work2` and `..` traversal), and canonical symlink-escape verification on the target host.
+  - Updated `RolePassView` assignment form & cards with drive/folder list, action checkboxes, and TTL selector (`Never`, `24h`, `7d`, `30d`).
+- **Dual-Pane `peer://` VFS, `GET /api/mesh/machines` & Rsync-Delta CopyPass (`crates/filepass-daemon/src/peer_fs.rs`, `filepass-transfer/src/lib.rs`, `filepass-core/src/transfer.rs`)**:
+  - Added `peer://<node_id>/<path>` VFS routing (`list`, `mkdir`, `rename`, `delete`) across POSIX and Windows drive paths.
+  - Added `GET /api/mesh/machines` combining local drives, MonitorPass/Iroh peers (`same_skillpass_id`), and RolePass-permitted machines (`rolepass_grant`) with live drive capacities, permissions, and TTLs (15s cache + `?refresh=true`).
+  - Built 4-stream concurrent cross-machine **BLAKE3 block-level delta engine** supporting `local:// → peer://`, `peer:// → local://`, and `peer://A → peer://B` with `.sppart` instant resume, atomic finalize, full-file BLAKE3 verification, optional bandwidth pacing, and full `transfer_audit_log` + hash-chained `vault_audit_chain` logging (`transfer_kind`, `source_machine`, `dest_machine`, `encryption_alg`, `transport_route`, `delta_saved_bytes`, `wire_bytes`).
+- **Design Kit v4 Machine Picker Modal & PQ/Delta Badges (`src/components/MachinePickerModal.tsx`, `FilePane.tsx`, `TransferBar.tsx`, `CopyPassView.tsx`, `styles/superapp.css`)**:
+  - Replaced the small popover on `Gépek (N)` with a searchable, filterable modal (`All`, `Online`, `My ID`, `RolePass`) displaying OS icons, LAN/WAN/Relay route, `PQ ML-KEM-768` badge, drive capacity bars, read/write chips, TTL pills, and direct RolePass/MonitorPass shortcuts.
+  - Added `PQ ML-KEM-768` and `Delta -XX%` badges to `TransferBar` and `CopyPass` History rows.
+  - Translated all 33 new UI phrases across all 28 extra languages (30 languages total, 100% parity).
+
 ## [2.41.2] - 2026-12-21
 
 ### Cross-Machine Database Sync Fix (150× Snapshot Reduction + Auto-Pull + Full Triggers) & UI Overflow Containment

@@ -315,6 +315,18 @@ impl JournalDb {
             CREATE INDEX IF NOT EXISTS idx_audit_finished ON transfer_audit_log(finished_at_ms DESC);
             ",
         )?;
+        for (col, defn) in [
+            ("transfer_kind", "TEXT NOT NULL DEFAULT ''"),
+            ("source_machine", "TEXT NOT NULL DEFAULT ''"),
+            ("dest_machine", "TEXT NOT NULL DEFAULT ''"),
+            ("encryption_alg", "TEXT NOT NULL DEFAULT ''"),
+            ("transport_route", "TEXT NOT NULL DEFAULT ''"),
+            ("delta_saved_bytes", "INTEGER NOT NULL DEFAULT 0"),
+            ("wire_bytes", "INTEGER NOT NULL DEFAULT 0"),
+        ] {
+            let sql = format!("ALTER TABLE transfer_audit_log ADD COLUMN {col} {defn}");
+            let _ = conn.execute(&sql, []);
+        }
         Ok(Self {
             conn: std::sync::Mutex::new(conn),
         })
@@ -410,8 +422,11 @@ impl JournalDb {
             "INSERT OR REPLACE INTO transfer_audit_log
              (id, job_id, mode, label, actor_sub, device_name, source_summary, dest_summary,
               total_files, completed_files, failed_files, total_bytes, verified_blake3,
-              status, started_at_ms, finished_at_ms, duration_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+              status, started_at_ms, finished_at_ms, duration_ms,
+              transfer_kind, source_machine, dest_machine, encryption_alg,
+              transport_route, delta_saved_bytes, wire_bytes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+                     ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
             params![
                 entry.id,
                 entry.job_id,
@@ -429,7 +444,14 @@ impl JournalDb {
                 entry.status,
                 entry.started_at_ms as i64,
                 entry.finished_at_ms as i64,
-                entry.duration_ms as i64
+                entry.duration_ms as i64,
+                entry.transfer_kind,
+                entry.source_machine,
+                entry.dest_machine,
+                entry.encryption_alg,
+                entry.transport_route,
+                entry.delta_saved_bytes as i64,
+                entry.wire_bytes as i64,
             ],
         );
     }
@@ -441,7 +463,9 @@ impl JournalDb {
         let Ok(mut stmt) = conn.prepare(
             "SELECT id, job_id, mode, label, actor_sub, device_name, source_summary, dest_summary,
                     total_files, completed_files, failed_files, total_bytes, verified_blake3,
-                    status, started_at_ms, finished_at_ms, duration_ms
+                    status, started_at_ms, finished_at_ms, duration_ms,
+                    transfer_kind, source_machine, dest_machine, encryption_alg,
+                    transport_route, delta_saved_bytes, wire_bytes
              FROM transfer_audit_log
              ORDER BY finished_at_ms DESC LIMIT ?1",
         ) else {
@@ -466,6 +490,13 @@ impl JournalDb {
                 started_at_ms: r.get::<_, i64>(14)? as u64,
                 finished_at_ms: r.get::<_, i64>(15)? as u64,
                 duration_ms: r.get::<_, i64>(16)? as u64,
+                transfer_kind: r.get::<_, String>(17).unwrap_or_default(),
+                source_machine: r.get::<_, String>(18).unwrap_or_default(),
+                dest_machine: r.get::<_, String>(19).unwrap_or_default(),
+                encryption_alg: r.get::<_, String>(20).unwrap_or_default(),
+                transport_route: r.get::<_, String>(21).unwrap_or_default(),
+                delta_saved_bytes: r.get::<_, i64>(22).unwrap_or(0).max(0) as u64,
+                wire_bytes: r.get::<_, i64>(23).unwrap_or(0).max(0) as u64,
             })
         }) {
             Ok(r) => r,
@@ -598,6 +629,13 @@ impl TransferManager {
             started_at_ms: started_ms,
             finished_at_ms: finished_ms,
             duration_ms: finished_ms.saturating_sub(started_ms),
+            transfer_kind: job.transfer_kind.clone(),
+            source_machine: job.source_machine.clone(),
+            dest_machine: job.dest_machine.clone(),
+            encryption_alg: job.encryption_alg.clone(),
+            transport_route: job.transport_route.clone(),
+            delta_saved_bytes: job.delta_saved_bytes,
+            wire_bytes: job.wire_bytes,
         };
         if let Some(ref db) = self.journal {
             db.insert_audit(&entry);
@@ -612,6 +650,75 @@ impl TransferManager {
 
     async fn record_audit(&self, job: &TransferJob) {
         let _ = self.record_audit_event(job, None).await;
+    }
+
+    pub async fn register_external_job(
+        &self,
+        job: TransferJob,
+        actor_sub: Option<String>,
+        device_name: Option<String>,
+        source_summary: String,
+        dest_summary: String,
+    ) {
+        let ctrl = JobControl::new();
+        let ctx = JobMetaContext {
+            actor_sub: actor_sub.unwrap_or_else(|| "local".to_string()),
+            device_name: device_name.unwrap_or_else(|| "local-node".to_string()),
+            source_summary,
+            dest_summary,
+            started_at_ms: job.created_at_ms,
+        };
+        self.job_meta
+            .lock()
+            .await
+            .insert(job.id.clone(), ctx.clone());
+        self.controls.write().await.insert(job.id.clone(), ctrl);
+        self.jobs.write().await.insert(job.id.clone(), job.clone());
+        if let Some(ref db) = self.journal {
+            db.upsert_job(&job, &ctx);
+        }
+        let _ = self.events_tx.send(TransferEvent::JobUpdated {
+            job: compact_job_for_wire(&job, WIRE_MAX_ITEMS),
+        });
+    }
+
+    pub async fn update_external_job(&self, job: TransferJob, persist_db: bool) {
+        self.jobs.write().await.insert(job.id.clone(), job.clone());
+        if persist_db
+            && let Some(ref db) = self.journal
+        {
+            let meta = self.job_meta.lock().await;
+            if let Some(ctx) = meta.get(&job.id) {
+                db.upsert_job(&job, ctx);
+            }
+        }
+        let _ = self.events_tx.send(TransferEvent::JobUpdated {
+            job: compact_job_for_wire(&job, WIRE_MAX_ITEMS),
+        });
+    }
+
+    pub async fn complete_external_job(&self, job: TransferJob) {
+        self.jobs.write().await.insert(job.id.clone(), job.clone());
+        self.controls.write().await.remove(&job.id);
+        if let Some(ref db) = self.journal {
+            let meta = self.job_meta.lock().await;
+            if let Some(ctx) = meta.get(&job.id) {
+                db.upsert_job(&job, ctx);
+            }
+        }
+        self.record_audit(&job).await;
+        let _ = self.events_tx.send(TransferEvent::JobUpdated {
+            job: compact_job_for_wire(&job, WIRE_MAX_ITEMS),
+        });
+        self.queue_notify.notify_waiters();
+    }
+
+    pub async fn check_external_control(&self, job_id: &str) -> bool {
+        let ctrl = self.controls.read().await.get(job_id).cloned();
+        match ctrl {
+            Some(c) => c.wait_if_paused().await,
+            None => true,
+        }
     }
 
     pub async fn list_audit_log(&self, limit: usize) -> Vec<TransferAuditEntry> {
@@ -1074,6 +1181,13 @@ impl TransferManager {
             error_groups: snap.error_groups,
             options: snap.options,
             items_truncated: false,
+            transfer_kind: String::new(),
+            source_machine: String::new(),
+            dest_machine: String::new(),
+            encryption_alg: String::new(),
+            transport_route: String::new(),
+            delta_saved_bytes: 0,
+            wire_bytes: 0,
             items,
         };
         recompute_job_aggregates(&mut job, 0, None);
@@ -1469,6 +1583,13 @@ impl TransferManager {
             error_groups: Vec::new(),
             options,
             items_truncated: false,
+            transfer_kind: "local".to_string(),
+            source_machine: device_name.clone().unwrap_or_default(),
+            dest_machine: device_name.clone().unwrap_or_default(),
+            encryption_alg: String::new(),
+            transport_route: "local".to_string(),
+            delta_saved_bytes: 0,
+            wire_bytes: total_bytes,
             items,
         };
 
@@ -3210,6 +3331,13 @@ mod tests {
             error_groups: Vec::new(),
             options: TransferOptions::default(),
             items_truncated: false,
+            transfer_kind: String::new(),
+            source_machine: String::new(),
+            dest_machine: String::new(),
+            encryption_alg: String::new(),
+            transport_route: String::new(),
+            delta_saved_bytes: 0,
+            wire_bytes: 0,
             items: vec![TransferItem {
                 id: Uuid::new_v4().to_string(),
                 source_path: big_file.to_string_lossy().to_string(),
@@ -3370,6 +3498,13 @@ mod tests {
             error_groups: Vec::new(),
             options: TransferOptions::default(),
             items_truncated: false,
+            transfer_kind: String::new(),
+            source_machine: String::new(),
+            dest_machine: String::new(),
+            encryption_alg: String::new(),
+            transport_route: String::new(),
+            delta_saved_bytes: 0,
+            wire_bytes: 0,
             items: vec![
                 TransferItem {
                     id: "1".to_string(),
@@ -3485,6 +3620,13 @@ mod tests {
             error_groups: Vec::new(),
             options: TransferOptions::default(),
             items_truncated: false,
+            transfer_kind: String::new(),
+            source_machine: String::new(),
+            dest_machine: String::new(),
+            encryption_alg: String::new(),
+            transport_route: String::new(),
+            delta_saved_bytes: 0,
+            wire_bytes: 0,
             items,
         };
         recompute_job_aggregates(&mut job, 0, None);

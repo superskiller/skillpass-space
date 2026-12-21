@@ -281,6 +281,20 @@ pub async fn resolve_local_identity(state: &AppState) -> LocalTalkIdentity {
         .remote_p2p
         .update_identity_user(Some(display_name.clone()), verified)
         .await;
+    let eff_sub = live_auth
+        .user
+        .as_ref()
+        .map(|u| u.sub.as_str())
+        .unwrap_or("");
+    let eff_email = live_auth
+        .user
+        .as_ref()
+        .and_then(|u| u.email.as_deref())
+        .unwrap_or("");
+    state
+        .remote_p2p
+        .update_actor_identity(Some(eff_sub), Some(eff_email))
+        .await;
 
     let avatar_url = live_auth
         .user

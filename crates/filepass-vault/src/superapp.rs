@@ -312,6 +312,9 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
     ensure_column(conn, "share_links", "cloud_error", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "share_links", "require_skillpass_login", "INTEGER NOT NULL DEFAULT 0")?;
 
+    let _ = ensure_column(conn, "role_assignments", "expires_at_ms", "INTEGER NOT NULL DEFAULT 0");
+    let _ = ensure_column(conn, "role_assignments", "drive_paths_json", "TEXT NOT NULL DEFAULT '[]'");
+    let _ = ensure_column(conn, "role_assignments", "actions_override_json", "TEXT NOT NULL DEFAULT '[]'");
     Ok(())
 }
 
@@ -4911,7 +4914,8 @@ impl VaultManager {
         let mut stmt = conn.prepare(
             "SELECT id, role_id, subject_type, subject_id, subject_label,
                     machine_ids_json, workspace_ids_json, channel_ids_json,
-                    granted_by, notes, created_at_ms, updated_at_ms
+                    granted_by, notes, created_at_ms, updated_at_ms,
+                    expires_at_ms, drive_paths_json, actions_override_json
              FROM role_assignments ORDER BY updated_at_ms DESC",
         )?;
         let rows = stmt.query_map([], map_assignment_row)?;
@@ -4940,12 +4944,25 @@ impl VaultManager {
             )
             .optional()?
             .unwrap_or(now);
+        let clean_drive_paths: Vec<String> = req
+            .drive_paths
+            .iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let clean_actions: Vec<String> = req
+            .actions_override
+            .iter()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
         conn.execute(
             "INSERT OR REPLACE INTO role_assignments (
                 id, role_id, subject_type, subject_id, subject_label,
                 machine_ids_json, workspace_ids_json, channel_ids_json,
-                granted_by, notes, created_at_ms, updated_at_ms
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+                granted_by, notes, created_at_ms, updated_at_ms,
+                expires_at_ms, drive_paths_json, actions_override_json
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
             params![
                 &aid,
                 req.role_id.trim(),
@@ -4959,17 +4976,251 @@ impl VaultManager {
                 req.notes.trim(),
                 created_at,
                 now,
+                req.expires_at_ms as i64,
+                serde_json::to_string(&clean_drive_paths)?,
+                serde_json::to_string(&clean_actions)?,
             ],
         )?;
         let row = conn.query_row(
             "SELECT id, role_id, subject_type, subject_id, subject_label,
                     machine_ids_json, workspace_ids_json, channel_ids_json,
-                    granted_by, notes, created_at_ms, updated_at_ms
+                    granted_by, notes, created_at_ms, updated_at_ms,
+                    expires_at_ms, drive_paths_json, actions_override_json
              FROM role_assignments WHERE id=?1",
             params![&aid],
             map_assignment_row,
         )?;
         Ok(row)
+    }
+
+    pub fn evaluate_peer_fs_access(
+        &self,
+        subject_id: &str,
+        subject_email: &str,
+        machine_id: &str,
+        is_lan: bool,
+        target_path: Option<&str>,
+        action: &str,
+    ) -> Result<PeerFsAclDecision> {
+        let now_ms = now_unix_ms();
+        let roles = self.list_roles()?;
+        let assignments = self.list_role_assignments()?;
+        let sid_l = subject_id.trim().to_ascii_lowercase();
+        let email_l = subject_email.trim().to_ascii_lowercase();
+        let mach_l = machine_id.trim().to_ascii_lowercase();
+        let act_l = action.trim().to_ascii_lowercase();
+
+        if sid_l.is_empty() && email_l.is_empty() {
+            return Ok(PeerFsAclDecision {
+                allowed: false,
+                reason: "Hiányzó SkillPass.ID azonosító a gépközi hozzáféréshez.".into(),
+                role_id: None,
+                role_name: None,
+                allowed_roots: Vec::new(),
+                allowed_actions: Vec::new(),
+                all_drives: false,
+                expires_at_ms: 0,
+            });
+        }
+
+        if let Some(tp) = target_path
+            && path_contains_parent_traversal(tp)
+        {
+            return Ok(PeerFsAclDecision {
+                allowed: false,
+                reason: "Útvonal-bejárási kísérlet ('..') elutasítva.".into(),
+                role_id: None,
+                role_name: None,
+                allowed_roots: Vec::new(),
+                allowed_actions: Vec::new(),
+                all_drives: false,
+                expires_at_ms: 0,
+            });
+        }
+
+        let mut matched_roots: Vec<String> = Vec::new();
+        let mut matched_actions: Vec<String> = Vec::new();
+        let mut any_all_drives = false;
+        let mut first_role: Option<RoleDefinitionDto> = None;
+        let mut best_expires: u64 = 0;
+        let mut saw_expired = false;
+        let mut saw_lan_blocked = false;
+        let mut matched_any_grant = false;
+
+        for a in assignments {
+            let a_sid = a.subject_id.trim().to_ascii_lowercase();
+            let a_lbl = a.subject_label.trim().to_ascii_lowercase();
+            let subject_match = (!sid_l.is_empty() && a_sid == sid_l)
+                || (!email_l.is_empty() && (a_sid == email_l || a_lbl == email_l));
+            if !subject_match {
+                continue;
+            }
+            let machine_match = a.machine_ids.is_empty()
+                || mach_l.is_empty()
+                || a.machine_ids.iter().any(|m| {
+                    let ml = m.trim().to_ascii_lowercase();
+                    ml == "*" || ml == mach_l
+                });
+            if !machine_match {
+                continue;
+            }
+            if a.expires_at_ms > 0 && a.expires_at_ms <= now_ms {
+                saw_expired = true;
+                continue;
+            }
+            let Some(role) = roles.iter().find(|r| r.id == a.role_id) else {
+                continue;
+            };
+            let lvl = role.machine_access_level.trim();
+            if lvl == "hidden" || lvl == "presence_only" {
+                continue;
+            }
+            if lvl == "full_lan_only" && !is_lan {
+                saw_lan_blocked = true;
+                continue;
+            }
+            matched_any_grant = true;
+            if first_role.is_none() {
+                first_role = Some(role.clone());
+            }
+            if a.expires_at_ms > best_expires {
+                best_expires = a.expires_at_ms;
+            }
+
+            let mut eff_actions: Vec<String> = if !a.actions_override.is_empty() {
+                a.actions_override
+                    .iter()
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .collect()
+            } else if !role.storage_actions.is_empty() {
+                role.storage_actions
+                    .iter()
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .collect()
+            } else {
+                vec!["list".into(), "read".into()]
+            };
+            // Role access level caps mutating actions
+            if lvl == "read_all" || lvl == "read" {
+                eff_actions.retain(|x| matches!(x.as_str(), "list" | "read" | "delta_sync"));
+            }
+            for x in &eff_actions {
+                if !matched_actions.contains(x) {
+                    matched_actions.push(x.clone());
+                }
+            }
+
+            let grant_all_drives = a.drive_paths.is_empty()
+                && role.storage_scope_kind.trim() == "all_drives";
+            let grant_roots: Vec<String> = if !a.drive_paths.is_empty() {
+                a.drive_paths.clone()
+            } else {
+                role.storage_targets.clone()
+            };
+
+            let action_ok = act_l == "list_drives"
+                || eff_actions.iter().any(|x| x == "*" || x == &act_l)
+                || (act_l == "stat" && eff_actions.iter().any(|x| x == "list" || x == "read"))
+                || (act_l == "delta_sync" && eff_actions.iter().any(|x| x == "read" || x == "write"));
+
+            if !action_ok {
+                continue;
+            }
+            if grant_all_drives {
+                any_all_drives = true;
+            }
+            for root in grant_roots {
+                let clean = root.trim();
+                if !clean.is_empty() && !matched_roots.iter().any(|r| r == clean) {
+                    matched_roots.push(clean.to_string());
+                }
+            }
+        }
+
+        if !matched_any_grant {
+            let reason = if saw_expired {
+                "A megosztott RolePass mappa-hozzáférés lejárt (TTL).".to_string()
+            } else if saw_lan_blocked {
+                "Ez a RolePass jogosultság csak helyi hálózaton (LAN) érvényes.".to_string()
+            } else {
+                "Nincs aktív RolePass meghajtó/mappa jogosultság ehhez a SkillPass.ID-hez.".to_string()
+            };
+            return Ok(PeerFsAclDecision {
+                allowed: false,
+                reason,
+                role_id: None,
+                role_name: None,
+                allowed_roots: Vec::new(),
+                allowed_actions: Vec::new(),
+                all_drives: false,
+                expires_at_ms: 0,
+            });
+        }
+
+        let role_id = first_role.as_ref().map(|r| r.id.clone());
+        let role_name = first_role.as_ref().map(|r| r.name.clone());
+
+        if act_l == "list_drives" {
+            return Ok(PeerFsAclDecision {
+                allowed: any_all_drives || !matched_roots.is_empty(),
+                reason: "RolePass engedélyezve".into(),
+                role_id,
+                role_name,
+                allowed_roots: matched_roots,
+                allowed_actions: matched_actions,
+                all_drives: any_all_drives,
+                expires_at_ms: best_expires,
+            });
+        }
+
+        let action_allowed = matched_actions.iter().any(|x| x == "*" || x == &act_l)
+            || (act_l == "stat" && matched_actions.iter().any(|x| x == "list" || x == "read"))
+            || (act_l == "delta_sync" && matched_actions.iter().any(|x| x == "read" || x == "write"));
+        if !action_allowed {
+            return Ok(PeerFsAclDecision {
+                allowed: false,
+                reason: format!("A(z) '{act_l}' művelet nincs engedélyezve a RolePass szerepkörben."),
+                role_id,
+                role_name,
+                allowed_roots: matched_roots,
+                allowed_actions: matched_actions,
+                all_drives: any_all_drives,
+                expires_at_ms: best_expires,
+            });
+        }
+
+        let path_ok = match target_path {
+            None => true,
+            Some(tp) => {
+                any_all_drives
+                    || matched_roots
+                        .iter()
+                        .any(|root| path_is_within_root(tp, root))
+            }
+        };
+        if !path_ok {
+            return Ok(PeerFsAclDecision {
+                allowed: false,
+                reason: "A kért meghajtó vagy mappa nincs a RolePass engedélyezett útvonalai között.".into(),
+                role_id,
+                role_name,
+                allowed_roots: matched_roots,
+                allowed_actions: matched_actions,
+                all_drives: any_all_drives,
+                expires_at_ms: best_expires,
+            });
+        }
+
+        Ok(PeerFsAclDecision {
+            allowed: true,
+            reason: "RolePass engedélyezve".into(),
+            role_id,
+            role_name,
+            allowed_roots: matched_roots,
+            allowed_actions: matched_actions,
+            all_drives: any_all_drives,
+            expires_at_ms: best_expires,
+        })
     }
 
     pub fn delete_role_assignment(&self, id: &str) -> Result<bool> {
@@ -5415,6 +5666,12 @@ pub struct RoleAssignmentDto {
     pub notes: String,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
+    #[serde(default)]
+    pub expires_at_ms: u64,
+    #[serde(default)]
+    pub drive_paths: Vec<String>,
+    #[serde(default)]
+    pub actions_override: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -5437,6 +5694,24 @@ pub struct UpsertRoleAssignmentReq {
     pub granted_by: String,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub expires_at_ms: u64,
+    #[serde(default)]
+    pub drive_paths: Vec<String>,
+    #[serde(default)]
+    pub actions_override: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PeerFsAclDecision {
+    pub allowed: bool,
+    pub reason: String,
+    pub role_id: Option<String>,
+    pub role_name: Option<String>,
+    pub allowed_roots: Vec<String>,
+    pub allowed_actions: Vec<String>,
+    pub all_drives: bool,
+    pub expires_at_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -5587,10 +5862,49 @@ fn map_role_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RoleDefinitionDto> {
     })
 }
 
+fn normalize_acl_path_str(raw: &str) -> String {
+    let mut s = raw.trim().replace('\\', "/");
+    while s.contains("//") {
+        s = s.replace("//", "/");
+    }
+    if s.len() > 1 && s.ends_with('/') {
+        s.pop();
+    }
+    // Windows drive-letter paths compare case-insensitively
+    let b = s.as_bytes();
+    if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        s.to_ascii_lowercase()
+    } else {
+        s
+    }
+}
+
+pub fn path_contains_parent_traversal(raw: &str) -> bool {
+    let norm = raw.replace('\\', "/");
+    norm.split('/').any(|seg| seg == "..")
+}
+
+pub fn path_is_within_root(target: &str, root: &str) -> bool {
+    if path_contains_parent_traversal(target) || root.trim().is_empty() {
+        return false;
+    }
+    let t = normalize_acl_path_str(target);
+    let r = normalize_acl_path_str(root);
+    if r == "/" {
+        return t.starts_with('/');
+    }
+    if t == r {
+        return true;
+    }
+    t.starts_with(&format!("{r}/"))
+}
+
 fn map_assignment_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RoleAssignmentDto> {
     let m_s: String = r.get(5)?;
     let w_s: String = r.get(6)?;
     let c_s: String = r.get(7)?;
+    let dp_s: String = r.get::<_, String>(13).unwrap_or_else(|_| "[]".into());
+    let ao_s: String = r.get::<_, String>(14).unwrap_or_else(|_| "[]".into());
     Ok(RoleAssignmentDto {
         id: r.get(0)?,
         role_id: r.get(1)?,
@@ -5604,6 +5918,9 @@ fn map_assignment_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RoleAssignmentD
         notes: r.get(9)?,
         created_at_ms: r.get::<_, i64>(10)?.max(0) as u64,
         updated_at_ms: r.get::<_, i64>(11)?.max(0) as u64,
+        expires_at_ms: r.get::<_, i64>(12).unwrap_or(0).max(0) as u64,
+        drive_paths: serde_json::from_str(&dp_s).unwrap_or_default(),
+        actions_override: serde_json::from_str(&ao_s).unwrap_or_default(),
     })
 }
 
@@ -6647,6 +6964,88 @@ mod tests {
             big_img.len(),
             "local image_data must be preserved when importing stripped cloud entry"
         );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_peer_fs_acl_drive_folder_ttl_and_traversal() {
+        let tmp = std::env::temp_dir().join(format!("sp_peer_acl_{}", Uuid::new_v4().simple()));
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+        let role_lan = vm
+            .upsert_role(
+                None,
+                &UpsertRoleReq {
+                    name: "LAN Writer".into(),
+                    machine_access_level: "full_lan_only".into(),
+                    storage_scope_kind: "specific_folders".into(),
+                    storage_targets: vec!["/Volumes/Work".into()],
+                    storage_actions: vec!["list".into(), "read".into(), "write".into(), "mkdir".into()],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        vm.upsert_role_assignment(&UpsertRoleAssignmentReq {
+            role_id: role_lan.id.clone(),
+            subject_type: "employee".into(),
+            subject_id: "sub_alice".into(),
+            subject_label: "alice@example.com".into(),
+            machine_ids: vec!["node_mac".into()],
+            drive_paths: vec!["/Volumes/Work".into()],
+            actions_override: vec!["list".into(), "read".into(), "write".into()],
+            expires_at_ms: now_unix_ms() + 3_600_000,
+            ..Default::default()
+        })
+        .unwrap();
+
+        // Allowed inside folder over LAN
+        assert!(
+            vm.evaluate_peer_fs_access("sub_alice", "alice@example.com", "node_mac", true, Some("/Volumes/Work/sub/a.txt"), "write")
+                .unwrap()
+                .allowed
+        );
+        // Denied sibling prefix attack (/Volumes/Work2)
+        assert!(
+            !vm.evaluate_peer_fs_access("sub_alice", "alice@example.com", "node_mac", true, Some("/Volumes/Work2/a.txt"), "read")
+                .unwrap()
+                .allowed
+        );
+        // Denied traversal
+        assert!(
+            !vm.evaluate_peer_fs_access("sub_alice", "alice@example.com", "node_mac", true, Some("/Volumes/Work/../secret"), "read")
+                .unwrap()
+                .allowed
+        );
+        // Denied over WAN (full_lan_only)
+        assert!(
+            !vm.evaluate_peer_fs_access("sub_alice", "alice@example.com", "node_mac", false, Some("/Volumes/Work/a.txt"), "read")
+                .unwrap()
+                .allowed
+        );
+        // Denied delete (not in actions_override)
+        assert!(
+            !vm.evaluate_peer_fs_access("sub_alice", "alice@example.com", "node_mac", true, Some("/Volumes/Work/a.txt"), "delete")
+                .unwrap()
+                .allowed
+        );
+
+        // Expired TTL assignment must be denied
+        vm.upsert_role_assignment(&UpsertRoleAssignmentReq {
+            role_id: role_lan.id,
+            subject_type: "vendor".into(),
+            subject_id: "sub_bob".into(),
+            subject_label: "bob@example.com".into(),
+            machine_ids: vec!["node_mac".into()],
+            drive_paths: vec!["/Volumes/Work".into()],
+            expires_at_ms: now_unix_ms().saturating_sub(1_000),
+            ..Default::default()
+        })
+        .unwrap();
+        let dec_bob = vm
+            .evaluate_peer_fs_access("sub_bob", "bob@example.com", "node_mac", true, Some("/Volumes/Work/a.txt"), "read")
+            .unwrap();
+        assert!(!dec_bob.allowed);
+        assert!(dec_bob.reason.contains("lejárt"));
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -184,6 +184,13 @@ export interface TransferJob {
   error_groups?: TransferErrorGroup[];
   options?: TransferOptions;
   items_truncated?: boolean;
+  transfer_kind?: string;
+  source_machine?: string;
+  dest_machine?: string;
+  encryption_alg?: string;
+  transport_route?: string;
+  delta_saved_bytes?: number;
+  wire_bytes?: number;
   items: TransferItem[];
 }
 
@@ -205,6 +212,42 @@ export interface TransferAuditEntry {
   started_at_ms: number;
   finished_at_ms: number;
   duration_ms: number;
+  transfer_kind?: string;
+  source_machine?: string;
+  dest_machine?: string;
+  encryption_alg?: string;
+  transport_route?: string;
+  delta_saved_bytes?: number;
+  wire_bytes?: number;
+}
+
+export interface MeshMachineDriveDto {
+  id: string;
+  label: string;
+  mount_path: string;
+  uri: string;
+  total_bytes: number;
+  free_bytes: number;
+  is_online: boolean;
+  is_removable: boolean;
+  is_folder_grant: boolean;
+  allowed_actions: string[];
+  expires_at_ms: number;
+}
+
+export interface MeshMachinePickerDto {
+  key: string;
+  node_id: string;
+  name: string;
+  hostname: string;
+  os: string;
+  is_self: boolean;
+  online: boolean;
+  connection_kind: string;
+  rtt_ms: number | null;
+  access_kind: "self" | "same_skillpass_id" | "rolepass_grant" | string;
+  pq_alg: string;
+  drives: MeshMachineDriveDto[];
 }
 
 export type TransferEvent =
@@ -3682,6 +3725,9 @@ export interface RoleAssignmentDto {
   notes: string;
   created_at_ms: number;
   updated_at_ms: number;
+  expires_at_ms?: number;
+  drive_paths?: string[];
+  actions_override?: string[];
 }
 
 export interface UpsertRoleAssignmentReq {
@@ -3695,6 +3741,9 @@ export interface UpsertRoleAssignmentReq {
   channel_ids: string[];
   granted_by?: string;
   notes?: string;
+  expires_at_ms?: number;
+  drive_paths?: string[];
+  actions_override?: string[];
 }
 
 export interface RoleAccessEvalResp {

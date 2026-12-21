@@ -1,0 +1,2360 @@
+//! Quantum-Encrypted P2P Cross-Machine Filesystem (`SP-PQT1`), RolePass ACL Enforcement,
+//! Machine & Drive Picker API (`GET /api/mesh/machines`), and Rsync-like Delta CopyPass Engine.
+
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+use anyhow::{Context, Result, bail};
+use axum::Json;
+use axum::extract::{Query, State};
+use axum::response::{IntoResponse, Response};
+use filepass_core::{
+    ConflictPolicy, CreateTransferRequest, EntryBadges, FileEntry, ListDirResponse,
+    TransferItem, TransferItemStatus, TransferJob, TransferJobStatus, TransferMode,
+    TransferPreflightRequest, TransferPreflightResponse, VfsUri,
+};
+use filepass_sync::pq_tunnel::{
+    PQ_REKEY_BYTES, PQ_TUNNEL_ALG, PqTunnelPendingServer, PqTunnelSession, client_finish_handshake,
+    compress_block_adaptive, decompress_block_adaptive, open_tunnel_block, seal_tunnel_block,
+    server_complete_handshake, server_init_handshake,
+};
+use filepass_sync::remote::{
+    PeerBlockHashDto, PeerBlockManifestDto, PeerDriveDto, PeerFsCallerCtx, PeerFsEntryDto,
+    PeerFsRpcOp, PeerFsRpcReq, PeerFsRpcResp, PeerFsStatDto,
+};
+use filepass_vault::path_is_within_root;
+use serde::{Deserialize, Serialize};
+use tokio::sync::{Mutex, RwLock, Semaphore};
+
+use crate::{AppState, local_machine_label, now_unix_ms, record_audit_event};
+
+fn new_rand_hex_id() -> String {
+    let mut bytes = [0u8; 16];
+    let _ = getrandom_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+fn getrandom_bytes(out: &mut [u8]) -> Result<()> {
+    let mut h = blake3::Hasher::new();
+    h.update(&now_unix_ms().to_be_bytes());
+    h.update(&std::process::id().to_be_bytes());
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    h.update(&seq.to_be_bytes());
+    let ptr = &seq as *const u64 as usize;
+    h.update(&ptr.to_be_bytes());
+    let mut reader = h.finalize_xof();
+    reader.fill(out);
+    Ok(())
+}
+
+const DEFAULT_DELTA_BLOCK_SIZE: u32 = 256 * 1024; // 256 KiB
+const LARGE_DELTA_BLOCK_SIZE: u32 = 1024 * 1024; // 1 MiB for files > 32 MiB
+const LARGE_FILE_BLOCK_THRESHOLD: u64 = 32 * 1024 * 1024;
+const PEER_TRANSFER_PARALLELISM: usize = 4;
+const MESH_CACHE_TTL_MS: u64 = 15_000;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct MeshMachineDriveDto {
+    pub id: String,
+    pub label: String,
+    pub mount_path: String,
+    pub uri: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+    pub is_online: bool,
+    pub is_removable: bool,
+    pub is_folder_grant: bool,
+    pub allowed_actions: Vec<String>,
+    pub expires_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct MeshMachinePickerDto {
+    pub key: String,
+    pub node_id: String,
+    pub name: String,
+    pub hostname: String,
+    pub os: String,
+    pub is_self: bool,
+    pub online: bool,
+    pub connection_kind: String, // "local" | "lan" | "wan_p2p" | "relay" | "offline"
+    pub rtt_ms: Option<u64>,
+    pub access_kind: String, // "self" | "same_skillpass_id" | "rolepass_grant"
+    pub pq_alg: String,
+    pub drives: Vec<MeshMachineDriveDto>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct MeshMachinesQuery {
+    #[serde(default)]
+    pub refresh: bool,
+}
+
+#[derive(Clone, Default)]
+struct CachedMeshMachines {
+    fetched_at_ms: u64,
+    items: Vec<MeshMachinePickerDto>,
+}
+
+static MESH_MACHINES_CACHE: std::sync::OnceLock<RwLock<CachedMeshMachines>> =
+    std::sync::OnceLock::new();
+
+fn mesh_cache() -> &'static RwLock<CachedMeshMachines> {
+    MESH_MACHINES_CACHE.get_or_init(|| RwLock::new(CachedMeshMachines::default()))
+}
+
+pub fn is_peer_uri(raw: &str) -> bool {
+    raw.trim().to_ascii_lowercase().starts_with("peer://")
+}
+
+/// Parses `peer://<node_id>/<path>` preserving both POSIX (`/Volumes/Work`)
+/// and Windows (`D:/Projects`) absolute paths.
+pub fn parse_peer_uri(raw: &str) -> Result<(String, String)> {
+    let trimmed = raw.trim();
+    let rest = trimmed
+        .strip_prefix("peer://")
+        .or_else(|| trimmed.strip_prefix("PEER://"))
+        .context("Invalid peer:// URI")?;
+    let (node_id, path_part) = match rest.split_once('/') {
+        Some((n, p)) => (n.trim().to_string(), p.trim().to_string()),
+        None => (rest.trim().to_string(), String::new()),
+    };
+    if node_id.is_empty() {
+        bail!("Missing peer node_id in peer:// URI: {raw}");
+    }
+    let normalized = if path_part.is_empty() {
+        String::new()
+    } else {
+        let p = path_part.replace('\\', "/");
+        let b = p.as_bytes();
+        // Windows drive path (e.g. "D:/Projects" or "/D:/Projects")
+        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            p
+        } else if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
+            p[1..].to_string()
+        } else if p.starts_with('/') {
+            p
+        } else {
+            format!("/{p}")
+        }
+    };
+    Ok((node_id, normalized))
+}
+
+pub fn format_peer_uri(node_id: &str, path: &str) -> String {
+    let clean = path.replace('\\', "/");
+    let clean = clean.trim_start_matches('/');
+    if clean.is_empty() {
+        format!("peer://{node_id}/")
+    } else {
+        format!("peer://{node_id}/{clean}")
+    }
+}
+
+pub fn join_remote_path(base: &str, child: &str) -> String {
+    let b = base.replace('\\', "/");
+    let b = b.trim_end_matches('/');
+    let c = child.replace('\\', "/");
+    let c = c.trim_start_matches('/');
+    if b.is_empty() {
+        format!("/{c}")
+    } else if c.is_empty() {
+        b.to_string()
+    } else {
+        format!("{b}/{c}")
+    }
+}
+
+pub fn remote_basename(path: &str) -> String {
+    let norm = path.replace('\\', "/");
+    norm.trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("file")
+        .to_string()
+}
+
+pub fn remote_parent(path: &str) -> Option<String> {
+    let norm = path.replace('\\', "/");
+    let trimmed = norm.trim_end_matches('/');
+    if trimmed.is_empty() || trimmed == "/" {
+        return None;
+    }
+    let (parent, _) = trimmed.rsplit_once('/')?;
+    if parent.is_empty() {
+        Some("/".to_string())
+    } else {
+        let pb = parent.as_bytes();
+        if pb.len() == 2 && pb[0].is_ascii_alphabetic() && pb[1] == b':' {
+            Some(format!("{parent}/"))
+        } else {
+            Some(parent.to_string())
+        }
+    }
+}
+
+fn sanitize_part_id(raw: &str) -> Result<String> {
+    let clean: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(64)
+        .collect();
+    if clean.len() < 4 {
+        bail!("Invalid part_id");
+    }
+    Ok(clean)
+}
+
+fn part_file_path_for(dest_path: &Path, part_id: &str) -> Result<PathBuf> {
+    let pid = sanitize_part_id(part_id)?;
+    let parent = dest_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    Ok(parent.join(format!(".filepass-pq-{pid}.sppart")))
+}
+
+fn hash_path_hex(path: &str) -> String {
+    blake3::hash(path.as_bytes()).to_hex().to_string()
+}
+
+fn system_time_ms(st: Option<std::time::SystemTime>) -> u64 {
+    st.and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn choose_block_size(total_size: u64) -> u32 {
+    if total_size >= LARGE_FILE_BLOCK_THRESHOLD {
+        LARGE_DELTA_BLOCK_SIZE
+    } else {
+        DEFAULT_DELTA_BLOCK_SIZE
+    }
+}
+
+fn clear_readonly_if_needed(path: &Path) {
+    if let Ok(meta) = fs::metadata(path) {
+        let mut perms = meta.permissions();
+        if perms.readonly() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                perms.set_mode(perms.mode() | 0o200);
+            }
+            #[cfg(not(unix))]
+            {
+                perms.set_readonly(false);
+            }
+            let _ = fs::set_permissions(path, perms);
+        }
+    }
+}
+
+/// Computes block-level BLAKE3 hashes for an existing local file (or `.sppart` resume file).
+pub fn compute_local_block_manifest(
+    target_path: &Path,
+    block_size: u32,
+    part_id: &str,
+) -> Result<PeerBlockManifestDto> {
+    let bs = block_size.clamp(64 * 1024, 4 * 1024 * 1024) as usize;
+    let part_candidate = if !part_id.trim().is_empty() {
+        part_file_path_for(target_path, part_id).ok().filter(|p| p.is_file())
+    } else {
+        None
+    };
+    let (scan_path, is_part) = if let Some(pp) = part_candidate {
+        (pp, true)
+    } else if target_path.is_file() {
+        (target_path.to_path_buf(), false)
+    } else {
+        return Ok(PeerBlockManifestDto {
+            exists: false,
+            is_part: false,
+            size: 0,
+            modified_ms: 0,
+            block_size: bs as u32,
+            blocks: Vec::new(),
+            full_blake3: String::new(),
+            part_id: part_id.to_string(),
+        });
+    };
+
+    let meta = fs::metadata(&scan_path)?;
+    let total_size = meta.len();
+    let modified_ms = system_time_ms(meta.modified().ok());
+    let mut f = File::open(&scan_path)?;
+    let mut buf = vec![0u8; bs];
+    let mut blocks = Vec::new();
+    let mut full_hasher = blake3::Hasher::new();
+    let mut offset = 0u64;
+    let mut idx = 0u64;
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        full_hasher.update(&buf[..n]);
+        let bh = blake3::hash(&buf[..n]).to_hex().to_string();
+        blocks.push(PeerBlockHashDto {
+            index: idx,
+            offset,
+            len: n as u32,
+            blake3: bh,
+        });
+        offset += n as u64;
+        idx += 1;
+    }
+    Ok(PeerBlockManifestDto {
+        exists: true,
+        is_part,
+        size: total_size,
+        modified_ms,
+        block_size: bs as u32,
+        blocks,
+        full_blake3: full_hasher.finalize().to_hex().to_string(),
+        part_id: part_id.to_string(),
+    })
+}
+
+fn verify_canonical_within_roots(path: &Path, allowed_roots: &[String], all_drives: bool) -> Result<PathBuf> {
+    let resolved = if path.exists() {
+        fs::canonicalize(path).with_context(|| format!("Cannot resolve path: {}", path.display()))?
+    } else {
+        let mut cursor = path;
+        let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+        while !cursor.exists() {
+            if let Some(name) = cursor.file_name() {
+                suffix.push(name.to_os_string());
+            } else {
+                break;
+            }
+            if let Some(p) = cursor.parent() {
+                cursor = p;
+            } else {
+                break;
+            }
+        }
+        let mut base = if cursor.exists() {
+            fs::canonicalize(cursor).unwrap_or_else(|_| cursor.to_path_buf())
+        } else {
+            cursor.to_path_buf()
+        };
+        for seg in suffix.into_iter().rev() {
+            base.push(seg);
+        }
+        base
+    };
+    if all_drives {
+        return Ok(resolved);
+    }
+    let resolved_s = resolved.to_string_lossy().to_string();
+    for r in allowed_roots {
+        let r_path = Path::new(r.trim());
+        let r_canon = fs::canonicalize(r_path)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|_| r.trim().to_string());
+        if path_is_within_root(&resolved_s, &r_canon) || path_is_within_root(&resolved_s, r.trim()) {
+            return Ok(resolved);
+        }
+    }
+    bail!("Symlink or path escapes RolePass allowed directory")
+}
+
+#[derive(Default)]
+struct PeerFsHostState {
+    pq_pending: HashMap<String, PqTunnelPendingServer>,
+    pq_sessions: HashMap<String, PqTunnelSession>,
+}
+
+fn deny_resp(status_code: u16, msg: impl Into<String>) -> PeerFsRpcResp {
+    PeerFsRpcResp {
+        ok: false,
+        status_code,
+        error: msg.into(),
+        ..Default::default()
+    }
+}
+
+fn audit_peer_event(state: &AppState, actor: &str, what: &str, target: &str, detail: serde_json::Value) {
+    let vault = state.vault.clone();
+    let who = actor.to_string();
+    let what_s = what.to_string();
+    let target_s = target.to_string();
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = vault.append_audit_chain_entry(&who, &what_s, &target_s, detail);
+    });
+}
+
+fn check_host_acl(
+    state: &AppState,
+    ctx: &PeerFsCallerCtx,
+    target_path: Option<&str>,
+    action: &str,
+) -> Result<(bool, Vec<String>, Vec<String>, bool, u64), String> {
+    if ctx.is_owner {
+        return Ok((
+            true,
+            Vec::new(),
+            vec![
+                "list".into(),
+                "read".into(),
+                "write".into(),
+                "mkdir".into(),
+                "delete".into(),
+                "delta_sync".into(),
+            ],
+            true,
+            0,
+        ));
+    }
+    let machine_id = state.remote_p2p.node_id();
+    let dec = state
+        .vault
+        .evaluate_peer_fs_access(
+            &ctx.actor_sub,
+            &ctx.actor_email,
+            machine_id,
+            ctx.is_lan,
+            target_path,
+            action,
+        )
+        .map_err(|e| format!("{e:#}"))?;
+    if !dec.allowed {
+        audit_peer_event(
+            state,
+            &format!(
+                "{}@{}",
+                if !ctx.actor_email.is_empty() {
+                    &ctx.actor_email
+                } else {
+                    &ctx.actor_sub
+                },
+                local_machine_label()
+            ),
+            "peer_acl_denied",
+            target_path.unwrap_or("/"),
+            serde_json::json!({
+                "action": action,
+                "caller_node_id": ctx.caller_node_id,
+                "is_lan": ctx.is_lan,
+                "reason": dec.reason,
+            }),
+        );
+        return Err(dec.reason);
+    }
+    Ok((
+        false,
+        dec.allowed_roots,
+        dec.allowed_actions,
+        dec.all_drives,
+        dec.expires_at_ms,
+    ))
+}
+
+fn build_host_drives_list(
+    all_drives: bool,
+    allowed_roots: &[String],
+    allowed_actions: &[String],
+    expires_at_ms: u64,
+) -> Vec<PeerDriveDto> {
+    let vols = filepass_vfs::list_volumes();
+    let mut out = Vec::new();
+    if all_drives {
+        for v in vols {
+            out.push(PeerDriveDto {
+                id: v.id,
+                label: v.label,
+                mount_path: v.mount_path,
+                total_bytes: v.total_bytes,
+                available_bytes: v.available_bytes,
+                is_removable: v.is_removable,
+                allowed_actions: allowed_actions.to_vec(),
+                expires_at_ms,
+                is_folder_grant: false,
+            });
+        }
+        return out;
+    }
+    for (i, root) in allowed_roots.iter().enumerate() {
+        let p = Path::new(root);
+        let matched = vols
+            .iter()
+            .find(|v| path_is_within_root(root, &v.mount_path))
+            .cloned();
+        let label = p
+            .file_name()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| root.clone());
+        out.push(PeerDriveDto {
+            id: format!("acl-{i}"),
+            label,
+            mount_path: root.clone(),
+            total_bytes: matched.as_ref().map(|v| v.total_bytes).unwrap_or(0),
+            available_bytes: matched.as_ref().map(|v| v.available_bytes).unwrap_or(0),
+            is_removable: matched.as_ref().map(|v| v.is_removable).unwrap_or(false),
+            allowed_actions: allowed_actions.to_vec(),
+            expires_at_ms,
+            is_folder_grant: true,
+        });
+    }
+    out
+}
+
+async fn handle_peer_fs_rpc_inner(
+    state: AppState,
+    host_state: Arc<Mutex<PeerFsHostState>>,
+    req: PeerFsRpcReq,
+    bin_in: Vec<u8>,
+    ctx: PeerFsCallerCtx,
+) -> Result<(PeerFsRpcResp, Vec<u8>)> {
+    let access_source = if ctx.is_owner { "owner" } else { "rolepass" }.to_string();
+    let actor_label = if !ctx.actor_email.is_empty() {
+        ctx.actor_email.clone()
+    } else if !ctx.actor_sub.is_empty() {
+        ctx.actor_sub.clone()
+    } else {
+        ctx.viewer_name.clone()
+    };
+
+    match req.op {
+        PeerFsRpcOp::PqTunnelInit => {
+            if !ctx.is_owner {
+                if let Err(reason) = check_host_acl(&state, &ctx, None, "list_drives") {
+                    return Ok((deny_resp(403, reason), Vec::new()));
+                }
+            }
+            let session_id = format!("pqs_{}", new_rand_hex_id());
+            let (pending, hello) =
+                server_init_handshake(session_id.clone(), ctx.caller_node_id.clone())?;
+            let mut hs = host_state.lock().await;
+            let now = now_unix_ms();
+            hs.pq_pending.retain(|_, v| now.saturating_sub(v.created_at_ms) < 120_000);
+            hs.pq_sessions.retain(|_, v| !v.is_expired(now));
+            hs.pq_pending.insert(session_id.clone(), pending);
+            Ok((
+                PeerFsRpcResp {
+                    ok: true,
+                    status_code: 200,
+                    pq_hello: Some(hello),
+                    pq_session_id: session_id,
+                    pq_alg: PQ_TUNNEL_ALG.to_string(),
+                    access_source,
+                    ..Default::default()
+                },
+                Vec::new(),
+            ))
+        }
+        PeerFsRpcOp::PqTunnelFinish { finish } => {
+            let pending = {
+                let mut hs = host_state.lock().await;
+                hs.pq_pending.remove(&finish.session_id)
+            };
+            let Some(pending) = pending else {
+                return Ok((deny_resp(400, "PQ handshake session expired or missing"), Vec::new()));
+            };
+            if pending.caller_node_id != ctx.caller_node_id {
+                return Ok((deny_resp(403, "PQ handshake node_id mismatch"), Vec::new()));
+            }
+            let target_id = state.remote_p2p.node_id().to_string();
+            let sess = server_complete_handshake(pending, &finish, &target_id)?;
+            let sid = sess.session_id.clone();
+            host_state.lock().await.pq_sessions.insert(sid.clone(), sess);
+            Ok((
+                PeerFsRpcResp {
+                    ok: true,
+                    status_code: 200,
+                    pq_session_id: sid,
+                    pq_alg: PQ_TUNNEL_ALG.to_string(),
+                    access_source,
+                    ..Default::default()
+                },
+                Vec::new(),
+            ))
+        }
+        PeerFsRpcOp::ListDrives => {
+            let (_is_own, roots, actions, all_drives, expires_at_ms) =
+                match check_host_acl(&state, &ctx, None, "list_drives") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let drives = tokio::task::spawn_blocking(move || {
+                build_host_drives_list(all_drives, &roots, &actions, expires_at_ms)
+            })
+            .await?;
+            Ok((
+                PeerFsRpcResp {
+                    ok: true,
+                    status_code: 200,
+                    drives,
+                    pq_alg: PQ_TUNNEL_ALG.to_string(),
+                    access_source,
+                    ..Default::default()
+                },
+                Vec::new(),
+            ))
+        }
+        PeerFsRpcOp::ListDir { path, show_hidden } => {
+            let (_, roots, _, all_drives, _) =
+                match check_host_acl(&state, &ctx, Some(&path), "list") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let res = tokio::task::spawn_blocking(move || -> Result<(String, Option<String>, Vec<PeerFsEntryDto>)> {
+                let p = Path::new(&path);
+                let canon = verify_canonical_within_roots(p, &roots, all_drives)?;
+                let mut entries = Vec::new();
+                for ent in fs::read_dir(&canon)? {
+                    let Ok(ent) = ent else { continue };
+                    let name = ent.file_name().to_string_lossy().to_string();
+                    if !show_hidden && name.starts_with('.') {
+                        continue;
+                    }
+                    let meta = ent.metadata().ok();
+                    let ft = ent.file_type().ok();
+                    let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+                    let is_symlink = ft.as_ref().map(|t| t.is_symlink()).unwrap_or(false);
+                    let size = if is_dir { 0 } else { meta.as_ref().map(|m| m.len()).unwrap_or(0) };
+                    let modified_ms = system_time_ms(meta.as_ref().and_then(|m| m.modified().ok()));
+                    let extension = if is_dir {
+                        String::new()
+                    } else {
+                        Path::new(&name)
+                            .extension()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_ascii_lowercase()
+                    };
+                    entries.push(PeerFsEntryDto {
+                        name,
+                        path: ent.path().to_string_lossy().to_string(),
+                        is_dir,
+                        size,
+                        modified_ms,
+                        extension,
+                        is_symlink,
+                    });
+                }
+                entries.sort_by(|a, b| {
+                    b.is_dir
+                        .cmp(&a.is_dir)
+                        .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                });
+                let resolved_str = canon.to_string_lossy().to_string();
+                let parent_opt = remote_parent(&resolved_str);
+                Ok((resolved_str, parent_opt, entries))
+            })
+            .await?;
+            match res {
+                Ok((resolved_path, parent_path, entries)) => Ok((
+                    PeerFsRpcResp {
+                        ok: true,
+                        status_code: 200,
+                        resolved_path,
+                        parent_path,
+                        entries,
+                        access_source,
+                        ..Default::default()
+                    },
+                    Vec::new(),
+                )),
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+        PeerFsRpcOp::Stat { path } => {
+            let (_, roots, actions, all_drives, _) =
+                match check_host_acl(&state, &ctx, Some(&path), "stat") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let res = tokio::task::spawn_blocking(move || -> Result<PeerFsStatDto> {
+                let p = Path::new(&path);
+                let canon = verify_canonical_within_roots(p, &roots, all_drives)?;
+                let exists = canon.exists();
+                let meta = fs::metadata(&canon).ok();
+                let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+                let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+                let modified_ms = system_time_ms(meta.as_ref().and_then(|m| m.modified().ok()));
+                let vols = filepass_vfs::list_volumes();
+                let cs = canon.to_string_lossy().to_string();
+                let vol = vols
+                    .into_iter()
+                    .filter(|v| path_is_within_root(&cs, &v.mount_path))
+                    .max_by_key(|v| v.mount_path.len());
+                Ok(PeerFsStatDto {
+                    path: cs,
+                    exists,
+                    is_dir,
+                    size,
+                    modified_ms,
+                    available_bytes: vol.as_ref().map(|v| v.available_bytes).unwrap_or(0),
+                    total_bytes: vol.as_ref().map(|v| v.total_bytes).unwrap_or(0),
+                    allowed_actions: actions,
+                })
+            })
+            .await?;
+            match res {
+                Ok(stat) => Ok((
+                    PeerFsRpcResp {
+                        ok: true,
+                        status_code: 200,
+                        stat: Some(stat),
+                        access_source,
+                        ..Default::default()
+                    },
+                    Vec::new(),
+                )),
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+        PeerFsRpcOp::Mkdir { path } => {
+            let (_, roots, _, all_drives, _) =
+                match check_host_acl(&state, &ctx, Some(&path), "mkdir") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let res = tokio::task::spawn_blocking(move || -> Result<String> {
+                let canon = verify_canonical_within_roots(Path::new(&path), &roots, all_drives)?;
+                fs::create_dir_all(&canon)?;
+                Ok(canon.to_string_lossy().to_string())
+            })
+            .await?;
+            match res {
+                Ok(resolved_path) => {
+                    audit_peer_event(
+                        &state,
+                        &format!("{actor_label}@{}", local_machine_label()),
+                        "peer_mkdir",
+                        &resolved_path,
+                        serde_json::json!({ "caller_node_id": ctx.caller_node_id }),
+                    );
+                    Ok((
+                        PeerFsRpcResp {
+                            ok: true,
+                            status_code: 200,
+                            resolved_path,
+                            access_source,
+                            ..Default::default()
+                        },
+                        Vec::new(),
+                    ))
+                }
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+        PeerFsRpcOp::Rename { from, to } => {
+            let (_, roots_f, _, all_f, _) =
+                match check_host_acl(&state, &ctx, Some(&from), "write") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let (_, roots_t, _, all_t, _) =
+                match check_host_acl(&state, &ctx, Some(&to), "write") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let res = tokio::task::spawn_blocking(move || -> Result<String> {
+                let c_from = verify_canonical_within_roots(Path::new(&from), &roots_f, all_f)?;
+                let c_to = verify_canonical_within_roots(Path::new(&to), &roots_t, all_t)?;
+                if let Some(p) = c_to.parent() {
+                    fs::create_dir_all(p)?;
+                }
+                clear_readonly_if_needed(&c_to);
+                fs::rename(&c_from, &c_to)?;
+                Ok(c_to.to_string_lossy().to_string())
+            })
+            .await?;
+            match res {
+                Ok(resolved_path) => Ok((
+                    PeerFsRpcResp {
+                        ok: true,
+                        status_code: 200,
+                        resolved_path,
+                        access_source,
+                        ..Default::default()
+                    },
+                    Vec::new(),
+                )),
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+        PeerFsRpcOp::Delete { path, recursive } => {
+            let (_, roots, _, all_drives, _) =
+                match check_host_acl(&state, &ctx, Some(&path), "delete") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let res = tokio::task::spawn_blocking(move || -> Result<String> {
+                let canon = verify_canonical_within_roots(Path::new(&path), &roots, all_drives)?;
+                if canon.is_dir() {
+                    if recursive {
+                        fs::remove_dir_all(&canon)?;
+                    } else {
+                        fs::remove_dir(&canon)?;
+                    }
+                } else if canon.exists() {
+                    clear_readonly_if_needed(&canon);
+                    fs::remove_file(&canon)?;
+                }
+                Ok(canon.to_string_lossy().to_string())
+            })
+            .await?;
+            match res {
+                Ok(resolved_path) => {
+                    audit_peer_event(
+                        &state,
+                        &format!("{actor_label}@{}", local_machine_label()),
+                        "peer_delete",
+                        &resolved_path,
+                        serde_json::json!({ "caller_node_id": ctx.caller_node_id, "recursive": recursive }),
+                    );
+                    Ok((
+                        PeerFsRpcResp {
+                            ok: true,
+                            status_code: 200,
+                            resolved_path,
+                            access_source,
+                            ..Default::default()
+                        },
+                        Vec::new(),
+                    ))
+                }
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+        PeerFsRpcOp::BlockManifest {
+            path,
+            block_size,
+            part_id,
+        } => {
+            let (_, roots, _, all_drives, _) =
+                match check_host_acl(&state, &ctx, Some(&path), "read") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let res = tokio::task::spawn_blocking(move || -> Result<PeerBlockManifestDto> {
+                let canon = verify_canonical_within_roots(Path::new(&path), &roots, all_drives)?;
+                compute_local_block_manifest(&canon, block_size, &part_id)
+            })
+            .await?;
+            match res {
+                Ok(manifest) => Ok((
+                    PeerFsRpcResp {
+                        ok: true,
+                        status_code: 200,
+                        manifest: Some(manifest),
+                        access_source,
+                        ..Default::default()
+                    },
+                    Vec::new(),
+                )),
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+        PeerFsRpcOp::ReadBlock {
+            session_id,
+            path,
+            path_hash,
+            offset,
+            len,
+            epoch,
+            counter,
+        } => {
+            let (_, roots, _, all_drives, _) =
+                match check_host_acl(&state, &ctx, Some(&path), "read") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let sess = {
+                let mut hs = host_state.lock().await;
+                hs.pq_sessions.get_mut(&session_id).map(|s| {
+                    s.last_used_ms = now_unix_ms();
+                    s.clone()
+                })
+            };
+            let Some(sess) = sess else {
+                return Ok((deny_resp(401, "Missing or expired SP-PQT1 session"), Vec::new()));
+            };
+            if sess.caller_node_id != ctx.caller_node_id {
+                return Ok((deny_resp(403, "SP-PQT1 session node mismatch"), Vec::new()));
+            }
+            let clamped_len = (len as usize).clamp(1, 4 * 1024 * 1024);
+            let res = tokio::task::spawn_blocking(move || -> Result<(Vec<u8>, bool, u32, String)> {
+                let canon = verify_canonical_within_roots(Path::new(&path), &roots, all_drives)?;
+                let mut f = File::open(&canon)?;
+                f.seek(SeekFrom::Start(offset))?;
+                let mut buf = vec![0u8; clamped_len];
+                let n = f.read(&mut buf)?;
+                buf.truncate(n);
+                let bh = blake3::hash(&buf).to_hex().to_string();
+                let (payload, compressed) =
+                    compress_block_adaptive(&canon.to_string_lossy(), &buf);
+                let sealed = seal_tunnel_block(
+                    &sess,
+                    &path_hash,
+                    offset,
+                    n as u32,
+                    compressed,
+                    epoch,
+                    counter,
+                    &payload,
+                )?;
+                Ok((sealed, compressed, n as u32, bh))
+            })
+            .await?;
+            match res {
+                Ok((sealed, compressed, uncompressed_len, block_blake3)) => {
+                    if let Some(s) = host_state.lock().await.pq_sessions.get_mut(&session_id) {
+                        s.bytes_transferred = s.bytes_transferred.saturating_add(uncompressed_len as u64);
+                    }
+                    Ok((
+                        PeerFsRpcResp {
+                            ok: true,
+                            status_code: 200,
+                            compressed,
+                            uncompressed_len,
+                            epoch,
+                            counter,
+                            block_blake3,
+                            access_source,
+                            ..Default::default()
+                        },
+                        sealed,
+                    ))
+                }
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+        PeerFsRpcOp::WriteBlock {
+            session_id,
+            path,
+            path_hash,
+            part_id,
+            total_size,
+            offset,
+            uncompressed_len,
+            compressed,
+            block_blake3,
+            epoch,
+            counter,
+            seed_from_dest,
+        } => {
+            let (_, roots, _, all_drives, _) =
+                match check_host_acl(&state, &ctx, Some(&path), "write") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let sess = {
+                let mut hs = host_state.lock().await;
+                hs.pq_sessions.get_mut(&session_id).map(|s| {
+                    s.last_used_ms = now_unix_ms();
+                    s.clone()
+                })
+            };
+            let Some(sess) = sess else {
+                return Ok((deny_resp(401, "Missing or expired SP-PQT1 session"), Vec::new()));
+            };
+            if sess.caller_node_id != ctx.caller_node_id {
+                return Ok((deny_resp(403, "SP-PQT1 session node mismatch"), Vec::new()));
+            }
+            let expected_bh = block_blake3.clone();
+            let res = tokio::task::spawn_blocking(move || -> Result<()> {
+                let opened = open_tunnel_block(
+                    &sess,
+                    &path_hash,
+                    offset,
+                    uncompressed_len,
+                    compressed,
+                    epoch,
+                    counter,
+                    &bin_in,
+                )?;
+                let raw = decompress_block_adaptive(&opened, compressed, uncompressed_len as usize)?;
+                let actual_bh = blake3::hash(&raw).to_hex().to_string();
+                if !expected_bh.is_empty() && actual_bh != expected_bh {
+                    bail!("Block BLAKE3 mismatch at offset {offset}");
+                }
+                let canon = verify_canonical_within_roots(Path::new(&path), &roots, all_drives)?;
+                if let Some(parent) = canon.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                let part_path = part_file_path_for(&canon, &part_id)?;
+                if seed_from_dest && !part_path.exists() && canon.is_file() {
+                    let _ = fs::copy(&canon, &part_path);
+                }
+                let mut f = OpenOptions::new()
+                    .create(true)
+                    .read(true)
+                    .write(true)
+                    .open(&part_path)?;
+                f.set_len(total_size)?;
+                f.seek(SeekFrom::Start(offset))?;
+                f.write_all(&raw)?;
+                Ok(())
+            })
+            .await?;
+            match res {
+                Ok(()) => {
+                    if let Some(s) = host_state.lock().await.pq_sessions.get_mut(&session_id) {
+                        s.bytes_transferred = s.bytes_transferred.saturating_add(uncompressed_len as u64);
+                    }
+                    Ok((
+                        PeerFsRpcResp {
+                            ok: true,
+                            status_code: 200,
+                            block_blake3,
+                            access_source,
+                            ..Default::default()
+                        },
+                        Vec::new(),
+                    ))
+                }
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+        PeerFsRpcOp::FinalizeFile {
+            session_id: _,
+            path,
+            part_id,
+            total_size,
+            expected_blake3,
+            modified_ms: _,
+            source_machine,
+            job_id,
+            delta_saved_bytes,
+            wire_bytes,
+        } => {
+            let (_, roots, _, all_drives, _) =
+                match check_host_acl(&state, &ctx, Some(&path), "write") {
+                    Ok(v) => v,
+                    Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                };
+            let res = tokio::task::spawn_blocking(move || -> Result<(String, String)> {
+                let canon = verify_canonical_within_roots(Path::new(&path), &roots, all_drives)?;
+                if let Some(parent) = canon.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                let part_path = part_file_path_for(&canon, &part_id)?;
+                if !part_path.is_file() {
+                    if total_size == 0 && canon.is_file() {
+                        // Already identical zero-byte file
+                    } else if total_size == 0 {
+                        File::create(&canon)?;
+                    } else {
+                        bail!("Missing temp .sppart file for finalize");
+                    }
+                } else {
+                    let mut f = File::open(&part_path)?;
+                    let meta_len = f.metadata()?.len();
+                    if meta_len != total_size {
+                        bail!("Finalize size mismatch: got {meta_len}, expected {total_size}");
+                    }
+                    let mut hasher = blake3::Hasher::new();
+                    let mut buf = vec![0u8; 256 * 1024];
+                    loop {
+                        let n = f.read(&mut buf)?;
+                        if n == 0 {
+                            break;
+                        }
+                        hasher.update(&buf[..n]);
+                    }
+                    let actual_hex = hasher.finalize().to_hex().to_string();
+                    if !expected_blake3.is_empty() && actual_hex != expected_blake3 {
+                        bail!("Finalize BLAKE3 mismatch: got {actual_hex}, expected {expected_blake3}");
+                    }
+                    drop(f);
+                    clear_readonly_if_needed(&canon);
+                    if canon.exists() {
+                        let _ = fs::remove_file(&canon);
+                    }
+                    fs::rename(&part_path, &canon)?;
+                    return Ok((canon.to_string_lossy().to_string(), actual_hex));
+                }
+                let empty_hex = blake3::hash(&[]).to_hex().to_string();
+                Ok((canon.to_string_lossy().to_string(), empty_hex))
+            })
+            .await?;
+            match res {
+                Ok((resolved_path, verified_blake3)) => {
+                    audit_peer_event(
+                        &state,
+                        &format!("{actor_label}@{}", local_machine_label()),
+                        "peer_transfer_received",
+                        &resolved_path,
+                        serde_json::json!({
+                            "job_id": job_id,
+                            "source_machine": source_machine,
+                            "caller_node_id": ctx.caller_node_id,
+                            "alg": PQ_TUNNEL_ALG,
+                            "total_size": total_size,
+                            "delta_saved_bytes": delta_saved_bytes,
+                            "wire_bytes": wire_bytes,
+                            "blake3": verified_blake3,
+                        }),
+                    );
+                    Ok((
+                        PeerFsRpcResp {
+                            ok: true,
+                            status_code: 200,
+                            resolved_path,
+                            verified_blake3,
+                            access_source,
+                            ..Default::default()
+                        },
+                        Vec::new(),
+                    ))
+                }
+                Err(e) => Ok((deny_resp(400, format!("{e:#}")), Vec::new())),
+            }
+        }
+    }
+}
+
+pub async fn install_peer_fs_rpc_handler(state: &AppState) {
+    let st = state.clone();
+    let host_state = Arc::new(Mutex::new(PeerFsHostState::default()));
+    state
+        .remote_p2p
+        .set_peer_fs_handler(Arc::new(move |req, bin_in, ctx| {
+            let st_c = st.clone();
+            let hs_c = host_state.clone();
+            Box::pin(async move { handle_peer_fs_rpc_inner(st_c, hs_c, req, bin_in, ctx).await })
+        }))
+        .await;
+}
+
+// =========================================================================
+// Client-side VFS Operations for `peer://` URIs
+// =========================================================================
+
+pub async fn peer_vfs_list(state: &AppState, raw_uri: &str, show_hidden: bool) -> Result<ListDirResponse> {
+    let (node_id, path) = parse_peer_uri(raw_uri)?;
+    if path.is_empty() || path == "/" {
+        let (resp, _, route) = state
+            .remote_p2p
+            .call_peer_fs(&node_id, PeerFsRpcReq { op: PeerFsRpcOp::ListDrives }, Vec::new())
+            .await?;
+        if !resp.ok {
+            bail!("{}", resp.error);
+        }
+        let entries = resp
+            .drives
+            .into_iter()
+            .map(|d| FileEntry {
+                name: d.label,
+                path: d.mount_path.clone(),
+                uri: format_peer_uri(&node_id, &d.mount_path),
+                is_dir: true,
+                size: d.available_bytes,
+                modified_ms: 0,
+                extension: String::new(),
+                is_archive: false,
+                readonly: false,
+                blake3: None,
+                badges: EntryBadges {
+                    share_mode: Some(format!("pq:{route}")),
+                    ..Default::default()
+                },
+            })
+            .collect();
+        return Ok(ListDirResponse {
+            uri: format_peer_uri(&node_id, ""),
+            parent_uri: None,
+            focus_name: None,
+            entries,
+        });
+    }
+
+    let (resp, _, route) = state
+        .remote_p2p
+        .call_peer_fs(
+            &node_id,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::ListDir { path, show_hidden },
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !resp.ok {
+        bail!("{}", resp.error);
+    }
+    let entries = resp
+        .entries
+        .into_iter()
+        .map(|e| FileEntry {
+            name: e.name,
+            path: e.path.clone(),
+            uri: format_peer_uri(&node_id, &e.path),
+            is_dir: e.is_dir,
+            size: e.size,
+            modified_ms: e.modified_ms,
+            extension: e.extension,
+            is_archive: false,
+            readonly: false,
+            blake3: None,
+            badges: EntryBadges {
+                share_mode: Some(format!("pq:{route}")),
+                ..Default::default()
+            },
+        })
+        .collect();
+    let parent_uri = resp.parent_path.map(|p| format_peer_uri(&node_id, &p));
+    Ok(ListDirResponse {
+        uri: format_peer_uri(&node_id, &resp.resolved_path),
+        parent_uri,
+        focus_name: None,
+        entries,
+    })
+}
+
+pub async fn peer_vfs_mkdir(state: &AppState, raw_uri: &str) -> Result<String> {
+    let (node_id, path) = parse_peer_uri(raw_uri)?;
+    let (resp, _, _) = state
+        .remote_p2p
+        .call_peer_fs(&node_id, PeerFsRpcReq { op: PeerFsRpcOp::Mkdir { path } }, Vec::new())
+        .await?;
+    if !resp.ok {
+        bail!("{}", resp.error);
+    }
+    Ok(format_peer_uri(&node_id, &resp.resolved_path))
+}
+
+pub async fn peer_vfs_rename(state: &AppState, from_uri: &str, to_uri: &str) -> Result<String> {
+    let (n1, p1) = parse_peer_uri(from_uri)?;
+    let (n2, p2) = parse_peer_uri(to_uri)?;
+    if n1 != n2 {
+        bail!("Cannot rename directly across different peers; use CopyPass Move instead.");
+    }
+    let (resp, _, _) = state
+        .remote_p2p
+        .call_peer_fs(
+            &n1,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::Rename { from: p1, to: p2 },
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !resp.ok {
+        bail!("{}", resp.error);
+    }
+    Ok(format_peer_uri(&n1, &resp.resolved_path))
+}
+
+pub async fn peer_vfs_delete(state: &AppState, raw_uri: &str) -> Result<()> {
+    let (node_id, path) = parse_peer_uri(raw_uri)?;
+    let (resp, _, _) = state
+        .remote_p2p
+        .call_peer_fs(
+            &node_id,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::Delete {
+                    path,
+                    recursive: true,
+                },
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !resp.ok {
+        bail!("{}", resp.error);
+    }
+    Ok(())
+}
+
+// =========================================================================
+// `GET /api/mesh/machines` — Machine & Drive Picker API
+// =========================================================================
+
+pub async fn mesh_machines_handler(
+    State(state): State<AppState>,
+    Query(q): Query<MeshMachinesQuery>,
+) -> Response {
+    let now = now_unix_ms();
+    if !q.refresh {
+        let guard = mesh_cache().read().await;
+        if !guard.items.is_empty() && now.saturating_sub(guard.fetched_at_ms) < MESH_CACHE_TTL_MS {
+            return Json(guard.items.clone()).into_response();
+        }
+    }
+
+    let self_name = local_machine_label();
+    let self_node_id = state.remote_p2p.node_id().to_string();
+    let self_os = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    let local_vols = tokio::task::spawn_blocking(filepass_vfs::list_volumes)
+        .await
+        .unwrap_or_default();
+    let self_drives: Vec<MeshMachineDriveDto> = local_vols
+        .into_iter()
+        .map(|v| MeshMachineDriveDto {
+            id: v.id,
+            label: v.label,
+            mount_path: v.mount_path,
+            uri: v.uri,
+            total_bytes: v.total_bytes,
+            free_bytes: v.available_bytes,
+            is_online: true,
+            is_removable: v.is_removable,
+            is_folder_grant: false,
+            allowed_actions: vec![
+                "list".into(),
+                "read".into(),
+                "write".into(),
+                "mkdir".into(),
+                "delete".into(),
+                "delta_sync".into(),
+            ],
+            expires_at_ms: 0,
+        })
+        .collect();
+
+    let mut machines: Vec<MeshMachinePickerDto> = vec![MeshMachinePickerDto {
+        key: "self".to_string(),
+        node_id: self_node_id.clone(),
+        name: self_name.clone(),
+        hostname: self_name.clone(),
+        os: self_os,
+        is_self: true,
+        online: true,
+        connection_kind: "local".to_string(),
+        rtt_ms: Some(0),
+        access_kind: "self".to_string(),
+        pq_alg: PQ_TUNNEL_ALG.to_string(),
+        drives: self_drives,
+    }];
+
+    let devices_dir = state.vault.list_devices().unwrap_or_default();
+    let sync_dash = state.sync.dashboard().await.ok();
+    let sync_root = sync_dash
+        .as_ref()
+        .and_then(|sd| {
+            let p = PathBuf::from(&sd.sync_dir);
+            if p.is_dir() { Some(p) } else { None }
+        });
+    let discovered = state.remote_p2p.discover_peers(sync_root.as_deref()).await;
+    let mut seen_nodes: HashSet<String> = HashSet::new();
+    if !self_node_id.is_empty() {
+        seen_nodes.insert(self_node_id.clone());
+    }
+
+    for peer in discovered {
+        if seen_nodes.contains(&peer.node_id) {
+            continue;
+        }
+        seen_nodes.insert(peer.node_id.clone());
+        let dev_meta = devices_dir.iter().find(|d| {
+            (!d.peer_id.is_empty() && d.peer_id == peer.node_id)
+                || d.device_name.eq_ignore_ascii_case(&peer.device_name)
+        });
+        let display_name = dev_meta
+            .map(|d| d.custom_name.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&peer.device_name)
+            .to_string();
+        let online = now.saturating_sub(peer.last_seen_ms) < 45_000;
+        let rtt_ms = sync_dash
+            .as_ref()
+            .and_then(|sd| {
+                sd.peers
+                    .iter()
+                    .find(|sp| sp.endpoint_id == peer.node_id || sp.device_name.eq_ignore_ascii_case(&peer.device_name))
+                    .and_then(|sp| sp.rtt_ms)
+            });
+
+        let mut drives = Vec::new();
+        let mut access_kind = "same_skillpass_id".to_string();
+        let mut connection_kind = if online {
+            if peer.transport == "lan" {
+                "lan".to_string()
+            } else {
+                "wan_p2p".to_string()
+            }
+        } else {
+            "offline".to_string()
+        };
+
+        if online {
+            let p2p_c = state.remote_p2p.clone();
+            let nid = peer.node_id.clone();
+            if let Ok(Ok((pfs_resp, _, route))) = tokio::time::timeout(
+                Duration::from_millis(2500),
+                p2p_c.call_peer_fs(&nid, PeerFsRpcReq { op: PeerFsRpcOp::ListDrives }, Vec::new()),
+            )
+            .await
+            {
+                connection_kind = route;
+                if pfs_resp.ok {
+                    access_kind = if pfs_resp.access_source == "rolepass" {
+                        "rolepass_grant".to_string()
+                    } else {
+                        "same_skillpass_id".to_string()
+                    };
+                    drives = pfs_resp
+                        .drives
+                        .into_iter()
+                        .map(|d| MeshMachineDriveDto {
+                            id: d.id,
+                            label: d.label,
+                            mount_path: d.mount_path.clone(),
+                            uri: format_peer_uri(&nid, &d.mount_path),
+                            total_bytes: d.total_bytes,
+                            free_bytes: d.available_bytes,
+                            is_online: true,
+                            is_removable: d.is_removable,
+                            is_folder_grant: d.is_folder_grant,
+                            allowed_actions: d.allowed_actions,
+                            expires_at_ms: d.expires_at_ms,
+                        })
+                        .collect();
+                } else if pfs_resp.status_code == 403 {
+                    // Caller has no permission on this peer — skip it completely
+                    continue;
+                }
+            }
+        }
+
+        machines.push(MeshMachinePickerDto {
+            key: peer.node_id.clone(),
+            node_id: peer.node_id,
+            name: display_name,
+            hostname: peer.device_name,
+            os: peer.os,
+            is_self: false,
+            online,
+            connection_kind,
+            rtt_ms,
+            access_kind,
+            pq_alg: PQ_TUNNEL_ALG.to_string(),
+            drives,
+        });
+    }
+
+    // Include offline devices from MonitorPass directory that have a peer_id
+    for d in devices_dir {
+        if d.device_name.eq_ignore_ascii_case(&self_name) {
+            continue;
+        }
+        if !d.peer_id.is_empty() && seen_nodes.contains(&d.peer_id) {
+            continue;
+        }
+        if !d.peer_id.is_empty() {
+            seen_nodes.insert(d.peer_id.clone());
+        }
+        machines.push(MeshMachinePickerDto {
+            key: if !d.peer_id.is_empty() { d.peer_id.clone() } else { d.device_name.clone() },
+            node_id: d.peer_id,
+            name: if !d.custom_name.trim().is_empty() { d.custom_name } else { d.device_name.clone() },
+            hostname: d.device_name,
+            os: d.os,
+            is_self: false,
+            online: false,
+            connection_kind: "offline".to_string(),
+            rtt_ms: None,
+            access_kind: "same_skillpass_id".to_string(),
+            pq_alg: PQ_TUNNEL_ALG.to_string(),
+            drives: Vec::new(),
+        });
+    }
+
+    {
+        let mut guard = mesh_cache().write().await;
+        guard.fetched_at_ms = now;
+        guard.items = machines.clone();
+    }
+
+    Json(machines).into_response()
+}
+
+// =========================================================================
+// Cross-Machine PQ Delta Transfer Engine (CopyPass + TransferManager)
+// =========================================================================
+
+async fn establish_pq_session(state: &AppState, node_id: &str) -> Result<(PqTunnelSession, String)> {
+    let (init_resp, _, route) = state
+        .remote_p2p
+        .call_peer_fs(
+            node_id,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::PqTunnelInit,
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !init_resp.ok {
+        bail!("PQ tunnel init failed: {}", init_resp.error);
+    }
+    let hello = init_resp
+        .pq_hello
+        .context("Remote peer returned no ML-KEM-768 ServerHello")?;
+    let caller_id = state.remote_p2p.node_id().to_string();
+    let (session, finish) = client_finish_handshake(&hello, &caller_id, node_id)?;
+    let (fin_resp, _, fin_route) = state
+        .remote_p2p
+        .call_peer_fs(
+            node_id,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::PqTunnelFinish { finish },
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !fin_resp.ok {
+        bail!("PQ tunnel finish failed: {}", fin_resp.error);
+    }
+    Ok((session, if !fin_route.is_empty() { fin_route } else { route }))
+}
+
+struct PlannedPeerFile {
+    source_uri: String,
+    dest_uri: String,
+    size: u64,
+    modified_ms: u64,
+}
+
+async fn expand_peer_or_local_source(
+    state: &AppState,
+    src_uri: &str,
+    dest_dir_uri: &str,
+    skip_hidden: bool,
+    out: &mut Vec<PlannedPeerFile>,
+) -> Result<()> {
+    if is_peer_uri(src_uri) {
+        let (node_id, path) = parse_peer_uri(src_uri)?;
+        let (st_resp, _, _) = state
+            .remote_p2p
+            .call_peer_fs(
+                &node_id,
+                PeerFsRpcReq {
+                    op: PeerFsRpcOp::Stat { path: path.clone() },
+                },
+                Vec::new(),
+            )
+            .await?;
+        if !st_resp.ok {
+            bail!("{}", st_resp.error);
+        }
+        let stat = st_resp.stat.context("Missing stat")?;
+        if !stat.exists {
+            bail!("Remote source does not exist: {src_uri}");
+        }
+        let name = remote_basename(&path);
+        if stat.is_dir {
+            let mut stack: Vec<(String, String)> = vec![(path, join_dest_uri(dest_dir_uri, &name))];
+            while let Some((cur_src, cur_dst)) = stack.pop() {
+                let (lr, _, _) = state
+                    .remote_p2p
+                    .call_peer_fs(
+                        &node_id,
+                        PeerFsRpcReq {
+                            op: PeerFsRpcOp::ListDir {
+                                path: cur_src,
+                                show_hidden: !skip_hidden,
+                            },
+                        },
+                        Vec::new(),
+                    )
+                    .await?;
+                if !lr.ok {
+                    bail!("{}", lr.error);
+                }
+                for ent in lr.entries {
+                    let child_dst = join_dest_uri(&cur_dst, &ent.name);
+                    if ent.is_dir {
+                        stack.push((ent.path, child_dst));
+                    } else {
+                        out.push(PlannedPeerFile {
+                            source_uri: format_peer_uri(&node_id, &ent.path),
+                            dest_uri: child_dst,
+                            size: ent.size,
+                            modified_ms: ent.modified_ms,
+                        });
+                    }
+                }
+            }
+        } else {
+            out.push(PlannedPeerFile {
+                source_uri: format_peer_uri(&node_id, &path),
+                dest_uri: join_dest_uri(dest_dir_uri, &name),
+                size: stat.size,
+                modified_ms: stat.modified_ms,
+            });
+        }
+    } else {
+        let local_path = VfsUri::parse(src_uri)
+            .ok()
+            .and_then(|u| u.as_local_path())
+            .unwrap_or_else(|| PathBuf::from(src_uri));
+        if !local_path.exists() {
+            bail!("Local source does not exist: {}", local_path.display());
+        }
+        let name = local_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("file")
+            .to_string();
+        if local_path.is_dir() {
+            let mut stack: Vec<(PathBuf, String)> =
+                vec![(local_path, join_dest_uri(dest_dir_uri, &name))];
+            while let Some((cur_dir, cur_dst)) = stack.pop() {
+                for ent in fs::read_dir(&cur_dir)? {
+                    let Ok(ent) = ent else { continue };
+                    let fname = ent.file_name().to_string_lossy().to_string();
+                    if skip_hidden && fname.starts_with('.') {
+                        continue;
+                    }
+                    let meta = ent.metadata()?;
+                    let child_dst = join_dest_uri(&cur_dst, &fname);
+                    if meta.is_dir() {
+                        stack.push((ent.path(), child_dst));
+                    } else {
+                        out.push(PlannedPeerFile {
+                            source_uri: VfsUri::local(&ent.path()).raw,
+                            dest_uri: child_dst,
+                            size: meta.len(),
+                            modified_ms: system_time_ms(meta.modified().ok()),
+                        });
+                    }
+                }
+            }
+        } else {
+            let meta = fs::metadata(&local_path)?;
+            out.push(PlannedPeerFile {
+                source_uri: VfsUri::local(&local_path).raw,
+                dest_uri: join_dest_uri(dest_dir_uri, &name),
+                size: meta.len(),
+                modified_ms: system_time_ms(meta.modified().ok()),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn join_dest_uri(base_uri: &str, name: &str) -> String {
+    if is_peer_uri(base_uri) {
+        if let Ok((nid, path)) = parse_peer_uri(base_uri) {
+            return format_peer_uri(&nid, &join_remote_path(&path, name));
+        }
+    }
+    let clean = base_uri.trim_end_matches('/');
+    format!("{clean}/{name}")
+}
+
+fn peer_machine_display(node_id: &str, self_node_id: &str, self_name: &str) -> String {
+    if node_id.is_empty() || node_id == self_node_id {
+        self_name.to_string()
+    } else {
+        format!("peer:{}", &node_id.chars().take(8).collect::<String>())
+    }
+}
+
+pub fn transfer_uses_peer(req: &CreateTransferRequest) -> bool {
+    is_peer_uri(&req.dest_dir) || req.sources.iter().any(|s| is_peer_uri(s))
+}
+
+pub async fn preflight_peer_transfer(
+    state: &AppState,
+    req: &TransferPreflightRequest,
+) -> Result<TransferPreflightResponse> {
+    let mut planned = Vec::new();
+    for src in &req.sources {
+        expand_peer_or_local_source(state, src, &req.dest_dir, req.skip_hidden_system, &mut planned).await?;
+    }
+    let estimated_bytes: u64 = planned.iter().map(|p| p.size).sum();
+    let (dest_free_bytes, dest_total_bytes, dest_volume_label) = if is_peer_uri(&req.dest_dir) {
+        let (nid, path) = parse_peer_uri(&req.dest_dir)?;
+        let (sr, _, route) = state
+            .remote_p2p
+            .call_peer_fs(&nid, PeerFsRpcReq { op: PeerFsRpcOp::Stat { path } }, Vec::new())
+            .await?;
+        let st = sr.stat.unwrap_or_default();
+        (
+            st.available_bytes,
+            st.total_bytes,
+            format!("{} ({} · PQ)", peer_machine_display(&nid, state.remote_p2p.node_id(), &local_machine_label()), route.to_uppercase()),
+        )
+    } else {
+        (0, 0, local_machine_label())
+    };
+    let enough_space = dest_free_bytes == 0 || dest_free_bytes >= estimated_bytes;
+    Ok(TransferPreflightResponse {
+        estimated_files: planned.len(),
+        estimated_bytes,
+        dest_free_bytes,
+        dest_total_bytes,
+        enough_space,
+        scan_truncated: false,
+        dest_volume_label,
+        warning: if enough_space {
+            None
+        } else {
+            Some("Nincs elég szabad hely a távoli meghajtón.".to_string())
+        },
+    })
+}
+
+async fn transfer_single_file_pq_delta(
+    state: &AppState,
+    job_id: &str,
+    src_uri: &str,
+    dst_uri: &str,
+    size: u64,
+    modified_ms: u64,
+    conflict_policy: ConflictPolicy,
+    mode: TransferMode,
+    bandwidth_limit_mbps: u32,
+    sessions: &Arc<Mutex<HashMap<String, (PqTunnelSession, String)>>>,
+    counter_seq: &Arc<AtomicU64>,
+    source_machine: &str,
+) -> Result<(u64, u64, String, String, bool)> {
+    // Returns (delta_saved_bytes, wire_bytes, verified_blake3, route, skipped)
+    let block_size = choose_block_size(size);
+    let part_id = hash_path_hex(&format!("{src_uri}->{dst_uri}"))[..24].to_string();
+    let dst_is_peer = is_peer_uri(dst_uri);
+    let src_is_peer = is_peer_uri(src_uri);
+    let mut route = "local".to_string();
+
+    let ensure_session = |node_id: String| {
+        let st = state.clone();
+        let sess_map = sessions.clone();
+        async move {
+            if let Some(existing) = sess_map.lock().await.get(&node_id).cloned() {
+                return Ok::<_, anyhow::Error>(existing);
+            }
+            let fresh = establish_pq_session(&st, &node_id).await?;
+            sess_map.lock().await.insert(node_id, fresh.clone());
+            Ok(fresh)
+        }
+    };
+
+    // 1. Fetch destination manifest (`.sppart` for resume, else existing dest file for Rsync delta)
+    let dest_manifest = if dst_is_peer {
+        let (dst_node, dst_path) = parse_peer_uri(dst_uri)?;
+        let (_, r) = ensure_session(dst_node.clone()).await?;
+        route = r;
+        let (mr, _, _) = state
+            .remote_p2p
+            .call_peer_fs(
+                &dst_node,
+                PeerFsRpcReq {
+                    op: PeerFsRpcOp::BlockManifest {
+                        path: dst_path,
+                        block_size,
+                        part_id: part_id.clone(),
+                    },
+                },
+                Vec::new(),
+            )
+            .await?;
+        if !mr.ok {
+            bail!("{}", mr.error);
+        }
+        mr.manifest.unwrap_or_default()
+    } else {
+        let dst_path = VfsUri::parse(dst_uri)
+            .ok()
+            .and_then(|u| u.as_local_path())
+            .unwrap_or_else(|| PathBuf::from(dst_uri));
+        tokio::task::spawn_blocking({
+            let pid = part_id.clone();
+            move || compute_local_block_manifest(&dst_path, block_size, &pid)
+        })
+        .await??
+    };
+
+    if dest_manifest.exists
+        && !dest_manifest.is_part
+        && matches!(conflict_policy, ConflictPolicy::Skip)
+    {
+        return Ok((size, 0, dest_manifest.full_blake3, route, true));
+    }
+    if dest_manifest.exists
+        && !dest_manifest.is_part
+        && matches!(conflict_policy, ConflictPolicy::OverwriteNewer)
+        && dest_manifest.modified_ms > modified_ms
+        && modified_ms > 0
+    {
+        return Ok((size, 0, dest_manifest.full_blake3, route, true));
+    }
+
+    let src_manifest = if src_is_peer {
+        let (src_node, src_path) = parse_peer_uri(src_uri)?;
+        let (_, r) = ensure_session(src_node.clone()).await?;
+        if route == "local" {
+            route = r;
+        }
+        let (mr, _, _) = state
+            .remote_p2p
+            .call_peer_fs(
+                &src_node,
+                PeerFsRpcReq {
+                    op: PeerFsRpcOp::BlockManifest {
+                        path: src_path,
+                        block_size,
+                        part_id: String::new(),
+                    },
+                },
+                Vec::new(),
+            )
+            .await?;
+        if !mr.ok {
+            bail!("{}", mr.error);
+        }
+        mr.manifest.unwrap_or_default()
+    } else {
+        let src_path = VfsUri::parse(src_uri)
+            .ok()
+            .and_then(|u| u.as_local_path())
+            .unwrap_or_else(|| PathBuf::from(src_uri));
+        tokio::task::spawn_blocking(move || compute_local_block_manifest(&src_path, block_size, ""))
+            .await??
+    };
+
+    let dest_block_map: HashMap<u64, String> = dest_manifest
+        .blocks
+        .iter()
+        .map(|b| (b.offset, b.blake3.clone()))
+        .collect();
+    let total_size = src_manifest.size;
+    let expected_blake3 = src_manifest.full_blake3.clone();
+
+    let mut delta_saved_bytes = 0u64;
+    let mut missing_blocks = Vec::new();
+    for b in &src_manifest.blocks {
+        if let Some(dh) = dest_block_map.get(&b.offset)
+            && *dh == b.blake3
+        {
+            delta_saved_bytes += b.len as u64;
+        } else {
+            missing_blocks.push(b.clone());
+        }
+    }
+
+    let seeded_flag = Arc::new(AtomicBool::new(false));
+    let wire_bytes_acc = Arc::new(AtomicU64::new(0));
+    let sem = Arc::new(Semaphore::new(PEER_TRANSFER_PARALLELISM));
+    let path_hash_src = hash_path_hex(src_uri);
+    let path_hash_dst = hash_path_hex(dst_uri);
+
+    // Prepare local `.sppart` if destination is local
+    let local_part_path_opt = if !dst_is_peer {
+        let dst_path = VfsUri::parse(dst_uri)
+            .ok()
+            .and_then(|u| u.as_local_path())
+            .unwrap_or_else(|| PathBuf::from(dst_uri));
+        if let Some(p) = dst_path.parent() {
+            fs::create_dir_all(p)?;
+        }
+        let lp = part_file_path_for(&dst_path, &part_id)?;
+        if !lp.exists() && dst_path.is_file() && dest_manifest.exists && !dest_manifest.is_part {
+            let _ = fs::copy(&dst_path, &lp);
+        }
+        let f = OpenOptions::new().create(true).read(true).write(true).open(&lp)?;
+        f.set_len(total_size)?;
+        Some((dst_path, lp))
+    } else {
+        None
+    };
+
+    // 2. Transfer only missing/changed blocks concurrently (up to 4 parallel streams)
+    let mut tasks = tokio::task::JoinSet::new();
+    for blk in missing_blocks {
+        let permit = sem.clone().acquire_owned().await?;
+        let st_c = state.clone();
+        let src_u = src_uri.to_string();
+        let dst_u = dst_uri.to_string();
+        let pid = part_id.clone();
+        let ph_src = path_hash_src.clone();
+        let ph_dst = path_hash_dst.clone();
+        let sess_map = sessions.clone();
+        let ctr = counter_seq.clone();
+        let wire_acc = wire_bytes_acc.clone();
+        let seed_flag = seeded_flag.clone();
+        let seed_needed = dest_manifest.exists && !dest_manifest.is_part;
+
+        tasks.spawn(async move {
+            let _permit = permit;
+            let seq = ctr.fetch_add(1, Ordering::Relaxed);
+            let t_start = Instant::now();
+
+            // Read block plaintext (from peer PQ tunnel or local disk)
+            let raw = if is_peer_uri(&src_u) {
+                let (src_node, src_path) = parse_peer_uri(&src_u)?;
+                let (sess, _) = {
+                    let g = sess_map.lock().await;
+                    g.get(&src_node).cloned().context("Missing source PQ session")?
+                };
+                let epoch = (seq / ((PQ_REKEY_BYTES / (blk.len.max(1) as u64)).max(1))) as u32;
+                let (rr, sealed, _) = st_c
+                    .remote_p2p
+                    .call_peer_fs(
+                        &src_node,
+                        PeerFsRpcReq {
+                            op: PeerFsRpcOp::ReadBlock {
+                                session_id: sess.session_id.clone(),
+                                path: src_path,
+                                path_hash: ph_src,
+                                offset: blk.offset,
+                                len: blk.len,
+                                epoch,
+                                counter: seq,
+                            },
+                        },
+                        Vec::new(),
+                    )
+                    .await?;
+                if !rr.ok {
+                    bail!("{}", rr.error);
+                }
+                wire_acc.fetch_add(sealed.len() as u64, Ordering::Relaxed);
+                let opened = open_tunnel_block(
+                    &sess,
+                    &hash_path_hex(&src_u),
+                    blk.offset,
+                    rr.uncompressed_len,
+                    rr.compressed,
+                    rr.epoch,
+                    rr.counter,
+                    &sealed,
+                )?;
+                decompress_block_adaptive(&opened, rr.compressed, rr.uncompressed_len as usize)?
+            } else {
+                let lp = VfsUri::parse(&src_u)
+                    .ok()
+                    .and_then(|u| u.as_local_path())
+                    .unwrap_or_else(|| PathBuf::from(&src_u));
+                tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
+                    let mut f = File::open(&lp)?;
+                    f.seek(SeekFrom::Start(blk.offset))?;
+                    let mut buf = vec![0u8; blk.len as usize];
+                    let n = f.read(&mut buf)?;
+                    buf.truncate(n);
+                    Ok(buf)
+                })
+                .await??
+            };
+
+            let bh = blake3::hash(&raw).to_hex().to_string();
+
+            // Write block (to peer PQ tunnel or local `.sppart`)
+            if is_peer_uri(&dst_u) {
+                let (dst_node, dst_path) = parse_peer_uri(&dst_u)?;
+                let (sess, _) = {
+                    let g = sess_map.lock().await;
+                    g.get(&dst_node).cloned().context("Missing dest PQ session")?
+                };
+                let epoch = (seq / ((PQ_REKEY_BYTES / (blk.len.max(1) as u64)).max(1))) as u32;
+                let (payload, compressed) = compress_block_adaptive(&dst_path, &raw);
+                let sealed = seal_tunnel_block(
+                    &sess,
+                    &ph_dst,
+                    blk.offset,
+                    raw.len() as u32,
+                    compressed,
+                    epoch,
+                    seq,
+                    &payload,
+                )?;
+                let sealed_len = sealed.len() as u64;
+                let do_seed = seed_needed && !seed_flag.swap(true, Ordering::SeqCst);
+                let (wr, _, _) = st_c
+                    .remote_p2p
+                    .call_peer_fs(
+                        &dst_node,
+                        PeerFsRpcReq {
+                            op: PeerFsRpcOp::WriteBlock {
+                                session_id: sess.session_id.clone(),
+                                path: dst_path,
+                                path_hash: ph_dst,
+                                part_id: pid,
+                                total_size,
+                                offset: blk.offset,
+                                uncompressed_len: raw.len() as u32,
+                                compressed,
+                                block_blake3: bh,
+                                epoch,
+                                counter: seq,
+                                seed_from_dest: do_seed,
+                            },
+                        },
+                        sealed,
+                    )
+                    .await?;
+                if !wr.ok {
+                    bail!("{}", wr.error);
+                }
+                wire_acc.fetch_add(sealed_len, Ordering::Relaxed);
+            } else {
+                let dst_path = VfsUri::parse(&dst_u)
+                    .ok()
+                    .and_then(|u| u.as_local_path())
+                    .unwrap_or_else(|| PathBuf::from(&dst_u));
+                let lp = part_file_path_for(&dst_path, &pid)?;
+                tokio::task::spawn_blocking(move || -> Result<()> {
+                    let mut f = OpenOptions::new().read(true).write(true).open(&lp)?;
+                    f.seek(SeekFrom::Start(blk.offset))?;
+                    f.write_all(&raw)?;
+                    Ok(())
+                })
+                .await??;
+            }
+
+            // Optional bandwidth pacing
+            if bandwidth_limit_mbps > 0 {
+                let target_ms = (blk.len as u64 * 8) / (bandwidth_limit_mbps as u64 * 1000).max(1);
+                let elapsed_ms = t_start.elapsed().as_millis() as u64;
+                if target_ms > elapsed_ms {
+                    tokio::time::sleep(Duration::from_millis((target_ms - elapsed_ms).min(2000))).await;
+                }
+            }
+            Ok::<(), anyhow::Error>(())
+        });
+    }
+
+    while let Some(res) = tasks.join_next().await {
+        res??;
+    }
+
+    let wire_bytes = wire_bytes_acc.load(Ordering::Relaxed);
+
+    // 3. Atomic Finalize + Full-File BLAKE3 verification
+    let verified_blake3 = if dst_is_peer {
+        let (dst_node, dst_path) = parse_peer_uri(dst_uri)?;
+        let (sess, _) = ensure_session(dst_node.clone()).await?;
+        let (fr, _, _) = state
+            .remote_p2p
+            .call_peer_fs(
+                &dst_node,
+                PeerFsRpcReq {
+                    op: PeerFsRpcOp::FinalizeFile {
+                        session_id: sess.session_id,
+                        path: dst_path,
+                        part_id,
+                        total_size,
+                        expected_blake3: expected_blake3.clone(),
+                        modified_ms,
+                        source_machine: source_machine.to_string(),
+                        job_id: job_id.to_string(),
+                        delta_saved_bytes,
+                        wire_bytes,
+                    },
+                },
+                Vec::new(),
+            )
+            .await?;
+        if !fr.ok {
+            bail!("{}", fr.error);
+        }
+        fr.verified_blake3
+    } else {
+        let (dst_path, lp) = local_part_path_opt.context("Missing local part path")?;
+        tokio::task::spawn_blocking(move || -> Result<String> {
+            let mut f = File::open(&lp)?;
+            let mut h = blake3::Hasher::new();
+            let mut buf = vec![0u8; 256 * 1024];
+            loop {
+                let n = f.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                h.update(&buf[..n]);
+            }
+            let actual = h.finalize().to_hex().to_string();
+            if !expected_blake3.is_empty() && actual != expected_blake3 {
+                bail!("Local finalize BLAKE3 mismatch");
+            }
+            drop(f);
+            clear_readonly_if_needed(&dst_path);
+            if dst_path.exists() {
+                let _ = fs::remove_file(&dst_path);
+            }
+            fs::rename(&lp, &dst_path)?;
+            Ok(actual)
+        })
+        .await??
+    };
+
+    // 4. Move semantics: delete source only AFTER verified finalize!
+    if matches!(mode, TransferMode::Move) {
+        if src_is_peer {
+            let _ = peer_vfs_delete(state, src_uri).await;
+        } else if let Some(lp) = VfsUri::parse(src_uri).ok().and_then(|u| u.as_local_path()) {
+            clear_readonly_if_needed(&lp);
+            let _ = fs::remove_file(&lp);
+        }
+    }
+
+    Ok((delta_saved_bytes, wire_bytes, verified_blake3, route, false))
+}
+
+pub async fn start_peer_transfer_job(
+    state: AppState,
+    req: CreateTransferRequest,
+    actor_sub: Option<String>,
+    device_name: Option<String>,
+) -> Result<TransferJob> {
+    let mut planned = Vec::new();
+    for src in &req.sources {
+        expand_peer_or_local_source(&state, src, &req.dest_dir, req.options.skip_hidden_system, &mut planned).await?;
+    }
+    if planned.is_empty() {
+        bail!("Nincs átvihető fájl a kijelölt forrás(ok)ban.");
+    }
+
+    let self_nid = state.remote_p2p.node_id().to_string();
+    let self_name = device_name.clone().unwrap_or_else(local_machine_label);
+    let src_machine = req
+        .sources
+        .first()
+        .and_then(|s| parse_peer_uri(s).ok().map(|(n, _)| peer_machine_display(&n, &self_nid, &self_name)))
+        .unwrap_or_else(|| self_name.clone());
+    let dst_machine = parse_peer_uri(&req.dest_dir)
+        .ok()
+        .map(|(n, _)| peer_machine_display(&n, &self_nid, &self_name))
+        .unwrap_or_else(|| self_name.clone());
+
+    let total_bytes: u64 = planned.iter().map(|p| p.size).sum();
+    let items: Vec<TransferItem> = planned
+        .iter()
+        .map(|p| TransferItem {
+            id: new_rand_hex_id(),
+            source_path: p.source_uri.clone(),
+            dest_path: p.dest_uri.clone(),
+            total_bytes: p.size,
+            bytes_done: 0,
+            status: TransferItemStatus::Pending,
+            source_blake3: None,
+            dest_blake3: None,
+            error: None,
+        })
+        .collect();
+
+    let job_id = new_rand_hex_id();
+    let src_summary = req.sources.first().cloned().unwrap_or_default();
+    let dst_summary = req.dest_dir.clone();
+    let job = TransferJob {
+        id: job_id.clone(),
+        mode: req.mode,
+        verify_after_copy: true,
+        conflict_policy: req.conflict_policy,
+        status: TransferJobStatus::Running,
+        total_files: items.len(),
+        completed_files: 0,
+        failed_files: 0,
+        skipped_files: 0,
+        pending_files: items.len(),
+        total_bytes,
+        bytes_done: 0,
+        speed_bps: 0,
+        current_file: None,
+        created_at_ms: now_unix_ms(),
+        resumable: true,
+        label: Some(format!("PQ {src_machine} → {dst_machine}")),
+        pause_reason: None,
+        dest_dir: Some(dst_summary.clone()),
+        source_summary: Some(src_summary.clone()),
+        error_groups: Vec::new(),
+        options: req.options.clone(),
+        items_truncated: false,
+        transfer_kind: "cross_machine_pq".to_string(),
+        source_machine: src_machine.clone(),
+        dest_machine: dst_machine.clone(),
+        encryption_alg: PQ_TUNNEL_ALG.to_string(),
+        transport_route: "wan_p2p".to_string(),
+        delta_saved_bytes: 0,
+        wire_bytes: 0,
+        items,
+    };
+
+    state
+        .transfers
+        .register_external_job(job.clone(), actor_sub.clone(), device_name, src_summary.clone(), dst_summary.clone())
+        .await;
+
+    record_audit_event(
+        &state,
+        "peer_transfer_started",
+        &dst_summary,
+        serde_json::json!({
+            "job_id": job_id,
+            "alg": PQ_TUNNEL_ALG,
+            "source_machine": src_machine,
+            "dest_machine": dst_machine,
+            "files": job.total_files,
+            "total_bytes": total_bytes,
+        }),
+    )
+    .await;
+
+    let initial_return = job.clone();
+    let st_bg = state.clone();
+    tokio::spawn(async move {
+        let mut live_job = job;
+        let sessions = Arc::new(Mutex::new(HashMap::new()));
+        let counter_seq = Arc::new(AtomicU64::new(1));
+        let started = Instant::now();
+        let mut last_emit = Instant::now();
+
+        for idx in 0..planned.len() {
+            if !st_bg.transfers.check_external_control(&live_job.id).await {
+                live_job.status = TransferJobStatus::Cancelled;
+                break;
+            }
+            let p = &planned[idx];
+            live_job.current_file = Some(remote_basename(&p.source_uri));
+            live_job.items[idx].status = TransferItemStatus::Running;
+            if last_emit.elapsed() >= Duration::from_millis(120) {
+                st_bg.transfers.update_external_job(live_job.clone(), false).await;
+            }
+
+            match transfer_single_file_pq_delta(
+                &st_bg,
+                &live_job.id,
+                &p.source_uri,
+                &p.dest_uri,
+                p.size,
+                p.modified_ms,
+                req.conflict_policy,
+                req.mode,
+                req.options.bandwidth_limit_mbps,
+                &sessions,
+                &counter_seq,
+                &src_machine,
+            )
+            .await
+            {
+                Ok((saved, wire, blake3_hex, route, skipped)) => {
+                    live_job.delta_saved_bytes = live_job.delta_saved_bytes.saturating_add(saved);
+                    live_job.wire_bytes = live_job.wire_bytes.saturating_add(wire);
+                    if route != "local" {
+                        live_job.transport_route = route;
+                    }
+                    live_job.items[idx].bytes_done = p.size;
+                    live_job.items[idx].source_blake3 = Some(blake3_hex.clone());
+                    live_job.items[idx].dest_blake3 = Some(blake3_hex);
+                    live_job.bytes_done = live_job.bytes_done.saturating_add(p.size);
+                    live_job.pending_files = live_job.pending_files.saturating_sub(1);
+                    if skipped {
+                        live_job.items[idx].status = TransferItemStatus::Skipped;
+                        live_job.skipped_files += 1;
+                    } else {
+                        live_job.items[idx].status = TransferItemStatus::Done;
+                        live_job.completed_files += 1;
+                    }
+                }
+                Err(e) => {
+                    live_job.items[idx].status = TransferItemStatus::Failed;
+                    live_job.items[idx].error = Some(format!("{e:#}"));
+                    live_job.failed_files += 1;
+                    live_job.pending_files = live_job.pending_files.saturating_sub(1);
+                }
+            }
+            let elapsed_s = started.elapsed().as_secs_f64().max(0.05);
+            live_job.speed_bps = (live_job.wire_bytes as f64 / elapsed_s) as u64;
+            st_bg.transfers.update_external_job(live_job.clone(), false).await;
+            last_emit = Instant::now();
+        }
+
+        if live_job.status != TransferJobStatus::Cancelled {
+            live_job.status = if live_job.failed_files > 0 {
+                TransferJobStatus::CompletedWithErrors
+            } else {
+                TransferJobStatus::Completed
+            };
+        }
+        live_job.current_file = None;
+        let final_status = format!("{:?}", live_job.status);
+        let final_saved = live_job.delta_saved_bytes;
+        let final_wire = live_job.wire_bytes;
+        let final_route = live_job.transport_route.clone();
+        st_bg.transfers.complete_external_job(live_job).await;
+        audit_peer_event(
+            &st_bg,
+            &format!("{}@{}", actor_sub.as_deref().unwrap_or("local"), self_name),
+            "peer_transfer_completed",
+            &dst_summary,
+            serde_json::json!({
+                "job_id": job_id,
+                "status": final_status,
+                "alg": PQ_TUNNEL_ALG,
+                "route": final_route,
+                "source_machine": src_machine,
+                "dest_machine": dst_machine,
+                "delta_saved_bytes": final_saved,
+                "wire_bytes": final_wire,
+            }),
+        );
+    });
+
+    Ok(initial_return)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_peer_uri_posix_and_windows() {
+        let (n1, p1) = parse_peer_uri("peer://abc123/Volumes/EVERAI2601/Projektek").unwrap();
+        assert_eq!(n1, "abc123");
+        assert_eq!(p1, "/Volumes/EVERAI2601/Projektek");
+
+        let (n2, p2) = parse_peer_uri("peer://winnode/D:/Projects/Demo").unwrap();
+        assert_eq!(n2, "winnode");
+        assert_eq!(p2, "D:/Projects/Demo");
+
+        let (n3, p3) = parse_peer_uri("peer://winnode/D:\\Projects\\Demo").unwrap();
+        assert_eq!(n3, "winnode");
+        assert_eq!(p3, "D:/Projects/Demo");
+
+        let (n4, p4) = parse_peer_uri("peer://macnode/").unwrap();
+        assert_eq!(n4, "macnode");
+        assert_eq!(p4, "");
+    }
+
+    #[test]
+    fn test_delta_block_manifest_skips_unchanged_blocks_and_verifies_blake3() {
+        let tmp = std::env::temp_dir().join(format!("sp_pq_delta_{}", new_rand_hex_id()));
+        fs::create_dir_all(&tmp).unwrap();
+        let src = tmp.join("big.bin");
+        let dst = tmp.join("dest.bin");
+
+        // Create 2 MiB deterministic file (8 x 256 KiB blocks)
+        let mut data = vec![0u8; 2 * 1024 * 1024];
+        for (i, b) in data.iter_mut().enumerate() {
+            *b = ((i * 31 + 7) & 0xFF) as u8;
+        }
+        fs::write(&src, &data).unwrap();
+        fs::write(&dst, &data).unwrap();
+
+        // Modify only block #3
+        let mut data_mod = data.clone();
+        data_mod[3 * 256 * 1024 + 12] ^= 0xAA;
+        fs::write(&src, &data_mod).unwrap();
+
+        let src_m = compute_local_block_manifest(&src, DEFAULT_DELTA_BLOCK_SIZE, "").unwrap();
+        let dst_m = compute_local_block_manifest(&dst, DEFAULT_DELTA_BLOCK_SIZE, "").unwrap();
+        assert_eq!(src_m.blocks.len(), 8);
+        assert_eq!(dst_m.blocks.len(), 8);
+
+        let mut saved = 0u64;
+        let mut changed = 0usize;
+        for (sb, db) in src_m.blocks.iter().zip(dst_m.blocks.iter()) {
+            if sb.blake3 == db.blake3 {
+                saved += sb.len as u64;
+            } else {
+                changed += 1;
+            }
+        }
+        assert_eq!(changed, 1);
+        assert_eq!(saved, 7 * 256 * 1024);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

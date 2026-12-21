@@ -3,6 +3,7 @@ pub mod config;
 pub mod engine;
 pub mod partners;
 pub mod permissions;
+pub mod pq_tunnel;
 pub mod protocol;
 pub mod remote;
 pub mod remote_host;
@@ -28,8 +29,16 @@ pub use partners::{
 };
 pub use permissions::{FolderPermissions, FolderVisibility, normalize_folder_key};
 pub use protocol::TransferProgress;
+pub use pq_tunnel::{
+    PQ_REKEY_BYTES, PQ_SESSION_TTL_MS, PQ_TUNNEL_ALG, PqTunnelClientFinish, PqTunnelPendingServer,
+    PqTunnelServerHello, PqTunnelSession, compress_block_adaptive, decompress_block_adaptive,
+    open_tunnel_block, seal_tunnel_block, server_complete_handshake, server_init_handshake,
+    client_finish_handshake, should_compress_filename,
+};
 pub use remote::{
-    DiscoveredRemotePeer, LAN_BEACON_PORT, MeshPeerRecord, QueueRpcFuture, QueueRpcHandler,
+    DiscoveredRemotePeer, LAN_BEACON_PORT, MeshPeerRecord, PeerBlockHashDto, PeerBlockManifestDto,
+    PeerDriveDto, PeerFsCallerCtx, PeerFsEntryDto, PeerFsRpcFuture, PeerFsRpcHandler, PeerFsRpcOp,
+    PeerFsRpcReq, PeerFsRpcResp, PeerFsStatDto, QueueRpcFuture, QueueRpcHandler,
     QueueShardExecReq, QueueShardExecResp, REMOTE_ALPN, RemoteP2pNode, RemoteRpcOp, RemoteRpcResp,
     RemoteThumbMeta, TalkAttachmentChunkMeta, TalkAttachmentRpcFuture, TalkAttachmentRpcHandler,
     TalkP2pEnvelope, TalkRpcFuture, TalkRpcHandler, peer_matches_identity,

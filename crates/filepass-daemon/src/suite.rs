@@ -3937,6 +3937,22 @@ async fn sync_remote_identity_once(state: &AppState) -> (String, String, Option<
         .remote_p2p
         .update_identity_user(Some(display_user), live_auth.authenticated)
         .await;
+    let fallback_sub = state.vault.get_skillpass_auth().subject_id;
+    let eff_sub = live_auth
+        .user
+        .as_ref()
+        .map(|u| u.sub.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(fallback_sub.as_str());
+    let eff_email = live_auth
+        .user
+        .as_ref()
+        .and_then(|u| u.email.as_deref())
+        .unwrap_or("");
+    state
+        .remote_p2p
+        .update_actor_identity(Some(eff_sub), Some(eff_email))
+        .await;
 
     if let Some(ref dir) = sync_dir {
         state.remote_p2p.publish_to_sync_dir(dir).await;

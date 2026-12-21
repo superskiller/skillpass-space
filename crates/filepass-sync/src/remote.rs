@@ -171,6 +171,8 @@ pub struct RemoteIdentityState {
     pub sync_key_hash: String,
     pub display_count: u32,
     pub user_name: String,
+    pub actor_sub: String,
+    pub actor_email: String,
     pub skillpass_verified: bool,
     pub share_grants: HashMap<String, ActiveShareGrant>,
     pub clipboard_text: String,
@@ -315,6 +317,213 @@ pub type MonitorAdminRpcHandler =
     Arc<dyn Fn(MonitorAdminUpdateReq, String, bool) -> MonitorAdminRpcFuture + Send + Sync>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PeerDriveDto {
+    pub id: String,
+    pub label: String,
+    pub mount_path: String,
+    #[serde(default)]
+    pub total_bytes: u64,
+    #[serde(default)]
+    pub available_bytes: u64,
+    #[serde(default)]
+    pub is_removable: bool,
+    #[serde(default)]
+    pub allowed_actions: Vec<String>,
+    #[serde(default)]
+    pub expires_at_ms: u64,
+    #[serde(default)]
+    pub is_folder_grant: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PeerFsEntryDto {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub modified_ms: u64,
+    #[serde(default)]
+    pub extension: String,
+    #[serde(default)]
+    pub is_symlink: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PeerFsStatDto {
+    pub path: String,
+    pub exists: bool,
+    pub is_dir: bool,
+    pub size: u64,
+    pub modified_ms: u64,
+    #[serde(default)]
+    pub available_bytes: u64,
+    #[serde(default)]
+    pub total_bytes: u64,
+    #[serde(default)]
+    pub allowed_actions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PeerBlockHashDto {
+    pub index: u64,
+    pub offset: u64,
+    pub len: u32,
+    pub blake3: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PeerBlockManifestDto {
+    pub exists: bool,
+    pub is_part: bool,
+    pub size: u64,
+    pub modified_ms: u64,
+    pub block_size: u32,
+    #[serde(default)]
+    pub blocks: Vec<PeerBlockHashDto>,
+    #[serde(default)]
+    pub full_blake3: String,
+    #[serde(default)]
+    pub part_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "fs_op", rename_all = "snake_case")]
+pub enum PeerFsRpcOp {
+    PqTunnelInit,
+    PqTunnelFinish {
+        finish: crate::pq_tunnel::PqTunnelClientFinish,
+    },
+    ListDrives,
+    ListDir {
+        path: String,
+        #[serde(default)]
+        show_hidden: bool,
+    },
+    Stat {
+        path: String,
+    },
+    Mkdir {
+        path: String,
+    },
+    Rename {
+        from: String,
+        to: String,
+    },
+    Delete {
+        path: String,
+        #[serde(default)]
+        recursive: bool,
+    },
+    BlockManifest {
+        path: String,
+        block_size: u32,
+        #[serde(default)]
+        part_id: String,
+    },
+    ReadBlock {
+        session_id: String,
+        path: String,
+        path_hash: String,
+        offset: u64,
+        len: u32,
+        epoch: u32,
+        counter: u64,
+    },
+    WriteBlock {
+        session_id: String,
+        path: String,
+        path_hash: String,
+        part_id: String,
+        total_size: u64,
+        offset: u64,
+        uncompressed_len: u32,
+        compressed: bool,
+        block_blake3: String,
+        epoch: u32,
+        counter: u64,
+        #[serde(default)]
+        seed_from_dest: bool,
+    },
+    FinalizeFile {
+        session_id: String,
+        path: String,
+        part_id: String,
+        total_size: u64,
+        expected_blake3: String,
+        modified_ms: u64,
+        #[serde(default)]
+        source_machine: String,
+        #[serde(default)]
+        job_id: String,
+        #[serde(default)]
+        delta_saved_bytes: u64,
+        #[serde(default)]
+        wire_bytes: u64,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeerFsRpcReq {
+    pub op: PeerFsRpcOp,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PeerFsRpcResp {
+    pub ok: bool,
+    #[serde(default)]
+    pub status_code: u16,
+    #[serde(default)]
+    pub error: String,
+    #[serde(default)]
+    pub pq_hello: Option<crate::pq_tunnel::PqTunnelServerHello>,
+    #[serde(default)]
+    pub pq_session_id: String,
+    #[serde(default)]
+    pub pq_alg: String,
+    #[serde(default)]
+    pub drives: Vec<PeerDriveDto>,
+    #[serde(default)]
+    pub entries: Vec<PeerFsEntryDto>,
+    #[serde(default)]
+    pub resolved_path: String,
+    #[serde(default)]
+    pub parent_path: Option<String>,
+    #[serde(default)]
+    pub stat: Option<PeerFsStatDto>,
+    #[serde(default)]
+    pub manifest: Option<PeerBlockManifestDto>,
+    #[serde(default)]
+    pub compressed: bool,
+    #[serde(default)]
+    pub uncompressed_len: u32,
+    #[serde(default)]
+    pub epoch: u32,
+    #[serde(default)]
+    pub counter: u64,
+    #[serde(default)]
+    pub block_blake3: String,
+    #[serde(default)]
+    pub verified_blake3: String,
+    #[serde(default)]
+    pub access_source: String, // "owner" | "rolepass"
+}
+
+#[derive(Debug, Clone)]
+pub struct PeerFsCallerCtx {
+    pub caller_node_id: String,
+    pub actor_sub: String,
+    pub actor_email: String,
+    pub is_owner: bool,
+    pub is_lan: bool,
+    pub viewer_name: String,
+}
+
+pub type PeerFsRpcFuture =
+    Pin<Box<dyn Future<Output = Result<(PeerFsRpcResp, Vec<u8>)>> + Send>>;
+pub type PeerFsRpcHandler =
+    Arc<dyn Fn(PeerFsRpcReq, Vec<u8>, PeerFsCallerCtx) -> PeerFsRpcFuture + Send + Sync>;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RemoteRpcAuth {
     #[serde(default)]
     pub account_hash: String,
@@ -330,6 +539,10 @@ pub struct RemoteRpcAuth {
     pub share_code: String,
     #[serde(default)]
     pub viewer_name: String,
+    #[serde(default)]
+    pub actor_sub: String,
+    #[serde(default)]
+    pub actor_email: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -388,6 +601,9 @@ pub enum RemoteRpcOp {
     RequestPermission {
         kind: String,
     },
+    PeerFs {
+        req: PeerFsRpcReq,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -437,6 +653,8 @@ pub struct RemoteRpcResp {
     pub active_display_count: Option<u32>,
     #[serde(default)]
     pub display_asleep: Option<bool>,
+    #[serde(default)]
+    pub peer_fs: Option<PeerFsRpcResp>,
 }
 
 impl RemoteRpcResp {
@@ -457,6 +675,7 @@ impl RemoteRpcResp {
             host_permissions: None,
             active_display_count: None,
             display_asleep: None,
+            peer_fs: None,
         }
     }
 
@@ -477,6 +696,7 @@ impl RemoteRpcResp {
             host_permissions: None,
             active_display_count: None,
             display_asleep: None,
+            peer_fs: None,
         }
     }
 }
@@ -595,6 +815,7 @@ pub struct RemoteP2pNode {
     talk_attachment_handler: Arc<RwLock<Option<TalkAttachmentRpcHandler>>>,
     queue_handler: Arc<RwLock<Option<QueueRpcHandler>>>,
     monitor_admin_handler: Arc<RwLock<Option<MonitorAdminRpcHandler>>>,
+    peer_fs_handler: Arc<RwLock<Option<PeerFsRpcHandler>>>,
     backend: Arc<dyn RemoteHostBackend>,
     stop_tx: Option<watch::Sender<bool>>,
 }
@@ -613,6 +834,7 @@ impl RemoteP2pNode {
             talk_attachment_handler: Arc::new(RwLock::new(None)),
             queue_handler: Arc::new(RwLock::new(None)),
             monitor_admin_handler: Arc::new(RwLock::new(None)),
+            peer_fs_handler: Arc::new(RwLock::new(None)),
             backend: Arc::new(NativeRemoteHostBackend),
             stop_tx: None,
         })
@@ -712,6 +934,8 @@ impl RemoteP2pNode {
             sync_key_hash: String::new(),
             display_count,
             user_name: String::new(),
+            actor_sub: String::new(),
+            actor_email: String::new(),
             skillpass_verified: false,
             share_grants: HashMap::new(),
             clipboard_text: String::new(),
@@ -732,6 +956,7 @@ impl RemoteP2pNode {
             talk_attachment_handler: Arc::new(RwLock::new(None)),
             queue_handler: Arc::new(RwLock::new(None)),
             monitor_admin_handler: Arc::new(RwLock::new(None)),
+            peer_fs_handler: Arc::new(RwLock::new(None)),
             backend,
             stop_tx: Some(stop_tx),
         });
@@ -976,6 +1201,16 @@ impl RemoteP2pNode {
         guard.skillpass_verified = skillpass_verified;
     }
 
+    pub async fn update_actor_identity(&self, actor_sub: Option<&str>, actor_email: Option<&str>) {
+        let mut guard = self.identity.write().await;
+        if let Some(s) = actor_sub {
+            guard.actor_sub = s.trim().to_string();
+        }
+        if let Some(e) = actor_email {
+            guard.actor_email = e.trim().to_lowercase();
+        }
+    }
+
     pub async fn set_talk_handler(&self, handler: TalkRpcHandler) {
         *self.talk_handler.write().await = Some(handler);
     }
@@ -990,6 +1225,82 @@ impl RemoteP2pNode {
 
     pub async fn set_monitor_admin_handler(&self, handler: MonitorAdminRpcHandler) {
         *self.monitor_admin_handler.write().await = Some(handler);
+    }
+
+    pub async fn set_peer_fs_handler(&self, handler: PeerFsRpcHandler) {
+        *self.peer_fs_handler.write().await = Some(handler);
+    }
+
+    pub async fn connection_transport_route(&self, target_node_id: &str) -> String {
+        if let Some(peer) = self.lan_peers.read().await.get(target_node_id)
+            && now_unix_ms_remote().saturating_sub(peer.last_seen_ms) < 25_000
+        {
+            return "lan".to_string();
+        }
+        if let Some(sa) = self.static_addrs.read().await.get(target_node_id) {
+            for ip_addr in sa.ip_addrs() {
+                if let std::net::IpAddr::V4(v4) = ip_addr.ip()
+                    && (v4.is_private() || v4.is_loopback() || v4.is_link_local())
+                {
+                    return "lan".to_string();
+                }
+            }
+            if sa.ip_addrs().next().is_some() {
+                return "wan_p2p".to_string();
+            }
+        }
+        "relay".to_string()
+    }
+
+    pub async fn call_peer_fs(
+        &self,
+        target_node_id: &str,
+        req: PeerFsRpcReq,
+        bin_in: Vec<u8>,
+    ) -> Result<(PeerFsRpcResp, Vec<u8>, String)> {
+        let auth = self.auth_context_for_target(target_node_id, None, None).await;
+        let rpc = RemoteRpcReq {
+            auth,
+            op: RemoteRpcOp::PeerFs { req },
+        };
+        let hdr = serde_json::to_vec(&rpc)?;
+
+        let conn = self.get_connection(target_node_id).await?;
+        let bi_res = match conn.open_bi().await {
+            Ok(pair) => pair,
+            Err(_) => {
+                self.conn_pool.lock().await.remove(target_node_id);
+                let fresh = self.get_connection(target_node_id).await?;
+                fresh.open_bi().await?
+            }
+        };
+        let (mut send, mut recv) = bi_res;
+        write_rpc_frame(&mut send, &hdr, &bin_in).await?;
+        let _ = send.finish();
+
+        let (resp_hdr, bin_out) = read_rpc_frame(&mut recv).await?;
+        let resp: RemoteRpcResp = serde_json::from_slice(&resp_hdr)?;
+        let route = self.connection_transport_route(target_node_id).await;
+        if let Some(pfs) = resp.peer_fs {
+            return Ok((pfs, bin_out, route));
+        }
+        if !resp.ok {
+            return Ok((
+                PeerFsRpcResp {
+                    ok: false,
+                    status_code: 403,
+                    error: if resp.error.is_empty() {
+                        "PeerFs RPC hiba".to_string()
+                    } else {
+                        resp.error
+                    },
+                    ..Default::default()
+                },
+                Vec::new(),
+                route,
+            ));
+        }
+        bail!("Remote peer returned no PeerFs response payload")
     }
 
     pub async fn send_monitor_admin_update(
@@ -1156,6 +1467,8 @@ impl RemoteP2pNode {
                 .map(|s| s.to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| guard.device_name.clone()),
+            actor_sub: guard.actor_sub.clone(),
+            actor_email: guard.actor_email.clone(),
         }
     }
 
@@ -1188,6 +1501,8 @@ impl RemoteP2pNode {
                 .map(|s| s.to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| guard.device_name.clone()),
+            actor_sub: guard.actor_sub.clone(),
+            actor_email: guard.actor_email.clone(),
         }
     }
 
@@ -1397,15 +1712,29 @@ impl RemoteP2pNode {
         recv: &mut iroh::endpoint::RecvStream,
         caller_node_id: &str,
     ) -> Result<()> {
-        let (hdr, _) = read_rpc_frame(recv).await?;
+        let (hdr, bin_in) = read_rpc_frame(recv).await?;
         let req: RemoteRpcReq = serde_json::from_slice(&hdr)?;
         let (authorized, allow_control) = self.authorize_rpc(&req.auth, caller_node_id).await?;
-        if !authorized {
+        let is_peer_fs = matches!(&req.op, RemoteRpcOp::PeerFs { .. });
+        let has_peer_fs_handler = self.peer_fs_handler.read().await.is_some();
+        let has_actor_identity =
+            !req.auth.actor_sub.trim().is_empty() || !req.auth.actor_email.trim().is_empty();
+        if !authorized && !(is_peer_fs && has_peer_fs_handler && has_actor_identity) {
             let resp = RemoteRpcResp::err("Hitelesítés sikertelen (eltérő SkillPass.id / Sync kulcs vagy lejárt 12 számjegyű kód).");
             let json = serde_json::to_vec(&resp)?;
             write_rpc_frame(send, &json, &[]).await?;
             return Ok(());
         }
+        let is_owner = authorized && allow_control;
+        let is_lan = self.connection_transport_route(caller_node_id).await == "lan";
+        let caller_ctx = PeerFsCallerCtx {
+            caller_node_id: caller_node_id.to_string(),
+            actor_sub: req.auth.actor_sub.clone(),
+            actor_email: req.auth.actor_email.clone(),
+            is_owner,
+            is_lan,
+            viewer_name: req.auth.viewer_name.clone(),
+        };
 
         let id_snap = self.identity.read().await.clone();
         let backend = Arc::clone(&self.backend);
@@ -1635,6 +1964,24 @@ impl RemoteP2pNode {
                     }
                 } else {
                     RemoteRpcResp::err("TalkPass P2P fájlkiszolgáló nincs inicializálva.")
+                }
+            }
+            RemoteRpcOp::PeerFs { req: pfs_req } => {
+                let handler_opt = self.peer_fs_handler.read().await.clone();
+                if let Some(handler) = handler_opt {
+                    match (handler)(pfs_req, bin_in, caller_ctx).await {
+                        Ok((pfs_resp, out_bytes)) => {
+                            bin_out = out_bytes;
+                            let mut r = RemoteRpcResp::ok_empty(id_snap.device_name, id_snap.os, allow_control);
+                            r.ok = pfs_resp.ok;
+                            r.error = pfs_resp.error.clone();
+                            r.peer_fs = Some(pfs_resp);
+                            r
+                        }
+                        Err(e) => RemoteRpcResp::err(format!("{e:#}")),
+                    }
+                } else {
+                    RemoteRpcResp::err("PeerFs P2P alagút nincs inicializálva.")
                 }
             }
             RemoteRpcOp::WakeDisplay => {
@@ -2321,6 +2668,8 @@ mod tests {
             auth_bucket_min: 0,
             share_code: String::new(),
             viewer_name: "Evil".to_string(),
+            actor_sub: String::new(),
+            actor_email: String::new(),
         };
         let (ok_raw, _) = host.authorize_rpc(&raw_replay, caller_id).await.unwrap();
         assert!(!ok_raw);

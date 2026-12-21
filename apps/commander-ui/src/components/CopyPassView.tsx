@@ -198,7 +198,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historySyncBusy, setHistorySyncBusy] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<
-    "all" | "completed" | "failed" | "deleted_cancelled" | "copy" | "move" | "cloud"
+    "all" | "completed" | "failed" | "deleted_cancelled" | "copy" | "move" | "pq" | "cloud"
   >("all");
   const [historyQuery, setHistoryQuery] = useState("");
 
@@ -1593,6 +1593,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
               }
               if (historyFilter === "copy" && ev.mode !== "copy") return false;
               if (historyFilter === "move" && ev.mode !== "move") return false;
+              if (historyFilter === "pq" && ev.transfer_kind !== "cross_machine_pq") return false;
               if (
                 q &&
                 !ev.label.toLowerCase().includes(q) &&
@@ -1728,6 +1729,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                         ["deleted_cancelled", tr("Törölt / Megszakított", "Deleted / Stopped")],
                         ["copy", tr("Másolás", "Copy")],
                         ["move", tr("Áthelyezés", "Move")],
+                        ["pq", tr("Csak gépközi (PQ)", "Cross-machine (PQ) only")],
                         ["cloud", trf("Felhő mentések ({0})", "Cloud ({0})", [cloudSnapshots.length])],
                       ] as const
                     ).map(([id, lbl]) => (
@@ -1792,6 +1794,25 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
                                     <div>
                                       <strong>{ev.label}</strong>{" "}
                                       <span className="muted-sm">({ev.mode})</span>
+                                      {ev.transfer_kind === "cross_machine_pq" && (
+                                        <>
+                                          {" "}
+                                          <span className="pq-chip">
+                                            {tr("PQ ML-KEM-768", "PQ ML-KEM-768")}
+                                            {ev.transport_route ? ` · ${ev.transport_route.toUpperCase()}` : ""}
+                                          </span>
+                                        </>
+                                      )}
+                                      {ev.delta_saved_bytes && ev.delta_saved_bytes > 0 && ev.total_bytes > 0 ? (
+                                        <>
+                                          {" "}
+                                          <span className="delta-chip">
+                                            {trf("Delta -{0}%", "Delta -{0}%", [
+                                              Math.min(99, Math.round((ev.delta_saved_bytes / ev.total_bytes) * 100)),
+                                            ])}
+                                          </span>
+                                        </>
+                                      ) : null}
                                     </div>
                                     <div
                                       className="muted-sm"

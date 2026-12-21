@@ -40,6 +40,7 @@ import type {
 import { useI18n } from "../i18n/I18nContext";
 import { fmtShortcut } from "../utils/platform";
 import { applyPaneClickSelection } from "../utils/selectionHelpers";
+import { MachinePickerModal } from "./MachinePickerModal";
 
 export type FileViewMode = "list" | "compact" | "grid";
 
@@ -70,10 +71,15 @@ export interface PaneTab {
 
 export interface FilePaneMeshDevice {
   key: string;
+  nodeId?: string;
   name: string;
+  hostname?: string;
+  os?: string;
   isSelf: boolean;
   online: boolean;
   connectionKind: string;
+  accessKind?: string;
+  pqAlg?: string;
   rttMs?: number | null;
   drives: {
     id: string;
@@ -82,6 +88,10 @@ export interface FilePaneMeshDevice {
     freeBytes?: number;
     totalBytes?: number;
     isOnline: boolean;
+    isRemovable?: boolean;
+    isFolderGrant?: boolean;
+    allowedActions?: string[];
+    expiresAtMs?: number;
   }[];
 }
 
@@ -92,6 +102,9 @@ interface FilePaneProps {
   volumes: VolumeInfo[];
   catalogVolumes?: CatalogVolumeDto[];
   meshDevices?: FilePaneMeshDevice[];
+  onRefreshMeshDevices?: () => void;
+  onOpenRolePass?: () => void;
+  onOpenMonitorPass?: () => void;
   tabs: PaneTab[];
   activeTabId: string;
   onSelectTab: (tabId: string) => void;
@@ -182,6 +195,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
   volumes,
   catalogVolumes = [],
   meshDevices,
+  onRefreshMeshDevices,
+  onOpenRolePass,
+  onOpenMonitorPass,
   tabs,
   activeTabId,
   onSelectTab,
@@ -277,84 +293,25 @@ export const FilePane: React.FC<FilePaneProps> = ({
         className={`drive-pill ${meshPickerOpen ? "active" : ""}`}
         onClick={(e) => {
           e.stopPropagation();
-          setMeshPickerOpen((v) => !v);
+          onRefreshMeshDevices?.();
+          setMeshPickerOpen(true);
         }}
         title={tr("Válassz gépet és meghajtót ebbe a panelbe", "Pick a machine and drive for this pane")}
       >
         <Laptop size={13} />
         <span>{trf("Gépek ({0})", "Machines ({0})", [onlineMachinesCount])}</span>
       </button>
-      {meshPickerOpen && (
-        <div
-          className="fp-mesh-popover"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong style={{ fontSize: 12.5 }}>
-              {tr("Gépek és meghajtók", "Machines & Drives")}
-            </strong>
-            <button
-              type="button"
-              className="btn-xs"
-              onClick={() => setMeshPickerOpen(false)}
-              aria-label={tr("Bezárás", "Close")}
-            >
-              <X size={12} />
-            </button>
-          </div>
-          {effectiveMeshDevices.map((m) => (
-            <div key={m.key}>
-              <div className="fp-mesh-machine-head">
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <span className={`rdot ${m.online ? "green" : "red"}`} />
-                  <span>{m.name}</span>
-                  {m.isSelf && (
-                    <span className="pill-badge ok" style={{ fontSize: 10 }}>
-                      {tr("Helyi", "Local")}
-                    </span>
-                  )}
-                </span>
-                <span className="muted-sm">
-                  {m.online
-                    ? m.rttMs != null
-                      ? `${m.connectionKind || "LAN"} · ${m.rttMs} ms`
-                      : m.connectionKind || "Online"
-                    : tr("Offline", "Offline")}
-                </span>
-              </div>
-              {m.drives.length === 0 ? (
-                <div className="muted-sm" style={{ padding: "2px 6px 6px" }}>
-                  {tr("Nincs megosztott kötet", "No shared volumes")}
-                </div>
-              ) : (
-                m.drives.map((d) => (
-                  <button
-                    key={`${m.key}-${d.id}`}
-                    type="button"
-                    className={`fp-mesh-drive-btn ${currentUri.startsWith(d.uri) ? "active" : ""}`}
-                    onClick={() => {
-                      setMeshPickerOpen(false);
-                      onNavigate(d.uri);
-                    }}
-                  >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                      {d.uri.startsWith("catalog://") ? <Database size={12} /> : <HardDrive size={12} />}
-                      <span className="truncate">{d.label}</span>
-                    </span>
-                    <span className="muted-sm">
-                      {d.totalBytes && d.freeBytes != null
-                        ? fmtBytes(d.freeBytes)
-                        : d.isOnline
-                          ? tr("Online", "Online")
-                          : tr("Katalógus", "Catalog")}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      <MachinePickerModal
+        open={meshPickerOpen}
+        side={side}
+        currentUri={currentUri}
+        machines={effectiveMeshDevices}
+        onRefresh={onRefreshMeshDevices}
+        onSelectDrive={(uri) => onNavigate(uri)}
+        onOpenRolePass={onOpenRolePass}
+        onOpenMonitorPass={onOpenMonitorPass}
+        onClose={() => setMeshPickerOpen(false)}
+      />
     </div>
   );
 
@@ -381,6 +338,26 @@ export const FilePane: React.FC<FilePaneProps> = ({
   }, [entries, filterText]);
 
   const breadcrumbs = useMemo(() => {
+    if (currentUri.startsWith("peer://")) {
+      const rest = currentUri.slice("peer://".length);
+      const slashIdx = rest.indexOf("/");
+      const nodeId = slashIdx >= 0 ? rest.slice(0, slashIdx) : rest;
+      const peerPath = slashIdx >= 0 ? rest.slice(slashIdx + 1) : "";
+      const matched = effectiveMeshDevices.find(
+        (m) => m.nodeId === nodeId || m.key === nodeId
+      );
+      const headLabel = matched ? `PQ · ${matched.name}` : `PQ · ${nodeId.slice(0, 8)}`;
+      const out: { label: string; uri: string }[] = [
+        { label: headLabel, uri: `peer://${nodeId}/` },
+      ];
+      const segs = peerPath.replace(/\\/g, "/").split("/").filter(Boolean);
+      let acc = "";
+      for (const seg of segs) {
+        acc = acc ? `${acc}/${seg}` : seg;
+        out.push({ label: seg, uri: `peer://${nodeId}/${acc}` });
+      }
+      return out;
+    }
     if (!currentUri.startsWith("local://")) return null;
     const rawPath = currentUri.slice("local://".length);
     const matchedVol = volumes

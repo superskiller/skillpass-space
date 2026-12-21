@@ -215,6 +215,19 @@ export const TransferBar: React.FC<TransferBarProps> = ({
               {latest.label ||
                 (latest.mode === "move" ? t("transfer.move") : t("transfer.copy"))}
             </strong>
+            {latest.transfer_kind === "cross_machine_pq" && (
+              <span className="pq-chip">
+                {tr("PQ ML-KEM-768", "PQ ML-KEM-768")}
+                {latest.transport_route ? ` · ${latest.transport_route.toUpperCase()}` : ""}
+              </span>
+            )}
+            {latest.delta_saved_bytes && latest.delta_saved_bytes > 0 && latest.total_bytes > 0 ? (
+              <span className="delta-chip">
+                {trf("Delta -{0}%", "Delta -{0}%", [
+                  Math.min(99, Math.round((latest.delta_saved_bytes / latest.total_bytes) * 100)),
+                ])}
+              </span>
+            ) : null}
             <span className="transfer-meta">
               {pct}% · {latest.completed_files.toLocaleString(bcp47)}/
               {latest.total_files.toLocaleString(bcp47)} {t("transfer.files")}
@@ -1048,6 +1061,24 @@ export const TransferBar: React.FC<TransferBarProps> = ({
                           <td>
                             <strong>{ev.label}</strong>{" "}
                             <span className="pill-badge">{ev.status}</span>
+                            {ev.transfer_kind === "cross_machine_pq" && (
+                              <>
+                                {" "}
+                                <span className="pq-chip">
+                                  {`PQ${ev.transport_route ? ` · ${ev.transport_route.toUpperCase()}` : ""}`}
+                                </span>
+                              </>
+                            )}
+                            {ev.delta_saved_bytes && ev.delta_saved_bytes > 0 && ev.total_bytes > 0 ? (
+                              <>
+                                {" "}
+                                <span className="delta-chip">
+                                  {trf("Delta -{0}%", "Delta -{0}%", [
+                                    Math.min(99, Math.round((ev.delta_saved_bytes / ev.total_bytes) * 100)),
+                                  ])}
+                                </span>
+                              </>
+                            ) : null}
                           </td>
                           <td>
                             {ev.device_name} · <code>{ev.actor_sub}</code>

@@ -1331,6 +1331,10 @@
     "2/3 Könyvtárfa",
     "DrivePass"
   ],
+  "24 hours": [
+    "24 óra",
+    "Core UI"
+  ],
   "24h": [
     "24 óra",
     "SpaceHub"
@@ -1439,6 +1443,10 @@
     "3+ helyen (Biztonságos)",
     "Core UI"
   ],
+  "30 days": [
+    "30 nap",
+    "Core UI"
+  ],
   "30 min": [
     "30 perc",
     "AutoPass"
@@ -1497,6 +1505,10 @@
   ],
   "60 min": [
     "60 perc",
+    "Core UI"
+  ],
+  "7 days": [
+    "7 nap",
     "Core UI"
   ],
   "7d": [
@@ -1586,6 +1598,10 @@
   "Actions": [
     "Műveletek",
     "CopyPass"
+  ],
+  "Actions:": [
+    "Műveletek:",
+    "Core UI"
   ],
   "Activate Automation": [
     "Automatizmus aktiválása",
@@ -2434,6 +2450,10 @@
   "Allowed apps only": [
     "Csak engedélyezett appok",
     "Settings & Auth"
+  ],
+  "Allowed drives / folders (one per line, blank = role default)": [
+    "Engedélyezett meghajtók / mappák (soronként egy, üres = szerepkör alapértelmezett)",
+    "Core UI"
   ],
   "Allowed folder URIs (comma-separated)": [
     "Engedélyezett mappák (vesszővel elválasztva)",
@@ -5763,6 +5783,10 @@
     "Több eszköz (Mac, Windows, Android) meghajtóinak közös megjelenítése: engedélyezd a meghajtónál a „Megosztás a saját bejelentkezett gépeim között” kapcsolót és párosítsd a gépeket a P2P Sync fülön. A Windows vagy más gépek offline meghajtói a saját gépük kártyája alatt jelennek meg.",
     "DrivePass"
   ],
+  "Cross-machine (PQ) only": [
+    "Csak gépközi (PQ)",
+    "CopyPass"
+  ],
   "Cryptographic Level & Provider": [
     "Kriptográfiai szint & Szolgáltató",
     "Core UI"
@@ -6329,6 +6353,14 @@
   ],
   "Delivery Report": [
     "Kézbesítési jelentés",
+    "Core UI"
+  ],
+  "Delta -{0}%": [
+    "Delta -{0}%",
+    "CopyPass"
+  ],
+  "Delta Sync": [
+    "Delta Sync",
     "Core UI"
   ],
   "Department": [
@@ -7647,6 +7679,10 @@
     "Titkosított P2P gyorskommunikáció",
     "Core UI"
   ],
+  "Encrypted Relay": [
+    "Titkosított Relay",
+    "Core UI"
+  ],
   "Encrypted SQLite": [
     "Titkosított SQLite",
     "Settings & Auth"
@@ -8053,6 +8089,18 @@
   ],
   "Expiration (days)": [
     "Lejárat (nap)",
+    "Core UI"
+  ],
+  "Expiration (TTL)": [
+    "Lejárat (TTL)",
+    "Core UI"
+  ],
+  "Expired": [
+    "Lejárt",
+    "Core UI"
+  ],
+  "Expires: {0}": [
+    "Lejár: {0}",
     "Core UI"
   ],
   "Explain your point of view for the human reviewer…": [
@@ -10447,6 +10495,10 @@
     "Helyi LAN",
     "Core UI"
   ],
+  "LAN Direct": [
+    "LAN közvetlen",
+    "Core UI"
+  ],
   "LAN Web-Bridge (Thin Client for Win 7 / macOS < 11)": [
     "LAN Web-Híd (Thin-Client régi Win 7 / macOS < 11 gépeknek)",
     "Settings & Auth"
@@ -10577,6 +10629,10 @@
   ],
   "Left file URI (local://...)": [
     "Bal fájl URI (local://...)",
+    "Core UI"
+  ],
+  "Left pane": [
+    "Bal panel",
     "Core UI"
   ],
   "Left sidebar order (drag to reorder):": [
@@ -11323,6 +11379,10 @@
     "Gép kompatibilitás",
     "AgentPass"
   ],
+  "Machine is offline.": [
+    "A gép offline — katalógus vagy későbbi csatlakozás után elérhető.",
+    "Core UI"
+  ],
   "Machine name": [
     "Gép neve (opcionális)",
     "ProjectPass"
@@ -11373,6 +11433,10 @@
   ],
   "Machines (comma sep, blank = all)": [
     "Gépek (vesszővel, üres = mind)",
+    "Core UI"
+  ],
+  "Machines (MonitorPass)": [
+    "Gépek (MonitorPass)",
     "Core UI"
   ],
   "Machines / Drives": [
@@ -11891,6 +11955,10 @@
     "Hiányzó: {0}",
     "Settings & Auth"
   ],
+  "Mkdir": [
+    "Új mappa",
+    "Core UI"
+  ],
   "Mobile Controller Mode": [
     "Mobil vezérlő mód",
     "RemotePass"
@@ -12191,6 +12259,10 @@
     "Saját 0 Ft SkillPass Digital ID",
     "Core UI"
   ],
+  "My ID": [
+    "Saját ID",
+    "Core UI"
+  ],
   "My Machines": [
     "Saját gépek",
     "Core UI"
@@ -12314,6 +12386,10 @@
   "Network speed tier & sovereignty mode": [
     "Hálózati sebesség & szuverenitási mód",
     "Settings & Auth"
+  ],
+  "Never (permanent)": [
+    "Soha (állandó)",
+    "Core UI"
   ],
   "Never run yet": [
     "Még nem futott",
@@ -12911,6 +12987,10 @@
     "Nincs a szűrésnek megfelelő helyi modell",
     "AgentPass"
   ],
+  "No matching machines found. Check MonitorPass connectivity or RolePass grants.": [
+    "Nincs a szűrésnek megfelelő elérhető gép. Ellenőrizd a MonitorPass kapcsolatot vagy a RolePass jogosultságokat.",
+    "Core UI"
+  ],
   "No matching models.": [
     "Nincs találat a beállított szűrőkkel.",
     "ModelPass"
@@ -13083,6 +13163,10 @@
     "Nincs kulcs mentve",
     "Core UI"
   ],
+  "No shared drives or folders.": [
+    "Nincs megosztott meghajtó vagy mappa.",
+    "Core UI"
+  ],
   "No shared drives yet.": [
     "Nincs megosztott meghajtó erről a gépről.",
     "DrivePass"
@@ -13090,10 +13174,6 @@
   "No shared files yet.": [
     "Még nincs megosztott fájl.",
     "TalkPass & AI"
-  ],
-  "No shared volumes": [
-    "Nincs megosztott kötet",
-    "Core UI"
   ],
   "No shares yet": [
     "Még nincs aktív megosztás",
@@ -14671,6 +14751,10 @@
     "Jogosultságok",
     "ContactsPass"
   ],
+  "Permissions (RolePass)": [
+    "Jogosultságok (RolePass)",
+    "Core UI"
+  ],
   "Permitted roots:": [
     "Engedélyezett gyökerek:",
     "AgentPass"
@@ -15030,6 +15114,10 @@
   "PQ Attestation verified ({0} · {1} B envelope).": [
     "PQ Attestation sikeres ({0} · {1} B boríték).",
     "QueuePass"
+  ],
+  "PQ ML-KEM-768": [
+    "PQ ML-KEM-768",
+    "CopyPass"
   ],
   "Practice": [
     "Gyakorlat",
@@ -15575,6 +15663,10 @@
     "Minőségellenőrzés",
     "Core UI"
   ],
+  "Quantum-encrypted (SP-PQT1: ML-KEM-768 + X25519) P2P tunnel with Rsync-delta copy.": [
+    "Kvantumtitkosított (SP-PQT1: ML-KEM-768 + X25519) P2P alagút és Rsync-delta másolás.",
+    "Core UI"
+  ],
   "Queue (sequential)": [
     "Sorba állítás (egymás után)",
     "CopyPass"
@@ -15819,6 +15911,14 @@
     "Csak olvasás (read_only)",
     "Core UI"
   ],
+  "Read-only": [
+    "Csak olvasás",
+    "Core UI"
+  ],
+  "Read/Write": [
+    "Írás/Olvasás",
+    "Core UI"
+  ],
   "Readable": [
     "Olvasható",
     "Settings & Auth"
@@ -15998,6 +16098,10 @@
   "Refresh live registry": [
     "Élő Registry frissítése",
     "SpaceDeck & Store"
+  ],
+  "Refresh machines & permissions": [
+    "Gépek és jogok frissítése",
+    "Core UI"
   ],
   "Refresh processes": [
     "Folyamatok frissítése",
@@ -16595,6 +16699,10 @@
     "Jobb fájl URI (local://...)",
     "Core UI"
   ],
+  "Right pane": [
+    "Jobb panel",
+    "Core UI"
+  ],
   "Right-click: list": [
     "Jobbklikk: lista",
     "Core UI"
@@ -16662,6 +16770,10 @@
   "Role:": [
     "Szerep:",
     "ContactsPass"
+  ],
+  "RolePass": [
+    "RolePass",
+    "Core UI"
   ],
   "RolePass — Role permission matrix, custom workspaces & audit log": [
     "RolePass — Szerepkör mátrix, egyedi munkaterek & teljes audit napló",
@@ -17499,6 +17611,10 @@
     "Gép, csoport, tulajdonos vagy IP keresése…",
     "Core UI"
   ],
+  "Search machine, OS or drive…": [
+    "Keresés gépnévre, OS-re vagy meghajtóra…",
+    "Core UI"
+  ],
   "Search Markdown, image captions, tags, OCR, video transcripts...": [
     "Keresés szövegben, képleírásban, címkében, OCR-ben, videó-átiratban...",
     "Core UI"
@@ -17757,6 +17873,10 @@
   ],
   "Select machine": [
     "Gépek kiválasztása",
+    "Core UI"
+  ],
+  "Select Machine & Drive": [
+    "Gépek és meghajtók kiválasztása",
     "Core UI"
   ],
   "Select multiple folders for \"{0}\":": [
@@ -18689,6 +18809,10 @@
   ],
   "SkillPass Support": [
     "SkillPass Támogatás",
+    "Core UI"
+  ],
+  "SkillPass.ID": [
+    "SkillPass.ID",
     "Core UI"
   ],
   "SkillPass.ID — RFC 8252 / OIDC + PKCE Sign-In": [
@@ -20404,7 +20528,7 @@
     "SpaceDeck & Store"
   ],
   "This machine": [
-    "Ez a gép",
+    "Helyi gép",
     "TalkPass & AI"
   ],
   "This Machine": [
@@ -21587,6 +21711,10 @@
     "Ébresztőjel elküldve: {0}. Újrapróbálkozás…",
     "RemotePass"
   ],
+  "WAN P2P": [
+    "WAN P2P",
+    "Core UI"
+  ],
   "Warn 2 copies ({0} · {1})": [
     "Figyelem 2 példány ({0} · {1})",
     "DrivePass"
@@ -22046,6 +22174,10 @@
   "Workspaces:": [
     "Munkaterek:",
     "SpaceDeck & Store"
+  ],
+  "Write": [
+    "Írás",
+    "Core UI"
   ],
   "Write a concise technical summary and a - [ ] formatted test plan.": [
     "Készíts rövid technikai összefoglalót és - [ ] formátumú teszttervet.",

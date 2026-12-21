@@ -390,6 +390,24 @@ const MainSpaceApp: React.FC = () => {
   } | null>(null);
   const [meshDrivesList, setMeshDrivesList] = useState<DriveSummaryDto[]>([]);
   const [meshDevicesDirectory, setMeshDevicesDirectory] = useState<DeviceDirectoryDto[]>([]);
+  const [liveMeshMachines, setLiveMeshMachines] = useState<
+    import("./types/api").MeshMachinePickerDto[]
+  >([]);
+  const refreshLiveMeshMachines = useCallback(async (force = false) => {
+    try {
+      const items = await api.meshMachines(force);
+      if (Array.isArray(items)) setLiveMeshMachines(items);
+    } catch {
+      // keep fallback meshDevices
+    }
+  }, []);
+  useEffect(() => {
+    void refreshLiveMeshMachines(false);
+    const timer = window.setInterval(() => {
+      void refreshLiveMeshMachines(false);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [refreshLiveMeshMachines]);
   const [pendingShareUri, setPendingShareUri] = useState<string | null>(null);
   const [screenQuickAction, setScreenQuickAction] = useState<{
     action: string;
@@ -1276,8 +1294,35 @@ const MainSpaceApp: React.FC = () => {
         isOnline: d.is_online,
       });
     }
+    if (liveMeshMachines.length > 0) {
+      return liveMeshMachines.map((m) => ({
+        key: m.key,
+        nodeId: m.node_id,
+        name: m.name,
+        hostname: m.hostname,
+        os: m.os,
+        isSelf: m.is_self,
+        online: m.online,
+        connectionKind: m.connection_kind,
+        accessKind: m.access_kind,
+        pqAlg: m.pq_alg,
+        rttMs: m.rtt_ms,
+        drives: m.drives.map((d) => ({
+          id: d.id,
+          label: d.label,
+          uri: d.uri,
+          freeBytes: d.free_bytes,
+          totalBytes: d.total_bytes,
+          isOnline: d.is_online,
+          isRemovable: d.is_removable,
+          isFolderGrant: d.is_folder_grant,
+          allowedActions: d.allowed_actions,
+          expiresAtMs: d.expires_at_ms,
+        })),
+      }));
+    }
     return [...list, ...Array.from(byKey.values())];
-  }, [volumes, syncSummary, meshDrivesList, meshDevicesDirectory]);
+  }, [volumes, syncSummary, meshDrivesList, meshDevicesDirectory, liveMeshMachines]);
 
   // Listen for native OS system tray navigation events inside the desktop shell
   useEffect(() => {
@@ -4029,6 +4074,9 @@ const MainSpaceApp: React.FC = () => {
                     volumes={volumes}
                     catalogVolumes={catalogVolumes}
                     meshDevices={meshDevices}
+                    onRefreshMeshDevices={() => void refreshLiveMeshMachines(true)}
+                    onOpenRolePass={() => setActiveApp("rolepass")}
+                    onOpenMonitorPass={() => setActiveApp("monitorpass")}
                     tabs={left.tabs}
                     activeTabId={left.activeTabId}
                     currentUri={leftUri}
@@ -4092,6 +4140,9 @@ const MainSpaceApp: React.FC = () => {
                     volumes={volumes}
                     catalogVolumes={catalogVolumes}
                     meshDevices={meshDevices}
+                    onRefreshMeshDevices={() => void refreshLiveMeshMachines(true)}
+                    onOpenRolePass={() => setActiveApp("rolepass")}
+                    onOpenMonitorPass={() => setActiveApp("monitorpass")}
                     tabs={right.tabs}
                     activeTabId={right.activeTabId}
                     currentUri={rightUri}

@@ -73,6 +73,7 @@ import type {
   DuplicateContactClusterDto,
   ImportContactsBatchReq,
   ImportContactsBatchRes,
+  MeshMachinePickerDto,
   UpsertContactCustomFieldDefReq,
   UpsertContactGroupCatalogReq,
   DaemonConnection,
@@ -1258,6 +1259,10 @@ export const api = {
     apiFetch<{ changed: boolean; profile: SpaceProfileConfig }>(
       "/api/profile/cloud/pull?if_changed=true&wrap=true",
       { method: "POST" }
+    ),
+  meshMachines: (refresh = false) =>
+    apiFetch<MeshMachinePickerDto[]>(
+      refresh ? "/api/mesh/machines?refresh=true" : "/api/mesh/machines"
     ),
   profileHistoryList: () => apiFetch<ProfileHistoryEntryDto[]>("/api/profile/history"),
   profileHistorySnapshot: (label?: string) =>

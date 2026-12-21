@@ -51,6 +51,7 @@ pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
 pub(crate) mod monitor;
 pub(crate) mod partners;
+pub(crate) mod peer_fs;
 pub(crate) mod roles;
 pub(crate) mod routes_workspace;
 pub(crate) mod sign_pass;
@@ -1203,6 +1204,7 @@ fn build_router_and_state(
         )
         // RemotePass Chrome Remote Desktop style & 12-digit codes & Multi-Monitor
         .route("/api/remote/devices", get(suite::remote_devices_handler))
+        .route("/api/mesh/machines", get(peer_fs::mesh_machines_handler))
         .route(
             "/api/remote/permissions/request",
             post(suite::remote_request_permission_handler),
@@ -1898,6 +1900,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     talk_mesh::register_talk_p2p_handler(bg_state.clone()).await;
     suite::register_queue_p2p_handler(bg_state.clone()).await;
     roles::install_monitor_admin_rpc_handler(&bg_state).await;
+    peer_fs::install_peer_fs_rpc_handler(&bg_state).await;
     suite::spawn_autopass_scheduler(bg_state.clone(), sched_stop_rx.clone());
     brain::spawn_brain_crawler_loop(bg_state.clone(), sched_stop_rx.clone());
     suite::spawn_remote_p2p_refresher(bg_state.clone(), sched_stop_rx.clone());
@@ -10729,6 +10732,15 @@ async fn vfs_list_handler(
     Query(q): Query<ListQuery>,
 ) -> Response {
     if let Ok(parsed) = VfsUri::parse(&q.uri)
+        && parsed.scheme == VfsScheme::Peer
+    {
+        return match peer_fs::peer_vfs_list(&state, &q.uri, q.show_hidden).await {
+            Ok(res) => Json(res).into_response(),
+            Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("{e:#}")),
+        };
+    }
+
+    if let Ok(parsed) = VfsUri::parse(&q.uri)
         && parsed.scheme == VfsScheme::Catalog
     {
         let clean = parsed.path.trim_matches('/');
@@ -11212,7 +11224,17 @@ async fn vfs_write_handler(Json(req): Json<WriteTextReq>) -> Response {
     }
 }
 
-async fn vfs_mkdir_handler(Json(req): Json<MkdirReq>) -> Response {
+async fn vfs_mkdir_handler(State(state): State<AppState>, Json(req): Json<MkdirReq>) -> Response {
+    if peer_fs::is_peer_uri(&req.parent_uri) {
+        let full = match peer_fs::parse_peer_uri(&req.parent_uri) {
+            Ok((nid, path)) => peer_fs::format_peer_uri(&nid, &peer_fs::join_remote_path(&path, &req.name)),
+            Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        };
+        return match peer_fs::peer_vfs_mkdir(&state, &full).await {
+            Ok(uri) => Json(serde_json::json!({ "ok": true, "uri": uri })).into_response(),
+            Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        };
+    }
     match VfsRouter::mkdir(&req.parent_uri, &req.name).await {
         Ok(uri) => Json(serde_json::json!({ "ok": true, "uri": uri })).into_response(),
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
@@ -11225,6 +11247,28 @@ async fn vfs_rename_handler(
 ) -> Response {
     let old_uri = req.uri.clone();
     let new_name = req.new_name.clone();
+    if peer_fs::is_peer_uri(&req.uri) {
+        let new_uri = match peer_fs::parse_peer_uri(&req.uri) {
+            Ok((nid, path)) => {
+                let parent = peer_fs::remote_parent(&path).unwrap_or_else(|| "/".to_string());
+                peer_fs::format_peer_uri(&nid, &peer_fs::join_remote_path(&parent, &req.new_name))
+            }
+            Err(e) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        };
+        return match peer_fs::peer_vfs_rename(&state, &req.uri, &new_uri).await {
+            Ok(uri) => {
+                record_audit_event(
+                    &state,
+                    "file_renamed",
+                    &old_uri,
+                    serde_json::json!({ "new_name": new_name, "new_uri": uri }),
+                )
+                .await;
+                Json(serde_json::json!({ "ok": true, "uri": uri })).into_response()
+            }
+            Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        };
+    }
     match VfsRouter::rename(&req.uri, &req.new_name).await {
         Ok(uri) => {
             record_audit_event(
@@ -11245,6 +11289,23 @@ async fn vfs_delete_handler(
     Json(req): Json<DeleteReq>,
 ) -> Response {
     let uris_copy = req.uris.clone();
+    if uris_copy.iter().any(|u| peer_fs::is_peer_uri(u)) {
+        let mut deleted = 0usize;
+        for u in &uris_copy {
+            if let Err(e) = peer_fs::peer_vfs_delete(&state, u).await {
+                return api_err(StatusCode::BAD_REQUEST, format!("{e:#}"));
+            }
+            deleted += 1;
+        }
+        record_audit_event(
+            &state,
+            "file_deleted",
+            uris_copy.first().map(String::as_str).unwrap_or("-"),
+            serde_json::json!({ "deleted_count": deleted, "uris": uris_copy }),
+        )
+        .await;
+        return Json(serde_json::json!({ "ok": true, "deleted": deleted })).into_response();
+    }
     match VfsRouter::delete(req.uris).await {
         Ok(deleted) => {
             record_audit_event(
@@ -11372,6 +11433,12 @@ async fn create_transfer_handler(
     let src_first = req.sources.first().cloned().unwrap_or_default();
     let dst_dir = req.dest_dir.clone();
     let src_len = req.sources.len();
+    if peer_fs::transfer_uses_peer(&req) {
+        return match peer_fs::start_peer_transfer_job(state.clone(), req, actor_sub, device_name).await {
+            Ok(job) => Json(filepass_transfer::compact_job_for_wire(&job, 200)).into_response(),
+            Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        };
+    }
     match state
         .transfers
         .start_job_with_context(req, None, actor_sub, device_name)
@@ -11395,6 +11462,12 @@ async fn preflight_transfer_handler(
     State(state): State<AppState>,
     Json(req): Json<filepass_core::TransferPreflightRequest>,
 ) -> Response {
+    if peer_fs::is_peer_uri(&req.dest_dir) || req.sources.iter().any(|s| peer_fs::is_peer_uri(s)) {
+        return match peer_fs::preflight_peer_transfer(&state, &req).await {
+            Ok(res) => Json(res).into_response(),
+            Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        };
+    }
     match state.transfers.preflight(req).await {
         Ok(res) => Json(res).into_response(),
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
