@@ -394,6 +394,22 @@ const MainSpaceApp: React.FC = () => {
     import("./types/api").MeshMachinePickerDto[]
   >([]);
   const [meshRefreshing, setMeshRefreshing] = useState(false);
+  const [dirSizes, setDirSizes] = useState<
+    Record<string, { bytes: number; loading?: boolean }>
+  >({});
+  const measureFolderSize = useCallback(async (uri: string) => {
+    setDirSizes((prev) => ({ ...prev, [uri]: { bytes: prev[uri]?.bytes ?? 0, loading: true } }));
+    try {
+      const info = await api.opsInspect(uri, false);
+      setDirSizes((prev) => ({ ...prev, [uri]: { bytes: info.size, loading: false } }));
+    } catch {
+      setDirSizes((prev) => {
+        const next = { ...prev };
+        delete next[uri];
+        return next;
+      });
+    }
+  }, []);
   const refreshLiveMeshMachines = useCallback(async (force = false) => {
     setMeshRefreshing(true);
     try {
@@ -3222,6 +3238,7 @@ const MainSpaceApp: React.FC = () => {
         });
       } else if (e.key === " " || e.key === "Insert") {
         e.preventDefault();
+        const curEntry = activePane.entries[activePane.cursor];
         const setter = activeSide === "left" ? setLeft : setRight;
         setter((p) => {
           const orderedUris = p.entries.map((item) => item.uri);
@@ -3234,6 +3251,9 @@ const MainSpaceApp: React.FC = () => {
           selectionAnchorRef.current[activeSide] = nextSel.anchorIndex;
           return { ...p, selected: nextSel.selected, cursor: nextSel.cursorIndex };
         });
+        if (e.key === " " && curEntry?.is_dir) {
+          void measureFolderSize(curEntry.uri);
+        }
       } else if (e.key === "Enter") {
         const entry = activePane.entries[activePane.cursor];
         if (!entry) return;
@@ -4091,9 +4111,15 @@ const MainSpaceApp: React.FC = () => {
                     error={left.error}
                     cursorIndex={left.cursor}
                     selectedUris={left.selected}
+                    dirSizes={dirSizes}
                     onNavigate={(u) => navigateWithSync("left", u)}
                     onOpenFile={(entry) => handleOpenViewer("view", entry)}
                     onRefresh={() => {
+                      setDirSizes((prev) => {
+                        const next = { ...prev };
+                        for (const ent of left.entries) delete next[ent.uri];
+                        return next;
+                      });
                       void refreshVolumes(false);
                       void loadDir("left", leftUri, undefined, false);
                     }}
@@ -4158,9 +4184,15 @@ const MainSpaceApp: React.FC = () => {
                     error={right.error}
                     cursorIndex={right.cursor}
                     selectedUris={right.selected}
+                    dirSizes={dirSizes}
                     onNavigate={(u) => navigateWithSync("right", u)}
                     onOpenFile={(entry) => handleOpenViewer("view", entry)}
                     onRefresh={() => {
+                      setDirSizes((prev) => {
+                        const next = { ...prev };
+                        for (const ent of right.entries) delete next[ent.uri];
+                        return next;
+                      });
                       void refreshVolumes(false);
                       void loadDir("right", rightUri, undefined, false);
                     }}

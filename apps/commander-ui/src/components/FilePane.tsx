@@ -121,6 +121,7 @@ interface FilePaneProps {
   error?: string | null;
   cursorIndex: number;
   selectedUris: Set<string>;
+  dirSizes?: Record<string, { bytes: number; loading?: boolean }>;
   onCursorChange: (idx: number) => void;
   onToggleSelect: (uri: string) => void;
   onSelectionChange?: (next: Set<string>) => void;
@@ -215,6 +216,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   error,
   cursorIndex,
   selectedUris,
+  dirSizes,
   onCursorChange,
   onToggleSelect,
   onSelectionChange,
@@ -1312,7 +1314,13 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   </div>
                   <div className="col-ext">{entry.is_dir ? t("pane.dir_tag") : entry.extension}</div>
                   <div className="col-size">
-                    {entry.is_dir ? "—" : fmtBytes(entry.size)}
+                    {entry.is_dir
+                      ? dirSizes?.[entry.uri]?.loading
+                        ? "…"
+                        : dirSizes?.[entry.uri]
+                          ? fmtBytes(dirSizes[entry.uri].bytes)
+                          : "—"
+                      : fmtBytes(entry.size)}
                   </div>
                   <div className="col-date">{fmtDate(entry.modified_ms, bcp47)}</div>
                   <div className="col-badges">
@@ -1365,6 +1373,15 @@ export const FilePane: React.FC<FilePaneProps> = ({
           <span>
             {filtered.length} {t("pane.footer.items")} · {selectedUris.size}{" "}
             {t("pane.footer.selected")}
+            {(() => {
+              if (selectedUris.size === 0) return null;
+              let sum = 0;
+              for (const ent of entries) {
+                if (!selectedUris.has(ent.uri)) continue;
+                sum += ent.is_dir ? (dirSizes?.[ent.uri]?.bytes ?? 0) : ent.size;
+              }
+              return sum > 0 ? ` · ${fmtBytes(sum)}` : null;
+            })()}
           </span>
           <span className="pane-side-tag">
             {side === "left" ? t("pane.left") : t("pane.right")}

@@ -3881,7 +3881,7 @@ pub(crate) async fn sync_remote_identity_once(state: &AppState) -> (String, Stri
         .as_ref()
         .and_then(|u| u.email.clone().or_else(|| u.name.clone()))
         .or_else(|| {
-            if !auth_cfg.account_email.trim().is_empty() {
+            if live_auth.authenticated && !auth_cfg.account_email.trim().is_empty() {
                 Some(auth_cfg.account_email.clone())
             } else {
                 None
@@ -3889,21 +3889,25 @@ pub(crate) async fn sync_remote_identity_once(state: &AppState) -> (String, Stri
         })
         .unwrap_or_else(|| "Helyi Space Operátor".to_string());
 
-    let account_id = live_auth
-        .user
-        .as_ref()
-        .map(|u| u.sub.clone())
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            if !auth_cfg.subject_id.trim().is_empty() {
-                Some(auth_cfg.subject_id.clone())
-            } else if !auth_cfg.account_email.trim().is_empty() {
-                Some(auth_cfg.account_email.clone())
-            } else {
-                None
-            }
-        })
-        .unwrap_or_default();
+    let account_id = if live_auth.authenticated {
+        live_auth
+            .user
+            .as_ref()
+            .map(|u| u.sub.clone())
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                if !auth_cfg.subject_id.trim().is_empty() {
+                    Some(auth_cfg.subject_id.clone())
+                } else if !auth_cfg.account_email.trim().is_empty() {
+                    Some(auth_cfg.account_email.clone())
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
 
     let sync_key = dash
         .as_ref()
@@ -3937,18 +3941,22 @@ pub(crate) async fn sync_remote_identity_once(state: &AppState) -> (String, Stri
         .remote_p2p
         .update_identity_user(Some(display_user), live_auth.authenticated)
         .await;
-    let fallback_sub = state.vault.get_skillpass_auth().subject_id;
-    let eff_sub = live_auth
-        .user
-        .as_ref()
-        .map(|u| u.sub.as_str())
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(fallback_sub.as_str());
-    let eff_email = live_auth
-        .user
-        .as_ref()
-        .and_then(|u| u.email.as_deref())
-        .unwrap_or("");
+    let (eff_sub, eff_email) = if live_auth.authenticated {
+        let s = live_auth
+            .user
+            .as_ref()
+            .map(|u| u.sub.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(auth_cfg.subject_id.as_str());
+        let e = live_auth
+            .user
+            .as_ref()
+            .and_then(|u| u.email.as_deref())
+            .unwrap_or(auth_cfg.account_email.as_str());
+        (s, e)
+    } else {
+        ("", "")
+    };
     state
         .remote_p2p
         .update_actor_identity(Some(eff_sub), Some(eff_email))
@@ -4004,6 +4012,7 @@ pub(crate) async fn sync_remote_identity_once(state: &AppState) -> (String, Stri
         .await
         .unwrap_or(false);
         if updated {
+            crate::peer_fs::invalidate_mesh_cache().await;
             crate::schedule_superapp_cloud_sync(state);
         }
     }

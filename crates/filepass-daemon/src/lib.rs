@@ -1904,6 +1904,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     suite::spawn_autopass_scheduler(bg_state.clone(), sched_stop_rx.clone());
     brain::spawn_brain_crawler_loop(bg_state.clone(), sched_stop_rx.clone());
     suite::spawn_remote_p2p_refresher(bg_state.clone(), sched_stop_rx.clone());
+    peer_fs::spawn_peer_mesh_warmer(bg_state.clone(), sched_stop_rx.clone());
     talk_mesh::spawn_talk_mesh_sync_loop(bg_state.clone(), sched_stop_rx.clone());
     spawn_space_remote_command_poller(bg_state.clone(), sched_stop_rx.clone());
     if !cfg.use_memory_token_store {
@@ -4755,7 +4756,12 @@ async fn profile_cloud_pull_handler(
 
     if let Some(snap) = remote_snap {
         let vault = state.vault.clone();
-        let _ = tokio::task::spawn_blocking(move || vault.import_superapp_snapshot(&snap)).await;
+        if let Ok(Ok(stats)) =
+            tokio::task::spawn_blocking(move || vault.import_superapp_snapshot(&snap)).await
+            && stats.devices_imported > 0
+        {
+            peer_fs::invalidate_mesh_cache().await;
+        }
     }
 
     match merged {
@@ -4763,6 +4769,94 @@ async fn profile_cloud_pull_handler(
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
+}
+
+pub(crate) async fn pull_profile_cloud_if_stale(state: &AppState, min_interval_ms: u64) -> bool {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST_PULL_MS: AtomicU64 = AtomicU64::new(0);
+    let now = now_unix_ms();
+    let last = LAST_PULL_MS.load(Ordering::Relaxed);
+    if now.saturating_sub(last) < min_interval_ms {
+        return false;
+    }
+    LAST_PULL_MS.store(now, Ordering::Relaxed);
+    let Ok(cfg) = load_enriched_profile(state).await else {
+        return false;
+    };
+    if !cfg.sync_mask.cloud_sync_enabled {
+        return false;
+    }
+    let Ok(endpoint) = validate_cloud_endpoint(&cfg.cloud_endpoint_url) else {
+        return false;
+    };
+    if enforce_outbound_egress(state, "skillpass_space_pull", &endpoint).is_err() {
+        return false;
+    }
+    let Ok(access_token) = state.auth.access_token().await else {
+        return false;
+    };
+    let client = filepass_auth::net::build_http_client(
+        Some(&format!("SkillPass/{CURRENT_VERSION}")),
+        std::time::Duration::from_secs(12),
+    );
+    let Ok(resp) = client
+        .get(&endpoint)
+        .bearer_auth(access_token.as_str())
+        .send()
+        .await
+    else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    let header_etag = resp
+        .headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    if let (Some(remote_et), Some(local_et)) = (header_etag.as_deref(), cfg.etag.as_deref())
+        && remote_et.trim() == local_et.trim()
+    {
+        return false;
+    }
+    let Ok(bytes) = resp.bytes().await else {
+        return false;
+    };
+    let Ok(mut remote) = serde_json::from_slice::<SpaceProfileConfig>(&bytes) else {
+        return false;
+    };
+    let active_sub = resolve_active_profile_sub(state).await;
+    let account_sub = active_sub.as_deref().unwrap_or("");
+    if remote.zk_sections_envelope.is_some() {
+        let Ok(opened) = open_profile_from_cloud(&state.vault, account_sub, remote) else {
+            return false;
+        };
+        remote = opened;
+    }
+    if header_etag.is_some() {
+        remote.etag = header_etag;
+    }
+    let remote_snap = remote.sections.superapp_snapshot.take();
+    let ws_dir = state.workspaces_dir.clone();
+    let loc_dir = state.locales_dir.clone();
+    let prof_path = profile_file_path_for(state, active_sub.as_deref());
+    let mask = cfg.sync_mask.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = apply_profile_import_sync(&ws_dir, &loc_dir, &prof_path, &remote, &mask);
+    })
+    .await;
+    if let Some(snap) = remote_snap {
+        let vault = state.vault.clone();
+        if let Ok(Ok(stats)) =
+            tokio::task::spawn_blocking(move || vault.import_superapp_snapshot(&snap)).await
+            && stats.devices_imported > 0
+        {
+            peer_fs::invalidate_mesh_cache().await;
+            return true;
+        }
+    }
+    false
 }
 
 async fn profile_history_list_handler(State(state): State<AppState>) -> Response {
@@ -8958,12 +9052,18 @@ async fn network_sovereignty_put_handler(
 }
 
 pub(crate) fn local_machine_label() -> String {
-    std::env::var("HOSTNAME")
-        .or_else(|_| std::env::var("COMPUTERNAME"))
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("skillpass-{}", std::env::consts::OS))
+    static CACHED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let name = filepass_sync::config::default_device_name();
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                format!("skillpass-{}", std::env::consts::OS)
+            } else {
+                trimmed.to_string()
+            }
+        })
+        .clone()
 }
 
 async fn network_mesh_get_handler(State(state): State<AppState>) -> Response {
@@ -10671,7 +10771,16 @@ async fn ops_compare_duplicates_handler(Json(req): Json<DuplicatesReq>) -> Respo
     }
 }
 
-async fn ops_inspect_handler(Query(q): Query<InspectQuery>) -> Response {
+async fn ops_inspect_handler(
+    State(state): State<AppState>,
+    Query(q): Query<InspectQuery>,
+) -> Response {
+    if peer_fs::is_peer_uri(&q.uri) {
+        return match peer_fs::peer_ops_inspect(&state, &q.uri, q.hash).await {
+            Ok(res) => Json(res).into_response(),
+            Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("{e:#}")),
+        };
+    }
     match tokio::task::spawn_blocking(move || inspect_file(&q.uri, q.hash)).await {
         Ok(Ok(res)) => Json(res).into_response(),
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
@@ -10846,7 +10955,16 @@ async fn vfs_dir_sig_handler(Query(q): Query<ListQuery>) -> Response {
     }
 }
 
-async fn vfs_preview_handler(Query(q): Query<UriQuery>) -> Response {
+async fn vfs_preview_handler(
+    State(state): State<AppState>,
+    Query(q): Query<UriQuery>,
+) -> Response {
+    if peer_fs::is_peer_uri(&q.uri) {
+        return match peer_fs::peer_vfs_preview(&state, &q.uri).await {
+            Ok(res) => Json(res).into_response(),
+            Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("{e:#}")),
+        };
+    }
     match VfsRouter::preview(&q.uri).await {
         Ok(res) => Json(res).into_response(),
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
@@ -12440,6 +12558,12 @@ async fn copypass_plan_handler(
     State(state): State<AppState>,
     Json(req): Json<filepass_core::CopyPassPlanRequest>,
 ) -> Response {
+    if peer_fs::is_peer_uri(&req.dest_dir) || req.sources.iter().any(|s| peer_fs::is_peer_uri(s)) {
+        return match peer_fs::plan_peer_copypass(&state, req).await {
+            Ok(plan) => Json(plan).into_response(),
+            Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("{e:#}")),
+        };
+    }
     match state.transfers.plan_copypass(req).await {
         Ok(plan) => Json(plan).into_response(),
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),

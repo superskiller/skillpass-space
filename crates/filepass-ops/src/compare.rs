@@ -720,9 +720,27 @@ pub fn inspect_file(uri: &str, compute_hash: bool) -> Result<FileInspectResponse
     let path = VfsUri::parse(uri)?
         .as_local_path()
         .ok_or_else(|| anyhow::anyhow!("Inspect requires local:// path"))?;
-    let meta = fs::symlink_metadata(&path)?;
+    let meta = fs::metadata(&path).or_else(|_| fs::symlink_metadata(&path))?;
     let is_dir = meta.is_dir();
-    let size = if is_dir { 0 } else { meta.len() };
+    let size = if is_dir {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+        let mut total = 0u64;
+        let mut seen = 0usize;
+        for ent in WalkDir::new(&path).follow_links(false).into_iter().filter_map(Result::ok) {
+            seen += 1;
+            if seen > 50_000 || std::time::Instant::now() >= deadline {
+                break;
+            }
+            if ent.file_type().is_file()
+                && let Ok(em) = ent.metadata()
+            {
+                total = total.saturating_add(em.len());
+            }
+        }
+        total
+    } else {
+        meta.len()
+    };
     let name = path
         .file_name()
         .and_then(|s| s.to_str())
@@ -838,6 +856,14 @@ mod tests {
         let dups = find_duplicates(&VfsUri::local(&left).raw, 1, false).unwrap();
         assert_eq!(dups.total_groups, 1);
         assert_eq!(dups.groups[0].files.len(), 2);
+
+        let dir_info = inspect_file(&VfsUri::local(&left).raw, false).unwrap();
+        assert!(dir_info.is_dir);
+        let expected_size = "hello\nworld\n".len() * 2
+            + "left".len()
+            + "a\nb\nc\n".len()
+            + "# hello".len();
+        assert_eq!(dir_info.size as usize, expected_size);
 
         let _ = fs::remove_dir_all(&base);
     }

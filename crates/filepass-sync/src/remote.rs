@@ -1664,20 +1664,13 @@ impl RemoteP2pNode {
         }
     }
 
-    async fn authorize_rpc(&self, auth: &RemoteRpcAuth, caller_node_id: &str) -> Result<(bool, bool)> {
+    async fn authorize_rpc(
+        &self,
+        auth: &RemoteRpcAuth,
+        caller_node_id: &str,
+    ) -> Result<(bool, bool, &'static str)> {
         let now = now_unix_ms_remote();
         let mut id = self.identity.write().await;
-        if !id.sync_key_hash.is_empty()
-            && verify_rpc_auth_proof(
-                &id.sync_key_hash,
-                caller_node_id,
-                &self.node_id,
-                &auth.auth_proof_sync,
-                now,
-            )
-        {
-            return Ok((true, true));
-        }
         if !id.account_hash.is_empty()
             && verify_rpc_auth_proof(
                 &id.account_hash,
@@ -1687,7 +1680,18 @@ impl RemoteP2pNode {
                 now,
             )
         {
-            return Ok((true, true));
+            return Ok((true, true, "account"));
+        }
+        if !id.sync_key_hash.is_empty()
+            && verify_rpc_auth_proof(
+                &id.sync_key_hash,
+                caller_node_id,
+                &self.node_id,
+                &auth.auth_proof_sync,
+                now,
+            )
+        {
+            return Ok((true, true, "sync_key"));
         }
         let code_digits: String = auth.share_code.chars().filter(|c| c.is_ascii_digit()).collect();
         if code_digits.len() == 12
@@ -1701,9 +1705,9 @@ impl RemoteP2pNode {
             if grant.status == "waiting" {
                 grant.status = "active".to_string();
             }
-            return Ok((true, grant.allow_control));
+            return Ok((true, grant.allow_control, "share_code"));
         }
-        Ok((false, false))
+        Ok((false, false, "none"))
     }
 
     async fn handle_stream(
@@ -1714,18 +1718,35 @@ impl RemoteP2pNode {
     ) -> Result<()> {
         let (hdr, bin_in) = read_rpc_frame(recv).await?;
         let req: RemoteRpcReq = serde_json::from_slice(&hdr)?;
-        let (authorized, allow_control) = self.authorize_rpc(&req.auth, caller_node_id).await?;
+        let (authorized, allow_control, auth_method) =
+            self.authorize_rpc(&req.auth, caller_node_id).await?;
         let is_peer_fs = matches!(&req.op, RemoteRpcOp::PeerFs { .. });
         let has_peer_fs_handler = self.peer_fs_handler.read().await.is_some();
         let has_actor_identity =
             !req.auth.actor_sub.trim().is_empty() || !req.auth.actor_email.trim().is_empty();
-        if !authorized && !(is_peer_fs && has_peer_fs_handler && has_actor_identity) {
+        // PeerFs strictly requires verified SkillPass.ID identity (account_hash proof)
+        // for owner access, OR a signed-in SkillPass.ID actor for RolePass ACL evaluation.
+        // Sync key / 12-digit share codes NEVER grant PeerFs owner access!
+        let is_owner = if is_peer_fs {
+            auth_method == "account"
+        } else {
+            authorized && allow_control
+        };
+        if is_peer_fs {
+            if !is_owner && !(has_peer_fs_handler && has_actor_identity) {
+                let resp = RemoteRpcResp::err(
+                    "A gépközi fájlhozzáféréshez bejelentkezett SkillPass.ID szükséges.",
+                );
+                let json = serde_json::to_vec(&resp)?;
+                write_rpc_frame(send, &json, &[]).await?;
+                return Ok(());
+            }
+        } else if !authorized {
             let resp = RemoteRpcResp::err("Hitelesítés sikertelen (eltérő SkillPass.id / Sync kulcs vagy lejárt 12 számjegyű kód).");
             let json = serde_json::to_vec(&resp)?;
             write_rpc_frame(send, &json, &[]).await?;
             return Ok(());
         }
-        let is_owner = authorized && allow_control;
         let is_lan = self.connection_transport_route(caller_node_id).await == "lan";
         let caller_ctx = PeerFsCallerCtx {
             caller_node_id: caller_node_id.to_string(),
@@ -2671,7 +2692,7 @@ mod tests {
             actor_sub: String::new(),
             actor_email: String::new(),
         };
-        let (ok_raw, _) = host.authorize_rpc(&raw_replay, caller_id).await.unwrap();
+        let (ok_raw, _, _) = host.authorize_rpc(&raw_replay, caller_id).await.unwrap();
         assert!(!ok_raw);
 
         // Beacon tag replay as proof must be rejected
@@ -2680,7 +2701,7 @@ mod tests {
             auth_proof_account: lan_discovery_account_tag(&acct_hash),
             ..Default::default()
         };
-        let (ok_tag, _) = host.authorize_rpc(&tag_replay, caller_id).await.unwrap();
+        let (ok_tag, _, _) = host.authorize_rpc(&tag_replay, caller_id).await.unwrap();
         assert!(!ok_tag);
 
         // Proof bound to a DIFFERENT caller/target must fail even with right secret
@@ -2692,7 +2713,7 @@ mod tests {
             host.node_id(),
             now_min,
         );
-        let (ok_wrong_caller, _) = host
+        let (ok_wrong_caller, _, _) = host
             .authorize_rpc(
                 &RemoteRpcAuth {
                     auth_proof_sync: wrong_caller_proof,
@@ -2704,10 +2725,11 @@ mod tests {
             .unwrap();
         assert!(!ok_wrong_caller);
 
-        // Proof bound to exact (caller_id, host.node_id()) succeeds
+        // Proof bound to exact (caller_id, host.node_id()) succeeds with "sync_key" method
+        // (must NOT be confused with "account" for PeerFs owner access!)
         let valid_proof =
             compute_rpc_auth_proof(&host_sync_hash, caller_id, host.node_id(), now_min);
-        let (ok_valid, ctrl) = host
+        let (ok_valid, ctrl, method) = host
             .authorize_rpc(
                 &RemoteRpcAuth {
                     auth_proof_sync: valid_proof,
@@ -2719,6 +2741,25 @@ mod tests {
             .unwrap();
         assert!(ok_valid);
         assert!(ctrl);
+        assert_eq!(method, "sync_key");
+
+        // Account proof returns "account" method
+        let host_acct_hash = host.identity.read().await.account_hash.clone();
+        let valid_acct_proof =
+            compute_rpc_auth_proof(&host_acct_hash, caller_id, host.node_id(), now_min);
+        let (ok_acct, acct_ctrl, acct_method) = host
+            .authorize_rpc(
+                &RemoteRpcAuth {
+                    auth_proof_account: valid_acct_proof,
+                    ..Default::default()
+                },
+                caller_id,
+            )
+            .await
+            .unwrap();
+        assert!(ok_acct);
+        assert!(acct_ctrl);
+        assert_eq!(acct_method, "account");
 
         host.shutdown().await;
     }

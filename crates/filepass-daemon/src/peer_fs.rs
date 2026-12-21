@@ -704,7 +704,7 @@ async fn handle_peer_fs_rpc_inner(
                     if !show_hidden && name.starts_with('.') {
                         continue;
                     }
-                    let meta = ent.metadata().ok();
+                    let meta = fs::metadata(ent.path()).ok().or_else(|| ent.metadata().ok());
                     let ft = ent.file_type().ok();
                     let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
                     let is_symlink = ft.as_ref().map(|t| t.is_symlink()).unwrap_or(false);
@@ -1360,6 +1360,519 @@ pub async fn peer_vfs_delete(state: &AppState, raw_uri: &str) -> Result<()> {
 // `GET /api/mesh/machines` — Machine & Drive Picker API
 // =========================================================================
 
+pub async fn invalidate_mesh_cache() {
+    let mut guard = mesh_cache().write().await;
+    guard.fetched_at_ms = 0;
+}
+
+fn norm_host_key(raw: &str) -> String {
+    let s = raw.trim().to_ascii_lowercase();
+    s.strip_suffix(".local").unwrap_or(&s).to_string()
+}
+
+fn mime_hint_for_ext(name: &str) -> String {
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "txt" | "log" => "text/plain",
+        "md" | "markdown" => "text/markdown",
+        "json" => "application/json",
+        "yaml" | "yml" => "application/yaml",
+        "toml" => "application/toml",
+        "csv" => "text/csv",
+        "xml" => "application/xml",
+        "html" | "htm" => "text/html",
+        "css" => "text/css",
+        "js" | "mjs" | "cjs" => "application/javascript",
+        "ts" | "tsx" => "text/typescript",
+        "rs" => "text/x-rust",
+        "py" => "text/x-python",
+        "sh" | "zsh" => "text/x-shellscript",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "zip" => "application/zip",
+        _ => "application/octet-stream",
+    }
+    .to_string()
+}
+
+pub fn spawn_peer_mesh_warmer(
+    state: AppState,
+    mut stop_rx: tokio::sync::watch::Receiver<bool>,
+) {
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        loop {
+            if *stop_rx.borrow() {
+                break;
+            }
+            if state.auth.status().await.authenticated {
+                let _ = mesh_machines_handler(
+                    State(state.clone()),
+                    Query(MeshMachinesQuery { refresh: false }),
+                )
+                .await;
+            }
+            tokio::select! {
+                _ = stop_rx.changed() => {
+                    if *stop_rx.borrow() {
+                        break;
+                    }
+                }
+                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+            }
+        }
+    });
+}
+
+async fn walk_peer_dir_bounded(
+    state: &AppState,
+    node_id: &str,
+    root_path: &str,
+    skip_hidden: bool,
+    max_entries: usize,
+    deadline: Instant,
+) -> Result<(usize, u64, bool)> {
+    let mut stack = vec![root_path.to_string()];
+    let mut file_count = 0usize;
+    let mut total_bytes = 0u64;
+    let mut visited = 0usize;
+    let mut truncated = false;
+    while let Some(cur) = stack.pop() {
+        if Instant::now() >= deadline || visited >= max_entries {
+            truncated = true;
+            break;
+        }
+        let (lr, _, _) = state
+            .remote_p2p
+            .call_peer_fs(
+                node_id,
+                PeerFsRpcReq {
+                    op: PeerFsRpcOp::ListDir {
+                        path: cur,
+                        show_hidden: !skip_hidden,
+                    },
+                },
+                Vec::new(),
+            )
+            .await?;
+        if !lr.ok {
+            bail!("{}", lr.error);
+        }
+        for ent in lr.entries {
+            visited += 1;
+            if ent.is_dir {
+                stack.push(ent.path);
+            } else {
+                file_count += 1;
+                total_bytes = total_bytes.saturating_add(ent.size);
+            }
+            if visited >= max_entries || Instant::now() >= deadline {
+                truncated = true;
+                break;
+            }
+        }
+    }
+    Ok((file_count, total_bytes, truncated))
+}
+
+fn walk_local_dir_bounded(
+    root_path: &Path,
+    skip_hidden: bool,
+    max_entries: usize,
+    deadline: Instant,
+) -> (usize, u64, bool) {
+    let mut stack = vec![root_path.to_path_buf()];
+    let mut file_count = 0usize;
+    let mut total_bytes = 0u64;
+    let mut visited = 0usize;
+    let mut truncated = false;
+    while let Some(cur) = stack.pop() {
+        if Instant::now() >= deadline || visited >= max_entries {
+            truncated = true;
+            break;
+        }
+        let Ok(rd) = fs::read_dir(&cur) else { continue };
+        for ent in rd.flatten() {
+            let fname = ent.file_name().to_string_lossy().to_string();
+            if skip_hidden && fname.starts_with('.') {
+                continue;
+            }
+            visited += 1;
+            let Ok(meta) = fs::metadata(ent.path()) else { continue };
+            if meta.is_dir() {
+                stack.push(ent.path());
+            } else {
+                file_count += 1;
+                total_bytes = total_bytes.saturating_add(meta.len());
+            }
+            if visited >= max_entries || Instant::now() >= deadline {
+                truncated = true;
+                break;
+            }
+        }
+    }
+    (file_count, total_bytes, truncated)
+}
+
+pub async fn plan_peer_copypass(
+    state: &AppState,
+    req: filepass_core::CopyPassPlanRequest,
+) -> Result<filepass_core::CopyPassPlanResponse> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let dest_trimmed = req.dest_dir.trim().to_string();
+    let (dest_free_bytes, dest_total_bytes, dest_volume_label) = if is_peer_uri(&dest_trimmed) {
+        let (nid, path) = parse_peer_uri(&dest_trimmed)?;
+        let stat_path = if path == "@drives" { "/".to_string() } else { path };
+        let (sr, _, route) = state
+            .remote_p2p
+            .call_peer_fs(
+                &nid,
+                PeerFsRpcReq {
+                    op: PeerFsRpcOp::Stat { path: stat_path },
+                },
+                Vec::new(),
+            )
+            .await?;
+        if !sr.ok {
+            bail!("{}", sr.error);
+        }
+        let st = sr.stat.unwrap_or_default();
+        (
+            st.available_bytes,
+            st.total_bytes,
+            format!(
+                "{} ({} · PQ)",
+                peer_machine_display(&nid, state.remote_p2p.node_id(), &local_machine_label()),
+                route.to_uppercase()
+            ),
+        )
+    } else {
+        let local_dest = VfsUri::parse(&dest_trimmed)
+            .ok()
+            .and_then(|u| u.as_local_path())
+            .unwrap_or_else(|| PathBuf::from(&dest_trimmed));
+        let ds = clean_host_path(&local_dest.to_string_lossy());
+        let vol = tokio::task::spawn_blocking(filepass_vfs::list_volumes)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|v| path_is_within_root(&ds, &clean_host_path(&v.mount_path)))
+            .max_by_key(|v| v.mount_path.len());
+        (
+            vol.as_ref().map(|v| v.available_bytes).unwrap_or(0),
+            vol.as_ref().map(|v| v.total_bytes).unwrap_or(0),
+            vol.map(|v| v.label).unwrap_or_else(local_machine_label),
+        )
+    };
+
+    let mut effective_sources: Vec<String> = req
+        .sources
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if req.expand_single_dir && effective_sources.len() == 1 {
+        let s0 = effective_sources[0].clone();
+        if is_peer_uri(&s0) {
+            if let Ok((nid, path)) = parse_peer_uri(&s0)
+                && let Ok((lr, _, _)) = state
+                    .remote_p2p
+                    .call_peer_fs(
+                        &nid,
+                        PeerFsRpcReq {
+                            op: PeerFsRpcOp::ListDir {
+                                path,
+                                show_hidden: !req.skip_hidden_system,
+                            },
+                        },
+                        Vec::new(),
+                    )
+                    .await
+                && lr.ok
+            {
+                effective_sources = lr
+                    .entries
+                    .into_iter()
+                    .map(|e| format_peer_uri(&nid, &e.path))
+                    .collect();
+            }
+        } else if let Some(lp) = VfsUri::parse(&s0).ok().and_then(|u| u.as_local_path())
+            && lp.is_dir()
+            && let Ok(rd) = fs::read_dir(&lp)
+        {
+            effective_sources = rd
+                .flatten()
+                .filter_map(|e| {
+                    let fname = e.file_name().to_string_lossy().to_string();
+                    if req.skip_hidden_system && fname.starts_with('.') {
+                        None
+                    } else {
+                        Some(VfsUri::local(&e.path()).raw)
+                    }
+                })
+                .collect();
+        }
+    }
+
+    let mut items = Vec::with_capacity(effective_sources.len());
+    let mut total_files = 0usize;
+    let mut total_bytes = 0u64;
+    let mut scan_truncated = false;
+
+    for src in effective_sources {
+        if is_peer_uri(&src) {
+            let (nid, path) = parse_peer_uri(&src)?;
+            let (sr, _, _) = state
+                .remote_p2p
+                .call_peer_fs(
+                    &nid,
+                    PeerFsRpcReq {
+                        op: PeerFsRpcOp::Stat { path: path.clone() },
+                    },
+                    Vec::new(),
+                )
+                .await?;
+            if !sr.ok {
+                continue;
+            }
+            let st = sr.stat.unwrap_or_default();
+            let name = remote_basename(&path);
+            let (fc, sz, trunc) = if st.is_dir {
+                walk_peer_dir_bounded(state, &nid, &path, req.skip_hidden_system, 5_000, deadline)
+                    .await
+                    .unwrap_or((0, 0, true))
+            } else {
+                (1, st.size, false)
+            };
+            total_files += fc;
+            total_bytes = total_bytes.saturating_add(sz);
+            scan_truncated |= trunc;
+            items.push(filepass_core::CopyPassPlanItem {
+                uri: src,
+                path,
+                name,
+                is_dir: st.is_dir,
+                file_count: fc,
+                size_bytes: sz,
+                has_children: st.is_dir,
+                scan_truncated: trunc,
+            });
+        } else {
+            let lp = VfsUri::parse(&src)
+                .ok()
+                .and_then(|u| u.as_local_path())
+                .unwrap_or_else(|| PathBuf::from(&src));
+            let meta = match fs::metadata(&lp) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            let is_dir = meta.is_dir();
+            let name = lp
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            let (fc, sz, trunc) = if is_dir {
+                walk_local_dir_bounded(&lp, req.skip_hidden_system, 50_000, deadline)
+            } else {
+                (1, meta.len(), false)
+            };
+            total_files += fc;
+            total_bytes = total_bytes.saturating_add(sz);
+            scan_truncated |= trunc;
+            items.push(filepass_core::CopyPassPlanItem {
+                uri: src,
+                path: clean_host_path(&lp.to_string_lossy()),
+                name,
+                is_dir,
+                file_count: fc,
+                size_bytes: sz,
+                has_children: is_dir,
+                scan_truncated: trunc,
+            });
+        }
+    }
+
+    let enough_space = dest_free_bytes == 0 || dest_free_bytes >= total_bytes;
+    Ok(filepass_core::CopyPassPlanResponse {
+        items,
+        total_files,
+        total_bytes,
+        dest_dir: dest_trimmed,
+        dest_free_bytes,
+        dest_total_bytes,
+        dest_volume_label,
+        enough_space,
+        scan_truncated,
+    })
+}
+
+pub async fn peer_ops_inspect(
+    state: &AppState,
+    raw_uri: &str,
+    with_hash: bool,
+) -> Result<filepass_ops::FileInspectResponse> {
+    let (node_id, path) = parse_peer_uri(raw_uri)?;
+    let (sr, _, _) = state
+        .remote_p2p
+        .call_peer_fs(
+            &node_id,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::Stat { path: path.clone() },
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !sr.ok {
+        bail!("{}", sr.error);
+    }
+    let st = sr.stat.context("Missing stat payload from peer")?;
+    let name = remote_basename(&st.path);
+    let size = if st.is_dir {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let (_, total_bytes, _) =
+            walk_peer_dir_bounded(state, &node_id, &st.path, false, 5_000, deadline).await?;
+        total_bytes
+    } else {
+        st.size
+    };
+    let blake3 = if !st.is_dir && with_hash && st.size <= 64 * 1024 * 1024 {
+        let (mr, _, _) = state
+            .remote_p2p
+            .call_peer_fs(
+                &node_id,
+                PeerFsRpcReq {
+                    op: PeerFsRpcOp::BlockManifest {
+                        path: st.path.clone(),
+                        block_size: choose_block_size(st.size),
+                        part_id: String::new(),
+                    },
+                },
+                Vec::new(),
+            )
+            .await?;
+        if mr.ok {
+            mr.manifest.map(|m| m.full_blake3).filter(|h| !h.is_empty())
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    Ok(filepass_ops::FileInspectResponse {
+        uri: raw_uri.to_string(),
+        name,
+        size,
+        modified_ms: st.modified_ms,
+        is_dir: st.is_dir,
+        blake3,
+        exif: None,
+        line_count: None,
+    })
+}
+
+pub async fn peer_vfs_preview(
+    state: &AppState,
+    raw_uri: &str,
+) -> Result<filepass_core::PreviewPayload> {
+    let (node_id, path) = parse_peer_uri(raw_uri)?;
+    let (sr, _, _) = state
+        .remote_p2p
+        .call_peer_fs(
+            &node_id,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::Stat { path: path.clone() },
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !sr.ok {
+        bail!("{}", sr.error);
+    }
+    let st = sr.stat.context("Missing stat payload from peer")?;
+    if st.is_dir {
+        bail!("A kijelölt elem mappa — nyisd meg dupla kattintással.");
+    }
+    let name = remote_basename(&st.path);
+    let mime_hint = mime_hint_for_ext(&name);
+    let cap: u64 = 512 * 1024;
+    let read_len = st.size.min(cap) as u32;
+    if read_len == 0 {
+        return Ok(filepass_core::PreviewPayload {
+            uri: raw_uri.to_string(),
+            name,
+            size: 0,
+            mime_hint,
+            is_text: true,
+            text_preview: Some(String::new()),
+            truncated: false,
+        });
+    }
+    let (sess, _) = establish_pq_session(state, &node_id).await?;
+    let path_hash = hash_path_hex(&st.path);
+    let (rr, bin_out, _) = state
+        .remote_p2p
+        .call_peer_fs(
+            &node_id,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::ReadBlock {
+                    session_id: sess.session_id.clone(),
+                    path: st.path.clone(),
+                    path_hash: path_hash.clone(),
+                    offset: 0,
+                    len: read_len,
+                    epoch: 0,
+                    counter: 0,
+                },
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !rr.ok {
+        bail!("{}", rr.error);
+    }
+    let opened = open_tunnel_block(
+        &sess,
+        &path_hash,
+        0,
+        rr.uncompressed_len,
+        rr.compressed,
+        rr.epoch,
+        rr.counter,
+        &bin_out,
+    )?;
+    let raw = decompress_block_adaptive(&opened, rr.compressed, rr.uncompressed_len as usize)?;
+    let is_text = !raw.contains(&0) && std::str::from_utf8(&raw).is_ok();
+    let text_preview = if is_text {
+        String::from_utf8(raw).ok()
+    } else {
+        None
+    };
+    Ok(filepass_core::PreviewPayload {
+        uri: raw_uri.to_string(),
+        name,
+        size: st.size,
+        mime_hint,
+        is_text,
+        text_preview,
+        truncated: st.size > cap,
+    })
+}
+
 pub async fn mesh_machines_handler(
     State(state): State<AppState>,
     Query(q): Query<MeshMachinesQuery>,
@@ -1416,6 +1929,18 @@ pub async fn mesh_machines_handler(
         pq_alg: PQ_TUNNEL_ALG.to_string(),
         drives: self_drives,
     }];
+
+    let live_auth = state.auth.status().await;
+    if !live_auth.authenticated {
+        let mut guard = mesh_cache().write().await;
+        guard.fetched_at_ms = now;
+        guard.items = machines.clone();
+        return Json(machines).into_response();
+    }
+
+    if q.refresh {
+        let _ = crate::pull_profile_cloud_if_stale(&state, 10_000).await;
+    }
 
     if state
         .remote_p2p
@@ -1602,13 +2127,26 @@ pub async fn mesh_machines_handler(
     if !self_node_id.is_empty() {
         seen_nodes.insert(self_node_id.clone());
     }
-    seen_names.insert(self_name.trim().to_ascii_lowercase());
+    if let Some(ref sd) = sync_dash {
+        let self_ep = sd.status.endpoint_id.trim();
+        if !self_ep.is_empty() {
+            seen_peer_ids.insert(self_ep.to_string());
+        }
+        let sd_dev = norm_host_key(&sd.device_name);
+        if !sd_dev.is_empty() {
+            seen_names.insert(sd_dev);
+        }
+    }
+    seen_names.insert(norm_host_key(&self_name));
 
-    // Probe all candidate peers in parallel with 4s per-peer timeout
+    // Probe all candidate peers in parallel with 10s per-peer timeout for cold WAN/Relay handshakes
     let mut join_set = tokio::task::JoinSet::new();
     for (_k, cand) in candidates {
+        if seen_names.contains(&norm_host_key(&cand.hostname)) {
+            continue;
+        }
         seen_nodes.insert(cand.node_id.clone());
-        seen_names.insert(cand.hostname.trim().to_ascii_lowercase());
+        seen_names.insert(norm_host_key(&cand.hostname));
         if let Some(dm) = devices_dir.iter().find(|d| {
             (!d.remote_node_id.is_empty() && d.remote_node_id == cand.node_id)
                 || d.device_name.eq_ignore_ascii_case(&cand.hostname)
@@ -1616,13 +2154,13 @@ pub async fn mesh_machines_handler(
             if !dm.peer_id.trim().is_empty() {
                 seen_peer_ids.insert(dm.peer_id.trim().to_string());
             }
-            seen_names.insert(dm.device_name.trim().to_ascii_lowercase());
+            seen_names.insert(norm_host_key(&dm.device_name));
         }
         let p2p_c = state.remote_p2p.clone();
         join_set.spawn(async move {
             let nid = cand.node_id.clone();
             let probe = tokio::time::timeout(
-                Duration::from_millis(4000),
+                Duration::from_secs(10),
                 p2p_c.call_peer_fs(
                     &nid,
                     PeerFsRpcReq {
@@ -1724,7 +2262,7 @@ pub async fn mesh_machines_handler(
 
     // 5. Remaining offline devices from Cloud directory (not yet publishing remote_node_id)
     for d in devices_dir {
-        let norm_name = d.device_name.trim().to_ascii_lowercase();
+        let norm_name = norm_host_key(&d.device_name);
         if seen_names.contains(&norm_name) {
             continue;
         }

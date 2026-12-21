@@ -4,6 +4,25 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.42.2] - 2026-12-21
+
+### Strict SkillPass.ID `PeerFs` Auth, Fast WAN Discovery, `peer://` CopyPass/Inspect/Preview & `Space` Folder Sizes
+- **Strict SkillPass.ID & RolePass Authorization (`crates/filepass-sync/src/remote.rs`, `suite.rs`, `peer_fs.rs`)**:
+  - Updated `authorize_rpc()` to verify `account_hash` first and return the auth method (`account` / `sync_key` / `share_code` / `none`).
+  - `PeerFs` now strictly requires verified `account_hash` proof for owner access — `sync_key` or 12-digit share codes can never grant `PeerFs` owner rights, and signed-out callers are rejected immediately.
+  - Stopped `sync_remote_identity_once()` from falling back to stale cached `subject_id` / `account_email` when `!live_auth.authenticated`, and stopped `mesh_machines_handler()` from probing or listing remote machines while signed out.
+- **macOS Hostname Self-Dedup & Faster WAN/Relay Discovery (`crates/filepass-daemon/src/lib.rs`, `peer_fs.rs`)**:
+  - Cached `local_machine_label()` from `filepass_sync::config::default_device_name()` so macOS `.app` resolves its real hostname (e.g. `Kerek-MacBook-Pro`) instead of `skillpass-macos`.
+  - Added `pull_profile_cloud_if_stale()` on `?refresh=true` (>10s throttle), `invalidate_mesh_cache()` on device import/update, `10s` per-peer parallel probe timeout for cold WAN/Relay handshakes, and a 60s background `spawn_peer_mesh_warmer()` loop.
+- **Symlink-Dir Fix, `peer://` CopyPass Plan, Inspect, Preview & Recursive Dir Sizes (`crates/filepass-daemon/src/peer_fs.rs`, `lib.rs`, `filepass-ops/src/compare.rs`)**:
+  - Followed symlinks in `ListDir` (`fs::metadata`) so symlinked volumes like macOS `/Volumes/Macintosh HD` show as directories instead of 1 B files.
+  - Added `plan_peer_copypass()`, `peer_ops_inspect()`, and `peer_vfs_preview()` (using `SP-PQT1` encrypted `ReadBlock`, up to 512 KiB) and wired them into `/api/copypass/plan`, `/api/ops/inspect`, and `/api/vfs/preview`.
+  - Added bounded recursive folder size calculation to `filepass_ops::inspect_file()`.
+- **Total Commander `Space` Folder Size Calculation (`apps/commander-ui/src/components/FilePane.tsx`, `App.tsx`)**:
+  - Pressing `Space` on any local or remote `peer://` folder selects it and computes its recursive byte size live in the `MÉRET` column and selected byte total in `.pane-footer`.
+
+---
+
 ## [2.42.1] - 2026-12-21
 
 ### Machine Picker Portal Fix, Cloud `remote_node_id` Sync & Cross-OS `peer://` Path Hardening
