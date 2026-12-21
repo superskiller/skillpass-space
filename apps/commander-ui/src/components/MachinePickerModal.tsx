@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Activity,
   Clock,
@@ -100,6 +101,18 @@ export const MachinePickerModal: React.FC<MachinePickerModalProps> = ({
     });
   }, [machines, query, filter]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const sideLabel =
@@ -117,9 +130,9 @@ export const MachinePickerModal: React.FC<MachinePickerModalProps> = ({
     return m.rttMs != null ? `${kind} · ${m.rttMs} ms` : kind;
   };
 
-  return (
+  const modalNode = (
     <div
-      className="modal-backdrop"
+      className="modal-backdrop mpick-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={tr("Gépek és meghajtók kiválasztása", "Select Machine & Drive")}
@@ -380,4 +393,8 @@ export const MachinePickerModal: React.FC<MachinePickerModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 };

@@ -2990,6 +2990,7 @@ async fn sync_auth_into_registry(
         .as_ref()
         .map(|d| d.status.endpoint_id.clone())
         .unwrap_or_default();
+    let remote_node_id = state.remote_p2p.node_id().to_string();
     let user_opt = if auth_st.authenticated {
         auth_st.user.clone()
     } else {
@@ -3092,6 +3093,7 @@ async fn sync_auth_into_registry(
                 color: filepass_vault::default_device_color(),
                 os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
                 peer_id,
+                remote_node_id,
                 owner_sub: owner_profile.map(|p| p.sub.clone()).unwrap_or_else(|| user.sub.clone()),
                 owner_name: owner_profile
                     .and_then(|p| p.name.clone().or_else(|| p.preferred_username.clone()))

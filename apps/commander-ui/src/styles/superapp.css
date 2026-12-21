@@ -12338,6 +12338,10 @@ button.talk-chip.is-clickable:hover {
 /* =========================================================================
    v2.42.0: Machine & Drive Picker Modal + PQ / Delta Badges (Design Kit v4)
    ========================================================================= */
+.mpick-backdrop {
+  z-index: 1600;
+}
+
 .mpick-modal {
   width: min(720px, calc(100vw - 24px));
   max-height: min(86vh, 760px);

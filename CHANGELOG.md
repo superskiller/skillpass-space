@@ -4,6 +4,23 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.42.1] - 2026-12-21
+
+### Machine Picker Portal Fix, Cloud `remote_node_id` Sync & Cross-OS `peer://` Path Hardening
+- **Machine & Drive Picker Modal Portal (`src/components/MachinePickerModal.tsx`, `FilePane.tsx`, `App.tsx`, `superapp.css`)**:
+  - Rendered `MachinePickerModal` via React `createPortal(..., document.body)` with `z-index: 1600` and `Escape` close support so `.drive-bar` (`overflow-x: auto`) and `.sp-scroll-fade-x` (`mask-image`) no longer clip the modal to a 34px strip on macOS/Windows.
+  - Wired `refreshingMeshDevices` spinner state from `App.tsx` through `FilePane` into `MachinePickerModal`.
+  - Fixed `peer://` breadcrumbs to use `peer://<node_id>/@drives` for machine root and trailing slash for bare Windows drive roots (`peer://<node_id>/C:/`).
+- **Cloud-Synced `remote_node_id` Discovery (`crates/filepass-vault/src/superapp.rs`, `filepass-daemon/src/lib.rs`, `suite.rs`)**:
+  - Added `remote_node_id` column and field to `DeviceDirectoryDto` / `devices` SQLite table (preserving non-empty values on heartbeat and syncing through `export_superapp_snapshot` / `import_superapp_snapshot`).
+  - Published each machine's `remote_p2p.node_id()` from `sync_profile_registry_with_auth` and `sync_remote_identity_once` (triggering `schedule_superapp_cloud_sync` when changed).
+- **Windows Verbatim Paths, POSIX Root `/` vs `@drives` & Parallel Probing (`crates/filepass-daemon/src/peer_fs.rs`)**:
+  - Added `clean_host_path()` to strip Windows verbatim prefixes (`\\?\`, `//?/`, `/?/`), normalize backslashes, strip `/C:/` leading slashes, and append trailing slash on bare `C:` drives across all RPC replies and `verify_canonical_within_roots`.
+  - Distinguished `peer://<node_id>/@drives` (calls `ListDrives`) from `peer://<node_id>/` (calls `ListDir("/")` on POSIX, or lists drives on Windows), fixing the infinite loop opening macOS `Macintosh HD` from Windows.
+  - Rewrote `mesh_machines_handler` to bootstrap `account_hash` on cold start, gather peers from LAN UDP / `.skillpass-remote-nodes` / static mesh / Cloud `remote_node_id` / RolePass 64-hex assignments, probe all candidates in parallel (`JoinSet`, 4s timeout each), deduplicate offline devices, and sort `self` → `online` → name.
+
+---
+
 ## [2.42.0] - 2026-12-21
 
 ### Quantum-Encrypted P2P Machine Picker (`SP-PQT1`), RolePass Drive/Folder ACL + TTL & Rsync-Delta CopyPass Engine

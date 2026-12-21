@@ -393,12 +393,16 @@ const MainSpaceApp: React.FC = () => {
   const [liveMeshMachines, setLiveMeshMachines] = useState<
     import("./types/api").MeshMachinePickerDto[]
   >([]);
+  const [meshRefreshing, setMeshRefreshing] = useState(false);
   const refreshLiveMeshMachines = useCallback(async (force = false) => {
+    setMeshRefreshing(true);
     try {
       const items = await api.meshMachines(force);
       if (Array.isArray(items)) setLiveMeshMachines(items);
     } catch {
       // keep fallback meshDevices
+    } finally {
+      setMeshRefreshing(false);
     }
   }, []);
   useEffect(() => {
@@ -4074,6 +4078,7 @@ const MainSpaceApp: React.FC = () => {
                     volumes={volumes}
                     catalogVolumes={catalogVolumes}
                     meshDevices={meshDevices}
+                    refreshingMeshDevices={meshRefreshing}
                     onRefreshMeshDevices={() => void refreshLiveMeshMachines(true)}
                     onOpenRolePass={() => setActiveApp("rolepass")}
                     onOpenMonitorPass={() => setActiveApp("monitorpass")}
@@ -4140,6 +4145,7 @@ const MainSpaceApp: React.FC = () => {
                     volumes={volumes}
                     catalogVolumes={catalogVolumes}
                     meshDevices={meshDevices}
+                    refreshingMeshDevices={meshRefreshing}
                     onRefreshMeshDevices={() => void refreshLiveMeshMachines(true)}
                     onOpenRolePass={() => setActiveApp("rolepass")}
                     onOpenMonitorPass={() => setActiveApp("monitorpass")}

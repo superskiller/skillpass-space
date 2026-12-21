@@ -102,6 +102,7 @@ interface FilePaneProps {
   volumes: VolumeInfo[];
   catalogVolumes?: CatalogVolumeDto[];
   meshDevices?: FilePaneMeshDevice[];
+  refreshingMeshDevices?: boolean;
   onRefreshMeshDevices?: () => void;
   onOpenRolePass?: () => void;
   onOpenMonitorPass?: () => void;
@@ -195,6 +196,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   volumes,
   catalogVolumes = [],
   meshDevices,
+  refreshingMeshDevices = false,
   onRefreshMeshDevices,
   onOpenRolePass,
   onOpenMonitorPass,
@@ -306,6 +308,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
         side={side}
         currentUri={currentUri}
         machines={effectiveMeshDevices}
+        refreshing={refreshingMeshDevices}
         onRefresh={onRefreshMeshDevices}
         onSelectDrive={(uri) => onNavigate(uri)}
         onOpenRolePass={onOpenRolePass}
@@ -348,13 +351,19 @@ export const FilePane: React.FC<FilePaneProps> = ({
       );
       const headLabel = matched ? `PQ · ${matched.name}` : `PQ · ${nodeId.slice(0, 8)}`;
       const out: { label: string; uri: string }[] = [
-        { label: headLabel, uri: `peer://${nodeId}/` },
+        { label: headLabel, uri: `peer://${nodeId}/@drives` },
       ];
-      const segs = peerPath.replace(/\\/g, "/").split("/").filter(Boolean);
+      const segs = peerPath
+        .replace(/\\/g, "/")
+        .split("/")
+        .filter((s) => Boolean(s) && s !== "@drives");
       let acc = "";
       for (const seg of segs) {
         acc = acc ? `${acc}/${seg}` : seg;
-        out.push({ label: seg, uri: `peer://${nodeId}/${acc}` });
+        const segUri = /^[A-Za-z]:$/.test(acc)
+          ? `peer://${nodeId}/${acc}/`
+          : `peer://${nodeId}/${acc}`;
+        out.push({ label: seg, uri: segUri });
       }
       return out;
     }

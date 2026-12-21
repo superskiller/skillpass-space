@@ -113,52 +113,93 @@ pub fn is_peer_uri(raw: &str) -> bool {
     raw.trim().to_ascii_lowercase().starts_with("peer://")
 }
 
-/// Parses `peer://<node_id>/<path>` preserving both POSIX (`/Volumes/Work`)
-/// and Windows (`D:/Projects`) absolute paths.
+/// Normalizes Windows verbatim prefixes (`\\?\`, `//?/`, `/?/`), backslashes,
+/// `/C:/...` leading slashes, and bare `C:` drive letters into clean VFS paths.
+pub fn clean_host_path(raw: &str) -> String {
+    let mut s = raw.trim().replace('\\', "/");
+    for prefix in ["//?/UNC/", "//?/unc/", "//?/", "/?/"] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            s = if prefix.to_ascii_lowercase().contains("unc") {
+                format!("//{rest}")
+            } else {
+                rest.to_string()
+            };
+            break;
+        }
+    }
+    let b = s.as_bytes();
+    if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
+        s = s[1..].to_string();
+    }
+    let b2 = s.as_bytes();
+    if b2.len() == 2 && b2[0].is_ascii_alphabetic() && b2[1] == b':' {
+        s.push('/');
+    }
+    s
+}
+
+fn is_windows_drive_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
+}
+
+fn is_valid_iroh_node_id(s: &str) -> bool {
+    let t = s.trim();
+    t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Parses `peer://<node_id>/<path>` preserving both POSIX (`/`, `/Volumes/Work`),
+/// Windows (`C:/`, `D:/Projects`), and explicit drive listing (`@drives`).
 pub fn parse_peer_uri(raw: &str) -> Result<(String, String)> {
     let trimmed = raw.trim();
     let rest = trimmed
         .strip_prefix("peer://")
         .or_else(|| trimmed.strip_prefix("PEER://"))
         .context("Invalid peer:// URI")?;
-    let (node_id, path_part) = match rest.split_once('/') {
-        Some((n, p)) => (n.trim().to_string(), p.trim().to_string()),
-        None => (rest.trim().to_string(), String::new()),
+    let (node_id, path_opt) = match rest.split_once('/') {
+        Some((n, p)) => (n.trim().to_string(), Some(p.trim())),
+        None => (rest.trim().to_string(), None),
     };
     if node_id.is_empty() {
         bail!("Missing peer node_id in peer:// URI: {raw}");
     }
-    let normalized = if path_part.is_empty() {
-        String::new()
-    } else {
-        let p = path_part.replace('\\', "/");
-        let b = p.as_bytes();
-        // Windows drive path (e.g. "D:/Projects" or "/D:/Projects")
-        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-            p
-        } else if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
-            p[1..].to_string()
-        } else if p.starts_with('/') {
-            p
-        } else {
-            format!("/{p}")
+    let normalized = match path_opt {
+        None => "@drives".to_string(),
+        Some(p) if p.is_empty() => "/".to_string(),
+        Some(p) if p == "@drives" || p == "/@drives" => "@drives".to_string(),
+        Some(p) => {
+            let cleaned = clean_host_path(p);
+            if cleaned.is_empty() {
+                "/".to_string()
+            } else if cleaned == "@drives" || cleaned == "/@drives" {
+                "@drives".to_string()
+            } else if is_windows_drive_path(&cleaned) || cleaned.starts_with('/') {
+                cleaned
+            } else {
+                format!("/{cleaned}")
+            }
         }
     };
     Ok((node_id, normalized))
 }
 
 pub fn format_peer_uri(node_id: &str, path: &str) -> String {
-    let clean = path.replace('\\', "/");
-    let clean = clean.trim_start_matches('/');
-    if clean.is_empty() {
+    let trimmed = path.trim();
+    if trimmed.is_empty() || trimmed == "@drives" || trimmed == "/@drives" {
+        return format!("peer://{node_id}/@drives");
+    }
+    let cleaned = clean_host_path(trimmed);
+    if cleaned == "/" {
         format!("peer://{node_id}/")
+    } else if cleaned == "@drives" || cleaned == "/@drives" {
+        format!("peer://{node_id}/@drives")
     } else {
-        format!("peer://{node_id}/{clean}")
+        format!("peer://{node_id}/{}", cleaned.trim_start_matches('/'))
     }
 }
 
 pub fn join_remote_path(base: &str, child: &str) -> String {
-    let b = base.replace('\\', "/");
+    let b = clean_host_path(base);
     let b = b.trim_end_matches('/');
     let c = child.replace('\\', "/");
     let c = c.trim_start_matches('/');
@@ -172,7 +213,7 @@ pub fn join_remote_path(base: &str, child: &str) -> String {
 }
 
 pub fn remote_basename(path: &str) -> String {
-    let norm = path.replace('\\', "/");
+    let norm = clean_host_path(path);
     norm.trim_end_matches('/')
         .rsplit('/')
         .next()
@@ -181,10 +222,20 @@ pub fn remote_basename(path: &str) -> String {
 }
 
 pub fn remote_parent(path: &str) -> Option<String> {
-    let norm = path.replace('\\', "/");
-    let trimmed = norm.trim_end_matches('/');
-    if trimmed.is_empty() || trimmed == "/" {
+    let norm = clean_host_path(path);
+    if norm.is_empty() || norm == "@drives" {
         return None;
+    }
+    if norm == "/" {
+        return Some("@drives".to_string());
+    }
+    let trimmed = norm.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Some("@drives".to_string());
+    }
+    let tb = trimmed.as_bytes();
+    if tb.len() == 2 && tb[0].is_ascii_alphabetic() && tb[1] == b':' {
+        return Some("@drives".to_string());
     }
     let (parent, _) = trimmed.rsplit_once('/')?;
     if parent.is_empty() {
@@ -353,13 +404,13 @@ fn verify_canonical_within_roots(path: &Path, allowed_roots: &[String], all_driv
     if all_drives {
         return Ok(resolved);
     }
-    let resolved_s = resolved.to_string_lossy().to_string();
+    let resolved_s = clean_host_path(&resolved.to_string_lossy());
     for r in allowed_roots {
         let r_path = Path::new(r.trim());
         let r_canon = fs::canonicalize(r_path)
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|_| r.trim().to_string());
-        if path_is_within_root(&resolved_s, &r_canon) || path_is_within_root(&resolved_s, r.trim()) {
+            .map(|p| clean_host_path(&p.to_string_lossy()))
+            .unwrap_or_else(|_| clean_host_path(r.trim()));
+        if path_is_within_root(&resolved_s, &r_canon) || path_is_within_root(&resolved_s, &clean_host_path(r.trim())) {
             return Ok(resolved);
         }
     }
@@ -602,13 +653,49 @@ async fn handle_peer_fs_rpc_inner(
             ))
         }
         PeerFsRpcOp::ListDir { path, show_hidden } => {
+            let cleaned_req_path = clean_host_path(&path);
+            #[cfg(target_os = "windows")]
+            if cleaned_req_path.is_empty() || cleaned_req_path == "/" || cleaned_req_path == "@drives" {
+                let (_is_own, roots, actions, all_drives, expires_at_ms) =
+                    match check_host_acl(&state, &ctx, None, "list_drives") {
+                        Ok(v) => v,
+                        Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
+                    };
+                let entries = tokio::task::spawn_blocking(move || -> Vec<PeerFsEntryDto> {
+                    build_host_drives_list(all_drives, &roots, &actions, expires_at_ms)
+                        .into_iter()
+                        .map(|d| PeerFsEntryDto {
+                            name: d.label,
+                            path: clean_host_path(&d.mount_path),
+                            is_dir: true,
+                            size: d.available_bytes,
+                            modified_ms: 0,
+                            extension: String::new(),
+                            is_symlink: false,
+                        })
+                        .collect()
+                })
+                .await?;
+                return Ok((
+                    PeerFsRpcResp {
+                        ok: true,
+                        status_code: 200,
+                        resolved_path: "@drives".to_string(),
+                        parent_path: None,
+                        entries,
+                        access_source,
+                        ..Default::default()
+                    },
+                    Vec::new(),
+                ));
+            }
             let (_, roots, _, all_drives, _) =
-                match check_host_acl(&state, &ctx, Some(&path), "list") {
+                match check_host_acl(&state, &ctx, Some(&cleaned_req_path), "list") {
                     Ok(v) => v,
                     Err(reason) => return Ok((deny_resp(403, reason), Vec::new())),
                 };
             let res = tokio::task::spawn_blocking(move || -> Result<(String, Option<String>, Vec<PeerFsEntryDto>)> {
-                let p = Path::new(&path);
+                let p = Path::new(&cleaned_req_path);
                 let canon = verify_canonical_within_roots(p, &roots, all_drives)?;
                 let mut entries = Vec::new();
                 for ent in fs::read_dir(&canon)? {
@@ -634,7 +721,7 @@ async fn handle_peer_fs_rpc_inner(
                     };
                     entries.push(PeerFsEntryDto {
                         name,
-                        path: ent.path().to_string_lossy().to_string(),
+                        path: clean_host_path(&ent.path().to_string_lossy()),
                         is_dir,
                         size,
                         modified_ms,
@@ -647,7 +734,7 @@ async fn handle_peer_fs_rpc_inner(
                         .cmp(&a.is_dir)
                         .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
                 });
-                let resolved_str = canon.to_string_lossy().to_string();
+                let resolved_str = clean_host_path(&canon.to_string_lossy());
                 let parent_opt = remote_parent(&resolved_str);
                 Ok((resolved_str, parent_opt, entries))
             })
@@ -683,7 +770,7 @@ async fn handle_peer_fs_rpc_inner(
                 let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
                 let modified_ms = system_time_ms(meta.as_ref().and_then(|m| m.modified().ok()));
                 let vols = filepass_vfs::list_volumes();
-                let cs = canon.to_string_lossy().to_string();
+                let cs = clean_host_path(&canon.to_string_lossy());
                 let vol = vols
                     .into_iter()
                     .filter(|v| path_is_within_root(&cs, &v.mount_path))
@@ -723,7 +810,7 @@ async fn handle_peer_fs_rpc_inner(
             let res = tokio::task::spawn_blocking(move || -> Result<String> {
                 let canon = verify_canonical_within_roots(Path::new(&path), &roots, all_drives)?;
                 fs::create_dir_all(&canon)?;
-                Ok(canon.to_string_lossy().to_string())
+                Ok(clean_host_path(&canon.to_string_lossy()))
             })
             .await?;
             match res {
@@ -768,7 +855,7 @@ async fn handle_peer_fs_rpc_inner(
                 }
                 clear_readonly_if_needed(&c_to);
                 fs::rename(&c_from, &c_to)?;
-                Ok(c_to.to_string_lossy().to_string())
+                Ok(clean_host_path(&c_to.to_string_lossy()))
             })
             .await?;
             match res {
@@ -803,7 +890,7 @@ async fn handle_peer_fs_rpc_inner(
                     clear_readonly_if_needed(&canon);
                     fs::remove_file(&canon)?;
                 }
-                Ok(canon.to_string_lossy().to_string())
+                Ok(clean_host_path(&canon.to_string_lossy()))
             })
             .await?;
             match res {
@@ -1136,7 +1223,7 @@ pub async fn install_peer_fs_rpc_handler(state: &AppState) {
 
 pub async fn peer_vfs_list(state: &AppState, raw_uri: &str, show_hidden: bool) -> Result<ListDirResponse> {
     let (node_id, path) = parse_peer_uri(raw_uri)?;
-    if path.is_empty() || path == "/" {
+    if path.is_empty() || path == "@drives" {
         let (resp, _, route) = state
             .remote_p2p
             .call_peer_fs(&node_id, PeerFsRpcReq { op: PeerFsRpcOp::ListDrives }, Vec::new())
@@ -1149,7 +1236,7 @@ pub async fn peer_vfs_list(state: &AppState, raw_uri: &str, show_hidden: bool) -
             .into_iter()
             .map(|d| FileEntry {
                 name: d.label,
-                path: d.mount_path.clone(),
+                path: clean_host_path(&d.mount_path),
                 uri: format_peer_uri(&node_id, &d.mount_path),
                 is_dir: true,
                 size: d.available_bytes,
@@ -1165,7 +1252,7 @@ pub async fn peer_vfs_list(state: &AppState, raw_uri: &str, show_hidden: bool) -
             })
             .collect();
         return Ok(ListDirResponse {
-            uri: format_peer_uri(&node_id, ""),
+            uri: format_peer_uri(&node_id, "@drives"),
             parent_uri: None,
             focus_name: None,
             entries,
@@ -1330,6 +1417,16 @@ pub async fn mesh_machines_handler(
         drives: self_drives,
     }];
 
+    if state
+        .remote_p2p
+        .auth_context(None, None)
+        .await
+        .account_hash
+        .is_empty()
+    {
+        let _ = crate::suite::sync_remote_identity_once(&state).await;
+    }
+
     let devices_dir = state.vault.list_devices().unwrap_or_default();
     let sync_dash = state.sync.dashboard().await.ok();
     let sync_root = sync_dash
@@ -1339,18 +1436,56 @@ pub async fn mesh_machines_handler(
             if p.is_dir() { Some(p) } else { None }
         });
     let discovered = state.remote_p2p.discover_peers(sync_root.as_deref()).await;
-    let mut seen_nodes: HashSet<String> = HashSet::new();
-    if !self_node_id.is_empty() {
-        seen_nodes.insert(self_node_id.clone());
+    let mesh_records = state.remote_p2p.snapshot_mesh_records().await;
+    let role_assignments = state.vault.list_role_assignments().unwrap_or_default();
+
+    struct ProbeCandidate {
+        node_id: String,
+        name: String,
+        hostname: String,
+        os: String,
+        hint_transport: String,
+        rtt_ms: Option<u64>,
+        hint_online: bool,
     }
 
-    for peer in discovered {
-        if seen_nodes.contains(&peer.node_id) {
-            continue;
+    let mut candidates: std::collections::BTreeMap<String, ProbeCandidate> =
+        std::collections::BTreeMap::new();
+    let mut upsert_candidate = |c: ProbeCandidate| {
+        if c.node_id.is_empty() || c.node_id == self_node_id || !is_valid_iroh_node_id(&c.node_id)
+        {
+            return;
         }
-        seen_nodes.insert(peer.node_id.clone());
+        candidates
+            .entry(c.node_id.clone())
+            .and_modify(|ex| {
+                if !c.name.is_empty() && ex.name.is_empty() {
+                    ex.name = c.name.clone();
+                }
+                if !c.hostname.is_empty() && ex.hostname.is_empty() {
+                    ex.hostname = c.hostname.clone();
+                }
+                if !c.os.is_empty() && ex.os.is_empty() {
+                    ex.os = c.os.clone();
+                }
+                if ex.rtt_ms.is_none() {
+                    ex.rtt_ms = c.rtt_ms;
+                }
+                if c.hint_online {
+                    ex.hint_online = true;
+                }
+                if c.hint_transport == "lan" {
+                    ex.hint_transport = "lan".to_string();
+                }
+            })
+            .or_insert(c);
+    };
+
+    // 1. LAN UDP + .skillpass-remote-nodes/*.json discovered peers
+    for peer in discovered {
         let dev_meta = devices_dir.iter().find(|d| {
-            (!d.peer_id.is_empty() && d.peer_id == peer.node_id)
+            (!d.remote_node_id.is_empty() && d.remote_node_id == peer.node_id)
+                || (!d.peer_id.is_empty() && d.peer_id == peer.node_id)
                 || d.device_name.eq_ignore_ascii_case(&peer.device_name)
         });
         let display_name = dev_meta
@@ -1358,51 +1493,167 @@ pub async fn mesh_machines_handler(
             .filter(|s| !s.is_empty())
             .unwrap_or(&peer.device_name)
             .to_string();
-        let online = now.saturating_sub(peer.last_seen_ms) < 45_000;
-        let rtt_ms = sync_dash
-            .as_ref()
-            .and_then(|sd| {
-                sd.peers
-                    .iter()
-                    .find(|sp| sp.endpoint_id == peer.node_id || sp.device_name.eq_ignore_ascii_case(&peer.device_name))
-                    .and_then(|sp| sp.rtt_ms)
-            });
+        let rtt_ms = sync_dash.as_ref().and_then(|sd| {
+            sd.peers
+                .iter()
+                .find(|sp| {
+                    sp.endpoint_id == peer.node_id
+                        || sp.device_name.eq_ignore_ascii_case(&peer.device_name)
+                })
+                .and_then(|sp| sp.rtt_ms)
+        });
+        upsert_candidate(ProbeCandidate {
+            node_id: peer.node_id,
+            name: display_name,
+            hostname: peer.device_name,
+            os: peer.os,
+            hint_transport: peer.transport,
+            rtt_ms,
+            hint_online: now.saturating_sub(peer.last_seen_ms) < 45_000,
+        });
+    }
 
-        let mut drives = Vec::new();
-        let mut access_kind = "same_skillpass_id".to_string();
-        let mut connection_kind = if online {
-            if peer.transport == "lan" {
-                "lan".to_string()
-            } else {
-                "wan_p2p".to_string()
-            }
+    // 2. Static / VPN mesh records
+    for rec in mesh_records {
+        let dev_meta = devices_dir.iter().find(|d| {
+            (!d.remote_node_id.is_empty() && d.remote_node_id == rec.node_id)
+                || (!d.peer_id.is_empty() && d.peer_id == rec.node_id)
+                || (!rec.label.is_empty() && d.device_name.eq_ignore_ascii_case(&rec.label))
+        });
+        let display_name = dev_meta
+            .map(|d| d.custom_name.trim())
+            .filter(|s| !s.is_empty())
+            .or_else(|| (!rec.label.is_empty()).then_some(rec.label.as_str()))
+            .unwrap_or("Mesh Peer")
+            .to_string();
+        let hostname = if !rec.label.is_empty() {
+            rec.label
         } else {
-            "offline".to_string()
+            dev_meta
+                .map(|d| d.device_name.clone())
+                .unwrap_or_else(|| format!("mesh-{}", &rec.node_id[..8]))
         };
+        upsert_candidate(ProbeCandidate {
+            node_id: rec.node_id,
+            name: display_name,
+            hostname,
+            os: dev_meta.map(|d| d.os.clone()).unwrap_or_default(),
+            hint_transport: "lan".to_string(),
+            rtt_ms: None,
+            hint_online: true,
+        });
+    }
 
-        if online {
-            let p2p_c = state.remote_p2p.clone();
-            let nid = peer.node_id.clone();
-            if let Ok(Ok((pfs_resp, _, route))) = tokio::time::timeout(
-                Duration::from_millis(2500),
-                p2p_c.call_peer_fs(&nid, PeerFsRpcReq { op: PeerFsRpcOp::ListDrives }, Vec::new()),
+    // 3. SkillPass.space Cloud-synced devices with remote_node_id
+    for d in &devices_dir {
+        if d.device_name.eq_ignore_ascii_case(&self_name) {
+            continue;
+        }
+        let nid = d.remote_node_id.trim();
+        if !is_valid_iroh_node_id(nid) || nid == self_node_id {
+            continue;
+        }
+        let display_name = if !d.custom_name.trim().is_empty() {
+            d.custom_name.trim().to_string()
+        } else {
+            d.device_name.clone()
+        };
+        let rtt_ms = sync_dash.as_ref().and_then(|sd| {
+            sd.peers
+                .iter()
+                .find(|sp| {
+                    (!d.peer_id.is_empty() && sp.endpoint_id == d.peer_id)
+                        || sp.device_name.eq_ignore_ascii_case(&d.device_name)
+                })
+                .and_then(|sp| sp.rtt_ms)
+        });
+        upsert_candidate(ProbeCandidate {
+            node_id: nid.to_string(),
+            name: display_name,
+            hostname: d.device_name.clone(),
+            os: d.os.clone(),
+            hint_transport: "wan_p2p".to_string(),
+            rtt_ms,
+            hint_online: d.last_seen_ms > 0 && now.saturating_sub(d.last_seen_ms) < 5 * 60_000,
+        });
+    }
+
+    // 4. RolePass assignments referencing explicit 64-hex Iroh EndpointIds
+    for ra in &role_assignments {
+        for mid in &ra.machine_ids {
+            let trimmed = mid.trim();
+            if is_valid_iroh_node_id(trimmed) && trimmed != self_node_id {
+                upsert_candidate(ProbeCandidate {
+                    node_id: trimmed.to_string(),
+                    name: format!("RolePass ({})", &trimmed[..8]),
+                    hostname: trimmed.to_string(),
+                    os: String::new(),
+                    hint_transport: "wan_p2p".to_string(),
+                    rtt_ms: None,
+                    hint_online: false,
+                });
+            }
+        }
+    }
+
+    let mut seen_nodes: HashSet<String> = HashSet::new();
+    let mut seen_peer_ids: HashSet<String> = HashSet::new();
+    let mut seen_names: HashSet<String> = HashSet::new();
+    if !self_node_id.is_empty() {
+        seen_nodes.insert(self_node_id.clone());
+    }
+    seen_names.insert(self_name.trim().to_ascii_lowercase());
+
+    // Probe all candidate peers in parallel with 4s per-peer timeout
+    let mut join_set = tokio::task::JoinSet::new();
+    for (_k, cand) in candidates {
+        seen_nodes.insert(cand.node_id.clone());
+        seen_names.insert(cand.hostname.trim().to_ascii_lowercase());
+        if let Some(dm) = devices_dir.iter().find(|d| {
+            (!d.remote_node_id.is_empty() && d.remote_node_id == cand.node_id)
+                || d.device_name.eq_ignore_ascii_case(&cand.hostname)
+        }) {
+            if !dm.peer_id.trim().is_empty() {
+                seen_peer_ids.insert(dm.peer_id.trim().to_string());
+            }
+            seen_names.insert(dm.device_name.trim().to_ascii_lowercase());
+        }
+        let p2p_c = state.remote_p2p.clone();
+        join_set.spawn(async move {
+            let nid = cand.node_id.clone();
+            let probe = tokio::time::timeout(
+                Duration::from_millis(4000),
+                p2p_c.call_peer_fs(
+                    &nid,
+                    PeerFsRpcReq {
+                        op: PeerFsRpcOp::ListDrives,
+                    },
+                    Vec::new(),
+                ),
             )
-            .await
-            {
-                connection_kind = route;
+            .await;
+            (cand, probe)
+        });
+    }
+
+    while let Some(joined) = join_set.join_next().await {
+        let Ok((cand, probe)) = joined else { continue };
+        match probe {
+            Ok(Ok((pfs_resp, _, route))) => {
                 if pfs_resp.ok {
-                    access_kind = if pfs_resp.access_source == "rolepass" {
+                    let access_kind = if pfs_resp.access_source == "rolepass" {
                         "rolepass_grant".to_string()
                     } else {
                         "same_skillpass_id".to_string()
                     };
-                    drives = pfs_resp
+                    let nid = cand.node_id.clone();
+                    let drives = pfs_resp
                         .drives
                         .into_iter()
                         .map(|d| MeshMachineDriveDto {
                             id: d.id,
                             label: d.label,
-                            mount_path: d.mount_path.clone(),
+                            mount_path: clean_host_path(&d.mount_path),
                             uri: format_peer_uri(&nid, &d.mount_path),
                             total_bytes: d.total_bytes,
                             free_bytes: d.available_bytes,
@@ -1413,44 +1664,96 @@ pub async fn mesh_machines_handler(
                             expires_at_ms: d.expires_at_ms,
                         })
                         .collect();
+                    let conn_kind = if route.is_empty() {
+                        cand.hint_transport
+                    } else {
+                        route
+                    };
+                    machines.push(MeshMachinePickerDto {
+                        key: cand.node_id.clone(),
+                        node_id: cand.node_id,
+                        name: cand.name,
+                        hostname: cand.hostname,
+                        os: cand.os,
+                        is_self: false,
+                        online: true,
+                        connection_kind: conn_kind,
+                        rtt_ms: cand.rtt_ms,
+                        access_kind,
+                        pq_alg: PQ_TUNNEL_ALG.to_string(),
+                        drives,
+                    });
                 } else if pfs_resp.status_code == 403 {
-                    // Caller has no permission on this peer — skip it completely
+                    // Caller explicitly has no permission on this peer — omit it
                     continue;
+                } else {
+                    machines.push(MeshMachinePickerDto {
+                        key: cand.node_id.clone(),
+                        node_id: cand.node_id,
+                        name: cand.name,
+                        hostname: cand.hostname,
+                        os: cand.os,
+                        is_self: false,
+                        online: false,
+                        connection_kind: "offline".to_string(),
+                        rtt_ms: cand.rtt_ms,
+                        access_kind: "same_skillpass_id".to_string(),
+                        pq_alg: PQ_TUNNEL_ALG.to_string(),
+                        drives: Vec::new(),
+                    });
                 }
             }
+            _ => {
+                machines.push(MeshMachinePickerDto {
+                    key: cand.node_id.clone(),
+                    node_id: cand.node_id,
+                    name: cand.name,
+                    hostname: cand.hostname,
+                    os: cand.os,
+                    is_self: false,
+                    online: false,
+                    connection_kind: "offline".to_string(),
+                    rtt_ms: cand.rtt_ms,
+                    access_kind: "same_skillpass_id".to_string(),
+                    pq_alg: PQ_TUNNEL_ALG.to_string(),
+                    drives: Vec::new(),
+                });
+            }
         }
-
-        machines.push(MeshMachinePickerDto {
-            key: peer.node_id.clone(),
-            node_id: peer.node_id,
-            name: display_name,
-            hostname: peer.device_name,
-            os: peer.os,
-            is_self: false,
-            online,
-            connection_kind,
-            rtt_ms,
-            access_kind,
-            pq_alg: PQ_TUNNEL_ALG.to_string(),
-            drives,
-        });
     }
 
-    // Include offline devices from MonitorPass directory that have a peer_id
+    // 5. Remaining offline devices from Cloud directory (not yet publishing remote_node_id)
     for d in devices_dir {
-        if d.device_name.eq_ignore_ascii_case(&self_name) {
+        let norm_name = d.device_name.trim().to_ascii_lowercase();
+        if seen_names.contains(&norm_name) {
             continue;
         }
-        if !d.peer_id.is_empty() && seen_nodes.contains(&d.peer_id) {
+        if !d.remote_node_id.trim().is_empty() && seen_nodes.contains(d.remote_node_id.trim()) {
             continue;
         }
-        if !d.peer_id.is_empty() {
-            seen_nodes.insert(d.peer_id.clone());
+        if !d.peer_id.trim().is_empty()
+            && (seen_nodes.contains(d.peer_id.trim()) || seen_peer_ids.contains(d.peer_id.trim()))
+        {
+            continue;
+        }
+        seen_names.insert(norm_name);
+        if !d.peer_id.trim().is_empty() {
+            seen_peer_ids.insert(d.peer_id.trim().to_string());
         }
         machines.push(MeshMachinePickerDto {
-            key: if !d.peer_id.is_empty() { d.peer_id.clone() } else { d.device_name.clone() },
-            node_id: d.peer_id,
-            name: if !d.custom_name.trim().is_empty() { d.custom_name } else { d.device_name.clone() },
+            key: if !d.remote_node_id.is_empty() {
+                d.remote_node_id.clone()
+            } else if !d.peer_id.is_empty() {
+                d.peer_id.clone()
+            } else {
+                d.device_name.clone()
+            },
+            node_id: d.remote_node_id,
+            name: if !d.custom_name.trim().is_empty() {
+                d.custom_name
+            } else {
+                d.device_name.clone()
+            },
             hostname: d.device_name,
             os: d.os,
             is_self: false,
@@ -1462,6 +1765,13 @@ pub async fn mesh_machines_handler(
             drives: Vec::new(),
         });
     }
+
+    machines.sort_by(|a, b| {
+        b.is_self
+            .cmp(&a.is_self)
+            .then_with(|| b.online.cmp(&a.online))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
 
     {
         let mut guard = mesh_cache().write().await;
@@ -2315,7 +2625,72 @@ mod tests {
 
         let (n4, p4) = parse_peer_uri("peer://macnode/").unwrap();
         assert_eq!(n4, "macnode");
-        assert_eq!(p4, "");
+        assert_eq!(p4, "/");
+
+        let (n5, p5) = parse_peer_uri("peer://macnode/@drives").unwrap();
+        assert_eq!(n5, "macnode");
+        assert_eq!(p5, "@drives");
+
+        let (n6, p6) = parse_peer_uri("peer://macnode").unwrap();
+        assert_eq!(n6, "macnode");
+        assert_eq!(p6, "@drives");
+    }
+
+    #[test]
+    fn test_clean_host_path_windows_verbatim_and_bare_drive() {
+        assert_eq!(
+            clean_host_path(r"\\?\C:\Users\IstvánKerek"),
+            "C:/Users/IstvánKerek"
+        );
+        assert_eq!(clean_host_path("C:"), "C:/");
+        assert_eq!(clean_host_path("/D:/Work"), "D:/Work");
+        assert_eq!(clean_host_path(r"/?/E:\Media"), "E:/Media");
+    }
+
+    #[test]
+    fn test_peer_uri_root_vs_drives_and_parent() {
+        assert_eq!(
+            (
+                parse_peer_uri("peer://abc/").unwrap().1,
+                remote_parent("/"),
+            ),
+            ("/".to_string(), Some("@drives".to_string()))
+        );
+        assert_eq!(
+            (
+                parse_peer_uri("peer://abc/@drives").unwrap().1,
+                remote_parent("@drives"),
+            ),
+            ("@drives".to_string(), None)
+        );
+        assert_eq!(
+            (
+                parse_peer_uri("peer://abc").unwrap().1,
+                remote_parent(""),
+            ),
+            ("@drives".to_string(), None)
+        );
+        assert_eq!(
+            (
+                parse_peer_uri("peer://abc/C:/").unwrap().1,
+                remote_parent("C:/"),
+            ),
+            ("C:/".to_string(), Some("@drives".to_string()))
+        );
+        assert_eq!(
+            (
+                parse_peer_uri("peer://abc/C:/Users").unwrap().1,
+                remote_parent("C:/Users"),
+            ),
+            ("C:/Users".to_string(), Some("C:/".to_string()))
+        );
+        assert_eq!(format_peer_uri("abc", "/"), "peer://abc/");
+        assert_eq!(format_peer_uri("abc", ""), "peer://abc/@drives");
+        assert_eq!(format_peer_uri("abc", "@drives"), "peer://abc/@drives");
+        assert_eq!(
+            format_peer_uri("abc", r"\\?\C:\Users\Test"),
+            "peer://abc/C:/Users/Test"
+        );
     }
 
     #[test]

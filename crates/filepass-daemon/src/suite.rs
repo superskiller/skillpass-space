@@ -3865,7 +3865,7 @@ fn is_self_remote_peer(state: &AppState, peer: Option<&str>) -> bool {
     }
 }
 
-async fn sync_remote_identity_once(state: &AppState) -> (String, String, Option<PathBuf>) {
+pub(crate) async fn sync_remote_identity_once(state: &AppState) -> (String, String, Option<PathBuf>) {
     let auth_cfg = state.vault.get_skillpass_auth();
     let live_auth = state.auth.status().await;
     let dash = state.sync.dashboard().await.ok();
@@ -3956,6 +3956,56 @@ async fn sync_remote_identity_once(state: &AppState) -> (String, String, Option<
 
     if let Some(ref dir) = sync_dir {
         state.remote_p2p.publish_to_sync_dir(dir).await;
+    }
+
+    let remote_nid = state.remote_p2p.node_id().trim().to_string();
+    if !remote_nid.is_empty() {
+        let sync_peer_id = dash
+            .as_ref()
+            .map(|d| d.status.endpoint_id.clone())
+            .unwrap_or_default();
+        let vault_c = state.vault.clone();
+        let host_c = host_name.clone();
+        let rnid_c = remote_nid.clone();
+        let sub_c = eff_sub.to_string();
+        let email_c = eff_email.to_string();
+        let updated = tokio::task::spawn_blocking(move || -> bool {
+            let devs = vault_c.list_devices().unwrap_or_default();
+            let existing = devs
+                .iter()
+                .find(|d| d.device_name.eq_ignore_ascii_case(&host_c));
+            let already_ok = existing
+                .map(|d| d.remote_node_id == rnid_c && (sync_peer_id.is_empty() || d.peer_id == sync_peer_id))
+                .unwrap_or(false);
+            if already_ok {
+                return false;
+            }
+            let dev_slug = host_c
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+                .collect::<String>();
+            let id = existing
+                .map(|d| d.id.clone())
+                .unwrap_or_else(|| format!("dev-{}", dev_slug.trim_matches('-')));
+            let res = vault_c.upsert_device(&filepass_vault::DeviceDirectoryDto {
+                id,
+                device_name: host_c,
+                os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+                peer_id: sync_peer_id,
+                remote_node_id: rnid_c,
+                owner_sub: sub_c,
+                owner_email: email_c,
+                last_seen_ms: crate::now_unix_ms(),
+                updated_at_ms: 0,
+                ..Default::default()
+            });
+            res.is_ok()
+        })
+        .await
+        .unwrap_or(false);
+        if updated {
+            crate::schedule_superapp_cloud_sync(state);
+        }
     }
 
     (host_name, owner_label, sync_dir)
