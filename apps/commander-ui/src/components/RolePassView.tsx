@@ -475,6 +475,21 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
                         {trf("{0} látható modul", "{0} visible modules", [r.allowed_modules.length])}
                       </span>
                     </div>
+                    <div className="mp-spec-tile">
+                      <span className="mp-spec-label">{tr("AgentShield Hook Profil", "AgentShield Hook Profile")}</span>
+                      <strong>
+                        {r.id === "owner" || r.name.toLowerCase().includes("tulaj")
+                          ? tr("Standard / Egyéni", "Standard / Custom")
+                          : r.storage_actions.includes("write") || r.storage_actions.includes("delete")
+                            ? tr("Standard őr (HITL)", "Standard Guard (HITL)")
+                            : tr("Szigorú őr (Strict)", "Strict Guard")}
+                      </strong>
+                      <span className="muted-sm">
+                        {r.ai_model_allowed
+                          ? tr("Lean kontextus alapértelmezett", "Lean context default")
+                          : tr("AI végrehajtás tiltva", "AI execution disabled")}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );

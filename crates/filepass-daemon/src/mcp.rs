@@ -481,12 +481,32 @@ pub struct AgentScopePolicyDto {
     pub require_human_approval: bool,
     #[serde(default = "default_true_gov")]
     pub pii_redaction_enforced: bool,
+    #[serde(default = "default_hook_profile")]
+    pub hook_profile: String,
+    #[serde(default = "default_context_profile")]
+    pub context_profile: String,
+    #[serde(default = "default_max_context_skills")]
+    pub max_context_skills: u32,
+    #[serde(default)]
+    pub role_id: String,
     #[serde(default)]
     pub updated_at_ms: u64,
 }
 
 fn default_true_gov() -> bool {
     true
+}
+
+fn default_hook_profile() -> String {
+    "standard".to_string()
+}
+
+fn default_context_profile() -> String {
+    "lean".to_string()
+}
+
+fn default_max_context_skills() -> u32 {
+    8
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -734,6 +754,42 @@ pub async fn validate_mcp_file_access(
 async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Value> {
     let vault = state.vault.clone();
     let agent_id_opt = args.get("agent_id").and_then(|v| v.as_str());
+    let base_dir = updater_base_dir(state);
+    let hook_profile = {
+        let gov = load_agent_governance(&base_dir);
+        agent_id_opt
+            .and_then(|aid| gov.policies.iter().find(|p| p.agent_id == aid))
+            .map(|p| p.hook_profile.clone())
+            .unwrap_or_else(|| "standard".to_string())
+    };
+    let args_str = serde_json::to_string(args).unwrap_or_default();
+    let risk = crate::ecc_shield::assess_tool_risk(name, &args_str, &hook_profile);
+    let _ = crate::ecc_shield::record_risk_event(
+        &base_dir,
+        agent_id_opt.unwrap_or("mcp-client"),
+        &risk,
+        &args_str,
+    );
+    if risk.suggested_action == "block" {
+        crate::record_audit_event(
+            state,
+            "agent_tool_risk_blocked",
+            name,
+            json!({
+                "agent_id": agent_id_opt.unwrap_or("mcp-client"),
+                "hook_profile": risk.hook_profile,
+                "score": risk.score,
+                "reasons": risk.reasons,
+            }),
+        )
+        .await;
+        anyhow::bail!(
+            "Blocked by AgentShield risk gate (profile={}, score={:.2}): {}",
+            risk.hook_profile,
+            risk.score,
+            risk.reasons.join(", ")
+        );
+    }
     match name {
         "skillpass_list_files" => {
             let uri = arg_str(args, "uri")?;
@@ -1608,6 +1664,14 @@ pub struct UpsertAgentPolicyReq {
     pub require_human_approval: bool,
     #[serde(default = "default_true_gov")]
     pub pii_redaction_enforced: bool,
+    #[serde(default = "default_hook_profile")]
+    pub hook_profile: String,
+    #[serde(default = "default_context_profile")]
+    pub context_profile: String,
+    #[serde(default = "default_max_context_skills")]
+    pub max_context_skills: u32,
+    #[serde(default)]
+    pub role_id: String,
 }
 
 #[derive(Deserialize)]
@@ -1695,6 +1759,14 @@ pub async fn agent_policy_upsert_handler(
         allow_write: req.allow_write,
         require_human_approval: req.require_human_approval,
         pii_redaction_enforced: req.pii_redaction_enforced,
+        hook_profile: crate::ecc_shield::normalize_hook_profile(&req.hook_profile).to_string(),
+        context_profile: if req.context_profile.trim().eq_ignore_ascii_case("full") {
+            "full".to_string()
+        } else {
+            "lean".to_string()
+        },
+        max_context_skills: req.max_context_skills.clamp(1, 64),
+        role_id: req.role_id.trim().to_string(),
         updated_at_ms: now_unix_ms(),
     };
     let base_dir = updater_base_dir(&state);

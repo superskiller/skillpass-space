@@ -1,15 +1,24 @@
 import type {
   AgentApprovalRequestDto,
   AgentBlueprintDto,
+  AgentBundleDto,
   AgentContactMetaDto,
+  AgentControlSessionDto,
   AgentDto,
   AgentGovernanceResponseDto,
+  AgentHarnessEvalDto,
   AgentMarketplaceItemDto,
   AgentProtocolDto,
   AgentScopePolicyDto,
   AgentSessionDto,
+  AgentSessionLogDto,
+  AgentShieldReportDto,
   AgentSquadDto,
   AgentWorkflowDto,
+  BrainInstinctDto,
+  BrainMemoryEntryDto,
+  ToolRiskAssessmentDto,
+  ToolRiskEventDto,
   AndroidDeviceDiagnostics,
   AnonimCapabilitiesDto,
   AnonimEntityLinkDto,
@@ -2885,6 +2894,10 @@ export const api = {
     allow_write: boolean;
     require_human_approval: boolean;
     pii_redaction_enforced: boolean;
+    hook_profile?: string;
+    context_profile?: string;
+    max_context_skills?: number;
+    role_id?: string;
   }) =>
     apiFetch<{ ok: boolean; policy: AgentScopePolicyDto; policies: AgentScopePolicyDto[] }>(
       "/api/agents/governance/policies",
@@ -2921,6 +2934,230 @@ export const api = {
     }>(`/api/agents/governance/approvals/${encodeURIComponent(id)}/decide`, {
       method: "POST",
       body: JSON.stringify({ decision }),
+    }),
+  // ECC AgentShield, Risk Scorer, Control-Plane, Harness Evals & Bundles
+  runAgentShieldScan: (extra_roots: string[] = []) =>
+    apiFetch<AgentShieldReportDto>("/api/agents/shield/scan", {
+      method: "POST",
+      body: JSON.stringify({ extra_roots }),
+    }),
+  getAgentShieldLast: () =>
+    apiFetch<{ report: AgentShieldReportDto | null; recent_risk_events: ToolRiskEventDto[] }>(
+      "/api/agents/shield/last"
+    ),
+  evaluateAgentToolRisk: (req: {
+    agent_id?: string;
+    tool_name: string;
+    args_summary?: string;
+    hook_profile?: string;
+    record?: boolean;
+  }) =>
+    apiFetch<{ assessment: ToolRiskAssessmentDto; event?: ToolRiskEventDto | null }>(
+      "/api/agents/risk/evaluate",
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  listAgentControlSessions: () =>
+    apiFetch<{ sessions: AgentControlSessionDto[] }>("/api/agents/control/sessions"),
+  createAgentControlSession: (req: {
+    agent_id: string;
+    agent_name?: string;
+    workspace_id?: string;
+    title: string;
+    task_prompt?: string;
+    hook_profile?: string;
+    context_profile?: string;
+    worktree_path?: string;
+    config_json?: string;
+  }) =>
+    apiFetch<{ ok: boolean; session: AgentControlSessionDto }>("/api/agents/control/sessions", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  controlSessionAction: (
+    id: string,
+    req: { action: string; log_content?: string; log_kind?: string; risk_score?: number }
+  ) =>
+    apiFetch<{ ok: boolean; session?: AgentControlSessionDto; log?: AgentSessionLogDto }>(
+      `/api/agents/control/sessions/${encodeURIComponent(id)}/action`,
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  getAgentControlSessionLogs: (id: string, afterSeq = 0, limit = 100) =>
+    apiFetch<{ logs: AgentSessionLogDto[]; next_cursor: number }>(
+      `/api/agents/control/sessions/${encodeURIComponent(id)}/logs?after_seq=${afterSeq}&limit=${limit}`
+    ),
+  listAgentHarnessEvals: (agentId?: string) =>
+    apiFetch<{ evals: AgentHarnessEvalDto[] }>(
+      `/api/agents/harness-evals${agentId ? `?agent_id=${encodeURIComponent(agentId)}` : ""}`
+    ),
+  recordAgentHarnessEval: (req: {
+    agent_id: string;
+    config_json: string;
+    baseline_sha256?: string;
+    trace_ref?: string;
+    evidence_ref?: string;
+    score_candidate: number;
+    score_baseline: number;
+  }) =>
+    apiFetch<{ ok: boolean; eval: AgentHarnessEvalDto }>("/api/agents/harness-evals", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  activateAgentHarnessEval: (id: string) =>
+    apiFetch<{ ok: boolean; eval: AgentHarnessEvalDto }>(
+      `/api/agents/harness-evals/${encodeURIComponent(id)}/activate`,
+      { method: "POST" }
+    ),
+  exportAgentBundle: (req: {
+    agent_id?: string;
+    name?: string;
+    description?: string;
+    instructions?: string;
+    hook_profile?: string;
+    context_profile?: string;
+  }) =>
+    apiFetch<AgentBundleDto>("/api/agents/bundles/export", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  importAgentBundle: (req: {
+    name?: string;
+    skill_md: string;
+    agent_yaml?: string;
+    source?: string;
+    author?: string;
+    workspace_id?: string;
+  }) =>
+    apiFetch<{
+      ok: boolean;
+      memory_entry: BrainMemoryEntryDto;
+      shield_report: AgentShieldReportDto;
+    }>("/api/agents/bundles/import", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  // BrainPass Memory Vault v2 & Continuous Learning v2.1 Instincts
+  listBrainMemory: (params?: {
+    q?: string;
+    scope?: string;
+    kind?: string;
+    trust?: string;
+    status?: string;
+    workspace_id?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.scope && params.scope !== "all") qs.set("scope", params.scope);
+    if (params?.kind && params.kind !== "all") qs.set("kind", params.kind);
+    if (params?.trust && params.trust !== "all") qs.set("trust", params.trust);
+    if (params?.status && params.status !== "all") qs.set("status", params.status);
+    if (params?.workspace_id) qs.set("workspace_id", params.workspace_id);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const s = qs.toString();
+    return apiFetch<{ items: BrainMemoryEntryDto[]; truncated_by_budget: boolean }>(
+      `/api/brain/memory${s ? `?${s}` : ""}`
+    );
+  },
+  createBrainMemory: (req: {
+    title: string;
+    kind?: string;
+    scope?: string;
+    workspace_id?: string;
+    tags?: string[];
+    body_markdown: string;
+    source?: string;
+    author?: string;
+  }) =>
+    apiFetch<{ ok: boolean; item: BrainMemoryEntryDto; injection_warnings: string[] }>(
+      "/api/brain/memory",
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  supersedeBrainMemory: (
+    id: string,
+    req: {
+      title: string;
+      kind?: string;
+      scope?: string;
+      workspace_id?: string;
+      tags?: string[];
+      body_markdown: string;
+    }
+  ) =>
+    apiFetch<{ ok: boolean; superseded: BrainMemoryEntryDto; item: BrainMemoryEntryDto }>(
+      `/api/brain/memory/${encodeURIComponent(id)}/supersede`,
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  reviewBrainMemory: (id: string, decision: "reviewed" | "rejected", reviewer?: string) =>
+    apiFetch<{ ok: boolean; item: BrainMemoryEntryDto }>(
+      `/api/brain/memory/${encodeURIComponent(id)}/review`,
+      {
+        method: "POST",
+        body: JSON.stringify({ decision, reviewer: reviewer || "owner" }),
+      }
+    ),
+  listBrainInstincts: (params?: {
+    scope?: string;
+    project_id?: string;
+    domain?: string;
+    status?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.scope && params.scope !== "all") qs.set("scope", params.scope);
+    if (params?.project_id) qs.set("project_id", params.project_id);
+    if (params?.domain && params.domain !== "all") qs.set("domain", params.domain);
+    if (params?.status && params.status !== "all") qs.set("status", params.status);
+    const s = qs.toString();
+    return apiFetch<{ items: BrainInstinctDto[] }>(`/api/brain/instincts${s ? `?${s}` : ""}`);
+  },
+  createBrainInstinct: (req: {
+    trigger_pattern: string;
+    action_guidance: string;
+    domain?: string;
+    scope?: string;
+    project_id?: string;
+    project_name?: string;
+    confidence?: number;
+  }) =>
+    apiFetch<{ ok: boolean; item: BrainInstinctDto }>("/api/brain/instincts", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  reinforceBrainInstinct: (id: string, positive: boolean, project_id?: string) =>
+    apiFetch<{ ok: boolean; item: BrainInstinctDto }>(
+      `/api/brain/instincts/${encodeURIComponent(id)}/reinforce`,
+      {
+        method: "POST",
+        body: JSON.stringify({ positive, project_id: project_id || "" }),
+      }
+    ),
+  promoteBrainInstinct: (id: string, target: "global" | "skill" = "global") =>
+    apiFetch<{ ok: boolean; item: BrainInstinctDto }>(
+      `/api/brain/instincts/${encodeURIComponent(id)}/promote`,
+      {
+        method: "POST",
+        body: JSON.stringify({ target }),
+      }
+    ),
+  deleteBrainInstinct: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/brain/instincts/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  extractBrainInstincts: (project_id?: string, project_name?: string) =>
+    apiFetch<{ ok: boolean; extracted: BrainInstinctDto[] }>("/api/brain/instincts/extract", {
+      method: "POST",
+      body: JSON.stringify({ project_id: project_id || "", project_name: project_name || "" }),
     }),
   // MonitorPass LAN Remote Edit + RolePass 4D Matrix + ConnectPass
   remoteUpdateMonitorPeer: (

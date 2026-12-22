@@ -39,6 +39,7 @@ import type {
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
+import { BrainMemoryInstinctsPanel } from "./BrainMemoryInstinctsPanel";
 
 interface BrainPassViewProps {
   isMobile?: boolean;
@@ -53,7 +54,7 @@ interface BrainPassViewProps {
   }) => void;
 }
 
-type BrainTab = "search" | "ingest" | "scope" | "automation";
+type BrainTab = "search" | "ingest" | "memory" | "instincts" | "scope" | "automation";
 type SourceFilter =
   | "all"
   | "local_file"
@@ -465,6 +466,8 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
           [
             ["search", trf("Kereső & Tudásbázis ({0})", "Knowledge Search ({0})", [docs.length])],
             ["ingest", tr("Adatbegyűjtés (Ingest)", "Multi-Source Ingest")],
+            ["memory", tr("Memory Vault", "Memory Vault")],
+            ["instincts", tr("Ösztönök (Tanulás)", "Instincts (Learning)")],
             ["scope", tr("Agent & RolePass Szimulátor", "Agent & Role Scopes")],
             ["automation", tr("Ütemező & GDPR Audit", "Scheduler & GDPR Audit")],
           ] as [BrainTab, string][]
@@ -823,6 +826,11 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
               </div>
             </form>
           </div>
+        ) : tab === "memory" || tab === "instincts" ? (
+          <BrainMemoryInstinctsPanel
+            mode={tab}
+            onShowToast={onShowToast}
+          />
         ) : tab === "scope" ? (
           <div className="vault-list">
             <div className="sp-surface-card">

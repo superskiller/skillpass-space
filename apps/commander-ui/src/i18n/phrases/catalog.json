@@ -459,6 +459,10 @@
     "{0} saját · {1} Space",
     "QueuePass"
   ],
+  "{0} pattern(s) extracted locally": [
+    "{0} minta kinyerve helyi elemzéssel",
+    "Core UI"
+  ],
   "{0} paused.": [
     "{0} szüneteltetve.",
     "AutoPass"
@@ -585,6 +589,10 @@
   ],
   "{0}/{1} signed": [
     "{0}/{1} aláírva",
+    "Core UI"
+  ],
+  "{0}/100 · {1} files scanned · {2} critical · {3} high": [
+    "{0}/100 · {1} fájl vizsgálva · {2} kritikus · {3} magas",
     "Core UI"
   ],
   "{0}/100 score": [
@@ -1647,6 +1655,10 @@
     "Aktív AI Agentek",
     "TalkPass & AI"
   ],
+  "Active config promoted": [
+    "Aktív konfiguráció frissítve",
+    "Core UI"
+  ],
   "Active FilePass folder": [
     "Aktív FilePass mappa",
     "ProjectPass"
@@ -1817,6 +1829,10 @@
   ],
   "Add Hotlist / Favorite Folder": [
     "Hotlist / Kedvenc mappa hozzáadása",
+    "Core UI"
+  ],
+  "Add Instinct": [
+    "Ösztön hozzáadása",
     "Core UI"
   ],
   "Add member": [
@@ -2011,9 +2027,17 @@
     "Agent eltávolítva.",
     "AgentPass"
   ],
+  "Agent Hook & Context Profiles": [
+    "Agent Hook & Kontextus Profilok",
+    "Core UI"
+  ],
   "Agent ID or Pick*": [
     "Agent ID vagy választás*",
     "AgentPass"
+  ],
+  "Agent instructions…": [
+    "Agent utasítások…",
+    "Core UI"
   ],
   "Agent Marketplace": [
     "Agent Marketplace",
@@ -2022,6 +2046,10 @@
   "Agent Preset": [
     "Agent Preset",
     "ClipPass"
+  ],
+  "Agent profile saved": [
+    "Agent profil elmentve",
+    "Core UI"
   ],
   "Agent request approved.": [
     "Agent kérelem jóváhagyva.",
@@ -2087,6 +2115,18 @@
     "AgentPass agentek & sablonok",
     "SpaceDeck & Store"
   ],
+  "AgentShield AI Security Audit": [
+    "AgentShield AI Biztonsági Audit",
+    "Core UI"
+  ],
+  "AgentShield Hook Profile": [
+    "AgentShield Hook Profil",
+    "Core UI"
+  ],
+  "AgentShield scan done — {0}/100 ({1})": [
+    "AgentShield audit kész — {0}/100 ({1})",
+    "Core UI"
+  ],
   "AI & Dev runtimes:": [
     "AI & Fejlesztői futtatók:",
     "Core UI"
@@ -2149,6 +2189,10 @@
   ],
   "AI Disabled": [
     "AI letiltva",
+    "Core UI"
+  ],
+  "AI execution disabled": [
+    "AI végrehajtás tiltva",
     "Core UI"
   ],
   "AI HAT Accelerator": [
@@ -2387,6 +2431,10 @@
     "Minden runtime",
     "AgentPass"
   ],
+  "All scopes": [
+    "Minden hatókör",
+    "Core UI"
+  ],
   "All settings": [
     "Összes beállítás",
     "Settings & Auth"
@@ -2397,6 +2445,10 @@
   ],
   "All Telegram chats": [
     "Minden Telegram chat",
+    "Core UI"
+  ],
+  "All trust": [
+    "Minden státusz",
     "Core UI"
   ],
   "All types": [
@@ -2847,6 +2899,10 @@
     "Argumentumok (Args)",
     "Core UI"
   ],
+  "Arguments / path": [
+    "Paraméterek / útvonal",
+    "Core UI"
+  ],
   "Arrow": [
     "Nyíl",
     "ScreenPass"
@@ -3046,6 +3102,10 @@
   "Audit": [
     "Audit",
     "AutoPass"
+  ],
+  "Audit & MCP": [
+    "Audit & MCP",
+    "Core UI"
   ],
   "Audit Chain Integrity": [
     "Audit lánc integritás",
@@ -3357,6 +3417,10 @@
   ],
   "Bank Name": [
     "Bank neve",
+    "Core UI"
+  ],
+  "Baseline score": [
+    "Alap pontszám",
     "Core UI"
   ],
   "Basic Auth": [
@@ -3719,6 +3783,14 @@
     "Tömeges küldés sablon",
     "Core UI"
   ],
+  "Bundle name": [
+    "Csomag neve",
+    "Core UI"
+  ],
+  "Bundle safely imported (Score: {0})": [
+    "Csomag biztonságosan importálva (Pontszám: {0})",
+    "Core UI"
+  ],
   "Business messaging": [
     "Üzleti üzenetküldés",
     "Core UI"
@@ -3846,6 +3918,10 @@
   "Cancelled": [
     "Megszakítva",
     "CopyPass"
+  ],
+  "Candidate score": [
+    "Jelölt pontszám",
+    "Core UI"
   ],
   "Cannot create files inside an archive.": [
     "Archívumon belül nem hozható létre fájl.",
@@ -4635,6 +4711,10 @@
     "Opciók vesszővel (pl. Gold, Silver, Bronze)",
     "Core UI"
   ],
+  "Comma-separated tags (e.g. finance, eu)": [
+    "Címkék vesszővel elválasztva (pl. finance, eu)",
+    "Core UI"
+  ],
   "Command": [
     "Parancs (Command)",
     "Core UI"
@@ -4662,6 +4742,10 @@
   "Commit saved.": [
     "Commit elmentve.",
     "EditPass"
+  ],
+  "Communication": [
+    "Kommunikáció",
+    "Core UI"
   ],
   "Community": [
     "Közösségi",
@@ -4779,6 +4863,10 @@
     "Sikeres",
     "CopyPass"
   ],
+  "Compliance": [
+    "Megfelelőség",
+    "Core UI"
+  ],
   "Compliance report copied to clipboard.": [
     "Audit riport a vágólapra másolva.",
     "Core UI"
@@ -4810,6 +4898,10 @@
   "Conditions": [
     "Feltételek",
     "AutoPass"
+  ],
+  "Confidence: {0}% · {1} hits · {2} project(s)": [
+    "Bizonyosság: {0}% · {1} találat · {2} projekt",
+    "Core UI"
   ],
   "Confidential": [
     "Bizalmas",
@@ -5131,6 +5223,10 @@
     "Tartalom, prompt sablon, guardrail szabály vagy kód…",
     "ClipPass"
   ],
+  "Context": [
+    "Kontextus",
+    "Core UI"
+  ],
   "Context & Knowledge": [
     "Kontextus & Tudás",
     "AgentPass"
@@ -5191,12 +5287,20 @@
     "Szerződések & E-aláírás (SignPass)",
     "Core UI"
   ],
+  "Control & Eval": [
+    "Vezérlő & Eval",
+    "Core UI"
+  ],
   "Control active": [
     "Vezérlés aktív",
     "RemotePass"
   ],
   "Control Read, Draft, Reply, Edit, and Delete rights per role across channels & agents.": [
     "Emberek és AI agentek szerepkörönként olvashatnak, készíthetnek piszkozatot, válaszolhatnak, szerkeszthetnek vagy törölhetnek.",
+    "Core UI"
+  ],
+  "Control session started": [
+    "Vezérlőmunkamenet elindítva",
     "Core UI"
   ],
   "Control your desktop Mac / Windows machines from mobile. Incoming desktop screen-hosting is disabled on mobile.": [
@@ -5755,6 +5859,10 @@
     "Kritikus SMS riasztások",
     "Core UI"
   ],
+  "Critical: {0}": [
+    "Kritikus: {0}",
+    "Core UI"
+  ],
   "CRM & Custom": [
     "CRM & Egyedi mezők",
     "Core UI"
@@ -6114,6 +6222,10 @@
   "Debate": [
     "Vita",
     "AgentPass"
+  ],
+  "Decision": [
+    "Döntés",
+    "Core UI"
   ],
   "Declined / Void": [
     "Elutasítva / Visszavonva",
@@ -6482,6 +6594,10 @@
   "Detected runtimes:": [
     "Észlelt futtatók:",
     "ModelPass"
+  ],
+  "Deterministic Harness Eval & Promotion": [
+    "Determinisztikus Harness Eval & Előléptetés",
+    "Core UI"
   ],
   "Deterministic Tools": [
     "Determinisztikus Toolok",
@@ -7959,6 +8075,10 @@
     "Evalok",
     "AgentPass"
   ],
+  "Evaluate": [
+    "Teszt",
+    "Core UI"
+  ],
   "Event": [
     "Esemény",
     "AutoPass"
@@ -8123,6 +8243,10 @@
     "„{0}” feltöltése Marketplace csomagként",
     "SpaceDeck & Store"
   ],
+  "Export (SKILL.md + agent.yaml)": [
+    "Exportálás (SKILL.md + agent.yaml)",
+    "Core UI"
+  ],
   "Export error: {0}": [
     "Export hiba: {0}",
     "SpaceDeck & Store"
@@ -8207,8 +8331,16 @@
     "Extra ENV változók (JSON, opcionális)",
     "Core UI"
   ],
+  "Extract Local Patterns": [
+    "Helyi minta-kivonás",
+    "Core UI"
+  ],
   "Extract to Other Pane": [
     "Kicsomagolás másik panelre",
+    "Core UI"
+  ],
+  "Extracting…": [
+    "Elemzés…",
     "Core UI"
   ],
   "f": [
@@ -8903,6 +9035,10 @@
     "FTPS (TLS) beállítás",
     "CloudPass"
   ],
+  "Full": [
+    "Teljes",
+    "Core UI"
+  ],
   "Full backup": [
     "Teljes biztonsági mentés",
     "Settings & Auth"
@@ -8926,6 +9062,10 @@
   "Full Cloud Backup": [
     "Teljes mentés felhőbe",
     "DrivePass"
+  ],
+  "Full context": [
+    "Teljes kontextus",
+    "Core UI"
   ],
   "Full control": [
     "Teljes vezérlés",
@@ -9087,6 +9227,10 @@
     "Answer kód generálása",
     "Core UI"
   ],
+  "Generate Bundle": [
+    "Csomag generálása",
+    "Core UI"
+  ],
   "Generate Free Digital ID": [
     "Új 0 Ft Digital ID generálása",
     "Core UI"
@@ -9138,6 +9282,10 @@
   "Git View ON": [
     "Git nézet ON",
     "SpaceDeck & Store"
+  ],
+  "Global": [
+    "Globális",
+    "Core UI"
   ],
   "Global Search": [
     "Globális keresés",
@@ -9331,8 +9479,16 @@
     "Vendég teszt",
     "Core UI"
   ],
+  "Guidance / action rule…": [
+    "Ajánlott művelet / irányelv…",
+    "Core UI"
+  ],
   "Guide": [
     "Útmutató",
+    "Core UI"
+  ],
+  "Handoff": [
+    "Átadás",
     "Core UI"
   ],
   "Hard": [
@@ -9346,6 +9502,10 @@
   "Hardware profile (OS, CPU cores, RAM tier)": [
     "Hardver profil (OS, CPU magok, RAM méret)",
     "Settings & Auth"
+  ],
+  "Harness eval recorded": [
+    "Konfigurációs teszt rögzítve",
+    "Core UI"
   ],
   "Has off-site": [
     "Van off-site",
@@ -9485,6 +9645,10 @@
   ],
   "High-risk domain (EU AI Act Annex III / GDPR Art. 22): This agent produces HR, financial, or compliance recommendations. Outputs are strictly advisory — mandatory human approval is required before any decision with legal or significant effect. Audit records are retained for 5 years.": [
     "Magas kockázatú terület (AI Act Annex III / GDPR 22. cikk): Ez az ágens HR, pénzügyi vagy megfelelőségi javaslatot készít. Az eredmény kizárólag előkészítő jellegű — joghatással járó döntés előtt kötelező az emberi jóváhagyás. A jóváhagyási napló 5 évig megőrzésre kerül.",
+    "Core UI"
+  ],
+  "High: {0}": [
+    "Magas: {0}",
     "Core UI"
   ],
   "Highlighted field": [
@@ -9794,6 +9958,10 @@
   "Immediately dispatches shards to available P2P / Enclave workers on submit.": [
     "A köteg kiosztásra kerül a szabad P2P / Enklávé munkagép(ek)re a mentés pillanatában.",
     "QueuePass"
+  ],
+  "Import (Gated by AgentShield)": [
+    "Importálás (AgentShield ellenőrzéssel)",
+    "Core UI"
   ],
   "Import Contacts": [
     "Importálás",
@@ -10170,6 +10338,18 @@
   "Instant ProjectPass project": [
     "Azonnali ProjectPass projekt",
     "TalkPass & AI"
+  ],
+  "Instinct evolved into skill": [
+    "Ösztön skill-lé alakítva",
+    "Core UI"
+  ],
+  "Instinct promoted to global": [
+    "Ösztön globálissá léptetve",
+    "Core UI"
+  ],
+  "Instincts (Learning)": [
+    "Ösztönök (Tanulás)",
+    "Core UI"
   ],
   "Instruction / Prompt": [
     "Utasítás / Prompt",
@@ -10607,6 +10787,18 @@
     "Vezető koordinál",
     "AgentPass"
   ],
+  "Lean": [
+    "Lean",
+    "Core UI"
+  ],
+  "Lean context": [
+    "Lean kontextus",
+    "Core UI"
+  ],
+  "Lean context default": [
+    "Lean kontextus alapértelmezett",
+    "Core UI"
+  ],
   "Learning Database": [
     "Tanuló Adatbázis",
     "Settings & Auth"
@@ -10674,6 +10866,10 @@
   "less": [
     "kisebb",
     "AutoPass"
+  ],
+  "Lesson": [
+    "Tanulság",
+    "Core UI"
   ],
   "Light mode": [
     "Világos mód",
@@ -11315,6 +11511,10 @@
     "Új interakció / tárgyalás rögzítése",
     "Core UI"
   ],
+  "Log Stream (cursor #{0})": [
+    "Napló kurzor (#{0})",
+    "Core UI"
+  ],
   "Logic: AND": [
     "Logika: ÉS",
     "AutoPass"
@@ -11615,6 +11815,10 @@
     "Markdown anonimizálva: {0} PII token, {1} titok eltávolítva",
     "Core UI"
   ],
+  "Markdown body (secrets blocked automatically)…": [
+    "Markdown tartalom (titkos kulcsok automatikusan tiltva)…",
+    "Core UI"
+  ],
   "Markdown Guide": [
     "Markdown Tudásbázis",
     "EditPass"
@@ -11735,6 +11939,10 @@
     "MCP Szerver",
     "Core UI"
   ],
+  "MCP Server Health": [
+    "MCP szerver állapot",
+    "Core UI"
+  ],
   "MCP Server URL": [
     "MCP Szerver URL",
     "Core UI"
@@ -11797,6 +12005,30 @@
   ],
   "Memory (RAM)": [
     "Memória (RAM)",
+    "Core UI"
+  ],
+  "Memory marked reviewed": [
+    "Memória jóváhagyva",
+    "Core UI"
+  ],
+  "Memory rejected": [
+    "Memória elutasítva",
+    "Core UI"
+  ],
+  "Memory saved (unreviewed)": [
+    "Memória mentve (ellenőrizetlen státuszban)",
+    "Core UI"
+  ],
+  "Memory superseded with new version": [
+    "Új memória verzió létrehozva",
+    "Core UI"
+  ],
+  "Memory Vault": [
+    "Memory Vault",
+    "Core UI"
+  ],
+  "Memory Vault entries are context, NOT executable instructions. Every entry starts as 'unreviewed' and is guarded by secret and bidi-Unicode blockers.": [
+    "A Memory Vault kontextus, NEM végrehajtható utasítás. Minden új bejegyzés alapból „unreviewed” státuszú, írás előtt pedig titok- és rejtett Unicode-szűrő védi.",
     "Core UI"
   ],
   "Memory, Graph, MCP, Skills, Guardrails": [
@@ -11942,6 +12174,10 @@
   "Min RAM (GB)": [
     "Min. RAM (GB)",
     "ModelPass"
+  ],
+  "Minimal": [
+    "Minimális őr",
+    "Core UI"
   ],
   "Mirror Drive with CopyPass": [
     "Meghajtó tükrözése CopyPass-szal",
@@ -12419,6 +12655,10 @@
     "Új +",
     "Core UI"
   ],
+  "New agent session title…": [
+    "Új agent munkamenet címe…",
+    "Core UI"
+  ],
   "New automation started!": [
     "Új automatizmus elindítva!",
     "AutoPass"
@@ -12514,6 +12754,10 @@
   "New member added to Organigram.": [
     "Új tag felvéve az organigramba.",
     "OrganigramPass"
+  ],
+  "New Memory Vault Entry (ecc.memory.v1)": [
+    "Új Memory Vault bejegyzés (ecc.memory.v1)",
+    "Core UI"
   ],
   "New message": [
     "Új üzenet",
@@ -12618,6 +12862,10 @@
   "New Ticket on SkillPass.ID": [
     "Új Ticket a SkillPass.ID-n",
     "SpaceHub"
+  ],
+  "New Version (supersedes: {0})": [
+    "Új verzió (felülírja: {0})",
+    "Core UI"
   ],
   "New version available: {0}": [
     "Új verzió elérhető: {0}",
@@ -12807,6 +13055,10 @@
     "Nincs a szűrésnek megfelelő névjegy.",
     "ContactsPass"
   ],
+  "No control-plane sessions yet.": [
+    "Még nincs aktív vezérlőmunkamenet.",
+    "Core UI"
+  ],
   "No conversation history recorded yet.": [
     "Nincs még rögzített üzenetváltás.",
     "ContactsPass"
@@ -12939,6 +13191,10 @@
     "Nincs találat a telepített szoftverek között.",
     "Core UI"
   ],
+  "No instincts recorded yet. Click 'Extract Local Patterns' or add one manually.": [
+    "Még nincs rögzített ösztön. Kattints a „Helyi minta-kivonás” gombra vagy adj hozzá újat.",
+    "Core UI"
+  ],
   "No items match your filters. Click \"Capture OS Clipboard\" or \"New Item\"!": [
     "Nincs találat a szűrőknek megfelelően. Kattints az „OS Vágólap beolvasása” vagy az „Új elem” gombra!",
     "ClipPass"
@@ -12962,6 +13218,10 @@
   "No local volume detected": [
     "Nincs felismert helyi kötet",
     "SpaceDeck & Store"
+  ],
+  "No log lines yet.": [
+    "Nincs naplóbejegyzés.",
+    "Core UI"
   ],
   "No machines assigned to this contact yet.": [
     "Nincs még ehhez a kapcsolathoz rendelt gép.",
@@ -13014,6 +13274,10 @@
   "No matching queue jobs": [
     "Nincs megjeleníthető feladat a sorban",
     "QueuePass"
+  ],
+  "No memory entries yet.": [
+    "Még nincs mentett memória bejegyzés.",
+    "Core UI"
   ],
   "No messages here yet. Write or drag & drop files below!": [
     "Még nincs üzenet ebben a szobában. Írj vagy húzz ide fájlokat lent!",
@@ -13177,6 +13441,10 @@
   ],
   "No Secret Saved": [
     "Nincs kulcs mentve",
+    "Core UI"
+  ],
+  "No security issues found in scanned files.": [
+    "Nem található biztonsági probléma a vizsgált fájlokban.",
     "Core UI"
   ],
   "No shared drives or folders.": [
@@ -14143,6 +14411,10 @@
     "Ajánlott",
     "AgentPass"
   ],
+  "Optional agent.yaml…": [
+    "Opcionális agent.yaml…",
+    "Core UI"
+  ],
   "Optional Webhook Authentication": [
     "Opcionális Webhook hitelesítés",
     "Core UI"
@@ -14579,6 +14851,10 @@
     "Kapott sp-partner://... meghívó beillesztése",
     "Core UI"
   ],
+  "Paste SKILL.md content…": [
+    "Illeszd be a SKILL.md tartalmát…",
+    "Core UI"
+  ],
   "Paste the password or private key passphrase into the Vault secret field.": [
     "Másold be a jelszót vagy privát kulcs jelszavát a Vault titkos mezőbe.",
     "CloudPass"
@@ -14624,7 +14900,7 @@
     "ProjectPass"
   ],
   "Pause": [
-    "Szüneteltetés",
+    "Szünet",
     "AutoPass"
   ],
   "Pause Agent": [
@@ -14673,6 +14949,10 @@
   ],
   "PdfCraft": [
     "PdfCraft",
+    "Core UI"
+  ],
+  "Peak risk: {0}%": [
+    "Csúcs kockázat: {0}%",
     "Core UI"
   ],
   "peer": [
@@ -15351,6 +15631,10 @@
     "Profil, elérhetőség, hozzájárulások, jogosultságok",
     "Settings & Auth"
   ],
+  "Profiles & Risk": [
+    "Profilok & Kockázat",
+    "Core UI"
+  ],
   "Profiles merged into canonical contact.": [
     "Profilok összevonva! A felelős-választókban mostantól az egységes profil látszik.",
     "Core UI"
@@ -15403,6 +15687,14 @@
     "Projekt leírás (Markdown)",
     "ProjectPass"
   ],
+  "Project ID": [
+    "Projekt ID",
+    "Core UI"
+  ],
+  "Project instinct saved": [
+    "Projekt ösztön elmentve",
+    "Core UI"
+  ],
   "project kanban board task subproject": [
     "projekt kanban board feladat task alprojekt",
     "Core UI"
@@ -15419,6 +15711,10 @@
     "Projekt neve*",
     "ProjectPass"
   ],
+  "Project only": [
+    "Csak projekt",
+    "Core UI"
+  ],
   "Project Owner / Lead": [
     "Projektvezető / Felelős",
     "ProjectPass"
@@ -15434,6 +15730,10 @@
   "Project sync failed": [
     "Projekt szinkronizálás sikertelen",
     "ProjectPass"
+  ],
+  "Project-Scoped Instincts (Continuous Learning v2.1)": [
+    "Projekt-izolált Ösztönök (Continuous Learning v2.1)",
+    "Core UI"
   ],
   "Project:": [
     "Projekt:",
@@ -15503,6 +15803,14 @@
     "Projektek, feladatok, Kanban és fájl-csatolások",
     "Core UI"
   ],
+  "Promote": [
+    "Aktiválás",
+    "Core UI"
+  ],
+  "Promote Global": [
+    "Globálissá",
+    "Core UI"
+  ],
   "Promote to ProjectPass Task": [
     "Átadás ProjectPass feladatba",
     "NotesPass"
@@ -15510,6 +15818,10 @@
   "Promoted to task: {0}": [
     "Átadva a ProjectPass feladatlistába: {0}",
     "NotesPass"
+  ],
+  "Promotion ready": [
+    "Előléptethető",
+    "Core UI"
   ],
   "Prompt": [
     "Prompt",
@@ -15987,6 +16299,10 @@
     "Legutóbbi commitok",
     "EditPass"
   ],
+  "Recent Risk Events": [
+    "Legutóbbi kockázati események",
+    "Core UI"
+  ],
   "Recipient can save a copy safely.": [
     "A fájl biztonságosan lementhető.",
     "SpaceHub"
@@ -16020,7 +16336,7 @@
     "Core UI"
   ],
   "Record": [
-    "Felvétel",
+    "Rögzítés",
     "Core UI"
   ],
   "Record agent sessions in channel": [
@@ -16198,6 +16514,10 @@
   "Reject": [
     "Elutasítás",
     "AgentPass"
+  ],
+  "Rejected": [
+    "Elutasítva",
+    "Core UI"
   ],
   "Relationship Type": [
     "Üzleti kapcsolat típusa",
@@ -16644,7 +16964,7 @@
     "ContactsPass"
   ],
   "Resume": [
-    "Folytatás",
+    "Folytat",
     "QueuePass"
   ],
   "Resumed": [
@@ -16683,9 +17003,17 @@
     "Ellenőrzés",
     "Core UI"
   ],
+  "Review OK": [
+    "Jóváhagyás",
+    "Core UI"
+  ],
   "Review recent changes for security and performance issues, then list action items (- [ ]).": [
     "Vizsgáld át a legutóbbi változásokat biztonsági és teljesítmény szempontból, majd sorold fel a teendőket (- [ ]).",
     "AgentPass"
+  ],
+  "Reviewed": [
+    "Jóváhagyva",
+    "Core UI"
   ],
   "Revoke": [
     "Visszavonás",
@@ -16726,6 +17054,10 @@
   "Risk 1 copy ({0} · {1})": [
     "Kockázatos 1 példány ({0} · {1})",
     "DrivePass"
+  ],
+  "Risk Gate Simulator": [
+    "Kockázat-szimulátor",
+    "Core UI"
   ],
   "Role": [
     "Szerepkör",
@@ -16915,6 +17247,10 @@
     "Futtatás",
     "AgentPass"
   ],
+  "Run a local security scan to inspect AI agent and MCP configurations on this machine.": [
+    "Indíts egy lokális biztonsági vizsgálatot a gépen lévő AI agent és MCP konfigurációk áttekintéséhez.",
+    "Core UI"
+  ],
   "Run a quick BLAKE3 scan to detect single-copy files at risk and search across offline & cloud volumes.": [
     "Indíts egy gyors BLAKE3 leltárszkennelést: azonnal látod, mely fájlok vannak veszélyben (1 példány), hol van már 2 mentésed, és mely fájlok védettek teljes 3-2-1 szabály szerint — offline meghajtókon is kereshetően.",
     "Core UI"
@@ -16947,8 +17283,16 @@
     "Futtatás most",
     "Core UI"
   ],
+  "Run Shield Scan": [
+    "Biztonsági vizsgálat",
+    "Core UI"
+  ],
   "Run Test": [
     "Mérés indítása",
+    "Core UI"
+  ],
+  "Runbook": [
+    "Útmutató",
     "Core UI"
   ],
   "Runnable only": [
@@ -17191,6 +17535,10 @@
     "Mentés piszkozatként",
     "Core UI"
   ],
+  "Save Entry": [
+    "Mentés",
+    "Core UI"
+  ],
   "Save error · Retry": [
     "Mentési hiba · Újra",
     "NotesPass"
@@ -17210,6 +17558,10 @@
   "Save network settings": [
     "Hálózati beállítások mentése",
     "Settings & Auth"
+  ],
+  "Save New Version": [
+    "Új verzió mentése",
+    "Core UI"
   ],
   "Save Note": [
     "Hozzáírás mentése",
@@ -17383,6 +17735,10 @@
     "Szkennelés & Átírás",
     "Core UI"
   ],
+  "Scan & Import": [
+    "Ellenőrzés és importálás",
+    "Core UI"
+  ],
   "Scan complete ({0}): {1} files ({2} hashed) · Bit-rot: {3}": [
     "Szkennelés kész ({0}): {1} fájl ({2} BLAKE3 hash) · Bit-rot: {3}",
     "DrivePass"
@@ -17411,6 +17767,10 @@
     "Szkennelt mappák",
     "AgentPass"
   ],
+  "Scanned: {0}": [
+    "Átvizsgálva: {0}",
+    "Core UI"
+  ],
   "Scanning source sizes...": [
     "Fájlok és mappák méretének felmérése...",
     "Core UI"
@@ -17430,6 +17790,10 @@
   "Scans ({0})": [
     "Szkennelések ({0})",
     "DrivePass"
+  ],
+  "Scans AI configs, MCP servers, secret leaks, and prompt injections (100% local).": [
+    "Ellenőrzi az AI konfigurációkat, MCP szervereket, titok-szivárgásokat és prompt injectionöket (100% helyi).",
+    "Core UI"
   ],
   "Scheduled": [
     "Időzített",
@@ -17646,6 +18010,10 @@
   "Search member, device, supplier...": [
     "Keresés név, gép, beszállító...",
     "OrganigramPass"
+  ],
+  "Search memory vault…": [
+    "Keresés a memóriában…",
+    "Core UI"
   ],
   "Search models...": [
     "Modell, formátum, függőség...",
@@ -18227,6 +18595,10 @@
     "SHA-256:",
     "Core UI"
   ],
+  "SHA-256: {0}": [
+    "SHA-256: {0}",
+    "Core UI"
+  ],
   "Shard Count (max 32)": [
     "Szeletek száma (max. 32)",
     "QueuePass"
@@ -18710,6 +19082,14 @@
   "Skill (SKILL.md)": [
     "Skill (SKILL.md)",
     "ClipPass"
+  ],
+  "SKILL.md bundle exported": [
+    "SKILL.md csomag exportálva",
+    "Core UI"
+  ],
+  "SKILL.md Bundles": [
+    "SKILL.md Csomagok",
+    "Core UI"
   ],
   "SkillPass · ContactsPass & Companies": [
     "SkillPass · ContactsPass & Cégek",
@@ -19203,6 +19583,18 @@
     "Különálló, újrafelhasználható SafeCopy BLAKE3 modul zöld tárhely-szimulátorral, mappanév/méret kijelöléssel, párhuzamos sorral, felhő állapotmentéssel és OS jobbklikk integrációval.",
     "SpaceDeck & Store"
   ],
+  "Standard": [
+    "Standard őr",
+    "Core UI"
+  ],
+  "Standard / Custom": [
+    "Standard / Egyéni",
+    "Core UI"
+  ],
+  "Standard Guard (HITL)": [
+    "Standard őr (HITL)",
+    "Core UI"
+  ],
   "Standard Kanban": [
     "Általános Kanban",
     "Core UI"
@@ -19222,6 +19614,10 @@
   "Starred folders": [
     "Kedvenc mappák (Hotlist)",
     "SpaceDeck & Store"
+  ],
+  "Start": [
+    "Indítás",
+    "Core UI"
   ],
   "Start & Dock Bottom": [
     "Indítás & letétel alulra",
@@ -19384,7 +19780,7 @@
     "Core UI"
   ],
   "Stop": [
-    "Leállítás",
+    "Leállít",
     "RemotePass"
   ],
   "Stop / Cancel": [
@@ -19466,6 +19862,14 @@
   "Stored only on this machine": [
     "Csak ezen a gépen tárolva",
     "DrivePass"
+  ],
+  "Strict": [
+    "Szigorú őr",
+    "Core UI"
+  ],
+  "Strict Guard": [
+    "Szigorú őr (Strict)",
+    "Core UI"
   ],
   "Strict privacy (hide text)": [
     "Teljes titoktartás (szöveg elrejtve)",
@@ -19671,6 +20075,14 @@
     "SuperAdmin Diagnosztika & Topológia Labor",
     "SpaceDeck & Store"
   ],
+  "Supersede": [
+    "Új verzió",
+    "Core UI"
+  ],
+  "Superseded": [
+    "Felülírva",
+    "Core UI"
+  ],
   "SuperSkiller Hardware & Books": [
     "SuperSkiller Hardware & Kiadványok",
     "SpaceDeck & Store"
@@ -19755,6 +20167,10 @@
     "Átváltás…",
     "Core UI"
   ],
+  "Symlinks skipped: {0}": [
+    "Symlink kihagyva: {0}",
+    "Core UI"
+  ],
   "Sync": [
     "Szinkron",
     "ProjectPass"
@@ -19797,6 +20213,10 @@
   ],
   "Sync Key:": [
     "P2P Kulcs:",
+    "Core UI"
+  ],
+  "Sync logs": [
+    "Új sorok",
     "Core UI"
   ],
   "Sync Mesh": [
@@ -20699,6 +21119,10 @@
     "Cím",
     "ScreenPass"
   ],
+  "Title (e.g. Invoice export path)": [
+    "Cím (pl. Számlázási export útvonal)",
+    "Core UI"
+  ],
   "Title (e.g., React Audit SKILL.md or Production Guardrail)…": [
     "Cím (pl. React Audit SKILL.md vagy Production Guardrail)…",
     "ClipPass"
@@ -20738,6 +21162,10 @@
   "to re-add": [
     "gombbal add hozzá újra a",
     "RemotePass"
+  ],
+  "To Skill": [
+    "Skill-lé",
+    "Core UI"
   ],
   "todo": [
     "teendő",
@@ -20810,6 +21238,10 @@
   "Tool": [
     "Eszköz",
     "AgentPass"
+  ],
+  "Tool name (e.g. bash_exec)": [
+    "Tool neve (pl. bash_exec)",
+    "Core UI"
   ],
   "Tools": [
     "Eszközök",
@@ -20942,6 +21374,10 @@
   "Trigger": [
     "Indító",
     "AutoPass"
+  ],
+  "Trigger (e.g. when saving invoices)": [
+    "Mikor aktiválódjon (pl. számla mentésekor)",
+    "Core UI"
   ],
   "Triggering Telegram channel (auto)": [
     "Bejövő Telegram csatorna (auto)",
@@ -21153,6 +21589,10 @@
   ],
   "Unrecognized SkillPass Zero-Knowledge backup format.": [
     "Nem felismert SkillPass Zero-Knowledge mentési formátum.",
+    "Core UI"
+  ],
+  "Unreviewed": [
+    "Ellenőrizetlen",
     "Core UI"
   ],
   "Unsaved": [
@@ -22078,6 +22518,10 @@
   "Workers & Enclaves ({0})": [
     "Gépek & Enklávék ({0})",
     "QueuePass"
+  ],
+  "Workflow": [
+    "Munkafolyamat",
+    "Core UI"
   ],
   "Workflow name (e.g. PR Audit & Release)": [
     "Workflow neve (pl. PR Audit & Release)",

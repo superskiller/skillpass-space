@@ -4,6 +4,23 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.43.0] - 2026-12-23
+
+### Native Rust ECC Intelligence, Security & Control-Plane Suite (Waves 1–3)
+- **SQLCipher Vault ECC Persistence (`crates/filepass-vault/src/ecc.rs`)**:
+  - Added 5 backward-compatible additive SQLCipher tables: `brain_memory_vault` (`ecc.memory.v1` create-only immutable entries with supersession lineage & default `trust: "unreviewed"`), `brain_instincts` (Continuous Learning v2.1 project-scoped instincts with confidence & promotion tracking), `agent_control_sessions` & `agent_session_logs` (monotonic cursor log stream), and `agent_harness_evals` (SHA-256 canonical config evaluation & promotion gate).
+- **Native Rust `AgentShield`, Tool Risk Scorer, Control-Plane & Bundle Exchange (`crates/filepass-daemon/src/ecc_shield.rs`, `mcp.rs`)**:
+  - 100% local, symlink-safe, budget-bounded (16 MiB / 512 KiB per file) AI config & MCP health scanner detecting hardcoded secrets (redacted previews only), prompt injection, bidi Unicode spoofing, shell metacharacters, overbroad permissions, and untrusted HTTP base URLs — zero Node.js runtime or external cloud telemetry.
+  - Deterministic `assess_tool_risk()` wired into `mcp.rs::execute_tool()` with `minimal` / `standard` / `strict` hook profiles and `lean` / `full` context profiles.
+  - Added multi-session control-plane API (`start`/`pause`/`resume`/`stop` + monotonic cursor logs), SHA-256 harness eval promotion gate, and AgentShield-gated `SKILL.md` / `agent.yaml` bundle export/import.
+- **`BrainPass` Memory Vault v2 & Instincts API (`crates/filepass-daemon/src/ecc_memory.rs`)**:
+  - Added `/api/brain/memory` (create, list, supersede, human review) with pre-write secret & bidi blockers (`422`), plus `/api/brain/instincts` (create/merge, reinforce, promote to global/skill, delete, offline deterministic extractor).
+- **Design Kit v4 UI & 30-Language i18n (`AgentShieldPanel.tsx`, `BrainMemoryInstinctsPanel.tsx`, `AgentPassView`, `MonitorPassView`, `BrainPassView`, `RolePassView`)**:
+  - Added warm-cached, responsive Design Kit v4 panels for AgentShield & MCP health, Hook/Context Profiles & Risk Simulator, Control-Plane & Evals, `SKILL.md` Bundles, Memory Vault v2, and Project-Scoped Instincts.
+  - Synced all **5,700 AST phrases** across all **30 languages** (`0` missing keys, `0` HU leaks, `0` hardcoded JSX).
+
+---
+
 ## [2.42.3] - 2026-12-22
 
 ### Low-Disk-Space Updater Protection (`ENOSPC` / `os error 28` / Windows `112`) & 1-Click Cache Cleanup

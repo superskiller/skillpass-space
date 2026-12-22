@@ -11,6 +11,7 @@ import {
   AgentSquadsPanel,
   AgentWorkflowsProtocolsPanel,
 } from "./AgentPassProTabs";
+import { AgentShieldPanel } from "./AgentShieldPanel";
 import {
   AiActAnnexIiiHitlBar,
   AiActArt50Badge,
@@ -2003,6 +2004,16 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
 
         {tab === "governance" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <AgentShieldPanel
+              mode="full"
+              agents={agents}
+              policies={governance?.policies ?? []}
+              onRefreshGovernance={async () => {
+                const g = await api.getAgentGovernance().catch(() => null);
+                if (g) setGovernance(g);
+              }}
+              onShowToast={onShowToast}
+            />
             <div className="prj-overview-card" style={{ marginBottom: 0, borderLeft: "4px solid #059669" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

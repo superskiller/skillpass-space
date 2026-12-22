@@ -3625,6 +3625,163 @@ export interface AgentScopePolicyDto {
   allow_write: boolean;
   require_human_approval: boolean;
   pii_redaction_enforced: boolean;
+  hook_profile?: "minimal" | "standard" | "strict" | string;
+  context_profile?: "lean" | "full" | string;
+  max_context_skills?: number;
+  role_id?: string;
+  updated_at_ms: number;
+}
+
+export interface ToolRiskAssessmentDto {
+  tool_name: string;
+  hook_profile: "minimal" | "standard" | "strict" | string;
+  score: number;
+  suggested_action: "allow" | "review" | "require_confirmation" | "block" | string;
+  reasons: string[];
+}
+
+export interface ToolRiskEventDto {
+  id: string;
+  ts_ms: number;
+  agent_id: string;
+  tool_name: string;
+  hook_profile: string;
+  score: number;
+  suggested_action: string;
+  args_preview: string;
+  reasons: string[];
+}
+
+export interface AgentShieldFindingDto {
+  id: string;
+  severity: "critical" | "high" | "medium" | "low" | string;
+  category: string;
+  source_path: string;
+  summary: string;
+  redacted_preview: string;
+  remediation: string;
+}
+
+export interface McpHealthStatusDto {
+  name: string;
+  transport: string;
+  endpoint: string;
+  healthy: boolean;
+  detail: string;
+}
+
+export interface AgentShieldReportDto {
+  scanned_at_ms: number;
+  score: number;
+  grade: string;
+  files_scanned: number;
+  bytes_scanned: number;
+  symlinks_skipped: number;
+  truncated_by_budget: boolean;
+  critical_count: number;
+  high_count: number;
+  medium_count: number;
+  low_count: number;
+  scanned_roots: string[];
+  findings: AgentShieldFindingDto[];
+  mcp_health: McpHealthStatusDto[];
+}
+
+export interface AgentControlSessionDto {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  workspace_id: string;
+  title: string;
+  task_prompt: string;
+  status: "running" | "paused" | "completed" | "stopped" | "failed" | string;
+  hook_profile: string;
+  context_profile: string;
+  worktree_path: string;
+  config_sha256: string;
+  risk_peak: number;
+  token_estimate: number;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface AgentSessionLogDto {
+  seq: number;
+  session_id: string;
+  ts_ms: number;
+  kind: string;
+  content: string;
+  risk_score: number;
+}
+
+export interface AgentHarnessEvalDto {
+  id: string;
+  agent_id: string;
+  config_sha256: string;
+  baseline_sha256: string;
+  config_json: string;
+  trace_ref: string;
+  evidence_ref: string;
+  score_candidate: number;
+  score_baseline: number;
+  status: "recorded" | "active" | "rejected" | string;
+  created_at_ms: number;
+}
+
+export interface AgentBundleDto {
+  bundle_id: string;
+  name: string;
+  sha256: string;
+  skill_md: string;
+  agent_yaml: string;
+  provenance_json: string;
+}
+
+export interface MemoryProvenanceDto {
+  source: string;
+  author: string;
+  confidence: number;
+  sha256: string;
+  created_at_ms: number;
+  reviewed_by: string;
+  reviewed_at_ms?: number | null;
+}
+
+export interface BrainMemoryEntryDto {
+  schema: string;
+  id: string;
+  title: string;
+  kind: string;
+  scope: "project" | "team" | "user" | string;
+  workspace_id: string;
+  trust: "unreviewed" | "reviewed" | "rejected" | string;
+  status: "active" | "superseded" | "rejected" | string;
+  superseded_by: string;
+  source_harness: string;
+  tags: string[];
+  links: string[];
+  provenance: MemoryProvenanceDto;
+  body_markdown: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface BrainInstinctDto {
+  id: string;
+  trigger_pattern: string;
+  action_guidance: string;
+  domain: string;
+  scope: "project" | "global" | string;
+  project_id: string;
+  project_name: string;
+  confidence: number;
+  evidence_count: number;
+  seen_projects: string[];
+  promotion_ready: boolean;
+  status: string;
+  promoted_to_skill_id: string;
+  source: string;
+  created_at_ms: number;
   updated_at_ms: number;
 }
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AgentShieldPanel } from "./AgentShieldPanel";
 import {
   AlertTriangle,
   AppWindow,
@@ -3047,6 +3048,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
           </div>
         ) : (
           <div className="vault-list">
+            <AgentShieldPanel mode="monitor" onShowToast={onShowToast} />
             <div className="sp-surface-card mp-security-master">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", width: "100%" }}>
                 <div>
