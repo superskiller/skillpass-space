@@ -501,6 +501,15 @@ export interface UpdateStatusDto {
   checking?: boolean;
   last_error?: string | null;
   releases: ReleaseEntryDto[];
+  disk_free_bytes?: number;
+  update_cache_bytes?: number;
+}
+
+export interface CleanupUpdateCacheRes {
+  ok: boolean;
+  freed_bytes: number;
+  removed_items: number;
+  available_bytes_after: number;
 }
 
 export interface UpdatePrefsDto {

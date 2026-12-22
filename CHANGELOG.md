@@ -4,6 +4,19 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.42.3] - 2026-12-22
+
+### Low-Disk-Space Updater Protection (`ENOSPC` / `os error 28` / Windows `112`) & 1-Click Cache Cleanup
+- **Backend Disk-Space Guard & Automatic Cleanup (`crates/filepass-daemon/src/lib.rs`)**:
+  - Extended `UpdateStatusDto` with `disk_free_bytes` and `update_cache_bytes` (populated via `available_disk_bytes_for()` & `compute_update_cache_bytes()`).
+  - Added cross-platform `is_disk_full_io_error()` (POSIX `ENOSPC=28`, Windows `ERROR_DISK_FULL=112` / `39`, `ErrorKind::StorageFull`), `cleanup_update_storage()` (cleans stale `*.part.*` partials, `skillpass_stage_*` / `skillpass_dmg_*` / `skillpass_mnt_*` temp dirs, and old rollback caches), and `POST /api/updates/cleanup-cache`.
+  - Updated `perform_update_download_and_install()` to prune stale partials/rollbacks upfront, run preflight space checks before downloading (auto-clearing old cached versions when tight, aborting cleanly with `507 Insufficient Storage` + human-readable MB message if still insufficient), skip redundant local `.app` rollback copies when disk headroom is low, always delete partial `.part` files on write error, and check temp space before `ditto` extraction in `apply_macos_dmg_in_place()`.
+- **Settings Updates Low-Disk Banner & 30-Language i18n (`types/api.ts`, `api/client.ts`, `SettingsModal.tsx`, `src/i18n/phrases/*.json`)**:
+  - Added a Design Kit v4 low-disk-space warning card in *Beállítások → Frissítések* displaying free space, reclaimable update cache, and a 1-click **"Gyorsítótár és régi mentések törlése"** button (`POST /api/updates/cleanup-cache`).
+  - Synced and localized all 4 new keys across all 30 languages (`5,589` AST phrases, `0` HU leaks).
+
+---
+
 ## [2.42.2] - 2026-12-21
 
 ### Strict SkillPass.ID `PeerFs` Auth, Fast WAN Discovery, `peer://` CopyPass/Inspect/Preview & `Space` Folder Sizes

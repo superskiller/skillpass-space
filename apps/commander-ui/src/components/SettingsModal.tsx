@@ -829,6 +829,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   });
   const [localRollbacks, setLocalRollbacks] = useState<LocalRollbackVersionDto[]>([]);
   const [rollbackBusy, setRollbackBusy] = useState(false);
+  const [cleaningUpdateCache, setCleaningUpdateCache] = useState(false);
+  const [cacheCleanupNote, setCacheCleanupNote] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState(1);
 
@@ -4554,6 +4556,94 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </KitCard>
             )}
+
+            {!mobileStoreBuild && (() => {
+              const diskFreeBytes = updateStatus?.disk_free_bytes ?? 0;
+              const updateCacheBytes = updateStatus?.update_cache_bytes ?? 0;
+              const isDiskSpaceErr = Boolean(
+                prog?.error &&
+                  /no space|os error 28|tárhely|insufficient storage|disk full|112/i.test(
+                    prog.error
+                  )
+              );
+              const showLowDiskBanner =
+                isDiskSpaceErr ||
+                (diskFreeBytes > 0 && diskFreeBytes < 350 * 1024 * 1024);
+              if (!showLowDiskBanner && !cacheCleanupNote) return null;
+              const freeMb = (diskFreeBytes / (1024 * 1024)).toFixed(1);
+              const cacheMb = (updateCacheBytes / (1024 * 1024)).toFixed(1);
+              return (
+                <KitCard accentColor="#f59e0b" padding="12px 16px">
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, minWidth: 0, flex: "1 1 260px" }}>
+                      <AlertTriangle size={16} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
+                      <div>
+                        <strong style={{ fontSize: 12.5 }}>
+                          {tr(
+                            "Kevés a szabad tárhely a frissítéshez",
+                            "Low disk space for update"
+                          )}
+                        </strong>
+                        <div className="muted-sm" style={{ marginTop: 3 }}>
+                          {trf(
+                            "Szabad tárhely: {0} MB · Tisztítható frissítési gyorsítótár: {1} MB. Szabadíts fel legalább ~250 MB helyet a biztonságos frissítéshez.",
+                            "Free space: {0} MB · Reclaimable update cache: {1} MB. Free up at least ~250 MB for a safe update.",
+                            [freeMb, cacheMb]
+                          )}
+                        </div>
+                        {cacheCleanupNote && (
+                          <div style={{ marginTop: 4, fontSize: 11.5, color: "#059669", fontWeight: 600 }}>
+                            {cacheCleanupNote}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      disabled={cleaningUpdateCache || installingTag !== null}
+                      onClick={async () => {
+                        setCleaningUpdateCache(true);
+                        try {
+                          const res = await api.cleanupUpdateCache();
+                          const freedMb = (res.freed_bytes / (1024 * 1024)).toFixed(1);
+                          const afterMb = (res.available_bytes_after / (1024 * 1024)).toFixed(1);
+                          setCacheCleanupNote(
+                            trf(
+                              "{0} MB felszabadítva (szabad hely: {1} MB).",
+                              "Freed {0} MB (free space: {1} MB).",
+                              [freedMb, afterMb]
+                            )
+                          );
+                          if (isDiskSpaceErr) {
+                            setUpdateProgress(null);
+                          }
+                          await Promise.all([onRefreshUpdates(), loadUpdaterMeta()]);
+                        } finally {
+                          setCleaningUpdateCache(false);
+                        }
+                      }}
+                    >
+                      {cleaningUpdateCache && <RefreshCw size={12} className="spin" />}
+                      <span>
+                        {tr(
+                          "Gyorsítótár és régi mentések törlése",
+                          "Clean cache & old backups"
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                </KitCard>
+              );
+            })()}
 
             {/* Guided 3-Step Update Stepper + Live Progress */}
             {!mobileStoreBuild && (isUpdating || hasUpdate) && (() => {

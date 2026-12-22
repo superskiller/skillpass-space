@@ -4099,6 +4099,10 @@
     "Klasszikus FTP szerver kapcsolat (port 21)",
     "CloudPass"
   ],
+  "Clean cache & old backups": [
+    "Gyorsítótár és régi mentések törlése",
+    "Settings & Auth"
+  ],
   "Clean minimalist white canvas": [
     "Tiszta fehér, minimalista megjelenés",
     "Settings & Auth"
@@ -8875,9 +8879,17 @@
     "Gép tárhely / RAM felszabadítása (RAM: {{ram_pct}}%, Lemez: {{free_pct}}%)",
     "AutoPass"
   ],
+  "Free space: {0} MB · Reclaimable update cache: {1} MB. Free up at least ~250 MB for a safe update.": [
+    "Szabad tárhely: {0} MB · Tisztítható frissítési gyorsítótár: {1} MB. Szabadíts fel legalább ~250 MB helyet a biztonságos frissítéshez.",
+    "Settings & Auth"
+  ],
   "Free up disk space ({{free_gb}} GB free)": [
     "Lemezterület felszabadítása ({{free_gb}} GB szabad)",
     "AutoPass"
+  ],
+  "Freed {0} MB (free space: {1} MB).": [
+    "{0} MB felszabadítva (szabad hely: {1} MB).",
+    "Settings & Auth"
   ],
   "Friend": [
     "Ismerős",
@@ -11338,6 +11350,10 @@
   "Low Disk Space Alert": [
     "Kevés tárhely riasztás",
     "AutoPass"
+  ],
+  "Low disk space for update": [
+    "Kevés a szabad tárhely a frissítéshez",
+    "Settings & Auth"
   ],
   "Low disk space warning (< 15 GB)": [
     "Kevés tárhely figyelmeztetés (< 15 GB)",

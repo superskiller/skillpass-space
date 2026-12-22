@@ -1084,6 +1084,10 @@ export const api = {
     apiFetch<{ ok: boolean }>(`/api/updates/rollbacks/${encodeURIComponent(version)}`, {
       method: "DELETE",
     }),
+  cleanupUpdateCache: () =>
+    apiFetch<import("../types/api").CleanupUpdateCacheRes>("/api/updates/cleanup-cache", {
+      method: "POST",
+    }),
   appsManifest: () => apiFetch<SkillPassAppManifest[]>("/api/apps/manifest"),
   vaultStatus: () => apiFetch<VaultStatusDto>("/api/vault/status"),
   getCloudSyncKeyStatus: () =>

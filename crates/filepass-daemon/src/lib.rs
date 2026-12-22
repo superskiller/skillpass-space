@@ -600,6 +600,10 @@ pub struct UpdateStatusDto {
     pub checking: bool,
     pub last_error: Option<String>,
     pub releases: Vec<ReleaseEntryDto>,
+    #[serde(default)]
+    pub disk_free_bytes: u64,
+    #[serde(default)]
+    pub update_cache_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -691,6 +695,8 @@ impl UpdateStatusDto {
             checking: false,
             last_error: None,
             releases: Vec::new(),
+            disk_free_bytes: 0,
+            update_cache_bytes: 0,
         }
     }
 }
@@ -957,6 +963,7 @@ fn build_router_and_state(
             "/api/updates/rollbacks/{version}",
             axum::routing::delete(updates_rollback_delete_handler),
         )
+        .route("/api/updates/cleanup-cache", post(updates_cleanup_cache_handler))
         .route("/api/apps/manifest", get(apps_manifest_handler))
         .route(
             "/api/terms/status",
@@ -5290,6 +5297,8 @@ async fn fetch_releases_from_json_url(
         checking: false,
         last_error: None,
         releases,
+        disk_free_bytes: 0,
+        update_cache_bytes: 0,
     })
 }
 
@@ -5324,6 +5333,8 @@ async fn fetch_sovereign_updates(
             checking: false,
             last_error: Some("Offline / Local-only network mode active".to_string()),
             releases: Vec::new(),
+            disk_free_bytes: 0,
+            update_cache_bytes: 0,
         }),
         filepass_sync::NetworkSovereigntyMode::EuCosmos => {
             fetch_releases_from_json_url(
@@ -5349,6 +5360,8 @@ async fn fetch_sovereign_updates(
                     checking: false,
                     last_error: None,
                     releases: Vec::new(),
+                    disk_free_bytes: 0,
+                    update_cache_bytes: 0,
                 });
             }
             let rewrite = eff.updates_url.starts_with("https://updates.skillpass.space/");
@@ -5395,7 +5408,188 @@ pub(crate) fn find_staged_update_package(
     Some((pkg_path, meta.asset_name))
 }
 
+fn is_disk_full_io_error(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::StorageFull
+        || matches!(err.raw_os_error(), Some(28 | 112 | 39))
+}
+
+fn available_disk_bytes_for(path: &Path) -> Option<u64> {
+    let target = fs::canonicalize(path)
+        .or_else(|_| path.parent().map(fs::canonicalize).unwrap_or_else(|| Ok(path.to_path_buf())))
+        .unwrap_or_else(|_| path.to_path_buf());
+    let target_s = target.to_string_lossy().replace('\\', "/");
+    let vols = filepass_vfs::list_volumes();
+    vols.into_iter()
+        .filter(|v| {
+            let mp = v.mount_path.replace('\\', "/");
+            !mp.is_empty() && filepass_vault::path_is_within_root(&target_s, &mp)
+        })
+        .max_by_key(|v| v.mount_path.len())
+        .map(|v| v.available_bytes)
+}
+
+fn remove_path_counting(path: &Path) -> (u64, usize) {
+    if !path.exists() {
+        return (0, 0);
+    }
+    let bytes = compute_path_bytes(path);
+    let ok = if path.is_dir() {
+        fs::remove_dir_all(path).is_ok()
+    } else {
+        fs::remove_file(path).is_ok()
+    };
+    if ok { (bytes, 1) } else { (0, 0) }
+}
+
+fn compute_update_cache_bytes(base_dir: &Path) -> u64 {
+    let mut total = compute_path_bytes(&versions_archive_dir(base_dir));
+    if let Ok(rd) = fs::read_dir(std::env::temp_dir()) {
+        for ent in rd.flatten() {
+            let name = ent.file_name().to_string_lossy().to_string();
+            if name.starts_with("skillpass_stage_") || name.starts_with("skillpass_dmg_") || name.starts_with("skillpass_mnt_") {
+                total = total.saturating_add(compute_path_bytes(&ent.path()));
+            }
+        }
+    }
+    total
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CleanupUpdateStorageRes {
+    pub ok: bool,
+    pub freed_bytes: u64,
+    pub removed_items: usize,
+    pub available_bytes_after: u64,
+}
+
+fn cleanup_update_storage(
+    base_dir: &Path,
+    keep_count: usize,
+    remove_all_versions: bool,
+    keep_version: Option<&str>,
+) -> CleanupUpdateStorageRes {
+    let mut freed_bytes = 0u64;
+    let mut removed_items = 0usize;
+
+    // 1. Remove stale partial downloads (*.part.*) inside base_dir & versions/
+    let arch_dir = versions_archive_dir(base_dir);
+    for scan_dir in [base_dir.to_path_buf(), arch_dir.clone()] {
+        if let Ok(rd) = fs::read_dir(&scan_dir) {
+            for ent in rd.flatten() {
+                let p = ent.path();
+                let name = ent.file_name().to_string_lossy().to_string();
+                if p.is_file() && name.contains(".part.") {
+                    let (b, c) = remove_path_counting(&p);
+                    freed_bytes = freed_bytes.saturating_add(b);
+                    removed_items += c;
+                } else if p.is_dir() && scan_dir == arch_dir {
+                    if let Ok(sub_rd) = fs::read_dir(&p) {
+                        for sub in sub_rd.flatten() {
+                            let sp = sub.path();
+                            let sn = sub.file_name().to_string_lossy().to_string();
+                            if sp.is_file() && sn.contains(".part.") {
+                                let (b, c) = remove_path_counting(&sp);
+                                freed_bytes = freed_bytes.saturating_add(b);
+                                removed_items += c;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Remove stale temporary staging/dmg/mount directories in temp_dir
+    if let Ok(rd) = fs::read_dir(std::env::temp_dir()) {
+        for ent in rd.flatten() {
+            let name = ent.file_name().to_string_lossy().to_string();
+            if name.starts_with("skillpass_stage_") || name.starts_with("skillpass_dmg_") || name.starts_with("skillpass_mnt_") {
+                let (b, c) = remove_path_counting(&ent.path());
+                freed_bytes = freed_bytes.saturating_add(b);
+                removed_items += c;
+            }
+        }
+    }
+
+    // 3. Remove old cached/rollback versions
+    if remove_all_versions {
+        if let Ok(rd) = fs::read_dir(&arch_dir) {
+            for ent in rd.flatten() {
+                let p = ent.path();
+                let name = ent.file_name().to_string_lossy().to_string();
+                if p.is_dir() {
+                    if keep_version.is_some_and(|kv| kv.eq_ignore_ascii_case(&name)) {
+                        continue;
+                    }
+                    let (b, c) = remove_path_counting(&p);
+                    freed_bytes = freed_bytes.saturating_add(b);
+                    removed_items += c;
+                }
+            }
+        }
+    } else {
+        let before = compute_path_bytes(&arch_dir);
+        let before_cnt = list_local_rollbacks(base_dir).len();
+        prune_local_rollbacks(base_dir, keep_count);
+        let after = compute_path_bytes(&arch_dir);
+        let after_cnt = list_local_rollbacks(base_dir).len();
+        freed_bytes = freed_bytes.saturating_add(before.saturating_sub(after));
+        removed_items += before_cnt.saturating_sub(after_cnt);
+    }
+
+    CleanupUpdateStorageRes {
+        ok: true,
+        freed_bytes,
+        removed_items,
+        available_bytes_after: available_disk_bytes_for(base_dir).unwrap_or(0),
+    }
+}
+
+fn format_low_disk_space_message(free_bytes: u64, required_bytes: u64) -> String {
+    let free_mb = free_bytes as f64 / (1024.0 * 1024.0);
+    let req_mb = required_bytes as f64 / (1024.0 * 1024.0);
+    format!(
+        "Nincs elég szabad tárhely a frissítéshez (szabad: {free_mb:.1} MB, szükséges: ~{req_mb:.0} MB). Szabadíts fel helyet vagy kattints a gyorsítótár tisztítása gombra."
+    )
+}
+
+async fn updates_cleanup_cache_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let base_dir = updater_base_dir(&state);
+    let base_c = base_dir.clone();
+    let res = tokio::task::spawn_blocking(move || cleanup_update_storage(&base_c, 0, true, None))
+        .await
+        .unwrap_or_else(|_| CleanupUpdateStorageRes {
+            ok: false,
+            freed_bytes: 0,
+            removed_items: 0,
+            available_bytes_after: available_disk_bytes_for(&base_dir).unwrap_or(0),
+        });
+    {
+        let mut p = state.update_progress.lock().unwrap_or_else(|e| e.into_inner());
+        if p.phase == "error"
+            && p.error
+                .as_deref()
+                .is_some_and(|e| {
+                    let l = e.to_ascii_lowercase();
+                    l.contains("no space") || l.contains("os error 28") || l.contains("tárhely") || l.contains("112")
+                })
+        {
+            p.phase = "idle".into();
+            p.error = None;
+            p.message = String::new();
+        }
+    }
+    {
+        let mut guard = state.updates.write().await;
+        guard.disk_free_bytes = res.available_bytes_after;
+        guard.update_cache_bytes = compute_update_cache_bytes(&base_dir);
+    }
+    Json(res)
+}
+
 fn annotate_staged_status(base_dir: &Path, status: &mut UpdateStatusDto) {
+    status.disk_free_bytes = available_disk_bytes_for(base_dir).unwrap_or(0);
+    status.update_cache_bytes = compute_update_cache_bytes(base_dir);
     if !status.update_available {
         status.staged_version = None;
         status.staged_asset_name = None;
@@ -5970,6 +6164,11 @@ fn apply_macos_dmg_in_place(dmg_path: &Path) -> std::result::Result<String, Stri
 
     let stage_dir = std::env::temp_dir().join(format!("skillpass_stage_{}", generate_session_token()));
     let res = (|| -> std::result::Result<String, String> {
+        if let Some(free) = available_disk_bytes_for(&std::env::temp_dir())
+            && free < 140 * 1024 * 1024
+        {
+            return Err(format_low_disk_space_message(free, 140 * 1024 * 1024));
+        }
         let Some(src_app) = found_app else {
             return Err("No .app bundle found inside DMG".to_string());
         };
@@ -6339,9 +6538,22 @@ async fn perform_update_download_and_install(
         }
         let prefs = load_update_prefs(base_dir);
         if prefs.auto_backup_before_update {
-            let base_clone = base_dir.to_path_buf();
-            let _ = tokio::task::spawn_blocking(move || backup_current_version_locally(&base_clone))
-                .await;
+            let staged_sz = fs::metadata(&staged_path).map(|m| m.len()).unwrap_or(0);
+            let backup_headroom = staged_sz.saturating_add(if cfg!(target_os = "macos") {
+                260 * 1024 * 1024
+            } else {
+                100 * 1024 * 1024
+            });
+            let enough_for_backup = available_disk_bytes_for(base_dir)
+                .map(|f| f >= backup_headroom)
+                .unwrap_or(true);
+            if enough_for_backup {
+                let base_clone = base_dir.to_path_buf();
+                let _ = tokio::task::spawn_blocking(move || backup_current_version_locally(&base_clone))
+                    .await;
+            } else {
+                tracing::warn!("Skipping local rollback backup before applying staged update due to low disk space");
+            }
         }
         set_update_progress(progress, |p| {
             p.active = true;
@@ -6422,6 +6634,15 @@ async fn perform_update_download_and_install(
     });
 
     let prefs = load_update_prefs(base_dir);
+    {
+        let base_c = base_dir.to_path_buf();
+        let vf_c = ver_folder.clone();
+        let keep_n = prefs.keep_rollback_count;
+        let _ = tokio::task::spawn_blocking(move || {
+            cleanup_update_storage(&base_c, keep_n, false, Some(&vf_c))
+        })
+        .await;
+    }
     let client = filepass_auth::net::build_http_client(
         Some(&format!("SkillPass-Updater/{CURRENT_VERSION}")),
         std::time::Duration::from_secs(300),
@@ -6448,6 +6669,40 @@ async fn perform_update_download_and_install(
         return Err((StatusCode::BAD_GATEWAY, msg));
     }
     let total_bytes = resp.content_length().unwrap_or(0);
+    let min_install_bytes = if cfg!(target_os = "macos") {
+        total_bytes
+            .saturating_mul(2)
+            .saturating_add(140 * 1024 * 1024)
+    } else {
+        total_bytes
+            .saturating_mul(2)
+            .saturating_add(48 * 1024 * 1024)
+    };
+    if let Some(free) = available_disk_bytes_for(&dest_dir)
+        && free < min_install_bytes
+    {
+        let base_c = base_dir.to_path_buf();
+        let vf_c = ver_folder.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            cleanup_update_storage(&base_c, 0, true, Some(&vf_c))
+        })
+        .await;
+        let free_after = available_disk_bytes_for(&dest_dir).unwrap_or(free);
+        let hard_min = if apply_now && cfg!(target_os = "macos") {
+            min_install_bytes
+        } else {
+            total_bytes.saturating_add(64 * 1024 * 1024)
+        };
+        if free_after < hard_min {
+            let msg = format_low_disk_space_message(free_after, min_install_bytes);
+            set_update_progress(progress, |p| {
+                p.active = false;
+                p.phase = "error".into();
+                p.error = Some(msg.clone());
+            });
+            return Err((StatusCode::INSUFFICIENT_STORAGE, msg));
+        }
+    }
     set_update_progress(progress, |p| {
         p.total_bytes = total_bytes;
         p.message = format!("Telepítőcsomag letöltése: {final_name}");
@@ -6546,20 +6801,43 @@ async fn perform_update_download_and_install(
         p.message = "Helyi visszaállítási pont mentése és csomag előkészítése…".into();
     });
     if prefs.auto_backup_before_update {
-        let base_clone = base_dir.to_path_buf();
-        let _ = tokio::task::spawn_blocking(move || backup_current_version_locally(&base_clone))
-            .await;
+        let backup_headroom = (bytes.len() as u64).saturating_add(if cfg!(target_os = "macos") {
+            260 * 1024 * 1024
+        } else {
+            100 * 1024 * 1024
+        });
+        let enough_for_backup = available_disk_bytes_for(&dest_dir)
+            .map(|f| f >= backup_headroom)
+            .unwrap_or(true);
+        if enough_for_backup {
+            let base_clone = base_dir.to_path_buf();
+            let _ = tokio::task::spawn_blocking(move || backup_current_version_locally(&base_clone))
+                .await;
+        } else {
+            tracing::warn!("Skipping pre-update rollback backup due to low disk space");
+        }
     }
 
     let part_path = dest_dir.join(format!("{final_name}.part.{}", std::process::id()));
     if let Err(e) = tokio::fs::write(&part_path, &bytes).await {
-        let msg = format!("Write failed: {e}");
+        let _ = tokio::fs::remove_file(&part_path).await;
+        let (code, msg) = if is_disk_full_io_error(&e) {
+            (
+                StatusCode::INSUFFICIENT_STORAGE,
+                format_low_disk_space_message(
+                    available_disk_bytes_for(&dest_dir).unwrap_or(0),
+                    min_install_bytes,
+                ),
+            )
+        } else {
+            (StatusCode::INTERNAL_SERVER_ERROR, format!("Write failed: {e}"))
+        };
         set_update_progress(progress, |p| {
             p.active = false;
             p.phase = "error".into();
             p.error = Some(msg.clone());
         });
-        return Err((StatusCode::INTERNAL_SERVER_ERROR, msg));
+        return Err((code, msg));
     }
     if tokio::fs::rename(&part_path, &dest_path).await.is_err() {
         // Fallback when an existing Windows installer binary is locked (OS error 32):
@@ -15038,5 +15316,36 @@ mod tests {
         assert_eq!(compute_update_retry_secs(3, 600), 180);
         assert_eq!(compute_update_retry_secs(4, 600), 300);
         assert_eq!(compute_update_retry_secs(10, 120), 120);
+    }
+
+    #[test]
+    fn disk_full_detection_and_update_cache_cleanup_work() {
+        assert!(is_disk_full_io_error(&std::io::Error::from(
+            std::io::ErrorKind::StorageFull
+        )));
+        assert!(is_disk_full_io_error(&std::io::Error::from_raw_os_error(28)));
+        assert!(is_disk_full_io_error(&std::io::Error::from_raw_os_error(112)));
+        assert!(!is_disk_full_io_error(&std::io::Error::from(
+            std::io::ErrorKind::PermissionDenied
+        )));
+
+        let tmp = std::env::temp_dir().join(format!("sp_upd_clean_{}", now_unix_ms()));
+        let old_dir = versions_archive_dir(&tmp).join("v2.40.0");
+        let keep_dir = versions_archive_dir(&tmp).join("v2.42.2");
+        fs::create_dir_all(&old_dir).unwrap();
+        fs::create_dir_all(&keep_dir).unwrap();
+        fs::write(old_dir.join("old.dmg"), vec![0u8; 4096]).unwrap();
+        fs::write(keep_dir.join("partial.dmg.part.999"), vec![1u8; 2048]).unwrap();
+        fs::write(keep_dir.join("good.dmg"), vec![2u8; 1024]).unwrap();
+
+        let res = cleanup_update_storage(&tmp, 0, true, Some("v2.42.2"));
+        assert!(res.ok);
+        assert!(!old_dir.exists());
+        assert!(!keep_dir.join("partial.dmg.part.999").exists());
+        assert!(keep_dir.join("good.dmg").exists());
+        assert!(res.freed_bytes >= 6144);
+        assert!(res.removed_items >= 2);
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }
