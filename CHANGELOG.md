@@ -4,6 +4,27 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.44.0] - 2026-12-24
+
+### Pure-Rust Multi-Format Archives, OS Trash & Undo, Folder-Spread CopyPass, Shelf, Treemap, Lockers, Fast Search & Offline Converter
+- **Pure-Rust Multi-Format Archive VFS & Recoverable Trash (`crates/filepass-vfs/src/archives.rs`, `iso.rs`, `trash_undo.rs`)**:
+  - Zero C/C++ `-sys` FFI archive stack (verified zero `zstd-sys`/`bzip2-sys` in both `Cargo.lock` files to protect Android NDK & RPi `arm64` cross-compilation).
+  - Added unified browse/preview/extract across `.zip` (with CP852/CP437 legacy non-UTF-8 filename fallback via `oem_cp`), `.tar`/`.tgz`/`.tar.gz`, `.tar.zst`/`.tzst`/`.zst` (`ruzstd`), `.tar.bz2`/`.tbz2`/`.bz2` (`bzip2-rs`), `.7z` (`sevenz-rust2` pure-Rust features), `.rar` (zero-dep Apache-2.0 `rar-codec` RAR4/RAR5), and `.iso` (custom pure-Rust ISO-9660 + Joliet reader) with `safe_archive_rel_path` Zip-Slip protection on every extraction.
+  - Added `delete_with_mode` routing desktop deletes to the OS Trash (`trash` crate) and Android/removable mounts to a recoverable staging directory, while keeping `VfsRouter::delete(uris)` backward-compatible.
+- **`CopyPass` Folder-Spread Scheduling & Atomic Backup Swap (`crates/filepass-transfer/src/lib.rs`)**:
+  - Added `spread_small_file_indices()` round-robin interleaving small files across destination directories inside `run_job()` while preserving original `job.items` indices.
+  - Hardened `finalize_temp_to_dest()` with `.filepass-bak-<id>.tmp` backup-swap + rollback so interrupted overwrites never destroy existing destination files.
+- **Daemon File Tools (`crates/filepass-daemon/src/file_tools.rs`, `lib.rs`)**:
+  - Added persistent Undo Stack (`file-undo-history.json`, max 100 entries) with `GET/POST /api/vfs/undo` reverting `rename`, empty `mkdir`, and `trash_restore`.
+  - Added bounded, symlink-safe Squarified Treemap (`POST /api/drives/treemap`), File-Locker Detector (`POST /api/vfs/lockers` via `lsof -F pcn` on macOS/Linux & `sysinfo` on Windows), Fast Local Filename Index (`GET /api/vfs/fast-search`, `POST /api/vfs/index/refresh`), and Offline Pure-Rust File Converter (`POST /api/vfs/convert` for images via `image` + `csv ↔ json ↔ md ↔ txt` via atomic temp+rename).
+- **Supply-Chain Policy (`deny.toml`)**:
+  - Added `cargo-deny` v2 permissive license allow-list blocking transitive GPL/AGPL crates and RustSec advisories.
+- **Design Kit v4 UI & 30-Language i18n (`FileShelfBar.tsx`, `FileConvertModal.tsx`, `DriveTreemapPanel.tsx`, `FileContextMenu.tsx`, `DrivesView.tsx`, `App.tsx`)**:
+  - Integrated Trash-default delete (`F8`), permanent delete (`Shift+Delete`), `Ctrl/Cmd+Z` Undo toast/action, multi-folder File Shelf bar, Offline Converter modal, Context Menu actions, and `DrivesView` Treemap tab.
+  - Synced and localized all **5,736 AST phrases** across all **30 languages** (`0` missing keys, `0` HU leaks, `0` hardcoded JSX).
+
+---
+
 ## [2.43.0] - 2026-12-23
 
 ### Native Rust ECC Intelligence, Security & Control-Plane Suite (Waves 1–3)

@@ -271,6 +271,10 @@
     "{0} · {1}",
     "ProjectPass"
   ],
+  "{0} · {1} · {2} files": [
+    "{0} · {1} · {2} fájl",
+    "Core UI"
+  ],
   "{0} · {1} files ({2})": [
     "{0} · {1} fájl ({2})",
     "Core UI"
@@ -359,6 +363,10 @@
     "{0} meghajtói",
     "Core UI"
   ],
+  "{0} duplicate group(s) found": [
+    "{0} duplikátum-csoport találva",
+    "Core UI"
+  ],
   "{0} enabled.": [
     "{0} bekapcsolva.",
     "AutoPass"
@@ -414,6 +422,10 @@
   "{0} is this machine.": [
     "{0} ez a jelenlegi géped.",
     "TalkPass & AI"
+  ],
+  "{0} item(s) will be moved to Trash (Shift+Delete = permanent).": [
+    "{0} elem a Lomtárba kerül (Shift+Delete = végleges törlés).",
+    "Core UI"
   ],
   "{0} left": [
     "{0} hátra",
@@ -1919,12 +1931,20 @@
     "Projekt mappákhoz ad",
     "ProjectPass"
   ],
+  "Add to Shelf{0}": [
+    "Hozzáadás a Gyűjtőpolchoz{0}",
+    "Core UI"
+  ],
   "added": [
     "új",
     "DrivePass"
   ],
   "Added {0} ({1}).": [
     "{0} ({1}) hozzáadva.",
+    "Core UI"
+  ],
+  "Added {0} item(s) to Shelf": [
+    "{0} elem a Gyűjtőpolcra helyezve",
     "Core UI"
   ],
   "Added folder: {0}": [
@@ -2570,6 +2590,10 @@
   "An error occurred during update.": [
     "A frissítés során hiba történt.",
     "Settings & Auth"
+  ],
+  "An undoable file operation is available.": [
+    "Visszavonható fájlművelet érhető el.",
+    "Core UI"
   ],
   "An unexpected rendering error occurred.": [
     "Váratlan megjelenítési hiba történt.",
@@ -4083,6 +4107,10 @@
     "chat üzenet csatorna diktálás csapat",
     "Core UI"
   ],
+  "Check File Lockers…": [
+    "Ki zárolja ezt a fájlt?",
+    "Core UI"
+  ],
   "Check interval:": [
     "Ellenőrzési gyakoriság:",
     "Settings & Auth"
@@ -4106,6 +4134,10 @@
   "Checking host compatibility…": [
     "Rendszer-kompatibilitás ellenőrzése…",
     "Settings & Auth"
+  ],
+  "Checking open handles…": [
+    "Folyamatok ellenőrzése…",
+    "Core UI"
   ],
   "Checklist": [
     "Lista / Feladatok",
@@ -5323,6 +5355,22 @@
     "A jegyzet {0} teendőjéből önálló ProjectPass alfeladatok létrehozása (saját adatlappal)",
     "NotesPass"
   ],
+  "Convert Now": [
+    "Átalakítás indítása",
+    "Core UI"
+  ],
+  "Convert Offline…": [
+    "Offline átalakítás…",
+    "Core UI"
+  ],
+  "Converted: {0} ({1})": [
+    "Átalakítva: {0} ({1})",
+    "Core UI"
+  ],
+  "Converting…": [
+    "Átalakítás…",
+    "Core UI"
+  ],
   "Cooldown between alerts": [
     "Türelmi idő két riasztás közt",
     "AutoPass"
@@ -5425,6 +5473,10 @@
   ],
   "Copy Full Path": [
     "Teljes útvonal másolása",
+    "Core UI"
+  ],
+  "Copy Here": [
+    "Másolás ide",
     "Core UI"
   ],
   "Copy Hungarian source": [
@@ -7271,8 +7323,16 @@
     "Mező másolása (Ctrl/Cmd+D)",
     "Core UI"
   ],
+  "Duplicate Files ({0} group(s) · {1} reclaimable)": [
+    "Talált duplikátumok ({0} csoport · {1} megtakarítható)",
+    "Core UI"
+  ],
   "duplicate groups": [
     "ismétlődő csoport",
+    "Core UI"
+  ],
+  "Duplicate moved to Trash": [
+    "Duplikátum lomtárba helyezve",
     "Core UI"
   ],
   "Duplicate rule": [
@@ -8571,6 +8631,10 @@
     "Fájltípus megoszlás",
     "DrivePass"
   ],
+  "File-locker inspection is not supported on this platform.": [
+    "A zároló folyamat vizsgálat ezen a platformon nem elérhető.",
+    "Core UI"
+  ],
   "File:": [
     "Fájl:",
     "EditPass"
@@ -8718,6 +8782,10 @@
   "Find": [
     "Keresés",
     "EditPass"
+  ],
+  "Find Duplicates (BLAKE3)": [
+    "Duplikátumok (BLAKE3)",
+    "Core UI"
   ],
   "Find in document...": [
     "Keresés a dokumentumban...",
@@ -12427,6 +12495,10 @@
     "Lejjebb",
     "AutoPass"
   ],
+  "Move Here": [
+    "Áthelyezés ide",
+    "Core UI"
+  ],
   "Move Here (Clipboard)": [
     "Áthelyezés ide (vágólapról)",
     "Core UI"
@@ -12439,6 +12511,10 @@
     "Áthelyezés másik panelre{0}",
     "Core UI"
   ],
+  "Move to Trash": [
+    "Lomtárba helyezés",
+    "Core UI"
+  ],
   "Move up": [
     "Feljebb",
     "AutoPass"
@@ -12446,6 +12522,10 @@
   "moved": [
     "átmozgatva",
     "CopyPass"
+  ],
+  "Moved {0} item(s) to Trash": [
+    "{0} elem lomtárba helyezve",
+    "Core UI"
   ],
   "Multi-device help": [
     "Többgépes szinkron súgó",
@@ -13103,6 +13183,10 @@
     "Nincs észlelt duplikált kontakt.",
     "Core UI"
   ],
+  "No duplicate files found in this folder.": [
+    "Nem található duplikált fájl ebben a mappában.",
+    "Core UI"
+  ],
   "No employees or owners in the organigram yet. Add your first leader or employee with '+ Employee' above!": [
     "Még nincs munkatárs vagy tulajdonos az organigramban. Vedd fel az első vezetőt vagy munkatársat a fenti '+ Munkatárs' gombbal!",
     "OrganigramPass"
@@ -13351,6 +13435,10 @@
     "Munkakör nincs megadva",
     "OrganigramPass"
   ],
+  "No process is holding this file open.": [
+    "Egyetlen folyamat sem zárolja a fájlt.",
+    "Core UI"
+  ],
   "No project linked": [
     "Nincs projekt társítva",
     "TalkPass & AI"
@@ -13485,6 +13573,10 @@
   ],
   "No Storage Access": [
     "Nincs fájlelérés",
+    "Core UI"
+  ],
+  "No storage entries found.": [
+    "Nincs megjeleníthető tárhely-adat.",
     "Core UI"
   ],
   "No subfolders or files here yet.": [
@@ -13865,6 +13957,10 @@
   ],
   "Offline Catalog": [
     "Offline katalógus",
+    "Core UI"
+  ],
+  "Offline File Converter": [
+    "Offline fájlátalakítás",
     "Core UI"
   ],
   "Offline PDF Signature Verifier": [
@@ -15035,6 +15131,14 @@
     "Permanent Access Token",
     "Core UI"
   ],
+  "Permanent Delete": [
+    "Végleges törlés",
+    "Core UI"
+  ],
+  "Permanently deleted {0} item(s)": [
+    "{0} elem véglegesen törölve",
+    "Core UI"
+  ],
   "Permission request error: {0}": [
     "Engedélykérés hiba: {0}",
     "RemotePass"
@@ -15609,6 +15713,10 @@
   ],
   "Processes": [
     "Folyamatok",
+    "Core UI"
+  ],
+  "Processes Holding This File": [
+    "Ki zárolja ezt a fájlt?",
     "Core UI"
   ],
   "Processor & GPU": [
@@ -16825,6 +16933,10 @@
   ],
   "Requires active SkillPass.ID sign-in. Your Mailgun API key is never stored on SkillPass servers.": [
     "Aktív SkillPass.ID belépés szükséges. A Mailgun API kulcsod soha nem tárolódik a SkillPass szerverein.",
+    "Core UI"
+  ],
+  "Rescan": [
+    "Újraszkennelés",
     "Core UI"
   ],
   "Rescan sizes": [
@@ -18707,6 +18819,10 @@
     "Megosztás:",
     "NotesPass"
   ],
+  "Shelf ({0})": [
+    "Gyűjtőpolc ({0})",
+    "Core UI"
+  ],
   "Short description (optional)…": [
     "Rövid leírás (opcionális)…",
     "Settings & Auth"
@@ -20535,6 +20651,10 @@
     "Célmappa: {0}",
     "Core UI"
   ],
+  "Target format (100% local, offline)": [
+    "Célformátum (100% helyi, felhő nélkül)",
+    "Core UI"
+  ],
   "Target path:": [
     "Cél útvonal:",
     "Core UI"
@@ -21367,6 +21487,14 @@
     "Lefordítva: {0} / {1} ({2}%)",
     "Settings & Auth"
   ],
+  "Trash": [
+    "Lomtárba",
+    "Core UI"
+  ],
+  "Treemap & Duplicates": [
+    "Tárhelytérkép & Duplikátumok",
+    "DrivePass"
+  ],
   "Triaging": [
     "Triázs / Elemzés",
     "Core UI"
@@ -21507,6 +21635,10 @@
     "Snapshot Visszavonás ({0})",
     "Core UI"
   ],
+  "Undone: {0}": [
+    "Visszavonva: {0}",
+    "Core UI"
+  ],
   "Unfiled": [
     "Mappa nélkül",
     "NotesPass"
@@ -21618,6 +21750,10 @@
   "Untitled sub-note": [
     "Névtelen aljegyzet",
     "NotesPass"
+  ],
+  "Up": [
+    "Feljebb",
+    "Core UI"
   ],
   "Update ({0}) →": [
     "Frissítés ({0}) →",
@@ -22087,6 +22223,10 @@
     "Egyedi fájlok & mappák böngészője",
     "DrivePass"
   ],
+  "Visual Storage Treemap": [
+    "Vizuális Tárhelytérkép (Treemap)",
+    "Core UI"
+  ],
   "Visual WHEN → IF → THEN rules with independent background execution, templates, and 1-click toggles": [
     "Átlátható MIKOR → HA → AKKOR szabályok független háttérfutással, sablonokkal és 1-kattintásos kapcsolóval",
     "AutoPass"
@@ -22182,6 +22322,10 @@
   "Warning: {{folder}} size is {{size_mb}} MB ({{file_count}} files)!": [
     "Figyelem: {{folder}} mérete {{size_mb}} MB ({{file_count}} fájl)!",
     "AutoPass"
+  ],
+  "Warning: {0} item(s) will be permanently deleted.": [
+    "Figyelem: {0} elem véglegesen törlődik (nem állítható vissza).",
+    "Core UI"
   ],
   "Warning: disabling local database encryption stores ContactsPass CRM, SignPass logs, TalkPass messages, and the file catalog as plaintext SQLite on disk. Use at your own risk; in this mode, physical device security and full-disk encryption (BitLocker / FileVault / LUKS) are strictly your responsibility.": [
     "Figyelem: a helyi adatbázis titkosításának kikapcsolásával a ContactsPass CRM, SignPass naplók, TalkPass üzenetek és fájlkatalógus nyílt szövegű SQLite fájlként tárolódnak a lemezen. Saját felelősségre használható; ebben az üzemmódban az eszköz fizikai és lemezszintű védelme (BitLocker / FileVault / LUKS) kizárólag a te felelősséged.",

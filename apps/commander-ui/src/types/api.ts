@@ -3785,6 +3785,78 @@ export interface BrainInstinctDto {
   updated_at_ms: number;
 }
 
+export interface FileUndoEntryDto {
+  id: string;
+  ts_ms: number;
+  kind: "rename" | "mkdir" | "trash_restore" | string;
+  from_path: string;
+  to_path: string;
+  detail: string;
+}
+
+export interface FileLockerDto {
+  pid: number;
+  command: string;
+  detail: string;
+}
+
+export interface FastSearchHitDto {
+  name: string;
+  path: string;
+  uri: string;
+  is_dir: boolean;
+  size_bytes: number;
+}
+
+export interface FastSearchResponseDto {
+  hits: FastSearchHitDto[];
+  indexed_count: number;
+  indexed_at_ms: number;
+  building: boolean;
+}
+
+export interface TreemapRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface DriveTreemapItemDto {
+  name: string;
+  path: string;
+  uri: string;
+  bytes: number;
+  pct: number;
+  is_dir: boolean;
+  file_count: number;
+  rect: TreemapRect;
+}
+
+export interface DriveTreemapResponseDto {
+  root_path: string;
+  root_uri: string;
+  total_bytes: number;
+  scanned_files: number;
+  truncated: boolean;
+  items: DriveTreemapItemDto[];
+}
+
+export interface FileConvertResultDto {
+  ok: boolean;
+  output_path: string;
+  output_uri: string;
+  target_format: string;
+  bytes: number;
+}
+
+export interface ShelfItemDto {
+  uri: string;
+  name: string;
+  is_dir: boolean;
+  size_bytes?: number;
+}
+
 export interface AgentApprovalRequestDto {
   id: string;
   agent_id: string;

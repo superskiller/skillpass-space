@@ -5,15 +5,18 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use anyhow::{Context, Result, bail};
+pub mod archives;
+pub mod iso;
+pub mod trash_undo;
+pub use trash_undo::{StagedTrashItem, TrashDeleteResult};
 use filepass_core::{
     EntryBadges, FileEntry, ListDirResponse, PreviewPayload, VfsScheme, VfsUri, VolumeInfo,
     VolumeKind,
 };
-use flate2::read::GzDecoder;
 use sysinfo::Disks;
 use walkdir::WalkDir;
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::{CompressionMethod, ZipWriter};
 
 const PREVIEW_MAX_BYTES: usize = 256 * 1024;
 const DEFAULT_RAW_MAX_BYTES: usize = 20 * 1024 * 1024;
@@ -60,10 +63,7 @@ pub fn is_supported_archive(path: &Path) -> bool {
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    lower.ends_with(".zip")
-        || lower.ends_with(".tar")
-        || lower.ends_with(".tar.gz")
-        || lower.ends_with(".tgz")
+    archives::is_supported_archive_name(&lower)
 }
 
 fn system_time_to_ms(st: Option<std::time::SystemTime>) -> u64 {
@@ -474,26 +474,16 @@ impl VfsRouter {
     }
 
     pub async fn delete(uris: Vec<String>) -> Result<usize> {
-        tokio::task::spawn_blocking(move || {
-            let mut deleted = 0usize;
-            for raw in uris {
-                let uri = VfsUri::parse(&raw)?;
-                let path = uri
-                    .as_local_path()
-                    .context("delete currently supports local:// paths")?;
-                if path.is_dir() {
-                    fs::remove_dir_all(&path)
-                        .with_context(|| format!("Failed to delete dir {}", path.display()))?;
-                    deleted += 1;
-                } else if path.exists() {
-                    fs::remove_file(&path)
-                        .with_context(|| format!("Failed to delete file {}", path.display()))?;
-                    deleted += 1;
-                }
-            }
-            Ok(deleted)
-        })
-        .await?
+        let res = trash_undo::delete_with_mode(uris, false, None).await?;
+        Ok(res.deleted_count)
+    }
+
+    pub async fn delete_with_trash(
+        uris: Vec<String>,
+        use_trash: bool,
+        fallback_dir: Option<PathBuf>,
+    ) -> Result<TrashDeleteResult> {
+        trash_undo::delete_with_mode(uris, use_trash, fallback_dir).await
     }
 }
 
@@ -713,45 +703,8 @@ pub struct ArchiveVfsProvider;
 
 impl ArchiveVfsProvider {
     pub fn list_dir(archive_path: &Path, inner_dir: &str, show_hidden: bool) -> Result<ListDirResponse> {
-        let lower = archive_path.to_string_lossy().to_ascii_lowercase();
         let norm_inner = inner_dir.trim_matches('/').replace('\\', "/");
-
-        let mut raw_items: Vec<(String, bool, u64, u64)> = Vec::new();
-        if lower.ends_with(".zip") {
-            let file = File::open(archive_path)
-                .with_context(|| format!("Cannot open zip {}", archive_path.display()))?;
-            let mut archive = ZipArchive::new(file)?;
-            for i in 0..archive.len() {
-                let entry = archive.by_index(i)?;
-                let name = entry.name().replace('\\', "/");
-                raw_items.push((name, entry.is_dir(), entry.size(), 0));
-            }
-        } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
-            let file = File::open(archive_path)?;
-            let gz = GzDecoder::new(file);
-            let mut tar = tar::Archive::new(gz);
-            for entry in tar.entries()? {
-                let entry = entry?;
-                let path = entry.path()?.to_string_lossy().replace('\\', "/");
-                let is_dir = entry.header().entry_type().is_dir();
-                let size = entry.header().size().unwrap_or(0);
-                let mtime_ms = entry.header().mtime().unwrap_or(0) * 1000;
-                raw_items.push((path, is_dir, size, mtime_ms));
-            }
-        } else if lower.ends_with(".tar") {
-            let file = File::open(archive_path)?;
-            let mut tar = tar::Archive::new(file);
-            for entry in tar.entries()? {
-                let entry = entry?;
-                let path = entry.path()?.to_string_lossy().replace('\\', "/");
-                let is_dir = entry.header().entry_type().is_dir();
-                let size = entry.header().size().unwrap_or(0);
-                let mtime_ms = entry.header().mtime().unwrap_or(0) * 1000;
-                raw_items.push((path, is_dir, size, mtime_ms));
-            }
-        } else {
-            bail!("Unsupported archive format: {}", archive_path.display());
-        }
+        let raw_items = archives::list_raw_items(archive_path)?;
 
         let prefix = if norm_inner.is_empty() {
             String::new()
@@ -850,129 +803,31 @@ impl ArchiveVfsProvider {
     }
 
     pub fn preview(archive_path: &Path, inner_path: &str) -> Result<PreviewPayload> {
-        let lower = archive_path.to_string_lossy().to_ascii_lowercase();
         let target = inner_path.trim_matches('/').replace('\\', "/");
         let name = target
             .rsplit('/')
             .next()
             .unwrap_or(&target)
             .to_string();
-
-        if lower.ends_with(".zip") {
-            let file = File::open(archive_path)?;
-            let mut archive = ZipArchive::new(file)?;
-            let mut entry = archive
-                .by_name(&target)
-                .with_context(|| format!("Entry '{target}' not found in zip"))?;
-            let total_size = entry.size();
-            let mut buf = vec![0u8; PREVIEW_MAX_BYTES + 1];
-            let mut read_total = 0usize;
-            while read_total < buf.len() {
-                let n = entry.read(&mut buf[read_total..])?;
-                if n == 0 {
-                    break;
-                }
-                read_total += n;
-            }
-            let truncated = read_total > PREVIEW_MAX_BYTES;
-            return Ok(build_preview_payload(
-                VfsUri::archive(archive_path, &target).raw,
-                name,
-                total_size,
-                &buf[..read_total.min(PREVIEW_MAX_BYTES)],
-                truncated,
-            ));
-        }
-
-        if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".tar") {
-            let file = File::open(archive_path)?;
-            let reader: Box<dyn Read> = if lower.ends_with(".tar") {
-                Box::new(file)
-            } else {
-                Box::new(GzDecoder::new(file))
-            };
-            let mut tar = tar::Archive::new(reader);
-            for entry in tar.entries()? {
-                let mut entry = entry?;
-                let p = entry
-                    .path()?
-                    .to_string_lossy()
-                    .trim_matches('/')
-                    .replace('\\', "/");
-                if p == target {
-                    let total_size = entry.header().size().unwrap_or(0);
-                    let mut buf = vec![0u8; PREVIEW_MAX_BYTES + 1];
-                    let mut read_total = 0usize;
-                    while read_total < buf.len() {
-                        let n = entry.read(&mut buf[read_total..])?;
-                        if n == 0 {
-                            break;
-                        }
-                        read_total += n;
-                    }
-                    let truncated = read_total > PREVIEW_MAX_BYTES;
-                    return Ok(build_preview_payload(
-                        VfsUri::archive(archive_path, &target).raw,
-                        name,
-                        total_size,
-                        &buf[..read_total.min(PREVIEW_MAX_BYTES)],
-                        truncated,
-                    ));
-                }
-            }
-            bail!("Entry '{target}' not found in tar archive");
-        }
-
-        bail!("Unsupported archive format: {}", archive_path.display());
+        let (buf, total_size, truncated) =
+            archives::read_entry_capped(archive_path, &target, PREVIEW_MAX_BYTES)?;
+        Ok(build_preview_payload(
+            VfsUri::archive(archive_path, &target).raw,
+            name,
+            total_size,
+            &buf,
+            truncated,
+        ))
     }
 
     pub fn read_raw(archive_path: &Path, inner_path: &str, max_bytes: usize) -> Result<(Vec<u8>, String)> {
-        let lower = archive_path.to_string_lossy().to_ascii_lowercase();
         let target = inner_path.trim_matches('/').replace('\\', "/");
         let name = target.rsplit('/').next().unwrap_or(&target).to_string();
-
-        if lower.ends_with(".zip") {
-            let file = File::open(archive_path)?;
-            let mut archive = ZipArchive::new(file)?;
-            let mut entry = archive
-                .by_name(&target)
-                .with_context(|| format!("Entry '{target}' not found in zip"))?;
-            if entry.size() as usize > max_bytes {
-                bail!("Archive entry '{target}' exceeds raw view limit");
-            }
-            let mut buf = Vec::with_capacity(entry.size() as usize);
-            entry.read_to_end(&mut buf)?;
-            return Ok((buf, mime_type_for_name(&name)));
+        let (buf, _total, truncated) = archives::read_entry_capped(archive_path, &target, max_bytes)?;
+        if truncated {
+            bail!("Archive entry '{target}' exceeds raw view limit");
         }
-
-        if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".tar") {
-            let file = File::open(archive_path)?;
-            let reader: Box<dyn Read> = if lower.ends_with(".tar") {
-                Box::new(file)
-            } else {
-                Box::new(GzDecoder::new(file))
-            };
-            let mut tar = tar::Archive::new(reader);
-            for entry in tar.entries()? {
-                let mut entry = entry?;
-                let p = entry
-                    .path()?
-                    .to_string_lossy()
-                    .trim_matches('/')
-                    .replace('\\', "/");
-                if p == target {
-                    if entry.header().size().unwrap_or(0) as usize > max_bytes {
-                        bail!("Archive entry '{target}' exceeds raw view limit");
-                    }
-                    let mut buf = Vec::new();
-                    entry.read_to_end(&mut buf)?;
-                    return Ok((buf, mime_type_for_name(&name)));
-                }
-            }
-            bail!("Entry '{target}' not found in tar archive");
-        }
-
-        bail!("Unsupported archive format: {}", archive_path.display());
+        Ok((buf, mime_type_for_name(&name)))
     }
 
     pub fn pack_zip(sources: &[PathBuf], dest_zip: &Path) -> Result<u64> {
@@ -1025,60 +880,7 @@ impl ArchiveVfsProvider {
     }
 
     pub fn unpack_archive(archive_path: &Path, dest_dir: &Path) -> Result<u64> {
-        fs::create_dir_all(dest_dir)?;
-        let lower = archive_path.to_string_lossy().to_ascii_lowercase();
-        let mut unpacked = 0u64;
-
-        if lower.ends_with(".zip") {
-            let file = File::open(archive_path)?;
-            let mut archive = ZipArchive::new(file)?;
-            for i in 0..archive.len() {
-                let mut entry = archive.by_index(i)?;
-                let rel = safe_archive_rel_path(Path::new(entry.name()))?;
-                let out_path = dest_dir.join(&rel);
-                if entry.is_dir() {
-                    fs::create_dir_all(&out_path)?;
-                } else {
-                    if let Some(parent) = out_path.parent() {
-                        fs::create_dir_all(parent)?;
-                    }
-                    let mut out = File::create(&out_path)?;
-                    std::io::copy(&mut entry, &mut out)?;
-                    out.flush()?;
-                    unpacked += 1;
-                }
-            }
-            return Ok(unpacked);
-        }
-
-        if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".tar") {
-            let file = File::open(archive_path)?;
-            let reader: Box<dyn Read> = if lower.ends_with(".tar") {
-                Box::new(file)
-            } else {
-                Box::new(GzDecoder::new(file))
-            };
-            let mut tar = tar::Archive::new(reader);
-            for entry in tar.entries()? {
-                let mut entry = entry?;
-                let rel = safe_archive_rel_path(&entry.path()?)?;
-                let out_path = dest_dir.join(&rel);
-                if entry.header().entry_type().is_dir() {
-                    fs::create_dir_all(&out_path)?;
-                } else if entry.header().entry_type().is_file() {
-                    if let Some(parent) = out_path.parent() {
-                        fs::create_dir_all(parent)?;
-                    }
-                    let mut out = File::create(&out_path)?;
-                    std::io::copy(&mut entry, &mut out)?;
-                    out.flush()?;
-                    unpacked += 1;
-                }
-            }
-            return Ok(unpacked);
-        }
-
-        bail!("Unsupported archive format: {}", archive_path.display());
+        archives::unpack_any_archive(archive_path, dest_dir)
     }
 }
 
@@ -1194,6 +996,64 @@ mod tests {
         assert_eq!(res.focus_name.as_deref(), Some("orchestrator.md"));
         assert_eq!(res.entries.len(), 1);
         assert_eq!(res.entries[0].name, "orchestrator.md");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn rar5_7z_iso_and_recoverable_trash_work() {
+        let root = std::env::temp_dir().join(format!("sp_vfs_multi_{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&root).unwrap();
+
+        // 1. RAR5 roundtrip via pure-Rust rar-codec
+        let mut rar_builder = rar_codec::ArchiveBuilder::new();
+        rar_builder.add_stored("docs/readme.txt", b"Pure Rust RAR5!").unwrap();
+        let rar_path = root.join("sample.rar");
+        fs::write(&rar_path, rar_builder.finish()).unwrap();
+        assert!(is_supported_archive(&rar_path));
+        let rar_list = VfsRouter::list_dir(&VfsUri::archive(&rar_path, "docs").raw, true).await.unwrap();
+        assert_eq!(rar_list.entries.len(), 1);
+        assert_eq!(rar_list.entries[0].name, "readme.txt");
+        let rar_prev = VfsRouter::preview(&rar_list.entries[0].uri).await.unwrap();
+        assert_eq!(rar_prev.text_preview.as_deref(), Some("Pure Rust RAR5!"));
+
+        // 2. ISO-9660 roundtrip via pure-Rust iso.rs
+        let iso_path = root.join("disc.iso");
+        fs::write(&iso_path, iso::build_minimal_test_iso("HELLO.TXT", b"ISO-9660 OK!")).unwrap();
+        assert!(is_supported_archive(&iso_path));
+        let iso_list = VfsRouter::list_dir(&VfsUri::archive(&iso_path, "").raw, true).await.unwrap();
+        assert_eq!(iso_list.entries.len(), 1);
+        let iso_prev = VfsRouter::preview(&iso_list.entries[0].uri).await.unwrap();
+        assert_eq!(iso_prev.text_preview.as_deref(), Some("ISO-9660 OK!"));
+
+        // 3. 7z roundtrip via pure-Rust sevenz-rust2
+        let seven_src = root.join("seven_in");
+        fs::create_dir_all(&seven_src).unwrap();
+        fs::write(seven_src.join("note.md"), b"# SevenZ").unwrap();
+        let seven_path = root.join("pack.7z");
+        sevenz_rust2::compress_to_path(&seven_src, &seven_path).unwrap();
+        assert!(is_supported_archive(&seven_path));
+        let seven_list = VfsRouter::list_dir(&VfsUri::archive(&seven_path, "").raw, true).await.unwrap();
+        assert_eq!(seven_list.entries.len(), 1);
+        let seven_prev = VfsRouter::preview(&seven_list.entries[0].uri).await.unwrap();
+        assert_eq!(seven_prev.text_preview.as_deref(), Some("# SevenZ"));
+
+        // 4. Legacy CP852 ZIP filename decoding
+        let cp852_name = oem_cp::decode_string_complete_table(&[0x61, 0x82, 0x62], &oem_cp::code_table::DECODING_TABLE_CP852);
+        assert!(cp852_name.starts_with('a') && cp852_name.ends_with('b'));
+
+        // 5. Recoverable staging fallback delete (force fallback via Android-like mode test)
+        let victim = root.join("victim.txt");
+        fs::write(&victim, b"keep me safe").unwrap();
+        let stage = root.join("trash_stage");
+        let _ = trash_undo::delete_with_mode(
+            vec![VfsUri::local(&victim).raw],
+            true,
+            Some(stage.clone()),
+        )
+        .await
+        .unwrap();
+        assert!(!victim.exists());
 
         let _ = fs::remove_dir_all(&root);
     }

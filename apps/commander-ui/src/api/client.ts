@@ -17,6 +17,11 @@ import type {
   AgentWorkflowDto,
   BrainInstinctDto,
   BrainMemoryEntryDto,
+  DriveTreemapResponseDto,
+  FastSearchResponseDto,
+  FileConvertResultDto,
+  FileLockerDto,
+  FileUndoEntryDto,
   ToolRiskAssessmentDto,
   ToolRiskEventDto,
   AndroidDeviceDiagnostics,
@@ -869,10 +874,52 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ uri, new_name }),
     }),
-  deleteUris: (uris: string[]) =>
-    apiFetch<{ ok: boolean; deleted: number }>("/api/vfs/delete", {
+  deleteUris: (uris: string[], useTrash = true) =>
+    apiFetch<{
+      ok: boolean;
+      deleted: number;
+      used_os_trash?: boolean;
+      recoverable_undo?: boolean;
+    }>("/api/vfs/delete", {
       method: "POST",
-      body: JSON.stringify({ uris }),
+      body: JSON.stringify({ uris, use_trash: useTrash }),
+    }),
+  getVfsUndo: () =>
+    apiFetch<{ items: FileUndoEntryDto[] }>("/api/vfs/undo"),
+  runVfsUndo: (id = "") =>
+    apiFetch<{ ok: boolean; undone: FileUndoEntryDto; summary: string; remaining: number }>(
+      "/api/vfs/undo",
+      {
+        method: "POST",
+        body: JSON.stringify({ id }),
+      }
+    ),
+  checkFileLockers: (uri: string) =>
+    apiFetch<{ supported: boolean; path: string; lockers: FileLockerDto[] }>(
+      "/api/vfs/lockers",
+      {
+        method: "POST",
+        body: JSON.stringify({ uri }),
+      }
+    ),
+  fastSearchFiles: (q: string, kind: "all" | "files" | "dirs" = "all", limit = 80) =>
+    apiFetch<FastSearchResponseDto>(
+      `/api/vfs/fast-search?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}&limit=${limit}`
+    ),
+  refreshFileIndex: () =>
+    apiFetch<{ ok: boolean; indexed_count: number; indexed_at_ms: number }>(
+      "/api/vfs/index/refresh",
+      { method: "POST" }
+    ),
+  convertFileOffline: (source_uri: string, target_format: string, overwrite = false) =>
+    apiFetch<FileConvertResultDto>("/api/vfs/convert", {
+      method: "POST",
+      body: JSON.stringify({ source_uri, target_format, overwrite }),
+    }),
+  getDriveTreemap: (path: string, max_items = 36) =>
+    apiFetch<DriveTreemapResponseDto>("/api/drives/treemap", {
+      method: "POST",
+      body: JSON.stringify({ path, max_items }),
     }),
   revealPath: (uri: string) =>
     apiFetch<{ ok: boolean }>("/api/vfs/reveal", {

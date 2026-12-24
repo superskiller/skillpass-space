@@ -75,7 +75,9 @@ import { AppRail } from "./components/AppRail";
 import { AppTopbar } from "./components/AppTopbar";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { FileContextMenu } from "./components/FileContextMenu";
+import { FileConvertModal } from "./components/FileConvertModal";
 import { FileInfoModal } from "./components/FileInfoModal";
+import { FileShelfBar } from "./components/FileShelfBar";
 import { FolderPickerModal } from "./components/FolderPickerModal";
 import { normalizeToLocalUri } from "./utils/browseUtils";
 import {
@@ -249,10 +251,12 @@ import type {
   EditPassTabItem,
   EditorPrefsSection,
   FileEntry,
+  FileUndoEntryDto,
   HotlistItem,
   HubTabId,
   ProfileHistoryEntryDto,
   ProfileRegistryDto,
+  ShelfItemDto,
   SkillPassSessionStatusDto,
   SpaceAppId,
   SpaceProfileConfig,
@@ -600,8 +604,40 @@ const MainSpaceApp: React.FC = () => {
   const [deleteModal, setDeleteModal] = useState<{
     uris: string[];
     busy: boolean;
+    permanent?: boolean;
     error?: string | null;
   } | null>(null);
+
+  const [shelfItems, setShelfItems] = useState<ShelfItemDto[]>(() => {
+    try {
+      const raw = sessionStorage.getItem("skillpass.fileShelf.v1");
+      return raw ? (JSON.parse(raw) as ShelfItemDto[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [latestUndo, setLatestUndo] = useState<FileUndoEntryDto | null>(null);
+  const [fileToolModal, setFileToolModal] = useState<{
+    mode: "convert" | "lockers";
+    entry: FileEntry;
+  } | null>(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("skillpass.fileShelf.v1", JSON.stringify(shelfItems));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [shelfItems]);
+
+  const refreshVfsUndo = useCallback(async () => {
+    try {
+      const res = await api.getVfsUndo();
+      setLatestUndo(res.items?.[0] ?? null);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const [archiveModal, setArchiveModal] = useState<{
     mode: "pack" | "unpack";
@@ -3030,11 +3066,25 @@ const MainSpaceApp: React.FC = () => {
     [showToast]
   );
 
-  const handleOpenDelete = useCallback(() => {
-    const uris = selectedOrCursorUris();
-    if (uris.length === 0) return;
-    setDeleteModal({ uris, busy: false, error: null });
-  }, [selectedOrCursorUris]);
+  const handleRunVfsUndo = useCallback(async () => {
+    try {
+      const res = await api.runVfsUndo();
+      showToast(trf("Visszavonva: {0}", "Undone: {0}", [res.summary]));
+      await refreshVfsUndo();
+      await loadDir(activeSide, activeUri);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    }
+  }, [activeSide, activeUri, refreshVfsUndo, showToast, trf]);
+
+  const handleOpenDelete = useCallback(
+    (permanent = false) => {
+      const uris = selectedOrCursorUris();
+      if (uris.length === 0) return;
+      setDeleteModal({ uris, busy: false, permanent, error: null });
+    },
+    [selectedOrCursorUris]
+  );
 
   const toggleSelectAllActive = useCallback(() => {
     const setter = activeSide === "left" ? setLeft : setRight;
@@ -3308,7 +3358,15 @@ const MainSpaceApp: React.FC = () => {
         handleOpenMkdir();
       } else if (e.key === "F8") {
         e.preventDefault();
-        handleOpenDelete();
+        handleOpenDelete(e.shiftKey);
+      } else if (e.key === "Delete" && e.shiftKey) {
+        e.preventDefault();
+        handleOpenDelete(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        if (latestUndo) {
+          e.preventDefault();
+          void handleRunVfsUndo();
+        }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
         if (!window.getSelection()?.toString()) {
           const uris = selectedOrCursorUris();
@@ -4062,6 +4120,48 @@ const MainSpaceApp: React.FC = () => {
           )}
           {activeApp === "filepass" && (
             <>
+              <FileShelfBar
+                items={shelfItems}
+                latestUndo={latestUndo}
+                onRemoveItem={(uri) =>
+                  setShelfItems((prev) => prev.filter((it) => it.uri !== uri))
+                }
+                onClear={() => setShelfItems([])}
+                onCopyHere={() => {
+                  setTransferModal({
+                    mode: "copy",
+                    sources: shelfItems.map((s) => s.uri),
+                    destDir: activeUri,
+                    targetName: "",
+                    origName: "",
+                    verify: false,
+                    conflict: "overwrite_newer",
+                    error: null,
+                  });
+                }}
+                onMoveHere={() => {
+                  setTransferModal({
+                    mode: "move",
+                    sources: shelfItems.map((s) => s.uri),
+                    destDir: activeUri,
+                    targetName: "",
+                    origName: "",
+                    verify: false,
+                    conflict: "overwrite_newer",
+                    error: null,
+                  });
+                }}
+                onTrashAll={() => {
+                  setDeleteModal({
+                    uris: shelfItems.map((s) => s.uri),
+                    busy: false,
+                    permanent: false,
+                    error: null,
+                  });
+                  setShelfItems([]);
+                }}
+                onUndo={() => void handleRunVfsUndo()}
+              />
               {/* Dual / Triple / Focus Commander Workspace */}
               <main
                 className="commander-main"
@@ -4348,7 +4448,7 @@ const MainSpaceApp: React.FC = () => {
                       <Eye size={16} />
                       <span>{t("fkey.view")}</span>
                     </button>
-                    <button onClick={handleOpenDelete}>
+                    <button onClick={() => handleOpenDelete(false)}>
                       <Trash2 size={16} />
                       <span>{t("fkey.delete")}</span>
                     </button>
@@ -4393,7 +4493,7 @@ const MainSpaceApp: React.FC = () => {
                   <button onClick={handleOpenMkdir}>
                     <kbd>F7</kbd> {t("fkey.mkdir")}
                   </button>
-                  <button onClick={handleOpenDelete}>
+                  <button onClick={() => handleOpenDelete(false)}>
                     <kbd>F8</kbd> {t("fkey.delete")}
                   </button>
                   <button onClick={() => handleOpenArchiveModal("pack")}>
@@ -5868,10 +5968,24 @@ const MainSpaceApp: React.FC = () => {
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <Trash2 size={18} className="warn-ico" />
-              <h3 style={{ margin: 0 }}>{t("modal.delete_title")}</h3>
+              <h3 style={{ margin: 0 }}>
+                {deleteModal.permanent
+                  ? tr("Végleges törlés", "Permanent Delete")
+                  : tr("Lomtárba helyezés", "Move to Trash")}
+              </h3>
             </div>
             <p className="modal-sub">
-              {t("prompt.delete")} ({deleteModal.uris.length})
+              {deleteModal.permanent
+                ? trf(
+                    "Figyelem: {0} elem véglegesen törlődik (nem állítható vissza).",
+                    "Warning: {0} item(s) will be permanently deleted.",
+                    [deleteModal.uris.length]
+                  )
+                : trf(
+                    "{0} elem a Lomtárba kerül (Shift+Delete = végleges törlés).",
+                    "{0} item(s) will be moved to Trash (Shift+Delete = permanent).",
+                    [deleteModal.uris.length]
+                  )}
             </p>
             <div className="delete-preview-list">
               {deleteModal.uris.slice(0, 6).map((u) => (
@@ -5898,8 +6012,17 @@ const MainSpaceApp: React.FC = () => {
                 onClick={async () => {
                   setDeleteModal({ ...deleteModal, busy: true, error: null });
                   try {
-                    await api.deleteUris(deleteModal.uris);
+                    const useTrash = !deleteModal.permanent;
+                    const res = await api.deleteUris(deleteModal.uris, useTrash);
                     setDeleteModal(null);
+                    if (res.recoverable_undo) {
+                      void refreshVfsUndo();
+                    }
+                    showToast(
+                      useTrash
+                        ? trf("{0} elem lomtárba helyezve", "Moved {0} item(s) to Trash", [res.deleted])
+                        : trf("{0} elem véglegesen törölve", "Permanently deleted {0} item(s)", [res.deleted])
+                    );
                     await loadDir(activeSide, activeUri);
                   } catch (err) {
                     setDeleteModal({
@@ -6624,16 +6747,46 @@ const MainSpaceApp: React.FC = () => {
               })
             }
             onInspect={(entry) => setFileInfoEntry(entry)}
+            onAddToShelf={() => {
+              const itemsToAdd: ShelfItemDto[] = targetUris.map((uri) => {
+                const match = ctxPane.entries.find((x) => x.uri === uri);
+                return {
+                  uri,
+                  name: match?.name || uri.split(/[/\\]/).pop() || uri,
+                  is_dir: Boolean(match?.is_dir),
+                  size_bytes: match?.size,
+                };
+              });
+              setShelfItems((prev) => {
+                const seen = new Set(prev.map((p) => p.uri));
+                return [...prev, ...itemsToAdd.filter((x) => !seen.has(x.uri))];
+              });
+              showToast(
+                trf("{0} elem a Gyűjtőpolcra helyezve", "Added {0} item(s) to Shelf", [itemsToAdd.length])
+              );
+            }}
+            onConvertFile={(entry) => setFileToolModal({ mode: "convert", entry })}
+            onCheckLockers={(entry) => setFileToolModal({ mode: "lockers", entry })}
             onCompare={() => setCompareOpen(true)}
             onToggleStar={() => toggleHotlistUri(ctxDirUri)}
             onDelete={() => {
               if (targetUris.length > 0) {
-                setDeleteModal({ uris: targetUris, busy: false, error: null });
+                setDeleteModal({ uris: targetUris, busy: false, permanent: false, error: null });
               }
             }}
           />
         );
       })()}
+
+      {fileToolModal && (
+        <FileConvertModal
+          mode={fileToolModal.mode}
+          entry={fileToolModal.entry}
+          onClose={() => setFileToolModal(null)}
+          onConverted={() => void loadDir(activeSide, activeUri)}
+          onShowToast={showToast}
+        />
+      )}
 
       {newFileModal && (() => {
         const targetEntries =

@@ -58,6 +58,7 @@ import type {
 import { fmtBytes } from "./FilePane";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { DriveTreemapPanel } from "./DriveTreemapPanel";
 import { AppIconBadge } from "../utils/appIcons";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 
@@ -134,7 +135,7 @@ function StageStatusIcon({ status }: { status: string }) {
   return <span className="dp-stage-dot" />;
 }
 
-type DetailTab = "stats" | "files" | "changes" | "sightings" | "sharing" | "audit";
+type DetailTab = "stats" | "files" | "treemap" | "changes" | "sightings" | "sharing" | "audit";
 
 export const DrivesView: React.FC<DrivesViewProps> = ({
   isMobile = false,
@@ -2024,6 +2025,12 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                   <Cloud size={13} /> {tr("Fájlok & Felhő szabályok", "Files & Cloud Rules")}
                 </button>
                 <button
+                  className={`btn-sm ${tab === "treemap" ? "primary" : ""}`}
+                  onClick={() => setTab("treemap")}
+                >
+                  <HardDrive size={13} /> {tr("Tárhelytérkép & Duplikátumok", "Treemap & Duplicates")}
+                </button>
+                <button
                   className={`btn-sm ${tab === "changes" ? "primary" : ""}`}
                   onClick={() => setTab("changes")}
                 >
@@ -2989,6 +2996,12 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
                     </button>
                   </div>
                 </div>
+              )}
+
+              {tab === "treemap" && detail && (
+                <DriveTreemapPanel
+                  rootPath={detail.summary.last_mount_path || "/"}
+                />
               )}
 
               {tab === "audit" && (

@@ -16,6 +16,8 @@ import {
   FolderPlus,
   GitCompare,
   Info,
+  Layers,
+  Lock,
   Pencil,
   Scissors,
   Send,
@@ -64,6 +66,9 @@ export interface FileContextMenuProps {
   onUnpack: (entry: FileEntry) => void;
   onInspect: (entry: FileEntry) => void;
   onCompare: () => void;
+  onAddToShelf?: () => void;
+  onConvertFile?: (entry: FileEntry) => void;
+  onCheckLockers?: (entry: FileEntry) => void;
   onToggleStar: () => void;
   onDelete: () => void;
   isMobile?: boolean;
@@ -105,6 +110,9 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
   onUnpack,
   onInspect,
   onCompare,
+  onAddToShelf,
+  onConvertFile,
+  onCheckLockers,
   onToggleStar,
   onDelete,
   isMobile = false,
@@ -349,6 +357,24 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             <Info size={14} />
             <span>{tr("Fájlinformációk (BLAKE3, EXIF)", "File Info (BLAKE3, EXIF)")}</span>
           </button>
+          {onAddToShelf && (
+            <button className="ctx-item" onClick={() => run(onAddToShelf)}>
+              <Layers size={14} />
+              <span>{trf("Hozzáadás a Gyűjtőpolchoz{0}", "Add to Shelf{0}", [countSuffix])}</span>
+            </button>
+          )}
+          {onConvertFile && !entry.is_dir && !isInsideArchive && entry.uri.startsWith("local://") && (
+            <button className="ctx-item" onClick={() => run(() => onConvertFile(entry))}>
+              <Sparkles size={14} />
+              <span>{tr("Offline átalakítás…", "Convert Offline…")}</span>
+            </button>
+          )}
+          {onCheckLockers && !isInsideArchive && entry.uri.startsWith("local://") && (
+            <button className="ctx-item" onClick={() => run(() => onCheckLockers(entry))}>
+              <Lock size={14} />
+              <span>{tr("Ki zárolja ezt a fájlt?", "Check File Lockers…")}</span>
+            </button>
+          )}
           <button className="ctx-item" onClick={() => run(onCompare)}>
             <GitCompare size={14} />
             <span>{tr("Összehasonlítás & Diff", "Compare & Diff")}</span>

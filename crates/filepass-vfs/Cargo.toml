@@ -6,10 +6,19 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+bzip2-rs = "0.1"
 filepass-core = { path = "../filepass-core" }
 flate2.workspace = true
+oem_cp = "2"
+rar-codec = "0.7"
+ruzstd = "0.9"
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["aes256", "bzip2", "compress", "ppmd", "util"] }
 sysinfo.workspace = true
 tar.workspace = true
 tokio.workspace = true
+uuid.workspace = true
 walkdir.workspace = true
 zip.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+trash = "5"

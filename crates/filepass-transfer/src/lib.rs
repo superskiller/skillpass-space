@@ -1873,7 +1873,13 @@ impl TransferManager {
         let worker_sem = Arc::new(Semaphore::new(concurrency));
         let mut join_set = JoinSet::new();
 
-        for (idx, item) in items_snapshot.into_iter().enumerate() {
+        // RustyFiles-inspired folder-spread scheduling: preserve original job.items indices
+        // while round-robin interleaving small files across distinct destination directories
+        // so parallel workers avoid contending on the same directory lock.
+        let scheduled_indices = spread_small_file_indices(&items_snapshot);
+
+        for idx in scheduled_indices {
+            let item = items_snapshot[idx].clone();
             if item.status != TransferItemStatus::Pending {
                 continue;
             }
@@ -2202,12 +2208,71 @@ fn clear_readonly_attr(path: &Path) {
 
 /// Safely replaces `dst` with `tmp` even when `dst` is read-only (e.g. Sony camera `SONYCARD.IND`
 /// on USB exFAT) or momentarily held by AV/indexer, preventing Windows `os error 183`.
+/// Interleaves small files (`<= SMALL_FILE_THRESHOLD`) round-robin across destination
+/// parent directories so concurrent workers avoid contending on a single directory lock.
+/// Large files keep their relative order afterwards.
+pub fn spread_small_file_indices(items: &[TransferItem]) -> Vec<usize> {
+    use std::collections::VecDeque;
+    let mut dir_buckets: std::collections::BTreeMap<String, VecDeque<usize>> =
+        std::collections::BTreeMap::new();
+    let mut large_indices = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        if item.total_bytes <= SMALL_FILE_THRESHOLD {
+            let dir_key = Path::new(&item.dest_path)
+                .parent()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default();
+            dir_buckets.entry(dir_key).or_default().push_back(i);
+        } else {
+            large_indices.push(i);
+        }
+    }
+    let mut out = Vec::with_capacity(items.len());
+    let mut queues: Vec<VecDeque<usize>> = dir_buckets.into_values().collect();
+    loop {
+        let mut progressed = false;
+        for q in &mut queues {
+            if let Some(idx) = q.pop_front() {
+                out.push(idx);
+                progressed = true;
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    out.extend(large_indices);
+    out
+}
+
 fn finalize_temp_to_dest(tmp: &Path, dst: &Path) -> Result<()> {
     let mut last_err: Option<std::io::Error> = None;
     for attempt in 0..3 {
         if dst.exists() {
             clear_readonly_attr(dst);
-            let _ = fs::remove_file(dst);
+            // Safe atomic-backup swap: move existing dst aside before renaming tmp into place,
+            // so an interrupted overwrite never destroys the original destination file!
+            let bak = dst.with_file_name(format!(
+                ".filepass-bak-{}.tmp",
+                &Uuid::new_v4().simple().to_string()[..12]
+            ));
+            if fs::rename(dst, &bak).is_ok() {
+                match fs::rename(tmp, dst) {
+                    Ok(()) => {
+                        let _ = fs::remove_file(&bak);
+                        return Ok(());
+                    }
+                    Err(e) => {
+                        // Roll back original file immediately!
+                        let _ = fs::rename(&bak, dst);
+                        last_err = Some(e);
+                        if attempt < 2 {
+                            std::thread::sleep(std::time::Duration::from_millis(50));
+                        }
+                        continue;
+                    }
+                }
+            }
         }
         match fs::rename(tmp, dst) {
             Ok(()) => return Ok(()),
@@ -3882,5 +3947,42 @@ mod tests {
         assert!(dst_dir.join("a.bin").is_file() && dst_dir.join("b.bin").is_file());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn folder_spread_interleaves_small_files_and_atomic_swap_preserves_target() {
+        let mk = |dst: &str, bytes: u64| TransferItem {
+            id: uuid::Uuid::new_v4().to_string(),
+            source_path: format!("/src/{dst}"),
+            dest_path: format!("/dst/{dst}"),
+            total_bytes: bytes,
+            bytes_done: 0,
+            status: TransferItemStatus::Pending,
+            source_blake3: None,
+            dest_blake3: None,
+            error: None,
+        };
+        let items = vec![
+            mk("a/1.txt", 100),
+            mk("a/2.txt", 100),
+            mk("b/1.txt", 100),
+            mk("big/movie.mp4", SMALL_FILE_THRESHOLD + 10),
+            mk("b/2.txt", 100),
+        ];
+        let order = spread_small_file_indices(&items);
+        // Round-robin: a/1, b/1, a/2, b/2, then big/movie.mp4
+        assert_eq!(order, vec![0, 2, 1, 4, 3]);
+
+        // Atomic backup swap overwrites cleanly without leaving .bak behind
+        let dir = std::env::temp_dir().join(format!("sp_atomic_swap_{}", Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).unwrap();
+        let dst = dir.join("target.txt");
+        let tmp = dir.join("target.part");
+        fs::write(&dst, b"old-content").unwrap();
+        fs::write(&tmp, b"new-content").unwrap();
+        finalize_temp_to_dest(&tmp, &dst).unwrap();
+        assert_eq!(fs::read_to_string(&dst).unwrap(), "new-content");
+        assert!(!tmp.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

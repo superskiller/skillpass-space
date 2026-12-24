@@ -49,6 +49,7 @@ pub(crate) mod contacts_crm;
 pub mod diagnostics;
 pub(crate) mod ecc_memory;
 pub(crate) mod ecc_shield;
+pub(crate) mod file_tools;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
 pub(crate) mod monitor;
@@ -788,6 +789,12 @@ struct RenameReq {
 #[derive(Deserialize)]
 struct DeleteReq {
     uris: Vec<String>,
+    #[serde(default = "default_true_delete_trash")]
+    use_trash: bool,
+}
+
+fn default_true_delete_trash() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -1120,6 +1127,15 @@ fn build_router_and_state(
         .route("/api/vfs/mkdir", post(vfs_mkdir_handler))
         .route("/api/vfs/rename", post(vfs_rename_handler))
         .route("/api/vfs/delete", post(vfs_delete_handler))
+        .route(
+            "/api/vfs/undo",
+            get(file_tools::vfs_undo_list_handler).post(file_tools::vfs_undo_apply_handler),
+        )
+        .route("/api/vfs/lockers", post(file_tools::vfs_lockers_handler))
+        .route("/api/vfs/fast-search", get(file_tools::vfs_fast_search_handler))
+        .route("/api/vfs/index/refresh", post(file_tools::vfs_index_refresh_handler))
+        .route("/api/vfs/convert", post(file_tools::vfs_convert_handler))
+        .route("/api/drives/treemap", post(file_tools::drives_treemap_handler))
         .route("/api/vfs/reveal", post(vfs_reveal_handler))
         .route("/api/git/status", get(git_status_handler))
         .route("/api/git/diff", get(git_diff_handler))
@@ -11698,7 +11714,21 @@ async fn vfs_mkdir_handler(State(state): State<AppState>, Json(req): Json<MkdirR
         };
     }
     match VfsRouter::mkdir(&req.parent_uri, &req.name).await {
-        Ok(uri) => Json(serde_json::json!({ "ok": true, "uri": uri })).into_response(),
+        Ok(uri) => {
+            if let Ok(parsed) = filepass_core::VfsUri::parse(&uri)
+                && let Some(p) = parsed.as_local_path()
+            {
+                let base_dir = updater_base_dir(&state);
+                file_tools::record_undo_entry(
+                    &base_dir,
+                    "mkdir",
+                    &p.display().to_string(),
+                    &p.display().to_string(),
+                    &req.name,
+                );
+            }
+            Json(serde_json::json!({ "ok": true, "uri": uri })).into_response()
+        }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
 }
@@ -11733,6 +11763,19 @@ async fn vfs_rename_handler(
     }
     match VfsRouter::rename(&req.uri, &req.new_name).await {
         Ok(uri) => {
+            if let (Some(from_p), Some(to_p)) = (
+                filepass_core::VfsUri::parse(&old_uri).ok().and_then(|u| u.as_local_path()),
+                filepass_core::VfsUri::parse(&uri).ok().and_then(|u| u.as_local_path()),
+            ) {
+                let base_dir = updater_base_dir(&state);
+                file_tools::record_undo_entry(
+                    &base_dir,
+                    "rename",
+                    &from_p.display().to_string(),
+                    &to_p.display().to_string(),
+                    &new_name,
+                );
+            }
             record_audit_event(
                 &state,
                 "file_renamed",
@@ -11768,16 +11811,38 @@ async fn vfs_delete_handler(
         .await;
         return Json(serde_json::json!({ "ok": true, "deleted": deleted })).into_response();
     }
-    match VfsRouter::delete(req.uris).await {
-        Ok(deleted) => {
+    let base_dir = updater_base_dir(&state);
+    let use_trash = req.use_trash;
+    match VfsRouter::delete_with_trash(req.uris, use_trash, Some(base_dir.join("trash-staging"))).await {
+        Ok(res) => {
+            for item in &res.staged_items {
+                file_tools::record_undo_entry(
+                    &base_dir,
+                    "trash_restore",
+                    &item.original_path,
+                    &item.staged_path,
+                    "staged trash",
+                );
+            }
             record_audit_event(
                 &state,
                 "file_deleted",
                 uris_copy.first().map(String::as_str).unwrap_or("-"),
-                serde_json::json!({ "deleted_count": deleted, "uris": uris_copy }),
+                serde_json::json!({
+                    "deleted_count": res.deleted_count,
+                    "use_trash": use_trash,
+                    "used_os_trash": res.used_os_trash,
+                    "uris": uris_copy
+                }),
             )
             .await;
-            Json(serde_json::json!({ "ok": true, "deleted": deleted })).into_response()
+            Json(serde_json::json!({
+                "ok": true,
+                "deleted": res.deleted_count,
+                "used_os_trash": res.used_os_trash,
+                "recoverable_undo": !res.staged_items.is_empty(),
+            }))
+            .into_response()
         }
         Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
@@ -14719,6 +14784,121 @@ mod tests {
         .await;
         assert!(imp_bad.starts_with("HTTP/1.1 422"), "imp_bad={imp_bad}");
         assert!(imp_bad.contains("bundle_blocked_by_agentshield"), "imp_bad={imp_bad}");
+
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn rustyfiles_undo_treemap_lockers_index_convert_http_flow() {
+        let tmp = std::env::temp_dir().join(format!(
+            "filepass_rf_http_test_{}",
+            generate_session_token()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "secret-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let sync = filepass_sync::SyncService::disabled();
+        let app = build_router_with_sync(&cfg, sync);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let send_http = |method: &str, path: &str, body: Option<String>| {
+            let payload = body.unwrap_or_default();
+            let raw = format!(
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: secret-test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                payload.len()
+            );
+            async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+                stream.write_all(raw.as_bytes()).await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8_lossy(&buf).into_owned()
+            }
+        };
+
+        let sample_dir = tmp.join("work");
+        fs::create_dir_all(&sample_dir).unwrap();
+        let csv_path = sample_dir.join("team.csv");
+        fs::write(&csv_path, "name,role\nEva,Lead\n").unwrap();
+        let csv_uri = filepass_core::VfsUri::local(&csv_path).raw;
+        let dir_uri = filepass_core::VfsUri::local(&sample_dir).raw;
+
+        // 1. Offline CSV -> JSON convert
+        let conv = send_http(
+            "POST",
+            "/api/vfs/convert",
+            Some(serde_json::json!({ "source_uri": csv_uri, "target_format": "json" }).to_string()),
+        )
+        .await;
+        assert!(conv.starts_with("HTTP/1.1 200") && conv.contains("team.json"), "conv={conv}");
+
+        // 2. Rename + Undo restores original filename
+        let ren = send_http(
+            "POST",
+            "/api/vfs/rename",
+            Some(serde_json::json!({ "uri": csv_uri, "new_name": "team2.csv" }).to_string()),
+        )
+        .await;
+        assert!(ren.starts_with("HTTP/1.1 200"), "ren={ren}");
+        assert!(sample_dir.join("team2.csv").exists());
+
+        let undo_list = send_http("GET", "/api/vfs/undo", None).await;
+        assert!(undo_list.contains("\"kind\":\"rename\""), "undo_list={undo_list}");
+
+        let undo_run = send_http("POST", "/api/vfs/undo", Some("{}".into())).await;
+        assert!(undo_run.starts_with("HTTP/1.1 200"), "undo_run={undo_run}");
+        assert!(csv_path.exists());
+
+        // 3. Treemap scan
+        let tm = send_http(
+            "POST",
+            "/api/drives/treemap",
+            Some(serde_json::json!({ "path": sample_dir.display().to_string() }).to_string()),
+        )
+        .await;
+        assert!(tm.starts_with("HTTP/1.1 200") && tm.contains("\"items\""), "tm={tm}");
+
+        // 4. Lockers endpoint
+        let lck = send_http(
+            "POST",
+            "/api/vfs/lockers",
+            Some(serde_json::json!({ "uri": csv_uri }).to_string()),
+        )
+        .await;
+        assert!(lck.starts_with("HTTP/1.1 200") && lck.contains("\"lockers\""), "lck={lck}");
+
+        // 5. Fast-search endpoint (responds immediately even before index refresh)
+        let fs_resp = send_http("GET", "/api/vfs/fast-search?q=team", None).await;
+        assert!(fs_resp.starts_with("HTTP/1.1 200") && fs_resp.contains("\"hits\""), "fs_resp={fs_resp}");
+
+        // 6. Mkdir + Trash delete (permanent=false explicit test uses permanent=true to avoid polluting real OS Trash in CI)
+        let mk = send_http(
+            "POST",
+            "/api/vfs/mkdir",
+            Some(serde_json::json!({ "parent_uri": dir_uri, "name": "empty_sub" }).to_string()),
+        )
+        .await;
+        assert!(mk.starts_with("HTTP/1.1 200"), "mk={mk}");
+        let sub_uri = filepass_core::VfsUri::local(&sample_dir.join("empty_sub")).raw;
+        let del = send_http(
+            "POST",
+            "/api/vfs/delete",
+            Some(serde_json::json!({ "uris": [sub_uri], "use_trash": false }).to_string()),
+        )
+        .await;
+        assert!(del.starts_with("HTTP/1.1 200") && del.contains("\"deleted\":1"), "del={del}");
 
         srv.abort();
         let _ = fs::remove_dir_all(&tmp);
