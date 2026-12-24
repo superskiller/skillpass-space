@@ -40,16 +40,8 @@ fn new_rand_hex_id() -> String {
 }
 
 fn getrandom_bytes(out: &mut [u8]) -> Result<()> {
-    let mut h = blake3::Hasher::new();
-    h.update(&now_unix_ms().to_be_bytes());
-    h.update(&std::process::id().to_be_bytes());
-    static SEQ: AtomicU64 = AtomicU64::new(1);
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    h.update(&seq.to_be_bytes());
-    let ptr = &seq as *const u64 as usize;
-    h.update(&ptr.to_be_bytes());
-    let mut reader = h.finalize_xof();
-    reader.fill(out);
+    use rand::RngCore;
+    rand::rng().fill_bytes(out);
     Ok(())
 }
 
@@ -1785,6 +1777,96 @@ pub async fn peer_ops_inspect(
     })
 }
 
+pub async fn peer_vfs_read_raw(
+    state: &AppState,
+    raw_uri: &str,
+    max_bytes: usize,
+) -> Result<(Vec<u8>, String)> {
+    let (node_id, path) = parse_peer_uri(raw_uri)?;
+    let (sr, _, _) = state
+        .remote_p2p
+        .call_peer_fs(
+            &node_id,
+            PeerFsRpcReq {
+                op: PeerFsRpcOp::Stat { path: path.clone() },
+            },
+            Vec::new(),
+        )
+        .await?;
+    if !sr.ok {
+        bail!("{}", sr.error);
+    }
+    let st = sr.stat.context("Missing stat payload from peer")?;
+    if st.is_dir {
+        bail!("A kijelölt elem mappa — nyisd meg dupla kattintással.");
+    }
+    let cap = max_bytes.min(16 * 1024 * 1024) as u64;
+    if st.size > cap {
+        bail!(
+            "A távoli fájl túl nagy a közvetlen előnézethez ({} MB > {} MB).",
+            st.size / (1024 * 1024),
+            cap / (1024 * 1024)
+        );
+    }
+    let name = remote_basename(&st.path);
+    let mime = mime_hint_for_ext(&name);
+    if st.size == 0 {
+        return Ok((Vec::new(), mime));
+    }
+
+    let (sess, _) = establish_pq_session(state, &node_id).await?;
+    let path_hash = hash_path_hex(&st.path);
+    let chunk_cap: u64 = 2 * 1024 * 1024;
+    let mut out = Vec::with_capacity(st.size as usize);
+    let mut offset: u64 = 0;
+    let mut counter: u64 = 0;
+
+    while offset < st.size {
+        let len = (st.size - offset).min(chunk_cap) as u32;
+        let epoch = (offset / PQ_REKEY_BYTES) as u32;
+        let (rr, bin_out, _) = state
+            .remote_p2p
+            .call_peer_fs(
+                &node_id,
+                PeerFsRpcReq {
+                    op: PeerFsRpcOp::ReadBlock {
+                        session_id: sess.session_id.clone(),
+                        path: st.path.clone(),
+                        path_hash: path_hash.clone(),
+                        offset,
+                        len,
+                        epoch,
+                        counter,
+                    },
+                },
+                Vec::new(),
+            )
+            .await?;
+        if !rr.ok {
+            bail!("{}", rr.error);
+        }
+        let opened = open_tunnel_block(
+            &sess,
+            &path_hash,
+            offset,
+            rr.uncompressed_len,
+            rr.compressed,
+            rr.epoch,
+            rr.counter,
+            &bin_out,
+        )?;
+        let raw = decompress_block_adaptive(&opened, rr.compressed, rr.uncompressed_len as usize)?;
+        if raw.is_empty() {
+            break;
+        }
+        offset = offset.saturating_add(raw.len() as u64);
+        out.extend_from_slice(&raw);
+        counter = counter.saturating_add(1);
+    }
+
+    Ok((out, mime))
+}
+
 pub async fn peer_vfs_preview(
     state: &AppState,
     raw_uri: &str,
@@ -3269,5 +3351,16 @@ mod tests {
         assert_eq!(saved, 7 * 256 * 1024);
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn os_csprng_hex_id_is_32_unique_hex_chars() {
+        let a = new_rand_hex_id();
+        let b = new_rand_hex_id();
+        assert_eq!(a.len(), 32);
+        assert_eq!(b.len(), 32);
+        assert_ne!(a, b);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert!(b.chars().all(|c| c.is_ascii_hexdigit()));
     }
 }

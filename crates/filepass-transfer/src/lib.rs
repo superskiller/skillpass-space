@@ -2457,6 +2457,58 @@ async fn execute_single_item(
         });
     }
 
+    // Fast path: Copy-on-Write (CoW) zero-copy reflink on APFS / Btrfs / XFS / ReFS
+    if mode == TransferMode::Copy
+        && !verify_after_copy
+        && resume_offset == 0
+        && bw_mbps == 0
+        && total_bytes > 0
+    {
+        let tmp_cow = dst
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(format!(".filepass-cow-{}.part", Uuid::new_v4().simple()));
+        let src_p = src.to_path_buf();
+        let dst_p = dst.clone();
+        let tmp_p = tmp_cow.clone();
+        let sb = Arc::clone(session_bytes);
+        let cow_res = tokio::task::spawn_blocking(move || -> Result<Option<ItemOutcome>> {
+            if reflink_copy::reflink(&src_p, &tmp_p).is_err() {
+                let _ = fs::remove_file(&tmp_p);
+                return Ok(None);
+            }
+            if let Err(e) = finalize_temp_to_dest(&tmp_p, &dst_p) {
+                let _ = fs::remove_file(&tmp_p);
+                return Err(e);
+            }
+            if preserve_timestamps && let Some(mtime) = src_mtime {
+                if let Ok(f) = fs::OpenOptions::new().write(true).open(&dst_p) {
+                    let _ = f.set_modified(mtime);
+                } else {
+                    clear_readonly_attr(&dst_p);
+                    if let Ok(f) = fs::OpenOptions::new().write(true).open(&dst_p) {
+                        let _ = f.set_modified(mtime);
+                    }
+                }
+            }
+            let source_hash = if total_bytes <= SMALL_FILE_THRESHOLD {
+                hash_file_sync(&dst_p)?
+            } else {
+                "cow-reflink".to_string()
+            };
+            sb.fetch_add(total_bytes, Ordering::Relaxed);
+            Ok(Some(ItemOutcome::Copied {
+                bytes: total_bytes,
+                source_hash,
+                dest_hash: None,
+            }))
+        })
+        .await??;
+        if let Some(outcome) = cow_res {
+            return Ok(outcome);
+        }
+    }
+
     let tmp_dst = if total_bytes > SMALL_FILE_THRESHOLD {
         part_path.clone()
     } else {
@@ -3983,6 +4035,36 @@ mod tests {
         finalize_temp_to_dest(&tmp, &dst).unwrap();
         assert_eq!(fs::read_to_string(&dst).unwrap(), "new-content");
         assert!(!tmp.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn cow_reflink_or_fallback_copy_preserves_content() {
+        let dir = std::env::temp_dir().join(format!("sp_cow_copy_{}", Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("source.bin");
+        let dst_dir = dir.join("out");
+        fs::create_dir_all(&dst_dir).unwrap();
+        let payload = vec![0x5Au8; 256 * 1024];
+        fs::write(&src, &payload).unwrap();
+
+        let mgr = TransferManager::new();
+        let job = mgr
+            .start_job(CreateTransferRequest {
+                sources: vec![VfsUri::local(&src).raw],
+                dest_dir: VfsUri::local(&dst_dir).raw,
+                mode: TransferMode::Copy,
+                verify_after_copy: false,
+                conflict_policy: ConflictPolicy::Overwrite,
+                target_name: None,
+                options: Default::default(),
+            })
+            .await
+            .unwrap();
+        let done = wait_job_finished(&mgr, &job.id).await;
+        assert_eq!(done.status, TransferJobStatus::Completed);
+        let dst = dst_dir.join("source.bin");
+        assert_eq!(fs::read(&dst).unwrap(), payload);
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "copypass-cli"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1085,7 +1085,7 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "filepass-auth"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1110,7 +1110,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-cli"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1125,7 +1125,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-core"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1133,7 +1133,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-daemon"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1167,7 +1167,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-ops"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1181,7 +1181,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-sign"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1202,7 +1202,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-sync"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1232,11 +1232,12 @@ dependencies = [
 
 [[package]]
 name = "filepass-transfer"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "blake3",
  "filepass-core",
+ "reflink-copy",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1248,7 +1249,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vault"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1273,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vfs"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "anyhow",
  "bzip2-rs",
@@ -3490,6 +3491,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
 dependencies = [
  "bitflags",
+]
+
+[[package]]
+name = "reflink-copy"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "667833429ba2d8b9127d5055883ca41a217bf65e23defcd552e33919919f3af6"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "rustix",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

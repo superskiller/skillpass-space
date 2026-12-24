@@ -8,6 +8,7 @@ license.workspace = true
 anyhow.workspace = true
 blake3.workspace = true
 filepass-core = { path = "../filepass-core" }
+reflink-copy = "0.1"
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

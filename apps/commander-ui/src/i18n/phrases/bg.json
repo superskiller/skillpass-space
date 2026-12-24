@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Отменено: {0}",
   "Up": "Нагоре",
   "Visual Storage Treemap": "Визуален Treemap на хранилището",
-  "Warning: {0} item(s) will be permanently deleted.": "Предупреждение: {0} елемент(а) ще бъдат изтрити окончателно."
+  "Warning: {0} item(s) will be permanently deleted.": "Предупреждение: {0} елемент(а) ще бъдат изтрити окончателно.",
+  "{0} files • {1} ms": "{0} файла • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap на използването на диска (DrivePass)",
+  "Fast Filename Search": "Бързо търсене по име на файл",
+  "Fast index refreshed: {0} items": "Бързият индекс е обновен: {0} елемента",
+  "No matches in the fast index. Try refreshing the index.": "Няма съвпадения в бързия индекс. Опитайте да обновите индекса.",
+  "Refresh Fast Filename Index": "Обнови бързия индекс на имена на файлове",
+  "Refresh Index": "Обнови индекса",
+  "Searching index…": "Търсене в индекса…",
+  "Type at least 2 characters to search local files.": "Въведете поне 2 знака, за да търсите в локалните файлове."
 }

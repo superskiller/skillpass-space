@@ -5755,5 +5755,14 @@
   "Undone: {0}": "تم التراجع: {0}",
   "Up": "للأعلى",
   "Visual Storage Treemap": "مخطط Treemap المرئي للتخزين",
-  "Warning: {0} item(s) will be permanently deleted.": "تحذير: سيتم حذف {0} عنصر نهائيًا."
+  "Warning: {0} item(s) will be permanently deleted.": "تحذير: سيتم حذف {0} عنصر نهائيًا.",
+  "{0} files • {1} ms": "{0} ملفات • {1} مللي ثانية",
+  "Disk Usage Treemap (DrivePass)": "مخطط Treemap لاستخدام القرص (DrivePass)",
+  "Fast Filename Search": "البحث السريع عن أسماء الملفات",
+  "Fast index refreshed: {0} items": "تم تحديث الفهرس السريع: {0} عناصر",
+  "No matches in the fast index. Try refreshing the index.": "لا توجد نتائج مطابقة في الفهرس السريع. جرّب تحديث الفهرس.",
+  "Refresh Fast Filename Index": "تحديث الفهرس السريع لأسماء الملفات",
+  "Refresh Index": "تحديث الفهرس",
+  "Searching index…": "جارٍ البحث في الفهرس…",
+  "Type at least 2 characters to search local files.": "اكتب حرفين على الأقل للبحث في الملفات المحلية."
 }

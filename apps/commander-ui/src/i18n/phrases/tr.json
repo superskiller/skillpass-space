@@ -6374,5 +6374,14 @@
   "Undone: {0}": "Geri alındı: {0}",
   "Up": "Yukarı",
   "Visual Storage Treemap": "Görsel Depolama Treemap",
-  "Warning: {0} item(s) will be permanently deleted.": "Uyarı: {0} öğe kalıcı olarak silinecek."
+  "Warning: {0} item(s) will be permanently deleted.": "Uyarı: {0} öğe kalıcı olarak silinecek.",
+  "{0} files • {1} ms": "{0} dosya • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Disk Kullanımı Treemap (DrivePass)",
+  "Fast Filename Search": "Hızlı Dosya Adı Araması",
+  "Fast index refreshed: {0} items": "Hızlı dizin yenilendi: {0} öğe",
+  "No matches in the fast index. Try refreshing the index.": "Hızlı dizinde eşleşme yok. Dizini yenilemeyi deneyin.",
+  "Refresh Fast Filename Index": "Hızlı Dosya Adı Dizinini Yenile",
+  "Refresh Index": "Dizini Yenile",
+  "Searching index…": "Dizin aranıyor…",
+  "Type at least 2 characters to search local files.": "Yerel dosyalarda arama yapmak için en az 2 karakter yazın."
 }

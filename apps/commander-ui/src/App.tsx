@@ -1117,7 +1117,7 @@ const MainSpaceApp: React.FC = () => {
     (async () => {
       try {
         const [vols, wsList, upd, cvols] = await Promise.all([
-          api.listVolumes(),
+          api.listVolumes().catch(() => [] as VolumeInfo[]),
           api.listWorkspaces().catch(() => [] as WorkspaceDto[]),
           api.updatesStatus().catch(() => null),
           api.catalogVolumes().catch(() => [] as CatalogVolumeDto[]),
@@ -3719,6 +3719,29 @@ const MainSpaceApp: React.FC = () => {
       {
         id: "cmd-app-drives",
         title: tr("DrivePass — Meghajtókezelő & Adatleltár", "DrivePass — Drives & Inventory"),
+        category: "App",
+        run: () => setActiveApp("drives"),
+      },
+      {
+        id: "cmd-fast-index-refresh",
+        title: tr("Gyors fájlnév-index frissítése", "Refresh Fast Filename Index"),
+        category: "FilePass",
+        run: () => {
+          void api
+            .refreshFileIndex()
+            .then((res) =>
+              showToast(
+                trf("Gyors index frissítve: {0} elem", "Fast index refreshed: {0} items", [
+                  res.indexed_count ?? 0,
+                ])
+              )
+            )
+            .catch(() => undefined);
+        },
+      },
+      {
+        id: "cmd-drives-treemap",
+        title: tr("Lemezterület Treemap (DrivePass)", "Disk Usage Treemap (DrivePass)"),
         category: "App",
         run: () => setActiveApp("drives"),
       },
@@ -6528,6 +6551,10 @@ const MainSpaceApp: React.FC = () => {
         <CommandPalette
           commands={paletteCommands}
           onClose={() => setPaletteOpen(false)}
+          onOpenFastSearchHit={(hit) => {
+            setActiveApp("filepass");
+            void loadDir(activeSide, hit.uri);
+          }}
         />
       )}
 

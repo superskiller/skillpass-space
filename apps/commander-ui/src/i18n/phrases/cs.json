@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Vráceno zpět: {0}",
   "Up": "Nahoru",
   "Visual Storage Treemap": "Vizuální Treemap úložiště",
-  "Warning: {0} item(s) will be permanently deleted.": "Upozornění: {0} položek bude trvale smazáno."
+  "Warning: {0} item(s) will be permanently deleted.": "Upozornění: {0} položek bude trvale smazáno.",
+  "{0} files • {1} ms": "{0} souborů • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap využití disku (DrivePass)",
+  "Fast Filename Search": "Rychlé vyhledávání podle názvu souboru",
+  "Fast index refreshed: {0} items": "Rychlý index obnoven: {0} položek",
+  "No matches in the fast index. Try refreshing the index.": "V rychlém indexu nebyly nalezeny žádné shody. Zkuste index obnovit.",
+  "Refresh Fast Filename Index": "Obnovit rychlý index názvů souborů",
+  "Refresh Index": "Obnovit index",
+  "Searching index…": "Vyhledávání v indexu…",
+  "Type at least 2 characters to search local files.": "Pro vyhledávání v místních souborech zadejte alespoň 2 znaky."
 }

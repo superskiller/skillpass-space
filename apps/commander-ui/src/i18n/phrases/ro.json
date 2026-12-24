@@ -6374,5 +6374,14 @@
   "Undone: {0}": "Anulat: {0}",
   "Up": "Sus",
   "Visual Storage Treemap": "Treemap vizual de stocare",
-  "Warning: {0} item(s) will be permanently deleted.": "Avertisment: {0} element(e) vor fi șterse definitiv."
+  "Warning: {0} item(s) will be permanently deleted.": "Avertisment: {0} element(e) vor fi șterse definitiv.",
+  "{0} files • {1} ms": "{0} fișiere • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap utilizare disc (DrivePass)",
+  "Fast Filename Search": "Căutare rapidă după numele fișierului",
+  "Fast index refreshed: {0} items": "Index rapid reîmprospătat: {0} elemente",
+  "No matches in the fast index. Try refreshing the index.": "Nicio potrivire în indexul rapid. Încearcă să reîmprospătezi indexul.",
+  "Refresh Fast Filename Index": "Reîmprospătează indexul rapid al numelor de fișiere",
+  "Refresh Index": "Reîmprospătează indexul",
+  "Searching index…": "Se caută în index…",
+  "Type at least 2 characters to search local files.": "Tastează cel puțin 2 caractere pentru a căuta în fișierele locale."
 }

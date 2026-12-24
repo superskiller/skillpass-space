@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Ongedaan gemaakt: {0}",
   "Up": "Omhoog",
   "Visual Storage Treemap": "Visuele opslag-Treemap",
-  "Warning: {0} item(s) will be permanently deleted.": "Waarschuwing: {0} item(s) worden definitief verwijderd."
+  "Warning: {0} item(s) will be permanently deleted.": "Waarschuwing: {0} item(s) worden definitief verwijderd.",
+  "{0} files • {1} ms": "{0} bestanden • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Schijfgebruik Treemap (DrivePass)",
+  "Fast Filename Search": "Snel zoeken op bestandsnaam",
+  "Fast index refreshed: {0} items": "Snelle index vernieuwd: {0} items",
+  "No matches in the fast index. Try refreshing the index.": "Geen overeenkomsten in de snelle index. Probeer de index te vernieuwen.",
+  "Refresh Fast Filename Index": "Snelle bestandsnaamindex vernieuwen",
+  "Refresh Index": "Index vernieuwen",
+  "Searching index…": "Index doorzoeken…",
+  "Type at least 2 characters to search local files.": "Typ ten minste 2 tekens om lokale bestanden te doorzoeken."
 }

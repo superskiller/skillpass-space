@@ -6278,6 +6278,7 @@ fn apply_macos_dmg_in_place(dmg_path: &Path) -> std::result::Result<String, Stri
     res
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn build_windows_updater_script(setup_path: &str, cur_exe: &str, log_path: &str) -> String {
     let esc_ps = |s: &str| s.replace('\'', "''");
     let setup_ps = esc_ps(setup_path);
@@ -11365,7 +11366,26 @@ fn parse_byte_range(raw: &str, total_len: u64) -> Option<(u64, u64)> {
     }
 }
 
-async fn vfs_raw_handler(headers: HeaderMap, Query(q): Query<UriQuery>) -> Response {
+async fn vfs_raw_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<UriQuery>,
+) -> Response {
+    if peer_fs::is_peer_uri(&q.uri) {
+        return match peer_fs::peer_vfs_read_raw(&state, &q.uri, 16 * 1024 * 1024).await {
+            Ok((bytes, mime)) => (
+                [
+                    (header::CONTENT_TYPE, mime),
+                    (header::ACCEPT_RANGES, "bytes".to_string()),
+                    (header::CONTENT_LENGTH, bytes.len().to_string()),
+                ],
+                bytes,
+            )
+                .into_response(),
+            Err(e) => api_err(StatusCode::BAD_GATEWAY, format!("{e:#}")),
+        };
+    }
+
     if let Ok(parsed) = VfsUri::parse(&q.uri)
         && parsed.scheme == VfsScheme::Local
         && let Some(path) = parsed.as_local_path()

@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Αναιρέθηκε: {0}",
   "Up": "Επάνω",
   "Visual Storage Treemap": "Οπτικό Treemap αποθήκευσης",
-  "Warning: {0} item(s) will be permanently deleted.": "Προειδοποίηση: {0} στοιχείο(-α) θα διαγραφούν οριστικά."
+  "Warning: {0} item(s) will be permanently deleted.": "Προειδοποίηση: {0} στοιχείο(-α) θα διαγραφούν οριστικά.",
+  "{0} files • {1} ms": "{0} αρχεία • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap χρήσης δίσκου (DrivePass)",
+  "Fast Filename Search": "Γρήγορη αναζήτηση ονόματος αρχείου",
+  "Fast index refreshed: {0} items": "Το γρήγορο ευρετήριο ανανεώθηκε: {0} στοιχεία",
+  "No matches in the fast index. Try refreshing the index.": "Δεν υπάρχουν αντιστοιχίες στο γρήγορο ευρετήριο. Δοκιμάστε να ανανεώσετε το ευρετήριο.",
+  "Refresh Fast Filename Index": "Ανανέωση γρήγορου ευρετηρίου ονομάτων αρχείων",
+  "Refresh Index": "Ανανέωση ευρετηρίου",
+  "Searching index…": "Αναζήτηση στο ευρετήριο…",
+  "Type at least 2 characters to search local files.": "Πληκτρολογήστε τουλάχιστον 2 χαρακτήρες για αναζήτηση στα τοπικά αρχεία."
 }

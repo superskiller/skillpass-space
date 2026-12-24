@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Poništeno: {0}",
   "Up": "Gore",
   "Visual Storage Treemap": "Vizualni Treemap pohrane",
-  "Warning: {0} item(s) will be permanently deleted.": "Upozorenje: {0} stavka/i bit će trajno izbrisano."
+  "Warning: {0} item(s) will be permanently deleted.": "Upozorenje: {0} stavka/i bit će trajno izbrisano.",
+  "{0} files • {1} ms": "{0} datoteka • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap zauzeća diska (DrivePass)",
+  "Fast Filename Search": "Brzo pretraživanje po nazivu datoteke",
+  "Fast index refreshed: {0} items": "Brzi indeks osvježen: {0} stavki",
+  "No matches in the fast index. Try refreshing the index.": "Nema podudaranja u brzom indeksu. Pokušajte osvježiti indeks.",
+  "Refresh Fast Filename Index": "Osvježi brzi indeks naziva datoteka",
+  "Refresh Index": "Osvježi indeks",
+  "Searching index…": "Pretraživanje indeksa…",
+  "Type at least 2 characters to search local files.": "Unesite najmanje 2 znaka za pretraživanje lokalnih datoteka."
 }

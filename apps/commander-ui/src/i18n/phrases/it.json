@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Annullato: {0}",
   "Up": "Su",
   "Visual Storage Treemap": "Treemap visivo dell'archiviazione",
-  "Warning: {0} item(s) will be permanently deleted.": "Avviso: {0} elemento/i verrà eliminato definitivamente."
+  "Warning: {0} item(s) will be permanently deleted.": "Avviso: {0} elemento/i verrà eliminato definitivamente.",
+  "{0} files • {1} ms": "{0} file • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap utilizzo disco (DrivePass)",
+  "Fast Filename Search": "Ricerca rapida per nome file",
+  "Fast index refreshed: {0} items": "Indice rapido aggiornato: {0} elementi",
+  "No matches in the fast index. Try refreshing the index.": "Nessuna corrispondenza nell'indice rapido. Prova ad aggiornare l'indice.",
+  "Refresh Fast Filename Index": "Aggiorna indice rapido nomi file",
+  "Refresh Index": "Aggiorna indice",
+  "Searching index…": "Ricerca nell'indice…",
+  "Type at least 2 characters to search local files.": "Digita almeno 2 caratteri per cercare i file locali."
 }

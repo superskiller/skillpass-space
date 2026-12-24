@@ -5755,5 +5755,14 @@
   "Undone: {0}": "已撤销：{0}",
   "Up": "向上",
   "Visual Storage Treemap": "可视化存储 Treemap",
-  "Warning: {0} item(s) will be permanently deleted.": "警告：{0} 项将被永久删除。"
+  "Warning: {0} item(s) will be permanently deleted.": "警告：{0} 项将被永久删除。",
+  "{0} files • {1} ms": "{0} 个文件 • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "磁盘占用 Treemap (DrivePass)",
+  "Fast Filename Search": "快速文件名搜索",
+  "Fast index refreshed: {0} items": "快速索引已刷新：{0} 项",
+  "No matches in the fast index. Try refreshing the index.": "快速索引中无匹配项。请尝试刷新索引。",
+  "Refresh Fast Filename Index": "刷新快速文件名索引",
+  "Refresh Index": "刷新索引",
+  "Searching index…": "正在搜索索引…",
+  "Type at least 2 characters to search local files.": "请至少输入 2 个字符以搜索本地文件。"
 }

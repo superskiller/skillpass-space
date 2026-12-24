@@ -5755,5 +5755,14 @@
   "Undone: {0}": "실행 취소됨: {0}",
   "Up": "상위",
   "Visual Storage Treemap": "시각적 스토리지 Treemap",
-  "Warning: {0} item(s) will be permanently deleted.": "경고: {0}개 항목이 영구 삭제됩니다."
+  "Warning: {0} item(s) will be permanently deleted.": "경고: {0}개 항목이 영구 삭제됩니다.",
+  "{0} files • {1} ms": "{0}개 파일 • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "디스크 사용량 Treemap (DrivePass)",
+  "Fast Filename Search": "빠른 파일 이름 검색",
+  "Fast index refreshed: {0} items": "빠른 인덱스 새로고침 완료: {0}개 항목",
+  "No matches in the fast index. Try refreshing the index.": "빠른 인덱스에 일치하는 항목이 없습니다. 인덱스를 새로고침해 보세요.",
+  "Refresh Fast Filename Index": "빠른 파일 이름 인덱스 새로고침",
+  "Refresh Index": "인덱스 새로고침",
+  "Searching index…": "인덱스 검색 중…",
+  "Type at least 2 characters to search local files.": "로컬 파일을 검색하려면 최소 2자 이상 입력하세요."
 }

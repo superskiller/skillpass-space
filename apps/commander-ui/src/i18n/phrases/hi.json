@@ -5755,5 +5755,14 @@
   "Undone: {0}": "पूर्ववत किया गया: {0}",
   "Up": "ऊपर",
   "Visual Storage Treemap": "विज़ुअल स्टोरेज Treemap",
-  "Warning: {0} item(s) will be permanently deleted.": "चेतावनी: {0} आइटम स्थायी रूप से हटाए जाएँगे।"
+  "Warning: {0} item(s) will be permanently deleted.": "चेतावनी: {0} आइटम स्थायी रूप से हटाए जाएँगे।",
+  "{0} files • {1} ms": "{0} फ़ाइलें • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "डिस्क उपयोग Treemap (DrivePass)",
+  "Fast Filename Search": "तेज़ फ़ाइल नाम खोज",
+  "Fast index refreshed: {0} items": "तेज़ इंडेक्स रीफ़्रेश किया गया: {0} आइटम",
+  "No matches in the fast index. Try refreshing the index.": "तेज़ इंडेक्स में कोई मिलान नहीं मिला। इंडेक्स को रीफ़्रेश करके देखें।",
+  "Refresh Fast Filename Index": "तेज़ फ़ाइल नाम इंडेक्स रीफ़्रेश करें",
+  "Refresh Index": "इंडेक्स रीफ़्रेश करें",
+  "Searching index…": "इंडेक्स में खोजा जा रहा है…",
+  "Type at least 2 characters to search local files.": "स्थानीय फ़ाइलें खोजने के लिए कम से कम 2 वर्ण टाइप करें।"
 }

@@ -5755,5 +5755,14 @@
   "Undone: {0}": "元に戻しました: {0}",
   "Up": "上へ",
   "Visual Storage Treemap": "ビジュアルストレージ Treemap",
-  "Warning: {0} item(s) will be permanently deleted.": "警告: {0} 件の項目が完全に削除されます。"
+  "Warning: {0} item(s) will be permanently deleted.": "警告: {0} 件の項目が完全に削除されます。",
+  "{0} files • {1} ms": "{0} ファイル • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "ディスク使用量 Treemap (DrivePass)",
+  "Fast Filename Search": "高速ファイル名検索",
+  "Fast index refreshed: {0} items": "高速インデックスを更新しました: {0} 件",
+  "No matches in the fast index. Try refreshing the index.": "高速インデックスに一致するものがありません。インデックスの更新をお試しください。",
+  "Refresh Fast Filename Index": "高速ファイル名インデックスを更新",
+  "Refresh Index": "インデックスを更新",
+  "Searching index…": "インデックスを検索中…",
+  "Type at least 2 characters to search local files.": "ローカルファイルを検索するには 2 文字以上入力してください。"
 }

@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Cofnięto: {0}",
   "Up": "W górę",
   "Visual Storage Treemap": "Wizualna mapa pamięci (Treemap)",
-  "Warning: {0} item(s) will be permanently deleted.": "Ostrzeżenie: {0} element(y) zostanie trwale usuniętych."
+  "Warning: {0} item(s) will be permanently deleted.": "Ostrzeżenie: {0} element(y) zostanie trwale usuniętych.",
+  "{0} files • {1} ms": "{0} plików • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap użycia dysku (DrivePass)",
+  "Fast Filename Search": "Szybkie wyszukiwanie po nazwie pliku",
+  "Fast index refreshed: {0} items": "Szybki indeks odświeżony: {0} elementów",
+  "No matches in the fast index. Try refreshing the index.": "Brak dopasowań w szybkim indeksie. Spróbuj odświeżyć indeks.",
+  "Refresh Fast Filename Index": "Odśwież szybki indeks nazw plików",
+  "Refresh Index": "Odśwież indeks",
+  "Searching index…": "Przeszukiwanie indeksu…",
+  "Type at least 2 characters to search local files.": "Wpisz co najmniej 2 znaki, aby przeszukać pliki lokalne."
 }

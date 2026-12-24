@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Отменено: {0}",
   "Up": "Вверх",
   "Visual Storage Treemap": "Визуальная карта хранилища (Treemap)",
-  "Warning: {0} item(s) will be permanently deleted.": "Внимание: элементов будет удалено навсегда: {0}."
+  "Warning: {0} item(s) will be permanently deleted.": "Внимание: элементов будет удалено навсегда: {0}.",
+  "{0} files • {1} ms": "{0} файлов • {1} мс",
+  "Disk Usage Treemap (DrivePass)": "Treemap использования диска (DrivePass)",
+  "Fast Filename Search": "Быстрый поиск по имени файла",
+  "Fast index refreshed: {0} items": "Быстрый индекс обновлён: {0} элементов",
+  "No matches in the fast index. Try refreshing the index.": "Совпадений в быстром индексе не найдено. Попробуйте обновить индекс.",
+  "Refresh Fast Filename Index": "Обновить быстрый индекс имён файлов",
+  "Refresh Index": "Обновить индекс",
+  "Searching index…": "Поиск по индексу…",
+  "Type at least 2 characters to search local files.": "Введите не менее 2 символов для поиска по локальным файлам."
 }

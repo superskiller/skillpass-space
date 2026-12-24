@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Đã hoàn tác: {0}",
   "Up": "Lên",
   "Visual Storage Treemap": "Biểu đồ Treemap dung lượng trực quan",
-  "Warning: {0} item(s) will be permanently deleted.": "Cảnh báo: {0} mục sẽ bị xóa vĩnh viễn."
+  "Warning: {0} item(s) will be permanently deleted.": "Cảnh báo: {0} mục sẽ bị xóa vĩnh viễn.",
+  "{0} files • {1} ms": "{0} tệp • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap dung lượng đĩa (DrivePass)",
+  "Fast Filename Search": "Tìm kiếm tên tệp nhanh",
+  "Fast index refreshed: {0} items": "Đã làm mới chỉ mục nhanh: {0} mục",
+  "No matches in the fast index. Try refreshing the index.": "Không có kết quả khớp trong chỉ mục nhanh. Hãy thử làm mới chỉ mục.",
+  "Refresh Fast Filename Index": "Làm mới chỉ mục tên tệp nhanh",
+  "Refresh Index": "Làm mới chỉ mục",
+  "Searching index…": "Đang tìm kiếm chỉ mục…",
+  "Type at least 2 characters to search local files.": "Nhập ít nhất 2 ký tự để tìm kiếm tệp cục bộ."
 }

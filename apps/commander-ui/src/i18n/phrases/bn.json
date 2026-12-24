@@ -5755,5 +5755,14 @@
   "Undone: {0}": "পূর্বাবস্থায় ফেরানো হয়েছে: {0}",
   "Up": "উপরে",
   "Visual Storage Treemap": "ভিজ্যুয়াল স্টোরেজ Treemap",
-  "Warning: {0} item(s) will be permanently deleted.": "সতর্কতা: {0}টি আইটেম স্থায়ীভাবে মুছে ফেলা হবে।"
+  "Warning: {0} item(s) will be permanently deleted.": "সতর্কতা: {0}টি আইটেম স্থায়ীভাবে মুছে ফেলা হবে।",
+  "{0} files • {1} ms": "{0}টি ফাইল • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "ডিস্ক ব্যবহারের Treemap (DrivePass)",
+  "Fast Filename Search": "দ্রুত ফাইলের নাম অনুসন্ধান",
+  "Fast index refreshed: {0} items": "দ্রুত ইনডেক্স রিফ্রেশ হয়েছে: {0}টি আইটেম",
+  "No matches in the fast index. Try refreshing the index.": "দ্রুত ইনডেক্সে কোনো মিল পাওয়া যায়নি। ইনডেক্স রিফ্রেশ করে দেখুন।",
+  "Refresh Fast Filename Index": "দ্রুত ফাইলের নামের ইনডেক্স রিফ্রেশ করুন",
+  "Refresh Index": "ইনডেক্স রিফ্রেশ করুন",
+  "Searching index…": "ইনডেক্স অনুসন্ধান করা হচ্ছে…",
+  "Type at least 2 characters to search local files.": "স্থানীয় ফাইলে অনুসন্ধান করতে কমপক্ষে ২টি অক্ষর লিখুন।"
 }

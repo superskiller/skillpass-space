@@ -403,6 +403,10 @@
     "{0} fájl · {1} PII token · {2} titok · {3} új ContactsPass",
     "Core UI"
   ],
+  "{0} files • {1} ms": [
+    "{0} fájl • {1} ms",
+    "Core UI"
+  ],
   "{0} free": [
     "{0} szabad",
     "Core UI"
@@ -6891,6 +6895,10 @@
     "Lemez O/Í: {0}/{1} MB/s · LAN: {2} ms ({3} Mbps)",
     "Core UI"
   ],
+  "Disk Usage Treemap (DrivePass)": [
+    "Lemezterület Treemap (DrivePass)",
+    "Core UI"
+  ],
   "Disk:": [
     "Tárhely:",
     "ModelPass"
@@ -8485,6 +8493,14 @@
   ],
   "Fast (Size + Date)": [
     "Gyors (Méret + Dátum)",
+    "Core UI"
+  ],
+  "Fast Filename Search": [
+    "Gyors fájlnév-keresés",
+    "Core UI"
+  ],
+  "Fast index refreshed: {0} items": [
+    "Gyors index frissítve: {0} elem",
     "Core UI"
   ],
   "fast NVMe": [
@@ -13315,6 +13331,10 @@
     "Nincs Markdown címsor",
     "EditPass"
   ],
+  "No matches in the fast index. Try refreshing the index.": [
+    "Nincs találat a gyors indexben. Próbáld meg frissíteni az indexet.",
+    "Core UI"
+  ],
   "No matches in this filter. Add a project folder using \"+ Add Folder…\"!": [
     "Nincs találat ebben a szűrésben. Adj hozzá projektmappát a „+ Mappa hozzáadása…” gombbal!",
     "AgentPass"
@@ -16531,9 +16551,17 @@
     "Külső meghajtók keresése / frissítése",
     "Core UI"
   ],
+  "Refresh Fast Filename Index": [
+    "Gyors fájlnév-index frissítése",
+    "Core UI"
+  ],
   "Refresh File List Now": [
     "Fájllista frissítése most",
     "DrivePass"
+  ],
+  "Refresh Index": [
+    "Index frissítése",
+    "Core UI"
   ],
   "Refresh live registry": [
     "Élő Registry frissítése",
@@ -18181,6 +18209,10 @@
   ],
   "Searchable Whisper transcript & summary": [
     "Kereshető Whisper átirat & összefoglaló",
+    "Core UI"
+  ],
+  "Searching index…": [
+    "Keresés az indexben…",
     "Core UI"
   ],
   "Searching…": [
@@ -21558,6 +21590,10 @@
   "Type": [
     "Típus",
     "AgentPass"
+  ],
+  "Type at least 2 characters to search local files.": [
+    "Írj be legalább 2 karaktert a helyi fájlok kereséséhez.",
+    "Core UI"
   ],
   "Type filter": [
     "Típus szűrő",

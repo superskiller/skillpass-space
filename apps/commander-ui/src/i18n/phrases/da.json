@@ -5755,5 +5755,14 @@
   "Undone: {0}": "Fortrudt: {0}",
   "Up": "Op",
   "Visual Storage Treemap": "Visuel lager-Treemap",
-  "Warning: {0} item(s) will be permanently deleted.": "Advarsel: {0} element(er) slettes permanent."
+  "Warning: {0} item(s) will be permanently deleted.": "Advarsel: {0} element(er) slettes permanent.",
+  "{0} files • {1} ms": "{0} filer • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap over diskforbrug (DrivePass)",
+  "Fast Filename Search": "Hurtig filnavnsøgning",
+  "Fast index refreshed: {0} items": "Hurtigindeks opdateret: {0} elementer",
+  "No matches in the fast index. Try refreshing the index.": "Ingen resultater i hurtigindekset. Prøv at opdatere indekset.",
+  "Refresh Fast Filename Index": "Opdater hurtigindeks for filnavne",
+  "Refresh Index": "Opdater indeks",
+  "Searching index…": "Søger i indeks…",
+  "Type at least 2 characters to search local files.": "Indtast mindst 2 tegn for at søge i lokale filer."
 }

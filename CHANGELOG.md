@@ -4,6 +4,25 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.45.0] - 2026-12-24
+
+### Audit Fixes: OS CSPRNG, `peer://` Raw Media/PDF Preview, CoW `reflink` CopyPass, CommandPalette Fast Search & E2E Fix
+- **Security & Cross-Machine Media Preview (`crates/filepass-daemon/src/peer_fs.rs`, `lib.rs`)**:
+  - Replaced non-CSPRNG ID generator in `peer_fs.rs` (`getrandom_bytes`) with OS CSPRNG via `rand::rng().fill_bytes(out)` (+ unit test).
+  - Implemented `peer_vfs_read_raw()` (encrypted `SP-PQT1` chunked `ReadBlock` assembly, 16 MiB cap, MIME hint) and wired `peer://` into `/api/vfs/raw` for remote image/PDF/media preview.
+  - Guarded `build_windows_updater_script` with `#[cfg(any(target_os = "windows", test))]` for **zero compiler warnings** on macOS/Linux.
+- **Zero-Copy CoW `reflink` Fast Path (`crates/filepass-transfer/Cargo.toml`, `src/lib.rs`)**:
+  - Added pure-Rust `reflink-copy = "0.1"` (`MIT OR Apache-2.0`, zero C-FFI) for instant O(1) Copy-on-Write duplication on APFS/Btrfs/XFS/ReFS with atomic backup-swap and seamless fallback to streaming copy (+ unit test).
+- **`CommandPalette` Fast Filename Search UI (`apps/commander-ui/src/components/CommandPalette.tsx`, `App.tsx`)**:
+  - Wired `GET /api/vfs/fast-search` and `POST /api/vfs/index/refresh` into `CommandPalette` with debounced live search, `All/Files/Folders` filters, index count & timing pill, 1-click refresh, unified keyboard navigation, and 2 quick commands.
+  - Synced and localized all **5,745 AST phrases** across all **30 languages** (`0` missing keys, `0` HU leaks, `0` hardcoded JSX).
+- **Startup Resilience & `SkillPass CI` `verify:e2e` Fix (`apps/commander-ui/src/App.tsx`)**:
+  - Made `api.listVolumes()` fault-tolerant during bootstrap so workspaces always load and localize (resolving the `v2.42.1`+ `zh.Drive` E2E failure; `verify-e2e-smoke.py` now 100% green).
+- **CI Reliability (`54300a9`)**:
+  - Added max 3-version retention on `gh-pages` in `.github/workflows/release.yml` to prevent `HTTP 500` push overflows.
+
+---
+
 ## [2.44.0] - 2026-12-24
 
 ### Pure-Rust Multi-Format Archives, OS Trash & Undo, Folder-Spread CopyPass, Shelf, Treemap, Lockers, Fast Search & Offline Converter

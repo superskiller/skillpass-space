@@ -5755,5 +5755,14 @@
   "Undone: {0}": "בוטל: {0}",
   "Up": "למעלה",
   "Visual Storage Treemap": "Treemap חזותי של אחסון",
-  "Warning: {0} item(s) will be permanently deleted.": "אזהרה: {0} פריטים יימחקו לצמיתות."
+  "Warning: {0} item(s) will be permanently deleted.": "אזהרה: {0} פריטים יימחקו לצמיתות.",
+  "{0} files • {1} ms": "{0} קבצים • {1} ms",
+  "Disk Usage Treemap (DrivePass)": "Treemap של שימוש בדיסק (DrivePass)",
+  "Fast Filename Search": "חיפוש מהיר לפי שם קובץ",
+  "Fast index refreshed: {0} items": "האינדקס המהיר רוענן: {0} פריטים",
+  "No matches in the fast index. Try refreshing the index.": "אין התאמות באינדקס המהיר. נסה לרענן את האינדקס.",
+  "Refresh Fast Filename Index": "רענן אינדקס שמות קבצים מהיר",
+  "Refresh Index": "רענן אינדקס",
+  "Searching index…": "מחפש באינדקס…",
+  "Type at least 2 characters to search local files.": "הקלד לפחות 2 תווים כדי לחפש קבצים מקומיים."
 }
