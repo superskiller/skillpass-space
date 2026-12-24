@@ -1749,7 +1749,13 @@ jobs:
           if git clone --single-branch -b gh-pages --depth 1 "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" /tmp/prev-gh-pages 2>/dev/null; then
             if [ -d /tmp/prev-gh-pages/downloads ]; then
               mkdir -p pages-root/downloads
-              cp -R /tmp/prev-gh-pages/downloads/. pages-root/downloads/
+              # Keep only the 2 most recent prior version directories (plus current TAG = max 3 versions)
+              # to stay well below GitHub Pages 1 GB / git push 2 GB limits.
+              for ver_dir in $(ls -1 /tmp/prev-gh-pages/downloads 2>/dev/null | grep -v "^${TAG}$" | sort -V | tail -n 2); do
+                if [ -d "/tmp/prev-gh-pages/downloads/${ver_dir}" ]; then
+                  cp -R "/tmp/prev-gh-pages/downloads/${ver_dir}" "pages-root/downloads/${ver_dir}"
+                fi
+              done
             fi
           fi
           rm -rf /tmp/prev-gh-pages
