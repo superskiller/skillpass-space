@@ -29,6 +29,7 @@ import {
   Plug,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Star,
   Users,
 } from "lucide-react";
@@ -177,6 +178,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     connectpass: "SkillPass · ConnectPass",
     brainpass: "SkillPass · BrainPass",
     anonimpass: "SkillPass · AnonimPass",
+    cleanpass: "SkillPass · CleanPass",
     webpass: tr("SkillPass · WebPass Böngésző", "SkillPass · WebPass Browser"),
     hub: "SkillPass · Space Hub",
   };
@@ -372,6 +374,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("AnonimPass (PII & Üzleti Titok Anonimizáló, Kép/Videó & Arc-kockázó)", "AnonimPass (PII Anonymizer, Media Index & Face Pixelator)"),
       icon: <EyeOff size={18} />,
       onClick: () => onSelectApp("anonimpass"),
+    },
+    cleanpass: {
+      label: "CleanPass",
+      title: tr("CleanPass (Tárhelytisztító, Build Cache & Böngésző karbantartó)", "CleanPass (Disk Cleaner, Build Caches & Browser Maintenance)"),
+      icon: <Sparkles size={18} />,
+      onClick: () => onSelectApp("cleanpass"),
     },
     signpass: {
       label: "SignPass",

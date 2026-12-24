@@ -326,6 +326,18 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
     webSupported: true,
     mobileSupported: true,
   },
+  cleanpass: {
+    id: "cleanpass",
+    passName: "CleanPass",
+    mobileTitle: "CleanPass",
+    descriptionHu: "Kockázati szintű tárhelytisztító: böngésző cache/előzmények, Rust/Node build cache, duplikátumok & jogi jóváhagyás",
+    descriptionEn: "Risk-tiered disk cleaner: browser cache/history, Rust/Node build caches, duplicates & legal consent",
+    permissions: ["cleanpass:scan", "cleanpass:execute"],
+    supportsPopout: true,
+    supportsOsIntent: false,
+    webSupported: true,
+    mobileSupported: true,
+  },
   webpass: {
     id: "webpass",
     passName: "WebPass",

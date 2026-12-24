@@ -43,6 +43,7 @@ pub(crate) mod ai_compliance;
 pub(crate) mod anonim;
 pub(crate) mod brain;
 pub(crate) mod browse_pass;
+pub(crate) mod cleanpass;
 pub(crate) mod compat_bridge;
 pub(crate) mod connect;
 pub(crate) mod contacts_crm;
@@ -1230,6 +1231,11 @@ fn build_router_and_state(
         // RemotePass Chrome Remote Desktop style & 12-digit codes & Multi-Monitor
         .route("/api/remote/devices", get(suite::remote_devices_handler))
         .route("/api/mesh/machines", get(peer_fs::mesh_machines_handler))
+        // CleanPass — Cross-Platform Disk Cleaner & Live Space Recovery
+        .route("/api/cleanpass/disk-status", get(cleanpass::disk_status_handler))
+        .route("/api/cleanpass/scan", post(cleanpass::scan_handler))
+        .route("/api/cleanpass/execute", post(cleanpass::execute_handler))
+        .route("/api/cleanpass/history", get(cleanpass::history_handler))
         .route(
             "/api/remote/permissions/request",
             post(suite::remote_request_permission_handler),
@@ -5493,19 +5499,81 @@ fn is_disk_full_io_error(err: &std::io::Error) -> bool {
         || matches!(err.raw_os_error(), Some(28 | 112 | 39))
 }
 
-fn available_disk_bytes_for(path: &Path) -> Option<u64> {
-    let target = fs::canonicalize(path)
-        .or_else(|_| path.parent().map(fs::canonicalize).unwrap_or_else(|| Ok(path.to_path_buf())))
-        .unwrap_or_else(|_| path.to_path_buf());
+pub(crate) fn is_disk_space_error_message(msg: &str) -> bool {
+    let l = msg.to_ascii_lowercase();
+    l.contains("no space")
+        || l.contains("os error 28")
+        || l.contains("tárhely")
+        || l.contains("insufficient storage")
+        || l.contains("disk full")
+        || l.contains("112")
+}
+
+/// Returns `(mount_path, total_bytes, available_bytes)` from real `sysinfo::Disks`
+/// (never matching synthetic 0-byte virtual entries like `"home"`).
+pub(crate) fn disk_space_info_for(path: &Path) -> (String, u64, u64) {
+    let mut existing = path.to_path_buf();
+    while !existing.exists() {
+        let Some(parent) = existing.parent() else {
+            break;
+        };
+        if parent == existing {
+            break;
+        }
+        existing = parent.to_path_buf();
+    }
+    let target = fs::canonicalize(&existing).unwrap_or(existing);
     let target_s = target.to_string_lossy().replace('\\', "/");
-    let vols = filepass_vfs::list_volumes();
-    vols.into_iter()
-        .filter(|v| {
-            let mp = v.mount_path.replace('\\', "/");
+
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let best = disks
+        .iter()
+        .filter(|d| d.total_space() > 0)
+        .filter(|d| {
+            let mp = d.mount_point().to_string_lossy().replace('\\', "/");
             !mp.is_empty() && filepass_vault::path_is_within_root(&target_s, &mp)
         })
-        .max_by_key(|v| v.mount_path.len())
-        .map(|v| v.available_bytes)
+        .max_by_key(|d| d.mount_point().to_string_lossy().len());
+
+    #[cfg(target_os = "macos")]
+    let best = {
+        if best
+            .map(|d| d.mount_point().to_string_lossy() == "/")
+            .unwrap_or(true)
+        {
+            disks
+                .iter()
+                .find(|d| {
+                    d.total_space() > 0
+                        && d.mount_point().to_string_lossy() == "/System/Volumes/Data"
+                })
+                .or(best)
+        } else {
+            best
+        }
+    };
+
+    let chosen = best.or_else(|| {
+        disks
+            .iter()
+            .filter(|d| d.total_space() > 0 && !d.is_removable())
+            .max_by_key(|d| d.total_space())
+    });
+
+    chosen
+        .map(|d| {
+            (
+                d.mount_point().to_string_lossy().to_string(),
+                d.total_space(),
+                d.available_space(),
+            )
+        })
+        .unwrap_or_else(|| ("/".to_string(), 0, 0))
+}
+
+pub(crate) fn available_disk_bytes_for(path: &Path) -> Option<u64> {
+    let (_, total, avail) = disk_space_info_for(path);
+    if total > 0 { Some(avail) } else { None }
 }
 
 fn remove_path_counting(path: &Path) -> (u64, usize) {
@@ -5833,6 +5901,19 @@ async fn updates_status_handler(State(state): State<AppState>) -> impl IntoRespo
         snap = cached;
     }
     annotate_staged_status(&base_dir, &mut snap);
+    if snap.disk_free_bytes >= 350 * 1024 * 1024 {
+        let mut p = state
+            .update_progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if !p.active
+            && p.error.as_deref().is_some_and(is_disk_space_error_message)
+        {
+            p.phase = "idle".into();
+            p.error = None;
+            p.message = String::new();
+        }
+    }
     Json(snap)
 }
 
@@ -6547,6 +6628,9 @@ async fn perform_update_download_and_install(
     progress: Option<&std::sync::Mutex<UpdateProgressDto>>,
 ) -> std::result::Result<InstallUpdateRes, (StatusCode, String)> {
     let url = url.trim().to_string();
+    set_update_progress(progress, |p| {
+        p.error = None;
+    });
     let sov_profile = filepass_sync::load_network_sovereignty_profile(base_dir);
     if !is_allowed_update_url_for_profile(&url, Some(&sov_profile)) {
         let msg =
@@ -7028,8 +7112,21 @@ async fn perform_update_download_and_install(
 }
 
 async fn updates_progress_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let snap = state.update_progress.lock().unwrap().clone();
-    Json(snap)
+    let base_dir = updater_base_dir(&state);
+    let live_free = available_disk_bytes_for(&base_dir).unwrap_or(0);
+    let mut p = state
+        .update_progress
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if !p.active
+        && live_free >= 350 * 1024 * 1024
+        && p.error.as_deref().is_some_and(is_disk_space_error_message)
+    {
+        p.phase = "idle".into();
+        p.error = None;
+        p.message = String::new();
+    }
+    Json(p.clone())
 }
 
 async fn updates_install_handler(

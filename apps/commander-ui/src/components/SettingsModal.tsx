@@ -82,6 +82,7 @@ const LanguageStudio = lazy(() =>
 import type {
   AppSettingsBundle,
   ClientDiagnosticsSnapshot,
+  CleanPassDiskStatusDto,
   CloudPushConflictDto,
   CloudSyncKeyStatusDto,
   ConflictPolicy,
@@ -386,6 +387,7 @@ interface SettingsModalProps {
   onDeleteWorkspace: (id: string) => Promise<void>;
   updateStatus: UpdateStatusDto | null;
   onRefreshUpdates: () => Promise<void>;
+  onOpenCleanPass?: () => void;
   onOpenHelpFaq: () => void;
   profileConfig: SpaceProfileConfig | null;
   authAuthenticated: boolean;
@@ -418,6 +420,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onDeleteWorkspace,
   updateStatus,
   onRefreshUpdates,
+  onOpenCleanPass,
   onOpenHelpFaq,
   profileConfig,
   authAuthenticated,
@@ -831,8 +834,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [rollbackBusy, setRollbackBusy] = useState(false);
   const [cleaningUpdateCache, setCleaningUpdateCache] = useState(false);
   const [cacheCleanupNote, setCacheCleanupNote] = useState<string | null>(null);
+  const [liveDiskStatus, setLiveDiskStatus] = useState<CleanPassDiskStatusDto | null>(null);
+  const [checkingDiskSpace, setCheckingDiskSpace] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState(1);
+
+  const checkLiveDiskSpace = async () => {
+    setCheckingDiskSpace(true);
+    try {
+      const ds = await api.getCleanPassDiskStatus();
+      setLiveDiskStatus(ds);
+      if (ds.available_bytes >= 350 * 1024 * 1024) {
+        setUpdateProgress((prev) => {
+          if (
+            prev &&
+            !prev.active &&
+            prev.error &&
+            /no space|os error 28|tárhely|insufficient storage|disk full|112/i.test(prev.error)
+          ) {
+            return null;
+          }
+          return prev;
+        });
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      setCheckingDiskSpace(false);
+    }
+  };
 
   const loadUpdaterMeta = async () => {
     try {
@@ -852,6 +882,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setLatestNotesExpanded(false);
       if (updatesBodyRef.current) updatesBodyRef.current.scrollTop = 0;
       void loadUpdaterMeta();
+      void checkLiveDiskSpace();
       void api
         .getUpdateProgress()
         .then((p) => {
@@ -4558,8 +4589,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {!mobileStoreBuild && (() => {
-              const diskFreeBytes = updateStatus?.disk_free_bytes ?? 0;
-              const updateCacheBytes = updateStatus?.update_cache_bytes ?? 0;
+              const diskFreeBytes =
+                liveDiskStatus?.available_bytes ?? updateStatus?.disk_free_bytes ?? 0;
+              const updateCacheBytes =
+                liveDiskStatus?.update_cache_bytes ?? updateStatus?.update_cache_bytes ?? 0;
               const isDiskSpaceErr = Boolean(
                 prog?.error &&
                   /no space|os error 28|tárhely|insufficient storage|disk full|112/i.test(
@@ -4569,79 +4602,143 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               const showLowDiskBanner =
                 isDiskSpaceErr ||
                 (diskFreeBytes > 0 && diskFreeBytes < 350 * 1024 * 1024);
-              if (!showLowDiskBanner && !cacheCleanupNote) return null;
-              const freeMb = (diskFreeBytes / (1024 * 1024)).toFixed(1);
-              const cacheMb = (updateCacheBytes / (1024 * 1024)).toFixed(1);
+              const fmtSpace = (b: number) =>
+                b >= 1024 * 1024 * 1024
+                  ? `${(b / (1024 * 1024 * 1024)).toFixed(1)} GB`
+                  : `${(b / (1024 * 1024)).toFixed(1)} MB`;
+              const freeLabel = fmtSpace(diskFreeBytes);
+              const cacheLabel = fmtSpace(updateCacheBytes);
               return (
-                <KitCard accentColor="#f59e0b" padding="12px 16px">
+                <>
                   <div
                     style={{
                       display: "flex",
-                      alignItems: "flex-start",
+                      alignItems: "center",
                       justifyContent: "space-between",
-                      gap: 12,
+                      gap: 10,
                       flexWrap: "wrap",
+                      padding: "8px 12px",
+                      borderRadius: 8,
+                      background: "var(--panel-alt)",
+                      border: "1px solid var(--border)",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, minWidth: 0, flex: "1 1 260px" }}>
-                      <AlertTriangle size={16} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
-                      <div>
-                        <strong style={{ fontSize: 12.5 }}>
-                          {tr(
-                            "Kevés a szabad tárhely a frissítéshez",
-                            "Low disk space for update"
-                          )}
-                        </strong>
-                        <div className="muted-sm" style={{ marginTop: 3 }}>
-                          {trf(
-                            "Szabad tárhely: {0} MB · Tisztítható frissítési gyorsítótár: {1} MB. Szabadíts fel legalább ~250 MB helyet a biztonságos frissítéshez.",
-                            "Free space: {0} MB · Reclaimable update cache: {1} MB. Free up at least ~250 MB for a safe update.",
-                            [freeMb, cacheMb]
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+                      <HardDrive size={14} color={diskFreeBytes >= 350 * 1024 * 1024 ? "#059669" : "#d97706"} />
+                      <span>
+                        {trf("Elérhető tárhely: {0}", "Available disk space: {0}", [freeLabel])}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        disabled={checkingDiskSpace}
+                        onClick={() => void Promise.all([checkLiveDiskSpace(), onRefreshUpdates()])}
+                      >
+                        <RefreshCw size={11} className={checkingDiskSpace ? "spin" : ""} />
+                        <span>{tr("Szabad hely ellenőrzése", "Check free space")}</span>
+                      </button>
+                      {onOpenCleanPass && (
+                        <button
+                          type="button"
+                          className="btn-xs primary"
+                          onClick={onOpenCleanPass}
+                        >
+                          <Sparkles size={11} />
+                          <span>{tr("CleanPass megnyitása", "Open CleanPass")}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {(showLowDiskBanner || cacheCleanupNote) && (
+                    <KitCard accentColor="#f59e0b" padding="12px 16px">
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          justifyContent: "space-between",
+                          gap: 12,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 10, minWidth: 0, flex: "1 1 260px" }}>
+                          <AlertTriangle size={16} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
+                          <div>
+                            <strong style={{ fontSize: 12.5 }}>
+                              {tr(
+                                "Kevés a szabad tárhely a frissítéshez",
+                                "Low disk space for update"
+                              )}
+                            </strong>
+                            <div className="muted-sm" style={{ marginTop: 3 }}>
+                              {trf(
+                                "Szabad tárhely: {0} · Tisztítható frissítési gyorsítótár: {1}. Szabadíts fel legalább ~250 MB helyet a biztonságos frissítéshez.",
+                                "Free space: {0} · Reclaimable update cache: {1}. Free up at least ~250 MB for a safe update.",
+                                [freeLabel, cacheLabel]
+                              )}
+                            </div>
+                            {cacheCleanupNote && (
+                              <div style={{ marginTop: 4, fontSize: 11.5, color: "#059669", fontWeight: 600 }}>
+                                {cacheCleanupNote}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="btn-sm"
+                            disabled={cleaningUpdateCache || installingTag !== null}
+                            onClick={async () => {
+                              setCleaningUpdateCache(true);
+                              try {
+                                const res = await api.cleanupUpdateCache();
+                                const freedMb = (res.freed_bytes / (1024 * 1024)).toFixed(1);
+                                const afterLabel = fmtSpace(res.available_bytes_after);
+                                setCacheCleanupNote(
+                                  trf(
+                                    "{0} MB felszabadítva (szabad hely: {1}).",
+                                    "Freed {0} MB (free space: {1}).",
+                                    [freedMb, afterLabel]
+                                  )
+                                );
+                                if (isDiskSpaceErr) {
+                                  setUpdateProgress(null);
+                                }
+                                await Promise.all([
+                                  onRefreshUpdates(),
+                                  loadUpdaterMeta(),
+                                  checkLiveDiskSpace(),
+                                ]);
+                              } finally {
+                                setCleaningUpdateCache(false);
+                              }
+                            }}
+                          >
+                            {cleaningUpdateCache && <RefreshCw size={12} className="spin" />}
+                            <span>
+                              {tr(
+                                "Gyorsítótár és régi mentések törlése",
+                                "Clean cache & old backups"
+                              )}
+                            </span>
+                          </button>
+                          {onOpenCleanPass && (
+                            <button
+                              type="button"
+                              className="btn-sm primary"
+                              onClick={onOpenCleanPass}
+                            >
+                              <Sparkles size={12} />
+                              <span>{tr("CleanPass megnyitása", "Open CleanPass")}</span>
+                            </button>
                           )}
                         </div>
-                        {cacheCleanupNote && (
-                          <div style={{ marginTop: 4, fontSize: 11.5, color: "#059669", fontWeight: 600 }}>
-                            {cacheCleanupNote}
-                          </div>
-                        )}
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn-sm"
-                      disabled={cleaningUpdateCache || installingTag !== null}
-                      onClick={async () => {
-                        setCleaningUpdateCache(true);
-                        try {
-                          const res = await api.cleanupUpdateCache();
-                          const freedMb = (res.freed_bytes / (1024 * 1024)).toFixed(1);
-                          const afterMb = (res.available_bytes_after / (1024 * 1024)).toFixed(1);
-                          setCacheCleanupNote(
-                            trf(
-                              "{0} MB felszabadítva (szabad hely: {1} MB).",
-                              "Freed {0} MB (free space: {1} MB).",
-                              [freedMb, afterMb]
-                            )
-                          );
-                          if (isDiskSpaceErr) {
-                            setUpdateProgress(null);
-                          }
-                          await Promise.all([onRefreshUpdates(), loadUpdaterMeta()]);
-                        } finally {
-                          setCleaningUpdateCache(false);
-                        }
-                      }}
-                    >
-                      {cleaningUpdateCache && <RefreshCw size={12} className="spin" />}
-                      <span>
-                        {tr(
-                          "Gyorsítótár és régi mentések törlése",
-                          "Clean cache & old backups"
-                        )}
-                      </span>
-                    </button>
-                  </div>
-                </KitCard>
+                    </KitCard>
+                  )}
+                </>
               );
             })()}
 

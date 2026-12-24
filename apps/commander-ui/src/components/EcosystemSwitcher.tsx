@@ -33,6 +33,7 @@ import {
   RefreshCw,
   Search,
   Share2,
+  Sparkles,
   ShieldCheck,
   Star,
   Users,
@@ -380,6 +381,12 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         label: "AnonimPass",
         keywords: tr("anonim pii titok md docx xlsx ocr kép videó arc kockázó contactspass", "anonymize pii trade secret md docx xlsx ocr image video face blur contactspass"),
         icon: <EyeOff size={16} />,
+      },
+      {
+        app: "cleanpass",
+        label: "CleanPass",
+        keywords: tr("cleanpass tárhely tisztító cache böngésző előzmény rust target node_modules duplikátum", "cleanpass disk cleaner cache browser history rust target node_modules duplicates"),
+        icon: <Sparkles size={16} />,
       },
       {
         app: "drives",

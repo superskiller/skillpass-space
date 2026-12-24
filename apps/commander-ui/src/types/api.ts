@@ -1506,6 +1506,7 @@ export type SpaceAppId =
   | "connectpass"
   | "brainpass"
   | "anonimpass"
+  | "cleanpass"
   | "webpass"
   | "drives"
   | "sync"
@@ -4874,4 +4875,93 @@ export interface SignPassBulkResultDto {
   created_count: number;
   failed_rows: string[];
   envelope_ids: string[];
+}
+
+export type CleanPassRiskLevel = "safe" | "dev" | "medium" | "high";
+
+export interface CleanPassDiskStatusDto {
+  mount_path: string;
+  total_bytes: number;
+  available_bytes: number;
+  used_bytes: number;
+  used_percent: number;
+  update_cache_bytes: number;
+  measured_at_ms: number;
+}
+
+export interface CleanPassItemDto {
+  id: string;
+  category: string;
+  risk_level: CleanPassRiskLevel | string;
+  title: string;
+  description: string;
+  consequence: string;
+  path: string;
+  uri: string;
+  size_bytes: number;
+  file_count: number;
+  default_selected: boolean;
+  locked_warning?: string | null;
+  recoverable: boolean;
+}
+
+export interface CleanPassRiskSummaryDto {
+  count: number;
+  bytes: number;
+}
+
+export interface CleanPassScanReq {
+  project_roots?: string[];
+  include_duplicates?: boolean;
+  include_large_files?: boolean;
+}
+
+export interface CleanPassScanResponseDto {
+  scan_id: string;
+  measured_at_ms: number;
+  scan_duration_ms: number;
+  disk_status: CleanPassDiskStatusDto;
+  items: CleanPassItemDto[];
+  summary_by_risk: Record<string, CleanPassRiskSummaryDto>;
+  total_reclaimable_bytes: number;
+  running_browsers: string[];
+  legal_version: string;
+}
+
+export interface CleanPassExecuteReq {
+  scan_id: string;
+  item_ids: string[];
+  delete_mode: "trash" | "permanent";
+  legal_accepted: boolean;
+  legal_version: string;
+}
+
+export interface CleanPassFailedItemDto {
+  id: string;
+  path: string;
+  error: string;
+}
+
+export interface CleanPassExecuteRes {
+  ok: boolean;
+  scan_id: string;
+  delete_mode: string;
+  reclaimed_bytes: number;
+  deleted_count: number;
+  skipped_count: number;
+  failed_items: CleanPassFailedItemDto[];
+  disk_before_bytes: number;
+  disk_after_bytes: number;
+  audit_recorded: boolean;
+}
+
+export interface CleanPassHistoryEntryDto {
+  id: string;
+  timestamp_ms: number;
+  delete_mode: string;
+  legal_version: string;
+  reclaimed_bytes: number;
+  deleted_count: number;
+  skipped_count: number;
+  categories: string[];
 }

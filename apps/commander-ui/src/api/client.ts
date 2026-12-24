@@ -57,6 +57,12 @@ import type {
   EnclaveAttestationVerifyDto,
   CatalogSearchHit,
   CatalogVolumeDto,
+  CleanPassDiskStatusDto,
+  CleanPassExecuteReq,
+  CleanPassExecuteRes,
+  CleanPassHistoryEntryDto,
+  CleanPassScanReq,
+  CleanPassScanResponseDto,
   ClientDiagnosticsSnapshot,
   ClientErrorEntry,
   CloudConnectionDto,
@@ -921,6 +927,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ path, max_items }),
     }),
+  getCleanPassDiskStatus: () =>
+    apiFetch<CleanPassDiskStatusDto>("/api/cleanpass/disk-status"),
+  scanCleanPass: (req: CleanPassScanReq = {}) =>
+    apiFetch<CleanPassScanResponseDto>("/api/cleanpass/scan", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  executeCleanPass: (req: CleanPassExecuteReq) =>
+    apiFetch<CleanPassExecuteRes>("/api/cleanpass/execute", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  getCleanPassHistory: () =>
+    apiFetch<CleanPassHistoryEntryDto[]>("/api/cleanpass/history"),
   revealPath: (uri: string) =>
     apiFetch<{ ok: boolean }>("/api/vfs/reveal", {
       method: "POST",

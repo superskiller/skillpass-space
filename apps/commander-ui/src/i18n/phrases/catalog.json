@@ -399,6 +399,10 @@
     "{0} fájl csatolva",
     "TalkPass & AI"
   ],
+  "{0} files": [
+    "{0} fájl",
+    "Core UI"
+  ],
   "{0} files · {1} PII tokens · {2} secrets · {3} ContactsPass created": [
     "{0} fájl · {1} PII token · {2} titok · {3} új ContactsPass",
     "Core UI"
@@ -409,6 +413,10 @@
   ],
   "{0} free": [
     "{0} szabad",
+    "Core UI"
+  ],
+  "{0} freed · {1} items": [
+    "{0} felszabadítva · {1} tétel",
     "Core UI"
   ],
   "{0} GB RAM · {1} cores": [
@@ -619,6 +627,10 @@
     "{0}% kész ({1} / {2})",
     "Core UI"
   ],
+  "{0}% used": [
+    "{0}% foglalt",
+    "Core UI"
+  ],
   "{0}Cloud: {1} — Click for details": [
     "{0}Felhő: {1} — Kattints a részletekért",
     "Core UI"
@@ -646,6 +658,10 @@
   "*Live Markdown preview...*": [
     "*Élő Markdown előnézet...*",
     "NotesPass"
+  ],
+  "/ {0} total": [
+    "/ {0} összesen",
+    "Core UI"
   ],
   "/Users/... or browse": [
     "/Users/... vagy válassz tallózóval",
@@ -1195,6 +1211,10 @@
     "1. @BotFather /newbot → 2. Küldj /start-ot a botodnak → 3. Kattints az ellenőrzésre",
     "Core UI"
   ],
+  "1. Deletion & irreversibility: 'Move to Trash' keeps items recoverable in your OS Trash (space is reclaimed once Trash is emptied). 'Permanent delete' removes items immediately and cannot be undone.": [
+    "1. Adattörlés és visszafordíthatatlanság: A 'Kukába helyezés' mód az operációs rendszer Kukájába mozgatja az elemeket (a lemezterület csak a Kuka ürítése után szabadul fel). A 'Végleges törlés' mód azonnal eltávolítja a fájlokat a fájlrendszerről és nem visszavonható.",
+    "Core UI"
+  ],
   "1. Document": [
     "1. Dokumentum",
     "Core UI"
@@ -1310,6 +1330,10 @@
   "2. Another Network Machine (P2P)": [
     "2. Másik gép a hálózaton (P2P)",
     "DrivePass"
+  ],
+  "2. Category impact: Deleting browser history clears visit logs (Firefox places.sqlite may also affect bookmarks). Deleting cookies signs you out of websites. Deleting build caches requires re-downloading/rebuilding on next run.": [
+    "2. Következmények kategóriánként: A böngésző előzmények törlése eltávolítja a meglátogatott oldalak naplóját (Firefox esetén a places.sqlite a könyvjelzőket is érintheti). A sütik törlése kijelentkeztet a webhelyekről. A fejlesztői build cache törlése után a következő fordítás/telepítés újra letölti a függőségeket.",
+    "Core UI"
   ],
   "2. Choose Rules": [
     "2. Mit védjünk ki?",
@@ -1438,6 +1462,10 @@
   "3. Protected Data Source & Learning DB Guarantees": [
     "3. Védett Adatforrás & Tanuló Adatbázis Garanciák",
     "SpaceDeck & Store"
+  ],
+  "3. Protection & responsibility: CleanPass only deletes server-validated scan paths and technically blocks OS and Vault files. Verifying your selection and maintaining 3-2-1 backups of important data remains the user's responsibility.": [
+    "3. Védelem és felelősség: A CleanPass kizárólag a szerveroldali elemzésben azonosított útvonalakat törli, és technikailag tiltja a rendszer- és Vault-fájlok törlését. A kijelölés ellenőrzése és a fontos adatokról készített biztonsági mentés (3-2-1) a felhasználó felelőssége.",
+    "Core UI"
   ],
   "3. Ready? Start local anonymization": [
     "3. Készen állsz? Indítsd el a biztonságos feldolgozást",
@@ -3347,6 +3375,10 @@
     "Virtuális meghajtóként is elérhető, és backup célként is fut.",
     "CloudPass"
   ],
+  "Available disk space: {0}": [
+    "Elérhető tárhely: {0}",
+    "Settings & Auth"
+  ],
   "Available models:": [
     "Elérhető ingyenes / router modellek (kattints a választáshoz):",
     "AgentPass"
@@ -3747,12 +3779,20 @@
     "Böngésző",
     "SpaceDeck & Store"
   ],
+  "Browser & Medium": [
+    "Böngésző & Közepes",
+    "Core UI"
+  ],
   "Browser clipboard saved!": [
     "Böngésző vágólap mentve!",
     "ClipPass"
   ],
   "Browser Guest Link": [
     "Böngészős Vendég Link",
+    "Core UI"
+  ],
+  "Browser running": [
+    "Böngésző fut",
     "Core UI"
   ],
   "Bubble OFF": [
@@ -3773,6 +3813,10 @@
   ],
   "Budgeting, approval, payment, accounting": [
     "Költségvetés, jóváhagyás, utalás, könyvelés",
+    "Core UI"
+  ],
+  "Build Caches": [
+    "Fejlesztői Cache",
     "Core UI"
   ],
   "build.": [
@@ -3871,8 +3915,16 @@
     "Byte-pontos",
     "Core UI"
   ],
+  "Byte-identical copies in Downloads & Desktop": [
+    "Letöltések és Asztal bájt-azonos másolatai",
+    "Core UI"
+  ],
   "C:\\Users\\..., /Users/..., /storage/emulated/0/...": [
     "C:\\Users\\..., /Users/..., /storage/emulated/0/...",
+    "Core UI"
+  ],
+  "Cache, history, old installers": [
+    "Cache, előzmények, régi telepítők",
     "Core UI"
   ],
   "cached": [
@@ -4115,9 +4167,17 @@
     "Ki zárolja ezt a fájlt?",
     "Core UI"
   ],
+  "Check free space": [
+    "Szabad hely ellenőrzése",
+    "Settings & Auth"
+  ],
   "Check interval:": [
     "Ellenőrzési gyakoriság:",
     "Settings & Auth"
+  ],
+  "Check items to remove": [
+    "Pipáld ki, mit törölhet",
+    "Core UI"
   ],
   "Check now": [
     "Ellenőrzés most",
@@ -4219,6 +4279,34 @@
     "Tiszta fehér, minimalista megjelenés",
     "Settings & Auth"
   ],
+  "Clean selected ({0})": [
+    "Kijelöltek tisztítása ({0})",
+    "Core UI"
+  ],
+  "Cleaner": [
+    "Tisztító",
+    "Core UI"
+  ],
+  "CleanPass — Disk Cleaner, Build Caches & Browser Maintenance": [
+    "CleanPass — Tárhelytisztító, Build Cache & Böngésző karbantartó",
+    "Core UI"
+  ],
+  "CleanPass (Disk Cleaner, Build Caches & Browser Maintenance)": [
+    "CleanPass (Tárhelytisztító, Build Cache & Böngésző karbantartó)",
+    "Core UI"
+  ],
+  "cleanpass disk cleaner cache browser history rust target node_modules duplicates": [
+    "cleanpass tárhely tisztító cache böngésző előzmény rust target node_modules duplikátum",
+    "Core UI"
+  ],
+  "CleanPass only inspects first and never deletes automatically. Findings are grouped by risk level and removed only after legal consent.": [
+    "A CleanPass csak elemzi a rendszert, semmit nem töröl automatikusan. A találatokat kockázati szint szerint láthatod, és csak a jogi nyilatkozat elfogadása után töröl.",
+    "Core UI"
+  ],
+  "Cleanup complete: {0} freed ({1} items).": [
+    "Tisztítás kész: {0} felszabadítva ({1} tétel).",
+    "Core UI"
+  ],
   "Cleanup Task": [
     "Karbantartási feladat",
     "AutoPass"
@@ -4246,6 +4334,10 @@
   "Clear search": [
     "Keresés törlése",
     "ContactsPass"
+  ],
+  "Clear selection": [
+    "Kijelölés törlése",
+    "Core UI"
   ],
   "Clear Selection": [
     "Kijelölés törlése",
@@ -4899,6 +4991,10 @@
     "Sikeres",
     "CopyPass"
   ],
+  "Completed CleanPass runs appear here with timestamps and reclaimed space.": [
+    "Az elvégzett CleanPass műveletek itt jelennek meg időbélyeggel és felszabadított tárhellyel.",
+    "Core UI"
+  ],
   "Compliance": [
     "Megfelelőség",
     "Core UI"
@@ -5373,6 +5469,10 @@
   ],
   "Converting…": [
     "Átalakítás…",
+    "Core UI"
+  ],
+  "Cookies, duplicates, >500 MB files": [
+    "Sütik, duplikátumok, >500 MB fájlok",
     "Core UI"
   ],
   "Cooldown between alerts": [
@@ -7371,6 +7471,10 @@
     "pl. {0} backlog feldolgozás",
     "ProjectPass"
   ],
+  "e.g. ~/Documents/work, ~/Projects": [
+    "pl. ~/Documents/munka, ~/Projects",
+    "Core UI"
+  ],
   "e.g. 2026 Vendor NDA": [
     "pl. 2026 Ügyvédi Megbízási Szerződés",
     "Core UI"
@@ -8399,6 +8503,10 @@
     "Extra ENV változók (JSON, opcionális)",
     "Core UI"
   ],
+  "Extra project folders (comma-separated)": [
+    "Extra projektmappák (vesszővel elválasztva)",
+    "Core UI"
+  ],
   "Extract Local Patterns": [
     "Helyi minta-kivonás",
     "Core UI"
@@ -8735,6 +8843,10 @@
     "Szűrés erre a címkére",
     "NotesPass"
   ],
+  "Filter by name or path…": [
+    "Szűrés névre vagy útvonalra…",
+    "Core UI"
+  ],
   "Filter by who, action, host…": [
     "Keresés ki, mit, gép vagy csatorna szerint…",
     "Core UI"
@@ -8798,6 +8910,10 @@
   "Find": [
     "Keresés",
     "EditPass"
+  ],
+  "Find duplicates (BLAKE3)": [
+    "Duplikátumok keresése (BLAKE3)",
+    "Core UI"
   ],
   "Find Duplicates (BLAKE3)": [
     "Duplikátumok (BLAKE3)",
@@ -9095,16 +9211,20 @@
     "Gép tárhely / RAM felszabadítása (RAM: {{ram_pct}}%, Lemez: {{free_pct}}%)",
     "AutoPass"
   ],
-  "Free space: {0} MB · Reclaimable update cache: {1} MB. Free up at least ~250 MB for a safe update.": [
-    "Szabad tárhely: {0} MB · Tisztítható frissítési gyorsítótár: {1} MB. Szabadíts fel legalább ~250 MB helyet a biztonságos frissítéshez.",
+  "Free space: {0} · Reclaimable update cache: {1}. Free up at least ~250 MB for a safe update.": [
+    "Szabad tárhely: {0} · Tisztítható frissítési gyorsítótár: {1}. Szabadíts fel legalább ~250 MB helyet a biztonságos frissítéshez.",
     "Settings & Auth"
+  ],
+  "Free space: {0} → {1} · Skipped: {2} · Failed: {3}": [
+    "Szabad tárhely: {0} → {1} · Kihagyva: {2} · Hibás: {3}",
+    "Core UI"
   ],
   "Free up disk space ({{free_gb}} GB free)": [
     "Lemezterület felszabadítása ({{free_gb}} GB szabad)",
     "AutoPass"
   ],
-  "Freed {0} MB (free space: {1} MB).": [
-    "{0} MB felszabadítva (szabad hely: {1} MB).",
+  "Freed {0} MB (free space: {1}).": [
+    "{0} MB felszabadítva (szabad hely: {1}).",
     "Settings & Auth"
   ],
   "Friend": [
@@ -9182,6 +9302,10 @@
   "Full LAN Control": [
     "Teljes LAN-on",
     "OrganigramPass"
+  ],
+  "Full legal & liability notice (More)": [
+    "Teljes jogi és felelősségi nyilatkozat (Bővebben)",
+    "Core UI"
   ],
   "Full local video transcription": [
     "Teljes lokális videó-átírás",
@@ -9385,6 +9509,10 @@
   ],
   "Go to parent directory": [
     "Visszalépés a szülő mappába",
+    "Core UI"
+  ],
+  "Go to Updates": [
+    "Ugrás a Frissítésekhez",
     "Core UI"
   ],
   "Gold 24/7, Standard NBD": [
@@ -9727,8 +9855,16 @@
     "Magas prioritás",
     "Core UI"
   ],
+  "High Risk": [
+    "Magas kockázat",
+    "Core UI"
+  ],
   "High-risk domain (EU AI Act Annex III / GDPR Art. 22): This agent produces HR, financial, or compliance recommendations. Outputs are strictly advisory — mandatory human approval is required before any decision with legal or significant effect. Audit records are retained for 5 years.": [
     "Magas kockázatú terület (AI Act Annex III / GDPR 22. cikk): Ez az ágens HR, pénzügyi vagy megfelelőségi javaslatot készít. Az eredmény kizárólag előkészítő jellegű — joghatással járó döntés előtt kötelező az emberi jóváhagyás. A jóváhagyási napló 5 évig megőrzésre kerül.",
+    "Core UI"
+  ],
+  "High-risk items are selected (cookies / duplicates / large files). Review carefully before proceeding.": [
+    "Magas kockázatú tétel is ki van jelölve (sütik / duplikátum / nagy fájl). Ellenőrizd a listát jóváhagyás előtt.",
     "Core UI"
   ],
   "High: {0}": [
@@ -9746,6 +9882,10 @@
   "History": [
     "Előzmények",
     "ContactsPass"
+  ],
+  "History ({0})": [
+    "Előzmények ({0})",
+    "Core UI"
   ],
   "History & Cloud": [
     "Előzmények & Felhő",
@@ -9941,6 +10081,10 @@
   ],
   "I confirm I want to delete my account and sign out from this device.": [
     "Megerősítem, hogy törölni szeretném a fiókomat és kijelentkezem erről az eszközről.",
+    "Core UI"
+  ],
+  "I understand and accept that executing cleanup deletes the selected items": [
+    "Megértettem és elfogadom, hogy a kiválasztott elemek törléssel járnak",
     "Core UI"
   ],
   "I understand and accept the risk (audit-logged as plaintext_user_opted_out).": [
@@ -10795,6 +10939,10 @@
     "Nyelvi Stúdió · Teljes Alkalmazás Szótár",
     "Settings & Auth"
   ],
+  "Large files (> 500 MB)": [
+    "Nagy fájlok (> 500 MB)",
+    "Core UI"
+  ],
   "Large Folder Watcher": [
     "Nagy mappa figyelő",
     "AutoPass"
@@ -10929,6 +11077,10 @@
   ],
   "Legal": [
     "Jogi",
+    "Core UI"
+  ],
+  "Legal consent & Clean": [
+    "Jogi elfogadás & Tisztítás",
     "Core UI"
   ],
   "Legal Form": [
@@ -12531,6 +12683,10 @@
     "Lomtárba helyezés",
     "Core UI"
   ],
+  "Move to Trash (recoverable)": [
+    "Kukába (visszaállítható)",
+    "Core UI"
+  ],
   "Move up": [
     "Feljebb",
     "AutoPass"
@@ -12737,6 +12893,10 @@
   ],
   "Never (permanent)": [
     "Soha (állandó)",
+    "Core UI"
+  ],
+  "Never pre-selected automatically": [
+    "Soha nincs előre bepipálva",
     "Core UI"
   ],
   "Never run yet": [
@@ -13119,6 +13279,10 @@
     "Még nincs rögzített előzmény — az első mentés vagy szinkron után itt fognak megjelenni a visszaállítható verziók.",
     "Settings & Auth"
   ],
+  "No cleanup history yet": [
+    "Még nincs tisztítási előzmény",
+    "Core UI"
+  ],
   "No cloud or FTP connection configured yet. Select a provider above!": [
     "Még nincs felhő vagy FTP kapcsolat felvéve. Válassz fent egy szolgáltatót!",
     "CloudPass"
@@ -13293,6 +13457,10 @@
   ],
   "No instincts recorded yet. Click 'Extract Local Patterns' or add one manually.": [
     "Még nincs rögzített ösztön. Kattints a „Helyi minta-kivonás” gombra vagy adj hozzá újat.",
+    "Core UI"
+  ],
+  "No items match this filter": [
+    "Nincs találat ebben a szűrőben",
     "Core UI"
   ],
   "No items match your filters. Click \"Capture OS Clipboard\" or \"New Item\"!": [
@@ -14182,6 +14350,10 @@
   "Open BrainPass": [
     "Vállalati Vault Agy megnyitása",
     "ProjectPass"
+  ],
+  "Open CleanPass": [
+    "CleanPass megnyitása",
+    "Settings & Auth"
   ],
   "Open ClipPass": [
     "ClipPass megnyitása",
@@ -15151,8 +15323,20 @@
     "Permanent Access Token",
     "Core UI"
   ],
+  "Permanent delete": [
+    "Végleges törlés",
+    "Core UI"
+  ],
   "Permanent Delete": [
     "Végleges törlés",
+    "Core UI"
+  ],
+  "Permanent delete (free now)": [
+    "Végleges törlés (azonnali hely)",
+    "Core UI"
+  ],
+  "Permanent delete enabled: selected items bypass Trash to free disk space immediately and cannot be recovered.": [
+    "Végleges törlés aktív: a kiválasztott elemek nem kerülnek a Kukába, azonnal helyet szabadítanak fel, és nem állíthatók vissza.",
     "Core UI"
   ],
   "Permanently deleted {0} item(s)": [
@@ -15999,6 +16183,10 @@
     "Védett Vállalati Dokumentum Adatforrás",
     "SpaceDeck & Store"
   ],
+  "Protected OS files, Documents/Desktop/Pictures roots, SSH/GPG keys and SkillPass Vault can never be deleted.": [
+    "Védett rendszerfájlok, Documents/Desktop/Pictures gyökér, SSH/GPG kulcsok és a SkillPass Vault sosem törölhetők.",
+    "Core UI"
+  ],
   "Protects secrets, API keys, and vault containers using post-quantum ML-KEM-768 + X25519 hybrid cryptography.": [
     "Poszt-kvantum ML-KEM-768 + X25519 hibrid kulcscserével titkosítja a jelszavakat, API kulcsokat és titkos vault konténereket.",
     "Core UI"
@@ -16381,6 +16569,10 @@
   ],
   "Ready": [
     "Aktív",
+    "Core UI"
+  ],
+  "Ready for a safe disk scan": [
+    "Készen áll a biztonságos tárhely-elemzésre",
     "Core UI"
   ],
   "Ready for Review": [
@@ -17199,6 +17391,14 @@
     "Kockázat-szimulátor",
     "Core UI"
   ],
+  "Risk-tiered disk cleaner — browser history, Rust/Node build caches & safe space recovery": [
+    "Kockázati szintű tárhelytisztító — böngésző előzmények, Rust/Node build cache és biztonságos helyfelszabadítás",
+    "Core UI"
+  ],
+  "Risk-tiered disk cleaner: browser cache/history, Rust/Node build caches, duplicates & legal consent": [
+    "Kockázati szintű tárhelytisztító: böngésző cache/előzmények, Rust/Node build cache, duplikátumok & jogi jóváhagyás",
+    "Core UI"
+  ],
   "Role": [
     "Szerepkör",
     "Core UI"
@@ -17423,6 +17623,10 @@
     "Futtatás most",
     "Core UI"
   ],
+  "Run Scan": [
+    "Elemzés indítása",
+    "Core UI"
+  ],
   "Run Shield Scan": [
     "Biztonsági vizsgálat",
     "Core UI"
@@ -17450,6 +17654,10 @@
   "Running ({0})": [
     "Fut ({0})",
     "QueuePass"
+  ],
+  "Running browsers: {0}": [
+    "Futó böngészők: {0}",
+    "Core UI"
   ],
   "Running first": [
     "Futók elöl",
@@ -17495,6 +17703,18 @@
     "Futtatókörnyezet",
     "AgentPass"
   ],
+  "Rust target, node_modules, npm, pip": [
+    "Rust target, node_modules, npm, pip",
+    "Core UI"
+  ],
+  "Safe": [
+    "Biztonságos",
+    "Core UI"
+  ],
+  "Safe + Dev cache": [
+    "Biztonságos + Dev cache",
+    "Core UI"
+  ],
   "Safe 3+ ({0} · {1})": [
     "Biztonságos 3+ ({0} · {1})",
     "DrivePass"
@@ -17503,9 +17723,17 @@
     "Biztonságos csere",
     "Settings & Auth"
   ],
+  "Safe only": [
+    "Csak biztonságos",
+    "Core UI"
+  ],
   "Safe Weights Only (GGUF/ONNX/safetensors)": [
     "Csak biztonságos súlyok (GGUF/ONNX/safetensors)",
     "ModelPass"
+  ],
+  "Safe, dev & browser": [
+    "Biztonságos, dev & böngésző",
+    "Core UI"
   ],
   "SafeCopy & BLAKE3 Status Widget": [
     "SafeCopy & BLAKE3 Állapot Widget",
@@ -17871,6 +18099,10 @@
     "Mentés…",
     "Settings & Auth"
   ],
+  "Scan": [
+    "Elemzés",
+    "Core UI"
+  ],
   "Scan & Anonymize": [
     "Szkennelés & Átírás",
     "Core UI"
@@ -17886,6 +18118,10 @@
   "Scan complete: {0} agents, {1} local models, {2} workspace files.": [
     "Gép szkennelve: {0} agent, {1} helyi modell, {2} agent fájl.",
     "AgentPass"
+  ],
+  "Scan complete: {0} items ({1} reclaimable).": [
+    "Elemzés kész: {0} tétel ({1} felszabadítható).",
+    "Core UI"
   ],
   "Scan Duplicates": [
     "Duplikátumok keresése",
@@ -18367,6 +18603,10 @@
     "Jelölj ki legalább 1 beleférő fájlt vagy mappát!",
     "CopyPass"
   ],
+  "Select by risk": [
+    "Kockázati kijelölés",
+    "Core UI"
+  ],
   "Select camera and microphone": [
     "Kamera és mikrofon választása",
     "Core UI"
@@ -18481,6 +18721,10 @@
   ],
   "Selected: {0}": [
     "Kiválasztva: {0}",
+    "Core UI"
+  ],
+  "Selected: {0} items · {1}": [
+    "Kijelölve: {0} tétel · {1}",
     "Core UI"
   ],
   "Self-Hosted (BYO)": [
@@ -20199,6 +20443,10 @@
     "sikeres",
     "CopyPass"
   ],
+  "Successfully freed: {0} ({1} items removed)": [
+    "Sikeresen felszabadítva: {0} ({1} tétel törölve)",
+    "Core UI"
+  ],
   "Suggestion: add \"- [ ] Next step\" checkboxes, or send to ProjectPass as a task!": [
     "Javaslat: adj hozzá „- [ ] Következő lépés” jelölőket, vagy küldd át ProjectPass feladatként!",
     "EditPass"
@@ -20919,6 +21167,10 @@
     "Telegram szinkron kész: {0} új üzenet, {1} chat.",
     "Core UI"
   ],
+  "Temp, old logs, update cache": [
+    "Temp, régi naplók, frissítési cache",
+    "Core UI"
+  ],
   "Template": [
     "Sablon választása",
     "Core UI"
@@ -21070,6 +21322,10 @@
   "Third-party provider notice:": [
     "Külső szolgáltatói kockázati figyelmeztetés:",
     "Settings & Auth"
+  ],
+  "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": [
+    "A művelet a SkillPass BLAKE3 audit naplójába kerül. Jogi verzió: 2026.12-cleanpass-v1.",
+    "Core UI"
   ],
   "This agent/role sees zero matching documents.": [
     "Ez a szerepkör/agent jelenleg egyetlen fájlt sem lát.",
@@ -21521,6 +21777,10 @@
   ],
   "Trash": [
     "Lomtárba",
+    "Core UI"
+  ],
+  "Trash or permanent delete": [
+    "Kuka vagy végleges törlés",
     "Core UI"
   ],
   "Treemap & Duplicates": [
@@ -22294,6 +22554,10 @@
   "Volume UUID identification (details)": [
     "UUID-alapú azonosítás (részletek)",
     "DrivePass"
+  ],
+  "Volume: {0}": [
+    "Kötet: {0}",
+    "Core UI"
   ],
   "volumes": [
     "kötet",

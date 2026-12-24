@@ -99,6 +99,39 @@ pub fn list_volumes() -> Vec<VolumeInfo> {
 
     if let Some(home) = home_dir_opt() {
         let mount_str = home.to_string_lossy().to_string();
+        let home_norm = mount_str.replace('\\', "/");
+        let matching_disk = disks
+            .iter()
+            .filter(|d| {
+                d.total_space() > 0 && {
+                    let mp = d.mount_point().to_string_lossy().replace('\\', "/");
+                    !mp.is_empty()
+                        && (home_norm == mp
+                            || mp == "/"
+                            || home_norm.starts_with(&format!("{}/", mp.trim_end_matches('/'))))
+                }
+            })
+            .max_by_key(|d| d.mount_point().to_string_lossy().len());
+        #[cfg(target_os = "macos")]
+        let matching_disk = {
+            if matching_disk
+                .map(|d| d.mount_point().to_string_lossy() == "/")
+                .unwrap_or(true)
+            {
+                disks
+                    .iter()
+                    .find(|d| {
+                        d.total_space() > 0
+                            && d.mount_point().to_string_lossy() == "/System/Volumes/Data"
+                    })
+                    .or(matching_disk)
+            } else {
+                matching_disk
+            }
+        };
+        let (total_bytes, available_bytes) = matching_disk
+            .map(|d| (d.total_space(), d.available_space()))
+            .unwrap_or((0, 0));
         seen_mounts.insert(mount_str.clone());
         volumes.push(VolumeInfo {
             id: "home".to_string(),
@@ -107,8 +140,8 @@ pub fn list_volumes() -> Vec<VolumeInfo> {
             uri: VfsUri::local(&home).raw,
             kind: VolumeKind::LocalDisk,
             fs_type: "home".to_string(),
-            total_bytes: 0,
-            available_bytes: 0,
+            total_bytes,
+            available_bytes,
             is_online: true,
             is_removable: false,
         });

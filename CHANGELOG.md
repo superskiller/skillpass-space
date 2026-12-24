@@ -4,6 +4,23 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.46.0] - 2026-12-24
+
+### New App: CleanPass (Risk-Tiered Disk Cleaner & Build Artifact Sweeper) + Live Disk Space Fix (`0.0 MB` Bug)
+- **Live Disk Space Fix (`crates/filepass-vfs/src/lib.rs`, `crates/filepass-daemon/src/lib.rs`, `SettingsModal.tsx`)**:
+  - Fixed the root cause of the `0.0 MB` free-space updater blocker: `list_volumes()` previously prepended a synthetic `"home"` entry with `total_bytes: 0, available_bytes: 0`, which won the longest-prefix match in `available_disk_bytes_for()`.
+  - `list_volumes()` now populates real `sysinfo::Disk` totals for `"home"`; `disk_space_info_for()` queries real `sysinfo::Disks` directly (preferring APFS `/System/Volumes/Data` on macOS).
+  - Updates tab now shows live available space (GB/MB), a manual **"Szabad hely ellenőrzése"** button, auto-clears stale disk-full errors once `>= 350 MB` is free, and links directly to **CleanPass**.
+- **CleanPass Backend (`crates/filepass-daemon/src/cleanpass.rs`)**:
+  - Added `/api/cleanpass/disk-status`, `/api/cleanpass/scan`, `/api/cleanpass/execute`, and `/api/cleanpass/history`.
+  - Cross-platform risk-tiered scanner: **Safe** (SkillPass update cache/temp, old OS temp/logs/thumbnails), **Build Caches** (Cargo registry/git, npm, pnpm, Yarn, pip, Gradle, Maven, Xcode DerivedData, Homebrew, HuggingFace, plus Kondo/cargo-sweep style project `target/`/`node_modules/`/`.next/`/`.turbo/`/`.vite/`/`.pytest_cache/`), **Browser & Medium** (browser caches, history, stale Downloads installers > 30 days with running-browser lock warnings), and **High Risk** (browser cookies, optional BLAKE3 duplicates, optional > 500 MB large files).
+  - Hard safety guardrails: server-side `CleanPassScanStore` (never accepts arbitrary client paths), protected system/user-root/SSH/GPG/SkillPass Vault path blocker, mandatory explicit legal consent (`2026.12-cleanpass-v1`), recoverable **Trash** vs immediate **Permanent delete**, history log (`cleanpass-history.json`), and BLAKE3 `audit_chain` recording.
+- **CleanPass Design Kit v4 UI & 30-Language i18n (`CleanPassView.tsx`, `manifest.ts`, `appIcons.tsx`, `AppRail.tsx`, `EcosystemSwitcher.tsx`, `RolePassView.tsx`, `App.tsx`)**:
+  - Added full CleanPass module with `<KitWizardStepper />`, live disk progress bar, 4 clickable risk KPI cards, selection presets, running-browser warnings, full legal disclosure, Trash/Permanent mode switch, and History tab.
+  - Synced and localized all **5,811 AST phrases** across all **30 languages** (`0` missing keys, `0` HU leaks, `0` hardcoded JSX).
+
+---
+
 ## [2.45.0] - 2026-12-24
 
 ### Audit Fixes: OS CSPRNG, `peer://` Raw Media/PDF Preview, CoW `reflink` CopyPass, CommandPalette Fast Search & E2E Fix

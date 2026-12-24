@@ -192,6 +192,9 @@ const BrainPassView = lazy(() =>
 const AnonimPassView = lazy(() =>
   import("./components/AnonimPassView").then((m) => ({ default: m.AnonimPassView }))
 );
+const CleanPassView = lazy(() =>
+  import("./components/CleanPassView").then((m) => ({ default: m.CleanPassView }))
+);
 const SignPassView = lazy(() =>
   import("./components/SignPassView").then((m) => ({ default: m.SignPassView }))
 );
@@ -3894,6 +3897,15 @@ const MainSpaceApp: React.FC = () => {
         run: () => setActiveApp("anonimpass"),
       },
       {
+        id: "cmd-app-cleanpass",
+        title: tr(
+          "CleanPass — Tárhelytisztító, Build Cache & Böngésző karbantartó",
+          "CleanPass — Disk Cleaner, Build Caches & Browser Maintenance"
+        ),
+        category: "App",
+        run: () => setActiveApp("cleanpass"),
+      },
+      {
         id: "cmd-app-signpass",
         title: tr(
           "SignPass — E-Aláírás (0 Ft Digital ID, Adobe Sign, DÁP/QTSP, ProjectPass Kanban)",
@@ -5197,6 +5209,18 @@ const MainSpaceApp: React.FC = () => {
                 />
               )}
 
+              {activeApp === "cleanpass" && (
+                <CleanPassView
+                  isMobile={isMobile}
+                  onOpenInFilePass={(uri) => {
+                    setActiveApp("filepass");
+                    void loadDir(activeSide, uri);
+                  }}
+                  onOpenUpdates={() => setSettingsTab("updates")}
+                  onShowToast={showToast}
+                />
+              )}
+
               {activeApp === "anonimpass" && (
                 <AnonimPassView
                   isMobile={isMobile}
@@ -5368,6 +5392,7 @@ const MainSpaceApp: React.FC = () => {
           connectpass: { label: "ConnectPass", icon: <Plug size={18} /> },
           brainpass: { label: "BrainPass", icon: <Brain size={18} /> },
           anonimpass: { label: "AnonimPass", icon: <EyeOff size={18} /> },
+          cleanpass: { label: "CleanPass", icon: <Sparkles size={18} /> },
           webpass: { label: "WebPass", icon: <Globe size={18} /> },
           drives: { label: "DrivePass", icon: <Disc3 size={18} /> },
           sync: { label: t("shell.sync"), icon: <RefreshCw size={18} /> },
@@ -5774,6 +5799,17 @@ const MainSpaceApp: React.FC = () => {
               >
                 <EyeOff size={16} />
                 <span>{"AnonimPass"}</span>
+              </button>
+              <button
+                data-mobile-app="cleanpass"
+                className={activeApp === "cleanpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("cleanpass");
+                }}
+              >
+                <Sparkles size={16} />
+                <span>{"CleanPass"}</span>
               </button>
               <button
                 data-mobile-app="signpass"
@@ -6537,6 +6573,10 @@ const MainSpaceApp: React.FC = () => {
             return restored;
           }}
           onClose={() => setSettingsTab(null)}
+          onOpenCleanPass={() => {
+            setSettingsTab(null);
+            setActiveApp("cleanpass");
+          }}
         />
         </Suspense>
       )}

@@ -187,6 +187,13 @@ export const APP_ICON_META: Record<SpaceAppId, AppIconMeta> = {
     darkBg: "rgba(219, 39, 119, 0.2)",
     category: "ai",
   },
+  cleanpass: {
+    icon: Sparkles,
+    color: "#0D9488",
+    bg: "#F0FDFA",
+    darkBg: "rgba(13, 148, 136, 0.2)",
+    category: "system",
+  },
   contactspass: {
     icon: Users,
     color: "#0D9488",
