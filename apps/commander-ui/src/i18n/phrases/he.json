@@ -5832,5 +5832,7 @@
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "פעולה זו מתועדת בשרשרת הביקורת BLAKE3 של SkillPass. גרסה משפטית: 2026.12-cleanpass-v1.",
   "Trash or permanent delete": "אשפה או מחיקה לצמיתות",
   "Volume: {0}": "כרך: {0}",
-  "Scan": "סריקה"
+  "Scan": "סריקה",
+  "Live Index": "אינדקס חי",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "מנהרת P2P מוצפנת קוונטית (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) עם העתקת דלתא מבוססת תוכן."
 }

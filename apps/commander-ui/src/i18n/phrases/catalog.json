@@ -11251,6 +11251,10 @@
     "Élő bejövő üzenetek & AutoPass bot figyelés (5 mp)",
     "Core UI"
   ],
+  "Live Index": [
+    "Élő index",
+    "Core UI"
+  ],
   "Live machine telemetry, speed test, threshold alerts and security sensors": [
     "Valós idejű gépi erőforrások, sebességteszt, riasztások és biztonsági szenzorok",
     "Core UI"
@@ -16307,8 +16311,8 @@
     "Minőségellenőrzés",
     "Core UI"
   ],
-  "Quantum-encrypted (SP-PQT1: ML-KEM-768 + X25519) P2P tunnel with Rsync-delta copy.": [
-    "Kvantumtitkosított (SP-PQT1: ML-KEM-768 + X25519) P2P alagút és Rsync-delta másolás.",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": [
+    "Kvantumtitkosított (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P alagút és tartalom-alapú delta másolás.",
     "Core UI"
   ],
   "Queue (sequential)": [

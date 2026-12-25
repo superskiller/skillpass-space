@@ -6450,5 +6450,7 @@
   "Temp, old logs, update cache": "Fișiere temporare, jurnale vechi, cache de actualizare",
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "Această acțiune este înregistrată în lanțul de audit SkillPass BLAKE3. Versiune legală: 2026.12-cleanpass-v1.",
   "Trash or permanent delete": "Coș de gunoi sau ștergere permanentă",
-  "Volume: {0}": "Volum: {0}"
+  "Volume: {0}": "Volum: {0}",
+  "Live Index": "Index live",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "Tunel P2P criptat cuantic (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) cu copiere delta bazată pe conținut."
 }

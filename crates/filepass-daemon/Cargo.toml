@@ -19,6 +19,7 @@ filepass-vault = { path = "../filepass-vault" }
 filepass-vfs = { path = "../filepass-vfs" }
 hex.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "ico", "tiff"] }
+notify.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 rustls.workspace = true

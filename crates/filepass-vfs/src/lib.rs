@@ -912,6 +912,10 @@ impl ArchiveVfsProvider {
         Ok(count)
     }
 
+    pub fn pack_archive(sources: &[PathBuf], dest_path: &Path) -> Result<u64> {
+        archives::pack_any_archive(sources, dest_path)
+    }
+
     pub fn unpack_archive(archive_path: &Path, dest_dir: &Path) -> Result<u64> {
         archives::unpack_any_archive(archive_path, dest_dir)
     }
@@ -1087,6 +1091,22 @@ mod tests {
         .await
         .unwrap();
         assert!(!victim.exists());
+
+        // 6. Pure-Rust multi-format pack_archive + unpack_archive roundtrips
+        let pack_src = root.join("pack_src");
+        fs::create_dir_all(pack_src.join("nested")).unwrap();
+        fs::write(pack_src.join("nested/hello.txt"), b"Multi-format SkillPass archive OK!").unwrap();
+        for ext in [".zip", ".tar.gz", ".tar.zst", ".7z"] {
+            let arch_file = root.join(format!("bundle{ext}"));
+            let packed = ArchiveVfsProvider::pack_archive(&[pack_src.clone()], &arch_file).unwrap();
+            assert_eq!(packed, 1, "pack count for {ext}");
+            assert!(arch_file.exists(), "created archive for {ext}");
+            let out_dir = root.join(format!("unpacked_{}", ext.replace('.', "_")));
+            let unpacked = ArchiveVfsProvider::unpack_archive(&arch_file, &out_dir).unwrap();
+            assert_eq!(unpacked, 1, "unpack count for {ext}");
+            let read_back = fs::read_to_string(out_dir.join("pack_src/nested/hello.txt")).unwrap();
+            assert_eq!(read_back, "Multi-format SkillPass archive OK!", "roundtrip for {ext}");
+        }
 
         let _ = fs::remove_dir_all(&root);
     }

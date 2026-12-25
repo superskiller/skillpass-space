@@ -31,6 +31,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [kindFilter, setKindFilter] = useState<SearchKind>("all");
   const [hits, setHits] = useState<FastSearchHitDto[]>([]);
   const [indexedTotal, setIndexedTotal] = useState<number | null>(null);
+  const [liveWatcherActive, setLiveWatcherActive] = useState(false);
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const [searching, setSearching] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -65,6 +66,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         if (seq !== reqSeqRef.current) return;
         setHits(res.hits ?? []);
         setIndexedTotal(res.indexed_count ?? 0);
+        setLiveWatcherActive(Boolean(res.live_watcher_active));
         setElapsedMs(Math.max(1, Math.round(performance.now() - t0)));
       } catch {
         if (seq !== reqSeqRef.current) return;
@@ -213,6 +215,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   <span className="pill-badge muted" style={{ fontWeight: 600 }}>
                     {tr("Gyors fájlnév-keresés", "Fast Filename Search")}
                   </span>
+                  {liveWatcherActive && (
+                    <span
+                      className="pill-badge"
+                      style={{
+                        fontSize: 10,
+                        background: "rgba(16, 185, 129, 0.14)",
+                        color: "#059669",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {tr("Élő index", "Live Index")}
+                    </span>
+                  )}
                   {(["all", "files", "dirs"] as SearchKind[]).map((k) => (
                     <button
                       key={k}

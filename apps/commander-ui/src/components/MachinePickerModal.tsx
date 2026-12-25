@@ -151,8 +151,8 @@ export const MachinePickerModal: React.FC<MachinePickerModalProps> = ({
             </h3>
             <p className="muted-sm" style={{ margin: "2px 0 0" }}>
               {tr(
-                "Kvantumtitkosított (SP-PQT1: ML-KEM-768 + X25519) P2P alagút és Rsync-delta másolás.",
-                "Quantum-encrypted (SP-PQT1: ML-KEM-768 + X25519) P2P tunnel with Rsync-delta copy."
+                "Kvantumtitkosított (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P alagút és tartalom-alapú delta másolás.",
+                "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy."
               )}
             </p>
           </div>

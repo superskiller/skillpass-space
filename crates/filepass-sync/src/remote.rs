@@ -372,6 +372,32 @@ pub struct PeerBlockHashDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct LocalChunkCopyOp {
+    pub src_offset: u64,
+    pub dst_offset: u64,
+    pub len: u32,
+    pub expected_blake3: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TransferCustodyReceiptDto {
+    pub receipt_id: String,
+    pub job_id: String,
+    pub protocol: String,
+    pub source_machine: String,
+    pub dest_machine: String,
+    pub path: String,
+    pub total_bytes: u64,
+    pub delta_saved_bytes: u64,
+    pub wire_bytes: u64,
+    pub file_blake3: String,
+    pub merkle_root: String,
+    pub prev_receipt_hash: String,
+    pub receipt_hash: String,
+    pub timestamp_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PeerBlockManifestDto {
     pub exists: bool,
     pub is_part: bool,
@@ -384,6 +410,10 @@ pub struct PeerBlockManifestDto {
     pub full_blake3: String,
     #[serde(default)]
     pub part_id: String,
+    #[serde(default)]
+    pub chunking_mode: String, // "fixed" | "fastcdc"
+    #[serde(default)]
+    pub merkle_root: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -419,6 +449,8 @@ pub enum PeerFsRpcOp {
         block_size: u32,
         #[serde(default)]
         part_id: String,
+        #[serde(default)]
+        use_fastcdc: bool,
     },
     ReadBlock {
         session_id: String,
@@ -428,6 +460,8 @@ pub enum PeerFsRpcOp {
         len: u32,
         epoch: u32,
         counter: u64,
+        #[serde(default)]
+        accept_lz4: bool,
     },
     WriteBlock {
         session_id: String,
@@ -443,6 +477,23 @@ pub enum PeerFsRpcOp {
         counter: u64,
         #[serde(default)]
         seed_from_dest: bool,
+        #[serde(default)]
+        codec: String,
+    },
+    AssembleFromLocalChunks {
+        path: String,
+        part_id: String,
+        total_size: u64,
+        ops: Vec<LocalChunkCopyOp>,
+    },
+    DelegatedPullFile {
+        source_node_id: String,
+        source_path: String,
+        dest_path: String,
+        conflict_policy: String,
+        mode: String,
+        job_id: String,
+        source_machine: String,
     },
     FinalizeFile {
         session_id: String,
@@ -459,6 +510,8 @@ pub enum PeerFsRpcOp {
         delta_saved_bytes: u64,
         #[serde(default)]
         wire_bytes: u64,
+        #[serde(default)]
+        merkle_root: String,
     },
 }
 
@@ -506,6 +559,20 @@ pub struct PeerFsRpcResp {
     pub verified_blake3: String,
     #[serde(default)]
     pub access_source: String, // "owner" | "rolepass"
+    #[serde(default)]
+    pub codec: String,
+    #[serde(default)]
+    pub assembled_bytes: u64,
+    #[serde(default)]
+    pub delta_saved_bytes: u64,
+    #[serde(default)]
+    pub wire_bytes: u64,
+    #[serde(default)]
+    pub route: String,
+    #[serde(default)]
+    pub skipped: bool,
+    #[serde(default)]
+    pub receipt: Option<TransferCustodyReceiptDto>,
 }
 
 #[derive(Debug, Clone)]

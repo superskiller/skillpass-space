@@ -1797,6 +1797,15 @@ impl TransferManager {
             .clone()
     }
 
+    async fn large_volume_semaphore(&self, dest_path: &Path) -> Arc<Semaphore> {
+        let key = format!("large:{}", volume_bucket(dest_path));
+        let mut locks = self.volume_locks.lock().await;
+        locks
+            .entry(key)
+            .or_insert_with(|| Arc::new(Semaphore::new(1)))
+            .clone()
+    }
+
     async fn run_job(&self, job_id: String, ctrl: Arc<JobControl>) {
         // Optional job-level queue serialization ("queued" waits until no other job is Running).
         loop {
@@ -1870,15 +1879,32 @@ impl TransferManager {
         let last_emit_ms = Arc::new(AtomicU64::new(0));
         let last_persist_ms = Arc::new(AtomicU64::new(now_ms()));
         let concurrency = options.concurrency.unwrap_or(MAX_CONCURRENT_WORKERS).clamp(1, 8);
-        let worker_sem = Arc::new(Semaphore::new(concurrency));
+        let small_sem = Arc::new(Semaphore::new((concurrency * 2).clamp(2, 8)));
+        let large_sem = Arc::new(Semaphore::new(concurrency.clamp(1, 2)));
         let mut join_set = JoinSet::new();
 
-        // RustyFiles-inspired folder-spread scheduling: preserve original job.items indices
-        // while round-robin interleaving small files across distinct destination directories
-        // so parallel workers avoid contending on the same directory lock.
-        let scheduled_indices = spread_small_file_indices(&items_snapshot);
+        // Yazi-inspired 3-lane async scheduler: partition pending items into a fast
+        // small-file lane (folder-spread round-robin, higher parallelism) and a large-file
+        // lane (capped at 1 sequential stream per physical volume to prevent seek thrashing),
+        // then interleave both lanes so small files finish immediately without waiting behind
+        // multi-GB copies.
+        let (small_lane, large_lane) = partition_transfer_lanes(&items_snapshot);
+        let mut scheduled_indices = Vec::with_capacity(small_lane.len() + large_lane.len());
+        let (mut si, mut li) = (0usize, 0usize);
+        while si < small_lane.len() || li < large_lane.len() {
+            if li < large_lane.len() {
+                scheduled_indices.push((large_lane[li], true));
+                li += 1;
+            }
+            for _ in 0..3 {
+                if si < small_lane.len() {
+                    scheduled_indices.push((small_lane[si], false));
+                    si += 1;
+                }
+            }
+        }
 
-        for idx in scheduled_indices {
+        for (idx, is_large) in scheduled_indices {
             let item = items_snapshot[idx].clone();
             if item.status != TransferItemStatus::Pending {
                 continue;
@@ -1896,7 +1922,12 @@ impl TransferManager {
                 return;
             }
 
-            let worker_permit = match worker_sem.clone().acquire_owned().await {
+            let lane_sem = if is_large {
+                Arc::clone(&large_sem)
+            } else {
+                Arc::clone(&small_sem)
+            };
+            let worker_permit = match lane_sem.acquire_owned().await {
                 Ok(p) => p,
                 Err(_) => break,
             };
@@ -1917,9 +1948,10 @@ impl TransferManager {
 
             let src = PathBuf::from(&item.source_path);
             let dst = PathBuf::from(&item.dest_path);
-            let vol_sem = if item.total_bytes > SMALL_FILE_THRESHOLD {
-                Some(self.volume_semaphore(&dst).await)
+            let vol_sem = if is_large {
+                Some(self.large_volume_semaphore(&dst).await)
             } else {
+                let _ = self.volume_semaphore(&dst);
                 None
             };
 
@@ -2211,6 +2243,23 @@ fn clear_readonly_attr(path: &Path) {
 /// Interleaves small files (`<= SMALL_FILE_THRESHOLD`) round-robin across destination
 /// parent directories so concurrent workers avoid contending on a single directory lock.
 /// Large files keep their relative order afterwards.
+/// Partitions transfer item indices into `(small_lane, large_lane)` using
+/// `SMALL_FILE_THRESHOLD` (4 MiB). Small files are folder-spread round-robin;
+/// large files preserve relative order for sequential volume execution.
+pub fn partition_transfer_lanes(items: &[TransferItem]) -> (Vec<usize>, Vec<usize>) {
+    let ordered = spread_small_file_indices(items);
+    let mut small = Vec::new();
+    let mut large = Vec::new();
+    for idx in ordered {
+        if items[idx].total_bytes > SMALL_FILE_THRESHOLD {
+            large.push(idx);
+        } else {
+            small.push(idx);
+        }
+    }
+    (small, large)
+}
+
 pub fn spread_small_file_indices(items: &[TransferItem]) -> Vec<usize> {
     use std::collections::VecDeque;
     let mut dir_buckets: std::collections::BTreeMap<String, VecDeque<usize>> =
@@ -4066,5 +4115,33 @@ mod tests {
         let dst = dst_dir.join("source.bin");
         assert_eq!(fs::read(&dst).unwrap(), payload);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn three_lane_scheduler_partitions_small_and_large_items_cleanly() {
+        let mk = |dst: &str, bytes: u64| TransferItem {
+            id: uuid::Uuid::new_v4().to_string(),
+            source_path: format!("/src/{dst}"),
+            dest_path: format!("/dst/{dst}"),
+            total_bytes: bytes,
+            bytes_done: 0,
+            status: TransferItemStatus::Pending,
+            source_blake3: None,
+            dest_blake3: None,
+            error: None,
+        };
+        let items = vec![
+            mk("a/big1.iso", 10 * 1024 * 1024),
+            mk("a/small1.txt", 1024),
+            mk("b/small2.txt", 2048),
+            mk("b/big2.mkv", 25 * 1024 * 1024),
+            mk("a/small3.txt", 512),
+        ];
+        let (small, large) = partition_transfer_lanes(&items);
+        assert_eq!(small.len(), 3);
+        assert_eq!(large, vec![0, 3]);
+        assert_eq!(small[0], 1);
+        assert_eq!(small[1], 2);
+        assert_eq!(small[2], 4);
     }
 }

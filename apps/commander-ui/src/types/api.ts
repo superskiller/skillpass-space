@@ -3814,6 +3814,8 @@ export interface FastSearchResponseDto {
   indexed_count: number;
   indexed_at_ms: number;
   building: boolean;
+  live_watcher_active?: boolean;
+  live_updates_count?: number;
 }
 
 export interface TreemapRect {
@@ -4964,4 +4966,44 @@ export interface CleanPassHistoryEntryDto {
   deleted_count: number;
   skipped_count: number;
   categories: string[];
+}
+
+export interface TransferCustodyReceiptDto {
+  receipt_id: string;
+  job_id: string;
+  protocol: string;
+  source_machine: string;
+  dest_machine: string;
+  path: string;
+  total_bytes: number;
+  delta_saved_bytes: number;
+  wire_bytes: number;
+  file_blake3: string;
+  merkle_root: string;
+  prev_receipt_hash: string;
+  receipt_hash: string;
+  timestamp_ms: number;
+}
+
+export interface CustodyChainResponseDto {
+  total: number;
+  chain_valid: boolean;
+  latest_hash: string;
+  items: TransferCustodyReceiptDto[];
+}
+
+export interface PeerSecurityBreakerInfoDto {
+  node_id: string;
+  reason: string;
+  tripped_at_ms: number;
+  count: number;
+}
+
+export interface PeerSecurityStatusDto {
+  protocol: string;
+  node_cert_pinning: boolean;
+  ransomware_breaker_active: boolean;
+  max_deletes_per_60s: number;
+  max_overwrites_per_60s: number;
+  tripped_peers: PeerSecurityBreakerInfoDto[];
 }

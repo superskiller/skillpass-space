@@ -5832,5 +5832,7 @@
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "이 작업은 SkillPass BLAKE3 감사 체인에 기록됩니다. 법적 버전: 2026.12-cleanpass-v1.",
   "Trash or permanent delete": "휴지통 이동 또는 영구 삭제",
   "Volume: {0}": "볼륨: {0}",
-  "Scan": "스캔"
+  "Scan": "스캔",
+  "Live Index": "실시간 인덱스",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "콘텐츠 기반 델타 복사를 지원하는 양자 암호화(SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P 터널."
 }

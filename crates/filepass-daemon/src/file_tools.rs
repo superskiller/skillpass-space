@@ -555,10 +555,199 @@ struct FastNameIndex {
     entries: Vec<(String, FastSearchHitDto)>, // (lowercased_name, hit)
     indexed_at_ms: u64,
     building: bool,
+    live_watcher_active: bool,
+    live_updates_count: u64,
 }
 
 static FAST_INDEX: LazyLock<RwLock<FastNameIndex>> =
     LazyLock::new(|| RwLock::new(FastNameIndex::default()));
+
+fn is_ignored_index_component(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    matches!(
+        low.as_str(),
+        ".git" | "node_modules" | "target" | "cache" | "library" | "appdata"
+    )
+}
+
+fn path_has_ignored_component(path: &Path) -> bool {
+    path.components().any(|c| {
+        matches!(c, std::path::Component::Normal(s) if is_ignored_index_component(&s.to_string_lossy()))
+    })
+}
+
+pub fn upsert_fast_index_path(path: &Path) -> bool {
+    if path_has_ignored_component(path) {
+        return false;
+    }
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() {
+        return false;
+    }
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if name.is_empty() {
+        return false;
+    }
+    let low = name.to_ascii_lowercase();
+    let hit = FastSearchHitDto {
+        name,
+        uri: VfsUri::local(path).raw,
+        path: path.display().to_string(),
+        is_dir: meta.is_dir(),
+        size_bytes: if meta.is_file() { meta.len() } else { 0 },
+    };
+    if let Ok(mut idx) = FAST_INDEX.write() {
+        if let Some(existing) = idx.entries.iter_mut().find(|(_, h)| h.path == hit.path) {
+            *existing = (low, hit);
+        } else if idx.entries.len() < FAST_INDEX_MAX_ENTRIES {
+            idx.entries.push((low, hit));
+        } else {
+            return false;
+        }
+        idx.indexed_at_ms = now_unix_ms();
+        idx.live_updates_count = idx.live_updates_count.saturating_add(1);
+        return true;
+    }
+    false
+}
+
+pub fn remove_fast_index_path(path: &Path) -> usize {
+    let target = path.display().to_string();
+    let prefix = format!("{}{}", target, std::path::MAIN_SEPARATOR);
+    if let Ok(mut idx) = FAST_INDEX.write() {
+        let before = idx.entries.len();
+        idx.entries
+            .retain(|(_, h)| h.path != target && !h.path.starts_with(&prefix));
+        let removed = before.saturating_sub(idx.entries.len());
+        if removed > 0 {
+            idx.indexed_at_ms = now_unix_ms();
+            idx.live_updates_count = idx.live_updates_count.saturating_add(removed as u64);
+        }
+        return removed;
+    }
+    0
+}
+
+async fn resolve_fast_index_roots(state: &AppState) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Ok(dash) = state.sync.dashboard().await
+        && !dash.sync_dir.trim().is_empty()
+    {
+        roots.push(PathBuf::from(dash.sync_dir));
+    }
+    if let Some(home) = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+    {
+        for sub in ["Documents", "Desktop", "Downloads", "Pictures", "SkillPass"] {
+            roots.push(home.join(sub));
+        }
+    }
+    roots.sort();
+    roots.dedup();
+    roots
+}
+
+/// Spawns an OS-native live filesystem watcher (`FSEvents` / `inotify` / `ReadDirectoryChangesW`)
+/// keeping the in-memory fast filename index incrementally up to date with `< 5 ms` query latency.
+pub fn spawn_fast_index_watcher(
+    state: AppState,
+    mut stop_rx: tokio::sync::watch::Receiver<bool>,
+) {
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        if *stop_rx.borrow() {
+            return;
+        }
+        let roots = resolve_fast_index_roots(&state).await;
+        let existing_roots: Vec<PathBuf> = roots.into_iter().filter(|p| p.is_dir()).collect();
+        if existing_roots.is_empty() {
+            return;
+        }
+        if let Ok(mut idx) = FAST_INDEX.write() {
+            idx.building = true;
+        }
+        let build_roots = existing_roots.clone();
+        let built = tokio::task::spawn_blocking(move || build_fast_index(&build_roots))
+            .await
+            .unwrap_or_default();
+        if let Ok(mut idx) = FAST_INDEX.write() {
+            idx.entries = built;
+            idx.indexed_at_ms = now_unix_ms();
+            idx.building = false;
+        }
+
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<notify::Result<notify::Event>>(256);
+        let watcher_res = std::thread::Builder::new()
+            .name("skillpass-fast-index-watch".to_string())
+            .spawn(move || {
+                use notify::{RecursiveMode, Watcher};
+                let tx_cb = tx.clone();
+                let Ok(mut watcher) = notify::recommended_watcher(move |res| {
+                    let _ = tx_cb.blocking_send(res);
+                }) else {
+                    return;
+                };
+                for r in &existing_roots {
+                    let _ = watcher.watch(r, RecursiveMode::Recursive);
+                }
+                if let Ok(mut idx) = FAST_INDEX.write() {
+                    idx.live_watcher_active = true;
+                }
+                // Keep thread alive until channel closes (on daemon shutdown).
+                while !tx.is_closed() {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+                if let Ok(mut idx) = FAST_INDEX.write() {
+                    idx.live_watcher_active = false;
+                }
+            });
+
+        if watcher_res.is_err() {
+            return;
+        }
+
+        loop {
+            tokio::select! {
+                _ = stop_rx.changed() => {
+                    if *stop_rx.borrow() {
+                        break;
+                    }
+                }
+                maybe_ev = rx.recv() => {
+                    let Some(ev_res) = maybe_ev else { break };
+                    if let Ok(ev) = ev_res {
+                        match ev.kind {
+                            notify::EventKind::Create(_) | notify::EventKind::Modify(notify::event::ModifyKind::Name(_)) => {
+                                for p in ev.paths {
+                                    if p.exists() {
+                                        let _ = upsert_fast_index_path(&p);
+                                    } else {
+                                        let _ = remove_fast_index_path(&p);
+                                    }
+                                }
+                            }
+                            notify::EventKind::Remove(_) => {
+                                for p in ev.paths {
+                                    let _ = remove_fast_index_path(&p);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(mut idx) = FAST_INDEX.write() {
+            idx.live_watcher_active = false;
+        }
+    });
+}
 
 fn build_fast_index(roots: &[PathBuf]) -> Vec<(String, FastSearchHitDto)> {
     let mut out = Vec::new();
@@ -617,20 +806,7 @@ pub struct FastSearchQuery {
 }
 
 pub async fn vfs_index_refresh_handler(State(state): State<AppState>) -> Response {
-    let mut roots = Vec::new();
-    if let Ok(dash) = state.sync.dashboard().await
-        && !dash.sync_dir.trim().is_empty()
-    {
-        roots.push(PathBuf::from(dash.sync_dir));
-    }
-    if let Some(home) = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-    {
-        for sub in ["Documents", "Desktop", "Downloads", "Pictures", "SkillPass"] {
-            roots.push(home.join(sub));
-        }
-    }
+    let roots = resolve_fast_index_roots(&state).await;
     if let Ok(mut idx) = FAST_INDEX.write() {
         idx.building = true;
     }
@@ -639,12 +815,21 @@ pub async fn vfs_index_refresh_handler(State(state): State<AppState>) -> Respons
         .unwrap_or_default();
     let count = built.len();
     let now = now_unix_ms();
-    if let Ok(mut idx) = FAST_INDEX.write() {
+    let live_watcher_active = if let Ok(mut idx) = FAST_INDEX.write() {
         idx.entries = built;
         idx.indexed_at_ms = now;
         idx.building = false;
-    }
-    Json(json!({ "ok": true, "indexed_count": count, "indexed_at_ms": now })).into_response()
+        idx.live_watcher_active
+    } else {
+        false
+    };
+    Json(json!({
+        "ok": true,
+        "indexed_count": count,
+        "indexed_at_ms": now,
+        "live_watcher_active": live_watcher_active,
+    }))
+    .into_response()
 }
 
 pub async fn vfs_fast_search_handler(Query(q): Query<FastSearchQuery>) -> Response {
@@ -652,32 +837,42 @@ pub async fn vfs_fast_search_handler(Query(q): Query<FastSearchQuery>) -> Respon
     let kind = q.kind.unwrap_or_else(|| "all".to_string());
     let limit = q.limit.unwrap_or(80).clamp(1, 300);
 
-    let (hits, indexed_count, indexed_at_ms, building) = match FAST_INDEX.read() {
-        Ok(idx) => {
-            let mut matched = Vec::new();
-            for (low, hit) in &idx.entries {
-                if kind == "files" && hit.is_dir {
-                    continue;
-                }
-                if kind == "dirs" && !hit.is_dir {
-                    continue;
-                }
-                if needle.is_empty() || low.contains(&needle) {
-                    matched.push(hit.clone());
-                    if matched.len() >= limit {
-                        break;
+    let (hits, indexed_count, indexed_at_ms, building, live_watcher_active, live_updates_count) =
+        match FAST_INDEX.read() {
+            Ok(idx) => {
+                let mut matched = Vec::new();
+                for (low, hit) in &idx.entries {
+                    if kind == "files" && hit.is_dir {
+                        continue;
+                    }
+                    if kind == "dirs" && !hit.is_dir {
+                        continue;
+                    }
+                    if needle.is_empty() || low.contains(&needle) {
+                        matched.push(hit.clone());
+                        if matched.len() >= limit {
+                            break;
+                        }
                     }
                 }
+                (
+                    matched,
+                    idx.entries.len(),
+                    idx.indexed_at_ms,
+                    idx.building,
+                    idx.live_watcher_active,
+                    idx.live_updates_count,
+                )
             }
-            (matched, idx.entries.len(), idx.indexed_at_ms, idx.building)
-        }
-        Err(_) => (vec![], 0, 0, false),
-    };
+            Err(_) => (vec![], 0, 0, false, false, 0),
+        };
     Json(json!({
         "hits": hits,
         "indexed_count": indexed_count,
         "indexed_at_ms": indexed_at_ms,
         "building": building,
+        "live_watcher_active": live_watcher_active,
+        "live_updates_count": live_updates_count,
     }))
     .into_response()
 }
@@ -940,6 +1135,34 @@ mod tests {
         fs::write(dir.join("annual_report_2026.pdf"), b"pdf").unwrap();
         let rows = build_fast_index(&[dir.clone()]);
         assert!(rows.iter().any(|(low, _)| low.contains("annual_report_2026")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fast_index_incremental_upsert_and_remove_works() {
+        let dir = std::env::temp_dir().join(format!("sp_fidx_live_{}", generate_session_token()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("live_contract_2027.md");
+        fs::write(&file, b"# contract").unwrap();
+
+        assert!(upsert_fast_index_path(&file));
+        let found = FAST_INDEX
+            .read()
+            .unwrap()
+            .entries
+            .iter()
+            .any(|(low, h)| low == "live_contract_2027.md" && h.path == file.display().to_string());
+        assert!(found);
+
+        let removed = remove_fast_index_path(&file);
+        assert!(removed >= 1);
+        let still_there = FAST_INDEX
+            .read()
+            .unwrap()
+            .entries
+            .iter()
+            .any(|(_, h)| h.path == file.display().to_string());
+        assert!(!still_there);
         let _ = fs::remove_dir_all(&dir);
     }
 }

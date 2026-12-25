@@ -5832,5 +5832,7 @@
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "Denna åtgärd loggas i SkillPass BLAKE3-granskningskedjan. Juridisk version: 2026.12-cleanpass-v1.",
   "Trash or permanent delete": "Papperskorg eller permanent borttagning",
   "Volume: {0}": "Volym: {0}",
-  "Scan": "Skanna"
+  "Scan": "Skanna",
+  "Live Index": "Liveindex",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "Kvantkrypterad (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P-tunnel med innehållsbaserad deltakopiering."
 }

@@ -6450,5 +6450,7 @@
   "Temp, old logs, update cache": "Geçici dosyalar, eski günlükler, güncelleme önbelleği",
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "Bu işlem SkillPass BLAKE3 denetim zincirine kaydedilir. Yasal sürüm: 2026.12-cleanpass-v1.",
   "Trash or permanent delete": "Çöp Kutusu veya kalıcı silme",
-  "Volume: {0}": "Birim: {0}"
+  "Volume: {0}": "Birim: {0}",
+  "Live Index": "Canlı Dizin",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "İçerik tabanlı delta kopyalamalı kuantum şifreli (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tüneli."
 }

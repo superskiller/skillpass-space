@@ -4,6 +4,27 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.47.0] - 2026-12-26
+
+### `SP-PQT2` Fast & Hardened Cross-Machine Engine + 3-Lane Async Scheduler + OS Live Index + Multi-Format Archive Pack
+- **`SP-PQT2` Wire Protocol (`crates/filepass-sync/src/pq_tunnel.rs`, `remote.rs`)**:
+  - Added pure-Rust `lz4_flex` wire compression (`compress_block_v2` / `decompress_block_v2` with strict prepended-size decompression-bomb rejection) and backward-compatible codec negotiation (`lz4` / `deflate`).
+  - Added pure-Rust `fastcdc` v2020 content-defined chunking (`compute_fastcdc_file_chunks`) and domain-separated BLAKE3 binary Merkle tree + inclusion proofs (`>90%` chunk reuse after 1-byte insertion).
+  - Added SkillPass.ID HMAC-SHA256 Node-Cert pinning helpers (`sign_node_cert` / `verify_node_cert` with expiry & constant-time verification).
+- **Hardened `PeerFs` Engine (`crates/filepass-daemon/src/peer_fs.rs`, `lib.rs`)**:
+  - Wired `FastCDC` content-hash delta matching + `AssembleFromLocalChunks` local receiver assembly to reuse shifted unchanged chunks without wire transfer.
+  - Added direct `peer:// → peer://` delegation (`DelegatedPullFile`) so Machine C pulls directly from Machine B over `SP-PQT2` with automatic fallback.
+  - Added **Anti-Ransomware Circuit Breaker** (`PeerRansomwareGuard`, 60s sliding window for remote deletes/overwrites, HTTP 429, BLAKE3 audit event, `GET /api/mesh/security`, `POST /api/mesh/security/reset-breaker`), recoverable OS Trash-first remote delete, cross-platform `verify_no_symlink_in_path` guard, and hash-chained **Chain-of-Custody** receipts (`GET /api/transfers/custody`).
+- **Yazi-Inspired 3-Lane Async Transfer Scheduler (`crates/filepass-transfer/src/lib.rs`)**:
+  - Partitioned pending items into a folder-spread high-parallelism small-file lane (`<= 4 MiB`) and a sequential per-volume large-file lane (`> 4 MiB`) interleaved so small files finish immediately without stalling behind multi-GB transfers.
+- **OS-Native Live Fast Index Watcher (`crates/filepass-daemon/src/file_tools.rs`, `CommandPalette.tsx`)**:
+  - Added `notify::RecommendedWatcher` (`FSEvents` / `inotify` / `ReadDirectoryChangesW`) incremental `upsert` / `remove` updates and live badge in `CommandPalette`.
+- **Pure-Rust Multi-Format Archive Packing (`crates/filepass-vfs/src/archives.rs`, `lib.rs`, `App.tsx`)**:
+  - Added atomic `.part` pure-Rust `pack_any_archive` supporting `.zip`, `.tar.gz`/`.tgz`, `.tar.zst`/`.tzst` (`ruzstd`), and `.7z` (`sevenz-rust2`) with format selector pills in the `Alt+F5` pack modal (zero `zstd-sys` / `bzip2-sys`).
+- **30-Language i18n**: Synced and localized all **5,812 AST phrases** across all 30 languages (`0` missing keys, `0` HU leaks, `0` hardcoded JSX).
+
+---
+
 ## [2.46.0] - 2026-12-24
 
 ### New App: CleanPass (Risk-Tiered Disk Cleaner & Build Artifact Sweeper) + Live Disk Space Fix (`0.0 MB` Bug)

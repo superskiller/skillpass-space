@@ -5832,5 +5832,7 @@
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "Hành động này được ghi lại trong chuỗi kiểm toán SkillPass BLAKE3. Phiên bản pháp lý: 2026.12-cleanpass-v1.",
   "Trash or permanent delete": "Thùng rác hoặc xóa vĩnh viễn",
   "Volume: {0}": "Ổ đĩa: {0}",
-  "Scan": "Quét"
+  "Scan": "Quét",
+  "Live Index": "Chỉ mục trực tiếp",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "Đường hầm P2P mã hóa lượng tử (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) với sao chép delta theo nội dung."
 }

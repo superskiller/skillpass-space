@@ -1231,6 +1231,12 @@ fn build_router_and_state(
         // RemotePass Chrome Remote Desktop style & 12-digit codes & Multi-Monitor
         .route("/api/remote/devices", get(suite::remote_devices_handler))
         .route("/api/mesh/machines", get(peer_fs::mesh_machines_handler))
+        .route("/api/mesh/security", get(peer_fs::mesh_security_handler))
+        .route(
+            "/api/mesh/security/reset-breaker",
+            post(peer_fs::mesh_security_reset_breaker_handler),
+        )
+        .route("/api/transfers/custody", get(peer_fs::transfer_custody_handler))
         // CleanPass — Cross-Platform Disk Cleaner & Live Space Recovery
         .route("/api/cleanpass/disk-status", get(cleanpass::disk_status_handler))
         .route("/api/cleanpass/scan", post(cleanpass::scan_handler))
@@ -1998,6 +2004,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     brain::spawn_brain_crawler_loop(bg_state.clone(), sched_stop_rx.clone());
     suite::spawn_remote_p2p_refresher(bg_state.clone(), sched_stop_rx.clone());
     peer_fs::spawn_peer_mesh_warmer(bg_state.clone(), sched_stop_rx.clone());
+    file_tools::spawn_fast_index_watcher(bg_state.clone(), sched_stop_rx.clone());
     talk_mesh::spawn_talk_mesh_sync_loop(bg_state.clone(), sched_stop_rx.clone());
     spawn_space_remote_command_poller(bg_state.clone(), sched_stop_rx.clone());
     if !cfg.use_memory_token_store {
@@ -12029,7 +12036,7 @@ async fn archive_pack_handler(Json(req): Json<PackZipReq>) -> Response {
         return api_err(StatusCode::BAD_REQUEST, "Archive pack requires local:// destination");
     };
 
-    match tokio::task::spawn_blocking(move || ArchiveVfsProvider::pack_zip(&src_paths, &dst_zip)).await {
+    match tokio::task::spawn_blocking(move || ArchiveVfsProvider::pack_archive(&src_paths, &dst_zip)).await {
         Ok(Ok(count)) => Json(serde_json::json!({ "ok": true, "packed_files": count })).into_response(),
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),

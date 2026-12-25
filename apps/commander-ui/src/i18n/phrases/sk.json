@@ -6450,5 +6450,7 @@
   "Temp, old logs, update cache": "Dočasné súbory, staré denníky, cache aktualizácií",
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "Táto akcia je zaznamenaná v auditnom reťazci SkillPass BLAKE3. Právna verzia: 2026.12-cleanpass-v1.",
   "Trash or permanent delete": "Kôš alebo trvalé odstránenie",
-  "Volume: {0}": "Zväzok: {0}"
+  "Volume: {0}": "Zväzok: {0}",
+  "Live Index": "Živý index",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "Kvantovo šifrovaný (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunel s delta kopírovaním podľa obsahu."
 }

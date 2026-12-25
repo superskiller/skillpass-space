@@ -5832,5 +5832,7 @@
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "Ova se radnja bilježi u SkillPass BLAKE3 revizijski lanac. Pravna verzija: 2026.12-cleanpass-v1.",
   "Trash or permanent delete": "Koš ili trajno brisanje",
   "Volume: {0}": "Volumen: {0}",
-  "Scan": "Skeniraj"
+  "Scan": "Skeniraj",
+  "Live Index": "Indeks uživo",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "Kvantno šifrirani (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunel s delta kopiranjem prema sadržaju."
 }

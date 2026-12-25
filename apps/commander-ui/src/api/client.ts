@@ -61,6 +61,8 @@ import type {
   CleanPassExecuteReq,
   CleanPassExecuteRes,
   CleanPassHistoryEntryDto,
+  CustodyChainResponseDto,
+  PeerSecurityStatusDto,
   CleanPassScanReq,
   CleanPassScanResponseDto,
   ClientDiagnosticsSnapshot,
@@ -929,6 +931,15 @@ export const api = {
     }),
   getCleanPassDiskStatus: () =>
     apiFetch<CleanPassDiskStatusDto>("/api/cleanpass/disk-status"),
+  getTransferCustody: () =>
+    apiFetch<CustodyChainResponseDto>("/api/transfers/custody"),
+  getMeshSecurity: () =>
+    apiFetch<PeerSecurityStatusDto>("/api/mesh/security"),
+  resetMeshRansomwareBreaker: (node_id?: string) =>
+    apiFetch<{ ok: boolean; cleared: number }>("/api/mesh/security/reset-breaker", {
+      method: "POST",
+      body: JSON.stringify({ node_id }),
+    }),
   scanCleanPass: (req: CleanPassScanReq = {}) =>
     apiFetch<CleanPassScanResponseDto>("/api/cleanpass/scan", {
       method: "POST",

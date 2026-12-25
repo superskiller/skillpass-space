@@ -10,15 +10,20 @@
 
 use std::fs::{self, File};
 use std::io::{BufReader, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use bzip2_rs::DecoderReader as Bz2Decoder;
+use flate2::Compression;
 use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
 use oem_cp::code_table::DECODING_TABLE_CP852;
 use oem_cp::decode_string_complete_table;
 use ruzstd::decoding::StreamingDecoder as ZstdDecoder;
-use sevenz_rust2::{ArchiveReader as SevenZReader, Password};
+use sevenz_rust2::{
+    ArchiveEntry as SevenZEntry, ArchiveReader as SevenZReader, ArchiveWriter as SevenZWriter,
+    Password,
+};
 use zip::ZipArchive;
 
 use crate::iso;
@@ -484,4 +489,162 @@ pub fn unpack_any_archive(archive_path: &Path, dest_dir: &Path) -> Result<u64> {
     }
 
     bail!("Unsupported archive format: {}", archive_path.display());
+}
+
+fn append_sources_to_tar<W: Write>(tar: &mut tar::Builder<W>, sources: &[PathBuf]) -> Result<u64> {
+    let mut count = 0u64;
+    for src in sources {
+        if !src.exists() {
+            bail!("Source does not exist: {}", src.display());
+        }
+        let base_name = src
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "archive".to_string());
+        if src.is_file() {
+            let mut f = File::open(src)?;
+            tar.append_file(&base_name, &mut f)?;
+            count += 1;
+        } else if src.is_dir() {
+            for entry in walkdir::WalkDir::new(src).into_iter().filter_map(Result::ok) {
+                let rel = entry.path().strip_prefix(src)?;
+                let tar_rel = if rel.as_os_str().is_empty() {
+                    base_name.clone()
+                } else {
+                    format!("{}/{}", base_name, rel.to_string_lossy().replace('\\', "/"))
+                };
+                if entry.file_type().is_dir() {
+                    let mut hdr = tar::Header::new_gnu();
+                    hdr.set_entry_type(tar::EntryType::Directory);
+                    hdr.set_mode(0o755);
+                    hdr.set_size(0);
+                    hdr.set_cksum();
+                    tar.append_data(&mut hdr, &tar_rel, std::io::empty())?;
+                } else if entry.file_type().is_file() {
+                    let mut f = File::open(entry.path())?;
+                    tar.append_file(&tar_rel, &mut f)?;
+                    count += 1;
+                }
+            }
+        }
+    }
+    Ok(count)
+}
+
+/// Pure-Rust multi-format archive packer (`.zip`, `.tar.gz`/`.tgz`, `.tar.zst`/`.tzst`, `.7z`).
+/// Writes atomically to a `.part` temp file and renames on completion.
+pub fn pack_any_archive(sources: &[PathBuf], dest_path: &Path) -> Result<u64> {
+    if sources.is_empty() {
+        bail!("No sources specified for archive creation");
+    }
+    if let Some(parent) = dest_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let lower = dest_path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let part_name = format!(
+        ".{}.sparch.part",
+        dest_path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "out".to_string())
+    );
+    let tmp_path = dest_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(part_name);
+    let _ = fs::remove_file(&tmp_path);
+
+    let res: Result<u64> = (|| {
+        if lower.ends_with(".zip") {
+            return crate::ArchiveVfsProvider::pack_zip(sources, &tmp_path);
+        }
+        if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+            let file = File::create(&tmp_path)?;
+            let enc = GzEncoder::new(file, Compression::default());
+            let mut tar = tar::Builder::new(enc);
+            let count = append_sources_to_tar(&mut tar, sources)?;
+            let enc = tar.into_inner()?;
+            let mut file = enc.finish()?;
+            file.flush()?;
+            return Ok(count);
+        }
+        if lower.ends_with(".tar.zst") || lower.ends_with(".tzst") {
+            let mut tar_buf = Vec::new();
+            let count = {
+                let mut tar = tar::Builder::new(&mut tar_buf);
+                let c = append_sources_to_tar(&mut tar, sources)?;
+                tar.finish()?;
+                c
+            };
+            let mut file = File::create(&tmp_path)?;
+            ruzstd::encoding::compress(
+                std::io::Cursor::new(tar_buf),
+                &mut file,
+                ruzstd::encoding::CompressionLevel::Fastest,
+            );
+            file.flush()?;
+            return Ok(count);
+        }
+        if lower.ends_with(".7z") {
+            let mut sz = SevenZWriter::create(&tmp_path)
+                .map_err(|e| anyhow::anyhow!("Cannot create 7z archive: {e}"))?;
+            let mut count = 0u64;
+            for src in sources {
+                if !src.exists() {
+                    bail!("Source does not exist: {}", src.display());
+                }
+                let base_name = src
+                    .file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "archive".to_string());
+                if src.is_file() {
+                    let f = File::open(src)?;
+                    sz.push_archive_entry(SevenZEntry::from_path(src, base_name), Some(f))
+                        .map_err(|e| anyhow::anyhow!("7z add file failed: {e}"))?;
+                    count += 1;
+                } else if src.is_dir() {
+                    for entry in walkdir::WalkDir::new(src).into_iter().filter_map(Result::ok) {
+                        let rel = entry.path().strip_prefix(src)?;
+                        let entry_name = if rel.as_os_str().is_empty() {
+                            base_name.clone()
+                        } else {
+                            format!("{}/{}", base_name, rel.to_string_lossy().replace('\\', "/"))
+                        };
+                        if entry.file_type().is_dir() {
+                            let mut e = SevenZEntry::from_path(entry.path(), entry_name);
+                            e.is_directory = true;
+                            sz.push_archive_entry::<std::io::Empty>(e, None)
+                                .map_err(|err| anyhow::anyhow!("7z add dir failed: {err}"))?;
+                        } else if entry.file_type().is_file() {
+                            let f = File::open(entry.path())?;
+                            sz.push_archive_entry(SevenZEntry::from_path(entry.path(), entry_name), Some(f))
+                                .map_err(|err| anyhow::anyhow!("7z add file failed: {err}"))?;
+                            count += 1;
+                        }
+                    }
+                }
+            }
+            sz.finish()
+                .map_err(|e| anyhow::anyhow!("7z finish failed: {e}"))?;
+            return Ok(count);
+        }
+        bail!("Unsupported destination archive format: {lower} (supported: .zip, .tar.gz, .tgz, .tar.zst, .7z)")
+    })();
+
+    match res {
+        Ok(count) => {
+            if dest_path.exists() {
+                let _ = fs::remove_file(dest_path);
+            }
+            fs::rename(&tmp_path, dest_path)?;
+            Ok(count)
+        }
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_path);
+            Err(e)
+        }
+    }
 }

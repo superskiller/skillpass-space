@@ -5832,5 +5832,7 @@
   "This action is logged in the SkillPass BLAKE3 audit chain. Legal version: 2026.12-cleanpass-v1.": "此操作已记录在 SkillPass BLAKE3 审计链中。法律版本：2026.12-cleanpass-v1。",
   "Trash or permanent delete": "废纸篓或永久删除",
   "Volume: {0}": "卷：{0}",
-  "Scan": "扫描"
+  "Scan": "扫描",
+  "Live Index": "实时索引",
+  "Quantum-encrypted (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P tunnel with content-defined delta copy.": "支持基于内容增量复制的量子加密（SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC）P2P 隧道。"
 }

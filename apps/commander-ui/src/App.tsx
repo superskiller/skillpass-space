@@ -6153,6 +6153,32 @@ const MainSpaceApp: React.FC = () => {
                   ? t("modal.archive_zip_name")
                   : t("modal.archive_unpack_dest")}
               </span>
+              {archiveModal.mode === "pack" && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+                  {([".zip", ".tar.gz", ".tar.zst", ".7z"] as const).map((ext) => {
+                    const lowerVal = archiveModal.destValue.trim().toLowerCase();
+                    const active = lowerVal.endsWith(ext);
+                    return (
+                      <button
+                        key={ext}
+                        type="button"
+                        className={`btn-sm ${active ? "primary" : ""}`}
+                        onClick={() => {
+                          const base = archiveModal.destValue
+                            .trim()
+                            .replace(/\.(zip|tar\.gz|tgz|tar\.zst|tzst|7z)$/i, "");
+                          setArchiveModal({
+                            ...archiveModal,
+                            destValue: `${base || "archive"}${ext}`,
+                          });
+                        }}
+                      >
+                        {ext}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <input
                   autoFocus
@@ -6201,7 +6227,7 @@ const MainSpaceApp: React.FC = () => {
                     const oppositeSide = activeSide === "left" ? "right" : "left";
                     if (archiveModal.mode === "pack") {
                       let rawDest = archiveModal.destValue.trim();
-                      if (!rawDest.toLowerCase().endsWith(".zip")) {
+                      if (!/\.(zip|tar\.gz|tgz|tar\.zst|tzst|7z)$/i.test(rawDest)) {
                         rawDest += ".zip";
                       }
                       const destZipUri = rawDest.startsWith("local://")

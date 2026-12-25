@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "copypass-cli"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1057,6 +1057,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
 
 [[package]]
+name = "fastcdc"
+version = "3.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf51ceb43e96afbfe4dd5c6f6082af5dfd60e220820b8123792d61963f2ce6bc"
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1085,7 +1091,7 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "filepass-auth"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1110,7 +1116,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-cli"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1125,7 +1131,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-core"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1133,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-daemon"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1149,6 +1155,7 @@ dependencies = [
  "filepass-vfs",
  "hex",
  "image",
+ "notify",
  "rand 0.9.5",
  "reqwest",
  "rustls",
@@ -1167,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-ops"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1181,7 +1188,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-sign"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1202,18 +1209,20 @@ dependencies = [
 
 [[package]]
 name = "filepass-sync"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "blake3",
  "chacha20poly1305",
  "chrono",
  "curve25519-dalek",
+ "fastcdc",
  "fips203",
  "flate2",
  "hex",
  "iroh",
  "iroh-mdns-address-lookup",
+ "lz4_flex",
  "notify",
  "rand 0.9.5",
  "reqwest",
@@ -1232,7 +1241,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-transfer"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1249,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vault"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1274,7 +1283,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vfs"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "anyhow",
  "bzip2-rs",
@@ -2484,6 +2493,12 @@ name = "lru-slab"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
+
+[[package]]
+name = "lz4_flex"
+version = "0.11.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13591d77a9b6d941f7e6fcade7f9dfd9e801308752bde50c0a9bb5852778c22c"
 
 [[package]]
 name = "lzma-rust2"
