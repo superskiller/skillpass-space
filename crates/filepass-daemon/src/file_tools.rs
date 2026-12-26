@@ -582,6 +582,7 @@ fn path_has_ignored_component_under(path: &Path, roots: &[PathBuf]) -> bool {
         .is_some_and(|s| is_ignored_index_component(&s.to_string_lossy()))
 }
 
+#[cfg(test)]
 pub fn upsert_fast_index_path(path: &Path) -> bool {
     upsert_fast_index_path_under(path, &[])
 }

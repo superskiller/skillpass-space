@@ -20,6 +20,7 @@ let vcard;
 let signpassHelpers;
 let updateWatcher;
 let selectionHelpers;
+let cleanpassHelpers;
 let tmpDir;
 
 before(async () => {
@@ -38,6 +39,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/signpassHelpers.ts"),
       path.join(UI_ROOT, "src/utils/updateCheckPolicy.ts"),
       path.join(UI_ROOT, "src/utils/selectionHelpers.ts"),
+      path.join(UI_ROOT, "src/utils/cleanpassHelpers.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -57,6 +59,7 @@ before(async () => {
   signpassHelpers = await import(pathToFileURL(path.join(tmpDir, "signpassHelpers.js")).href);
   updateWatcher = await import(pathToFileURL(path.join(tmpDir, "updateCheckPolicy.js")).href);
   selectionHelpers = await import(pathToFileURL(path.join(tmpDir, "selectionHelpers.js")).href);
+  cleanpassHelpers = await import(pathToFileURL(path.join(tmpDir, "cleanpassHelpers.js")).href);
 });
 
 after(() => {
@@ -771,5 +774,55 @@ describe("Selection Helpers (TC + Finder + Explorer)", () => {
     assert.deepEqual([...res.selected].sort(), ["a", "b"]);
     assert.equal(res.cursorIndex, 2);
     assert.equal(res.anchorIndex, 1);
+  });
+});
+
+describe("CleanPass v2 Honesty & Summary Helpers", () => {
+  test("recomputeSummaryByRisk updates counts and bytes after partial cleanup", () => {
+    const remaining = [
+      { id: "m1", risk_level: "medium", size_bytes: 47_000_000 },
+      { id: "h1", risk_level: "high", size_bytes: 3_800_000 },
+    ];
+    const summary = cleanpassHelpers.recomputeSummaryByRisk(remaining);
+    assert.deepEqual(summary.safe, { count: 0, bytes: 0 });
+    assert.deepEqual(summary.dev, { count: 0, bytes: 0 });
+    assert.deepEqual(summary.medium, { count: 1, bytes: 47_000_000 });
+    assert.deepEqual(summary.high, { count: 1, bytes: 3_800_000 });
+  });
+
+  test("classifyCleanPassOutcome never claims trash moves as immediately freed space", () => {
+    const trashed = cleanpassHelpers.classifyCleanPassOutcome({
+      dry_run: false,
+      delete_mode: "trash",
+      reclaimed_bytes: 14_000_000_000,
+      moved_to_trash_bytes: 14_000_000_000,
+      freed_immediately_bytes: 0,
+      disk_before_bytes: 300_000_000_000,
+      disk_after_bytes: 299_000_000_000,
+    });
+    assert.equal(trashed.kind, "moved_to_trash");
+    assert.equal(trashed.headlineBytes, 14_000_000_000);
+    assert.equal(trashed.showApfsSnapshotNote, false);
+  });
+
+  test("classifyCleanPassOutcome distinguishes dry_run and detects APFS snapshot lag", () => {
+    const sim = cleanpassHelpers.classifyCleanPassOutcome({
+      dry_run: true,
+      delete_mode: "permanent",
+      reclaimed_bytes: 5_000_000,
+      disk_before_bytes: 100,
+      disk_after_bytes: 100,
+    });
+    assert.equal(sim.kind, "dry_run");
+    const perm = cleanpassHelpers.classifyCleanPassOutcome({
+      dry_run: false,
+      delete_mode: "permanent",
+      reclaimed_bytes: 5_000_000,
+      freed_immediately_bytes: 5_000_000,
+      disk_before_bytes: 1000,
+      disk_after_bytes: 900,
+    });
+    assert.equal(perm.kind, "freed_permanent");
+    assert.equal(perm.showApfsSnapshotNote, true);
   });
 });

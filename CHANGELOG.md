@@ -4,6 +4,22 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.48.0] - 2026-12-26
+
+### CleanPass v2 Pro — Contents-Only Safe Cleaning, Lock/Age/TOCTOU Guardrails, Dry-Run Simulator & Integrated Trash Manager
+- **Contents-Only Safe Cleaning (`crates/filepass-daemon/src/cleanpass.rs`)**:
+  - Switched all container targets (`~/Library/Logs`, `node_modules/`, `target/`, `.next/`, `.turbo/`, `.vite/`, `.pytest_cache/`, global dev caches, browser caches, `updates/versions`) to `clean_scope = "contents_only"` — keeping parent folders, ACLs, and `.localized` markers intact while cleaning only inner children.
+  - Added symlink-safe read-only permission normalization (`make_tree_writable_no_follow`) so `0444`/`0555` files inside `node_modules`/`.cargo` and Trash delete/empty cleanly without `Permission denied`.
+  - Added bounded open-handle detection (`lsof -F pc -- <path>`, 350 ms timeout, no shell), running dev-tool detection (`node`/`cargo`/`rustc`/`xcodebuild`/`gradle`/`java`/`docker`), 10-minute active-log age guard (`min_age_secs = 600`), expanded protected-path guardrails (`Containers`, `Group Containers`, `Keychains`, `Preferences`, `Application Support/SkillPass`), and symlink/TOCTOU ancestor checks (`has_symlink_component`).
+  - Elevated Firefox `places.sqlite` (bookmarks + history) to **`high`** risk.
+- **Integrated Trash Manager & Honest Space Reporting (`GET /api/cleanpass/trash`, `POST /api/cleanpass/trash/empty`, `POST /api/cleanpass/trash/restore`)**:
+  - Added full **`Kuka` (Trash)** tab inspecting OS Trash + SkillPass staging trash with macOS Full Disk Access hints, open-handle lock badges, **Restore** support (`.sp_meta.json` / `.trashinfo`), **Dry-Run** preview, and read-only bit normalization before emptying.
+  - Separated `moved_to_trash_bytes` from `freed_immediately_bytes` so moving items to Trash never falsely reports immediately reclaimed disk space, plus APFS local snapshot notice.
+  - Added **`dry_run: true`** simulation mode to both CleanPass execute and Trash empty, bumped legal version to `2026.12-cleanpass-v2`, fixed stale KPI summary recomputation (`cleanpassHelpers.ts`), and added Floating Orb right-side clearance.
+- **Tests & 30-Language i18n**: Added 10 backend failure-simulation tests in `cleanpass.rs` + 3 frontend unit tests in `test-core.unit.mjs`, and synced all 30 languages with 0 missing keys / 0 HU leaks / 0 hardcoded JSX.
+
+---
+
 ## [2.47.0] - 2026-12-26
 
 ### `SP-PQT2` Fast & Hardened Cross-Machine Engine + 3-Lane Async Scheduler + OS Live Index + Multi-Format Archive Pack

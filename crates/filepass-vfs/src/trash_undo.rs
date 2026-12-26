@@ -67,6 +67,21 @@ fn copy_dir_recursive(src: &PathBuf, dst: &PathBuf) -> Result<()> {
     Ok(())
 }
 
+/// Synchronously attempts to move a single local path to the OS Trash / Recycle Bin.
+/// Returns `Err` on Android or when the OS Trash is unavailable so callers can stage safely.
+pub fn try_os_trash_delete_sync(path: &std::path::Path) -> Result<()> {
+    #[cfg(not(target_os = "android"))]
+    {
+        trash::delete(path)
+            .map_err(|e| anyhow::anyhow!("OS Trash move failed for {}: {e}", path.display()))
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = path;
+        anyhow::bail!("OS Trash is not available on Android")
+    }
+}
+
 pub async fn delete_with_mode(
     uris: Vec<String>,
     use_trash: bool,

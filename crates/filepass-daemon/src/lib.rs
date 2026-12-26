@@ -1242,6 +1242,9 @@ fn build_router_and_state(
         .route("/api/cleanpass/scan", post(cleanpass::scan_handler))
         .route("/api/cleanpass/execute", post(cleanpass::execute_handler))
         .route("/api/cleanpass/history", get(cleanpass::history_handler))
+        .route("/api/cleanpass/trash", get(cleanpass::trash_status_handler))
+        .route("/api/cleanpass/trash/empty", post(cleanpass::trash_empty_handler))
+        .route("/api/cleanpass/trash/restore", post(cleanpass::trash_restore_handler))
         .route(
             "/api/remote/permissions/request",
             post(suite::remote_request_permission_handler),

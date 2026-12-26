@@ -61,6 +61,10 @@ import type {
   CleanPassExecuteReq,
   CleanPassExecuteRes,
   CleanPassHistoryEntryDto,
+  CleanPassTrashEmptyReq,
+  CleanPassTrashEmptyRes,
+  CleanPassTrashRestoreRes,
+  CleanPassTrashStatusDto,
   CustodyChainResponseDto,
   PeerSecurityStatusDto,
   CleanPassScanReq,
@@ -952,6 +956,18 @@ export const api = {
     }),
   getCleanPassHistory: () =>
     apiFetch<CleanPassHistoryEntryDto[]>("/api/cleanpass/history"),
+  getCleanPassTrash: () =>
+    apiFetch<CleanPassTrashStatusDto>("/api/cleanpass/trash"),
+  emptyCleanPassTrash: (req: CleanPassTrashEmptyReq) =>
+    apiFetch<CleanPassTrashEmptyRes>("/api/cleanpass/trash/empty", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  restoreCleanPassTrashItem: (path: string) =>
+    apiFetch<CleanPassTrashRestoreRes>("/api/cleanpass/trash/restore", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    }),
   revealPath: (uri: string) =>
     apiFetch<{ ok: boolean }>("/api/vfs/reveal", {
       method: "POST",

@@ -4891,6 +4891,63 @@ export interface CleanPassDiskStatusDto {
   measured_at_ms: number;
 }
 
+export interface CleanPassTrashItemDto {
+  id: string;
+  name: string;
+  path: string;
+  uri: string;
+  size_bytes: number;
+  modified_ms: number;
+  is_dir: boolean;
+  source: "os_trash" | "skillpass_trash" | string;
+  original_path?: string | null;
+  locked_by?: string | null;
+}
+
+export interface CleanPassTrashStatusDto {
+  total_bytes: number;
+  item_count: number;
+  os_trash_path: string;
+  skillpass_trash_path: string;
+  permission_hint?: string | null;
+  items: CleanPassTrashItemDto[];
+}
+
+export interface CleanPassTrashEmptyReq {
+  item_paths?: string[];
+  dry_run?: boolean;
+  legal_accepted?: boolean;
+  legal_version?: string;
+}
+
+export interface CleanPassTrashBlockedDto {
+  path: string;
+  name: string;
+  reason: string;
+}
+
+export interface CleanPassTrashEmptyRes {
+  ok: boolean;
+  dry_run: boolean;
+  freed_bytes: number;
+  removed_count: number;
+  blocked_items: CleanPassTrashBlockedDto[];
+  disk_before_bytes: number;
+  disk_after_bytes: number;
+  trash_status: CleanPassTrashStatusDto;
+}
+
+export interface CleanPassTrashRestoreRes {
+  ok: boolean;
+  restored_to: string;
+}
+
+export interface CleanPassSkippedItemDto {
+  id: string;
+  path: string;
+  reason: string;
+}
+
 export interface CleanPassItemDto {
   id: string;
   category: string;
@@ -4905,6 +4962,9 @@ export interface CleanPassItemDto {
   default_selected: boolean;
   locked_warning?: string | null;
   recoverable: boolean;
+  clean_scope?: "contents_only" | "whole_path" | string;
+  min_age_secs?: number;
+  active_process_warning?: string | null;
 }
 
 export interface CleanPassRiskSummaryDto {
@@ -4927,6 +4987,8 @@ export interface CleanPassScanResponseDto {
   summary_by_risk: Record<string, CleanPassRiskSummaryDto>;
   total_reclaimable_bytes: number;
   running_browsers: string[];
+  running_dev_tools?: string[];
+  trash_status?: CleanPassTrashStatusDto;
   legal_version: string;
 }
 
@@ -4934,6 +4996,7 @@ export interface CleanPassExecuteReq {
   scan_id: string;
   item_ids: string[];
   delete_mode: "trash" | "permanent";
+  dry_run?: boolean;
   legal_accepted: boolean;
   legal_version: string;
 }
@@ -4948,12 +5011,19 @@ export interface CleanPassExecuteRes {
   ok: boolean;
   scan_id: string;
   delete_mode: string;
+  dry_run?: boolean;
   reclaimed_bytes: number;
+  moved_to_trash_bytes?: number;
+  freed_immediately_bytes?: number;
   deleted_count: number;
+  processed_children_count?: number;
   skipped_count: number;
+  preserved_containers?: string[];
+  skipped_items?: CleanPassSkippedItemDto[];
   failed_items: CleanPassFailedItemDto[];
   disk_before_bytes: number;
   disk_after_bytes: number;
+  trash_status?: CleanPassTrashStatusDto;
   audit_recorded: boolean;
 }
 
