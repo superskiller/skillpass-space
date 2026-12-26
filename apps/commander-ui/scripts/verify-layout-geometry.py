@@ -495,6 +495,10 @@ def install_mock_daemon_routes(page) -> None:
                     "updated_at_ms": 1765560000000,
                 }
             ]
+        elif ep.startswith("/api/drives/") and ep.endswith("/files"):
+            data = []
+        elif ep.startswith("/api/drives/") and ep.endswith("/cloud-files"):
+            data = {"files": []}
         elif ep.startswith("/api/drives/") and not ep.endswith("/scan") and ep != "/api/drives/scans":
             data = {
                 "summary": mock_drives[0], "largest_files": [], "largest_folders": [],
