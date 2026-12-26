@@ -246,6 +246,43 @@ impl SyncService {
         Some(visibility_mode_str(&vis).to_string())
     }
 
+    /// Batched share-mode enrichment for an entire directory listing.
+    /// Acquires `runtime` and `permissions` read locks at most ONCE per directory instead of N times.
+    pub async fn share_modes_for_dir(
+        &self,
+        dir_path: &Path,
+        entry_paths: &[String],
+    ) -> Vec<Option<String>> {
+        if entry_paths.is_empty() {
+            return Vec::new();
+        }
+        let dash = {
+            let guard = self.runtime.read().await;
+            match &*guard {
+                SyncRuntime::Embedded { dash, .. } => Arc::clone(dash),
+                _ => return vec![None; entry_paths.len()],
+            }
+        };
+        let inside_sync = dir_path.strip_prefix(&dash.cfg.sync_dir).ok().is_some();
+        let is_sync_parent = !inside_sync && dash.cfg.sync_dir.starts_with(dir_path);
+        if !inside_sync && !is_sync_parent {
+            return vec![None; entry_paths.len()];
+        }
+        let perms = dash.permissions.read().await;
+        entry_paths
+            .iter()
+            .map(|p| {
+                let rel = Path::new(p).strip_prefix(&dash.cfg.sync_dir).ok()?;
+                let norm = normalize_folder_key(&rel.to_string_lossy());
+                if norm.is_empty() {
+                    return None;
+                }
+                let vis = perms.rule_for_path(&norm);
+                Some(visibility_mode_str(&vis).to_string())
+            })
+            .collect()
+    }
+
     pub async fn dashboard(&self) -> Result<SyncDashboardDto> {
         enum Target {
             Disabled,
@@ -943,5 +980,13 @@ mod tests {
         assert_eq!(perms.rule_for_path("archiv"), FolderVisibility::LocalOnly);
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn share_modes_for_dir_outside_sync_is_noop() {
+        let svc = SyncService::disabled();
+        let paths = vec!["/tmp/doc.pdf".to_string(), "/tmp/other.png".to_string()];
+        let modes = svc.share_modes_for_dir(Path::new("/tmp"), &paths).await;
+        assert_eq!(modes, vec![None, None]);
     }
 }

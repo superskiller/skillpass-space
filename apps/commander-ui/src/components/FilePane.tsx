@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   Archive,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowRightLeft,
@@ -9,8 +10,10 @@ import {
   Check,
   ChevronRight,
   Cloud,
+  Copy,
   Database,
   File as FileIcon,
+  Filter,
   Folder,
   HardDrive,
   Laptop,
@@ -40,6 +43,19 @@ import type {
 import { useI18n } from "../i18n/I18nContext";
 import { fmtShortcut } from "../utils/platform";
 import { applyPaneClickSelection } from "../utils/selectionHelpers";
+import {
+  DEFAULT_FILE_PANE_FILTER,
+  countActiveFilters,
+  filterFileEntries,
+  sortFileEntries,
+  summarizeExtensions,
+  toggleSortState,
+  type FileDatePreset,
+  type FileKindFilter,
+  type FileSizePreset,
+  type FileSortDir,
+  type FileSortField,
+} from "../utils/filePaneHelpers";
 import { MachinePickerModal } from "./MachinePickerModal";
 
 export type FileViewMode = "list" | "compact" | "grid";
@@ -131,6 +147,8 @@ interface FilePaneProps {
   onRefreshVolumes?: () => void;
   refreshingVolumes?: boolean;
   onDropFromOtherPane: (sourceUris: string[], destDirUri: string) => void;
+  externalDropActive?: boolean;
+  onDropExternalUris?: (sourceUris: string[], destDirUri: string) => void;
   canBack?: boolean;
   canForward?: boolean;
   onBack?: () => void;
@@ -226,6 +244,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
   onRefreshVolumes,
   refreshingVolumes = false,
   onDropFromOtherPane,
+  externalDropActive = false,
+  onDropExternalUris,
   canBack = false,
   canForward = false,
   onBack,
@@ -240,9 +260,39 @@ export const FilePane: React.FC<FilePaneProps> = ({
 }) => {
   const { bcp47, t, tr, trf } = useI18n();
   const [filterText, setFilterText] = useState("");
+  const [advFilterOpen, setAdvFilterOpen] = useState(false);
+  const [filterKind, setFilterKind] = useState<FileKindFilter>("all");
+  const [filterExt, setFilterExt] = useState("");
+  const [filterSize, setFilterSize] = useState<FileSizePreset>("any");
+  const [filterDate, setFilterDate] = useState<FileDatePreset>("any");
+  const [sortField, setSortField] = useState<FileSortField>(() => {
+    try {
+      const saved = sessionStorage.getItem(`skillpass.filepane.sort.${side}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { field?: FileSortField };
+        if (parsed.field) return parsed.field;
+      }
+    } catch {
+      // ignore
+    }
+    return "name";
+  });
+  const [sortDir, setSortDir] = useState<FileSortDir>(() => {
+    try {
+      const saved = sessionStorage.getItem(`skillpass.filepane.sort.${side}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { dir?: FileSortDir };
+        if (parsed.dir === "asc" || parsed.dir === "desc") return parsed.dir;
+      }
+    } catch {
+      // ignore
+    }
+    return "asc";
+  });
   const [editingPath, setEditingPath] = useState(false);
   const [pathDraft, setPathDraft] = useState(currentUri);
   const [dragOver, setDragOver] = useState(false);
+  const dragDepthRef = useRef(0);
   const [hotlistOpen, setHotlistOpen] = useState(false);
   const [meshPickerOpen, setMeshPickerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -326,21 +376,47 @@ export const FilePane: React.FC<FilePaneProps> = ({
     }
   }, [currentUri]);
 
+  const filterCriteria = useMemo(
+    () => ({
+      text: filterText,
+      kind: filterKind,
+      ext: filterExt,
+      sizePreset: filterSize,
+      datePreset: filterDate,
+    }),
+    [filterText, filterKind, filterExt, filterSize, filterDate]
+  );
+
+  const activeAdvFilterCount = useMemo(
+    () => countActiveFilters(filterCriteria),
+    [filterCriteria]
+  );
+
+  const extSummary = useMemo(() => summarizeExtensions(entries, 7), [entries]);
+
   const filtered = useMemo(() => {
-    const raw = filterText.trim();
-    if (!raw) return entries;
-    if (raw.startsWith("/") && raw.length > 1) {
-      const pattern = raw.endsWith("/") && raw.length > 2 ? raw.slice(1, -1) : raw.slice(1);
-      try {
-        const re = new RegExp(pattern, "i");
-        return entries.filter((e) => re.test(e.name));
-      } catch {
-        // Fallback to plain substring match while typing incomplete regex
-      }
+    const matched = filterFileEntries(entries, filterCriteria);
+    return sortFileEntries(matched, sortField, sortDir, dirSizes);
+  }, [entries, filterCriteria, sortField, sortDir, dirSizes]);
+
+  const handleSortClick = (field: FileSortField) => {
+    const next = toggleSortState(sortField, sortDir, field);
+    setSortField(next.field);
+    setSortDir(next.dir);
+    try {
+      sessionStorage.setItem(`skillpass.filepane.sort.${side}`, JSON.stringify(next));
+    } catch {
+      // ignore
     }
-    const q = raw.toLowerCase();
-    return entries.filter((e) => e.name.toLowerCase().includes(q));
-  }, [entries, filterText]);
+  };
+
+  const resetAllFilters = () => {
+    setFilterText(DEFAULT_FILE_PANE_FILTER.text);
+    setFilterKind(DEFAULT_FILE_PANE_FILTER.kind);
+    setFilterExt(DEFAULT_FILE_PANE_FILTER.ext);
+    setFilterSize(DEFAULT_FILE_PANE_FILTER.sizePreset);
+    setFilterDate(DEFAULT_FILE_PANE_FILTER.datePreset);
+  };
 
   const breadcrumbs = useMemo(() => {
     if (currentUri.startsWith("peer://")) {
@@ -428,17 +504,31 @@ export const FilePane: React.FC<FilePaneProps> = ({
     }
   };
 
+  const isDropActive = dragOver || externalDropActive;
+
   return (
     <section
-      className={`pane ${active ? "pane-active" : ""} ${dragOver ? "pane-drop" : ""}`}
+      data-filepass-pane={side}
+      className={`pane ${active ? "pane-active" : ""} ${isDropActive ? "pane-drop" : ""}`}
       onMouseDown={onActivate}
-      onDragOver={(e) => {
+      onDragEnter={(e) => {
         e.preventDefault();
+        dragDepthRef.current += 1;
         setDragOver(true);
       }}
-      onDragLeave={() => setDragOver(false)}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!dragOver) setDragOver(true);
+      }}
+      onDragLeave={() => {
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) {
+          setDragOver(false);
+        }
+      }}
       onDrop={(e) => {
         e.preventDefault();
+        dragDepthRef.current = 0;
         setDragOver(false);
         const raw = e.dataTransfer.getData("application/x-filepass-uris");
         const sourceSide = e.dataTransfer.getData("application/x-filepass-side");
@@ -447,13 +537,41 @@ export const FilePane: React.FC<FilePaneProps> = ({
             const uris = JSON.parse(raw) as string[];
             if (uris.length > 0) {
               onDropFromOtherPane(uris, currentUri);
+              return;
             }
           } catch {
             // ignore
           }
         }
+        const uriList = e.dataTransfer.getData("text/uri-list");
+        if (uriList && onDropExternalUris) {
+          const parsed = uriList
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter((l) => l && !l.startsWith("#") && l.startsWith("file://"))
+            .map((l) => {
+              try {
+                const decoded = decodeURIComponent(l.replace(/^file:\/\//, ""));
+                return `local://${decoded.startsWith("/") ? decoded : `/${decoded}`}`;
+              } catch {
+                return `local://${l.replace(/^file:\/\//, "")}`;
+              }
+            });
+          if (parsed.length > 0) {
+            onDropExternalUris(parsed, currentUri);
+          }
+        }
       }}
     >
+      {isDropActive && (
+        <div className="pane-drop-overlay" aria-hidden="true">
+          <div className="pane-drop-overlay-card">
+            <Copy size={24} />
+            <strong>{tr("Dobd ide a másoláshoz", "Drop here to copy")}</strong>
+            <span>{breadcrumbs?.[breadcrumbs.length - 1]?.label || currentUri}</span>
+          </div>
+        </div>
+      )}
       {isMobile ? (
         <>
           <div className="mobile-file-nav">
@@ -524,6 +642,15 @@ export const FilePane: React.FC<FilePaneProps> = ({
                 onChange={(e) => setFilterText(e.target.value)}
                 autoFocus={mobileSearchOpen && !filterText}
               />
+              <button
+                type="button"
+                className={`icon-btn ${advFilterOpen || activeAdvFilterCount > 0 ? "starred" : ""}`}
+                onClick={() => setAdvFilterOpen((o) => !o)}
+                title={tr("Részletes szűrő és rendezés", "Advanced filter & sort")}
+                aria-label={tr("Szűrő", "Filter")}
+              >
+                <Filter size={13} />
+              </button>
               {filterText && (
                 <button
                   type="button"
@@ -962,6 +1089,18 @@ export const FilePane: React.FC<FilePaneProps> = ({
           value={filterText}
           onChange={(e) => setFilterText(e.target.value)}
         />
+        <button
+          type="button"
+          className={`icon-btn pane-filter-toggle ${advFilterOpen || activeAdvFilterCount > 0 ? "starred" : ""}`}
+          onClick={() => setAdvFilterOpen((o) => !o)}
+          title={tr("Mappán belüli szűrő (kiterjesztés, méret, dátum)", "In-folder filter (extension, size, date)")}
+          aria-label={tr("Szűrő", "Filter")}
+        >
+          <Filter size={13} />
+          {activeAdvFilterCount > 0 && (
+            <span className="pane-filter-badge">{activeAdvFilterCount}</span>
+          )}
+        </button>
         {onChangeViewMode && (
           <div className="view-mode-group" title={tr("Nézet mód", "View Mode")}>
             <button
@@ -997,14 +1136,130 @@ export const FilePane: React.FC<FilePaneProps> = ({
         </>
       )}
 
+      {/* Advanced In-Folder Filter Strip */}
+      {(advFilterOpen || activeAdvFilterCount > 0) && (
+        <div className="pane-adv-filter-bar">
+          <select
+            className="pane-filter-select"
+            value={filterKind}
+            onChange={(e) => setFilterKind(e.target.value as FileKindFilter)}
+            aria-label={tr("Elem típus", "Item type")}
+          >
+            <option value="all">{tr("Mind", "All")}</option>
+            <option value="files">{tr("Csak fájlok", "Files only")}</option>
+            <option value="dirs">{tr("Csak mappák", "Folders only")}</option>
+          </select>
+          <select
+            className="pane-filter-select"
+            value={filterSize}
+            onChange={(e) => setFilterSize(e.target.value as FileSizePreset)}
+            aria-label={tr("Fájlméret", "File size")}
+          >
+            <option value="any">{tr("Bármekkora", "Any size")}</option>
+            <option value="lt1m">{"< 1 MB"}</option>
+            <option value="1m_10m">{"1–10 MB"}</option>
+            <option value="10m_100m">{"10–100 MB"}</option>
+            <option value="gt100m">{"> 100 MB"}</option>
+          </select>
+          <select
+            className="pane-filter-select"
+            value={filterDate}
+            onChange={(e) => setFilterDate(e.target.value as FileDatePreset)}
+            aria-label={tr("Módosítva", "Modified")}
+          >
+            <option value="any">{tr("Bármikor", "Any date")}</option>
+            <option value="today">{tr("Ma (24ó)", "Today (24h)")}</option>
+            <option value="7d">{tr("7 nap", "7 days")}</option>
+            <option value="30d">{tr("30 nap", "30 days")}</option>
+            <option value="1y">{tr("1 év", "1 year")}</option>
+          </select>
+          <input
+            type="text"
+            className="pane-filter-ext-input"
+            value={filterExt}
+            onChange={(e) => setFilterExt(e.target.value)}
+            placeholder={tr("Kiterjesztés (pl. pdf,png)", "Ext (e.g. pdf,png)")}
+            aria-label={tr("Kiterjesztés", "Extension")}
+          />
+          {isMobile && (
+            <select
+              className="pane-filter-select"
+              value={`${sortField}:${sortDir}`}
+              onChange={(e) => {
+                const [f, d] = e.target.value.split(":") as [FileSortField, FileSortDir];
+                setSortField(f);
+                setSortDir(d);
+              }}
+              aria-label={tr("Rendezés", "Sort")}
+            >
+              <option value="name:asc">{tr("Név (A–Z)", "Name (A–Z)")}</option>
+              <option value="name:desc">{tr("Név (Z–A)", "Name (Z–A)")}</option>
+              <option value="size:desc">{tr("Méret (csökkenő)", "Size (desc)")}</option>
+              <option value="size:asc">{tr("Méret (növekvő)", "Size (asc)")}</option>
+              <option value="modified:desc">{tr("Dátum (legújabb)", "Modified (newest)")}</option>
+              <option value="modified:asc">{tr("Dátum (legrégebbi)", "Modified (oldest)")}</option>
+              <option value="ext:asc">{tr("Kiterjesztés (A–Z)", "Ext (A–Z)")}</option>
+            </select>
+          )}
+          {extSummary.length > 0 && (
+            <div className="pane-filter-chips">
+              {extSummary.map((item) => {
+                const activeChip = filterExt
+                  .split(/[,;\s]+/)
+                  .map((s) => s.trim().replace(/^\./, "").toLowerCase())
+                  .includes(item.ext);
+                return (
+                  <button
+                    key={item.ext}
+                    type="button"
+                    className={`pane-ext-chip ${activeChip ? "active" : ""}`}
+                    onClick={() => setFilterExt(activeChip ? "" : item.ext)}
+                  >
+                    {`.${item.ext} (${item.count})`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {(activeAdvFilterCount > 0 || filterText) && (
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={resetAllFilters}
+            >
+              {tr("Szűrők törlése", "Clear filters")}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Table Header (desktop) */}
       {!isMobile && viewMode !== "grid" && (
         <div className="pane-thead">
-          <div className="col-name">{t("pane.col.name")}</div>
-          <div className="col-ext">{t("pane.col.ext")}</div>
-          <div className="col-size">{t("pane.col.size")}</div>
-          <div className="col-date">{t("pane.col.modified")}</div>
-          <div className="col-badges">{t("pane.col.status")}</div>
+          {(
+            [
+              ["name", "col-name", t("pane.col.name")],
+              ["ext", "col-ext", t("pane.col.ext")],
+              ["size", "col-size", t("pane.col.size")],
+              ["modified", "col-date", t("pane.col.modified")],
+              ["status", "col-badges", t("pane.col.status")],
+            ] as Array<[FileSortField, string, string]>
+          ).map(([field, colClass, label]) => {
+            const isActive = sortField === field;
+            return (
+              <button
+                key={field}
+                type="button"
+                className={`${colClass} pane-thead-btn ${isActive ? "sorted" : ""}`}
+                aria-sort={isActive ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                onClick={() => handleSortClick(field)}
+              >
+                <span>{label}</span>
+                {isActive &&
+                  (sortDir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -1371,8 +1626,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
       {!isMobile && (
         <div className="pane-footer">
           <span>
-            {filtered.length} {t("pane.footer.items")} · {selectedUris.size}{" "}
-            {t("pane.footer.selected")}
+            {filtered.length !== entries.length
+              ? `${filtered.length} / ${entries.length} ${t("pane.footer.items")}`
+              : `${filtered.length} ${t("pane.footer.items")}`}{" "}
+            · {selectedUris.size} {t("pane.footer.selected")}
             {(() => {
               if (selectedUris.size === 0) return null;
               let sum = 0;

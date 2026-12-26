@@ -21,6 +21,7 @@ let signpassHelpers;
 let updateWatcher;
 let selectionHelpers;
 let cleanpassHelpers;
+let filePaneHelpers;
 let tmpDir;
 
 before(async () => {
@@ -40,6 +41,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/updateCheckPolicy.ts"),
       path.join(UI_ROOT, "src/utils/selectionHelpers.ts"),
       path.join(UI_ROOT, "src/utils/cleanpassHelpers.ts"),
+      path.join(UI_ROOT, "src/utils/filePaneHelpers.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -60,6 +62,7 @@ before(async () => {
   updateWatcher = await import(pathToFileURL(path.join(tmpDir, "updateCheckPolicy.js")).href);
   selectionHelpers = await import(pathToFileURL(path.join(tmpDir, "selectionHelpers.js")).href);
   cleanpassHelpers = await import(pathToFileURL(path.join(tmpDir, "cleanpassHelpers.js")).href);
+  filePaneHelpers = await import(pathToFileURL(path.join(tmpDir, "filePaneHelpers.js")).href);
 });
 
 after(() => {
@@ -824,5 +827,62 @@ describe("CleanPass v2 Honesty & Summary Helpers", () => {
     });
     assert.equal(perm.kind, "freed_permanent");
     assert.equal(perm.showApfsSnapshotNote, true);
+  });
+});
+
+describe("FilePane Sort & Advanced Filter Helpers (v2.50.0)", () => {
+  const now = 1_798_000_000_000;
+  const day = 86_400_000;
+  const sample = [
+    { name: "Docs", uri: "local:///Docs", is_dir: true, extension: "", size: 0, modified_ms: now - 5 * day, badges: {} },
+    { name: "Apps", uri: "local:///Apps", is_dir: true, extension: "", size: 0, modified_ms: now - 36 * 3600_000, badges: {} },
+    { name: "b_report.pdf", uri: "local:///b_report.pdf", is_dir: false, extension: "pdf", size: 5 * 1024 * 1024, modified_ms: now - 2 * day, badges: { copy_count: 2 } },
+    { name: "a_note.txt", uri: "local:///a_note.txt", is_dir: false, extension: "txt", size: 1200, modified_ms: now - 12 * 3600_000, badges: { copy_count: 1 } },
+    { name: "video.mp4", uri: "local:///video.mp4", is_dir: false, extension: "mp4", size: 150 * 1024 * 1024, modified_ms: now - 40 * day, badges: { share_mode: "p2p" } },
+    { name: "photo.png", uri: "local:///photo.png", is_dir: false, extension: "png", size: 20 * 1024 * 1024, modified_ms: now - 10 * day, badges: {} },
+  ];
+
+  test("toggleSortState defaults size/modified to desc and toggles direction", () => {
+    assert.deepEqual(filePaneHelpers.toggleSortState("name", "asc", "size"), { field: "size", dir: "desc" });
+    assert.deepEqual(filePaneHelpers.toggleSortState("size", "desc", "size"), { field: "size", dir: "asc" });
+    assert.deepEqual(filePaneHelpers.toggleSortState("name", "asc", "modified"), { field: "modified", dir: "desc" });
+    assert.deepEqual(filePaneHelpers.toggleSortState("modified", "desc", "modified"), { field: "modified", dir: "asc" });
+    assert.deepEqual(filePaneHelpers.toggleSortState("size", "desc", "name"), { field: "name", dir: "asc" });
+  });
+
+  test("sortFileEntries keeps folders grouped above files across all columns", () => {
+    const bySizeDesc = filePaneHelpers.sortFileEntries(sample, "size", "desc");
+    assert.equal(bySizeDesc[0].is_dir, true);
+    assert.equal(bySizeDesc[1].is_dir, true);
+    assert.equal(bySizeDesc[2].name, "video.mp4");
+    assert.equal(bySizeDesc[5].name, "a_note.txt");
+
+    const bySizeAsc = filePaneHelpers.sortFileEntries(sample, "size", "asc");
+    assert.equal(bySizeAsc[2].name, "a_note.txt");
+    assert.equal(bySizeAsc[5].name, "video.mp4");
+
+    const byModDesc = filePaneHelpers.sortFileEntries(sample, "modified", "desc");
+    assert.equal(byModDesc[0].name, "Apps");
+    assert.equal(byModDesc[2].name, "a_note.txt");
+
+    const byExtAsc = filePaneHelpers.sortFileEntries(sample, "ext", "asc");
+    assert.equal(byExtAsc[2].name, "video.mp4");
+    assert.equal(byExtAsc[5].name, "a_note.txt");
+
+    const byStatusDesc = filePaneHelpers.sortFileEntries(sample, "status", "desc");
+    assert.equal(byStatusDesc[2].name, "video.mp4");
+  });
+
+  test("filterFileEntries filters by kind, ext, sizePreset, datePreset, and regex", () => {
+    const base = filePaneHelpers.DEFAULT_FILE_PANE_FILTER;
+    assert.equal(filePaneHelpers.filterFileEntries(sample, { ...base, kind: "dirs" }, now).length, 2);
+    assert.equal(filePaneHelpers.filterFileEntries(sample, { ...base, kind: "files" }, now).length, 4);
+    assert.equal(filePaneHelpers.filterFileEntries(sample, { ...base, ext: ".pdf, png" }, now).length, 2);
+    assert.equal(filePaneHelpers.filterFileEntries(sample, { ...base, sizePreset: "lt1m" }, now)[0].name, "a_note.txt");
+    assert.equal(filePaneHelpers.filterFileEntries(sample, { ...base, sizePreset: "gt100m" }, now)[0].name, "video.mp4");
+    assert.equal(filePaneHelpers.filterFileEntries(sample, { ...base, datePreset: "today" }, now)[0].name, "a_note.txt");
+    assert.equal(filePaneHelpers.filterFileEntries(sample, { ...base, text: "/report|photo/" }, now).length, 2);
+    assert.equal(filePaneHelpers.summarizeExtensions(sample, 3).length, 3);
+    assert.equal(filePaneHelpers.countActiveFilters({ ...base, ext: "pdf", sizePreset: "1m_10m" }), 2);
   });
 });

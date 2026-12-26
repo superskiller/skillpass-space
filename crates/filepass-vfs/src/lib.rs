@@ -562,11 +562,17 @@ impl LocalFsProvider {
             if !show_hidden && is_hidden_entry(&name, Some(&entry_path)) {
                 continue;
             }
-            let meta = match fs::metadata(&entry_path) {
-                Ok(m) => m,
-                Err(_) => match fs::symlink_metadata(&entry_path) {
+            let meta = match dir_entry.file_type() {
+                Ok(ft) if !ft.is_symlink() => match dir_entry.metadata() {
                     Ok(m) => m,
                     Err(_) => continue,
+                },
+                _ => match fs::metadata(&entry_path) {
+                    Ok(m) => m,
+                    Err(_) => match dir_entry.metadata() {
+                        Ok(m) => m,
+                        Err(_) => continue,
+                    },
                 },
             };
 

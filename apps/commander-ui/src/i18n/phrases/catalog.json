@@ -1207,6 +1207,10 @@
     "1 külső/felhő ({0})",
     "DrivePass"
   ],
+  "1 year": [
+    "1 év",
+    "Core UI"
+  ],
   "1-Click Full Offline / Local Network Switch": [
     "1-Kattintásos Teljes Offline / Saját Hálózat Kapcsoló",
     "Settings & Auth"
@@ -2075,6 +2079,10 @@
     "Fokozott (AdES / PAdES 0 Ft)",
     "Core UI"
   ],
+  "Advanced filter & sort": [
+    "Részletes szűrő és rendezés",
+    "Core UI"
+  ],
   "Advanced settings": [
     "Bővebb beállítások",
     "NotesPass"
@@ -2855,9 +2863,17 @@
     "Bármely befejezett átvitel",
     "AutoPass"
   ],
+  "Any date": [
+    "Bármikor",
+    "Core UI"
+  ],
   "Any external AI or local model can directly access FilePass files, ProjectPass tasks, TalkPass channels, and AgentPass.": [
     "Bármelyik külső AI vagy lokális modell közvetlenül eléri a FilePass fájlokat, ProjectPass feladatokat, TalkPass csatornákat és az AgentPass-t.",
     "AgentPass"
+  ],
+  "Any size": [
+    "Bármekkora",
+    "Core UI"
   ],
   "API & private keys": [
     "API kulcsok / privát kulcsok",
@@ -4439,6 +4455,10 @@
     "Alapértelmezett mentési mappa törlése",
     "Core UI"
   ],
+  "Clear filters": [
+    "Szűrők törlése",
+    "Core UI"
+  ],
   "Clear search": [
     "Keresés törlése",
     "ContactsPass"
@@ -5813,6 +5833,10 @@
   ],
   "Copy{0}": [
     "Másolás vágólapra{0}",
+    "Core UI"
+  ],
+  "Copying {0} item(s) → {1}": [
+    "{0} elem másolása elindítva → {1}",
     "Core UI"
   ],
   "CopyPass — Smart Copy, Move & Capacity Planner": [
@@ -7523,6 +7547,10 @@
     "Feltöltő doboz (drop_box)",
     "Core UI"
   ],
+  "Drop here to copy": [
+    "Dobd ide a másoláshoz",
+    "Core UI"
+  ],
   "Dropbox API Web Setup": [
     "Dropbox API beállítás weben",
     "CloudPass"
@@ -8623,6 +8651,14 @@
     "Markdown exportálva: {0}",
     "NotesPass"
   ],
+  "Ext (A–Z)": [
+    "Kiterjesztés (A–Z)",
+    "Core UI"
+  ],
+  "Ext (e.g. pdf,png)": [
+    "Kiterjesztés (pl. pdf,png)",
+    "Core UI"
+  ],
   "Extension": [
     "Kiterjesztés",
     "Core UI"
@@ -8935,6 +8971,10 @@
     "Fájlok szabályai",
     "Settings & Auth"
   ],
+  "File size": [
+    "Fájlméret",
+    "Core UI"
+  ],
   "File structure only": [
     "Csak a fájl struktúra",
     "DrivePass"
@@ -9019,6 +9059,10 @@
     "Fájlok & Felhő szabályok",
     "DrivePass"
   ],
+  "Files only": [
+    "Csak fájlok",
+    "Core UI"
+  ],
   "files scanned": [
     "fájl átvizsgálva",
     "Core UI"
@@ -9026,6 +9070,10 @@
   "files uploaded": [
     "fájl feltöltve",
     "Settings & Auth"
+  ],
+  "Filter": [
+    "Szűrő",
+    "Core UI"
   ],
   "Filter by code or title...": [
     "Keresés kódra vagy névre...",
@@ -9294,6 +9342,10 @@
   "folders attached.": [
     "mappa csatolva.",
     "ProjectPass"
+  ],
+  "Folders only": [
+    "Csak mappák",
+    "Core UI"
   ],
   "Folders Only": [
     "Csak mappák",
@@ -10547,6 +10599,10 @@
     "Alkalmazáson belüli jelzés & banner",
     "Core UI"
   ],
+  "In-folder filter (extension, size, date)": [
+    "Mappán belüli szűrő (kiterjesztés, méret, dátum)",
+    "Core UI"
+  ],
   "Inactive": [
     "Inaktív",
     "ContactsPass"
@@ -11002,6 +11058,10 @@
   "Item deleted.": [
     "Elem törölve.",
     "ClipPass"
+  ],
+  "Item type": [
+    "Elem típus",
+    "Core UI"
   ],
   "items": [
     "elem",
@@ -12831,6 +12891,14 @@
     "Módosított ({0})",
     "Settings & Auth"
   ],
+  "Modified (newest)": [
+    "Dátum (legújabb)",
+    "Core UI"
+  ],
+  "Modified (oldest)": [
+    "Dátum (legrégebbi)",
+    "Core UI"
+  ],
   "Module encountered an error{0}": [
     "A modul hibába ütközött{0}",
     "Core UI"
@@ -13086,6 +13154,10 @@
   "Name (A–Z)": [
     "Név (A–Z)",
     "ModelPass"
+  ],
+  "Name (Z–A)": [
+    "Név (Z–A)",
+    "Core UI"
   ],
   "Name *": [
     "Név *",
@@ -19867,6 +19939,14 @@
     "Méret",
     "AgentPass"
   ],
+  "Size (asc)": [
+    "Méret (növekvő)",
+    "Core UI"
+  ],
+  "Size (desc)": [
+    "Méret (csökkenő)",
+    "Core UI"
+  ],
   "Size on Disk": [
     "Méret a lemezen",
     "AgentPass"
@@ -21993,6 +22073,10 @@
   ],
   "To Skill": [
     "Skill-lé",
+    "Core UI"
+  ],
+  "Today (24h)": [
+    "Ma (24ó)",
     "Core UI"
   ],
   "todo": [

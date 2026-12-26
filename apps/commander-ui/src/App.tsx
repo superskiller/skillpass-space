@@ -257,6 +257,7 @@ import type {
   ClipboardItemDto,
   CloudPushConflictDto,
   ConflictPolicy,
+  ListDirResponse,
   DeviceDirectoryDto,
   DriveSummaryDto,
   EditPassTabItem,
@@ -682,6 +683,9 @@ const MainSpaceApp: React.FC = () => {
 
   const leftDirSigRef = useRef<string>("");
   const rightDirSigRef = useRef<string>("");
+  const dirCacheRef = useRef<Map<string, { res: ListDirResponse; ts: number }>>(new Map());
+  const loadNonceRef = useRef<{ left: number; right: number }>({ left: 0, right: 0 });
+  const [externalDropSide, setExternalDropSide] = useState<"left" | "right" | null>(null);
   const activePollSideRef = useRef<{ leftUri: string; rightUri: string }>({
     leftUri: "",
     rightUri: "",
@@ -697,21 +701,12 @@ const MainSpaceApp: React.FC = () => {
     ) => {
       const setter = side === "left" ? setLeft : setRight;
       const effectiveHidden = hiddenOverride ?? showHidden;
-      if (!silent) {
-        setter((prev) => ({
-          ...prev,
-          loading: true,
-          error: null,
-          tabs: prev.tabs.map((tb) =>
-            tb.id === prev.activeTabId
-              ? { ...tb, uri, title: tabTitleFromUri(uri) }
-              : tb
-          ),
-        }));
-      }
+      const cacheKey = `${uri}|${effectiveHidden ? 1 : 0}`;
+      const nonce = ++loadNonceRef.current[side];
+      const cached = !silent ? dirCacheRef.current.get(cacheKey) : undefined;
 
-      try {
-        const res = await api.listDir(uri, effectiveHidden);
+      const applyDirResponse = (res: ListDirResponse, isSilentUpdate: boolean) => {
+        if (loadNonceRef.current[side] !== nonce) return;
         setter((prev) => {
           let nextHistory = prev.history;
           let nextIdx = prev.historyIdx;
@@ -727,7 +722,7 @@ const MainSpaceApp: React.FC = () => {
             Array.from(prev.selected).filter((u) => prevUriMap.has(u))
           );
           const cursorIdx = (() => {
-            if (silent) {
+            if (isSilentUpdate) {
               const curUri = prev.entries[prev.cursor]?.uri;
               if (curUri) {
                 const kept = res.entries.findIndex((e) => e.uri === curUri);
@@ -746,7 +741,7 @@ const MainSpaceApp: React.FC = () => {
             loading: false,
             error: null,
             cursor: cursorIdx,
-            selected: silent
+            selected: isSilentUpdate
               ? preservedSelected
               : (() => {
                   if (!res.focus_name) return new Set();
@@ -762,6 +757,34 @@ const MainSpaceApp: React.FC = () => {
             ),
           };
         });
+      };
+
+      // Stale-while-revalidate: render cached directory instantly (0 ms!) while refreshing in background.
+      if (cached) {
+        applyDirResponse(cached.res, false);
+        silent = true;
+      } else if (!silent) {
+        setter((prev) => ({
+          ...prev,
+          loading: true,
+          error: null,
+          tabs: prev.tabs.map((tb) =>
+            tb.id === prev.activeTabId
+              ? { ...tb, uri, title: tabTitleFromUri(uri) }
+              : tb
+          ),
+        }));
+      }
+
+      try {
+        const res = await api.listDir(uri, effectiveHidden);
+        if (dirCacheRef.current.size >= 80) {
+          const oldest = dirCacheRef.current.keys().next().value;
+          if (oldest) dirCacheRef.current.delete(oldest);
+        }
+        dirCacheRef.current.set(cacheKey, { res, ts: Date.now() });
+        dirCacheRef.current.set(`${res.uri}|${effectiveHidden ? 1 : 0}`, { res, ts: Date.now() });
+        applyDirResponse(res, silent);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (!silent && /does not exist|not a directory/i.test(msg)) {
@@ -3066,6 +3089,124 @@ const MainSpaceApp: React.FC = () => {
     [defaultConflict, defaultVerify, lang, showToast, syncSummary?.sync_dir]
   );
 
+  const handleDirectDropCopy = useCallback(
+    async (side: "left" | "right", sourceUris: string[], destDirUri: string) => {
+      const destClean = destDirUri.replace(/\/+$/, "");
+      const filteredSources = sourceUris
+        .map((u) => normalizeToLocalUri(u))
+        .filter((u) => {
+          const clean = u.replace(/\/+$/, "");
+          if (!clean || clean === destClean) return false;
+          const parent = clean.slice(0, Math.max(0, clean.lastIndexOf("/")));
+          return parent !== destClean;
+        });
+      if (filteredSources.length === 0) return;
+
+      const rawQueueMode =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem("skillpass.copypass.queueMode")
+          : null;
+      const savedQueueMode: "queued" | "parallel" =
+        rawQueueMode === "queued" ? "queued" : "parallel";
+      try {
+        const job = await api.createTransfer({
+          sources: filteredSources,
+          dest_dir: destDirUri,
+          mode: "copy",
+          verify_after_copy: defaultVerify,
+          conflict_policy: defaultConflict,
+          options: { queue_mode: savedQueueMode },
+        });
+        setJobs((prev) => [job, ...prev]);
+        dirCacheRef.current.delete(`${destDirUri}|0`);
+        dirCacheRef.current.delete(`${destDirUri}|1`);
+        showToast(
+          trf(
+            "{0} elem másolása elindítva → {1}",
+            "Copying {0} item(s) → {1}",
+            [filteredSources.length, tabTitleFromUri(destDirUri, volumes)]
+          )
+        );
+        window.setTimeout(() => void loadDir(side, destDirUri, undefined, false, true), 450);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [defaultConflict, defaultVerify, lang, loadDir, showToast, volumes]
+  );
+
+  // Tauri v2 Native OS Drag-and-Drop -> directly copy dropped host files into hovered FilePass pane.
+  useEffect(() => {
+    if (activeApp !== "filepass") {
+      setExternalDropSide(null);
+      return;
+    }
+    const hasTauri = typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
+    if (!hasTauri) return;
+
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    const hitTestPane = (pos: { x: number; y: number } | undefined): "left" | "right" | null => {
+      if (!pos) return null;
+      const dpr = window.devicePixelRatio || 1;
+      const candidates: Array<[number, number]> = [
+        [pos.x, pos.y],
+        [pos.x / dpr, pos.y / dpr],
+      ];
+      for (const side of ["left", "right"] as const) {
+        const el = document.querySelector(`[data-filepass-pane="${side}"]`);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        for (const [cx, cy] of candidates) {
+          if (cx >= rect.left && cx <= rect.right && cy >= rect.top && cy <= rect.bottom) {
+            return side;
+          }
+        }
+      }
+      return null;
+    };
+
+    void (async () => {
+      try {
+        const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+        const fn = await getCurrentWebview().onDragDropEvent((event) => {
+          if (disposed) return;
+          const p = event.payload;
+          if (p.type === "enter" || p.type === "over") {
+            const sideHit = hitTestPane(p.position);
+            setExternalDropSide(sideHit);
+          } else if (p.type === "leave") {
+            setExternalDropSide(null);
+          } else if (p.type === "drop") {
+            const sideHit = hitTestPane(p.position) ?? activeSide;
+            setExternalDropSide(null);
+            if (Array.isArray(p.paths) && p.paths.length > 0) {
+              const targetUri =
+                sideHit === "left"
+                  ? activePollSideRef.current.leftUri
+                  : activePollSideRef.current.rightUri;
+              const sourceUris = p.paths.map((fp) => normalizeToLocalUri(fp));
+              void handleDirectDropCopy(sideHit, sourceUris, targetUri);
+            }
+          }
+        });
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      } catch {
+        // non-Tauri or unsupported platform
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, [activeApp, activeSide, handleDirectDropCopy]);
+
   const handleRevealUri = useCallback(
     async (uri: string) => {
       try {
@@ -4296,22 +4437,13 @@ const MainSpaceApp: React.FC = () => {
                     onContextMenuEntry={(ev, entry) =>
                       setContextMenu({ x: ev.clientX, y: ev.clientY, side: "left", entry })
                     }
-                    onDropFromOtherPane={(sources, destDir) => {
-                      const singleBase =
-                        sources.length === 1
-                          ? sources[0].replace(/\/+$/, "").split("/").pop() || ""
-                          : "";
-                      setTransferModal({
-                        mode: "copy",
-                        sources,
-                        destDir,
-                        targetName: singleBase,
-                        origName: singleBase,
-                        verify: defaultVerify,
-                        conflict: defaultConflict,
-                        error: null,
-                      });
-                    }}
+                    externalDropActive={externalDropSide === "left"}
+                    onDropExternalUris={(sources, destDir) =>
+                      void handleDirectDropCopy("left", sources, destDir)
+                    }
+                    onDropFromOtherPane={(sources, destDir) =>
+                      void handleDirectDropCopy("left", sources, destDir)
+                    }
                     viewMode={viewMode}
                     onChangeViewMode={setViewMode}
                     onCopyTabToOther={(tab) => copyTabToOther("left", tab)}
@@ -4369,22 +4501,13 @@ const MainSpaceApp: React.FC = () => {
                     onContextMenuEntry={(ev, entry) =>
                       setContextMenu({ x: ev.clientX, y: ev.clientY, side: "right", entry })
                     }
-                    onDropFromOtherPane={(sources, destDir) => {
-                      const singleBase =
-                        sources.length === 1
-                          ? sources[0].replace(/\/+$/, "").split("/").pop() || ""
-                          : "";
-                      setTransferModal({
-                        mode: "copy",
-                        sources,
-                        destDir,
-                        targetName: singleBase,
-                        origName: singleBase,
-                        verify: defaultVerify,
-                        conflict: defaultConflict,
-                        error: null,
-                      });
-                    }}
+                    externalDropActive={externalDropSide === "right"}
+                    onDropExternalUris={(sources, destDir) =>
+                      void handleDirectDropCopy("right", sources, destDir)
+                    }
+                    onDropFromOtherPane={(sources, destDir) =>
+                      void handleDirectDropCopy("right", sources, destDir)
+                    }
                     viewMode={viewMode}
                     onChangeViewMode={setViewMode}
                     onCopyTabToOther={(tab) => copyTabToOther("right", tab)}

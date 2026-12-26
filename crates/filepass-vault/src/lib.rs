@@ -2544,100 +2544,194 @@ impl VaultManager {
         if entries.is_empty() {
             return;
         }
-        let canon_dir = fs::canonicalize(dir_path).unwrap_or_else(|_| dir_path.to_path_buf());
-        let dir_str = canon_dir.to_string_lossy().replace('\\', "/");
-
-        let Ok(conn) = self.conn.lock() else {
+        // Fast non-blocking guard: NEVER stall FilePass folder browsing while a
+        // DrivePass background scan holds the SQLCipher mutex.
+        let Ok(conn) = self.conn.try_lock() else {
             return;
         };
 
+        let dir_raw = dir_path.to_string_lossy().replace('\\', "/");
+        let dir_norm = dir_raw.trim_end_matches('/');
+
         // Find matching indexed volume with the longest mount_path prefix containing dir_path
+        // WITHOUT an extra fs::canonicalize() syscall unless needed.
         let mut stmt = match conn.prepare("SELECT id, mount_path FROM volumes") {
             Ok(s) => s,
             Err(_) => return,
         };
-        let mut best: Option<(String, String)> = None;
-        if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
-            for row in rows.flatten() {
-                let mount_norm = row.1.replace('\\', "/");
-                let matches = dir_str == mount_norm
-                    || dir_str.starts_with(&format!("{}/", mount_norm.trim_end_matches('/')));
-                if matches {
-                    let take = best
-                        .as_ref()
-                        .is_none_or(|(_, b)| mount_norm.len() > b.len());
-                    if take {
-                        best = Some((row.0, mount_norm));
-                    }
+        let match_mounts = |candidate: &str, rows: &[(String, String)]| -> Option<(String, String)> {
+            let mut found: Option<(String, String)> = None;
+            for (vid, mpath) in rows {
+                let mount_norm = mpath.replace('\\', "/");
+                let mount_trim = mount_norm.trim_end_matches('/');
+                let matches = candidate == mount_trim
+                    || (mount_trim.is_empty() && candidate.starts_with('/'))
+                    || candidate.starts_with(&format!("{mount_trim}/"));
+                if matches && found.as_ref().is_none_or(|(_, b)| mount_trim.len() > b.len()) {
+                    found = Some((vid.clone(), mount_trim.to_string()));
                 }
             }
+            found
+        };
+        let all_vols: Vec<(String, String)> = match stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        }) {
+            Ok(rows) => rows.flatten().collect(),
+            Err(_) => return,
+        };
+        if all_vols.is_empty() {
+            return;
         }
-        let Some((volume_id, mount_norm)) = best else {
+        let mut resolved_dir = dir_norm.to_string();
+        let mut best = match_mounts(&resolved_dir, &all_vols);
+        if best.is_none()
+            && let Ok(canon) = fs::canonicalize(dir_path)
+        {
+            resolved_dir = canon
+                .to_string_lossy()
+                .replace('\\', "/")
+                .trim_end_matches('/')
+                .to_string();
+            best = match_mounts(&resolved_dir, &all_vols);
+        }
+        let Some((volume_id, mount_trim)) = best else {
             return;
         };
-        let base_prefix = if dir_str == mount_norm {
+
+        let base_prefix = if resolved_dir == mount_trim || resolved_dir.is_empty() {
             String::new()
         } else {
-            dir_str
-                .trim_start_matches(mount_norm.trim_end_matches('/'))
+            resolved_dir
+                .strip_prefix(&mount_trim)
+                .unwrap_or(&resolved_dir)
                 .trim_start_matches('/')
                 .to_string()
         };
 
-        // Preload redundancy summary map for all hashes present on this volume
-        let mut hash_stats: HashMap<String, (u32, bool)> = HashMap::new();
-        if let Ok(mut hstmt) = conn.prepare(
-            "SELECT e2.blake3, COUNT(DISTINCT e2.volume_id), MAX(v2.is_cloud)
-             FROM entries e2
-             JOIN volumes v2 ON v2.id = e2.volume_id
-             WHERE e2.blake3 IN (SELECT DISTINCT blake3 FROM entries WHERE volume_id = ?1 AND blake3 IS NOT NULL)
-             GROUP BY e2.blake3",
-        ) && let Ok(hrows) = hstmt.query_map(params![volume_id], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, i64>(1)? as u32,
-                r.get::<_, i64>(2)? != 0,
-            ))
-        }) {
-            for hr in hrows.flatten() {
-                hash_stats.insert(hr.0, (hr.1, hr.2));
+        // 1. Single B-tree prefix range query on PRIMARY KEY (volume_id, rel_path).
+        // ASCII '0' == '/' + 1, so `rel_path >= "{base}/" AND rel_path < "{base}0"` strictly bounds
+        // the scan to this directory subtree instead of scanning the entire volume!
+        let mut dir_rows: HashMap<String, (Option<String>, bool, bool)> = HashMap::new();
+        let mut dir_hashes_set: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let prefix_with_slash = if base_prefix.is_empty() {
+            String::new()
+        } else {
+            format!("{base_prefix}/")
+        };
+
+        let collect_row = |rel_path: String,
+                           hash_opt: Option<String>,
+                           has_ai: bool,
+                           has_par2: bool,
+                           dir_rows: &mut HashMap<String, (Option<String>, bool, bool)>,
+                           dir_hashes_set: &mut std::collections::HashSet<String>| {
+            let rest = if prefix_with_slash.is_empty() {
+                rel_path.as_str()
+            } else if let Some(s) = rel_path.strip_prefix(&prefix_with_slash) {
+                s
+            } else {
+                return;
+            };
+            // Keep ONLY direct children of this directory.
+            if rest.is_empty() || rest.contains('/') {
+                return;
+            }
+            if let Some(ref h) = hash_opt {
+                dir_hashes_set.insert(h.clone());
+            }
+            dir_rows.insert(rest.to_string(), (hash_opt, has_ai, has_par2));
+        };
+
+        if base_prefix.is_empty() {
+            if let Ok(mut estmt) = conn.prepare(
+                "SELECT rel_path, blake3, has_ai_md, has_par2
+                 FROM entries
+                 WHERE volume_id = ?1 AND is_dir = 0 AND instr(rel_path, '/') = 0",
+            ) && let Ok(rows) = estmt.query_map(params![volume_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, i64>(2)? != 0,
+                    r.get::<_, i64>(3)? != 0,
+                ))
+            }) {
+                for row in rows.flatten() {
+                    collect_row(row.0, row.1, row.2, row.3, &mut dir_rows, &mut dir_hashes_set);
+                }
+            }
+        } else {
+            let range_end = format!("{base_prefix}0");
+            if let Ok(mut estmt) = conn.prepare(
+                "SELECT rel_path, blake3, has_ai_md, has_par2
+                 FROM entries
+                 WHERE volume_id = ?1 AND rel_path >= ?2 AND rel_path < ?3 AND is_dir = 0",
+            ) && let Ok(rows) = estmt.query_map(params![volume_id, prefix_with_slash, range_end], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, i64>(2)? != 0,
+                    r.get::<_, i64>(3)? != 0,
+                ))
+            }) {
+                for row in rows.flatten() {
+                    collect_row(row.0, row.1, row.2, row.3, &mut dir_rows, &mut dir_hashes_set);
+                }
             }
         }
 
-        let Ok(mut estmt) =
-            conn.prepare("SELECT blake3, has_ai_md, has_par2 FROM entries WHERE volume_id = ?1 AND rel_path = ?2")
-        else {
+        if dir_rows.is_empty() {
             return;
-        };
+        }
 
+        // 2. Chunked lookup on idx_entries_blake3 ONLY for the distinct hashes in THIS directory.
+        let mut hash_stats: HashMap<String, (u32, bool)> = HashMap::new();
+        if !dir_hashes_set.is_empty() {
+            let all_hashes: Vec<String> = dir_hashes_set.into_iter().collect();
+            for chunk in all_hashes.chunks(200) {
+                let placeholders = std::iter::repeat_n("?", chunk.len())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let sql = format!(
+                    "SELECT e2.blake3, COUNT(DISTINCT e2.volume_id), MAX(v2.is_cloud)
+                     FROM entries e2
+                     JOIN volumes v2 ON v2.id = e2.volume_id
+                     WHERE e2.blake3 IN ({placeholders})
+                     GROUP BY e2.blake3"
+                );
+                if let Ok(mut hstmt) = conn.prepare(&sql) {
+                    let rusqlite_params: Vec<&dyn rusqlite::ToSql> =
+                        chunk.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+                    if let Ok(hrows) = hstmt.query_map(rusqlite_params.as_slice(), |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, i64>(1)? as u32,
+                            r.get::<_, i64>(2)? != 0,
+                        ))
+                    }) {
+                        for hr in hrows.flatten() {
+                            hash_stats.insert(hr.0, (hr.1, hr.2));
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. O(N) in-memory badge attachment.
         for entry in entries.iter_mut() {
             if entry.is_dir {
                 continue;
             }
-            let rel = if base_prefix.is_empty() {
-                entry.name.clone()
-            } else {
-                format!("{base_prefix}/{}", entry.name)
-            };
-            if let Ok(Some((hash_opt, has_ai, has_par2))) = estmt
-                .query_row(params![volume_id, rel], |r| {
-                    Ok((
-                        r.get::<_, Option<String>>(0)?,
-                        r.get::<_, i64>(1)? != 0,
-                        r.get::<_, i64>(2)? != 0,
-                    ))
-                })
-                .optional()
+            if let Some((hash_opt, has_ai, has_par2)) = dir_rows.get(&entry.name)
                 && let Some(hash) = hash_opt
             {
-                let (copy_count, has_cloud) = hash_stats.get(&hash).copied().unwrap_or((1, false));
-                entry.blake3 = Some(hash);
+                let (copy_count, has_cloud) = hash_stats.get(hash).copied().unwrap_or((1, false));
+                entry.blake3 = Some(hash.clone());
                 entry.badges = EntryBadges {
                     redundancy: redundancy_from_count(copy_count),
                     copy_count,
                     has_cloud,
-                    has_ai_md: has_ai,
-                    has_par2,
+                    has_ai_md: *has_ai,
+                    has_par2: *has_par2,
                     is_offline: false,
                     share_mode: None,
                 };
@@ -5148,6 +5242,70 @@ mod tests {
         assert_eq!(vm.get_module_secret_plaintext(&cert_id).unwrap(), "pkcs8_b64");
         assert!(vm.delete_module_secret(&sp_id).unwrap());
         assert!(vm.delete_module_secret(&cert_id).unwrap());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn enrich_local_entries_prefix_query_and_try_lock() {
+        let tmp = std::env::temp_dir().join(format!("fp_enrich_fast_{}", Uuid::new_v4().simple()));
+        fs::create_dir_all(&tmp).unwrap();
+        let vm = VaultManager::open(tmp.join("vault")).unwrap();
+        let mount = tmp.join("vol");
+        let sub = mount.join("docs");
+        fs::create_dir_all(&sub).unwrap();
+        {
+            let conn = vm.conn.lock().unwrap();
+            let mp = mount.to_string_lossy().to_string();
+            conn.execute(
+                "INSERT INTO volumes (id, label, mount_path, fs_type, total_bytes, available_bytes, last_seen_ms, is_cloud) VALUES ('v1', 'Main', ?1, 'apfs', 1000, 500, 1, 0)",
+                params![mp],
+            ).unwrap();
+            conn.execute(
+                "INSERT INTO volumes (id, label, mount_path, fs_type, total_bytes, available_bytes, last_seen_ms, is_cloud) VALUES ('v2', 'Cloud', 'cloud://c1', 'cloud', 1000, 500, 1, 1)",
+                [],
+            ).unwrap();
+            conn.execute(
+                "INSERT INTO entries (volume_id, rel_path, name, size, modified_ms, blake3, is_dir, extension, has_ai_md, has_par2) VALUES ('v1', 'docs/a.pdf', 'a.pdf', 100, 1, 'hash_shared', 0, 'pdf', 1, 1)",
+                [],
+            ).unwrap();
+            conn.execute(
+                "INSERT INTO entries (volume_id, rel_path, name, size, modified_ms, blake3, is_dir, extension, has_ai_md, has_par2) VALUES ('v1', 'docs/sub/nested.pdf', 'nested.pdf', 100, 1, 'hash_nested', 0, 'pdf', 0, 0)",
+                [],
+            ).unwrap();
+            conn.execute(
+                "INSERT INTO entries (volume_id, rel_path, name, size, modified_ms, blake3, is_dir, extension, has_ai_md, has_par2) VALUES ('v2', 'backup/a.pdf', 'a.pdf', 100, 1, 'hash_shared', 0, 'pdf', 0, 0)",
+                [],
+            ).unwrap();
+        }
+        let mut entries = vec![FileEntry {
+            name: "a.pdf".to_string(),
+            uri: "local:///a.pdf".to_string(),
+            path: sub.join("a.pdf").to_string_lossy().to_string(),
+            is_dir: false,
+            is_archive: false,
+            size: 100,
+            modified_ms: 1,
+            extension: "pdf".to_string(),
+            readonly: false,
+            blake3: None,
+            badges: EntryBadges::default(),
+        }];
+        vm.enrich_local_entries(&sub, &mut entries);
+        assert_eq!(entries[0].blake3.as_deref(), Some("hash_shared"));
+        assert_eq!(entries[0].badges.copy_count, 2);
+        assert!(entries[0].badges.has_cloud);
+        assert!(entries[0].badges.has_ai_md);
+        assert!(entries[0].badges.has_par2);
+
+        // Non-blocking try_lock: while conn mutex is held by a background scan, enrich returns cleanly.
+        let _held = vm.conn.lock().unwrap();
+        let mut entries2 = vec![entries[0].clone()];
+        entries2[0].blake3 = None;
+        entries2[0].badges = EntryBadges::default();
+        vm.enrich_local_entries(&sub, &mut entries2);
+        assert!(entries2[0].blake3.is_none());
+        drop(_held);
 
         let _ = fs::remove_dir_all(&tmp);
     }

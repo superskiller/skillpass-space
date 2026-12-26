@@ -11342,17 +11342,21 @@ async fn vfs_list_handler(
                 && let Some(dir_path) = parsed.as_local_path()
             {
                 let vault = state.vault.clone();
+                let dir_path_for_sync = dir_path.clone();
                 if let Ok(mut enriched) = tokio::task::spawn_blocking(move || {
                     vault.enrich_local_entries(&dir_path, &mut res.entries);
                     res
                 })
                 .await
                 {
-                    for entry in &mut enriched.entries {
-                        entry.badges.share_mode = state
-                            .sync
-                            .share_mode_for_local_path(Path::new(&entry.path))
-                            .await;
+                    let entry_paths: Vec<String> =
+                        enriched.entries.iter().map(|e| e.path.clone()).collect();
+                    let modes = state
+                        .sync
+                        .share_modes_for_dir(&dir_path_for_sync, &entry_paths)
+                        .await;
+                    for (entry, mode) in enriched.entries.iter_mut().zip(modes) {
+                        entry.badges.share_mode = mode;
                     }
                     return Json(enriched).into_response();
                 }
