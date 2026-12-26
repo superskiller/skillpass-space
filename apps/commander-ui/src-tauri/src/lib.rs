@@ -987,19 +987,44 @@ fn build_webpass_shell_script(ctx: &WebPassShellContext, force_sso: bool) -> Str
     if (!__spIsFirstParty) return;
     var __spPath = window.location.pathname || "/";
     if (__spHost === "skillpass.id" || __spHost.endsWith(".skillpass.id")) {{
-      // Pre-fill email login hint on SkillPass.ID sign-in form if shown once inside WebPass
+      // React-safe email pre-fill + 1-time SSO activation notice when desktop authenticated externally
       if (__spCtx.email && __spPath.indexOf("login") !== -1) {{
-        var fillHint = function() {{
+        var applySkillPassHint = function() {{
           var inp = document.querySelector("input[type='email'], input[name='identifier'], input[name='email']");
           if (inp && !inp.value) {{
-            inp.value = __spCtx.email;
+            var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
+            if (nativeSetter && nativeSetter.set) {{
+              nativeSetter.set.call(inp, __spCtx.email);
+            }} else {{
+              inp.value = __spCtx.email;
+            }}
             inp.dispatchEvent(new Event("input", {{ bubbles: true }}));
+            inp.dispatchEvent(new Event("change", {{ bubbles: true }}));
+          }}
+          if (__spCtx.authenticated && !document.getElementById("sp-webpass-sso-banner")) {{
+            var form = document.querySelector("form");
+            if (form && form.parentNode) {{
+              var isHu = String(__spCtx.lang || "hu").toLowerCase().indexOf("hu") === 0;
+              var banner = document.createElement("div");
+              banner.id = "sp-webpass-sso-banner";
+              banner.style.cssText = "margin:0 auto 12px;max-width:420px;padding:10px 12px;border-radius:10px;border:1px solid rgba(37,99,235,0.28);background:rgba(37,99,235,0.08);color:#1e3a8a;font-size:12px;line-height:1.45;font-family:system-ui,-apple-system,sans-serif;";
+              banner.textContent = isHu
+                ? "Egyszeri WebPass SSO aktiválás: a korábbi belépés külső böngészőben történt. Jelentkezz be itt egyszer — utána a SkillPass.ID, WorldAtlasOfAI és minden beágyazott portál automatikusan belépve marad."
+                : "One-time WebPass SSO activation: your earlier sign-in happened in an external browser. Sign in once here and SkillPass.ID, WorldAtlasOfAI, and all embedded portals stay logged in automatically.";
+              form.parentNode.insertBefore(banner, form);
+            }}
           }}
         }};
         if (document.readyState === "loading") {{
-          document.addEventListener("DOMContentLoaded", fillHint, {{ once: true }});
+          document.addEventListener("DOMContentLoaded", applySkillPassHint, {{ once: true }});
         }} else {{
-          fillHint();
+          applySkillPassHint();
+        }}
+        if (!window.__spLoginObserver && typeof MutationObserver !== "undefined") {{
+          var __spObs = new MutationObserver(applySkillPassHint);
+          __spObs.observe(document.documentElement, {{ childList: true, subtree: true }});
+          window.__spLoginObserver = __spObs;
+          setTimeout(function() {{ try {{ __spObs.disconnect(); }} catch (_e) {{}} }}, 8000);
         }}
       }}
       return;

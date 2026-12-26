@@ -1923,6 +1923,51 @@ impl SkillPassAuthService {
         self.ensure_access_token().await
     }
 
+    /// Requests a short-lived one-time web session bootstrap ticket URL from `skillpass.id`
+    /// using the active native OAuth access token. Returns `None` gracefully until the IdP
+    /// deploys `POST /api/auth/native-session-ticket`.
+    pub async fn request_web_session_ticket(&self, return_to: &str) -> Option<String> {
+        let access_token = self.ensure_access_token().await.ok()?;
+        let cfg = self.vault.get_skillpass_auth();
+        let issuer = cfg.issuer_url.trim().trim_end_matches('/').to_string();
+        let issuer_parsed = url::Url::parse(&issuer).ok()?;
+        let issuer_host = issuer_parsed.host_str()?.to_ascii_lowercase();
+        let allowed_issuer = issuer_parsed.scheme() == "https"
+            || (issuer_parsed.scheme() == "http"
+                && matches!(issuer_host.as_str(), "127.0.0.1" | "localhost"));
+        if !allowed_issuer {
+            return None;
+        }
+        let endpoint = format!("{issuer}/api/auth/native-session-ticket");
+        let client = net::build_http_client(
+            Some("SkillPass-WebPass-SSO/2.51.2"),
+            std::time::Duration::from_secs(3),
+        );
+        let body = serde_json::json!({ "return_to": return_to }).to_string();
+        let resp = client
+            .post(&endpoint)
+            .bearer_auth(access_token.as_str())
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .await
+            .ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
+        let bytes = resp.bytes().await.ok()?;
+        let val: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let ticket_url = val.get("ticket_url").and_then(|v| v.as_str())?.trim();
+        let parsed = url::Url::parse(ticket_url).ok()?;
+        if parsed.scheme() != issuer_parsed.scheme() {
+            return None;
+        }
+        if parsed.host_str().map(|h| h.to_ascii_lowercase()) != Some(issuer_host) {
+            return None;
+        }
+        Some(parsed.to_string())
+    }
+
     /// Returns a short-lived SkillPass.ID assertion for trusted first-party sibling desktop apps.
     /// Keeps rotating Ory Hydra refresh tokens owned exclusively by SkillPass Space App.
     pub async fn sibling_assertion(&self) -> Result<SiblingSsoAssertionDto> {

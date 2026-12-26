@@ -91,12 +91,34 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
   const [nativeMounted, setNativeMounted] = useState(false);
   const [importModal, setImportModal] = useState<PendingImportAsset | null>(null);
   const [importBusy, setImportBusy] = useState(false);
+  const [activeNativeOverlays, setActiveNativeOverlays] = useState<Set<string>>(() => new Set());
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const isDesktopTauri =
     typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__) && !isMobileStoreBuild();
 
   const isChromeless = activeTab ? activeTab.chromeless !== false : true;
   const hideChrome = isChromeless && !showBrowserBar;
+  const effectiveOverlayBlocked = Boolean(
+    overlayBlocked || importModal || activeNativeOverlays.size > 0
+  );
+
+  useEffect(() => {
+    const onNativeOverlay = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ id?: string; open?: boolean }>).detail;
+      if (!detail?.id) return;
+      setActiveNativeOverlays((prev) => {
+        const next = new Set(prev);
+        if (detail.open) {
+          next.add(detail.id!);
+        } else {
+          next.delete(detail.id!);
+        }
+        return next;
+      });
+    };
+    window.addEventListener("skillpass:native-overlay", onNativeOverlay);
+    return () => window.removeEventListener("skillpass:native-overlay", onNativeOverlay);
+  }, []);
 
   useEffect(() => {
     if (activeTab) {
@@ -115,7 +137,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
           src.postMessage(
             {
               type: "skillpass:host_ready",
-              version: "2.51.1",
+              version: "2.51.2",
               runtime: capabilities.runtime,
               lang,
               permissions: ["ui:read", "asset:propose_import"],
@@ -213,7 +235,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
   useEffect(() => {
     if (!isDesktopTauri) return;
     const el = viewportRef.current;
-    if (!el || !activeTab || overlayBlocked || Boolean(importModal) || activeTab.status === "blocked") {
+    if (!el || !activeTab || effectiveOverlayBlocked || activeTab.status === "blocked") {
       void hideEmbeddedWebPass();
       setNativeMounted(false);
       return;
@@ -255,17 +277,57 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
         setNativeMounted(false);
         return;
       }
-      void mountEmbeddedWebPass({
-        url: embedUrl,
-        ...initial,
-        visible: true,
-        context: authContext,
-      }).then((ok) => {
-        if (!cancelled) {
-          setNativeMounted(ok);
-          if (ok) onSyncBounds();
+      const doMount = (targetUrl: string) => {
+        if (cancelled) return;
+        void mountEmbeddedWebPass({
+          url: targetUrl,
+          ...initial,
+          visible: true,
+          context: authContext,
+        }).then((ok) => {
+          if (!cancelled) {
+            setNativeMounted(ok);
+            if (ok) onSyncBounds();
+          }
+        });
+      };
+      // Zero-click native-to-web SSO bootstrap for skillpass.id when supported by IdP
+      let isSkillPassId = false;
+      let returnTo = "/hu/account/dashboard";
+      try {
+        const u = new URL(activeTab.url);
+        const h = u.hostname.replace(/^www\./, "").toLowerCase();
+        isSkillPassId = h === "skillpass.id" || h.endsWith(".skillpass.id");
+        returnTo = u.pathname + u.search;
+      } catch {
+        // ignore invalid url
+      }
+      const ticketKey = `sp_web_ticket_${authContext?.sub || ""}`;
+      let alreadyTriedTicket = false;
+      try {
+        alreadyTriedTicket = Boolean(sessionStorage.getItem(ticketKey));
+      } catch {
+        // ignore storage errors
+      }
+      if (isSkillPassId && authContext?.authenticated && authContext.sub && !alreadyTriedTicket) {
+        try {
+          sessionStorage.setItem(ticketKey, "1");
+        } catch {
+          // ignore
         }
-      });
+        void api
+          .requestSkillPassWebSessionTicket(returnTo)
+          .then((res) => {
+            if (res?.ticket_url) {
+              doMount(res.ticket_url);
+            } else {
+              doMount(embedUrl);
+            }
+          })
+          .catch(() => doMount(embedUrl));
+      } else {
+        doMount(embedUrl);
+      }
     };
 
     rafId = window.requestAnimationFrame(mountWhenReady);
@@ -284,7 +346,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
       window.removeEventListener("scroll", onSyncBounds, true);
       void hideEmbeddedWebPass();
     };
-  }, [isDesktopTauri, activeTab?.id, activeTab?.url, activeTab?.status, activeReloadNonce, overlayBlocked, importModal]);
+  }, [isDesktopTauri, activeTab?.id, activeTab?.url, activeTab?.status, activeReloadNonce, effectiveOverlayBlocked]);
 
   // Keep embedded WebPass shell theme/lang/SkillPass.ID SSO context synchronized live
   useEffect(() => {
@@ -587,7 +649,9 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
           tabs.map((tab) => {
             const isActive = tab.id === activeTab?.id;
             const reloadNonce = reloadNonceMap[tab.id] || 0;
-            const renderIframe = !(isDesktopTauri && nativeMounted && isActive);
+            const renderIframe =
+              !(isDesktopTauri && nativeMounted && isActive) &&
+              !(isDesktopTauri && effectiveOverlayBlocked && isActive);
             const framedUrl = appendEmbedParam(tab.url);
             return (
               <div
@@ -595,7 +659,20 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
                 className="sp-webpass-pane"
                 style={{ display: isActive ? "flex" : "none" }}
               >
-                {tab.status === "blocked" ? (
+                {isDesktopTauri && effectiveOverlayBlocked && isActive ? (
+                  <div
+                    className="sp-webpass-native-placeholder"
+                    data-testid="webpass-overlay-paused"
+                  >
+                    <ShieldCheck size={18} className="sp-webpass-fp-ico" />
+                    <span className="muted-sm">
+                      {tr(
+                        "Menü nyitva — a bezárás után a beágyazott oldal azonnal visszatér.",
+                        "Menu open — embedded portal resumes immediately when closed."
+                      )}
+                    </span>
+                  </div>
+                ) : tab.status === "blocked" ? (
                   <div className="sp-webpass-blocked">
                     <ShieldCheck size={32} className="sp-webpass-fp-ico" />
                     <h4>

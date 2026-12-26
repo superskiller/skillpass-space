@@ -1057,6 +1057,7 @@ fn build_router_and_state(
         .route("/api/auth/skillpass/logout", post(auth_skillpass_logout_handler))
         .route("/api/auth/skillpass/delete-account", post(auth_skillpass_delete_account_handler))
         .route("/api/auth/skillpass/sibling-assertion", post(auth_skillpass_sibling_assertion_handler))
+        .route("/api/auth/skillpass/web-session-ticket", post(auth_skillpass_web_session_ticket_handler))
         .route("/api/ai/voice-consent", get(ai_compliance::ai_voice_consent_list_handler).post(ai_compliance::ai_voice_consent_create_handler))
         .route("/api/ai/voice-consent/verify", post(ai_compliance::ai_voice_consent_verify_handler))
         .route("/api/ai/voice-consent/{id}/revoke", post(ai_compliance::ai_voice_consent_revoke_handler))
@@ -3243,6 +3244,7 @@ async fn sync_auth_into_registry(
                 os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
                 peer_id,
                 remote_node_id,
+                app_version: CURRENT_VERSION.to_string(),
                 owner_sub: owner_profile.map(|p| p.sub.clone()).unwrap_or_else(|| user.sub.clone()),
                 owner_name: owner_profile
                     .and_then(|p| p.name.clone().or_else(|| p.preferred_username.clone()))
@@ -5311,6 +5313,54 @@ fn compare_semver(a: &str, b: &str) -> Ordering {
         (Some(va), Some(vb)) => va.cmp(&vb),
         _ => a.cmp(b),
     }
+}
+
+pub(crate) fn is_newer_version(current: &str, candidate: &str) -> bool {
+    let cur = current.trim().trim_start_matches(['v', 'V']);
+    let cand = candidate.trim().trim_start_matches(['v', 'V']);
+    if cur.is_empty() || cand.is_empty() {
+        return false;
+    }
+    compare_semver(cand, cur) == Ordering::Greater
+}
+
+pub(crate) fn trigger_self_app_update_background(state: &AppState) {
+    let state_c = state.clone();
+    tokio::spawn(async move {
+        let base_dir = updater_base_dir(&state_c);
+        let snap = perform_update_check(&state_c, true).await;
+        let Some(rel) = snap.releases.iter().find(|r| r.is_newer).cloned() else {
+            return;
+        };
+        let Some(url) = rel.recommended_download_url.clone() else {
+            return;
+        };
+        if enforce_outbound_egress(&state_c, "app_update_remote_trigger", &url).is_err() {
+            return;
+        }
+        let expected_sha256 = rel
+            .assets
+            .iter()
+            .find(|a| {
+                a.download_url == url
+                    || rel
+                        .recommended_asset_name
+                        .as_deref()
+                        .is_some_and(|n| a.name == n)
+            })
+            .and_then(|a| a.sha256.clone());
+        let _ = perform_update_download_and_install(
+            &base_dir,
+            &url,
+            rel.recommended_asset_name.as_deref(),
+            Some(&rel.tag),
+            expected_sha256.as_deref(),
+            true,
+            true,
+            Some(&state_c.update_progress),
+        )
+        .await;
+    });
 }
 
 const PRIMARY_UPDATE_REPO: &str = "superskiller/skillpass-space";
@@ -8472,6 +8522,29 @@ struct SiblingAssertionReq {
     audience: String,
 }
 
+#[derive(Deserialize)]
+struct WebSessionTicketReq {
+    #[serde(default)]
+    return_to: String,
+}
+
+async fn auth_skillpass_web_session_ticket_handler(
+    State(state): State<AppState>,
+    Json(req): Json<WebSessionTicketReq>,
+) -> Response {
+    let return_to = if req.return_to.trim().is_empty() {
+        "/hu/account/dashboard"
+    } else {
+        req.return_to.trim()
+    };
+    let ticket_url = state.auth.request_web_session_ticket(return_to).await;
+    Json(serde_json::json!({
+        "ok": ticket_url.is_some(),
+        "ticket_url": ticket_url,
+    }))
+    .into_response()
+}
+
 async fn auth_skillpass_sibling_assertion_handler(
     State(state): State<AppState>,
     Json(req): Json<SiblingAssertionReq>,
@@ -10525,6 +10598,14 @@ async fn poll_and_execute_remote_commands(
                     .await?;
                     Ok(format!("Meghajtó feltöltve: {} fájl", res.uploaded_files))
                 }
+            }
+            "app_update" => {
+                trigger_self_app_update_background(state);
+                Ok("Távoli frissítés elindítva ezen a gépen".to_string())
+            }
+            "sync_now" => {
+                schedule_superapp_cloud_sync(state);
+                Ok("Felhő és P2P szinkronizálás elindítva".to_string())
             }
             other => Err(anyhow::anyhow!("Ismeretlen parancs: {other}")),
         };

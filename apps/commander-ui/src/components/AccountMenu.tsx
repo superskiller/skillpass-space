@@ -28,6 +28,7 @@ import {
 import {
   api,
   isMobileStoreBuild,
+  notifyWebPassOverlay,
   openExternalBrowserUrl,
   openSkillPassIdAuthWindow,
   startSkillPassLogin,
@@ -127,6 +128,13 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    notifyWebPassOverlay("account-menu", accountOpen || notifOpen || switcherOpen);
+    return () => {
+      notifyWebPassOverlay("account-menu", false);
+    };
+  }, [accountOpen, notifOpen, switcherOpen]);
+
   const user = authStatus?.user ?? null;
   const displayName =
     user?.name ||
@@ -155,9 +163,10 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const effectiveBrowser = inAppWebPass ? "copy_only" : selectedBrowser;
+      const useInApp = inAppWebPass || (selectedBrowser === "in_app" && isDesktopTauri);
+      const effectiveBrowser = useInApp ? "copy_only" : selectedBrowser;
       const { start, status, opened } = await startSkillPassLogin(hint, effectiveBrowser);
-      if (inAppWebPass && start.auth_url) {
+      if (useInApp && start.auth_url) {
         const ok = await openSkillPassIdAuthWindow(
           start.auth_url,
           tr("SkillPass.ID — Alkalmazáson belüli SSO", "SkillPass.ID — In-App SSO")

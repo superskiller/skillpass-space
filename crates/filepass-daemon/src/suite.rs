@@ -4001,6 +4001,7 @@ pub(crate) async fn sync_remote_identity_once(state: &AppState) -> (String, Stri
                 os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
                 peer_id: sync_peer_id,
                 remote_node_id: rnid_c,
+                app_version: crate::CURRENT_VERSION.to_string(),
                 owner_sub: sub_c,
                 owner_email: email_c,
                 last_seen_ms: crate::now_unix_ms(),

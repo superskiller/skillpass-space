@@ -38,6 +38,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/client";
+import { ensureSupportTicketSubproject } from "../utils/supportTicketRouting";
 import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type { NoteDto, ProjectDto, RemoteDisplayInfoDto } from "../types/api";
 import { decodeLayeredPsd, encodeLayeredPsd, type PsdLayerInput } from "../utils/psdCodec";
@@ -1156,26 +1157,36 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       if (handoffModal === "project") {
         let targetProjId = handoffProjId;
         if (!targetProjId) {
-          const createdProj = await api.createProject({
-            name: tr("Support & Ticketek", "Support & Tickets"),
-            description: tr("ScreenPass gyors ticketek", "ScreenPass quick tickets"),
-          });
-          setProjects((prev) => [...prev, createdProj]);
-          setHandoffProjId(createdProj.id);
-          targetProjId = createdProj.id;
+          const { subProject } = await ensureSupportTicketSubproject(projects, api.createProject);
+          setProjects((prev) =>
+            prev.some((p) => p.id === subProject.id) ? prev : [...prev, subProject]
+          );
+          setHandoffProjId(subProject.id);
+          targetProjId = subProject.id;
         }
         const descParts = [
           handoffDescription.trim(),
           `${tr("ScreenPass felvétel:", "ScreenPass capture:")} ${saved.local_uri}`,
         ].filter(Boolean);
+        const ticketTitle = handoffTaskTitle.trim() || `Ticket: ${docName}`;
+        const createdTicket = await api
+          .createTicket({
+            title: ticketTitle,
+            category: "bug",
+            priority: handoffPriority,
+            body: descParts.join("\n\n"),
+          })
+          .catch(() => null);
         await api.createProjectTask(targetProjId, {
-          title: handoffTaskTitle.trim() || `Ticket: ${docName}`,
+          title: ticketTitle,
           description: descParts.join("\n\n"),
           priority: handoffPriority,
           attachments: [
             { name: `${docName}.png`, uri: saved.local_uri, kind: "screenpass_ticket" },
           ],
-          source_ref: "screenpass_ticket",
+          source_ref: createdTicket
+            ? `support_ticket:${createdTicket.id}`
+            : "screenpass_ticket",
         });
         setHandoffModal(null);
         setHandoffDescription("");

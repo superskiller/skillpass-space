@@ -1,24 +1,42 @@
 import React, { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Globe, RefreshCw } from "lucide-react";
-import { api, openAuthBrowserUrl } from "../api/client";
+import { api, isMobileStoreBuild, openAuthBrowserUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type { DetectedBrowserDto } from "../types/api";
 
 const STORAGE_KEY = "skillpass_auth_browser";
 
+function isDesktopTauriEnv(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    Boolean(window.__TAURI_INTERNALS__) &&
+    !isMobileStoreBuild()
+  );
+}
+
 function readSavedBrowserId(): string {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) || "default";
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved) return saved;
   } catch {
-    return "default";
+    // ignore storage errors
   }
+  return isDesktopTauriEnv() ? "in_app" : "default";
 }
 
 export function useAuthBrowserSelection() {
-  const [browsers, setBrowsers] = useState<DetectedBrowserDto[]>([
-    { id: "default", name: "System Default", available: true, is_default: true },
-    { id: "copy_only", name: "Copy Link Only (Manual)", available: true, is_default: false },
-  ]);
+  const isDesk = isDesktopTauriEnv();
+  const baseList: DetectedBrowserDto[] = isDesk
+    ? [
+        { id: "in_app", name: "In-App SkillPass SSO", available: true, is_default: true },
+        { id: "default", name: "System Default", available: true, is_default: false },
+        { id: "copy_only", name: "Copy Link Only (Manual)", available: true, is_default: false },
+      ]
+    : [
+        { id: "default", name: "System Default", available: true, is_default: true },
+        { id: "copy_only", name: "Copy Link Only (Manual)", available: true, is_default: false },
+      ];
+  const [browsers, setBrowsers] = useState<DetectedBrowserDto[]>(baseList);
   const [selectedBrowser, setSelectedBrowserState] = useState<string>(readSavedBrowserId);
 
   useEffect(() => {
@@ -27,18 +45,24 @@ export function useAuthBrowserSelection() {
       .authListBrowsers()
       .then((list) => {
         if (!mounted || !Array.isArray(list) || list.length === 0) return;
-        setBrowsers(list);
+        const merged = isDesk
+          ? [
+              { id: "in_app", name: "In-App SkillPass SSO", available: true, is_default: true },
+              ...list.filter((b) => b.id !== "in_app"),
+            ]
+          : list;
+        setBrowsers(merged);
         setSelectedBrowserState((cur) =>
-          list.some((b) => b.id === cur) ? cur : "default"
+          merged.some((b) => b.id === cur) ? cur : isDesk ? "in_app" : "default"
         );
       })
       .catch(() => {
-        // Offline/early startup fallback keeps default + copy_only
+        // Offline/early startup fallback keeps default + copy_only (+ in_app on desktop)
       });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isDesk]);
 
   const setSelectedBrowser = (nextId: string) => {
     setSelectedBrowserState(nextId);
@@ -60,6 +84,8 @@ export const AuthBrowserSelect: React.FC<{
 }> = ({ browsers, value, onChange, compact = false }) => {
   const { tr } = useI18n();
   const labelFor = (b: DetectedBrowserDto) => {
+    if (b.id === "in_app")
+      return tr("Beépített SkillPass ablak (WebPass SSO)", "In-App SkillPass Window (WebPass SSO)");
     if (b.id === "default") return tr("Rendszer alapértelmezett böngésző", "System Default Browser");
     if (b.id === "copy_only") return tr("Csak link másolása (kézi megnyitás)", "Copy Link Only (Manual)");
     return b.name;

@@ -32,7 +32,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { api, getGlobalShortcuts, isMobileStoreBuild, openExternalBrowserUrl, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
+import { api, getGlobalShortcuts, isMobileStoreBuild, notifyWebPassOverlay, openExternalBrowserUrl, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { getLocalizedModuleName, getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
@@ -356,6 +356,13 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   useEffect(() => {
     onDeckOpenChange?.(deckOpen);
   }, [deckOpen, onDeckOpenChange]);
+
+  useEffect(() => {
+    notifyWebPassOverlay("topbar-history", historyOpen);
+    return () => {
+      notifyWebPassOverlay("topbar-history", false);
+    };
+  }, [historyOpen]);
 
   useEffect(() => {
     if (!deckOpen && !historyOpen) return;

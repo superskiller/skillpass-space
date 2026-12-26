@@ -70,9 +70,11 @@ pub async fn install_monitor_admin_rpc_handler(state: &AppState) {
     let p2p = state.remote_p2p.clone();
     let vault = state.vault.clone();
     let base_dir = updater_base_dir(state);
+    let state_outer = state.clone();
     p2p.set_monitor_admin_handler(Arc::new(move |req, viewer, allow_control| {
         let vault = vault.clone();
         let base_dir = base_dir.clone();
+        let state_c = state_outer.clone();
         Box::pin(async move {
             if !allow_control {
                 anyhow::bail!("A távoli gépkezeléshez irányítási engedély (RolePass full_remote / full_lan_only) szükséges.");
@@ -83,8 +85,13 @@ pub async fn install_monitor_admin_rpc_handler(state: &AppState) {
                 "group_name": req.group_name,
                 "owner_name": req.owner_name,
                 "has_rules": req.rules_json.is_some(),
+                "trigger_app_update": req.trigger_app_update.unwrap_or(false),
+                "trigger_sync_now": req.trigger_sync_now.unwrap_or(false),
+                "target_version": req.target_version,
                 "via": "iroh_p2p_lan",
             });
+            let trigger_upd = req.trigger_app_update == Some(true);
+            let trigger_sync = req.trigger_sync_now == Some(true);
             let vault_c = vault.clone();
             let viewer_c = viewer.clone();
             let host_c = host_name.clone();
@@ -116,16 +123,43 @@ pub async fn install_monitor_admin_rpc_handler(state: &AppState) {
                     dto.updated_at_ms = now_unix_ms();
                     let _ = vault_c.upsert_device(&dto);
                 }
+                let action = if trigger_upd {
+                    "remote_app_update_triggered"
+                } else if trigger_sync {
+                    "remote_sync_triggered"
+                } else {
+                    "remote_machine_admin_applied"
+                };
                 let _ = vault_c.append_audit_chain_entry(
                     &format!("{viewer_c}@{host_c}"),
-                    "remote_machine_admin_applied",
+                    action,
                     &host_c,
                     detail,
                 );
                 Ok(())
             })
             .await??;
-            Ok(serde_json::json!({ "ok": true, "host": host_name }).to_string())
+            if trigger_upd {
+                crate::trigger_self_app_update_background(&state_c);
+                return Ok(serde_json::json!({
+                    "ok": true,
+                    "host": host_name,
+                    "action": "app_update_started",
+                    "app_version": crate::CURRENT_VERSION,
+                })
+                .to_string());
+            }
+            if trigger_sync {
+                crate::schedule_superapp_cloud_sync(&state_c);
+                return Ok(serde_json::json!({
+                    "ok": true,
+                    "host": host_name,
+                    "action": "sync_started",
+                    "app_version": crate::CURRENT_VERSION,
+                })
+                .to_string());
+            }
+            Ok(serde_json::json!({ "ok": true, "host": host_name, "app_version": crate::CURRENT_VERSION }).to_string())
         })
     }))
     .await;
@@ -411,6 +445,9 @@ pub async fn monitor_peer_remote_update_handler(
                     group_name: Some(device.group_name.clone()),
                     owner_name: Some(device.owner_name.clone()),
                     rules_json: None,
+                    trigger_app_update: None,
+                    trigger_sync_now: None,
+                    target_version: None,
                 },
             )
             .await

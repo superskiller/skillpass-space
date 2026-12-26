@@ -655,6 +655,7 @@ def main() -> int:
                 s8.wait_for_selector(".sp-deck-panel", timeout=5000)
                 comp_col = s8.locator("[data-testid='space-deck-companion-col']")
                 assert comp_col.is_visible(), "Expected Companion Suite column 2"
+                s8.wait_for_selector("[data-testid='space-deck-companion-col'] .sp-deck-companion-card", timeout=5000)
                 comp_text = comp_col.inner_text()
                 assert "EverEngine" in comp_text and "SQE" in comp_text, f"Missing companion apps: {comp_text[:200]}"
                 s8.mouse.click(10, 885)
@@ -705,8 +706,139 @@ def main() -> int:
                 assert s8.locator("[data-testid='webpass-chromeless-pill']").count() == 0, "Chromeless WebPass must NOT render redundant top pill strip"
                 assert s8.locator("[data-testid='rail-webpass-menu']").is_visible(), "Expected left-rail WorldAtlasOfAI menus"
                 assert s8.locator("[data-testid='rail-webpass-import-btn']").is_visible(), "Expected Skill/MCP Import button inside left-rail menu"
-                assert_no_alerts_or_errors(s8, s8_errors, "Super App Shell v2.51.1")
-                print("PASS: Super App Shell v2.51.1 (Topbar, 3-Col Deck, X-only backdrop, Undo/Redo, Chromeless WorldAtlasOfAI w/ rail tools)")
+                assert_no_alerts_or_errors(s8, s8_errors, "Super App Shell v2.51.2")
+                print("PASS: Super App Shell v2.51.2 (Topbar, 3-Col Deck, X-only backdrop, Undo/Redo, Chromeless WorldAtlasOfAI w/ rail tools)")
+
+                # Help & Support Ticket Center -> Support Ticket Project / SkillPass Space app
+                support_projects = []
+                support_tickets = []
+                support_tasks = []
+
+                def handle_support_api(route):
+                    url = route.request.url
+                    method = route.request.method
+                    path = url.split("?")[0]
+                    if path.endswith("/api/tickets"):
+                        if method == "GET":
+                            route.fulfill(status=200, content_type="application/json", body=json.dumps(support_tickets))
+                            return
+                        if method == "POST":
+                            payload = json.loads(route.request.post_data or "{}")
+                            tk = {
+                                "id": f"tkt_{len(support_tickets) + 1}",
+                                "title": payload.get("title", ""),
+                                "category": payload.get("category", "bug"),
+                                "priority": payload.get("priority", "normal"),
+                                "body": payload.get("body", ""),
+                                "status": "open",
+                                "created_at_ms": 1798316000000,
+                            }
+                            support_tickets.append(tk)
+                            route.fulfill(status=200, content_type="application/json", body=json.dumps(tk))
+                            return
+                    if path.endswith("/api/projects"):
+                        if method == "GET":
+                            route.fulfill(status=200, content_type="application/json", body=json.dumps(support_projects))
+                            return
+                        if method == "POST":
+                            payload = json.loads(route.request.post_data or "{}")
+                            proj = {
+                                "id": f"prj_{len(support_projects) + 1}",
+                                "name": payload.get("name", ""),
+                                "description": payload.get("description", ""),
+                                "status": "active",
+                                "color": payload.get("color", "#2563eb"),
+                                "tags": payload.get("tags", []),
+                                "owner_email": "",
+                                "client_name": "",
+                                "owner_name": "",
+                                "start_date": "",
+                                "due_date": "",
+                                "budget": "",
+                                "priority": "normal",
+                                "repository_url": "",
+                                "members": [],
+                                "parent_id": payload.get("parent_id", ""),
+                                "department": payload.get("department", "support"),
+                                "boards": [],
+                                "created_at_ms": 1798316000000,
+                                "updated_at_ms": 1798316000000,
+                                "folders": [],
+                                "tasks": [],
+                            }
+                            support_projects.append(proj)
+                            route.fulfill(status=200, content_type="application/json", body=json.dumps(proj))
+                            return
+                    if "/api/projects/" in path and path.endswith("/tasks") and method == "POST":
+                        proj_id = path.split("/api/projects/")[1].split("/tasks")[0]
+                        payload = json.loads(route.request.post_data or "{}")
+                        task = {
+                            "id": f"tsk_{len(support_tasks) + 1}",
+                            "project_id": proj_id,
+                            "title": payload.get("title", ""),
+                            "description": payload.get("description", ""),
+                            "status": payload.get("status", "todo"),
+                            "priority": payload.get("priority", "normal"),
+                            "attachments": payload.get("attachments", []),
+                            "source_ref": payload.get("source_ref", ""),
+                        }
+                        support_tasks.append(task)
+                        for p_item in support_projects:
+                            if p_item["id"] == proj_id:
+                                p_item["tasks"].append(task)
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps(task))
+                        return
+                    if path.endswith("/api/monitor/snapshot"):
+                        route.fulfill(
+                            status=200,
+                            content_type="application/json",
+                            body=json.dumps({
+                                "os_name": "macOS",
+                                "os_version": "15.2",
+                                "arch": "arm64",
+                                "cpu_brand": "Apple M3",
+                                "cpu_physical_cores": 8,
+                                "cpu_usage_pct": 18,
+                                "ram_used_bytes": 8 * 1024 ** 3,
+                                "ram_total_bytes": 16 * 1024 ** 3,
+                                "metal_or_gpu": "Apple M3 GPU",
+                            }),
+                        )
+                        return
+                    if path.endswith("/api/cleanpass/disk-status"):
+                        route.fulfill(
+                            status=200,
+                            content_type="application/json",
+                            body=json.dumps({
+                                "mount_path": "/",
+                                "total_bytes": 512 * 1024 ** 3,
+                                "available_bytes": 120 * 1024 ** 3,
+                                "used_bytes": 392 * 1024 ** 3,
+                                "used_percent": 76.5,
+                                "update_cache_bytes": 0,
+                                "measured_at_ms": 1798316000000,
+                            }),
+                        )
+                        return
+                    route.fulfill(status=200, content_type="application/json", body="{}")
+
+                s8.route("**/api/**", handle_support_api)
+                help_btn = s8.locator("button[title*='Súgó'], button[aria-label*='Súgó'], button[title*='Help'], button[aria-label*='Help']").first
+                if help_btn.count() > 0 and help_btn.is_visible():
+                    help_btn.click()
+                    s8.wait_for_selector("[data-testid='help-support-modal']", timeout=6000)
+                    assert s8.locator("[data-testid='help-diagnostics-card']").is_visible(), "Expected opt-in diagnostics card"
+                    s8.locator("[data-testid='help-ticket-title']").fill("E2E smoke support ticket")
+                    s8.locator("[data-testid='help-ticket-submit']").click()
+                    s8.wait_for_selector("[data-testid='help-ticket-success']", timeout=6000)
+                    assert len(support_projects) == 2, f"Expected root + subproject, got {support_projects}"
+                    assert support_projects[0]["name"] == "Support Ticket Project"
+                    assert support_projects[1]["name"] == "SkillPass Space app"
+                    assert support_projects[1]["parent_id"] == support_projects[0]["id"]
+                    assert len(support_tasks) == 1 and support_tasks[0]["source_ref"] == "support_ticket:tkt_1"
+                    s8.locator("[data-testid='help-close-btn']").click()
+                    s8.wait_for_timeout(120)
+                    print("PASS: Help & Support Ticket Center (ScreenPass hooks, opt-in diagnostics & ProjectPass routing)")
                 s8ctx.close()
 
             finally:

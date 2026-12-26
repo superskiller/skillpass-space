@@ -161,7 +161,12 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
   const [fleetDevices, setFleetDevices] = useState<FleetDeviceDto[]>([]);
   const [fleetLoading, setFleetLoading] = useState(false);
   const [fleetBusyKey, setFleetBusyKey] = useState<string | null>(null);
-  const [fleetNotice, setFleetNotice] = useState<string | null>(null);
+  const [fleetNotice, setFleetNotice] = useState<{ text: string; isError: boolean } | null>(null);
+
+  const fmtVer = (v?: string) => {
+    const clean = (v || "").trim().replace(/^v+/i, "");
+    return clean ? `v${clean}` : "—";
+  };
 
   const loadFleetDevices = useCallback(async () => {
     setFleetLoading(true);
@@ -192,15 +197,19 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
         endpoint_id: device.endpoint_id,
         action,
       });
-      setFleetNotice(
-        tr(
+      setFleetNotice({
+        text: tr(
           res.message_hu || (action === "sync_now" ? "Szinkron elindítva." : "Távoli frissítés ütemezve."),
           res.message_en || (action === "sync_now" ? "Sync triggered." : "Remote update queued.")
-        )
-      );
+        ),
+        isError: false,
+      });
       void loadFleetDevices();
     } catch (err) {
-      setFleetNotice(err instanceof Error ? err.message : String(err));
+      setFleetNotice({
+        text: err instanceof Error ? err.message : String(err),
+        isError: true,
+      });
     } finally {
       setFleetBusyKey(null);
     }
@@ -233,7 +242,18 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
           <span>{tr("Frissítés", "Refresh")}</span>
         </button>
       </div>
-      {fleetNotice && <div className="muted-sm sp-fleet-notice">{fleetNotice}</div>}
+      {fleetNotice && (
+        <div
+          className="muted-sm sp-fleet-notice"
+          style={
+            fleetNotice.isError
+              ? { background: "rgba(220,38,38,0.1)", color: "#dc2626", border: "1px solid rgba(220,38,38,0.28)" }
+              : { background: "rgba(16,185,129,0.1)", color: "#059669", border: "1px solid rgba(16,185,129,0.28)" }
+          }
+        >
+          {fleetNotice.text}
+        </div>
+      )}
       {fleetDevices.length === 0 ? (
         <div className="muted-sm" style={{ padding: "6px 0" }}>
           {tr(
@@ -253,9 +273,11 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
                     {dev.is_current && (
                       <span className="pill-badge">{tr("Ez a gép", "This device")}</span>
                     )}
-                    <span className={`pill-badge ${dev.update_available ? "warn" : "ok"}`}>
-                      v{dev.app_version}
-                      {dev.update_available ? ` → v${dev.latest_version}` : ""}
+                    <span className={`pill-badge ${dev.update_available ? "warn" : dev.app_version ? "ok" : ""}`}>
+                      {fmtVer(dev.app_version)}
+                      {dev.update_available && dev.latest_version
+                        ? ` → ${fmtVer(dev.latest_version)}`
+                        : ""}
                     </span>
                   </div>
                   <div className="muted-sm" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

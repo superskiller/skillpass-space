@@ -310,6 +310,12 @@ pub struct MonitorAdminUpdateReq {
     pub owner_name: Option<String>,
     #[serde(default)]
     pub rules_json: Option<String>,
+    #[serde(default)]
+    pub trigger_app_update: Option<bool>,
+    #[serde(default)]
+    pub trigger_sync_now: Option<bool>,
+    #[serde(default)]
+    pub target_version: Option<String>,
 }
 
 pub type MonitorAdminRpcFuture = Pin<Box<dyn Future<Output = Result<String>> + Send>>;

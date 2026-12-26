@@ -2811,6 +2811,10 @@
     "Android Chat Buborékok bekapcsolva. Szükség esetén engedélyezd a rendszerbeállításokban.",
     "TalkPass & AI"
   ],
+  "Annotate in ScreenPass": [
+    "Szerkesztés ScreenPass-ben",
+    "Core UI"
+  ],
   "Annotate Screenshots, Photos & Canvas": [
     "Rajzolás & jelölés képen vagy fotón",
     "ScreenPass"
@@ -3251,6 +3255,10 @@
     "Fájlok / mappák csatolása (BrowsePass)",
     "TalkPass & AI"
   ],
+  "Attach image": [
+    "Kép csatolása",
+    "Core UI"
+  ],
   "Attach to project:": [
     "Csatolás projekthez:",
     "CloudPass"
@@ -3262,6 +3270,10 @@
   "Attached content:": [
     "Csatolt tartalom:",
     "ProjectPass"
+  ],
+  "Attached screenshots:": [
+    "Csatolt képek:",
+    "Core UI"
   ],
   "Attached to NotesPass!": [
     "Csatolva NotesPass jegyzethez!",
@@ -4003,6 +4015,10 @@
     "Költségvetés, jóváhagyás, utalás, könyvelés",
     "Core UI"
   ],
+  "Bug": [
+    "Hiba / Bug",
+    "Core UI"
+  ],
   "Build Caches": [
     "Fejlesztői Cache",
     "Core UI"
@@ -4239,6 +4255,10 @@
     "Készíts képernyő- vagy videófelvételt másodpercek alatt",
     "ScreenPass"
   ],
+  "Capture Screenshot": [
+    "Képernyőkép most (ScreenPass)",
+    "Core UI"
+  ],
   "Capture selected region & annotate": [
     "Kijelölt terület fotózása és szerkesztése",
     "Core UI"
@@ -4250,6 +4270,10 @@
   "Captured: {0}": [
     "Felvétel kész: {0}",
     "ScreenPass"
+  ],
+  "Capturing…": [
+    "Készítés…",
+    "Core UI"
   ],
   "Card Accent Color": [
     "Kártya színe",
@@ -5983,6 +6007,10 @@
     "Központi vállalati Vault tudásbázis, Markdown/PII-anonimizált kereső & agent hozzáférés",
     "Core UI"
   ],
+  "Could not capture a screenshot.": [
+    "Nem sikerült képernyőképet készíteni.",
+    "Core UI"
+  ],
   "Could not load image preview.": [
     "A kép előnézete nem tölthető be.",
     "Core UI"
@@ -6062,6 +6090,10 @@
   "Create Checkpoint Now": [
     "Mentési pont készítése most",
     "Settings & Auth"
+  ],
+  "Create dedicated workspaces with saved folders, theme, language, and pinned modules. Sign in with SkillPass.ID to manage multiple isolated accounts and optionally sync across devices.": [
+    "Minden feladathoz külön munkaterületet hozhatsz létre (saját nyitott mappákkal, témával, nyelvvel és Store appokkal). SkillPass.ID bejelentkezéssel egy gépen több profilt is kezelhetsz, és opcionálisan szinkronizálhatod a konfigurációt több eszközöd között.",
+    "Core UI"
   ],
   "Create Distributed Queue Job (Files & Folders)": [
     "Új gépközi feladat-köteg kiadása (Fájlok & Mappák)",
@@ -6947,6 +6979,10 @@
     "Mit látsz a képen / mi a teendő?",
     "ScreenPass"
   ],
+  "Describe the steps, what you expected, and what happened instead…": [
+    "Írd le a lépéseket, mit vártál és mit láttál helyette…",
+    "Core UI"
+  ],
   "Describe what the agent should do (- [ ] lines can be ingested directly into ProjectPass)...": [
     "Írd le mit végezzen el az agent (- [ ] sorokkal közvetlenül bevehető a ProjectPass-ba)...",
     "AgentPass"
@@ -7135,6 +7171,10 @@
     "Gépek: {0} online ({1})",
     "Core UI"
   ],
+  "Diagnostics": [
+    "Diagnosztika",
+    "Core UI"
+  ],
   "Diagnostics copied to clipboard — paste into the ticket form.": [
     "Diagnosztikai adatok a vágólapra másolva — illeszd be a hibajegybe (⌘/Ctrl+V).",
     "Settings & Auth"
@@ -7221,6 +7261,10 @@
   ],
   "Direct request to Mailgun — if IP Allowlist is enabled, allowlist your own static IP in your Mailgun account.": [
     "Közvetlen hívás a Mailgun felé — IP Allowlist esetén a saját fix IP-címedet engedélyezd a Mailgun fiókodban.",
+    "Core UI"
+  ],
+  "Direct route: ProjectPass → Support Ticket Project → SkillPass Space app": [
+    "Közvetlen út: ProjectPass → Support Ticket Project → SkillPass Space app",
     "Core UI"
   ],
   "Direct SDP Offer/Answer exchange without signaling server:": [
@@ -7927,6 +7971,10 @@
     "pl. Projekt Főnix, 42% árrés, Exkluzív beszállítói kulcs",
     "Core UI"
   ],
+  "e.g. Remote update did not start on Mac Studio": [
+    "Pl. Távoli frissítés nem indult el a Mac Studión",
+    "Core UI"
+  ],
   "e.g. Service Agreement — Acme Ltd.": [
     "Pl. Megbízási szerződés — Minta Kft.",
     "Core UI"
@@ -7946,10 +7994,6 @@
   "e.g. Work Google Drive / Synology SFTP": [
     "pl. Céges Google Drive / Synology SFTP",
     "CloudPass"
-  ],
-  "Each workspace saves its own left/right folders, theme, language, and pinned Store widgets. Signing in with SkillPass.ID supports multiple profiles per machine and optional cloud config synchronization across your devices.": [
-    "Minden feladathoz külön munkaterületet hozhatsz létre (saját nyitott mappákkal, témával, nyelvvel és Store appokkal). SkillPass.ID bejelentkezéssel egy gépen több profilt is kezelhetsz, és opcionálisan szinkronizálhatod a konfigurációt több eszközöd között.",
-    "Core UI"
   ],
   "Early Alpha Terms accepted. Welcome to SkillPass Space!": [
     "Early Alpha ÁSZF elfogadva. Üdv a SkillPass Space-ben!",
@@ -8663,6 +8707,10 @@
     "Minden helyi mentés, felhő letöltés/feltöltés és felülírás előtti állapot automatikusan eltárolódik (max. 30 pont).",
     "Settings & Auth"
   ],
+  "Every ticket is automatically routed into ProjectPass → 'Support Ticket Project' → 'SkillPass Space app' with your screenshots and optional diagnostics. Track live status inside My Tickets.": [
+    "Minden beküldött hibajegy automatikusan a ProjectPass → „Support Ticket Project” → „SkillPass Space app” alprojektjébe kerül a csatolt képernyőképekkel és (ha engedélyezted) a diagnosztikai adatokkal. A Hibajegyeim fülön élőben láthatod a státuszát.",
+    "Core UI"
+  ],
   "Everywhere": [
     "Mindenhol",
     "Core UI"
@@ -8997,6 +9045,10 @@
   ],
   "Favorite Folders": [
     "Kedvenc mappák",
+    "Core UI"
+  ],
+  "Feature": [
+    "Javaslat",
     "Core UI"
   ],
   "Feedback (GitHub)": [
@@ -9422,10 +9474,6 @@
   "Folder / Storage Watcher": [
     "Mappa / Tárhely figyelő",
     "AutoPass"
-  ],
-  "Folder Compare highlights missing or modified files between panes and supports 1-way or 2-way sync. SafeCopy persists 4 MiB checkpoints in SQLite so interrupted copies resume reliably. DrivePass inventories internal and external drives with hardware IDs, size breakdowns, and change history.": [
-    "Két mappa kijelölése után a „Mappa összehasonlítás” (Ctrl/Cmd+M) megmutatja a különbségeket, és egy- vagy kétirányú szinkronizálást is indíthatsz. A SafeCopy félbehagyott nagy másolásnál megjegyzi a 4 MiB ellenőrzőpontokat és később folytatható. A DrivePass nyilvántartja a csatlakoztatott külső/belső meghajtók hardveres azonosítóját, méretét és változásait.",
-    "Core UI"
   ],
   "Folder copied: {0}": [
     "Mappa útvonal másolva: {0}",
@@ -10219,6 +10267,10 @@
     "Súgó",
     "SpaceDeck & Store"
   ],
+  "Help & Support Ticket Center": [
+    "Súgó & Hibajegy Központ",
+    "Core UI"
+  ],
   "Hetzner 3× (2× token)": [
     "Hetzner 3× (2× token)",
     "DrivePass"
@@ -10419,24 +10471,12 @@
     "Óránkénti P2P Sync + Cloud próba",
     "AutoPass"
   ],
-  "How do Folder Compare, Resumable SafeCopy and DrivePass work?": [
-    "Hogyan működik a Mappa-összehasonlítás, a szünetmentes másolás és a DrivePass?",
-    "Core UI"
-  ],
   "How do I pack or extract a ZIP archive?": [
     "Hogyan tudok becsomagolni vagy kicsomagolni egy ZIP fájlt?",
     "Core UI"
   ],
-  "How do I toggle hidden dotfiles (.git, .env)?": [
-    "Hol találom a rejtett fájlokat (.git, .env, .DS_Store)?",
-    "Core UI"
-  ],
   "How do I update or roll back to an earlier release?": [
     "Hogyan tudok frissíteni vagy egy korábbi verzióra visszaállni (Rollback)?",
-    "Core UI"
-  ],
-  "How do Workspaces, the Store and SkillPass.ID sync work?": [
-    "Mire jók a Munkaterületek (Workspaces), a Store és a SkillPass.ID fiókszinkron?",
     "Core UI"
   ],
   "How often should it run?": [
@@ -10643,6 +10683,10 @@
     "IMAP szerver (opcionális)",
     "Core UI"
   ],
+  "img": [
+    "kép",
+    "Core UI"
+  ],
   "Immediate RolePass Grant (optional)": [
     "Azonnali RolePass szerepkör (opcionális)",
     "OrganigramPass"
@@ -10793,6 +10837,10 @@
   ],
   "In-app Sign-In (WebPass SSO)": [
     "Belépés alkalmazáson belül (SSO)",
+    "Settings & Auth"
+  ],
+  "In-App SkillPass Window (WebPass SSO)": [
+    "Beépített SkillPass ablak (WebPass SSO)",
     "Settings & Auth"
   ],
   "In-folder filter (extension, size, date)": [
@@ -11227,10 +11275,6 @@
     "Iroh Relay URL",
     "Settings & Auth"
   ],
-  "Is any central server storing my files?": [
-    "Van központi szerver, ami tárolja a fájljaimat?",
-    "Core UI"
-  ],
   "Isolated by default with raw file and network restrictions": [
     "Alapértelmezés szerint izolált, nyers fájl- és hálózati tiltással",
     "SpaceDeck & Store"
@@ -11366,10 +11410,6 @@
   "Keyboard ACTIVE": [
     "Billentyűzet AKTÍV",
     "RemotePass"
-  ],
-  "Keyboard Shortcuts ({0})": [
-    "Gyorsbillentyűk ({0})",
-    "Core UI"
   ],
   "Kind": [
     "Típus",
@@ -12871,6 +12911,10 @@
     "Csak említés",
     "TalkPass & AI"
   ],
+  "Menu open — embedded portal resumes immediately when closed.": [
+    "Menü nyitva — a bezárás után a beágyazott oldal azonnal visszatér.",
+    "SpaceDeck & Store"
+  ],
   "Merge": [
     "Összevonás",
     "ContactsPass"
@@ -13403,6 +13447,10 @@
     "Saját aláírásaim",
     "Core UI"
   ],
+  "My tickets ({0})": [
+    "Hibajegyeim ({0})",
+    "Core UI"
+  ],
   "Name": [
     "Név",
     "NotesPass"
@@ -13747,6 +13795,10 @@
     "Új feladat: {0}",
     "ProjectPass"
   ],
+  "New ticket": [
+    "Új hibajegy",
+    "Core UI"
+  ],
   "New Ticket on SkillPass.ID": [
     "Új Ticket a SkillPass.ID-n",
     "SpaceHub"
@@ -13910,10 +13962,6 @@
   "No BrainPass document references.": [
     "Nincs BrainPass dokumentum hivatkozás.",
     "ContactsPass"
-  ],
-  "No by default. FilePass communicates with its local daemon on 127.0.0.1 using a per-session token. P2P Sync is end-to-end encrypted, and cloud inventory sync runs only if explicitly opted in.": [
-    "Alapértelmezés szerint nem: a FilePass a saját gépeden futó helyi daemonnal kommunikál 127.0.0.1-en (egyszeri munkamenet-tokennel). A P2P Sync végponttól végpontig titkosított, és felhős leltármentést csak külön engedélyeddel végez.",
-    "Core UI"
   ],
   "No chats discovered yet": [
     "Nincs még felderített chat",
@@ -14429,6 +14477,10 @@
   ],
   "No subfolders or files here yet.": [
     "Ebben a mappában még nincs almappa vagy fájl.",
+    "Core UI"
+  ],
+  "No submitted tickets yet": [
+    "Még nincs beküldött hibajegyed",
     "Core UI"
   ],
   "No subprojects yet": [
@@ -15255,12 +15307,8 @@
     "Engedély megnyitása ({0})",
     "RemotePass"
   ],
-  "Open Settings → General and toggle 'Show hidden files (.dotfiles)'. The setting persists automatically per workspace.": [
-    "Nyisd meg a Beállítások → Általános fület, és kapcsold be a „Rejtett fájlok (.dotfiles) megjelenítése” kapcsolót. Munkaterületenként automatikusan elmentődik.",
-    "Core UI"
-  ],
-  "Open Settings → Updates. Every release remains available sequentially (v2.0.0-alpha.1, v2.0.0-alpha.2, ...). Click 'Download Update' for newer releases or 'Roll back to this version' for any previous version — your local settings and files remain intact.": [
-    "Nyisd meg a Beállítások → Frissítések fület. Minden kiadás szekvenciális verziószámmal (pl. v2.0.0-alpha.1, v2.0.0-alpha.2) marad elérhető. Az újabb kiadásnál kattints a „Frissítés letöltése”, egy korábbinál pedig a „Visszaállás erre a verzióra” gombra — a helyi beállításaid és adataid megmaradnak.",
+  "Open Settings → Updates. Every release remains available sequentially. Click 'Download Update' for newer releases or 'Roll back to this version' for any previous version — your local settings and files remain intact.": [
+    "Nyisd meg a Beállítások → Frissítések fület. Minden kiadás szekvenciális verziószámmal marad elérhető. Az újabb kiadásnál kattints a „Frissítés letöltése”, egy korábbinál pedig a „Visszaállás erre a verzióra” gombra — a helyi beállításaid és adataid megmaradnak.",
     "Core UI"
   ],
   "Open Shop": [
@@ -15561,6 +15609,10 @@
   ],
   "OS Trash": [
     "OS Kuka",
+    "Core UI"
+  ],
+  "OS, version, CPU/RAM/GPU, and free disk space — never passwords or file contents.": [
+    "OS, verzió, CPU/RAM/GPU és szabad lemezterület — jelszavak és fájltartalmak nélkül.",
     "Core UI"
   ],
   "OTHER NOTES": [
@@ -16383,6 +16435,10 @@
     "A mappa olvasásához engedélyezd a telefon Beállításokban a „Minden fájl kezelése” jogosultságot a SkillPass Space számára, vagy nyisd meg fent a SkillPass Mappa kötetet.",
     "Core UI"
   ],
+  "Please enter a short ticket title.": [
+    "Add meg a hibajegy rövid címét.",
+    "Core UI"
+  ],
   "Please enter a valid file name.": [
     "Adj meg érvényes fájlnevet.",
     "Core UI"
@@ -16554,6 +16610,10 @@
   "Preview as: SuperAdmin": [
     "Nézet tesztelése mint: SuperAdmin",
     "SpaceDeck & Store"
+  ],
+  "Preview diagnostics payload": [
+    "Elküldött adatok előnézete",
+    "Core UI"
   ],
   "Preview in browser without editing.": [
     "Böngészőben megnézhető, módosítás nélkül.",
@@ -19067,12 +19127,12 @@
     "ScreenPass → Ticket beküldése (ProjectPass)",
     "ScreenPass"
   ],
+  "ScreenPass capture failed.": [
+    "ScreenPass képernyőkép hiba.",
+    "Core UI"
+  ],
   "ScreenPass capture:": [
     "ScreenPass felvétel:",
-    "ScreenPass"
-  ],
-  "ScreenPass quick tickets": [
-    "ScreenPass gyors ticketek",
     "ScreenPass"
   ],
   "Screenshot": [
@@ -19083,6 +19143,10 @@
     "Képernyőkép & Ticket (ScreenPass)",
     "Core UI"
   ],
+  "Screenshot attached to ticket!": [
+    "Képernyőkép csatolva a tickethez!",
+    "Core UI"
+  ],
   "screenshot capture video recording psd pdf annotate": [
     "képernyőkép screenshot videó felvétel psd pdf rajzolás",
     "Core UI"
@@ -19090,6 +19154,10 @@
   "Screenshot loaded — annotate, save, or submit as a ticket!": [
     "Képernyőkép betöltve — rajzolhatsz rá, mentheted vagy beküldheted ticketként!",
     "ScreenPass"
+  ],
+  "Screenshots & attachments": [
+    "Képernyőképek & mellékletek",
+    "Core UI"
   ],
   "Screenshots, clipboard history, prompts, SKILL.md, guardrails, evals, and agent commands across every app.": [
     "Print screenek, vágólap-előzmények, promptok, SKILL.md, guardrail, eval és agent parancsok minden alkalmazás fölött.",
@@ -19455,8 +19523,8 @@
     "Szkennelendő fájlok vagy mappa választása",
     "Core UI"
   ],
-  "Select files/folders and press Alt+F5 (or click Pack ZIP) to compress into the opposite pane. Select any .zip / .tar.gz / .tgz file and press Alt+F9 (or click Unpack) to extract safely.": [
-    "Jelöld ki a fájlokat (vagy állj rá a kurzorral), majd nyomd meg az Alt+F5 gombot (vagy kattints lent a Becsomagol gombra) ZIP létrehozásához. Kicsomagoláshoz válassz ki egy .zip / .tar.gz / .tgz fájlt és nyomd meg az Alt+F9 (Kicsomagol) gombot!",
+  "Select files/folders and press Alt+F5 to compress into the opposite pane. Select any .zip / .tar.gz / .tgz file and press Alt+F9 to extract safely.": [
+    "Jelöld ki a fájlokat (vagy állj rá a kurzorral), majd nyomd meg az Alt+F5 gombot ZIP létrehozásához. Kicsomagoláshoz válassz ki egy .zip / .tar.gz / .tgz fájlt és nyomd meg az Alt+F9 gombot!",
     "Core UI"
   ],
   "Select folder for AutoPass watcher": [
@@ -19847,6 +19915,10 @@
     "Megosztási linkek & Vault",
     "SpaceDeck & Store"
   ],
+  "Share my computer diagnostics and storage capacity with support": [
+    "Hozzájárulok a számítógépem technikai adatainak és tárhely-állapotának megosztásához",
+    "Core UI"
+  ],
   "Share Screen — 12-Digit Code": [
     "Képernyő megosztása — 12 számjegyű kód",
     "RemotePass"
@@ -19939,9 +20011,17 @@
     "Rövid megjegyzés (opcionális)",
     "AutoPass"
   ],
+  "Short title": [
+    "Rövid cím",
+    "Core UI"
+  ],
   "Shortcuts": [
     "Gyorsbillentyűk",
     "EditPass"
+  ],
+  "Shortcuts ({0})": [
+    "Gyorsbillentyűk ({0})",
+    "Core UI"
   ],
   "Show": [
     "Megnyitás",
@@ -21299,13 +21379,25 @@
     "Köteg kiadása ({0} SPC letét)",
     "QueuePass"
   ],
+  "Submit bugs with ScreenPass screenshots and optional machine/storage diagnostics, then track resolution live.": [
+    "Küldj hibajelentést ScreenPass képernyőképpel és opcionális gép-/tárhely-diagnosztikával, és kövesd élőben a megoldást.",
+    "Core UI"
+  ],
   "Submit PR (Registry)": [
     "PR beküldése (Registry)",
     "SpaceDeck & Store"
   ],
   "Submit Ticket": [
-    "Ticket beküldése",
+    "Hibajegy beküldése",
     "ScreenPass"
+  ],
+  "Submitted: “{0}” → Support Ticket Project / SkillPass Space app": [
+    "Beküldve: „{0}” → Support Ticket Project / SkillPass Space app",
+    "Core UI"
+  ],
+  "Submitting…": [
+    "Beküldés…",
+    "Core UI"
   ],
   "Subproject": [
     "Alprojekt",
@@ -21411,9 +21503,9 @@
     "Támogatás és Súgó",
     "Settings & Auth"
   ],
-  "Support & Tickets": [
-    "Support & Ticketek",
-    "ScreenPass"
+  "Support Tickets": [
+    "Hibajegy & Támogatás",
+    "Core UI"
   ],
   "Supported Connectors, MCP & Webhooks": [
     "Támogatott csatorna, MCP, API & Webhook sablonok",
@@ -21449,6 +21541,10 @@
   ],
   "Switch panel → {0}": [
     "Panelváltás → {0}",
+    "Core UI"
+  ],
+  "Switch to New ticket to attach screenshots and send directly to Support Ticket Project.": [
+    "Válts az „Új hibajegy” fülre, csatolj képernyőképet és küldd be közvetlenül a Support Ticket Project-be.",
     "Core UI"
   ],
   "Switching…": [
@@ -21626,6 +21722,10 @@
   "System Default Browser": [
     "Rendszer alapértelmezett böngésző",
     "Settings & Auth"
+  ],
+  "System diagnostics": [
+    "Rendszer diagnosztika",
+    "Core UI"
   ],
   "System Hostname": [
     "Host név (rendszer)",
@@ -22343,6 +22443,10 @@
     "Küszöb: {0}%",
     "Core UI"
   ],
+  "Ticket created inside ProjectPass → Support Ticket Project → SkillPass Space app!": [
+    "Hibajegy rögzítve a ProjectPass → Support Ticket Project → SkillPass Space app mappába!",
+    "Core UI"
+  ],
   "Ticket description (optional)": [
     "Ticket leírása (opcionális)",
     "ScreenPass"
@@ -22827,6 +22931,10 @@
     "U27 KKV-minimum",
     "Core UI"
   ],
+  "UI / UX": [
+    "Felület / UX",
+    "Core UI"
+  ],
   "Ultra-fast free Llama / Qwen LPU inference.": [
     "Ultragyors ingyenes Llama / Qwen LPU inferencia.",
     "AgentPass"
@@ -23009,6 +23117,10 @@
   ],
   "Up": [
     "Feljebb",
+    "Core UI"
+  ],
+  "Update": [
+    "Frissítés",
     "Core UI"
   ],
   "Update ({0}) →": [
@@ -23747,6 +23859,14 @@
     "Üdvözlünk, {0}",
     "Core UI"
   ],
+  "What are Workspaces, Store, and SkillPass.ID sync?": [
+    "Mire jók a Munkaterek (Workspaces), a Store és a SkillPass.ID fiókszinkron?",
+    "Core UI"
+  ],
+  "What happened? (details)": [
+    "Mi történt? (részletes leírás)",
+    "Core UI"
+  ],
   "What is Post-Copy BLAKE3 Read-Back Verification?": [
     "Mi az az „Utólagos BLAKE3 visszaolvasásos ellenőrzés” és miért lassabb vele a másolás?",
     "Core UI"
@@ -23790,6 +23910,10 @@
   "When triggered manually": [
     "Kézi indításkor",
     "AutoPass"
+  ],
+  "Where do submitted tickets go and how can I track them?": [
+    "Hova kerülnek a beküldött hibajegyek és hogyan követhetem őket?",
+    "Core UI"
   ],
   "Where is it stored...": [
     "pl. Páncélszekrény #1 / Táska",

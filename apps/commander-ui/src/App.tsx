@@ -7120,10 +7120,31 @@ const MainSpaceApp: React.FC = () => {
         <Suspense fallback={null}>
           <HelpFaqModal
             authAuthenticated={!!authStatus?.authenticated}
+            authUserLabel={
+              authStatus?.user?.name ||
+              authStatus?.user?.preferred_username ||
+              authStatus?.user?.email ||
+              undefined
+            }
+            activeApp={activeApp}
+            volumes={volumes}
+            syncSummary={syncSummary}
+            updateStatus={updateStatus}
             onOpenSupport={() => {
               setHelpOpen(false);
               setSettingsTab("support");
             }}
+            onOpenProjectPass={(pid, tid) => {
+              setHelpOpen(false);
+              setTargetProjectId(pid);
+              setTargetTaskId(tid ?? null);
+              setActiveApp("projectpass");
+            }}
+            onOpenScreenPass={() => {
+              setHelpOpen(false);
+              setActiveApp("screenpass");
+            }}
+            onShowToast={showToast}
             onClose={() => setHelpOpen(false)}
           />
         </Suspense>

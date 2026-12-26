@@ -286,6 +286,7 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
     ensure_column(conn, "devices", "owner_company_id", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "devices", "allowed_contact_ids_json", "TEXT NOT NULL DEFAULT '[]'")?;
     ensure_column(conn, "devices", "remote_node_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "devices", "app_version", "TEXT NOT NULL DEFAULT ''")?;
 
     ensure_column(conn, "talk_channels", "target_type", "TEXT NOT NULL DEFAULT 'room'")?;
     ensure_column(conn, "talk_channels", "target_id", "TEXT NOT NULL DEFAULT ''")?;
@@ -1044,6 +1045,8 @@ pub struct DeviceDirectoryDto {
     pub peer_id: String,
     #[serde(default)]
     pub remote_node_id: String,
+    #[serde(default)]
+    pub app_version: String,
     #[serde(default)]
     pub owner_sub: String,
     #[serde(default)]
@@ -3468,6 +3471,7 @@ impl VaultManager {
             owner_company_id: r.get::<_, String>(17).unwrap_or_default(),
             allowed_contact_ids: serde_json::from_str(&allowed_json).unwrap_or_default(),
             remote_node_id: r.get::<_, String>(19).unwrap_or_default(),
+            app_version: r.get::<_, String>(20).unwrap_or_default(),
         })
     }
 
@@ -3525,7 +3529,7 @@ impl VaultManager {
 
         let existing: Option<DeviceDirectoryDto> = conn
             .query_row(
-                "SELECT id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json, remote_node_id
+                "SELECT id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json, remote_node_id, app_version
                  FROM devices WHERE id = ?1 OR (TRIM(?2) != '' AND LOWER(device_name) = LOWER(?2))
                  ORDER BY updated_at_ms DESC LIMIT 1",
                 params![dev.id.trim(), &clean_name],
@@ -3563,6 +3567,7 @@ impl VaultManager {
                 os: dev.os.trim().to_string(),
                 peer_id: dev.peer_id.trim().to_string(),
                 remote_node_id: dev.remote_node_id.trim().to_string(),
+                app_version: dev.app_version.trim().to_string(),
                 owner_sub: dev.owner_sub.trim().to_string(),
                 owner_name: dev.owner_name.trim().to_string(),
                 owner_email: dev.owner_email.trim().to_string(),
@@ -3608,6 +3613,11 @@ impl VaultManager {
                     ex.remote_node_id.clone()
                 } else {
                     dev.remote_node_id.trim().to_string()
+                },
+                app_version: if dev.app_version.trim().is_empty() {
+                    ex.app_version.clone()
+                } else {
+                    dev.app_version.trim().to_string()
                 },
                 owner_sub: if ex.owner_sub.trim().is_empty() {
                     dev.owner_sub.trim().to_string()
@@ -3673,8 +3683,8 @@ impl VaultManager {
         let users_json = serde_json::to_string(&merged.logged_in_users)?;
         let allowed_json = serde_json::to_string(&merged.allowed_contact_ids)?;
         conn.execute(
-            "INSERT OR REPLACE INTO devices (id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json, remote_node_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+            "INSERT OR REPLACE INTO devices (id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json, remote_node_id, app_version)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
             params![
                 &merged.id,
                 &merged.device_name,
@@ -3696,6 +3706,7 @@ impl VaultManager {
                 &merged.owner_company_id,
                 &allowed_json,
                 &merged.remote_node_id,
+                &merged.app_version,
             ],
         )?;
         Ok(merged)
@@ -3704,7 +3715,7 @@ impl VaultManager {
     pub fn list_devices(&self) -> Result<Vec<DeviceDirectoryDto>> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut stmt = conn.prepare(
-            "SELECT id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json, remote_node_id
+            "SELECT id, device_name, custom_name, color, os, peer_id, owner_sub, owner_name, owner_email, logged_in_users_json, last_seen_ms, notes, updated_at_ms, description, physical_location, group_name, owner_contact_id, owner_company_id, allowed_contact_ids_json, remote_node_id, app_version
              FROM devices ORDER BY last_seen_ms DESC, device_name ASC",
         )?;
         let rows = stmt.query_map([], Self::map_device_row)?;
@@ -3726,6 +3737,7 @@ impl VaultManager {
             os: String::new(),
             peer_id: String::new(),
             remote_node_id: String::new(),
+            app_version: String::new(),
             owner_sub: String::new(),
             owner_name: req.owner_name.trim().to_string(),
             owner_email: String::new(),
@@ -6475,6 +6487,7 @@ mod tests {
                 os: "macos aarch64".into(),
                 peer_id: "12D3KooWTest".into(),
                 remote_node_id: "a".repeat(64),
+                app_version: "2.51.2".into(),
                 owner_sub: "usr_owner".into(),
                 owner_name: "Kerek István".into(),
                 owner_email: "istvan@example.com".into(),
@@ -6524,6 +6537,7 @@ mod tests {
                 os: "macos aarch64".into(),
                 peer_id: "12D3KooWTest".into(),
                 remote_node_id: String::new(),
+                app_version: String::new(),
                 owner_sub: "usr_owner".into(),
                 owner_name: "Kerek István".into(),
                 owner_email: "istvan@example.com".into(),

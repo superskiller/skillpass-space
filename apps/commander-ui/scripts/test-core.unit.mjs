@@ -23,6 +23,7 @@ let selectionHelpers;
 let cleanpassHelpers;
 let filePaneHelpers;
 let historyAndDrafts;
+let supportTicketRouting;
 let tmpDir;
 
 before(async () => {
@@ -44,6 +45,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/cleanpassHelpers.ts"),
       path.join(UI_ROOT, "src/utils/filePaneHelpers.ts"),
       path.join(UI_ROOT, "src/utils/historyAndDrafts.ts"),
+      path.join(UI_ROOT, "src/utils/supportTicketRouting.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -66,6 +68,7 @@ before(async () => {
   cleanpassHelpers = await import(pathToFileURL(path.join(tmpDir, "cleanpassHelpers.js")).href);
   filePaneHelpers = await import(pathToFileURL(path.join(tmpDir, "filePaneHelpers.js")).href);
   historyAndDrafts = await import(pathToFileURL(path.join(tmpDir, "historyAndDrafts.js")).href);
+  supportTicketRouting = await import(pathToFileURL(path.join(tmpDir, "supportTicketRouting.js")).href);
 });
 
 after(() => {
@@ -1174,5 +1177,46 @@ describe("Super App Shell History, Auto-Drafts & Module Install Helpers", () => 
     assert.equal(historyAndDrafts.isModuleInstalledOnMachine("copypass", uninstalled), false);
     assert.equal(historyAndDrafts.isModuleInstalledOnMachine("notespass", uninstalled), false);
     assert.equal(historyAndDrafts.isModuleInstalledOnMachine("talkpass", uninstalled), true);
+  });
+});
+
+describe("Support Ticket Routing & Diagnostics Helpers (v2.51.2)", () => {
+  test("ensureSupportTicketSubproject creates Support Ticket Project -> SkillPass Space app idempotently", async () => {
+    const store = [];
+    const createProject = async (payload) => {
+      const created = { id: `prj_${store.length + 1}`, name: payload.name, parent_id: payload.parent_id || "" };
+      store.push(created);
+      return created;
+    };
+    const first = await supportTicketRouting.ensureSupportTicketSubproject(store, createProject);
+    assert.equal(first.rootProject.name, "Support Ticket Project");
+    assert.equal(first.subProject.name, "SkillPass Space app");
+    assert.equal(first.subProject.parent_id, first.rootProject.id);
+    assert.equal(first.createdAny, true);
+
+    const second = await supportTicketRouting.ensureSupportTicketSubproject(store, createProject);
+    assert.equal(second.rootProject.id, first.rootProject.id);
+    assert.equal(second.subProject.id, first.subProject.id);
+    assert.equal(second.createdAny, false);
+    assert.equal(store.length, 2);
+  });
+
+  test("formatSupportDiagnosticsMarkdown and mapProjectTaskStatusToTicketStatus format cleanly", () => {
+    const md = supportTicketRouting.formatSupportDiagnosticsMarkdown({
+      appVersion: "v2.51.2",
+      activeModule: "drives",
+      osName: "macOS",
+      osVersion: "15.2",
+      arch: "arm64",
+      ramUsedGb: 10.4,
+      ramTotalGb: 16.0,
+      volumes: [{ name: "Macintosh HD", freeGb: 120.5, totalGb: 512.0 }],
+    });
+    assert.ok(md.includes("v2.51.2"));
+    assert.ok(!md.includes("vv2.51.2"));
+    assert.ok(md.includes("Macintosh HD: 120.5 GB free / 512.0 GB"));
+    assert.equal(supportTicketRouting.mapProjectTaskStatusToTicketStatus("todo"), "open");
+    assert.equal(supportTicketRouting.mapProjectTaskStatusToTicketStatus("in_progress"), "in_progress");
+    assert.equal(supportTicketRouting.mapProjectTaskStatusToTicketStatus("done"), "resolved");
   });
 });

@@ -2041,6 +2041,14 @@ export const api = {
     apiFetch<{ ok: boolean }>(`/api/tickets/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  requestSkillPassWebSessionTicket: (returnTo: string) =>
+    apiFetch<{ ok: boolean; ticket_url?: string | null }>(
+      "/api/auth/skillpass/web-session-ticket",
+      {
+        method: "POST",
+        body: JSON.stringify({ return_to: returnTo }),
+      }
+    ),
   // NewsPass
   fetchAiBootcampNews: () => apiFetch<NewsFeedResponseDto>("/api/news/aibootcamp"),
   // AgentPass & MCP
@@ -4193,6 +4201,13 @@ export async function closeWebPassAuthWindows(): Promise<void> {
   } catch {
     // ignore
   }
+}
+
+export function notifyWebPassOverlay(id: string, open: boolean): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("skillpass:native-overlay", { detail: { id, open } })
+  );
 }
 
 export async function hideEmbeddedWebPass(): Promise<void> {

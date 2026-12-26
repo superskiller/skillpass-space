@@ -843,6 +843,10 @@ pub(crate) async fn shell_open_external_handler(Json(req): Json<OpenExternalReq>
     }
 }
 
+fn normalize_version_tag(raw: &str) -> String {
+    raw.trim().trim_start_matches(['v', 'V']).to_string()
+}
+
 pub(crate) async fn shell_fleet_devices_handler(State(state): State<AppState>) -> impl IntoResponse {
     let dash = state.sync.dashboard().await.ok();
     let prof = load_enriched_profile(&state).await.ok();
@@ -850,13 +854,14 @@ pub(crate) async fn shell_fleet_devices_handler(State(state): State<AppState>) -
     let known = tokio::task::spawn_blocking(move || vault.list_devices().unwrap_or_default())
         .await
         .unwrap_or_default();
-    let latest_version = state
+    let raw_latest = state
         .updates
         .read()
         .await
         .latest_version
         .clone()
         .unwrap_or_else(|| CURRENT_VERSION.to_string());
+    let latest_version = normalize_version_tag(&raw_latest);
     let local_update_avail = state.updates.read().await.update_available;
     let cloud_on = prof
         .as_ref()
@@ -912,6 +917,11 @@ pub(crate) async fn shell_fleet_devices_handler(State(state): State<AppState>) -
             let known_match = known
                 .iter()
                 .find(|k| k.peer_id == peer.endpoint_id || k.device_name.eq_ignore_ascii_case(&peer.device_name));
+            let known_ver = known_match
+                .map(|k| normalize_version_tag(&k.app_version))
+                .unwrap_or_default();
+            let update_avail = !known_ver.is_empty()
+                && crate::is_newer_version(&known_ver, &latest_version);
             out.push(FleetDeviceDto {
                 device_id: known_match
                     .map(|k| k.id.clone())
@@ -927,9 +937,9 @@ pub(crate) async fn shell_fleet_devices_handler(State(state): State<AppState>) -
                     .unwrap_or_else(|| "P2P".to_string()),
                 is_current: false,
                 online: peer.online,
-                app_version: "legacy".to_string(),
+                app_version: known_ver,
                 latest_version: latest_version.clone(),
-                update_available: true,
+                update_available: update_avail,
                 sync_level: if cloud_on {
                     "full_cloud_p2p".to_string()
                 } else {
@@ -950,6 +960,9 @@ pub(crate) async fn shell_fleet_devices_handler(State(state): State<AppState>) -
         }
         seen_ids.insert(k.id.clone());
         seen_ids.insert(key_name);
+        let known_ver = normalize_version_tag(&k.app_version);
+        let update_avail = !known_ver.is_empty()
+            && crate::is_newer_version(&known_ver, &latest_version);
         out.push(FleetDeviceDto {
             device_id: k.id,
             endpoint_id: k.peer_id,
@@ -965,9 +978,9 @@ pub(crate) async fn shell_fleet_devices_handler(State(state): State<AppState>) -
             },
             is_current: false,
             online: false,
-            app_version: "legacy".to_string(),
+            app_version: known_ver,
             latest_version: latest_version.clone(),
-            update_available: true,
+            update_available: update_avail,
             sync_level: if cloud_on {
                 "cloud_profile".to_string()
             } else {
@@ -991,74 +1004,324 @@ pub(crate) struct FleetActionReq {
     pub action: String, // "sync_now" | "remote_update"
 }
 
+pub(crate) async fn dispatch_fleet_cloud_command(
+    state: &AppState,
+    kind: &str,
+    device_id: &str,
+    note: &str,
+) -> Result<(), String> {
+    let token = state
+        .auth
+        .access_token()
+        .await
+        .map_err(|_| "Nincs aktív SkillPass.ID munkamenet a felhős parancsküldéshez.".to_string())?;
+    let client = filepass_auth::net::build_http_client(
+        Some(&format!("SkillPass/{CURRENT_VERSION}")),
+        std::time::Duration::from_secs(8),
+    );
+    let body = serde_json::json!({
+        "kind": kind,
+        "drive_id": device_id,
+        "drive_name": device_id,
+        "note": note,
+    });
+    let resp = client
+        .post("https://app.skillpass.space/api/v1/remote-commands")
+        .bearer_auth(token.as_str())
+        .header("Content-Type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(|e| format!("Felhő hiba: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Felhő parancssor elutasítva (HTTP {})", resp.status()));
+    }
+    Ok(())
+}
+
 pub(crate) async fn shell_fleet_action_handler(
     State(state): State<AppState>,
     Json(req): Json<FleetActionReq>,
 ) -> Response {
     let base = shell_config_dir();
-    let machine_id = compute_machine_id(&state.remote_p2p.node_id().to_string());
+    let self_node_id = state.remote_p2p.node_id().to_string();
+    let machine_id = compute_machine_id(&self_node_id);
+    let self_ep = state
+        .sync
+        .dashboard()
+        .await
+        .ok()
+        .map(|d| d.status.endpoint_id)
+        .unwrap_or_default();
     let auth = state.auth.status().await;
     let sub = auth
         .user
         .as_ref()
         .map(|u| u.sub.clone())
         .unwrap_or_else(|| "local".to_string());
+    let is_self = req.device_id == machine_id
+        || (!self_ep.is_empty() && req.endpoint_id.as_deref() == Some(self_ep.as_str()));
+    let latest_ver = normalize_version_tag(
+        state
+            .updates
+            .read()
+            .await
+            .latest_version
+            .as_deref()
+            .unwrap_or(CURRENT_VERSION),
+    );
+
+    // Resolve remote P2P node id from vault directory if available
+    let target_dev_id = req.device_id.clone();
+    let target_ep_opt = req.endpoint_id.clone();
+    let vault_lookup = state.vault.clone();
+    let remote_node_id = tokio::task::spawn_blocking(move || {
+        vault_lookup
+            .list_devices()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|d| {
+                d.id == target_dev_id
+                    || (!d.peer_id.is_empty()
+                        && target_ep_opt.as_deref() == Some(d.peer_id.as_str()))
+            })
+            .map(|d| d.remote_node_id)
+            .unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default();
 
     match req.action.as_str() {
         "sync_now" => {
-            crate::schedule_superapp_cloud_sync(&state);
-            append_shell_audit_entry(
-                &base,
-                "skillpass-space",
-                "SkillPass Space Fleet",
-                &sub,
-                &machine_id,
-                "fleet_device",
-                "sync_now",
-                &format!("Requested sync for device {}", req.device_id),
-                true,
-            );
-            Json(serde_json::json!({
-                "ok": true,
-                "queued": true,
-                "action": "sync_now",
-                "device_id": req.device_id,
-                "message_hu": "Szinkronizálás elindítva / sorba állítva az eszközhöz.",
-                "message_en": "Sync triggered / queued for device."
-            }))
-            .into_response()
+            if is_self {
+                crate::schedule_superapp_cloud_sync(&state);
+                append_shell_audit_entry(
+                    &base,
+                    "skillpass-space",
+                    "SkillPass Space Fleet",
+                    &sub,
+                    &machine_id,
+                    "fleet_device",
+                    "sync_now",
+                    "Triggered local cloud & P2P sync",
+                    true,
+                );
+                return Json(serde_json::json!({
+                    "ok": true,
+                    "mode": "local_started",
+                    "action": "sync_now",
+                    "device_id": req.device_id,
+                    "message_hu": "Szinkronizálás elindítva ezen a gépen.",
+                    "message_en": "Sync started on this device."
+                }))
+                .into_response();
+            }
+
+            let mut last_err: String;
+            if !remote_node_id.is_empty() {
+                let p2p_res = tokio::time::timeout(
+                    std::time::Duration::from_secs(8),
+                    state.remote_p2p.send_monitor_admin_update(
+                        &remote_node_id,
+                        filepass_sync::remote::MonitorAdminUpdateReq {
+                            trigger_sync_now: Some(true),
+                            ..Default::default()
+                        },
+                    ),
+                )
+                .await;
+                match p2p_res {
+                    Ok(Ok(_)) => {
+                        append_shell_audit_entry(
+                            &base,
+                            "skillpass-space",
+                            "SkillPass Space Fleet",
+                            &sub,
+                            &machine_id,
+                            "fleet_device",
+                            "sync_now",
+                            &format!("Delivered P2P sync_now to {}", req.device_id),
+                            true,
+                        );
+                        return Json(serde_json::json!({
+                            "ok": true,
+                            "mode": "p2p_delivered",
+                            "action": "sync_now",
+                            "device_id": req.device_id,
+                            "message_hu": "Szinkronizálás elindítva a távoli gépen (Iroh P2P).",
+                            "message_en": "Sync started on remote device via Iroh P2P."
+                        }))
+                        .into_response();
+                    }
+                    Ok(Err(e)) => last_err = format!("P2P hiba: {e:#}"),
+                    Err(_) => last_err = "P2P időtúllépés (8s)".to_string(),
+                }
+            } else {
+                last_err = "A távoli gép P2P node azonosítója még nem szinkronizálódott.".to_string();
+            }
+
+            match dispatch_fleet_cloud_command(&state, "sync_now", &req.device_id, "").await {
+                Ok(()) => {
+                    append_shell_audit_entry(
+                        &base,
+                        "skillpass-space",
+                        "SkillPass Space Fleet",
+                        &sub,
+                        &machine_id,
+                        "fleet_device",
+                        "sync_now",
+                        &format!("Queued cloud sync_now for {}", req.device_id),
+                        true,
+                    );
+                    Json(serde_json::json!({
+                        "ok": true,
+                        "mode": "cloud_queued",
+                        "action": "sync_now",
+                        "device_id": req.device_id,
+                        "message_hu": "A gép nem volt elérhető P2P-n — szinkron parancs felhőn sorba állítva.",
+                        "message_en": "Peer unreachable over P2P — sync command queued via cloud."
+                    }))
+                    .into_response()
+                }
+                Err(ce) => api_err(
+                    StatusCode::BAD_GATEWAY,
+                    format!("Nem sikerült elérni a távoli gépet ({last_err}; {ce})."),
+                ),
+            }
         }
         "remote_update" => {
-            append_shell_audit_entry(
-                &base,
-                "skillpass-space",
-                "SkillPass Space Fleet",
-                &sub,
-                &machine_id,
-                "fleet_device",
-                "remote_update",
-                &format!(
-                    "Queued remote update request for device {} ({:?})",
-                    req.device_id, req.endpoint_id
-                ),
-                true,
-            );
-            record_audit_event(
-                &state,
-                "fleet.remote_update_requested",
-                &req.device_id,
-                serde_json::json!({ "endpoint_id": req.endpoint_id, "target_version": CURRENT_VERSION }),
-            )
-            .await;
-            Json(serde_json::json!({
-                "ok": true,
-                "queued": true,
-                "action": "remote_update",
-                "device_id": req.device_id,
-                "message_hu": "Távoli frissítési kérelem rögzítve a biztonsági naplóba és elküldve a gépnek.",
-                "message_en": "Remote update request logged and queued for the target device."
-            }))
-            .into_response()
+            if is_self {
+                crate::trigger_self_app_update_background(&state);
+                append_shell_audit_entry(
+                    &base,
+                    "skillpass-space",
+                    "SkillPass Space Fleet",
+                    &sub,
+                    &machine_id,
+                    "fleet_device",
+                    "remote_update",
+                    &format!("Started self update to v{latest_ver}"),
+                    true,
+                );
+                record_audit_event(
+                    &state,
+                    "fleet.self_update_started",
+                    &req.device_id,
+                    serde_json::json!({ "target_version": latest_ver }),
+                )
+                .await;
+                return Json(serde_json::json!({
+                    "ok": true,
+                    "mode": "local_started",
+                    "action": "remote_update",
+                    "device_id": req.device_id,
+                    "message_hu": format!("Frissítés elindítva ezen a gépen (v{latest_ver}) — letöltés, SHA-256 ellenőrzés és újraindítás folyamatban…"),
+                    "message_en": format!("Update started on this device (v{latest_ver}) — downloading, verifying SHA-256, and restarting…")
+                }))
+                .into_response();
+            }
+
+            let mut last_err: String;
+            if !remote_node_id.is_empty() {
+                let p2p_res = tokio::time::timeout(
+                    std::time::Duration::from_secs(8),
+                    state.remote_p2p.send_monitor_admin_update(
+                        &remote_node_id,
+                        filepass_sync::remote::MonitorAdminUpdateReq {
+                            trigger_app_update: Some(true),
+                            target_version: Some(latest_ver.clone()),
+                            ..Default::default()
+                        },
+                    ),
+                )
+                .await;
+                match p2p_res {
+                    Ok(Ok(_)) => {
+                        append_shell_audit_entry(
+                            &base,
+                            "skillpass-space",
+                            "SkillPass Space Fleet",
+                            &sub,
+                            &machine_id,
+                            "fleet_device",
+                            "remote_update",
+                            &format!("Delivered P2P remote_update (v{latest_ver}) to {}", req.device_id),
+                            true,
+                        );
+                        record_audit_event(
+                            &state,
+                            "fleet.remote_update_delivered_p2p",
+                            &req.device_id,
+                            serde_json::json!({ "target_version": latest_ver }),
+                        )
+                        .await;
+                        return Json(serde_json::json!({
+                            "ok": true,
+                            "mode": "p2p_delivered",
+                            "action": "remote_update",
+                            "device_id": req.device_id,
+                            "message_hu": format!("Távoli frissítés elindítva a cél gépen (Iroh P2P → v{latest_ver})."),
+                            "message_en": format!("Remote update triggered on target device (Iroh P2P → v{latest_ver}).")
+                        }))
+                        .into_response();
+                    }
+                    Ok(Err(e)) => last_err = format!("P2P hiba: {e:#}"),
+                    Err(_) => last_err = "P2P időtúllépés (8s)".to_string(),
+                }
+            } else {
+                last_err = "A cél gép P2P node azonosítója nincs regisztrálva.".to_string();
+            }
+
+            match dispatch_fleet_cloud_command(&state, "app_update", &req.device_id, &latest_ver)
+                .await
+            {
+                Ok(()) => {
+                    append_shell_audit_entry(
+                        &base,
+                        "skillpass-space",
+                        "SkillPass Space Fleet",
+                        &sub,
+                        &machine_id,
+                        "fleet_device",
+                        "remote_update",
+                        &format!("Queued cloud app_update (v{latest_ver}) for {}", req.device_id),
+                        true,
+                    );
+                    record_audit_event(
+                        &state,
+                        "fleet.remote_update_queued_cloud",
+                        &req.device_id,
+                        serde_json::json!({ "target_version": latest_ver }),
+                    )
+                    .await;
+                    Json(serde_json::json!({
+                        "ok": true,
+                        "mode": "cloud_queued",
+                        "action": "remote_update",
+                        "device_id": req.device_id,
+                        "message_hu": format!("A cél gép nem volt elérhető P2P-n — a v{latest_ver} frissítési parancs felhőn sorba állítva."),
+                        "message_en": format!("Target device unreachable over P2P — v{latest_ver} update queued via cloud.")
+                    }))
+                    .into_response()
+                }
+                Err(ce) => {
+                    append_shell_audit_entry(
+                        &base,
+                        "skillpass-space",
+                        "SkillPass Space Fleet",
+                        &sub,
+                        &machine_id,
+                        "fleet_device",
+                        "remote_update",
+                        &format!("FAILED remote_update for {}: {last_err}; {ce}", req.device_id),
+                        false,
+                    );
+                    api_err(
+                        StatusCode::BAD_GATEWAY,
+                        format!("A távoli frissítés nem indult el ({last_err}; {ce}). Ellenőrizd, hogy a cél gép online-e és van-e RolePass irányítási jogosultság."),
+                    )
+                }
+            }
         }
         _ => api_err(StatusCode::BAD_REQUEST, "Ismeretlen flotta művelet."),
     }
@@ -1300,5 +1563,16 @@ mod tests {
         ] {
             assert!(find_spec(slug).is_some(), "Missing companion app: {slug}");
         }
+    }
+
+    #[test]
+    fn normalize_version_tag_strips_leading_v_and_avoids_double_prefix() {
+        assert_eq!(normalize_version_tag("v2.51.2"), "2.51.2");
+        assert_eq!(normalize_version_tag("VV2.51.1"), "2.51.1");
+        assert_eq!(normalize_version_tag("  2.51.0 "), "2.51.0");
+        assert_eq!(normalize_version_tag(""), "");
+        assert!(crate::is_newer_version("2.51.0", "v2.51.1"));
+        assert!(!crate::is_newer_version("2.51.1", "v2.51.1"));
+        assert!(!crate::is_newer_version("", "v2.51.1"));
     }
 }
