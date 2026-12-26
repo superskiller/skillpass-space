@@ -886,3 +886,177 @@ describe("FilePane Sort & Advanced Filter Helpers (v2.50.0)", () => {
     assert.equal(filePaneHelpers.countActiveFilters({ ...base, ext: "pdf", sizePreset: "1m_10m" }), 2);
   });
 });
+
+describe("FilePane Cross-Platform Drop Hit-Testing (v2.50.1)", () => {
+  // Side-by-side layout matching 1512x945 macOS Retina screenshot
+  const hPanes = {
+    left: { left: 56, right: 774, top: 150, bottom: 780 },
+    right: { left: 790, right: 1500, top: 150, bottom: 780 },
+  };
+  const hViewport = { width: 1512, height: 945 };
+
+  test("macOS Retina (dpr=2, logical points): right-pane hover resolves to right, never left", () => {
+    // Regression: old code halved (1180, 680) -> (590, 340) against left pane BEFORE checking right!
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 1180, y: 680 },
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: false,
+      }),
+      "right"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 400, y: 500 },
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: false,
+      }),
+      "left"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 1480, y: 750 },
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: false,
+      }),
+      "right"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 700, y: 60 },
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: false,
+      }),
+      null
+    );
+    // Horizontal divider gap (774..790, midpoint 782)
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 778, y: 500 },
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: false,
+      }),
+      "left"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 786, y: 500 },
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: false,
+      }),
+      "right"
+    );
+  });
+
+  test("Windows HiDPI (dpr=1.5 and dpr=2, Win32 physical pixels) maps accurately", () => {
+    const winPanes = {
+      left: { left: 56, right: 640, top: 120, bottom: 680 },
+      right: { left: 656, right: 1264, top: 120, bottom: 680 },
+    };
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 450, y: 600 }, // logical (300, 400) -> left
+        panes: winPanes,
+        viewport: { width: 1280, height: 720 },
+        dpr: 1.5,
+        isWindows: true,
+      }),
+      "left"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 1500, y: 600 }, // logical (1000, 400) -> right
+        panes: winPanes,
+        viewport: { width: 1280, height: 720 },
+        dpr: 1.5,
+        isWindows: true,
+      }),
+      "right"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 2360, y: 1360 }, // logical (1180, 680) -> right
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: true,
+      }),
+      "right"
+    );
+  });
+
+  test("Linux GTK (dpr=1 and dpr=2), vertical split gap, and forward-compat physical fallback", () => {
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 1000, y: 400 },
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 1,
+        isWindows: false,
+      }),
+      "right"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 1000, y: 400 },
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: false,
+      }),
+      "right"
+    );
+    // Forward-compat fallback if a future wry emits physical coords exceeding viewport
+    assert.deepEqual(
+      filePaneHelpers.resolveDropClientCoords({ x: 2360, y: 1360 }, hViewport, 2, false),
+      { x: 1180, y: 680 }
+    );
+    // Vertical split layout (stacked panes)
+    const vPanes = {
+      left: { left: 40, right: 900, top: 100, bottom: 400 },
+      right: { left: 40, right: 900, top: 420, bottom: 720 },
+    };
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 400, y: 405 },
+        panes: vPanes,
+        viewport: { width: 960, height: 800 },
+        dpr: 2,
+        isWindows: false,
+      }),
+      "left"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: { x: 400, y: 415 },
+        panes: vPanes,
+        viewport: { width: 960, height: 800 },
+        dpr: 2,
+        isWindows: false,
+      }),
+      "right"
+    );
+    assert.equal(
+      filePaneHelpers.resolveDropPaneFromPosition({
+        position: null,
+        panes: hPanes,
+        viewport: hViewport,
+        dpr: 2,
+        isWindows: false,
+      }),
+      null
+    );
+  });
+});

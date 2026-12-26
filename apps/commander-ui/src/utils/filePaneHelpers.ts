@@ -224,3 +224,67 @@ export function summarizeExtensions(
     .sort((a, b) => b.count - a.count || a.ext.localeCompare(b.ext))
     .slice(0, limit);
 }
+
+export interface PaneClientRect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export function resolveDropClientCoords(
+  position: { x: number; y: number },
+  viewport: { width: number; height: number },
+  dpr: number,
+  isWindows: boolean
+): { x: number; y: number } {
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  if (isWindows) {
+    // wry webview2 uses Win32 ScreenToClient (physical pixels).
+    return { x: position.x / safeDpr, y: position.y / safeDpr };
+  }
+  // wry wkwebview (macOS) & webkitgtk (Linux) emit logical CSS points.
+  // Forward-compat guard only if a future wry emits physical coords exceeding viewport.
+  if (safeDpr > 1 && (position.x > viewport.width + 4 || position.y > viewport.height + 4)) {
+    return { x: position.x / safeDpr, y: position.y / safeDpr };
+  }
+  return { x: position.x, y: position.y };
+}
+
+export function resolveDropPaneFromPosition(opts: {
+  position: { x: number; y: number } | undefined | null;
+  panes: { left?: PaneClientRect | null; right?: PaneClientRect | null };
+  viewport: { width: number; height: number };
+  dpr: number;
+  isWindows: boolean;
+}): "left" | "right" | null {
+  const { position, panes, viewport, dpr, isWindows } = opts;
+  if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y)) {
+    return null;
+  }
+  const { x: cx, y: cy } = resolveDropClientCoords(position, viewport, dpr, isWindows);
+  const inRect = (r: PaneClientRect | null | undefined) =>
+    Boolean(r && r.right > r.left && r.bottom > r.top && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom);
+
+  if (inRect(panes.left)) return "left";
+  if (inRect(panes.right)) return "right";
+
+  // Smooth divider-gap snap when hovering the narrow split border between panes
+  const L = panes.left;
+  const R = panes.right;
+  if (L && R && L.right > L.left && R.right > R.left) {
+    const minTop = Math.min(L.top, R.top);
+    const maxBottom = Math.max(L.bottom, R.bottom);
+    const minLeft = Math.min(L.left, R.left);
+    const maxRight = Math.max(L.right, R.right);
+    // Horizontal split gap (side-by-side panes)
+    if (cy >= minTop && cy <= maxBottom && cx > L.right && cx < R.left) {
+      return cx < (L.right + R.left) / 2 ? "left" : "right";
+    }
+    // Vertical split gap (stacked panes)
+    if (cx >= minLeft && cx <= maxRight && cy > L.bottom && cy < R.top) {
+      return cy < (L.bottom + R.top) / 2 ? "left" : "right";
+    }
+  }
+  return null;
+}

@@ -82,6 +82,7 @@ import { FileInfoModal } from "./components/FileInfoModal";
 import { FileShelfBar } from "./components/FileShelfBar";
 import { FolderPickerModal } from "./components/FolderPickerModal";
 import { normalizeToLocalUri } from "./utils/browseUtils";
+import { resolveDropPaneFromPosition } from "./utils/filePaneHelpers";
 import {
   FilePane,
   type FilePaneMeshDevice,
@@ -686,6 +687,8 @@ const MainSpaceApp: React.FC = () => {
   const dirCacheRef = useRef<Map<string, { res: ListDirResponse; ts: number }>>(new Map());
   const loadNonceRef = useRef<{ left: number; right: number }>({ left: 0, right: 0 });
   const [externalDropSide, setExternalDropSide] = useState<"left" | "right" | null>(null);
+  const lastExternalDropSideRef = useRef<"left" | "right" | null>(null);
+  const [internalDragSide, setInternalDragSide] = useState<"left" | "right" | null>(null);
   const activePollSideRef = useRef<{ leftUri: string; rightUri: string }>({
     leftUri: "",
     rightUri: "",
@@ -3135,9 +3138,18 @@ const MainSpaceApp: React.FC = () => {
     [defaultConflict, defaultVerify, lang, loadDir, showToast, volumes]
   );
 
+  // Guarantee internal drag state resets if the user cancels with Esc or drops outside the window.
+  useEffect(() => {
+    if (internalDragSide === null) return;
+    const clear = () => setInternalDragSide(null);
+    window.addEventListener("dragend", clear);
+    return () => window.removeEventListener("dragend", clear);
+  }, [internalDragSide]);
+
   // Tauri v2 Native OS Drag-and-Drop -> directly copy dropped host files into hovered FilePass pane.
   useEffect(() => {
     if (activeApp !== "filepass") {
+      lastExternalDropSideRef.current = null;
       setExternalDropSide(null);
       return;
     }
@@ -3146,25 +3158,23 @@ const MainSpaceApp: React.FC = () => {
 
     let disposed = false;
     let unlisten: (() => void) | null = null;
+    const isWindows =
+      typeof navigator !== "undefined" &&
+      /win/i.test(navigator.platform || navigator.userAgent);
 
     const hitTestPane = (pos: { x: number; y: number } | undefined): "left" | "right" | null => {
-      if (!pos) return null;
-      const dpr = window.devicePixelRatio || 1;
-      const candidates: Array<[number, number]> = [
-        [pos.x, pos.y],
-        [pos.x / dpr, pos.y / dpr],
-      ];
-      for (const side of ["left", "right"] as const) {
-        const el = document.querySelector(`[data-filepass-pane="${side}"]`);
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        for (const [cx, cy] of candidates) {
-          if (cx >= rect.left && cx <= rect.right && cy >= rect.top && cy <= rect.bottom) {
-            return side;
-          }
-        }
-      }
-      return null;
+      const leftEl = document.querySelector('[data-filepass-pane="left"]');
+      const rightEl = document.querySelector('[data-filepass-pane="right"]');
+      return resolveDropPaneFromPosition({
+        position: pos,
+        panes: {
+          left: leftEl ? leftEl.getBoundingClientRect() : null,
+          right: rightEl ? rightEl.getBoundingClientRect() : null,
+        },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        dpr: window.devicePixelRatio || 1,
+        isWindows,
+      });
     };
 
     void (async () => {
@@ -3175,13 +3185,16 @@ const MainSpaceApp: React.FC = () => {
           const p = event.payload;
           if (p.type === "enter" || p.type === "over") {
             const sideHit = hitTestPane(p.position);
+            lastExternalDropSideRef.current = sideHit;
             setExternalDropSide(sideHit);
           } else if (p.type === "leave") {
+            lastExternalDropSideRef.current = null;
             setExternalDropSide(null);
           } else if (p.type === "drop") {
-            const sideHit = hitTestPane(p.position) ?? activeSide;
+            const sideHit = p.position ? hitTestPane(p.position) : lastExternalDropSideRef.current;
+            lastExternalDropSideRef.current = null;
             setExternalDropSide(null);
-            if (Array.isArray(p.paths) && p.paths.length > 0) {
+            if (sideHit && Array.isArray(p.paths) && p.paths.length > 0) {
               const targetUri =
                 sideHit === "left"
                   ? activePollSideRef.current.leftUri
@@ -3205,7 +3218,7 @@ const MainSpaceApp: React.FC = () => {
       disposed = true;
       if (unlisten) unlisten();
     };
-  }, [activeApp, activeSide, handleDirectDropCopy]);
+  }, [activeApp, handleDirectDropCopy]);
 
   const handleRevealUri = useCallback(
     async (uri: string) => {
@@ -4438,6 +4451,8 @@ const MainSpaceApp: React.FC = () => {
                       setContextMenu({ x: ev.clientX, y: ev.clientY, side: "left", entry })
                     }
                     externalDropActive={externalDropSide === "left"}
+                    internalDragSourceSide={internalDragSide}
+                    onInternalDragSideChange={setInternalDragSide}
                     onDropExternalUris={(sources, destDir) =>
                       void handleDirectDropCopy("left", sources, destDir)
                     }
@@ -4502,6 +4517,8 @@ const MainSpaceApp: React.FC = () => {
                       setContextMenu({ x: ev.clientX, y: ev.clientY, side: "right", entry })
                     }
                     externalDropActive={externalDropSide === "right"}
+                    internalDragSourceSide={internalDragSide}
+                    onInternalDragSideChange={setInternalDragSide}
                     onDropExternalUris={(sources, destDir) =>
                       void handleDirectDropCopy("right", sources, destDir)
                     }

@@ -1461,7 +1461,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-auth"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1486,7 +1486,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-core"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1494,7 +1494,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-daemon"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1529,7 +1529,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-ops"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1543,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-sign"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1564,7 +1564,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-sync"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-transfer"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1613,7 +1613,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vault"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1638,7 +1638,7 @@ dependencies = [
 
 [[package]]
 name = "filepass-vfs"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "anyhow",
  "bzip2-rs",
@@ -5416,7 +5416,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skillpass-space"
-version = "2.50.0"
+version = "2.50.1"
 dependencies = [
  "filepass-daemon",
  "serde",

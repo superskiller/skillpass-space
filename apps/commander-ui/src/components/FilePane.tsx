@@ -148,6 +148,8 @@ interface FilePaneProps {
   refreshingVolumes?: boolean;
   onDropFromOtherPane: (sourceUris: string[], destDirUri: string) => void;
   externalDropActive?: boolean;
+  internalDragSourceSide?: "left" | "right" | null;
+  onInternalDragSideChange?: (side: "left" | "right" | null) => void;
   onDropExternalUris?: (sourceUris: string[], destDirUri: string) => void;
   canBack?: boolean;
   canForward?: boolean;
@@ -245,6 +247,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
   refreshingVolumes = false,
   onDropFromOtherPane,
   externalDropActive = false,
+  internalDragSourceSide = null,
+  onInternalDragSideChange,
   onDropExternalUris,
   canBack = false,
   canForward = false,
@@ -504,7 +508,24 @@ export const FilePane: React.FC<FilePaneProps> = ({
     }
   };
 
-  const isDropActive = dragOver || externalDropActive;
+  const startEntryDrag = (e: React.DragEvent, entry: FileEntry) => {
+    const uris = selectedUris.has(entry.uri)
+      ? Array.from(selectedUris)
+      : [entry.uri];
+    e.dataTransfer.setData(
+      "application/x-filepass-uris",
+      JSON.stringify(uris)
+    );
+    e.dataTransfer.setData("application/x-filepass-side", side);
+    e.dataTransfer.effectAllowed = "copy";
+    onInternalDragSideChange?.(side);
+  };
+
+  const endEntryDrag = () => {
+    onInternalDragSideChange?.(null);
+  };
+
+  const isDropActive = (dragOver && internalDragSourceSide !== side) || externalDropActive;
 
   return (
     <section
@@ -512,12 +533,16 @@ export const FilePane: React.FC<FilePaneProps> = ({
       className={`pane ${active ? "pane-active" : ""} ${isDropActive ? "pane-drop" : ""}`}
       onMouseDown={onActivate}
       onDragEnter={(e) => {
+        if (internalDragSourceSide === side) return;
         e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
         dragDepthRef.current += 1;
         setDragOver(true);
       }}
       onDragOver={(e) => {
+        if (internalDragSourceSide === side) return;
         e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
         if (!dragOver) setDragOver(true);
       }}
       onDragLeave={() => {
@@ -530,6 +555,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
         e.preventDefault();
         dragDepthRef.current = 0;
         setDragOver(false);
+        onInternalDragSideChange?.(null);
         const raw = e.dataTransfer.getData("application/x-filepass-uris");
         const sourceSide = e.dataTransfer.getData("application/x-filepass-side");
         if (raw && sourceSide !== side) {
@@ -542,6 +568,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
           } catch {
             // ignore
           }
+        }
+        if (raw && sourceSide === side) {
+          return;
         }
         const uriList = e.dataTransfer.getData("text/uri-list");
         if (uriList && onDropExternalUris) {
@@ -1329,6 +1358,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
                   className={`pane-grid-card ${isCursor ? "cursor" : ""} ${
                     isSelected ? "selected" : ""
                   }`}
+                  draggable={!entry.uri.startsWith("archive://")}
+                  onDragStart={(e) => startEntryDrag(e, entry)}
+                  onDragEnd={endEntryDrag}
                   onClick={(e) => {
                     const orderedUris = filtered.map((x) => x.uri);
                     const ctrlOrMetaKey = e.metaKey || e.ctrlKey;
@@ -1501,16 +1533,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
                     transform: `translateY(${vRow.start}px)`,
                   }}
                   draggable={!entry.uri.startsWith("archive://")}
-                  onDragStart={(e) => {
-                    const uris = selectedUris.has(entry.uri)
-                      ? Array.from(selectedUris)
-                      : [entry.uri];
-                    e.dataTransfer.setData(
-                      "application/x-filepass-uris",
-                      JSON.stringify(uris)
-                    );
-                    e.dataTransfer.setData("application/x-filepass-side", side);
-                  }}
+                  onDragStart={(e) => startEntryDrag(e, entry)}
+                  onDragEnd={endEntryDrag}
                   onClick={(e) => {
                     const orderedUris = filtered.map((x) => x.uri);
                     const ctrlOrMetaKey = e.metaKey || e.ctrlKey;

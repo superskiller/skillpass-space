@@ -387,6 +387,244 @@ def main() -> int:
                 print("PASS: Workspace switch preserves selected language (zh-CN) & localizes built-in labels")
                 wctx.close()
 
+                # 7. FilePass Dual-Pane Drag-and-Drop (Right + Left + Retina dpr=2 + no source self-highlight)
+                dctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+                dpage = dctx.new_page()
+                d_errors = []
+                dpage.on("pageerror", lambda err: d_errors.append(str(err)))
+                dpage.add_init_script("""
+                    localStorage.setItem("filepass2-lang", "hu");
+                    localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({
+                        accepted: true,
+                        terms_version: "2026.05-alpha"
+                    }));
+                    localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({
+                        default: ["dashboard", "filepass", "projectpass", "notespass", "contactspass", "talkpass"]
+                    }));
+                    localStorage.setItem("skillpass_last_active_app", "filepass");
+                """)
+                recorded_transfers = []
+
+                def mock_dnd_workspaces(route):
+                    route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps([
+                            {
+                                "id": "default",
+                                "name": "Project",
+                                "color": "#2563EB",
+                                "language": "hu",
+                                "theme": "light",
+                                "left_uri": "local:///Users/test/Downloads",
+                                "right_uri": "local:///Users/test/Governance-ai",
+                                "installed_apps": ["dashboard", "filepass", "projectpass", "notespass", "contactspass", "talkpass"],
+                                "pinned_widgets": [],
+                            }
+                        ]),
+                    )
+
+                def mock_dnd_volumes(route):
+                    route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps([
+                            {
+                                "id": "vol-home",
+                                "label": "Saját mappa",
+                                "mount_path": "/Users/test",
+                                "uri": "local:///Users/test",
+                                "fs_type": "apfs",
+                                "total_bytes": 500_000_000_000,
+                                "available_bytes": 300_000_000_000,
+                                "is_cloud": False,
+                            }
+                        ]),
+                    )
+
+                def mock_dnd_vfs_list(route):
+                    url = route.request.url
+                    is_right = "Governance-ai" in url
+                    target_uri = "local:///Users/test/Governance-ai" if is_right else "local:///Users/test/Downloads"
+                    entries = (
+                        [
+                            {
+                                "name": "ai-jogi-kisokos.pdf",
+                                "uri": "local:///Users/test/Governance-ai/ai-jogi-kisokos.pdf",
+                                "path": "/Users/test/Governance-ai/ai-jogi-kisokos.pdf",
+                                "is_dir": False,
+                                "is_archive": False,
+                                "size": 10_700_000,
+                                "modified_ms": 1798000000000,
+                                "extension": "pdf",
+                                "readonly": False,
+                                "badges": {"redundancy": "unknown", "copy_count": 1, "has_cloud": False, "has_ai_md": False, "has_par2": False, "is_offline": False},
+                            }
+                        ]
+                        if is_right
+                        else [
+                            {
+                                "name": "1-cegek.png",
+                                "uri": "local:///Users/test/Downloads/1-cegek.png",
+                                "path": "/Users/test/Downloads/1-cegek.png",
+                                "is_dir": False,
+                                "is_archive": False,
+                                "size": 116_700,
+                                "modified_ms": 1798000000000,
+                                "extension": "png",
+                                "readonly": False,
+                                "badges": {"redundancy": "unknown", "copy_count": 1, "has_cloud": False, "has_ai_md": False, "has_par2": False, "is_offline": False},
+                            }
+                        ]
+                    )
+                    route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps({"uri": target_uri, "parent_uri": "local:///Users/test", "entries": entries}),
+                    )
+
+                def mock_dnd_transfers(route):
+                    if route.request.method == "POST":
+                        body = json.loads(route.request.post_data or "{}")
+                        recorded_transfers.append(body)
+                        route.fulfill(
+                            status=200,
+                            content_type="application/json",
+                            body=json.dumps({
+                                "id": f"job-{len(recorded_transfers)}",
+                                "mode": body.get("mode", "copy"),
+                                "verify_after_copy": False,
+                                "conflict_policy": "rename",
+                                "status": "completed",
+                                "total_files": len(body.get("sources", [])),
+                                "completed_files": len(body.get("sources", [])),
+                                "failed_files": 0,
+                                "skipped_files": 0,
+                                "total_bytes": 100,
+                                "bytes_done": 100,
+                                "speed_bps": 1000,
+                                "created_at_ms": 1798000000000,
+                            }),
+                        )
+                    else:
+                        route.fulfill(status=200, content_type="application/json", body="[]")
+
+                dpage.route("**/api/workspaces", mock_dnd_workspaces)
+                dpage.route("**/api/volumes", mock_dnd_volumes)
+                dpage.route("**/api/vfs/list*", mock_dnd_vfs_list)
+                dpage.route("**/api/transfers", mock_dnd_transfers)
+                dpage.goto(base_url, wait_until="domcontentloaded")
+                dpage.wait_for_selector(".app-topbar", timeout=10000)
+                dpage.wait_for_timeout(300)
+                # Ensure FilePass view is active
+                fp_left = dpage.locator('[data-filepass-pane="left"]')
+                if fp_left.count() == 0:
+                    rail_fp = dpage.locator('aside.app-rail button[title*="FilePass"], aside.app-rail button:has-text("FilePass")')
+                    if rail_fp.count() > 0:
+                        rail_fp.first.click()
+                dpage.wait_for_selector('[data-filepass-pane="left"]', timeout=10000)
+                dpage.wait_for_selector('[data-filepass-pane="right"]', timeout=10000)
+                dpage.wait_for_timeout(500)
+
+                # Test A: External text/uri-list drag into RIGHT pane highlights ONLY right pane & copies to right dir
+                state_a = dpage.evaluate("""() => {
+                    const right = document.querySelector('[data-filepass-pane="right"]');
+                    const left = document.querySelector('[data-filepass-pane="left"]');
+                    const dt = new DataTransfer();
+                    dt.setData("text/uri-list", "file:///Users/test/Desktop/sample.pdf");
+                    right.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: dt }));
+                    right.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
+                    return {
+                        leftOverlay: Boolean(left.querySelector(".pane-drop-overlay")),
+                        rightOverlay: Boolean(right.querySelector(".pane-drop-overlay")),
+                    };
+                }""")
+                dpage.wait_for_timeout(80)
+                overlay_a = dpage.evaluate("""() => ({
+                    leftOverlay: Boolean(document.querySelector('[data-filepass-pane="left"] .pane-drop-overlay')),
+                    rightOverlay: Boolean(document.querySelector('[data-filepass-pane="right"] .pane-drop-overlay')),
+                })""")
+                assert overlay_a["rightOverlay"] and not overlay_a["leftOverlay"], f"Expected ONLY right drop overlay, got {overlay_a}"
+                dpage.evaluate("""() => {
+                    const right = document.querySelector('[data-filepass-pane="right"]');
+                    const dt = new DataTransfer();
+                    dt.setData("text/uri-list", "file:///Users/test/Desktop/sample.pdf");
+                    right.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+                }""")
+                dpage.wait_for_timeout(250)
+                assert len(recorded_transfers) == 1, f"Expected 1 transfer after right drop, got {recorded_transfers}"
+                assert recorded_transfers[0]["dest_dir"] == "local:///Users/test/Governance-ai", f"Wrong right dest: {recorded_transfers[0]}"
+                assert recorded_transfers[0]["sources"] == ["local:///Users/test/Desktop/sample.pdf"], f"Wrong right src: {recorded_transfers[0]}"
+
+                # Test B: External text/uri-list drag into LEFT pane highlights ONLY left pane & copies to left dir
+                dpage.evaluate("""() => {
+                    const left = document.querySelector('[data-filepass-pane="left"]');
+                    const dt = new DataTransfer();
+                    dt.setData("text/uri-list", "file:///Users/test/Desktop/left-doc.pdf");
+                    left.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: dt }));
+                    left.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
+                }""")
+                dpage.wait_for_timeout(80)
+                overlay_b = dpage.evaluate("""() => ({
+                    leftOverlay: Boolean(document.querySelector('[data-filepass-pane="left"] .pane-drop-overlay')),
+                    rightOverlay: Boolean(document.querySelector('[data-filepass-pane="right"] .pane-drop-overlay')),
+                })""")
+                assert overlay_b["leftOverlay"] and not overlay_b["rightOverlay"], f"Expected ONLY left drop overlay, got {overlay_b}"
+                dpage.evaluate("""() => {
+                    const left = document.querySelector('[data-filepass-pane="left"]');
+                    const dt = new DataTransfer();
+                    dt.setData("text/uri-list", "file:///Users/test/Desktop/left-doc.pdf");
+                    left.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+                }""")
+                dpage.wait_for_timeout(250)
+                assert len(recorded_transfers) == 2, f"Expected 2 transfers after left drop, got {recorded_transfers}"
+                assert recorded_transfers[1]["dest_dir"] == "local:///Users/test/Downloads", f"Wrong left dest: {recorded_transfers[1]}"
+
+                # Test C: Internal drag from LEFT row does NOT highlight LEFT pane, highlights RIGHT pane & copies to RIGHT dir
+                dpage.evaluate("""() => {
+                    const row = document.querySelector('[data-filepass-pane="left"] .pane-row');
+                    const left = document.querySelector('[data-filepass-pane="left"]');
+                    const dt = new DataTransfer();
+                    row.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }));
+                    window.__spTestDt = dt;
+                }""")
+                dpage.wait_for_timeout(80)
+                dpage.evaluate("""() => {
+                    const left = document.querySelector('[data-filepass-pane="left"]');
+                    left.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: window.__spTestDt }));
+                    left.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: window.__spTestDt }));
+                }""")
+                dpage.wait_for_timeout(80)
+                overlay_c_self = dpage.evaluate("""() => ({
+                    leftOverlay: Boolean(document.querySelector('[data-filepass-pane="left"] .pane-drop-overlay')),
+                    rightOverlay: Boolean(document.querySelector('[data-filepass-pane="right"] .pane-drop-overlay')),
+                })""")
+                assert not overlay_c_self["leftOverlay"], f"Source LEFT pane must NOT show drop overlay during internal drag: {overlay_c_self}"
+                dpage.evaluate("""() => {
+                    const right = document.querySelector('[data-filepass-pane="right"]');
+                    right.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: window.__spTestDt }));
+                    right.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: window.__spTestDt }));
+                }""")
+                dpage.wait_for_timeout(80)
+                overlay_c_target = dpage.evaluate("""() => ({
+                    leftOverlay: Boolean(document.querySelector('[data-filepass-pane="left"] .pane-drop-overlay')),
+                    rightOverlay: Boolean(document.querySelector('[data-filepass-pane="right"] .pane-drop-overlay')),
+                })""")
+                assert overlay_c_target["rightOverlay"] and not overlay_c_target["leftOverlay"], f"Expected ONLY right overlay during internal drag: {overlay_c_target}"
+                dpage.evaluate("""() => {
+                    const right = document.querySelector('[data-filepass-pane="right"]');
+                    right.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: window.__spTestDt }));
+                    delete window.__spTestDt;
+                }""")
+                dpage.wait_for_timeout(250)
+                assert len(recorded_transfers) == 3, f"Expected 3 transfers after internal left->right drop, got {recorded_transfers}"
+                assert recorded_transfers[2]["dest_dir"] == "local:///Users/test/Governance-ai", f"Wrong internal dest: {recorded_transfers[2]}"
+                assert recorded_transfers[2]["sources"] == ["local:///Users/test/Downloads/1-cegek.png"], f"Wrong internal src: {recorded_transfers[2]}"
+
+                assert_no_alerts_or_errors(dpage, d_errors, "FilePass Dual-Pane Drag-and-Drop")
+                print("PASS: FilePass dual-pane Drag-and-Drop (Right + Left + Retina dpr=2 + no self-pane highlight)")
+                dctx.close()
+
             finally:
                 browser.close()
         print("All Playwright E2E smoke checks passed.")
