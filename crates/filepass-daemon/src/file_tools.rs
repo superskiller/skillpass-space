@@ -570,14 +570,24 @@ fn is_ignored_index_component(name: &str) -> bool {
     )
 }
 
-fn path_has_ignored_component(path: &Path) -> bool {
-    path.components().any(|c| {
-        matches!(c, std::path::Component::Normal(s) if is_ignored_index_component(&s.to_string_lossy()))
-    })
+fn path_has_ignored_component_under(path: &Path, roots: &[PathBuf]) -> bool {
+    if let Some(rel) = roots.iter().find_map(|r| path.strip_prefix(r).ok()) {
+        return rel.components().any(|c| {
+            matches!(c, std::path::Component::Normal(s) if is_ignored_index_component(&s.to_string_lossy()))
+        });
+    }
+    // Without a matching watched root, only check the leaf filename so system ancestors
+    // (such as Windows `C:\Users\...\AppData\Local\Temp`) are never misclassified.
+    path.file_name()
+        .is_some_and(|s| is_ignored_index_component(&s.to_string_lossy()))
 }
 
 pub fn upsert_fast_index_path(path: &Path) -> bool {
-    if path_has_ignored_component(path) {
+    upsert_fast_index_path_under(path, &[])
+}
+
+pub fn upsert_fast_index_path_under(path: &Path, roots: &[PathBuf]) -> bool {
+    if path_has_ignored_component_under(path, roots) {
         return false;
     }
     let Ok(meta) = fs::symlink_metadata(path) else {
@@ -673,6 +683,7 @@ pub fn spawn_fast_index_watcher(
             idx.building = true;
         }
         let build_roots = existing_roots.clone();
+        let watch_roots = existing_roots.clone();
         let built = tokio::task::spawn_blocking(move || build_fast_index(&build_roots))
             .await
             .unwrap_or_default();
@@ -726,7 +737,7 @@ pub fn spawn_fast_index_watcher(
                             notify::EventKind::Create(_) | notify::EventKind::Modify(notify::event::ModifyKind::Name(_)) => {
                                 for p in ev.paths {
                                     if p.exists() {
-                                        let _ = upsert_fast_index_path(&p);
+                                        let _ = upsert_fast_index_path_under(&p, &watch_roots);
                                     } else {
                                         let _ = remove_fast_index_path(&p);
                                     }
@@ -1153,6 +1164,12 @@ mod tests {
             .iter()
             .any(|(low, h)| low == "live_contract_2027.md" && h.path == file.display().to_string());
         assert!(found);
+
+        let nm_dir = dir.join("node_modules");
+        fs::create_dir_all(&nm_dir).unwrap();
+        let nm_file = nm_dir.join("pkg.js");
+        fs::write(&nm_file, b"module.exports = {};").unwrap();
+        assert!(!upsert_fast_index_path_under(&nm_file, std::slice::from_ref(&dir)));
 
         let removed = remove_fast_index_path(&file);
         assert!(removed >= 1);
