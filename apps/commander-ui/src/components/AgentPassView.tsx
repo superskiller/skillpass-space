@@ -2004,6 +2004,36 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
 
         {tab === "governance" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div
+              className="prj-overview-card"
+              style={{
+                marginBottom: 0,
+                borderLeft: "3px solid #2563eb",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 8,
+              }}
+            >
+              <div>
+                <strong style={{ fontSize: 13 }}>
+                  {tr(
+                    "Corporate Agent Passport (7 pillér · AGENT-GOV 360 v4.1)",
+                    "Corporate Agent Passport (7 pillars · AGENT-GOV 360 v4.1)"
+                  )}
+                </strong>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+                  {tr(
+                    "Új agentek SANDBOX_READONLY módban indulnak; A3/A4/ACTIVE emelés előtt publikált Passport szükséges.",
+                    "New agents start in SANDBOX_READONLY; a published Passport is required before A3/A4/ACTIVE."
+                  )}
+                </div>
+              </div>
+              <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 6, background: "#fffbeb", border: "1px solid #fcd34d", color: "#b45309" }}>
+                {"OBSERVE_ONLY · LEGACY_MIGRATION"}
+              </span>
+            </div>
             <AgentShieldPanel
               mode="full"
               agents={agents}

@@ -50,6 +50,7 @@ pub(crate) mod contacts_crm;
 pub mod diagnostics;
 pub(crate) mod ecc_memory;
 pub(crate) mod ecc_shield;
+pub(crate) mod gov;
 pub(crate) mod file_tools;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
@@ -1245,6 +1246,7 @@ fn build_router_and_state(
         .route("/api/cleanpass/trash", get(cleanpass::trash_status_handler))
         .route("/api/cleanpass/trash/empty", post(cleanpass::trash_empty_handler))
         .route("/api/cleanpass/trash/restore", post(cleanpass::trash_restore_handler))
+        .merge(gov::gov_router())
         .route(
             "/api/remote/permissions/request",
             post(suite::remote_request_permission_handler),
@@ -7344,7 +7346,7 @@ async fn updates_rollback_delete_handler(
     Json(serde_json::json!({ "ok": removed })).into_response()
 }
 
-fn is_store_managed_build() -> bool {
+pub(crate) fn is_store_managed_build() -> bool {
     if cfg!(any(target_os = "android", target_os = "ios")) {
         return true;
     }

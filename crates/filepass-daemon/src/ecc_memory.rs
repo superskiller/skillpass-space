@@ -276,15 +276,41 @@ pub async fn brain_instincts_list_handler(
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CreateInstinctHttpReq {
+    #[serde(flatten)]
+    pub inner: CreateInstinctReq,
+    #[serde(default)]
+    pub source_session_id: String,
+    #[serde(default)]
+    pub source_event_id: String,
+}
+
 pub async fn brain_instincts_create_handler(
     State(state): State<AppState>,
-    Json(req): Json<CreateInstinctReq>,
+    Json(req): Json<CreateInstinctHttpReq>,
 ) -> Response {
-    if let Err(resp) = validate_memory_safety(&req.trigger_pattern, &req.action_guidance) {
+    if (!req.source_session_id.trim().is_empty()
+        && state.vault.is_red_bin_quarantined(&req.source_session_id))
+        || (!req.source_event_id.trim().is_empty()
+            && state.vault.is_red_bin_quarantined(&req.source_event_id))
+        || state
+            .vault
+            .has_any_open_red_bin_for_system(&req.inner.project_id)
+    {
+        return crate::gov::gov_problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "gov_red_bin_quarantined",
+            "AI Red Bin quarantine blocks instinct creation",
+            "Karanténozott (AI Red Bin) munkamenetből vagy projektből tilos brain_instincts tanítást kinyerni.",
+        );
+    }
+    if let Err(resp) = validate_memory_safety(&req.inner.trigger_pattern, &req.inner.action_guidance) {
         return resp;
     }
     let vault = state.vault.clone();
-    match tokio::task::spawn_blocking(move || vault.create_or_merge_instinct(&req)).await {
+    let inner = req.inner;
+    match tokio::task::spawn_blocking(move || vault.create_or_merge_instinct(&inner)).await {
         Ok(Ok(item)) => {
             record_audit_event(
                 &state,
@@ -430,6 +456,14 @@ pub async fn brain_instincts_extract_handler(
     body: Option<Json<ExtractInstinctsReq>>,
 ) -> Response {
     let req = body.map(|Json(b)| b).unwrap_or_default();
+    if state.vault.has_any_open_red_bin_for_system(&req.project_id) {
+        return crate::gov::gov_problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "gov_red_bin_quarantined",
+            "AI Red Bin quarantine blocks instinct extraction",
+            "Nyitott AI Red Bin karantén rekord miatt az automatikus instinct kinyerés blokkolva van.",
+        );
+    }
     let base_dir = updater_base_dir(&state);
     let risk_events = load_risk_events(&base_dir);
     let vault = state.vault.clone();

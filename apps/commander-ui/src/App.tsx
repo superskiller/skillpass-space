@@ -38,7 +38,9 @@ import {
   Plug,
   Plus,
   RefreshCw,
+  Scale,
   Settings,
+  Shield,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -194,6 +196,12 @@ const AnonimPassView = lazy(() =>
 );
 const CleanPassView = lazy(() =>
   import("./components/CleanPassView").then((m) => ({ default: m.CleanPassView }))
+);
+const GovPassView = lazy(() =>
+  import("./components/GovPassView").then((m) => ({ default: m.GovPassView }))
+);
+const LegalPassView = lazy(() =>
+  import("./components/LegalPassView").then((m) => ({ default: m.LegalPassView }))
 );
 const SignPassView = lazy(() =>
   import("./components/SignPassView").then((m) => ({ default: m.SignPassView }))
@@ -3906,6 +3914,24 @@ const MainSpaceApp: React.FC = () => {
         run: () => setActiveApp("cleanpass"),
       },
       {
+        id: "cmd-app-govpass",
+        title: tr(
+          "GovPass — AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport",
+          "GovPass — AGENT-GOV 360 v4.1, AI Inventory & 7-pillar Passport"
+        ),
+        category: "App",
+        run: () => setActiveApp("govpass"),
+      },
+      {
+        id: "cmd-app-legalpass",
+        title: tr(
+          "LegalPass — AI-jogi kisokos, Metadata Scrubber & Art. 50 Stúdió",
+          "LegalPass — AI Legal Guide, Metadata Scrubber & Art. 50 Studio"
+        ),
+        category: "App",
+        run: () => setActiveApp("legalpass"),
+      },
+      {
         id: "cmd-app-signpass",
         title: tr(
           "SignPass — E-Aláírás (0 Ft Digital ID, Adobe Sign, DÁP/QTSP, ProjectPass Kanban)",
@@ -5221,6 +5247,21 @@ const MainSpaceApp: React.FC = () => {
                 />
               )}
 
+              {activeApp === "govpass" && (
+                <GovPassView
+                  isMobile={isMobile}
+                  onOpenLegalPass={() => setActiveApp("legalpass")}
+                  onShowToast={showToast}
+                />
+              )}
+
+              {activeApp === "legalpass" && (
+                <LegalPassView
+                  isMobile={isMobile}
+                  onShowToast={showToast}
+                />
+              )}
+
               {activeApp === "anonimpass" && (
                 <AnonimPassView
                   isMobile={isMobile}
@@ -5393,6 +5434,8 @@ const MainSpaceApp: React.FC = () => {
           brainpass: { label: "BrainPass", icon: <Brain size={18} /> },
           anonimpass: { label: "AnonimPass", icon: <EyeOff size={18} /> },
           cleanpass: { label: "CleanPass", icon: <Sparkles size={18} /> },
+          govpass: { label: "GovPass", icon: <Shield size={18} /> },
+          legalpass: { label: "LegalPass", icon: <Scale size={18} /> },
           webpass: { label: "WebPass", icon: <Globe size={18} /> },
           drives: { label: "DrivePass", icon: <Disc3 size={18} /> },
           sync: { label: t("shell.sync"), icon: <RefreshCw size={18} /> },
@@ -5810,6 +5853,28 @@ const MainSpaceApp: React.FC = () => {
               >
                 <Sparkles size={16} />
                 <span>{"CleanPass"}</span>
+              </button>
+              <button
+                data-mobile-app="govpass"
+                className={activeApp === "govpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("govpass");
+                }}
+              >
+                <Shield size={16} />
+                <span>{"GovPass"}</span>
+              </button>
+              <button
+                data-mobile-app="legalpass"
+                className={activeApp === "legalpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("legalpass");
+                }}
+              >
+                <Scale size={16} />
+                <span>{"LegalPass"}</span>
               </button>
               <button
                 data-mobile-app="signpass"

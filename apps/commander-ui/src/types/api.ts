@@ -1507,6 +1507,8 @@ export type SpaceAppId =
   | "brainpass"
   | "anonimpass"
   | "cleanpass"
+  | "govpass"
+  | "legalpass"
   | "webpass"
   | "drives"
   | "sync"

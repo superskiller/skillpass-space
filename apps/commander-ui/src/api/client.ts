@@ -663,7 +663,7 @@ function parseProxyError(res: DaemonProxyResponse): string {
   return res.body || `HTTP ${res.status}`;
 }
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const hasTauri = typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
 
   if (activeTransport === "tauri-ipc" && hasTauri) {

@@ -23,6 +23,7 @@ pub use suite::*;
 pub mod contacts_crm;
 pub use contacts_crm::*;
 pub mod ecc;
+pub mod gov;
 pub use ecc::*;
 
 use anyhow::{Context, Result, bail};
@@ -623,6 +624,7 @@ impl VaultManager {
         init_brain_schema(&conn)?;
         init_anonim_schema(&conn)?;
         init_ecc_schema(&conn)?;
+        gov::init_gov_schema(&conn)?;
 
         let prefs_path = vault_dir.join("vault-prefs.json");
         let prefs: VaultPrefsFile = fs::read_to_string(&prefs_path)

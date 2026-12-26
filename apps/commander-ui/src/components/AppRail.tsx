@@ -28,6 +28,8 @@ import {
   Package,
   Plug,
   RefreshCw,
+  Scale,
+  Shield,
   ShieldCheck,
   Sparkles,
   Star,
@@ -179,6 +181,8 @@ export const AppRail: React.FC<AppRailProps> = ({
     brainpass: "SkillPass · BrainPass",
     anonimpass: "SkillPass · AnonimPass",
     cleanpass: "SkillPass · CleanPass",
+    govpass: "SkillPass · GovPass",
+    legalpass: "SkillPass · LegalPass",
     webpass: tr("SkillPass · WebPass Böngésző", "SkillPass · WebPass Browser"),
     hub: "SkillPass · Space Hub",
   };
@@ -380,6 +384,18 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("CleanPass (Tárhelytisztító, Build Cache & Böngésző karbantartó)", "CleanPass (Disk Cleaner, Build Caches & Browser Maintenance)"),
       icon: <Sparkles size={18} />,
       onClick: () => onSelectApp("cleanpass"),
+    },
+    govpass: {
+      label: "GovPass",
+      title: tr("GovPass (AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport)", "GovPass (AGENT-GOV 360 v4.1, AI Inventory & 7-pillar Passport)"),
+      icon: <Shield size={18} />,
+      onClick: () => onSelectApp("govpass"),
+    },
+    legalpass: {
+      label: "LegalPass",
+      title: tr("LegalPass (AI-jogi kisokos, Metadata Scrubber & Art. 50 Stúdió)", "LegalPass (AI Legal Guide, Metadata Scrubber & Art. 50 Studio)"),
+      icon: <Scale size={18} />,
+      onClick: () => onSelectApp("legalpass"),
     },
     signpass: {
       label: "SignPass",

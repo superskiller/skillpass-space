@@ -1231,6 +1231,10 @@
     "1. Dokumentum",
     "Core UI"
   ],
+  "1. Does it contain names, emails, phone numbers, or IDs?": [
+    "1. Van-e benne név, e-mail, telefonszám vagy egyedi azonosító?",
+    "Core UI"
+  ],
   "1. FilePass & EditPass IDE — Fast File Ops & Multi-Tab Editor": [
     "1. FilePass & EditPass IDE — Gyors fájlkezelés és profi szerkesztés",
     "Core UI"
@@ -1367,6 +1371,10 @@
     "2. Early Alpha — Saját felelősségre használható",
     "SpaceDeck & Store"
   ],
+  "2. Is it covered by trade secret, NDA, or sectoral secrecy?": [
+    "2. Védett-e üzleti titok, NDA vagy ágazati titok (Eüak./Üttv./Hpt.) által?",
+    "Core UI"
+  ],
   "2. Paste partner's Answer code...": [
     "2. Illeszd be a másik fél Answer kódját...",
     "Core UI"
@@ -1495,6 +1503,10 @@
     "3. Általános Szerződési Feltételek (ÁSZF)",
     "SpaceDeck & Store"
   ],
+  "3. Whose copyright / subscription source is it?": [
+    "3. Kinek a szerzői joga / előfizetéses forrása?",
+    "Core UI"
+  ],
   "3/3 BLAKE3": [
     "3/3 BLAKE3 hash",
     "DrivePass"
@@ -1526,6 +1538,14 @@
   "3rd reference language": [
     "3. referencia nyelv",
     "Settings & Auth"
+  ],
+  "4 quick checks before pasting into AI": [
+    "4 gyors kérdés mielőtt bemásolod az AI-ba",
+    "Core UI"
+  ],
+  "4. Is the output reversible, and who reviews it as a human?": [
+    "4. Visszafordítható-e a kimenet, és ki hagyja jóvá emberként?",
+    "Core UI"
   ],
   "4. Preview & Complete": [
     "4. Előnézet & Aláírás",
@@ -1575,9 +1595,21 @@
     "7 nap",
     "Core UI"
   ],
+  "7-pillar Passport published and locked!": [
+    "7-pilléres Passport publikálva és zárolva!",
+    "Core UI"
+  ],
+  "72 Controls": [
+    "72 Kontroll",
+    "Core UI"
+  ],
   "7d": [
     "7 nap",
     "SpaceHub"
+  ],
+  "8-block Log": [
+    "8-blokkos Napló",
+    "Core UI"
   ],
   "A": [
     "É",
@@ -1742,6 +1774,10 @@
   "Active ONLY after verified cryptographic remote attestation (AMD SEV-SNP / Intel TDX / NVIDIA CC quote + reproducible hash + ML-KEM-768 key release). Never send confidential data without valid attestation.": [
     "Kizárólag sikeres kriptográfiai távoli attestáció (AMD SEV-SNP / Intel TDX / NVIDIA CC Quote + reprodukálható hash + ML-KEM-768 kulcs-felszabadítás) után aktív. Attestáció nélkül TILOS bizalmas adatot küldeni.",
     "QueuePass"
+  ],
+  "Active Passports": [
+    "Aktív Passportok",
+    "Core UI"
   ],
   "Active profile: {0}": [
     "Aktív profil: {0}",
@@ -1979,6 +2015,10 @@
     "Hozzáadás a Gyűjtőpolchoz{0}",
     "Core UI"
   ],
+  "Add your first AI agent in SANDBOX_READONLY mode, then publish a 7-pillar Passport.": [
+    "Vedd fel az első AI-agentet SANDBOX_READONLY módban, majd publikálj 7-pilléres Passportot.",
+    "Core UI"
+  ],
   "added": [
     "új",
     "DrivePass"
@@ -2143,6 +2183,14 @@
     "Agent Workflowk (Hogyan dolgoznak)",
     "AgentPass"
   ],
+  "AGENT-GOV 360 v4.1 · AI Inventory, Corporate Agent Passport & 72 Controls": [
+    "AGENT-GOV 360 v4.1 · AI-leltár, Corporate Agent Passport & 72 kontroll",
+    "Core UI"
+  ],
+  "AGENT-GOV 360 v4.1: AI inventory, 7-pillar Corporate Agent Passport, U27 & 72 controls": [
+    "AGENT-GOV 360 v4.1: AI-leltár, 7-pilléres Corporate Agent Passport, U27 & 72 kontroll",
+    "Core UI"
+  ],
   "AgentPass & Built-in MCP": [
     "AgentPass & Beépített MCP",
     "Settings & Auth"
@@ -2279,6 +2327,14 @@
     "AI JSON alkalmazva: {0} új fordítás beillesztve ({1} kihagyva). Ne felejts el Menteni!",
     "Settings & Auth"
   ],
+  "AI Legal Guide Core · 3-color light, 8-block log, RAG rights, Metadata Scrubber & Art. 50 Studio": [
+    "AI-jogi kisokos Core · 3-színű lámpa, 8-blokkos napló, RAG jogok, Metadata Scrubber & Art. 50 Stúdió",
+    "Core UI"
+  ],
+  "AI Legal Guide Core: 3-color light, 8-block log, RAG rights, Metadata Scrubber & Art. 50 Studio": [
+    "AI-jogi kisokos Core: 3-színű lámpa, 8-blokkos napló, RAG jogok, Metadata Scrubber & Art. 50 Stúdió",
+    "Core UI"
+  ],
   "AI Model & Quota": [
     "AI Modell & Token Limit",
     "Core UI"
@@ -2307,6 +2363,10 @@
     "AI keret:",
     "ContactsPass"
   ],
+  "AI Red Bin Quarantine": [
+    "AI Red Bin karantén",
+    "Core UI"
+  ],
   "AI Research & Learning DB": [
     "AI Kutató & Tanuló Adatbázis",
     "Core UI"
@@ -2325,6 +2385,14 @@
   ],
   "AI summary (not legal advice): always review the full original document before signing. AI agents cannot sign on your behalf.": [
     "AI összefoglaló (nem jogi tanácsadás): aláírás előtt mindig olvasd el a teljes eredeti dokumentumot! AI agent nem írhat alá helyetted.",
+    "Core UI"
+  ],
+  "AI system registered (SANDBOX_READONLY).": [
+    "AI rendszer felvéve (SANDBOX_READONLY).",
+    "Core UI"
+  ],
+  "AI systems:": [
+    "AI-rendszerek:",
     "Core UI"
   ],
   "AI Translation Assistant (Batch JSON)": [
@@ -2382,6 +2450,10 @@
   "All ({0})": [
     "Mind ({0})",
     "DrivePass"
+  ],
+  "All (72)": [
+    "Összes (72)",
+    "Core UI"
   ],
   "All (AND)": [
     "Mind (ÉS)",
@@ -2559,6 +2631,10 @@
     "Felügyelet nélküli (PIN) hozzáférés engedélyezése",
     "Settings & Auth"
   ],
+  "allow_training_use = 0": [
+    "allow_training_use = 0",
+    "Core UI"
+  ],
   "Allowed AI Agents": [
     "Engedélyezett AI Agentek",
     "Core UI"
@@ -2614,6 +2690,10 @@
   "Always pass": [
     "Mindig áthalad",
     "AutoPass"
+  ],
+  "Always writes a *.scrubbed.* copy; preserves C2PA / AudioSeal / Art. 50 provenance markers.": [
+    "Mindig új *.scrubbed.* másolatot készít; a C2PA / AudioSeal / Art. 50 eredetjelöléseket kötelezően megőrzi.",
+    "Core UI"
   ],
   "Amazon S3 Web Setup (AWS IAM & S3 Console)": [
     "Amazon S3 beállítás weben (AWS IAM & S3 Console)",
@@ -2974,6 +3054,10 @@
   "Arrow": [
     "Nyíl",
     "ScreenPass"
+  ],
+  "Art. 50 Studio": [
+    "Art. 50 Stúdió",
+    "Core UI"
   ],
   "Ask {0} AI agent...": [
     "Kérdezd {0} AI agentet...",
@@ -3583,6 +3667,10 @@
     "Zéró nyers-adat szivárgás",
     "QueuePass"
   ],
+  "Block 1: Purpose": [
+    "1. blokk: Cél",
+    "Core UI"
+  ],
   "Block:": [
     "Méret:",
     "Core UI"
@@ -3710,6 +3798,10 @@
   "BrainPass Knowledge Base Docs": [
     "BrainPass tudásbázis dokumentumok",
     "ContactsPass"
+  ],
+  "BrainPass RAG Source Rights (Anti-Oracle Active)": [
+    "BrainPass RAG Forrásnapló (Anti-Oracle aktív)",
+    "Core UI"
   ],
   "Branch #{0}": [
     "Ág #{0}",
@@ -4591,6 +4683,14 @@
     "Türkçe klónozása",
     "Settings & Auth"
   ],
+  "Clone to New Version": [
+    "Klónozás új verzióhoz",
+    "Core UI"
+  ],
+  "Cloned as new version.": [
+    "Klónozva új verzióként.",
+    "Core UI"
+  ],
   "Close": [
     "Bezárás",
     "ClipPass"
@@ -4758,6 +4858,10 @@
   "Code (`code`)": [
     "Kód (`kód`)",
     "NotesPass"
+  ],
+  "Code (e.g. AG-01)": [
+    "Kód (pl. AG-01)",
+    "Core UI"
   ],
   "Code & document studio with Git and AI tools": [
     "Kód- és dokumentumstúdió Git és AI asszisztenssel",
@@ -5747,6 +5851,10 @@
     "Fizikai / Logikai",
     "Core UI"
   ],
+  "Corporate Agent Passport (7 pillars · AGENT-GOV 360 v4.1)": [
+    "Corporate Agent Passport (7 pillér · AGENT-GOV 360 v4.1)",
+    "AgentPass"
+  ],
   "Corporate Vault Brain · Anonymized Markdown index, PII key-pair rehydration & Agent scopes": [
     "Vállalati Vault Agy · Anonimizált Markdown index, PII kulcspár-visszafejtés & Agent jogosultság",
     "Core UI"
@@ -5893,6 +6001,14 @@
   ],
   "Create new task": [
     "Új feladat felvétele",
+    "Core UI"
+  ],
+  "Create one from the AI Inventory tab.": [
+    "Hozz létre egyet az AI-leltár fülön.",
+    "Core UI"
+  ],
+  "Create Passport": [
+    "Passport létrehozása",
     "Core UI"
   ],
   "Create project + add task": [
@@ -6355,6 +6471,10 @@
     "Adatok és alkalmazások",
     "Settings & Auth"
   ],
+  "Data & Model Pack": [
+    "Adat & Modell Csomag",
+    "Core UI"
+  ],
   "Data controller / company": [
     "Adatkezelő neve / cég",
     "Core UI"
@@ -6401,6 +6521,14 @@
   ],
   "Decision": [
     "Döntés",
+    "Core UI"
+  ],
+  "Decision log saved (locked).": [
+    "Döntési napló rögzítve (zárolva).",
+    "Core UI"
+  ],
+  "Decision title": [
+    "Döntés címe",
     "Core UI"
   ],
   "Declined / Void": [
@@ -7843,6 +7971,10 @@
     "E-mail link + egyszeri OTP kulcs",
     "Core UI"
   ],
+  "Email mailbox (P4)": [
+    "E-mail postafiók (P4)",
+    "Core UI"
+  ],
   "Embedded trusted ecosystem & web browser frame": [
     "Beágyazott biztonságos ökoszisztéma- és web-böngésző keret",
     "Core UI"
@@ -8059,6 +8191,10 @@
     "Automatikus PII titokkitakarás",
     "AgentPass"
   ],
+  "Enforcement:": [
+    "Végrehajtás:",
+    "Core UI"
+  ],
   "Enforces outbound network rules. In Local-Only (Air-Gapped) mode, completely blocks external internet traffic.": [
     "Ellenőrzi a kimenő hálózati kéréseket. Local-Only (Air-Gapped) módban 100%-ban blokkolja a külső internetes kommunikációt.",
     "Core UI"
@@ -8231,6 +8367,10 @@
     "EU / Offline",
     "Settings & Auth"
   ],
+  "EU & Hungarian Regulatory Status (2026-12-26)": [
+    "EU és magyar jogi időállapot (2026-12-26)",
+    "Core UI"
+  ],
   "EU AI Act Art. 50 disclosure: You are interacting with an AI voice system. Verify critical outputs with human review.": [
     "EU AI Act 50. cikk szerinti tájékoztatás: mesterséges intelligencia alapú hangrendszerrel kommunikálsz. A kimenetek pontosságát emberi ellenőrzéssel erősítsd meg.",
     "Core UI"
@@ -8238,6 +8378,10 @@
   "EU AI Act Art. 50 Greeting": [
     "EU AI Act 50. cikk köszöntő",
     "TalkPass & AI"
+  ],
+  "EU AI Act Art. 50 Transparency Studio": [
+    "EU AI Act Art. 50 Transzparencia Stúdió",
+    "Core UI"
   ],
   "EU Cosmos · Zero Big-Tech": [
     "EU Cosmos · 0 Big-Tech",
@@ -8353,6 +8497,14 @@
   ],
   "Everywhere": [
     "Mindenhol",
+    "Core UI"
+  ],
+  "Evidence Coverage": [
+    "Bizonyíték lefedettség",
+    "Core UI"
+  ],
+  "Evidence vault items:": [
+    "A bizonyítéktár száma:",
     "Core UI"
   ],
   "Exceeds maximum total size ({0}).": [
@@ -8683,6 +8835,10 @@
     "Webes parancsok lekérése",
     "DrivePass"
   ],
+  "Fictional Example Generator (offline)": [
+    "Fiktív példa generátor (offline)",
+    "Core UI"
+  ],
   "Field label...": [
     "Mező neve (pl. Hitelkeret)...",
     "Core UI"
@@ -8870,6 +9026,10 @@
   "files uploaded": [
     "fájl feltöltve",
     "Settings & Auth"
+  ],
+  "Filter by code or title...": [
+    "Keresés kódra vagy névre...",
+    "Core UI"
   ],
   "Filter by Company": [
     "Cég szerinti szűrés",
@@ -9375,6 +9535,10 @@
     "Teljes Offline mód aktív: a felhőszinkron kéréseket a helyi tűzfal automatikusan blokkolja.",
     "Settings & Auth"
   ],
+  "Full path (.xlsx, .docx, .pptx, .jpg, .png, .pdf)": [
+    "Teljes útvonal (.xlsx, .docx, .pptx, .jpg, .png, .pdf)",
+    "Core UI"
+  ],
   "Full Remote Control": [
     "Teljes irányítás bárhol",
     "OrganigramPass"
@@ -9418,6 +9582,10 @@
   "Gate 5: Data leak / Anti-Exfiltration static audit": [
     "Gate 5: Adatszivárgás / Anti-Exfiltration statikus audit",
     "SpaceDeck & Store"
+  ],
+  "Gates (G0–G7)": [
+    "Kapuk (G0–G7)",
+    "Core UI"
   ],
   "Gateway Send URL": [
     "Gateway Webhook / Send URL",
@@ -9479,6 +9647,10 @@
     "Csomag generálása",
     "Core UI"
   ],
+  "Generate Fictional Example": [
+    "Fiktivizálás",
+    "Core UI"
+  ],
   "Generate Free Digital ID": [
     "Új 0 Ft Digital ID generálása",
     "Core UI"
@@ -9486,6 +9658,10 @@
   "Generate New 12-Digit Code": [
     "Új 12 számjegyű kód létrehozása",
     "RemotePass"
+  ],
+  "Generate Provenance": [
+    "Jelölés generálása",
+    "Core UI"
   ],
   "Generate sp-partner:// Invite": [
     "sp-partner:// meghívó generálása",
@@ -9579,6 +9755,26 @@
     "Jogosultság & Jóváhagyás",
     "AgentPass"
   ],
+  "Governance & Owners Pack": [
+    "Irányítás & Felelősök Csomag",
+    "Core UI"
+  ],
+  "Governance, registry, and evidence software; does not constitute legal advice or notified body certification.": [
+    "Irányítási, nyilvántartási és bizonyítékkezelő szoftver; nem minősül ügyvédi tanácsnak vagy bejelentett szervezet (notified body) általi tanúsításnak.",
+    "Core UI"
+  ],
+  "GovPass — AGENT-GOV 360 v4.1, AI Inventory & 7-pillar Passport": [
+    "GovPass — AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport",
+    "Core UI"
+  ],
+  "GovPass (AGENT-GOV 360 v4.1, AI Inventory & 7-pillar Passport)": [
+    "GovPass (AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport)",
+    "Core UI"
+  ],
+  "govpass governance compliance agent passport u27 eu ai act rdpa": [
+    "govpass irányítás megfelelőség agent passport u27 eu ai act rdpa",
+    "Core UI"
+  ],
   "GPU / AI": [
     "GPU / AI Gyorsító",
     "Core UI"
@@ -9633,6 +9829,10 @@
   ],
   "Green = Local LAN": [
     "Zöld = Helyi hálózat (LAN)",
+    "Core UI"
+  ],
+  "Green Light (try)": [
+    "Zöld lámpa (próba)",
     "Core UI"
   ],
   "Grid": [
@@ -10635,6 +10835,10 @@
     "Integrált GPU",
     "Core UI"
   ],
+  "Integrity:": [
+    "Integritás:",
+    "Core UI"
+  ],
   "Integrity: {0} · Entries: {1} · BLAKE3 head: {2}": [
     "Állapot: {0} · Bejegyzések: {1} · BLAKE3 fej: {2}",
     "Settings & Auth"
@@ -10693,6 +10897,14 @@
   ],
   "Invalid PSD file (header too short).": [
     "Érvénytelen PSD fájl (túl rövid fejléc).",
+    "Core UI"
+  ],
+  "Inventory & Passport Pack": [
+    "Leltár & Passport Csomag",
+    "Core UI"
+  ],
+  "Inventory & R-D-P-A": [
+    "AI-leltár & R-D-P-A",
     "Core UI"
   ],
   "Inventory stays local unless explicitly opted in.": [
@@ -11133,6 +11345,22 @@
   ],
   "Legal Subproject": [
     "Jogi alprojekt",
+    "Core UI"
+  ],
+  "LegalPass — AI Legal Guide, Metadata Scrubber & Art. 50 Studio": [
+    "LegalPass — AI-jogi kisokos, Metadata Scrubber & Art. 50 Stúdió",
+    "Core UI"
+  ],
+  "LegalPass (AI Legal Guide, Metadata Scrubber & Art. 50 Studio)": [
+    "LegalPass (AI-jogi kisokos, Metadata Scrubber & Art. 50 Stúdió)",
+    "Core UI"
+  ],
+  "LegalPass Guide": [
+    "LegalPass Kisokos",
+    "Core UI"
+  ],
+  "legalpass legal guide metadata scrubber c2pa audioseal art50 rag": [
+    "legalpass jog kisokos metadata scrubber c2pa audioseal art50 rag",
     "Core UI"
   ],
   "Legitimate Interest": [
@@ -11779,6 +12007,10 @@
     "Zárva",
     "Settings & Auth"
   ],
+  "Locked after gate decision; clone to revise.": [
+    "Gate döntés után a rekord immutable lesz; módosításhoz klónozható.",
+    "Core UI"
+  ],
   "Log agent tasks in TalkPass": [
     "Agent feladatok naplózása a TalkPass-ban",
     "Settings & Auth"
@@ -11846,6 +12078,10 @@
   "Lowest RAM first": [
     "Legkevesebb RAM elöl",
     "ModelPass"
+  ],
+  "M1–M7 & 78 missions": [
+    "M1–M7 & 78 küldetés",
+    "Core UI"
   ],
   "Machine / OS": [
     "Gép / OS",
@@ -12035,6 +12271,10 @@
     "Felettes:",
     "ContactsPass"
   ],
+  "Mandatory since 2026-12-02 under Digital Omnibus (EU) 2026/1744 with no transitional exemption.": [
+    "2026-12-02 óta a Digital Omnibus (EU) 2026/1744 alapján átmeneti mentesség nélkül kötelező minden generatív / szintetikus kimenetre.",
+    "Core UI"
+  ],
   "Manual": [
     "Kézi",
     "AutoPass"
@@ -12081,6 +12321,10 @@
   ],
   "Manufacturing Subproject": [
     "Gyártási alprojekt",
+    "Core UI"
+  ],
+  "Mapped to AGENT-GOV 360 v4.1 (78 missions).": [
+    "Kapcsolódó szabvány: AGENT-GOV 360 v4.1 (78 küldetés).",
     "Core UI"
   ],
   "Mark Done": [
@@ -12397,6 +12641,10 @@
   ],
   "Meta WhatsApp Cloud API (Official)": [
     "Meta WhatsApp Cloud API (Hivatalos)",
+    "Core UI"
+  ],
+  "Metadata Scrubber": [
+    "Metadata Scrubber",
     "Core UI"
   ],
   "Mic": [
@@ -12963,6 +13211,10 @@
     "Új agent munkamenet címe…",
     "Core UI"
   ],
+  "New agents start in SANDBOX_READONLY; a published Passport is required before A3/A4/ACTIVE.": [
+    "Új agentek SANDBOX_READONLY módban indulnak; A3/A4/ACTIVE emelés előtt publikált Passport szükséges.",
+    "AgentPass"
+  ],
   "New automation started!": [
     "Új automatizmus elindítva!",
     "AutoPass"
@@ -13239,6 +13491,10 @@
     "Nem",
     "Core UI"
   ],
+  "No 8-block decision logs yet": [
+    "Még nincs 8-blokkos döntési napló",
+    "Core UI"
+  ],
   "No active callable AI agent running on this machine. Start Ollama / MLX or enable an online API agent in AgentPass.": [
     "Nincs aktív, válaszra kész AI agent ezen a gépen. Indítsd el az Ollama / MLX szervert vagy engedélyezz egy online API agentet az AgentPass-ban.",
     "TalkPass & AI"
@@ -13270,6 +13526,14 @@
   "No AI": [
     "AI tiltva",
     "OrganigramPass"
+  ],
+  "No AI systems registered yet": [
+    "Még nincs AI-rendszer rögzítve",
+    "Core UI"
+  ],
+  "No allowed RAG sources registered. Blocked and HR titles never leak.": [
+    "Nincs nyilvános/engedélyezett RAG forrás. A tiltott és HR-források címe sem szivárog ki.",
+    "Core UI"
   ],
   "No anonymized contracts or media referencing this contact yet.": [
     "Ez a kapcsolat még nem szerepel anonimizált szerződésben vagy médiában.",
@@ -13473,6 +13737,10 @@
   ],
   "No fresh live telemetry received from this peer yet (update the remote host to v2.33.0+ with active P2P sync).": [
     "A távoli gép még nem küldött friss telemetria-csomagot (frissítsd a távoli gépet v2.33.0+-ra és győződj meg róla, hogy a P2P szinkron aktív).",
+    "Core UI"
+  ],
+  "No G0–G7 gate decisions recorded": [
+    "Nincs rögzített G0–G7 kapudöntés",
     "Core UI"
   ],
   "No GPU data": [
@@ -13687,6 +13955,14 @@
     "Még nincs projekt a ProjectPass-ban.",
     "NotesPass"
   ],
+  "No provider accounts recorded": [
+    "Nincs fiók rögzítve",
+    "Core UI"
+  ],
+  "No published Passports": [
+    "Nincs publikált Passport",
+    "Core UI"
+  ],
   "No recent notes or pending signatures yet.": [
     "Még nincs rögzített jegyzet vagy folyamatban lévő aláírás.",
     "Core UI"
@@ -13865,6 +14141,10 @@
   ],
   "Nominal envelope": [
     "Hővédelem optimális",
+    "Core UI"
+  ],
+  "Non-destructive Metadata Scrubber (Art. 50 / C2PA / AudioSeal Whitelist)": [
+    "Non-destructive Metadata Scrubber (Art. 50 / C2PA / AudioSeal Whitelist)",
     "Core UI"
   ],
   "none": [
@@ -14346,6 +14626,10 @@
   "Only SkillPass.id Org": [
     "Csak SkillPass.id Org",
     "ContactsPass"
+  ],
+  "Only vault credential_ref pointers are accepted.": [
+    "Csak titok-referencia (credential_ref) tárolható.",
+    "Core UI"
   ],
   "Open": [
     "Olvasás",
@@ -14971,6 +15255,10 @@
     "Áttekintés & Gépek ({0})",
     "Core UI"
   ],
+  "Overview & U27": [
+    "Áttekintés & U27",
+    "Core UI"
+  ],
   "Overwrite Protection: Upload blocked automatically": [
     "Felülírás elleni védelem: a feltöltés automatikusan megállítva",
     "Settings & Auth"
@@ -15167,6 +15455,10 @@
     "Külső Partnerek ({0})",
     "Core UI"
   ],
+  "Passport (7 pillars)": [
+    "Passport (7 pillér)",
+    "Core UI"
+  ],
   "Password (Basic Auth)": [
     "Jelszó (Basic Auth)",
     "Core UI"
@@ -15174,6 +15466,10 @@
   "Paste callback URL if blocked…": [
     "127.0.0.1/?code=... (ha böngésző nem ért el ide)",
     "Settings & Auth"
+  ],
+  "Paste draft text to sanitize into a fictional example...": [
+    "Illessz be vázlatot a személyes/titkos adatok előszűréséhez...",
+    "Core UI"
   ],
   "Paste Here": [
     "Beillesztés ide",
@@ -16011,6 +16307,10 @@
     "Profil, elérhetőség, hozzájárulások, jogosultságok",
     "Settings & Auth"
   ],
+  "Profile:": [
+    "Profil:",
+    "Core UI"
+  ],
   "Profiles & Risk": [
     "Profilok & Kockázat",
     "Core UI"
@@ -16266,6 +16566,14 @@
   "Provider": [
     "Szolgáltató",
     "AgentPass"
+  ],
+  "Provider (e.g. OpenAI EU)": [
+    "Szolgáltató (pl. OpenAI EU)",
+    "Core UI"
+  ],
+  "Provider Accounts": [
+    "Szolgáltatói Fiókok",
+    "Core UI"
   ],
   "Provider enabled": [
     "Szolgáltató aktív",
@@ -16535,6 +16843,10 @@
     "Qwen 2.5 Coder 14B · Lokális Ollama / MLX Profil",
     "SpaceDeck & Store"
   ],
+  "RAG Rights": [
+    "RAG Forrásnapló",
+    "Core UI"
+  ],
   "RAM (>88%) OR Disk (<12%) ➔ TalkPass & Task": [
     "RAM (>88%) VAGY Lemez (<12%) ➔ TalkPass & Feladat",
     "AutoPass"
@@ -16759,6 +17071,10 @@
     "Piros 3-2-1 mentési hiány figyelmeztetések",
     "Settings & Auth"
   ],
+  "Red Light (STOP)": [
+    "Piros lámpa (STOP)",
+    "Core UI"
+  ],
   "Red: {0} · Enclaves: {1}": [
     "Red: {0} · Enklávék: {1}",
     "Core UI"
@@ -16854,6 +17170,10 @@
   "Register & Generate PQ Keys": [
     "Regisztrálás & PQ Kulcsgenerálás",
     "QueuePass"
+  ],
+  "Register AI System (defaults to SANDBOX_READONLY)": [
+    "Új AI rendszer (SANDBOX_READONLY alapállapot)",
+    "Core UI"
   ],
   "Register Custom Model": [
     "Egyéni modell hozzáadása a SkillPass.space katalógushoz",
@@ -18371,6 +18691,10 @@
     "Görgetett hosszú oldal összefűzése részletekből",
     "ScreenPass"
   ],
+  "Scrub Copy": [
+    "Másolat tisztítása",
+    "Core UI"
+  ],
   "Seal Container": [
     "Titkosítás konténerbe",
     "Core UI"
@@ -18585,6 +18909,10 @@
   ],
   "Security & Plugins ({0})": [
     "Biztonság & Pluginok ({0})",
+    "Core UI"
+  ],
+  "Security & Runtime Pack": [
+    "Biztonság & Futásidő Csomag",
     "Core UI"
   ],
   "Security & Sign-in": [
@@ -20815,6 +21143,10 @@
     "Host név (rendszer)",
     "Core UI"
   ],
+  "System name": [
+    "Rendszer neve",
+    "Core UI"
+  ],
   "System Prompt": [
     "Rendszer prompt",
     "AgentPass"
@@ -21331,6 +21663,10 @@
     "Teszt értesítés: a Push & Chat Head rendszer aktív!",
     "Settings & Auth"
   ],
+  "Test, Ops & Incident Pack": [
+    "Teszt, Üzemeltetés & Incidens Csomag",
+    "Core UI"
+  ],
   "Testing...": [
     "Teszt...",
     "CloudPass"
@@ -21787,6 +22123,10 @@
     "Követett fájl",
     "Core UI"
   ],
+  "Traffic Light": [
+    "3-színű Lámpa",
+    "Core UI"
+  ],
   "Transcribed in {0} ms (CPU)": [
     "Diktált szöveg beillesztve ({0} ms CPU)",
     "TalkPass & AI"
@@ -21985,6 +22325,10 @@
   ],
   "Typed signature text": [
     "Gépelt aláírás szöveg",
+    "Core UI"
+  ],
+  "U27 SME Minimum": [
+    "U27 KKV-minimum",
     "Core UI"
   ],
   "Ultra-fast free Llama / Qwen LPU inference.": [
@@ -22375,6 +22719,10 @@
     "Vault Agy — Vállalati Sandbox & Tiltott Zónák",
     "AgentPass"
   ],
+  "Vault credential_ref only (no raw secrets!)": [
+    "Csak Vault credential_ref (tilos nyers kulcs!)",
+    "Core UI"
+  ],
   "Vault Encrypted": [
     "Vault titkosítva",
     "Core UI"
@@ -22431,6 +22779,10 @@
     "Vector Tudásbázis",
     "Settings & Auth"
   ],
+  "verified": [
+    "ellenőrizve",
+    "Core UI"
+  ],
   "Verified ecosystem domain": [
     "Hitelesített SkillPass ökoszisztéma domain",
     "SpaceDeck & Store"
@@ -22469,6 +22821,10 @@
   ],
   "Verify Bot & Discover Chats": [
     "Bot ellenőrzése & Chatek felderítése",
+    "Core UI"
+  ],
+  "Verify Hash": [
+    "Hash ellenőrzés",
     "Core UI"
   ],
   "Verify PDF": [
@@ -23230,6 +23586,10 @@
   "XXXX-XXXX-XXXX or sp-rem:...": [
     "XXXX-XXXX-XXXX vagy sp-rem:...",
     "RemotePass"
+  ],
+  "Yellow Light (consult)": [
+    "Sárga lámpa (egyeztetés)",
+    "Core UI"
   ],
   "Yes": [
     "Igen",
