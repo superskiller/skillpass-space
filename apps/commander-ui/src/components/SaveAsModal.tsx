@@ -92,7 +92,7 @@ export const SaveAsModal: React.FC<SaveAsModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={() => !busy && onClose()}>
+    <div className="modal-backdrop">
       <div className="modal-box" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

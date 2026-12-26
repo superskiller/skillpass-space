@@ -1,5 +1,5 @@
 import React from "react";
-import { Camera, Check, Clipboard, ExternalLink, WifiOff, X } from "lucide-react";
+import { Camera, Check, Clipboard, ExternalLink, LayoutGrid, WifiOff, X } from "lucide-react";
 import { useI18n } from "../i18n/I18nContext";
 import { SkillPassLogo } from "./SkillPassLogo";
 
@@ -12,12 +12,14 @@ export interface SkillPassOrbProps {
   tooltip?: string;
   closeTooltip?: string;
   openAppTooltip?: string;
+  openSpaceDeckTooltip?: string;
   screenshotTooltip?: string;
   clipPassTooltip?: string;
   screenshotActive?: boolean;
   onOpen: () => void;
   onClose: () => void;
   onOpenApp?: () => void;
+  onOpenSpaceDeck?: () => void;
   onScreenshotClick?: () => void;
   onClipPassClick?: () => void;
   onPointerDown?: React.PointerEventHandler<HTMLElement>;
@@ -34,12 +36,14 @@ export const SkillPassOrb: React.FC<SkillPassOrbProps> = ({
   tooltip,
   closeTooltip,
   openAppTooltip,
+  openSpaceDeckTooltip,
   screenshotTooltip,
   clipPassTooltip,
   screenshotActive = false,
   onOpen,
   onClose,
   onOpenApp,
+  onOpenSpaceDeck,
   onScreenshotClick,
   onClipPassClick,
   onPointerDown,
@@ -107,6 +111,22 @@ export const SkillPassOrb: React.FC<SkillPassOrbProps> = ({
           }}
         >
           <Clipboard size={11} strokeWidth={2.3} />
+        </button>
+      )}
+
+      {onOpenSpaceDeck && (
+        <button
+          type="button"
+          className="sp-orb-moon sp-orb-deck"
+          title={openSpaceDeckTooltip || tr("App & Space Deck menü megnyitása", "Open app & Space Deck menu")}
+          aria-label={openSpaceDeckTooltip || tr("App & Space Deck menü megnyitása", "Open app & Space Deck menu")}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenSpaceDeck();
+          }}
+        >
+          <LayoutGrid size={11} strokeWidth={2.3} />
         </button>
       )}
 

@@ -134,6 +134,10 @@ pub(crate) fn default_workspace() -> WorkspaceDto {
         data_sources: Vec::new(),
         marketplace_items: Vec::new(),
         published_to_marketplace: false,
+        default_app: None,
+        web_app_id: None,
+        web_app_url: None,
+        web_menus: Vec::new(),
         updated_at_ms: now_unix_ms(),
     }
 }
@@ -199,6 +203,10 @@ pub(crate) async fn upsert_workspace_handler(
         data_sources: req.data_sources,
         marketplace_items: req.marketplace_items,
         published_to_marketplace: req.published_to_marketplace,
+        default_app: req.default_app,
+        web_app_id: req.web_app_id,
+        web_app_url: req.web_app_url,
+        web_menus: req.web_menus,
         updated_at_ms: now_unix_ms(),
     };
     let dir = state.workspaces_dir.clone();

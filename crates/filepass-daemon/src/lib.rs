@@ -65,6 +65,7 @@ pub(crate) use routes_workspace::{
     list_locales_handler, list_workspaces_handler, load_or_seed_workspaces,
     upsert_locale_handler, upsert_workspace_handler, validate_locale_code, validate_workspace_id,
 };
+pub(crate) mod companion_shell;
 pub(crate) mod superapp;
 pub(crate) mod suite;
 pub(crate) mod talk_mesh;
@@ -487,6 +488,18 @@ fn default_ds_kind() -> String {
     "learning_db".to_string()
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct WorkspaceWebMenuItemDto {
+    pub id: String,
+    #[serde(default)]
+    pub label_hu: String,
+    #[serde(default)]
+    pub label_en: String,
+    pub url: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceDto {
     pub id: String,
@@ -521,6 +534,14 @@ pub struct WorkspaceDto {
     pub marketplace_items: Vec<String>,
     #[serde(default)]
     pub published_to_marketplace: bool,
+    #[serde(default)]
+    pub default_app: Option<String>,
+    #[serde(default)]
+    pub web_app_id: Option<String>,
+    #[serde(default)]
+    pub web_app_url: Option<String>,
+    #[serde(default)]
+    pub web_menus: Vec<WorkspaceWebMenuItemDto>,
     #[serde(default)]
     pub updated_at_ms: u64,
 }
@@ -558,6 +579,14 @@ struct UpsertWorkspaceReq {
     marketplace_items: Vec<String>,
     #[serde(default)]
     published_to_marketplace: bool,
+    #[serde(default)]
+    default_app: Option<String>,
+    #[serde(default)]
+    web_app_id: Option<String>,
+    #[serde(default)]
+    web_app_url: Option<String>,
+    #[serde(default)]
+    web_menus: Vec<WorkspaceWebMenuItemDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -989,6 +1018,16 @@ fn build_router_and_state(
             post(webpass_probe_handler),
         )
         .route("/api/profiles", get(profiles_list_handler))
+        .route("/api/shell/status", get(companion_shell::shell_status_handler))
+        .route("/api/shell/companion-apps", get(companion_shell::shell_companion_apps_handler))
+        .route("/api/shell/companion-apps/launch", post(companion_shell::shell_companion_launch_handler))
+        .route("/api/shell/data-access", post(companion_shell::shell_data_access_handler))
+        .route("/api/shell/audit", get(companion_shell::shell_audit_handler))
+        .route("/api/shell/open-external", post(companion_shell::shell_open_external_handler))
+        .route("/api/shell/fleet-devices", get(companion_shell::shell_fleet_devices_handler))
+        .route("/api/shell/fleet-devices/action", post(companion_shell::shell_fleet_action_handler))
+        .route("/api/shell/import-asset", post(companion_shell::shell_import_asset_handler))
+        .route("/api/shell/imported-assets", get(companion_shell::shell_imported_assets_handler))
         .route("/api/profiles/switch", post(profiles_switch_handler))
         .route("/api/profiles/remove", post(profiles_remove_handler))
         .route("/api/profile/config", get(profile_get_handler).put(profile_put_handler))
@@ -2008,6 +2047,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     suite::spawn_autopass_scheduler(bg_state.clone(), sched_stop_rx.clone());
     brain::spawn_brain_crawler_loop(bg_state.clone(), sched_stop_rx.clone());
     suite::spawn_remote_p2p_refresher(bg_state.clone(), sched_stop_rx.clone());
+    companion_shell::write_shell_startup_manifests(&url, &daemon_node_id);
     peer_fs::spawn_peer_mesh_warmer(bg_state.clone(), sched_stop_rx.clone());
     file_tools::spawn_fast_index_watcher(bg_state.clone(), sched_stop_rx.clone());
     talk_mesh::spawn_talk_mesh_sync_loop(bg_state.clone(), sched_stop_rx.clone());
@@ -2967,6 +3007,8 @@ pub struct LocalProfileEntry {
     pub device_name: String,
     #[serde(default)]
     pub known_contact_note: Option<String>,
+    #[serde(default)]
+    pub has_session: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -3145,6 +3187,7 @@ async fn sync_auth_into_registry(
                     last_seen_ms: now,
                     device_name: dev_name_clone.clone(),
                     known_contact_note: contact_note,
+                    has_session: true,
                 });
             }
 
@@ -8182,7 +8225,10 @@ async fn auth_skillpass_complete_callback_handler(
 
 async fn profiles_list_handler(State(state): State<AppState>) -> impl IntoResponse {
     let auth_st = state.auth.status().await;
-    let reg = sync_auth_into_registry(&state, &auth_st).await;
+    let mut reg = sync_auth_into_registry(&state, &auth_st).await;
+    for p in &mut reg.profiles {
+        p.has_session = state.auth.has_stored_session_for_sub(&p.sub).await;
+    }
     Json(reg)
 }
 
@@ -8196,6 +8242,7 @@ struct SwitchProfileReq {
 struct SwitchProfileResponse {
     registry: ProfileRegistryDto,
     profile: SpaceProfileConfig,
+    auth_status: filepass_auth::SkillPassSessionStatusDto,
 }
 
 async fn profiles_switch_handler(
@@ -8211,9 +8258,22 @@ async fn profiles_switch_handler(
         .map(|d| d.device_name)
         .unwrap_or_else(|_| "Local Device".to_string());
 
-    let reg = tokio::task::spawn_blocking(move || {
+    let (reg, matched_profile) = tokio::task::spawn_blocking(move || {
         let mut reg = load_profile_registry_sync(&reg_path);
         reg.active_sub = next_sub.clone();
+        let matched = next_sub.as_ref().and_then(|sub| {
+            reg.profiles.iter().find(|p| &p.sub == sub).map(|p| filepass_auth::SkillPassUserProfile {
+                sub: p.sub.clone(),
+                name: p.name.clone(),
+                email: p.email.clone(),
+                email_verified: p.email_verified,
+                preferred_username: p.preferred_username.clone(),
+                picture: p.picture.clone(),
+                membership_tier: None,
+                entitlements: Vec::new(),
+                is_superadmin: false,
+            })
+        });
         if let Some(ref sub) = next_sub {
             let label = reg
                 .profiles
@@ -8236,13 +8296,39 @@ async fn profiles_switch_handler(
             reg.drive_access_log.truncate(120);
         }
         let _ = save_profile_registry_sync(&reg_path, &reg);
-        reg
+        (reg, matched)
     })
     .await
-    .unwrap_or_default();
+    .unwrap_or_else(|_| (ProfileRegistryDto::default(), None));
+
+    let auth_status = match state
+        .auth
+        .switch_active_account(reg.active_sub.as_deref(), matched_profile)
+        .await
+    {
+        Ok(st) => st,
+        Err(_) => state.auth.status().await,
+    };
+    record_audit_event(
+        &state,
+        "auth.account_switch",
+        reg.active_sub.as_deref().unwrap_or("local"),
+        serde_json::json!({ "authenticated": auth_status.authenticated }),
+    )
+    .await;
+
+    let mut reg_out = reg;
+    for p in &mut reg_out.profiles {
+        p.has_session = state.auth.has_stored_session_for_sub(&p.sub).await;
+    }
 
     match load_enriched_profile(&state).await {
-        Ok(profile) => Json(SwitchProfileResponse { registry: reg, profile }).into_response(),
+        Ok(profile) => Json(SwitchProfileResponse {
+            registry: reg_out,
+            profile,
+            auth_status,
+        })
+        .into_response(),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
     }
 }
@@ -8330,6 +8416,7 @@ async fn auth_skillpass_delete_account_handler(State(state): State<AppState>) ->
         .logout(LogoutRequest {
             revoke: true,
             browser_logout: false,
+            sub: None,
         })
         .await;
     Json(serde_json::json!({
@@ -8362,6 +8449,8 @@ async fn auth_skillpass_sibling_assertion_handler(
         "pics.cmn.studio",
         "space.skillpass.everengine",
         "com.everengine.creative-agency",
+        "space.skillpass.aisentinel",
+        "space.skillpass.sqe",
     ];
     let app_id = req.app_id.trim();
     if !TRUSTED_SIBLINGS.contains(&app_id) {
@@ -8370,7 +8459,26 @@ async fn auth_skillpass_sibling_assertion_handler(
             format!("Untrusted sibling app_id for SkillPass SSO assertion: {app_id}"),
         );
     }
-    match state.auth.sibling_assertion().await {
+    let base = companion_shell::shell_config_dir();
+    let res = state.auth.sibling_assertion().await;
+    let allowed = res.is_ok();
+    let sub = res
+        .as_ref()
+        .ok()
+        .and_then(|d| d.user.as_ref().map(|u| u.sub.clone()))
+        .unwrap_or_default();
+    let _ = companion_shell::append_shell_audit_entry(
+        &base,
+        app_id,
+        app_id,
+        &sub,
+        &local_machine_label(),
+        "sso_assertion",
+        "read",
+        "Issued short-lived SkillPass.ID assertion to companion app",
+        allowed,
+    );
+    match res {
         Ok(dto) => Json(dto).into_response(),
         Err(e) => api_err(StatusCode::UNAUTHORIZED, format!("{e:#}")),
     }
@@ -14547,6 +14655,10 @@ mod tests {
             data_sources: Vec::new(),
             marketplace_items: Vec::new(),
             published_to_marketplace: false,
+            default_app: None,
+            web_app_id: None,
+            web_app_url: None,
+            web_menus: Vec::new(),
             updated_at_ms: 1,
         });
 

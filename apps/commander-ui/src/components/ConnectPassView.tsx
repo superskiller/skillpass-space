@@ -1443,7 +1443,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
 
       {/* Add/Edit Channel Modal with Provider-Specific Forms */}
       {draft && (
-        <div className="modal-backdrop" onClick={() => setDraft(null)}>
+        <div className="modal-backdrop">
           <div
             className="modal-box"
             style={{ maxWidth: "min(620px, calc(100vw - 24px))", maxHeight: "90vh", overflowY: "auto" }}
@@ -2746,7 +2746,7 @@ export const ConnectPassView: React.FC<ConnectPassViewProps> = ({
 
       {/* Edit Message/Draft Modal */}
       {editingMsg && (
-        <div className="modal-backdrop" onClick={() => setEditingMsg(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>{tr("Üzenet / Piszkozat szerkesztése", "Edit Message / Draft")}</h3>

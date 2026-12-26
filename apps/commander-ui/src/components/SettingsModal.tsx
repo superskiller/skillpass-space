@@ -75,6 +75,13 @@ import { BUILTIN_LANGUAGE_META } from "../i18n/core";
 import { APP_VERSION_FALLBACK } from "../utils/appVersion";
 import { AdvancedDisclosure, MinimalToggleSwitch } from "./AdvancedDisclosure";
 import { KitCard, KitOptionToggleCard, KitWizardStepper } from "./DesignKit";
+import {
+  loadCustomWebApps,
+  normalizeWebUrlInput,
+  saveCustomWebApps,
+  type EcosystemWebApp,
+} from "../space-chrome";
+import { saveAccountAutoDraft } from "../utils/historyAndDrafts";
 
 const LanguageStudio = lazy(() =>
   import("./LanguageStudio").then((m) => ({ default: m.LanguageStudio }))
@@ -85,6 +92,7 @@ import type {
   CleanPassDiskStatusDto,
   CloudPushConflictDto,
   CloudSyncKeyStatusDto,
+  CompanionAppDto,
   ConflictPolicy,
   DiagnosticsPayload,
   DriveFileEntryDto,
@@ -98,6 +106,7 @@ import type {
   NetworkSovereigntyProfile,
   ProfileHistoryEntryDto,
   ProfileSyncMask,
+  ShellAuditEntryDto,
   SpaceProfileConfig,
   TalkNotificationPrefsDto,
   TalkNotifyPreview,
@@ -299,6 +308,7 @@ function guessOsAssetFallback(repo: string, tag: string, target?: string): { nam
 
 export type SettingsTab =
   | "general"
+  | "security"
   | "profile"
   | "apps"
   | "workspaces"
@@ -392,6 +402,8 @@ interface SettingsModalProps {
   profileConfig: SpaceProfileConfig | null;
   authAuthenticated: boolean;
   authUserLabel?: string;
+  accountSub?: string | null;
+  onPushDraftEdit?: (edit: { key: string; label: string; prevValue: unknown; nextValue: unknown }) => void;
   onOpenSkillPassAuth: () => void;
   onSaveProfile: (cfg: SpaceProfileConfig) => Promise<SpaceProfileConfig>;
   onImportProfile: (cfg: SpaceProfileConfig, mask?: ProfileSyncMask) => Promise<SpaceProfileConfig>;
@@ -425,6 +437,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   profileConfig,
   authAuthenticated,
   authUserLabel,
+  accountSub,
+  onPushDraftEdit,
   onOpenSkillPassAuth,
   onSaveProfile,
   onImportProfile,
@@ -467,6 +481,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [meshUriInput, setMeshUriInput] = useState("");
   const [meshBusy, setMeshBusy] = useState(false);
   const [auditChain, setAuditChain] = useState<VaultAuditChainResponseDto | null>(null);
+  const [shellAudit, setShellAudit] = useState<ShellAuditEntryDto[]>([]);
+  const [shellAuditFilter, setShellAuditFilter] = useState("");
+  const [shellCompanions, setShellCompanions] = useState<CompanionAppDto[]>([]);
+  const [customWebDrafts, setCustomWebDrafts] = useState<EcosystemWebApp[]>(() => loadCustomWebApps());
+  const [newPortalName, setNewPortalName] = useState("");
+  const [newPortalUrl, setNewPortalUrl] = useState("");
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
+  const didMountDraftRef = useRef(false);
+
+  useEffect(() => {
+    if (tab !== "security" && tab !== "apps") return;
+    let active = true;
+    void api
+      .shellAudit()
+      .then((rows) => {
+        if (active && Array.isArray(rows)) setShellAudit(rows);
+      })
+      .catch(() => {});
+    void api
+      .shellCompanionApps()
+      .then((rows) => {
+        if (active && Array.isArray(rows)) setShellCompanions(rows);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [tab]);
+
+  // Google-Drive-style per-account auto-draft persistence (even without hitting Save)
+  useEffect(() => {
+    if (!didMountDraftRef.current) {
+      didMountDraftRef.current = true;
+      return;
+    }
+    const { savedAtMs } = saveAccountAutoDraft(accountSub, "settings", {
+      tab,
+      theme,
+      showHidden,
+      defaultVerify,
+      defaultConflict,
+      sovMode: sovDraft.mode,
+    });
+    setDraftSavedAt(savedAtMs);
+  }, [accountSub, tab, theme, showHidden, defaultVerify, defaultConflict, sovDraft.mode]);
+
+  void onPushDraftEdit;
 
   // Opt-In Anonymous Developer Telemetry state (default OFF)
   const [telPrefs, setTelPrefs] = useState<TelemetryPrefsDto>({
@@ -1275,6 +1336,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       sub: t("settings.nav.general_sub"),
     },
     {
+      id: "security",
+      icon: <ShieldCheck size={14} />,
+      iconBg: "rgba(16, 185, 129, 0.12)",
+      iconColor: "#059669",
+      title: tr("Biztonság & Audit", "Security & Audit"),
+      sub: tr("Adatvédelem, pajzs & napló", "Privacy, shield & audit log"),
+    },
+    {
       id: "profile",
       icon: <Cloud size={14} />,
       iconBg: "rgba(16, 185, 129, 0.12)",
@@ -1337,11 +1406,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       : tr("Csak kézi", "Manual only");
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-box settings-modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h3>{t("settings.title")}</h3>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <h3>{t("settings.title")}</h3>
+              {draftSavedAt && (
+                <span className="pill-badge ok" style={{ fontSize: 10 }}>
+                  <Check size={10} /> {tr("Piszkozat mentve", "Draft auto-saved")}
+                </span>
+              )}
+            </div>
             <span className="muted-sm">{t("settings.subtitle")}</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
@@ -1361,7 +1437,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   : tr("Gyors varázsló", "Quick wizard")}
               </span>
             </button>
-            <button className="icon-btn" onClick={onClose}>
+            <button className="icon-btn" data-testid="settings-close-btn" onClick={onClose}>
               <X size={16} />
             </button>
           </div>
@@ -3295,6 +3371,73 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         )}
 
+        {!wizardOpen && tab === "security" && (
+          <div className="settings-body" data-testid="settings-security-panel">
+            <SettingsPrivacySecurityCard authAuthenticated={authAuthenticated} />
+
+            <KitCard accentColor="#059669" padding="16px 18px">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <ShieldCheck size={16} color="#059669" />
+                  <strong>{tr("Super App Adathozzáférési Napló (BLAKE3 Audit)", "Super App Data Access Audit Log (BLAKE3)")}</strong>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <input
+                    className="filter-input"
+                    style={{ minWidth: 160, fontSize: 12, padding: "4px 8px" }}
+                    value={shellAuditFilter}
+                    onChange={(e) => setShellAuditFilter(e.target.value)}
+                    placeholder={tr("Szűrés app / művelet...", "Filter app / action...")}
+                  />
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={() => {
+                      void api.shellAudit().then((rows) => {
+                        if (Array.isArray(rows)) setShellAudit(rows);
+                      }).catch(() => {});
+                    }}
+                  >
+                    <RefreshCw size={11} /> {tr("Frissítés", "Refresh")}
+                  </button>
+                </div>
+              </div>
+              <div className="sp-audit-table">
+                {shellAudit
+                  .filter((e) => {
+                    const q = shellAuditFilter.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      e.app_name.toLowerCase().includes(q) ||
+                      e.app_slug.toLowerCase().includes(q) ||
+                      e.action.toLowerCase().includes(q) ||
+                      e.summary.toLowerCase().includes(q)
+                    );
+                  })
+                  .slice(0, 60)
+                  .map((entry) => (
+                    <div key={entry.id} className="sp-audit-row">
+                      <span className="muted-sm">{new Date(entry.timestamp_ms).toLocaleTimeString(bcp47)}</span>
+                      <strong className="truncate">{entry.app_name || entry.app_slug}</strong>
+                      <span className="truncate">{entry.action}</span>
+                      <span className="muted-sm truncate">{entry.summary}</span>
+                      <span className={`pill-badge ${entry.allowed ? "ok" : "warn"}`}>
+                        {entry.allowed ? tr("Engedélyezve", "Allow") : tr("Tiltva", "Deny")}
+                      </span>
+                    </div>
+                  ))}
+                {shellAudit.length === 0 && (
+                  <div className="muted-sm" style={{ padding: "8px 0" }}>
+                    {tr("Még nincs naplózott companion/SSO adathozzáférés.", "No companion or SSO data access events recorded yet.")}
+                  </div>
+                )}
+              </div>
+            </KitCard>
+
+            {privacyLegalCard}
+          </div>
+        )}
+
         {!wizardOpen && tab === "apps" && profileDraft && (
           <div className="settings-body">
             <div className="settings-benefit-box">
@@ -3304,6 +3447,88 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {t("settings.benefit.apps")}
               </div>
             </div>
+
+            <KitCard accentColor="#2563eb" padding="14px 16px">
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                  <strong style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <Globe size={14} color="#2563eb" />
+                    {tr("Super App Ökoszisztéma · WebPass Portálok & Companion Appok", "Super App Ecosystem · WebPass Portals & Companion Apps")}
+                  </strong>
+                  <span className="pill-badge">
+                    {shellCompanions.filter((c) => c.installed).length}/{shellCompanions.length} {tr("telepítve", "installed")}
+                  </span>
+                </div>
+                <form
+                  style={{ display: "flex", gap: 6, flexWrap: "wrap" }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const norm = normalizeWebUrlInput(newPortalUrl);
+                    if (!norm || !newPortalName.trim()) return;
+                    const item: EcosystemWebApp = {
+                      id: `custom-${Date.now()}`,
+                      name: newPortalName.trim(),
+                      domain: new URL(norm).host,
+                      url: norm,
+                      tagHu: "Egyéni WebPass portál",
+                      tagEn: "Custom WebPass portal",
+                      category: "custom",
+                      commerceKind: "none",
+                      embedMode: "iframe",
+                      chromeless: true,
+                      isFirstParty: false,
+                    };
+                    const next = [item, ...customWebDrafts];
+                    setCustomWebDrafts(next);
+                    saveCustomWebApps(next);
+                    setNewPortalName("");
+                    setNewPortalUrl("");
+                  }}
+                >
+                  <input
+                    className="filter-input"
+                    style={{ flex: "1 1 140px" }}
+                    value={newPortalName}
+                    onChange={(e) => setNewPortalName(e.target.value)}
+                    placeholder={tr("Portál neve...", "Portal name...")}
+                    required
+                  />
+                  <input
+                    className="filter-input"
+                    style={{ flex: "2 1 200px" }}
+                    type="url"
+                    value={newPortalUrl}
+                    onChange={(e) => setNewPortalUrl(e.target.value)}
+                    placeholder="https://..."
+                    required
+                  />
+                  <button type="submit" className="btn-sm primary">
+                    <Plus size={12} /> {tr("Hozzáadás", "Add Portal")}
+                  </button>
+                </form>
+                {customWebDrafts.length > 0 && (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {customWebDrafts.map((p) => (
+                      <span key={p.id} className="pill-badge" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        {p.name} ({p.domain})
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => {
+                            const next = customWebDrafts.filter((x) => x.id !== p.id);
+                            setCustomWebDrafts(next);
+                            saveCustomWebApps(next);
+                          }}
+                          aria-label={tr("Törlés", "Remove")}
+                        >
+                          <X size={10} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </KitCard>
 
             <div className="settings-app-grid">
               {/* FilePass */}
@@ -4418,6 +4643,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {!wizardOpen && tab === "i18n" && (
           <div className="settings-body">
+            <div data-testid="settings-lang-cards" style={{ marginBottom: 14 }}>
+              <LanguageSwitcher
+                variant="cards"
+                value={lang}
+                onChange={setLang}
+              />
+            </div>
             <Suspense
               fallback={
                 <div className="muted-sm" style={{ padding: 24, textAlign: "center" }}>

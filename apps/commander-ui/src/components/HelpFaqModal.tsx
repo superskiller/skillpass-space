@@ -110,7 +110,7 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
   }, [isHu, q]);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div
         className="modal-box modal-wide help-modal"
         onClick={(e) => e.stopPropagation()}

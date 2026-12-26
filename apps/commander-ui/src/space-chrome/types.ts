@@ -17,6 +17,14 @@ export interface SpaceChromeCapabilities {
 export type EcosystemCommerceKind = "none" | "physical_goods" | "digital_goods";
 export type EcosystemEmbedMode = "iframe" | "native_window" | "external";
 
+export interface EcosystemWebMenuItem {
+  id: string;
+  labelHu: string;
+  labelEn: string;
+  url: string;
+  icon?: string;
+}
+
 export interface EcosystemWebApp {
   id: string;
   name: string;
@@ -29,8 +37,10 @@ export interface EcosystemWebApp {
   category: "ecosystem" | "webshop" | "custom";
   commerceKind: EcosystemCommerceKind;
   embedMode: EcosystemEmbedMode;
+  chromeless?: boolean;
   isFirstParty?: boolean;
   isCurrentHost?: boolean;
+  menus?: EcosystemWebMenuItem[];
 }
 
 export interface WebPassTab {
@@ -43,6 +53,8 @@ export interface WebPassTab {
   blockReason?: string;
   isFirstParty?: boolean;
   isCheckout?: boolean;
+  webAppId?: string;
+  chromeless?: boolean;
 }
 
 export interface DevPluginManifestPreview {

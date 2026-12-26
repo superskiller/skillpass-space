@@ -136,7 +136,6 @@ export const MachinePickerModal: React.FC<MachinePickerModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={tr("Gépek és meghajtók kiválasztása", "Select Machine & Drive")}
-      onClick={onClose}
     >
       <div
         className="modal-card mpick-modal"

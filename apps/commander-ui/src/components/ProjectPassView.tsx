@@ -980,15 +980,15 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       className={`superapp-split ${isMobile ? `is-mobile prj-mobile-${mobilePane}` : ""}`}
     >
       <aside className="superapp-sidebar">
-        <div className="superapp-side-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <FolderKanban size={18} color="#2563eb" />
+        <div className="superapp-side-head" style={{ flexWrap: "wrap", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+            <FolderKanban size={18} color="#2563eb" style={{ flexShrink: 0 }} />
             <strong>ProjectPass</strong>
           </div>
-          <div style={{ display: "flex", gap: 4 }}>
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
             <button
               type="button"
-              className="btn-sm"
+              className="btn-xs"
               onClick={() => void handleManualSyncProjects()}
               disabled={syncingProjects}
               title={tr(
@@ -997,19 +997,19 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
               )}
               aria-label={tr("Szinkronizálás", "Sync")}
             >
-              <RefreshCw size={13} className={syncingProjects ? "spin" : ""} />
+              <RefreshCw size={12} className={syncingProjects ? "spin" : ""} />
               <span>{tr("Szinkron", "Sync")}</span>
             </button>
             <button
               type="button"
-              className="btn-sm primary"
+              className="btn-xs primary"
               onClick={() => {
                 setNewParentId("");
                 setNewDepartment("");
                 setShowNewProject((v) => !v);
               }}
             >
-              <Plus size={14} />
+              <Plus size={13} />
               <span>{tr("Új", "New")}</span>
             </button>
           </div>

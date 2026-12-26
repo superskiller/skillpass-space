@@ -476,7 +476,6 @@ export const TransferBar: React.FC<TransferBarProps> = ({
       {inspectorJob && (
         <div
           className="modal-backdrop"
-          onClick={() => setInspectorJobId(null)}
         >
           <div
             className="modal-box modal-xl transfer-inspector-modal"
@@ -986,7 +985,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
 
       {/* Audit Log & Cloud Backups Modal */}
       {auditOpen && (
-        <div className="modal-backdrop" onClick={() => setAuditOpen(false)}>
+        <div className="modal-backdrop">
           <div
             className="modal-box modal-xl"
             onClick={(e) => e.stopPropagation()}

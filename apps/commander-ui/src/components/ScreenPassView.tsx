@@ -1922,7 +1922,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       )}
 
       {textModal && (
-        <div className="modal-backdrop" onClick={() => setTextModal(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>{tr("Szöveg beszúrása", "Insert Text")}</h3>
@@ -1988,7 +1988,7 @@ export const ScreenPassView: React.FC<ScreenPassViewProps> = ({
       )}
 
       {handoffModal && (
-        <div className="modal-backdrop" onClick={() => setHandoffModal(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>

@@ -1159,7 +1159,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
 
       {/* Document Anonymized / Rehydrated Preview Modal */}
       {selectedDoc && (
-        <div className="modal-backdrop" onClick={() => setSelectedDoc(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 680, maxHeight: "90vh", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
@@ -1252,7 +1252,7 @@ export const BrainPassView: React.FC<BrainPassViewProps> = ({
 
       {/* Scoped Access Control Modal */}
       {accessDoc && (
-        <div className="modal-backdrop" onClick={() => setAccessDoc(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>

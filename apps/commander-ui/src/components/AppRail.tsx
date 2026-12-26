@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import {
   Activity,
+  ArrowLeft,
+  BookmarkPlus,
   Bot,
   Brain,
   Camera,
@@ -39,11 +41,20 @@ import { openAppWindow } from "../api/client";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { useI18n } from "../i18n/I18nContext";
 import { AppIconBadge } from "../utils/appIcons";
+import { isModuleInstalledOnMachine } from "../utils/historyAndDrafts";
 import type { SpaceAppId, SyncDashboardDto, WorkspaceDto } from "../types/api";
+
+export interface ActiveWebRailMenu {
+  id?: string;
+  name: string;
+  domain?: string;
+  menus: Array<{ id: string; labelHu: string; labelEn: string; url: string; icon?: string }>;
+}
 
 interface AppRailProps {
   activeApp: SpaceAppId;
   favoriteApps: SpaceAppId[];
+  uninstalledModules?: string[];
   onReorderFavoriteApps?: (fromApp: SpaceAppId, toApp: SpaceAppId) => void;
   workspaces?: WorkspaceDto[];
   activeWorkspaceId?: string;
@@ -52,6 +63,11 @@ interface AppRailProps {
   hasDirtyEditTabs: boolean;
   activeTransferCount?: number;
   syncSummary: SyncDashboardDto | null;
+  activeWebApp?: ActiveWebRailMenu | null;
+  activeWebUrl?: string;
+  onNavigateWebMenu?: (url: string, label: string) => void;
+  onSaveCurrentWebWorkspace?: () => void;
+  onExitWebMenu?: () => void;
   onSelectApp: (app: SpaceAppId) => void;
   onSelectVaultCatalog: () => void;
   onOpenStore: () => void;
@@ -60,6 +76,7 @@ interface AppRailProps {
 export const AppRail: React.FC<AppRailProps> = ({
   activeApp,
   favoriteApps,
+  uninstalledModules = [],
   onReorderFavoriteApps,
   workspaces = [],
   activeWorkspaceId = "default",
@@ -68,6 +85,11 @@ export const AppRail: React.FC<AppRailProps> = ({
   hasDirtyEditTabs,
   activeTransferCount = 0,
   syncSummary,
+  activeWebApp = null,
+  activeWebUrl = "",
+  onNavigateWebMenu,
+  onSaveCurrentWebWorkspace,
+  onExitWebMenu,
   onSelectApp,
   onSelectVaultCatalog,
   onOpenStore,
@@ -428,14 +450,16 @@ export const AppRail: React.FC<AppRailProps> = ({
   };
 
   const visibleItems = favoriteApps
-    .filter((appId) => appId !== "dashboard")
+    .filter((appId) => appId !== "dashboard" && isModuleInstalledOnMachine(appId, uninstalledModules))
     .map((appId) => ({ id: appId, item: registry[appId] }))
     .filter((entry) => Boolean(entry.item));
 
   const localizedWsName = localizeBuiltinWorkspaceName(activeWorkspaceName, tr);
+  const showWebMenu =
+    activeApp === "webpass" && Boolean(activeWebApp && activeWebApp.menus.length > 0);
 
   return (
-    <aside className="app-rail">
+    <aside className={`app-rail${showWebMenu ? " is-web-menu" : ""}`}>
       {/* Compact Workspace Favorites Switcher Pill */}
       {workspaces.length > 0 && onSelectWorkspace && (
         <button
@@ -449,49 +473,99 @@ export const AppRail: React.FC<AppRailProps> = ({
         </button>
       )}
 
-      {/* Fixed Home Dashboard button */}
-      <button
-        type="button"
-        data-rail-app="dashboard"
-        className={`rail-btn ${activeApp === "dashboard" ? "active" : ""}`}
-        onClick={() => onSelectApp("dashboard")}
-        title={registry.dashboard.title}
-      >
-        <AppIconBadge appId="dashboard" size="sm" active={activeApp === "dashboard"} />
-        <span>{registry.dashboard.label}</span>
-      </button>
-
-      {visibleItems.length === 0 ? (
-        <div
-          className="rail-empty-hint"
-          title={tr(
-            "Kattints a bal felső SkillPass Space gombra appok csillagozásához!",
-            "Open SkillPass Space menu above to star apps!"
+      {showWebMenu && activeWebApp ? (
+        <div className="sp-rail-webmenu" data-testid="rail-webpass-menu">
+          <button
+            type="button"
+            className="rail-btn sp-rail-webmenu-back"
+            onClick={() => (onExitWebMenu ? onExitWebMenu() : onSelectApp("dashboard"))}
+            title={tr("Vissza az alkalmazásokhoz", "Back to apps")}
+          >
+            <ArrowLeft size={14} />
+            <span>{tr("Appok", "Apps")}</span>
+          </button>
+          <div className="sp-rail-webmenu-head" title={activeWebApp.domain || activeWebApp.name}>
+            <Globe size={13} />
+            <strong className="truncate">{activeWebApp.name}</strong>
+          </div>
+          {activeWebApp.menus.map((m) => {
+            const label = tr(m.labelHu, m.labelEn);
+            const normCur = activeWebUrl.replace(/\/+$/, "");
+            const normItem = m.url.replace(/\/+$/, "");
+            const isActiveItem =
+              Boolean(normCur) &&
+              (normCur === normItem || (normItem.length > 22 && normCur.startsWith(normItem)));
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className={`sp-rail-webmenu-item${isActiveItem ? " active" : ""}`}
+                onClick={() => onNavigateWebMenu?.(m.url, label)}
+                title={label}
+              >
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
+          {onSaveCurrentWebWorkspace && (
+            <button
+              type="button"
+              className="sp-rail-webmenu-save"
+              onClick={onSaveCurrentWebWorkspace}
+              title={tr("Mentés önálló bal oldali munkatérként", "Save as a left-rail Workspace")}
+            >
+              <BookmarkPlus size={12} />
+              <span>{tr("+ Munkatér", "+ Workspace")}</span>
+            </button>
           )}
-        >
-          <Star size={16} />
-          <span>{tr("Nincs kedvenc", "No favorites")}</span>
         </div>
       ) : (
-        visibleItems.map(({ id, item }) => (
+        <>
+          {/* Fixed Home Dashboard button */}
           <button
-            key={id}
-            data-rail-app={id}
-            className={`rail-btn ${activeApp === id ? "active" : ""} ${
-              dragGhost?.app === id ? "dragging" : ""
-            }`}
-            onPointerDown={(e) => beginRailDrag(e, id, item.label)}
-            onClick={() => {
-              if (suppressClickRef.current) return;
-              item.onClick();
-            }}
-            title={item.title}
+            type="button"
+            data-rail-app="dashboard"
+            className={`rail-btn ${activeApp === "dashboard" ? "active" : ""}`}
+            onClick={() => onSelectApp("dashboard")}
+            title={registry.dashboard.title}
           >
-            <AppIconBadge appId={id} size="sm" active={activeApp === id} />
-            <span>{item.label}</span>
-            {item.badge}
+            <AppIconBadge appId="dashboard" size="sm" active={activeApp === "dashboard"} />
+            <span>{registry.dashboard.label}</span>
           </button>
-        ))
+
+          {visibleItems.length === 0 ? (
+            <div
+              className="rail-empty-hint"
+              title={tr(
+                "Kattints a bal felső SkillPass Space gombra appok csillagozásához!",
+                "Open SkillPass Space menu above to star apps!"
+              )}
+            >
+              <Star size={16} />
+              <span>{tr("Nincs kedvenc", "No favorites")}</span>
+            </div>
+          ) : (
+            visibleItems.map(({ id, item }) => (
+              <button
+                key={id}
+                data-rail-app={id}
+                className={`rail-btn ${activeApp === id ? "active" : ""} ${
+                  dragGhost?.app === id ? "dragging" : ""
+                }`}
+                onPointerDown={(e) => beginRailDrag(e, id, item.label)}
+                onClick={() => {
+                  if (suppressClickRef.current) return;
+                  item.onClick();
+                }}
+                title={item.title}
+              >
+                <AppIconBadge appId={id} size="sm" active={activeApp === id} />
+                <span>{item.label}</span>
+                {item.badge}
+              </button>
+            ))
+          )}
+        </>
       )}
 
       <div style={{ flex: "1 0 4px" }} />

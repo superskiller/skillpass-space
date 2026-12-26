@@ -55,6 +55,7 @@ import {
   fetchRawText,
   focusMainWindow,
   getDaemonConnection,
+  hideEmbeddedWebPass,
   isMobileStoreBuild,
   markTalkChannelRead,
   openExternalBrowserUrl,
@@ -246,6 +247,8 @@ import {
   EarlyAlphaTermsGate,
   TERMS_LOCAL_STORAGE_KEY,
   WebPassView,
+  findEcosystemWebAppByIdOrUrl,
+  loadCustomWebApps,
   normalizeWebUrlInput,
   type EcosystemWebApp,
   type MarketplaceRegistryItem,
@@ -253,6 +256,16 @@ import {
   type SpaceDeckTab,
   type WebPassTab,
 } from "./space-chrome";
+import {
+  CORE_UNREMOVABLE_MODULES,
+  createInitialHistory,
+  pushNavHistory,
+  stepHistoryBack,
+  stepHistoryForward,
+  type AppNavHistoryEntry,
+  type DraftEditEntry,
+  type UnifiedHistoryState,
+} from "./utils/historyAndDrafts";
 import type {
   CatalogVolumeDto,
   ClipboardItemDto,
@@ -472,6 +485,25 @@ const MainSpaceApp: React.FC = () => {
   const [pendingConflict, setPendingConflict] = useState<CloudPushConflictDto | null>(null);
   const [syncBusy, setSyncBusy] = useState<boolean>(false);
   const [deckRequest, setDeckRequest] = useState<{ tab: SpaceDeckTab; nonce: number } | null>(null);
+  const [deckOpen, setDeckOpen] = useState<boolean>(false);
+  const [navHistory, setNavHistory] = useState<UnifiedHistoryState>(() =>
+    createInitialHistory({
+      id: "nav-init",
+      appId: "dashboard",
+      label: "Overview",
+      ts: Date.now(),
+    })
+  );
+  const skipHistoryPushRef = useRef(false);
+  const [uninstalledModules, setUninstalledModules] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem("skillpass_uninstalled_modules_v1_local");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [webPassTabs, setWebPassTabs] = useState<WebPassTab[]>([]);
   const [activeWebPassTabId, setActiveWebPassTabId] = useState<string>("");
   const [promoDismissed, setPromoDismissed] = useState(false);
@@ -986,6 +1018,42 @@ const MainSpaceApp: React.FC = () => {
       setDefaultConflict(ws.conflict_policy || "overwrite_newer");
       setInstalledApps(ws.installed_apps ?? ["viewer-editor", "archive-manager"]);
       setPinnedWidgets(ws.pinned_widgets ?? ["storage-meter"]);
+
+      if (ws.default_app === "webpass" && ws.web_app_url) {
+        const norm = normalizeWebUrlInput(ws.web_app_url);
+        if (norm) {
+          let host = norm;
+          try { host = new URL(norm).hostname; } catch { /* ignore */ }
+          setWebPassTabs((prev) => {
+            const existing = prev.find((tb) => tb.url === norm);
+            if (existing) {
+              setActiveWebPassTabId(existing.id);
+              return prev;
+            }
+            const nextId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            setActiveWebPassTabId(nextId);
+            return [
+              ...prev,
+              {
+                id: nextId,
+                title: ws.name,
+                url: norm,
+                history: [norm],
+                historyIndex: 0,
+                status: "probing",
+                isFirstParty:
+                  host.endsWith(".skillpass.space") ||
+                  host.endsWith(".skillpass.id") ||
+                  host === "worldatlasofai.com" ||
+                  host.endsWith(".worldatlasofai.com"),
+                webAppId: ws.web_app_id || undefined,
+                chromeless: true,
+              },
+            ];
+          });
+          setActiveApp("webpass");
+        }
+      }
 
       const hostIsWin =
         typeof hostWinOverride === "boolean"
@@ -1771,43 +1839,76 @@ const MainSpaceApp: React.FC = () => {
     };
   }, [isMobile]);
 
-  const handleOpenWebUrlInTab = useCallback((rawUrl: string, titleOverride?: string) => {
-    const norm = normalizeWebUrlInput(rawUrl);
-    if (!norm) return;
-    let host = norm;
-    try {
-      host = new URL(norm).hostname;
-    } catch {
-      // keep raw
-    }
-    const tabTitle = titleOverride?.trim() || host;
-    setWebPassTabs((prev) => {
-      const existing = prev.find((tb) => tb.url === norm);
-      if (existing) {
-        setActiveWebPassTabId(existing.id);
-        return prev;
+  const handleOpenWebUrlInTab = useCallback(
+    (
+      rawUrl: string,
+      titleOverride?: string,
+      opts?: { webAppId?: string; chromeless?: boolean }
+    ) => {
+      const norm = normalizeWebUrlInput(rawUrl);
+      if (!norm) return;
+      let host = norm;
+      try {
+        host = new URL(norm).hostname;
+      } catch {
+        // keep raw
       }
-      const nextId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const nextTab: WebPassTab = {
-        id: nextId,
-        title: tabTitle,
-        url: norm,
-        history: [norm],
-        historyIndex: 0,
-        status: "probing",
-        isFirstParty:
-          host.endsWith(".skillpass.space") ||
-          host === "skillpass.space" ||
-          host.endsWith(".skillpass.id") ||
-          host.endsWith(".superskiller.com") ||
-          host.endsWith(".ai2know.it") ||
-          host.endsWith(".aibos.club"),
-      };
-      setActiveWebPassTabId(nextId);
-      return [...prev, nextTab];
-    });
-    setActiveApp("webpass");
-  }, []);
+      const tabTitle = titleOverride?.trim() || host;
+      const isFirstParty =
+        host.endsWith(".skillpass.space") ||
+        host === "skillpass.space" ||
+        host === "skillpass.id" ||
+        host.endsWith(".skillpass.id") ||
+        host === "worldatlasofai.com" ||
+        host.endsWith(".worldatlasofai.com") ||
+        host.endsWith(".superskiller.com") ||
+        host.endsWith(".ai2know.it") ||
+        host.endsWith(".aiagentekagyakorlatban.hu") ||
+        host.endsWith(".aiaudit.club") ||
+        host.endsWith(".monitor.cat") ||
+        host.endsWith(".aibootcamp.hu") ||
+        host.endsWith(".aibos.club");
+      setWebPassTabs((prev) => {
+        const existing = prev.find((tb) => tb.url === norm);
+        if (existing) {
+          setActiveWebPassTabId(existing.id);
+          return prev.map((tb) =>
+            tb.id === existing.id
+              ? {
+                  ...tb,
+                  webAppId: opts?.webAppId ?? tb.webAppId,
+                  chromeless: opts?.chromeless ?? tb.chromeless ?? true,
+                  isFirstParty: tb.isFirstParty || isFirstParty,
+                }
+              : tb
+          );
+        }
+        const nextId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const nextTab: WebPassTab = {
+          id: nextId,
+          title: tabTitle,
+          url: norm,
+          history: [norm],
+          historyIndex: 0,
+          status: "probing",
+          isFirstParty,
+          webAppId: opts?.webAppId,
+          chromeless: opts?.chromeless ?? true,
+        };
+        setActiveWebPassTabId(nextId);
+        return [...prev, nextTab];
+      });
+      setActiveApp("webpass");
+    },
+    []
+  );
+
+  const handleOpenInWebPass = useCallback(
+    (url: string, title: string, webAppId?: string) => {
+      handleOpenWebUrlInTab(url, title, { webAppId, chromeless: true });
+    },
+    [handleOpenWebUrlInTab]
+  );
 
   const handleOpenWebApp = useCallback(
     (app: EcosystemWebApp, mode?: "webpass" | "external") => {
@@ -1824,10 +1925,230 @@ const MainSpaceApp: React.FC = () => {
         openWebPassWindow(app.url, app.name);
         return;
       }
-      handleOpenWebUrlInTab(app.url, app.name);
+      handleOpenWebUrlInTab(app.url, app.name, {
+        webAppId: app.id,
+        chromeless: app.chromeless !== false,
+      });
     },
     [handleOpenWebUrlInTab, spaceChromeCapabilities.nativeWebviewPopout, spaceChromeCapabilities.storeMobileRestricted]
   );
+
+  const handleSaveWebWorkspace = useCallback(
+    async (source: EcosystemWebApp | WebPassTab) => {
+      const targetUrl = source.url;
+      const webAppId = "webAppId" in source ? source.webAppId : source.id;
+      const matched = findEcosystemWebAppByIdOrUrl(webAppId, targetUrl, loadCustomWebApps(), lang);
+      const wsName =
+        ("name" in source ? source.name : source.title) || matched?.name || "WebPass";
+      const wsMenus = (matched?.menus && matched.menus.length > 0
+        ? matched.menus
+        : [{ id: "home", labelHu: wsName, labelEn: wsName, url: targetUrl }]
+      ).map((m) => ({
+        id: m.id,
+        label_hu: m.labelHu,
+        label_en: m.labelEn,
+        url: m.url,
+        icon: m.icon || "",
+      }));
+      const wsId = `web-${(matched?.id || wsName)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 28)}-${Date.now().toString(36).slice(-4)}`;
+      const payload = {
+        name: wsName,
+        description: `WebPass · ${targetUrl}`,
+        left_uri: leftUri,
+        right_uri: rightUri,
+        show_hidden: showHidden,
+        theme,
+        language: lang,
+        verify_after_copy: defaultVerify,
+        conflict_policy: defaultConflict,
+        installed_apps: installedApps,
+        pinned_widgets: pinnedWidgets,
+        color: "#2563EB",
+        default_app: "webpass",
+        web_app_id: matched?.id || webAppId || "",
+        web_app_url: targetUrl,
+        web_menus: wsMenus,
+      };
+      try {
+        const saved = await api.upsertWorkspace(wsId, payload);
+        setWorkspaces((prev) => [...prev, saved]);
+        setActiveWorkspaceId(saved.id);
+      } catch {
+        const localWs: WorkspaceDto = {
+          id: wsId,
+          ...payload,
+          members: [],
+          data_sources: [],
+          marketplace_items: [],
+          published_to_marketplace: false,
+          updated_at_ms: Date.now(),
+        };
+        setWorkspaces((prev) => [...prev, localWs]);
+        setActiveWorkspaceId(localWs.id);
+      }
+      handleOpenWebUrlInTab(targetUrl, wsName, { webAppId: matched?.id || webAppId, chromeless: true });
+      showToastRef.current?.(
+        trf("Munkatér mentve: „{0}”", "Workspace saved: \"{0}\"", [wsName])
+      );
+    },
+    [leftUri, rightUri, showHidden, theme, lang, defaultVerify, defaultConflict, installedApps, pinnedWidgets, handleOpenWebUrlInTab]
+  );
+
+  // Sync per-account uninstalled modules
+  const activeAccountSub = authStatus?.user?.sub || "local";
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(`skillpass_uninstalled_modules_v1_${activeAccountSub}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setUninstalledModules(Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : []);
+    } catch {
+      setUninstalledModules([]);
+    }
+  }, [activeAccountSub]);
+
+  const handleToggleUninstallModule = useCallback(
+    (moduleId: string) => {
+      if (CORE_UNREMOVABLE_MODULES.has(moduleId)) return;
+      setUninstalledModules((prev) => {
+        const exists = prev.includes(moduleId);
+        const next = exists ? prev.filter((x) => x !== moduleId) : [...prev, moduleId];
+        try {
+          window.localStorage.setItem(
+            `skillpass_uninstalled_modules_v1_${activeAccountSub}`,
+            JSON.stringify(next)
+          );
+        } catch {
+          // ignore
+        }
+        if (!exists && activeApp === moduleId) {
+          setActiveApp("dashboard");
+        }
+        showToastRef.current?.(
+          exists
+            ? trf("Modul telepítve: {0}", "Module installed: {0}", [moduleId])
+            : trf("Modul törölve a gépről: {0}", "Module uninstalled: {0}", [moduleId])
+        );
+        return next;
+      });
+    },
+    [activeAccountSub, activeApp]
+  );
+
+  // Track opened apps & WebPass URLs for Topbar Undo/Redo History
+  const activeWebPassTab = useMemo(
+    () => webPassTabs.find((t) => t.id === activeWebPassTabId) || webPassTabs[0] || null,
+    [webPassTabs, activeWebPassTabId]
+  );
+  useEffect(() => {
+    if (skipHistoryPushRef.current) {
+      skipHistoryPushRef.current = false;
+      return;
+    }
+    const label =
+      activeApp === "webpass" && activeWebPassTab
+        ? activeWebPassTab.title || "WebPass"
+        : activeApp;
+    setNavHistory((prev) =>
+      pushNavHistory(prev, {
+        appId: activeApp,
+        label,
+        webUrl: activeApp === "webpass" ? activeWebPassTab?.url : undefined,
+        webAppId: activeApp === "webpass" ? activeWebPassTab?.webAppId : undefined,
+      })
+    );
+  }, [activeApp, activeWebPassTab?.url, activeWebPassTab?.title, activeWebPassTab?.webAppId]);
+
+  const handleHistoryBack = useCallback(() => {
+    setNavHistory((prev) => {
+      const res = stepHistoryBack(prev);
+      if (res.kind === "nav") {
+        skipHistoryPushRef.current = true;
+        if (res.entry.appId === "webpass" && res.entry.webUrl) {
+          handleOpenWebUrlInTab(res.entry.webUrl, res.entry.label, {
+            webAppId: res.entry.webAppId,
+            chromeless: true,
+          });
+        } else {
+          setActiveApp(res.entry.appId as SpaceAppId);
+        }
+      } else if (res.kind === "draft") {
+        showToastRef.current?.(trf("Visszavonva: {0}", "Undone: {0}", [res.edit.label]));
+      }
+      return res.state;
+    });
+  }, [handleOpenWebUrlInTab]);
+
+  const handleHistoryForward = useCallback(() => {
+    setNavHistory((prev) => {
+      const res = stepHistoryForward(prev);
+      if (res.kind === "nav") {
+        skipHistoryPushRef.current = true;
+        if (res.entry.appId === "webpass" && res.entry.webUrl) {
+          handleOpenWebUrlInTab(res.entry.webUrl, res.entry.label, {
+            webAppId: res.entry.webAppId,
+            chromeless: true,
+          });
+        } else {
+          setActiveApp(res.entry.appId as SpaceAppId);
+        }
+      } else if (res.kind === "draft") {
+        showToastRef.current?.(trf("Újra alkalmazva: {0}", "Redone: {0}", [res.edit.label]));
+      }
+      return res.state;
+    });
+  }, [handleOpenWebUrlInTab]);
+
+  const handleHistoryJump = useCallback(
+    (entry: AppNavHistoryEntry) => {
+      skipHistoryPushRef.current = true;
+      if (entry.appId === "webpass" && entry.webUrl) {
+        handleOpenWebUrlInTab(entry.webUrl, entry.label, {
+          webAppId: entry.webAppId,
+          chromeless: true,
+        });
+      } else {
+        setActiveApp(entry.appId as SpaceAppId);
+      }
+      setNavHistory((prev) => {
+        const idx = prev.navEntries.findIndex((e) => e.id === entry.id);
+        return idx >= 0 ? { ...prev, navIndex: idx } : prev;
+      });
+    },
+    [handleOpenWebUrlInTab]
+  );
+
+  const handleHistoryUndoDraft = useCallback((edit: DraftEditEntry) => {
+    showToastRef.current?.(trf("Visszavonva: {0}", "Undone: {0}", [edit.label]));
+  }, []);
+
+  // Listen for floating Orb Space Deck moon button ("talk-overlay:open-space-deck")
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.__TAURI_INTERNALS__) return;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen("talk-overlay:open-space-deck", () => {
+          setDeckRequest({ tab: "apps", nonce: Date.now() });
+        })
+      )
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeApp !== "webpass") {
+      void hideEmbeddedWebPass();
+    }
+  }, [activeApp]);
 
   const handleDeckSaveProfile = useCallback(async (cfg: SpaceProfileConfig) => {
     setSyncBusy(true);
@@ -4179,6 +4500,16 @@ const MainSpaceApp: React.FC = () => {
           if (nextHubTab) setHubTab(nextHubTab);
         }}
         onOpenWebApp={handleOpenWebApp}
+        onOpenInWebPass={handleOpenInWebPass}
+        onSaveWebWorkspace={(app) => void handleSaveWebWorkspace(app)}
+        onDeckOpenChange={setDeckOpen}
+        uninstalledModules={uninstalledModules}
+        onToggleUninstallModule={handleToggleUninstallModule}
+        navHistory={navHistory}
+        onHistoryBack={handleHistoryBack}
+        onHistoryForward={handleHistoryForward}
+        onHistoryJump={handleHistoryJump}
+        onHistoryUndoDraft={handleHistoryUndoDraft}
         onChangeLayout={setLayoutMode}
         onToggleSyncNav={() => setSyncNav((s) => !s)}
         onOpenMultiRename={() => handleOpenMultiRename()}
@@ -4270,7 +4601,66 @@ const MainSpaceApp: React.FC = () => {
           <AppRail
             activeApp={activeApp}
             favoriteApps={favoriteApps}
+            uninstalledModules={uninstalledModules}
             onReorderFavoriteApps={reorderFavoriteApps}
+            activeWebApp={(() => {
+              if (activeWorkspace?.default_app === "webpass" && activeWorkspace.web_menus && activeWorkspace.web_menus.length > 0) {
+                return {
+                  id: activeWorkspace.web_app_id || activeWorkspace.id,
+                  name: activeWorkspace.name,
+                  menus: activeWorkspace.web_menus.map((m) => ({
+                    id: m.id,
+                    labelHu: m.label_hu,
+                    labelEn: m.label_en,
+                    url: m.url,
+                    icon: m.icon || undefined,
+                  })),
+                };
+              }
+              const matched = findEcosystemWebAppByIdOrUrl(
+                activeWebPassTab?.webAppId,
+                activeWebPassTab?.url,
+                loadCustomWebApps(),
+                lang
+              );
+              return matched && matched.menus && matched.menus.length > 0
+                ? {
+                    id: matched.id,
+                    name: matched.name,
+                    domain: matched.domain,
+                    menus: matched.menus,
+                  }
+                : null;
+            })()}
+            activeWebUrl={activeWebPassTab?.url || ""}
+            onNavigateWebMenu={(url, lbl) => {
+              if (activeWebPassTab) {
+                const norm = normalizeWebUrlInput(url);
+                if (!norm) return;
+                setWebPassTabs((prev) =>
+                  prev.map((tb) =>
+                    tb.id === activeWebPassTab.id
+                      ? {
+                          ...tb,
+                          url: norm,
+                          title: tb.title || lbl,
+                          history: [...tb.history.slice(0, tb.historyIndex + 1), norm],
+                          historyIndex: tb.historyIndex + 1,
+                          status: "probing",
+                          blockReason: undefined,
+                        }
+                      : tb
+                  )
+                );
+                setActiveApp("webpass");
+              } else {
+                handleOpenInWebPass(url, lbl);
+              }
+            }}
+            onSaveCurrentWebWorkspace={
+              activeWebPassTab ? () => void handleSaveWebWorkspace(activeWebPassTab) : undefined
+            }
+            onExitWebMenu={() => setActiveApp("dashboard")}
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}
             activeWorkspaceName={activeWorkspace?.name || tr("Alapértelmezett", "Default")}
@@ -5454,6 +5844,25 @@ const MainSpaceApp: React.FC = () => {
                 capabilities={spaceChromeCapabilities}
                 tabs={webPassTabs}
                 activeTabId={activeWebPassTabId}
+                overlayBlocked={Boolean(
+                  deckOpen ||
+                    storeOpen ||
+                    wizardOpen ||
+                    helpOpen ||
+                    aboutOpen ||
+                    settingsTab ||
+                    paletteOpen ||
+                    compareOpen ||
+                    renameUris ||
+                    quickClipOpen ||
+                    mkdirModal ||
+                    deleteModal ||
+                    archiveModal ||
+                    singleRenameModal ||
+                    mobileNewMenuOpen
+                )}
+                onSaveAsWorkspace={(tab) => void handleSaveWebWorkspace(tab)}
+                onToast={showToast}
                 onSelectTab={(id) => {
                   setActiveWebPassTabId(id);
                   setActiveApp("webpass");
@@ -6105,7 +6514,7 @@ const MainSpaceApp: React.FC = () => {
 
       {/* Mobile Quick Create Action Sheet */}
       {isMobile && mobileNewMenuOpen && (
-        <div className="modal-backdrop" onClick={() => setMobileNewMenuOpen(false)}>
+        <div className="modal-backdrop">
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>{tr("Létrehozás / Műveletek", "Create / Actions")}</h3>
@@ -6166,7 +6575,7 @@ const MainSpaceApp: React.FC = () => {
 
       {/* F7 New Folder In-App Modal */}
       {mkdirModal && (
-        <div className="modal-backdrop" onClick={() => !mkdirModal.busy && setMkdirModal(null)}>
+        <div className="modal-backdrop">
           <form
             className="modal-box"
             onClick={(e) => e.stopPropagation()}
@@ -6228,7 +6637,7 @@ const MainSpaceApp: React.FC = () => {
 
       {/* F8 Delete Confirmation In-App Modal */}
       {deleteModal && (
-        <div className="modal-backdrop" onClick={() => !deleteModal.busy && setDeleteModal(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <Trash2 size={18} className="warn-ico" />
@@ -6306,16 +6715,22 @@ const MainSpaceApp: React.FC = () => {
 
       {/* Alt+F5 / Alt+F9 Pack & Unpack Archive In-App Modal */}
       {archiveModal && (
-        <div
-          className="modal-backdrop"
-          onClick={() => !archiveModal.busy && setArchiveModal(null)}
-        >
+        <div className="modal-backdrop">
           <div className="modal-box modal-wide" style={{ width: 540 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Archive size={18} />
                 <h3>{t("modal.archive_title")}</h3>
               </div>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={archiveModal.busy}
+                onClick={() => !archiveModal.busy && setArchiveModal(null)}
+                aria-label={tr("Bezárás", "Close")}
+              >
+                <X size={16} />
+              </button>
             </div>
 
             <div className="settings-tabs">
@@ -6543,11 +6958,21 @@ const MainSpaceApp: React.FC = () => {
 
       {/* Quick ClipPass Controller Modal (⌘⇧V / Ctrl+Shift+V) */}
       {quickClipOpen && (
-        <div className="modal-backdrop" onClick={() => setQuickClipOpen(false)}>
+        <div className="modal-backdrop">
           <div
             className="modal-box modal-wide quick-clippass-modal"
             onClick={(e) => e.stopPropagation()}
           >
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setQuickClipOpen(false)}
+                aria-label={tr("Bezárás", "Close")}
+              >
+                <X size={16} />
+              </button>
+            </div>
             <Suspense
               fallback={
                 <div className="muted-sm" style={{ padding: 24 }}>
@@ -6608,6 +7033,8 @@ const MainSpaceApp: React.FC = () => {
           <StoreModal
           installedApps={installedApps}
           pinnedWidgets={pinnedWidgets}
+          uninstalledModules={uninstalledModules}
+          onToggleUninstallModule={handleToggleUninstallModule}
           workspaces={workspaces}
           activeWorkspaceId={activeWorkspaceId}
           authStatus={authStatus}
@@ -6682,6 +7109,7 @@ const MainSpaceApp: React.FC = () => {
         <Suspense fallback={null}>
           <SettingsModal
           initialTab={settingsTab}
+          accountSub={authStatus?.user?.sub || null}
           theme={theme}
           onChangeTheme={handleChangeTheme}
           showHidden={showHidden}
@@ -7122,7 +7550,7 @@ const MainSpaceApp: React.FC = () => {
       )}
 
       {singleRenameModal && (
-        <div className="modal-backdrop" onClick={() => setSingleRenameModal(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
             <h3>{tr("Fájl / Mappa átnevezése", "Rename Item")}</h3>
             <label className="modal-field">
@@ -7425,6 +7853,10 @@ const MainSpaceApp: React.FC = () => {
             onClipPassClick={() => {
               setMobileQuickHubTab("clippass");
               setMobileQuickHubOpen(focusTalkChannelId || "chn_general");
+            }}
+            onOpenSpaceDeck={() => {
+              setMobileQuickHubOpen(null);
+              setDeckRequest({ tab: "apps", nonce: Date.now() });
             }}
           />
         </div>

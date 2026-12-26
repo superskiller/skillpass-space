@@ -2,7 +2,62 @@ import type { EcosystemWebApp } from "./types";
 import { api } from "../api/client";
 import { readCachedSovereignty, resolveEffectiveEndpoints } from "../utils/sovereignty";
 
+export function appendEmbedParam(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.protocol === "https:" || u.hostname === "127.0.0.1" || u.hostname === "localhost") {
+      if (!u.searchParams.has("embed")) {
+        u.searchParams.set("embed", "skillpass");
+      }
+      return u.toString();
+    }
+    return url;
+  } catch {
+    return url;
+  }
+}
+
+export function resolveSkillPassIdMenus(lang: string): NonNullable<EcosystemWebApp["menus"]> {
+  const loc = lang.toLowerCase().startsWith("hu") ? "hu" : "en";
+  return [
+    { id: "spid-dash", labelHu: "Vezérlőpult", labelEn: "Dashboard", url: `https://skillpass.id/${loc}/account/dashboard`, icon: "layout" },
+    { id: "spid-prof", labelHu: "Profil & Személyes adatok", labelEn: "Profile & Info", url: `https://skillpass.id/${loc}/account/profile`, icon: "user" },
+    { id: "spid-conn", labelHu: "Kapcsolatok", labelEn: "Connections", url: `https://skillpass.id/${loc}/account/connections`, icon: "users" },
+    { id: "spid-org", labelHu: "Szervezetek", labelEn: "Organizations", url: `https://skillpass.id/${loc}/account/organizations`, icon: "building" },
+    { id: "spid-pages", labelHu: "Oldalaim", labelEn: "My Pages", url: `https://skillpass.id/${loc}/account/pages`, icon: "globe" },
+    { id: "spid-sec", labelHu: "Biztonság & Bejelentkezés", labelEn: "Security & Sign-in", url: `https://skillpass.id/${loc}/account/security/overview`, icon: "shield" },
+    { id: "spid-notif", labelHu: "Értesítések", labelEn: "Notifications", url: `https://skillpass.id/${loc}/account/notifications`, icon: "bell" },
+    { id: "spid-pass", labelHu: "Szakmai útlevél", labelEn: "Passport", url: `https://skillpass.id/${loc}/account/passport`, icon: "badge" },
+    { id: "spid-courses", labelHu: "Képzéseim", labelEn: "My Courses", url: `https://skillpass.id/${loc}/account/courses`, icon: "book" },
+    { id: "spid-apps", labelHu: "Hozzáféréseim", labelEn: "Connected Apps", url: `https://skillpass.id/${loc}/account/consent/apps`, icon: "key" },
+    { id: "spid-docs", labelHu: "Dokumentumok", labelEn: "Documents", url: `https://skillpass.id/${loc}/account/documents`, icon: "file" },
+    { id: "spid-vault", labelHu: "Személyes Vault", labelEn: "Personal Vault", url: `https://skillpass.id/${loc}/account/vault`, icon: "lock" },
+    { id: "spid-appdata", labelHu: "Alkalmazásadatok", labelEn: "App Data", url: `https://skillpass.id/${loc}/account/app-data`, icon: "database" },
+    { id: "spid-privacy", labelHu: "Adatvédelem & Törlés", labelEn: "Privacy & Deletion", url: `https://skillpass.id/${loc}/account/privacy`, icon: "shield" },
+  ];
+}
+
 export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
+  {
+    id: "eco-worldatlas",
+    name: "WorldAtlasOfAI",
+    domain: "worldatlasofai.com",
+    url: "https://worldatlasofai.com",
+    tagHu: "Globális AI Atlasz & Katalógus",
+    tagEn: "Global AI Atlas & Directory",
+    category: "ecosystem",
+    commerceKind: "none",
+    embedMode: "iframe",
+    chromeless: true,
+    isFirstParty: true,
+    menus: [
+      { id: "wa-atlas", labelHu: "Atlasz", labelEn: "Atlas", url: "https://worldatlasofai.com/", icon: "globe" },
+      { id: "wa-dir", labelHu: "AI Katalógus", labelEn: "Directory", url: "https://worldatlasofai.com/directory", icon: "search" },
+      { id: "wa-know", labelHu: "Tudástár", labelEn: "Knowledge", url: "https://worldatlasofai.com/knowledge", icon: "book" },
+      { id: "wa-eco", labelHu: "Ökoszisztéma", labelEn: "Ecosystem", url: "https://worldatlasofai.com/ecosystem", icon: "layers" },
+      { id: "wa-submit", labelHu: "Új beküldés", labelEn: "Submit", url: "https://worldatlasofai.com/submit", icon: "plus" },
+    ],
+  },
   {
     id: "eco-skillpass-space",
     name: "SkillPass Space Web",
@@ -13,20 +68,23 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
     isCurrentHost: true,
   },
   {
     id: "eco-skillpass-id",
     name: "SkillPass.ID",
-    domain: "app.skillpass.id",
-    url: "https://app.skillpass.id",
+    domain: "skillpass.id",
+    url: "https://skillpass.id/hu/account/dashboard",
     tagHu: "Fiók & Jogosultság",
     tagEn: "Identity",
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
+    menus: resolveSkillPassIdMenus("hu"),
   },
   {
     id: "eco-superskiller",
@@ -38,7 +96,13 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
+    menus: [
+      { id: "sk-home", labelHu: "Kezdőlap", labelEn: "Home", url: "https://app.superskiller.com", icon: "layout" },
+      { id: "sk-skills", labelHu: "AI Készségek", labelEn: "AI Skills", url: "https://app.superskiller.com/skills", icon: "sparkles" },
+      { id: "sk-books", labelHu: "Kiadványok", labelEn: "Books", url: "https://superskiller.com", icon: "book" },
+    ],
   },
   {
     id: "eco-aibos",
@@ -50,19 +114,30 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
+    menus: [
+      { id: "aibos-home", labelHu: "AIBOS Központ", labelEn: "AIBOS Hub", url: "https://app.aibos.club", icon: "layout" },
+      { id: "aibos-tools", labelHu: "Módszertan & Eszközök", labelEn: "Playbooks", url: "https://app.aibos.club/playbooks", icon: "layers" },
+    ],
   },
   {
     id: "eco-ai2know",
     name: "AI2Know",
     domain: "app.ai2know.it",
     url: "https://app.ai2know.it",
-    tagHu: "Tudásbázis",
-    tagEn: "Knowledge",
+    tagHu: "Tudásbázis & Skillek",
+    tagEn: "Knowledge & Skills",
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
+    menus: [
+      { id: "ai2k-home", labelHu: "Tudásbázis", labelEn: "Knowledge Base", url: "https://app.ai2know.it", icon: "book" },
+      { id: "ai2k-skills", labelHu: "Skillek & Promptok", labelEn: "Skills & Prompts", url: "https://app.ai2know.it/skills", icon: "sparkles" },
+      { id: "ai2k-agents", labelHu: "Agent Sablonok", labelEn: "Agent Templates", url: "https://app.ai2know.it/agents", icon: "cpu" },
+    ],
   },
   {
     id: "eco-aiagentek",
@@ -71,12 +146,18 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     nameEn: "AI Agents in Practice",
     domain: "app.aiagentekagyakorlatban.hu",
     url: "https://app.aiagentekagyakorlatban.hu",
-    tagHu: "Gyakorlat",
-    tagEn: "Practice",
+    tagHu: "Agentek, MCP & Skillek",
+    tagEn: "Agents, MCP & Skills",
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
+    menus: [
+      { id: "aia-home", labelHu: "Gyakorlati Agentek", labelEn: "Practical Agents", url: "https://app.aiagentekagyakorlatban.hu", icon: "cpu" },
+      { id: "aia-mcp", labelHu: "MCP Szerverek", labelEn: "MCP Servers", url: "https://app.aiagentekagyakorlatban.hu/mcp", icon: "layers" },
+      { id: "aia-skills", labelHu: "Letölthető Skillek", labelEn: "Skills", url: "https://app.aiagentekagyakorlatban.hu/skills", icon: "sparkles" },
+    ],
   },
   {
     id: "eco-aiaudit",
@@ -88,7 +169,11 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
+    menus: [
+      { id: "aud-home", labelHu: "Audit Központ", labelEn: "Audit Hub", url: "https://app.aiaudit.club", icon: "shield" },
+    ],
   },
   {
     id: "eco-monitorcat",
@@ -100,7 +185,11 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
+    menus: [
+      { id: "mcat-home", labelHu: "Felügyelet", labelEn: "Monitoring", url: "https://app.monitor.cat", icon: "globe" },
+    ],
   },
   {
     id: "eco-aibootcamp",
@@ -112,9 +201,47 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
+    chromeless: true,
     isFirstParty: true,
+    menus: [
+      { id: "bc-home", labelHu: "Képzések & Cikkek", labelEn: "Courses & Articles", url: "https://app.aibootcamp.hu", icon: "book" },
+    ],
   },
 ];
+
+export function findEcosystemWebAppByIdOrUrl(
+  id?: string | null,
+  url?: string | null,
+  customApps: EcosystemWebApp[] = [],
+  lang = "hu"
+): EcosystemWebApp | null {
+  const all = [...ECOSYSTEM_WEB_APPS, ...customApps];
+  if (id) {
+    const byId = all.find((a) => a.id === id);
+    if (byId) {
+      return byId.id === "eco-skillpass-id"
+        ? { ...byId, menus: resolveSkillPassIdMenus(lang) }
+        : byId;
+    }
+  }
+  if (url) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+      const byHost = all.find((a) => {
+        const d = a.domain.replace(/^www\./, "").toLowerCase();
+        return d === host || host.endsWith(`.${d}`) || (a.id === "eco-skillpass-id" && host === "app.skillpass.id");
+      });
+      if (byHost) {
+        return byHost.id === "eco-skillpass-id"
+          ? { ...byHost, menus: resolveSkillPassIdMenus(lang) }
+          : byHost;
+      }
+    } catch {
+      // ignore invalid url
+    }
+  }
+  return null;
+}
 
 export const ECOSYSTEM_WEBSHOPS: EcosystemWebApp[] = [
   {

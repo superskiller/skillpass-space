@@ -681,7 +681,7 @@ export const ModelPassView: React.FC<ModelPassViewProps> = ({ onShowToast }) => 
 
       {/* Clean Modal for Adding Custom Models */}
       {showAdd && (
-        <div className="modal-backdrop" onClick={() => setShowAdd(false)}>
+        <div className="modal-backdrop">
           <div
             className="modal-box"
             style={{ maxWidth: 580 }}

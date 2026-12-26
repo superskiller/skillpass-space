@@ -78,6 +78,14 @@ pub struct IdTokenClaims {
     #[serde(default)]
     pub picture: Option<String>,
     #[serde(default)]
+    pub avatar_url: Option<String>,
+    #[serde(default)]
+    pub avatar: Option<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub photo_url: Option<String>,
+    #[serde(default)]
     pub membership_tier: Option<String>,
     #[serde(default)]
     pub entitlements: Vec<String>,

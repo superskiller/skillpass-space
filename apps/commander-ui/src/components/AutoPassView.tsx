@@ -1717,7 +1717,7 @@ export const AutoPassView: React.FC<AutoPassViewProps> = ({ isMobile = false, on
 
       {/* Fullscreen Visual Scenario Studio Modal */}
       {builderOpen && (
-        <div className="modal-backdrop auto-studio-backdrop" onClick={closeStudio}>
+        <div className="modal-backdrop auto-studio-backdrop">
           <div
             className="modal-box auto-builder-modal auto-studio-modal"
             data-testid="autopass-studio-modal"

@@ -806,7 +806,7 @@ export const RolePassView: React.FC<RolePassViewProps> = ({
 
       {/* Role 4D Matrix Editor Modal */}
       {roleDraft && (
-        <div className="modal-backdrop" onClick={() => setRoleDraft(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 640, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>

@@ -144,7 +144,7 @@ export const MultiRenameModal: React.FC<MultiRenameModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={() => !busy && onClose()}>
+    <div className="modal-backdrop">
       <div className="modal-box modal-xl" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

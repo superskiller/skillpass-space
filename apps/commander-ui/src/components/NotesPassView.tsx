@@ -3165,7 +3165,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
 
       {/* Redesigned Promote Note -> ProjectPass Task Modal */}
       {promoteNote && (
-        <div className="modal-backdrop" onClick={() => setPromoteNote(null)}>
+        <div className="modal-backdrop">
           <div
             className="modal-box keep-promote-modal"
             style={{ maxWidth: 560 }}

@@ -426,7 +426,7 @@ export const KanbanBoardEditorModal: React.FC<KanbanBoardEditorModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-box board-editor-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

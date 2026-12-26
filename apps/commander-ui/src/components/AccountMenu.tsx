@@ -53,6 +53,7 @@ interface AccountMenuProps {
   onOpenHelp: () => void;
   onOpenAccountSettings: () => void;
   onOpenFullAuthView: () => void;
+  onOpenInWebPass?: (url: string, title: string, webAppId?: string) => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -77,6 +78,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   onOpenHelp,
   onOpenAccountSettings,
   onOpenFullAuthView,
+  onOpenInWebPass,
   onShowToast,
 }) => {
   const { tr, bcp47, trf } = useI18n();
@@ -90,27 +92,31 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seenNotifCount, setSeenNotifCount] = useState(0);
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
   const { browsers, selectedBrowser, setSelectedBrowser } = useAuthBrowserSelection();
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
+  const openSkillPassPage = (url: string, title: string) => {
+    setAccountOpen(false);
+    setNotifOpen(false);
+    if (onOpenInWebPass) {
+      onOpenInWebPass(url, title, "eco-skillpass-id");
+    } else {
+      openExternalBrowserUrl(url);
+    }
+  };
+
   useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setAccountOpen(false);
-        setNotifOpen(false);
-      }
-    };
+    // Only Escape closes popups; clicking outside will NOT accidentally dismiss layer popups.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setAccountOpen(false);
         setNotifOpen(false);
       }
     };
-    window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
     return () => {
-      window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("keydown", onKey, true);
     };
   }, []);
@@ -168,7 +174,11 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const st = await api.authLogout({ revoke: true, browser_logout: browserLogout });
+      const st = await api.authLogout({
+        revoke: true,
+        browser_logout: browserLogout,
+        sub: authStatus?.user?.sub || undefined,
+      });
       onAuthChanged(st);
       const reg = await api.listProfiles();
       onRegistryChanged(reg);
@@ -187,6 +197,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     try {
       const res = await api.switchProfile(sub);
       onRegistryChanged(res.registry);
+      if (res.auth_status) {
+        onAuthChanged(res.auth_status);
+      }
       await onProfileLoaded(res.profile);
       setSwitcherOpen(false);
       const target = res.registry.profiles.find((p) => p.sub === sub);
@@ -207,24 +220,35 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     init?: string,
     verified?: boolean | null,
     large = false
-  ) => (
-    <span className={`sp-avatar-ring ${large ? "lg" : ""}`}>
-      <span className="sp-avatar-inner">
-        {pic ? (
-          <img src={pic} alt="" className="sp-avatar-img" />
-        ) : init ? (
-          <span className="sp-avatar-initials">{init}</span>
-        ) : (
-          <User size={large ? 22 : 14} />
+  ) => {
+    const cleanPic = pic && !brokenAvatars[pic] ? pic : "";
+    return (
+      <span className={`sp-avatar-ring ${large ? "lg" : ""}`}>
+        <span className="sp-avatar-inner">
+          {cleanPic ? (
+            <img
+              src={cleanPic}
+              alt=""
+              className="sp-avatar-img"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setBrokenAvatars((prev) => ({ ...prev, [cleanPic]: true }))
+              }
+            />
+          ) : init ? (
+            <span className="sp-avatar-initials">{init}</span>
+          ) : (
+            <User size={large ? 22 : 14} />
+          )}
+        </span>
+        {verified && (
+          <span className="sp-avatar-verified" title={tr("SkillPass.ID Hitelesítve", "SkillPass.ID Verified")}>
+            <Check size={large ? 10 : 8} strokeWidth={3} />
+          </span>
         )}
       </span>
-      {verified && (
-        <span className="sp-avatar-verified" title={tr("SkillPass.ID Hitelesítve", "SkillPass.ID Verified")}>
-          <Check size={large ? 10 : 8} strokeWidth={3} />
-        </span>
-      )}
-    </span>
-  );
+    );
+  };
 
   return (
     <div className="sp-header-account-wrap" ref={rootRef}>
@@ -409,12 +433,13 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 </div>
               </div>
 
-              {/* Confirmed SkillPass.ID links */}
+              {/* Confirmed SkillPass.ID links — open directly inside chromeless WebPass */}
               <div className="sp-menu-links">
                 <button
                   onClick={() =>
-                    openExternalBrowserUrl(
-                      `https://skillpass.id/${locale}/account/profile`
+                    openSkillPassPage(
+                      `https://skillpass.id/${locale}/account/profile`,
+                      tr("Személyes adatok", "Personal Info")
                     )
                   }
                 >
@@ -424,8 +449,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 </button>
                 <button
                   onClick={() =>
-                    openExternalBrowserUrl(
-                      `https://skillpass.id/${locale}/account/consent/apps`
+                    openSkillPassPage(
+                      `https://skillpass.id/${locale}/account/consent/apps`,
+                      tr("Hozzáféréseim", "Connected Apps")
                     )
                   }
                 >
@@ -435,8 +461,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 </button>
                 <button
                   onClick={() =>
-                    openExternalBrowserUrl(
-                      `https://skillpass.id/${locale}/account/documents`
+                    openSkillPassPage(
+                      `https://skillpass.id/${locale}/account/documents`,
+                      tr("Dokumentumok", "Documents")
                     )
                   }
                 >
@@ -446,8 +473,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 </button>
                 <button
                   onClick={() =>
-                    openExternalBrowserUrl(
-                      `https://skillpass.id/${locale}/account/security/overview`
+                    openSkillPassPage(
+                      `https://skillpass.id/${locale}/account/security/overview`,
+                      tr("Biztonság és bejelentkezés", "Security & Sign-in")
                     )
                   }
                 >
@@ -459,8 +487,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 </button>
                 <button
                   onClick={() =>
-                    openExternalBrowserUrl(
-                      `https://skillpass.id/${locale}/account/tickets/add`
+                    openSkillPassPage(
+                      `https://skillpass.id/${locale}/account/tickets/add`,
+                      tr("Hibajegy nyitása / Támogatás", "Open Ticket / Support")
                     )
                   }
                 >
@@ -484,8 +513,12 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   <ChevronRight size={14} className="muted-ico" />
                 </button>
                 <button
+                  data-policy-url="https://superskiller.com/privacy"
                   onClick={() =>
-                    openExternalBrowserUrl("https://superskiller.com/privacy")
+                    openSkillPassPage(
+                      `https://skillpass.id/${locale}/account/privacy`,
+                      tr("Adatvédelmi tájékoztató", "Privacy Policy")
+                    )
                   }
                 >
                   <ShieldCheck size={15} />
@@ -493,9 +526,11 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                   <ChevronRight size={14} className="muted-ico" />
                 </button>
                 <button
+                  data-policy-url="https://superskiller.com/privacy#account-deletion"
                   onClick={() =>
-                    openExternalBrowserUrl(
-                      "https://superskiller.com/privacy#account-deletion"
+                    openSkillPassPage(
+                      `https://skillpass.id/${locale}/account/privacy`,
+                      tr("Fiók és adatok törlése", "Delete Account & Data")
                     )
                   }
                 >
@@ -509,8 +544,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 type="button"
                 className="sp-manage-btn"
                 onClick={() =>
-                  openExternalBrowserUrl(
-                    `https://skillpass.id/${locale}/account/dashboard`
+                  openSkillPassPage(
+                    `https://skillpass.id/${locale}/account/dashboard`,
+                    "SkillPass.ID"
                   )
                 }
               >
@@ -636,8 +672,15 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
             <div
               className="sp-data-card"
               onClick={() => {
-                setAccountOpen(false);
-                onOpenFullAuthView();
+                if (authStatus?.authenticated) {
+                  openSkillPassPage(
+                    `https://skillpass.id/${locale}/account/dashboard`,
+                    "SkillPass.ID"
+                  );
+                } else {
+                  setAccountOpen(false);
+                  onOpenFullAuthView();
+                }
               }}
             >
               <span className="sp-data-ico">
@@ -676,7 +719,13 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 <button
                   type="button"
                   className="sp-data-action-link"
-                  onClick={() => void openExternalBrowserUrl("https://app.skillpass.id/account")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openSkillPassPage(
+                      `https://skillpass.id/${locale}/account/privacy`,
+                      tr("Fiók kezelése & törlése", "Manage & Delete Account")
+                    );
+                  }}
                 >
                   <span>
                     {tr(
@@ -763,18 +812,18 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 className="sp-add-account-row"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  startLogin(loginHint.trim() || undefined);
+                  startLogin(loginHint.trim() || "__add_account__");
                 }}
               >
                 <input
                   type="email"
                   className="path-input"
-                  placeholder={tr("E-mail cím (login_hint)…", "Email (login_hint)…")}
+                  placeholder={tr("Másik fiók e-mailje…", "Another account email…")}
                   value={loginHint}
                   onChange={(e) => setLoginHint(e.target.value)}
                 />
                 <button type="submit" className="btn-sm primary" disabled={busy}>
-                  <Plus size={13} /> {tr("Belépés", "Add")}
+                  <Plus size={13} /> {tr("Fiók hozzáadása", "Add Account")}
                 </button>
               </form>
             </div>

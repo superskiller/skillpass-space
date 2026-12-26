@@ -852,6 +852,161 @@ async fn open_webpass_window(_app: tauri::AppHandle, _url: String, _title: Strin
 }
 
 #[cfg(not(mobile))]
+fn validate_embedded_webpass_url(url: &str) -> Result<tauri::Url, String> {
+    let trimmed = url.trim();
+    let parsed = tauri::Url::parse(trimmed).map_err(|e| format!("Érvénytelen URL: {e}"))?;
+    let host = parsed.host_str().unwrap_or("");
+    let ok = parsed.scheme() == "https"
+        || (parsed.scheme() == "http" && matches!(host, "127.0.0.1" | "localhost"));
+    if !ok {
+        return Err("Csak biztonságos HTTPS (vagy helyi loopback) oldal nyitható meg a WebPass nézetben.".into());
+    }
+    Ok(parsed)
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn mount_embedded_webpass(
+    app: tauri::AppHandle,
+    url: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    visible: bool,
+) -> Result<(), String> {
+    use tauri::{LogicalPosition, LogicalSize, WebviewUrl};
+    let parsed = validate_embedded_webpass_url(&url)?;
+    let show = visible && width > 24.0 && height > 24.0;
+    let pos = LogicalPosition::new(x.max(0.0), y.max(0.0));
+    let sz = LogicalSize::new(width.max(1.0), height.max(1.0));
+
+    if let Some(existing) = app.get_webview("webpass-inline") {
+        let same_url = existing
+            .url()
+            .ok()
+            .map(|u| u.as_str().trim_end_matches('/') == parsed.as_str().trim_end_matches('/'))
+            .unwrap_or(false);
+        if !same_url {
+            let _ = existing.navigate(parsed);
+        }
+        let _ = existing.set_position(pos);
+        let _ = existing.set_size(sz);
+        if show {
+            let _ = existing.show();
+        } else {
+            let _ = existing.hide();
+        }
+        return Ok(());
+    }
+
+    let main_win = app
+        .get_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+    // Label "webpass-inline" is deliberately excluded from capabilities/default.json -> ZERO Tauri IPC privilege
+    let init_js = r#"
+      try {
+        if (window.location.search.indexOf("embed=skillpass") !== -1) {
+          document.documentElement.dataset.skillpassEmbed = "1";
+          const style = document.createElement("style");
+          style.textContent = "header.sp-hide-embed, .sp-hide-embed, nav[data-embed-hide] { display: none !important; }";
+          (document.head || document.documentElement).appendChild(style);
+        }
+      } catch (_e) {}
+    "#;
+    let builder = tauri::webview::WebviewBuilder::new("webpass-inline", WebviewUrl::External(parsed))
+        .initialization_script(init_js)
+        .focused(false);
+    let child = main_win
+        .add_child(builder, pos, sz)
+        .map_err(|e| format!("Failed to mount embedded WebPass view: {e}"))?;
+    if !show {
+        let _ = child.hide();
+    }
+    Ok(())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn mount_embedded_webpass(
+    _app: tauri::AppHandle,
+    _url: String,
+    _x: f64,
+    _y: f64,
+    _width: f64,
+    _height: f64,
+    _visible: bool,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn sync_embedded_webpass_bounds(
+    app: tauri::AppHandle,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    visible: bool,
+) -> Result<(), String> {
+    use tauri::{LogicalPosition, LogicalSize};
+    if let Some(existing) = app.get_webview("webpass-inline") {
+        let show = visible && width > 24.0 && height > 24.0;
+        if show {
+            let _ = existing.set_position(LogicalPosition::new(x.max(0.0), y.max(0.0)));
+            let _ = existing.set_size(LogicalSize::new(width.max(1.0), height.max(1.0)));
+            let _ = existing.show();
+        } else {
+            let _ = existing.hide();
+        }
+    }
+    Ok(())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn sync_embedded_webpass_bounds(
+    _app: tauri::AppHandle,
+    _x: f64,
+    _y: f64,
+    _width: f64,
+    _height: f64,
+    _visible: bool,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn hide_embedded_webpass(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview("webpass-inline") {
+        let _ = existing.hide();
+    }
+    Ok(())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn hide_embedded_webpass(_app: tauri::AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn open_orbit_space_deck(app: tauri::AppHandle) -> Result<(), String> {
+    show_main_window(&app);
+    let _ = app.emit_to("main", "talk-overlay:open-space-deck", serde_json::json!({ "tab": "apps" }));
+    Ok(())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn open_orbit_space_deck(_app: tauri::AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
 #[tauri::command]
 fn get_autostart_enabled() -> Option<bool> {
     Some(autostart::is_enabled())
@@ -1218,6 +1373,10 @@ pub fn run() {
             open_app_window,
             open_note_window,
             open_webpass_window,
+            mount_embedded_webpass,
+            sync_embedded_webpass_bounds,
+            hide_embedded_webpass,
+            open_orbit_space_deck,
             focus_main_window,
             get_autostart_enabled,
             set_autostart_enabled,

@@ -955,6 +955,10 @@
     "+ Átvitel neve",
     "AutoPass"
   ],
+  "+ Workspace": [
+    "+ Munkatér",
+    "Core UI"
+  ],
   "+Tag": [
     "+Címke",
     "AutoPass"
@@ -1198,6 +1202,10 @@
   "1 day": [
     "1 nap",
     "AutoPass"
+  ],
+  "1 device · Synced": [
+    "1 gép · Szinkron",
+    "Core UI"
   ],
   "1 hour": [
     "1 óra",
@@ -1828,7 +1836,11 @@
     "DrivePass"
   ],
   "Add": [
-    "Belépés",
+    "Hozzáad",
+    "AgentPass"
+  ],
+  "Add Account": [
+    "Fiók hozzáadása",
     "Settings & Auth"
   ],
   "Add Agent / Project Folder to Scan": [
@@ -1966,6 +1978,10 @@
   "Add phone...": [
     "Új telefonszám...",
     "Core UI"
+  ],
+  "Add Portal": [
+    "Hozzáadás",
+    "Settings & Auth"
   ],
   "Add Schedule": [
     "Ütemezés hozzáadása",
@@ -2187,6 +2203,10 @@
     "Agent címkék és szervezeti hozzárendelés mentve.",
     "ContactsPass"
   ],
+  "Agent Templates": [
+    "Agent Sablonok",
+    "SpaceDeck & Store"
+  ],
   "Agent Workflows": [
     "Agent Workflowk (Hogyan dolgoznak)",
     "AgentPass"
@@ -2235,6 +2255,10 @@
     "AgentPass agentek & sablonok",
     "SpaceDeck & Store"
   ],
+  "Agents, MCP & Skills": [
+    "Agentek, MCP & Skillek",
+    "SpaceDeck & Store"
+  ],
   "AgentShield AI Security Audit": [
     "AgentShield AI Biztonsági Audit",
     "Core UI"
@@ -2258,6 +2282,10 @@
   "AI Agent": [
     "AI Agent",
     "AutoPass"
+  ],
+  "AI Agent (Prompt)": [
+    "AI Agent (Prompt)",
+    "SpaceDeck & Store"
   ],
   "AI Agent channel": [
     "AI Agent csatorna",
@@ -2426,6 +2454,10 @@
   "ai, client, Q4": [
     "ai, ügyfél, Q4",
     "ProjectPass"
+  ],
+  "AIBOS Hub": [
+    "AIBOS Központ",
+    "SpaceDeck & Store"
   ],
   "Alert Branch": [
     "Riasztási ág",
@@ -2613,6 +2645,10 @@
   ],
   "All your data, files, and settings stay completely safe during the update.": [
     "Minden adatod, fájlod és beállításod biztonságban megmarad a frissítés alatt.",
+    "Settings & Auth"
+  ],
+  "Allow": [
+    "Engedélyezve",
     "Settings & Auth"
   ],
   "Allow Download": [
@@ -2851,6 +2887,10 @@
     "Anonim fejlesztési telemetria (Opt-In)",
     "Settings & Auth"
   ],
+  "Another account email…": [
+    "Másik fiók e-mailje…",
+    "Settings & Auth"
+  ],
   "Answer concisely to {{sender_name}}'s Telegram request: {{command_args}}": [
     "Válaszolj röviden és pontosan {{sender_name}} Telegram kérésére: {{command_args}}",
     "AutoPass"
@@ -2934,6 +2974,10 @@
   "App Client ID": [
     "App Client ID",
     "Core UI"
+  ],
+  "App Data": [
+    "Alkalmazásadatok",
+    "SpaceDeck & Store"
   ],
   "App Password / SMTP Secret": [
     "Alkalmazás jelszó / SMTP Secret",
@@ -3175,6 +3219,10 @@
     "Azonnali ellenőrzőösszeg- és aktív másolási állapotjelző sáv.",
     "SpaceDeck & Store"
   ],
+  "Atlas": [
+    "Atlasz",
+    "SpaceDeck & Store"
+  ],
   "Attach": [
     "Csatolás",
     "NotesPass"
@@ -3279,6 +3327,10 @@
     "Audit lánc integritás",
     "Core UI"
   ],
+  "Audit Hub": [
+    "Audit Központ",
+    "SpaceDeck & Store"
+  ],
   "Audit Log": [
     "Audit napló",
     "ContactsPass"
@@ -3338,6 +3390,10 @@
   "Auto-backup job state to SkillPass.space": [
     "Állapot automatikus mentése SkillPass.space felhőbe",
     "CopyPass"
+  ],
+  "Auto-draft saving active": [
+    "Automatikus piszkozatmentés aktív",
+    "Core UI"
   ],
   "Auto-Fill What Fits": [
     "Automatikus kitöltés (ami belefér)",
@@ -3511,9 +3567,17 @@
     "Vissza",
     "Settings & Auth"
   ],
+  "Back / Undo": [
+    "Vissza / Visszavonás",
+    "Core UI"
+  ],
   "Back to A–Z directory": [
     "Vissza az A–Z listához",
     "ContactsPass"
+  ],
+  "Back to apps": [
+    "Vissza az alkalmazásokhoz",
+    "Core UI"
   ],
   "Back to Folder": [
     "Vissza a mappához",
@@ -3525,6 +3589,10 @@
   ],
   "Back to parent task": [
     "Vissza a szülő feladathoz",
+    "Core UI"
+  ],
+  "Back to previous app": [
+    "Vissza az előző alkalmazáshoz",
     "Core UI"
   ],
   "Back to This Machine": [
@@ -3757,6 +3825,10 @@
   ],
   "Book membership required": [
     "Könyv tagság szükséges",
+    "SpaceDeck & Store"
+  ],
+  "Books": [
+    "Kiadványok",
     "SpaceDeck & Store"
   ],
   "Bootcamp": [
@@ -4723,8 +4795,16 @@
     "Aktív párbeszédablak / néző bezárása",
     "Core UI"
   ],
+  "Close menu": [
+    "Menü bezárása",
+    "Core UI"
+  ],
   "Close Mini-Chat": [
     "Mini-Chat bezárása",
+    "Core UI"
+  ],
+  "Close top Space Deck": [
+    "Felső legördülő sáv bezárása",
     "Core UI"
   ],
   "Close window": [
@@ -4738,6 +4818,10 @@
   "Close:": [
     "Bezárás:",
     "EditPass"
+  ],
+  "Closed": [
+    "Zárt",
+    "SpaceDeck & Store"
   ],
   "Closed Won": [
     "Megnyert",
@@ -4814,6 +4898,10 @@
   "Cloud path added to project!": [
     "Felhő útvonal hozzáadva a projekthez!",
     "CloudPass"
+  ],
+  "Cloud Profile": [
+    "Felhő profil",
+    "SpaceDeck & Store"
   ],
   "Cloud Saved Transfer Snapshots ({0})": [
     "Felhőben & lokális profilban tárolt átviteli csomagok ({0})",
@@ -5287,6 +5375,10 @@
     "Hozzáféréseim",
     "Settings & Auth"
   ],
+  "Connected Computers & Versions": [
+    "Elérhető Számítógépek & Verziók",
+    "SpaceDeck & Store"
+  ],
   "Connected Department": [
     "Kapcsolódó belső osztály",
     "OrganigramPass"
@@ -5330,6 +5422,10 @@
   "Connection Name *": [
     "Kapcsolat neve *",
     "CloudPass"
+  ],
+  "Connections": [
+    "Kapcsolatok",
+    "SpaceDeck & Store"
   ],
   "ConnectPass": [
     "ConnectPass",
@@ -5895,6 +5991,10 @@
     "Számláló",
     "Core UI"
   ],
+  "Courses & Articles": [
+    "Képzések & Cikkek",
+    "SpaceDeck & Store"
+  ],
   "CPU": [
     "CPU terhelés",
     "Core UI"
@@ -6391,6 +6491,10 @@
     "Egyedi üzleti titok kifejezések / kódnevek (vesszővel vagy új sorral elválasztva):",
     "Core UI"
   ],
+  "Custom WebPass portal": [
+    "Egyéni WebPass portál",
+    "Settings & Auth"
+  ],
   "Custom Zero-Knowledge sync passphrase activated.": [
     "Saját Zero-Knowledge szinkron jelmondat aktiválva.",
     "Settings & Auth"
@@ -6402,6 +6506,10 @@
   "Custom: {0}": [
     "Egyéni: {0}",
     "EditPass"
+  ],
+  "Customer Journey Planner": [
+    "Ügyfélút-tervező",
+    "SpaceDeck & Store"
   ],
   "Customize": [
     "Tulajdonságok",
@@ -6482,6 +6590,10 @@
   "Dark Mode": [
     "Sötét mód",
     "Core UI"
+  ],
+  "Dashboard": [
+    "Vezérlőpult",
+    "SpaceDeck & Store"
   ],
   "Dashboard Overview": [
     "Áttekintés (Dashboard)",
@@ -6807,6 +6919,10 @@
     "Delta Sync",
     "Core UI"
   ],
+  "Deny": [
+    "Tiltva",
+    "Settings & Auth"
+  ],
   "Department": [
     "Osztály",
     "ContactsPass"
@@ -6862,6 +6978,10 @@
   "Desktop Apps & Folders": [
     "Asztali Appok & Mappák",
     "AgentPass"
+  ],
+  "Desktop Companion Suite": [
+    "Gépen lévő Alkalmazások",
+    "SpaceDeck & Store"
   ],
   "Desktop Overlay + Push": [
     "Asztali lebegő ablak + Push",
@@ -7011,6 +7131,10 @@
     "gép online",
     "SpaceDeck & Store"
   ],
+  "Devices: {0} online ({1})": [
+    "Gépek: {0} online ({1})",
+    "Core UI"
+  ],
   "Diagnostics copied to clipboard — paste into the ticket form.": [
     "Diagnosztikai adatok a vágólapra másolva — illeszd be a hibajegybe (⌘/Ctrl+V).",
     "Settings & Auth"
@@ -7110,6 +7234,10 @@
   "Director / Partner": [
     "Ügyvezető / Partner",
     "Core UI"
+  ],
+  "Directory": [
+    "AI Katalógus",
+    "SpaceDeck & Store"
   ],
   "Directory Compare, Synchronize & Duplicates": [
     "Mappa-összehasonlítás, Szinkronizálás & Duplikátumok",
@@ -7422,6 +7550,10 @@
   "Draft approved & sent.": [
     "Piszkozat jóváhagyva és elküldve.",
     "Core UI"
+  ],
+  "Draft auto-saved": [
+    "Piszkozat mentve",
+    "Settings & Auth"
   ],
   "Draft saved": [
     "Piszkozat elmentve",
@@ -7823,6 +7955,10 @@
     "Egyszerű Beállítás Varázsló",
     "Settings & Auth"
   ],
+  "Ecosystem": [
+    "Ökoszisztéma",
+    "SpaceDeck & Store"
+  ],
   "Ecosystem & WebPass": [
     "Ökoszisztéma & WebPass",
     "SpaceDeck & Store"
@@ -7958,10 +8094,6 @@
   "Email": [
     "E-mail",
     "ContactsPass"
-  ],
-  "Email (login_hint)…": [
-    "E-mail cím (login_hint)…",
-    "Settings & Auth"
   ],
   "Email (Mailgun / SMTP)": [
     "E-mail (Mailgun / SMTP)",
@@ -9075,6 +9207,10 @@
     "Szűrő",
     "Core UI"
   ],
+  "Filter app / action...": [
+    "Szűrés app / művelet...",
+    "Settings & Auth"
+  ],
   "Filter by code or title...": [
     "Keresés kódra vagy névre...",
     "Core UI"
@@ -9411,6 +9547,14 @@
     "Előre",
     "SpaceDeck & Store"
   ],
+  "Forward / Redo": [
+    "Előre / Újra",
+    "Core UI"
+  ],
+  "Forward to next app": [
+    "Előre a következő alkalmazáshoz",
+    "Core UI"
+  ],
   "Founding Date": [
     "Alapítás dátuma",
     "Core UI"
@@ -9510,6 +9654,10 @@
   "Full Bit-Rot": [
     "Teljes BLAKE3 Bit-rot",
     "DrivePass"
+  ],
+  "Full Cloud + P2P": [
+    "Teljes felhő + P2P",
+    "SpaceDeck & Store"
   ],
   "Full cloud backup": [
     "Teljes felhő mentés",
@@ -9762,6 +9910,10 @@
   "Global": [
     "Globális",
     "Core UI"
+  ],
+  "Global AI Atlas & Directory": [
+    "Globális AI Atlasz & Katalógus",
+    "SpaceDeck & Store"
   ],
   "Global Search": [
     "Globális keresés",
@@ -10087,6 +10239,10 @@
     "Haladó API szerver elrejtése",
     "Core UI"
   ],
+  "Hide bar": [
+    "Kereső elrejtése",
+    "SpaceDeck & Store"
+  ],
   "Hide bubble": [
     "Buborék elrejtése",
     "Core UI"
@@ -10175,9 +10331,17 @@
     "Előzmények ({0})",
     "Core UI"
   ],
+  "History & auto-drafts": [
+    "Előzmények & piszkozatok",
+    "Core UI"
+  ],
   "History & Cloud": [
     "Előzmények & Felhő",
     "CopyPass"
+  ],
+  "History & Drafts": [
+    "Előzmények & Piszkozatok",
+    "Core UI"
   ],
   "History Audit ({0})": [
     "Napló: Ki/Mit/Hol ({0})",
@@ -10197,7 +10361,7 @@
   ],
   "Home": [
     "Saját mappa",
-    "Core UI"
+    "SpaceDeck & Store"
   ],
   "Host": [
     "Helyi gép",
@@ -10306,6 +10470,10 @@
   "HTTP Method": [
     "HTTP Metódus",
     "Core UI"
+  ],
+  "HTTPS MCP Endpoint URL": [
+    "HTTPS MCP végpont URL",
+    "SpaceDeck & Store"
   ],
   "HU leak": [
     "Magyar szöveg",
@@ -10483,6 +10651,10 @@
     "Importálás (AgentShield ellenőrzéssel)",
     "Core UI"
   ],
+  "Import Asset": [
+    "Skill / MCP Import",
+    "SpaceDeck & Store"
+  ],
   "Import Contacts": [
     "Importálás",
     "Core UI"
@@ -10499,6 +10671,14 @@
     "Importálási mód",
     "Settings & Auth"
   ],
+  "Import Skill / Agent / MCP": [
+    "Skill / Agent / MCP importálása",
+    "SpaceDeck & Store"
+  ],
+  "Import Skill, Agent, or MCP into local AgentPass": [
+    "Skill, Agent vagy MCP importálása a helyi AgentPass-ba",
+    "SpaceDeck & Store"
+  ],
   "Import: Fill missing only": [
     "Import: Csak hiányzók pótlása",
     "Settings & Auth"
@@ -10510,6 +10690,10 @@
   "Import/Export": [
     "Import/Export",
     "ContactsPass"
+  ],
+  "Imported ({0}): {1}": [
+    "Sikeresen importálva ({0}): {1}",
+    "SpaceDeck & Store"
   ],
   "Imported ({0}): {1} updated, {2} unchanged.": [
     "Beolvasva ({0}): {1} frissítve, {2} változatlan.",
@@ -10827,9 +11011,17 @@
     "Jobbklikk menü telepítése",
     "CopyPass"
   ],
+  "installed": [
+    "telepítve",
+    "Settings & Auth"
+  ],
   "Installed": [
     "Telepítve",
     "ModelPass"
+  ],
+  "Installed · Ready": [
+    "Telepítve · Kész",
+    "SpaceDeck & Store"
   ],
   "Installed Desktop AI Apps": [
     "Telepített Asztali AI Alkalmazások",
@@ -11179,6 +11371,14 @@
     "Tudásbázis",
     "SpaceDeck & Store"
   ],
+  "Knowledge & Skills": [
+    "Tudásbázis & Skillek",
+    "SpaceDeck & Store"
+  ],
+  "Knowledge Base": [
+    "Tudásbázis",
+    "SpaceDeck & Store"
+  ],
   "Knowledge Search ({0})": [
     "Kereső & Tudásbázis ({0})",
     "Core UI"
@@ -11255,6 +11455,10 @@
     "Nyelvi Stúdió · Teljes Alkalmazás Szótár",
     "Settings & Auth"
   ],
+  "Languages": [
+    "Nyelvek",
+    "SpaceDeck & Store"
+  ],
   "Large files (> 500 MB)": [
     "Nagy fájlok (> 500 MB)",
     "Core UI"
@@ -11302,6 +11506,18 @@
   "Latest snapshot": [
     "Utolsó pillanatkép",
     "DrivePass"
+  ],
+  "Launch": [
+    "Indítás",
+    "SpaceDeck & Store"
+  ],
+  "Launch app": [
+    "Alkalmazás indítása",
+    "SpaceDeck & Store"
+  ],
+  "Launched {0}.": [
+    "{0} indítva.",
+    "SpaceDeck & Store"
   ],
   "Launched PdfCraft.": [
     "PdfCraft elindítva.",
@@ -11554,6 +11770,10 @@
   "Live": [
     "Futó kampány",
     "Core UI"
+  ],
+  "Live Bridge active": [
+    "Élő Bridge aktív",
+    "SpaceDeck & Store"
   ],
   "Live call": [
     "Élő hívás",
@@ -12215,6 +12435,10 @@
     "Gép adatai frissítve (DrivePass & P2P Sync).",
     "DrivePass"
   ],
+  "Machine-bound closed-source app": [
+    "Géphez kötött, zárt láncú alkalmazás",
+    "SpaceDeck & Store"
+  ],
   "Machine:": [
     "Gép:",
     "ProjectPass"
@@ -12318,6 +12542,10 @@
   "Make root project": [
     "Főprojektként létrehozás",
     "ProjectPass"
+  ],
+  "Manage & Delete Account": [
+    "Fiók kezelése & törlése",
+    "Settings & Auth"
   ],
   "Manage & Delete Account (SkillPass.ID)": [
     "Fiók kezelése & törlése (SkillPass.ID)",
@@ -12521,7 +12749,7 @@
   ],
   "MCP Server": [
     "MCP Szerver",
-    "Core UI"
+    "SpaceDeck & Store"
   ],
   "MCP Server Health": [
     "MCP szerver állapot",
@@ -12530,6 +12758,10 @@
   "MCP Server URL": [
     "MCP Szerver URL",
     "Core UI"
+  ],
+  "MCP Servers": [
+    "MCP Szerverek",
+    "SpaceDeck & Store"
   ],
   "MCP Transport": [
     "MCP Transzport",
@@ -12907,6 +13139,14 @@
     "Modul szűrő",
     "Settings & Auth"
   ],
+  "Module installed: {0}": [
+    "Modul telepítve: {0}",
+    "Core UI"
+  ],
+  "Module uninstalled: {0}": [
+    "Modul törölve a gépről: {0}",
+    "Core UI"
+  ],
   "modules": [
     "modul",
     "SpaceDeck & Store"
@@ -13111,6 +13351,10 @@
     "Némítva",
     "Core UI"
   ],
+  "My Courses": [
+    "Képzéseim",
+    "SpaceDeck & Store"
+  ],
   "My Devices": [
     "Saját gépek",
     "RemotePass"
@@ -13134,6 +13378,10 @@
   "My Machines": [
     "Saját gépek",
     "Core UI"
+  ],
+  "My Pages": [
+    "Oldalaim",
+    "SpaceDeck & Store"
   ],
   "My Signature": [
     "Saját aláírás",
@@ -13187,6 +13435,10 @@
     "Natív SkillPass S3 tárhely (100 MB ingyenes + Space Kreditek)",
     "CloudPass"
   ],
+  "Native WebPass view active": [
+    "Natív WebPass nézet aktív",
+    "SpaceDeck & Store"
+  ],
   "Native Window": [
     "Natív ablak",
     "SpaceDeck & Store"
@@ -13217,10 +13469,6 @@
   ],
   "Network Consumers": [
     "Hálózatot használó appok",
-    "Core UI"
-  ],
-  "Network Shield: EU Datacenter Cosmos (Zero Big-Tech) · Click for Offline mode": [
-    "Hálózati Pajzs: EU adatközpontú Cosmos (0 Big-Tech) · Kattints az Offline módhoz",
     "Core UI"
   ],
   "Network Shield: Full Offline (LAN/VPN)": [
@@ -13683,6 +13931,10 @@
     "Nincs a szűrésnek megfelelő cég.",
     "OrganigramPass"
   ],
+  "No companion or SSO data access events recorded yet.": [
+    "Még nincs naplózott companion/SSO adathozzáférés.",
+    "Settings & Auth"
+  ],
   "No conditions set — executes immediately when triggered.": [
     "Nincs feltétel megadva — az indítás után rögtön fut.",
     "AutoPass"
@@ -13817,6 +14069,10 @@
   ],
   "No GPU data": [
     "Nincs GPU adat",
+    "Core UI"
+  ],
+  "No history yet.": [
+    "Még nincs előzmény.",
     "Core UI"
   ],
   "No indexed documents matched. Open the Multi-Source Ingest tab to index folders, contracts, notes, or channels.": [
@@ -14247,6 +14503,10 @@
     "Nincs telepítve",
     "Core UI"
   ],
+  "Not installed · Shell ready": [
+    "Nincs a gépen · Shell kész",
+    "SpaceDeck & Store"
+  ],
   "Not recorded": [
     "Nincs rögzítve",
     "Core UI"
@@ -14637,7 +14897,7 @@
   ],
   "online": [
     "online",
-    "Core UI"
+    "SpaceDeck & Store"
   ],
   "Online": [
     "Online",
@@ -14699,6 +14959,10 @@
     "Csak SkillPass.id Org",
     "ContactsPass"
   ],
+  "Only this device is currently visible — machines connected over LAN or SkillPass.ID will appear here automatically.": [
+    "Jelenleg csak ez az eszköz érhető el — a helyi hálózaton és SkillPass.ID fiókon keresztül csatlakozó gépek automatikusan megjelennek itt.",
+    "SpaceDeck & Store"
+  ],
   "Only vault credential_ref pointers are accepted.": [
     "Csak titok-referencia (credential_ref) tárolható.",
     "Core UI"
@@ -14742,6 +15006,10 @@
   "Open Android Settings to allow 'All files access', then refresh diagnostics.": [
     "Nyisd meg a rendszerbeállítást és engedélyezd a „Minden fájl kezelése” jogosultságot, majd frissítsd a diagnosztikát.",
     "Settings & Auth"
+  ],
+  "Open app & Space Deck menu": [
+    "App & Space Deck menü megnyitása",
+    "Core UI"
   ],
   "Open app switcher": [
     "Alkalmazásváltó megnyitása",
@@ -14927,6 +15195,10 @@
     "Megnyitás natív WebPass ablakban",
     "SpaceDeck & Store"
   ],
+  "Open Network Shield & Privacy": [
+    "Hálózati Pajzs & Adatvédelem megnyitása",
+    "Core UI"
+  ],
   "Open Original (FilePass)": [
     "Eredeti fájl (FilePass)",
     "Core UI"
@@ -15003,10 +15275,6 @@
     "Alfeladat adatlap megnyitása",
     "Core UI"
   ],
-  "Open SuperSkiller, AI2Know, AIBOS Club, or partner HTTPS sites inside your workspace.": [
-    "Nyisd meg a SuperSkiller, AI2Know, AIBOS Club vagy más HTTPS weboldalakat közvetlenül a munkateredben.",
-    "SpaceDeck & Store"
-  ],
   "Open TalkPass": [
     "TalkPass megnyitása",
     "Core UI"
@@ -15043,6 +15311,14 @@
     "Webes felület megnyitása",
     "CloudPass"
   ],
+  "Open WorldAtlasOfAI (WebPass)": [
+    "WorldAtlasOfAI megnyitása (WebPass)",
+    "Core UI"
+  ],
+  "Open WorldAtlasOfAI, SkillPass.ID, SuperSkiller, AI2Know, or partner HTTPS portals chromelessly with left-rail workspace menus.": [
+    "Nyisd meg a WorldAtlasOfAI, SkillPass.ID, SuperSkiller, AI2Know vagy más HTTPS portálokat böngészősáv nélkül, közvetlenül a bal oldali munkatér menüben.",
+    "SpaceDeck & Store"
+  ],
   "Open your hosting control panel (cPanel / Plesk / DirectAdmin) -> FTP Accounts.": [
     "Nyisd meg a tárhelyszolgáltatód adminisztrációs felületét (cPanel / Plesk / DirectAdmin) -> FTP Accounts.",
     "CloudPass"
@@ -15050,6 +15326,10 @@
   "Open-weight models via free Serverless API.": [
     "Nyílt súlyú modellek ingyenes Serverless API-val.",
     "AgentPass"
+  ],
+  "Opened apps": [
+    "Megnyitott appok",
+    "Core UI"
   ],
   "Opened macOS Accessibility settings — enable SkillPass Space!": [
     "Megnyitottuk a macOS Accessibility beállításait — engedélyezd a SkillPass Space-t!",
@@ -15411,6 +15691,10 @@
     "P2P gépek",
     "ClipPass"
   ],
+  "P2P Mesh": [
+    "P2P Mesh",
+    "SpaceDeck & Store"
+  ],
   "P2P own devices": [
     "P2P saját gépek",
     "NotesPass"
@@ -15526,6 +15810,10 @@
   "Partners ({0})": [
     "Külső Partnerek ({0})",
     "Core UI"
+  ],
+  "Passport": [
+    "Szakmai útlevél",
+    "SpaceDeck & Store"
   ],
   "Passport (7 pillars)": [
     "Passport (7 pillér)",
@@ -15679,10 +15967,6 @@
     "Keresztellenőrzés",
     "AgentPass"
   ],
-  "peers": [
-    "gép",
-    "Core UI"
-  ],
   "peers online": [
     "gép online",
     "Core UI"
@@ -15830,6 +16114,10 @@
   "Personal signature stamps, draggable & resizable fields, free PAdES sealing, and multi-channel delivery.": [
     "Saját kézírásos aláírás, húzható-méretezhető mezők, helyi 0 Ft PAdES és többcsatornás kiküldés.",
     "Core UI"
+  ],
+  "Personal Vault": [
+    "Személyes Vault",
+    "SpaceDeck & Store"
   ],
   "Persons & companies extracted from documents receive deterministic SP-CID / SP-ORG IDs in ContactsPass.": [
     "A dokumentumokból kivett személyek és cégek egyedi SP-CID / SP-ORG azonosítóval kerülnek be a ContactsPass-ba.",
@@ -16075,6 +16363,10 @@
     "Platform",
     "Settings & Auth"
   ],
+  "Playbooks": [
+    "Módszertan & Eszközök",
+    "SpaceDeck & Store"
+  ],
   "Please allow 'All files access' for SkillPass Space in Android Settings, or switch to the SkillPass Mappa drive above.": [
     "A mappa olvasásához engedélyezd a telefon Beállításokban a „Minden fájl kezelése” jogosultságot a SkillPass Space számára, vagy nyisd meg fent a SkillPass Mappa kötetet.",
     "Core UI"
@@ -16123,6 +16415,10 @@
     "Portál hozzáférés",
     "Core UI"
   ],
+  "Portal name...": [
+    "Portál neve...",
+    "Settings & Auth"
+  ],
   "Position": [
     "Pozíció",
     "ContactsPass"
@@ -16155,9 +16451,13 @@
     "PQ ML-KEM-768",
     "CopyPass"
   ],
+  "Practical Agents": [
+    "Gyakorlati Agentek",
+    "SpaceDeck & Store"
+  ],
   "Practice": [
     "Gyakorlat",
-    "SpaceDeck & Store"
+    "Core UI"
   ],
   "Pre-configured ScreenPass + NotesPass + ProjectPass setup with locked-down external collaborator role and watermarked media vault.": [
     "Előre konfigurált ScreenPass + NotesPass + ProjectPass környezet szigorított külső kolléga (restricted_app) szerepkörrel és vízjeles médiatárral.",
@@ -16311,8 +16611,16 @@
     "Adatvédelem & Adatbázis (SQLCipher)",
     "Core UI"
   ],
+  "Privacy & Deletion": [
+    "Adatvédelem & Törlés",
+    "SpaceDeck & Store"
+  ],
   "Privacy Policy": [
     "Adatvédelmi tájékoztató",
+    "Settings & Auth"
+  ],
+  "Privacy, shield & audit log": [
+    "Adatvédelem, pajzs & napló",
     "Settings & Auth"
   ],
   "Privacy, Terms & Account Deletion": [
@@ -16366,6 +16674,10 @@
   "Production (skillpass.id)": [
     "Éles (skillpass.id)",
     "Core UI"
+  ],
+  "Profile & Info": [
+    "Profil & Személyes adatok",
+    "SpaceDeck & Store"
   ],
   "Profile & Settings Version History": [
     "Beállítás- és Profil-előzmények (Verziótörténet)",
@@ -17175,6 +17487,14 @@
     "Mégis (Ctrl/Cmd+Shift+Z)",
     "ScreenPass"
   ],
+  "Redo: {0}": [
+    "Újra: {0}",
+    "Core UI"
+  ],
+  "Redone: {0}": [
+    "Újra alkalmazva: {0}",
+    "Core UI"
+  ],
   "Ref": [
     "Referencia",
     "Settings & Auth"
@@ -17410,6 +17730,10 @@
   "Remote Path": [
     "Távoli útvonal",
     "CloudPass"
+  ],
+  "Remote update": [
+    "Távoli frissítés",
+    "SpaceDeck & Store"
   ],
   "Remote workers never see plaintext files — only encrypted blind shards.": [
     "A távoli gép nem látja a fájlok eredeti tartalmát, csak titkosított szeleteket dolgoz fel.",
@@ -18315,9 +18639,21 @@
     "Mentés másként (BrowsePass mappaválasztóval)",
     "Core UI"
   ],
+  "Save as a left-rail Workspace": [
+    "Mentés önálló bal oldali munkatérként",
+    "SpaceDeck & Store"
+  ],
   "Save as copy in a new tab": [
     "Mentés másolatként új lapon (az eredeti lap nyitva marad)",
     "Core UI"
+  ],
+  "Save as left-rail Workspace": [
+    "Mentés bal oldali munkatérként (+ Munkatér)",
+    "SpaceDeck & Store"
+  ],
+  "Save as Workspace": [
+    "Mentés munkatérként",
+    "SpaceDeck & Store"
   ],
   "Save As… (BrowsePass)": [
     "Mentés másként… (BrowsePass)",
@@ -18446,6 +18782,10 @@
   "Save Template": [
     "Sablon mentése",
     "Core UI"
+  ],
+  "Save to AgentPass": [
+    "Mentés az AgentPass-ba",
+    "SpaceDeck & Store"
   ],
   "Save to ClipPass": [
     "Mentés ClipPass-ba",
@@ -18974,6 +19314,10 @@
   "Security & Antivirus Plugin Hub": [
     "Biztonsági & Vírusvédelmi Plugin Központ",
     "Core UI"
+  ],
+  "Security & Audit": [
+    "Biztonság & Audit",
+    "Settings & Auth"
   ],
   "Security & Catalog": [
     "Biztonság & Katalógus",
@@ -19599,6 +19943,10 @@
     "Részletek mutatása / elrejtése",
     "Settings & Auth"
   ],
+  "Show address bar": [
+    "URL sáv megjelenítése",
+    "SpaceDeck & Store"
+  ],
   "Show all ({0})": [
     "Összes mutatása ({0})",
     "SpaceDeck & Store"
@@ -19959,6 +20307,10 @@
     "Skill (SKILL.md)",
     "ClipPass"
   ],
+  "Skill Markdown content": [
+    "Skill Markdown tartalom",
+    "SpaceDeck & Store"
+  ],
   "SKILL.md bundle exported": [
     "SKILL.md csomag exportálva",
     "Core UI"
@@ -20179,6 +20531,10 @@
     "Skillek (SKILL.md)",
     "AgentPass"
   ],
+  "Skills & Prompts": [
+    "Skillek & Promptok",
+    "SpaceDeck & Store"
+  ],
   "Skills, sessions & safe MCP server names": [
     "Skillek, sessionök és biztonságos MCP szerver nevek",
     "AgentPass"
@@ -20334,6 +20690,10 @@
   "Source → Dest": [
     "Honnan → Hova",
     "CopyPass"
+  ],
+  "Source domain:": [
+    "Forrás domain:",
+    "SpaceDeck & Store"
   ],
   "Source file:": [
     "Eredeti fájl:",
@@ -20959,6 +21319,14 @@
     "Szuperapp",
     "Core UI"
   ],
+  "Super App Data Access Audit Log (BLAKE3)": [
+    "Super App Adathozzáférési Napló (BLAKE3 Audit)",
+    "Settings & Auth"
+  ],
+  "Super App Ecosystem · WebPass Portals & Companion Apps": [
+    "Super App Ökoszisztéma · WebPass Portálok & Companion Appok",
+    "Settings & Auth"
+  ],
   "SuperAdmin Diagnostics & Topology Lab": [
     "SuperAdmin Diagnosztika & Topológia Labor",
     "SpaceDeck & Store"
@@ -21168,7 +21536,7 @@
     "ClipPass"
   ],
   "Synced": [
-    "Szinkron aktív",
+    "Szinkronizált",
     "EditPass"
   ],
   "Synced {0} audit entries ({1} snapshots).": [
@@ -21226,6 +21594,10 @@
   "System name": [
     "Rendszer neve",
     "Core UI"
+  ],
+  "System prompt": [
+    "Rendszer prompt",
+    "SpaceDeck & Store"
   ],
   "System Prompt": [
     "Rendszer prompt",
@@ -21843,6 +22215,10 @@
     "Ez a tartalom mesterséges intelligenciával készült. Az EU AI Act 50. cikke alapján géppel olvasható eredet- és vízjel-metaadatot tartalmaz (hang esetén AudioSeal, kép/videó/PDF esetén C2PA). A jelölés eltávolítása vagy megtévesztő felhasználása tilos.",
     "Core UI"
   ],
+  "This device": [
+    "Ez a gép",
+    "SpaceDeck & Store"
+  ],
   "This Device": [
     "Ez a gép",
     "DrivePass"
@@ -22109,10 +22485,6 @@
   ],
   "Toggle security sensors per plugin or install additional security apps from Marketplace.": [
     "Kapcsold be vagy ki a biztonsági modulokat pluginként, vagy válassz bővítményt a Marketplace-ről.",
-    "Core UI"
-  ],
-  "Toggle Space Deck ({0})": [
-    "Space Control Deck lenyitása ({0})",
     "Core UI"
   ],
   "Toggle subprojects": [
@@ -22467,6 +22839,14 @@
     "Snapshot Visszavonás ({0})",
     "Core UI"
   ],
+  "Undo: {0}": [
+    "Visszavonás: {0}",
+    "Core UI"
+  ],
+  "Undoable edits": [
+    "Visszavonható módosítások",
+    "Core UI"
+  ],
   "Undone: {0}": [
     "Visszavonva: {0}",
     "Core UI"
@@ -22482,6 +22862,10 @@
   "Unified view of machine, storage, AI quota & module permissions per member or supplier.": [
     "Minden munkatárs, tulajdonos és külső beszállító gép-, tárhely-, AI- és moduljogosultsága egy helyen.",
     "OrganigramPass"
+  ],
+  "Uninstall": [
+    "Törlés a gépről",
+    "SpaceDeck & Store"
   ],
   "Unknown": [
     "Ismeretlen",
@@ -23271,8 +23655,8 @@
     "WebPass (Beágyazott ökoszisztéma & web böngésző)",
     "Core UI"
   ],
-  "WebPass Ecosystem Browser": [
-    "WebPass Ökoszisztéma Böngésző",
+  "WebPass Ecosystem Portals": [
+    "WebPass Ökoszisztéma Portálok",
     "SpaceDeck & Store"
   ],
   "WebRTC offer error: {0}": [
@@ -23578,6 +23962,10 @@
   "Workspace name…": [
     "Munkatér neve…",
     "Settings & Auth"
+  ],
+  "Workspace saved: \"{0}\"": [
+    "Munkatér mentve: „{0}”",
+    "Core UI"
   ],
   "Workspace template \"{0}\" installed and activated!": [
     "„{0}” munkatér sablon telepítve és aktiválva!",

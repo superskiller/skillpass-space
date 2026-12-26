@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -13,6 +13,8 @@ import {
   KeyRound,
   Lock,
   LogIn,
+  Monitor,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
@@ -21,6 +23,7 @@ import {
   Upload,
   Wifi,
 } from "lucide-react";
+import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import {
   decryptJsonWithPassphrase,
@@ -28,6 +31,7 @@ import {
 } from "../utils/cryptoBackup";
 import type {
   CloudPushConflictDto,
+  FleetDeviceDto,
   ProfileHistoryEntryDto,
   ProfileSyncMask,
   SkillPassSessionStatusDto,
@@ -154,6 +158,139 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
   const [zkBusy, setZkBusy] = useState(false);
   const [zkStatus, setZkStatus] = useState<string | null>(null);
   const [zkError, setZkError] = useState<string | null>(null);
+  const [fleetDevices, setFleetDevices] = useState<FleetDeviceDto[]>([]);
+  const [fleetLoading, setFleetLoading] = useState(false);
+  const [fleetBusyKey, setFleetBusyKey] = useState<string | null>(null);
+  const [fleetNotice, setFleetNotice] = useState<string | null>(null);
+
+  const loadFleetDevices = useCallback(async () => {
+    setFleetLoading(true);
+    try {
+      const list = await api.shellFleetDevices();
+      if (Array.isArray(list)) setFleetDevices(list);
+    } catch {
+      // ignore in standalone preview
+    } finally {
+      setFleetLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFleetDevices();
+  }, [loadFleetDevices]);
+
+  const handleFleetAction = async (
+    device: FleetDeviceDto,
+    action: "sync_now" | "remote_update"
+  ) => {
+    const key = `${device.device_id}:${action}`;
+    setFleetBusyKey(key);
+    setFleetNotice(null);
+    try {
+      const res = await api.shellFleetAction({
+        device_id: device.device_id,
+        endpoint_id: device.endpoint_id,
+        action,
+      });
+      setFleetNotice(
+        tr(
+          res.message_hu || (action === "sync_now" ? "Szinkron elindítva." : "Távoli frissítés ütemezve."),
+          res.message_en || (action === "sync_now" ? "Sync triggered." : "Remote update queued.")
+        )
+      );
+      void loadFleetDevices();
+    } catch (err) {
+      setFleetNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFleetBusyKey(null);
+    }
+  };
+
+  const syncLevelLabel = (lvl: FleetDeviceDto["sync_level"]) => {
+    if (lvl === "full_cloud_p2p") return tr("Teljes felhő + P2P", "Full Cloud + P2P");
+    if (lvl === "cloud_profile") return tr("Felhő profil", "Cloud Profile");
+    if (lvl === "p2p_lan") return tr("P2P Mesh", "P2P Mesh");
+    return tr("Csak helyi", "Local only");
+  };
+
+  const renderFleetCard = () => (
+    <div className="sp-fleet-card" data-testid="space-sync-fleet-card">
+      <div className="sp-fleet-head">
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <Monitor size={15} color="#2563eb" />
+          <strong>{tr("Elérhető Számítógépek & Verziók", "Connected Computers & Versions")}</strong>
+          <span className="pill-badge ok">
+            {fleetDevices.filter((d) => d.online).length}/{fleetDevices.length} {tr("online", "online")}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn-xs"
+          disabled={fleetLoading}
+          onClick={() => void loadFleetDevices()}
+        >
+          <RefreshCw size={11} className={fleetLoading ? "spin" : ""} />
+          <span>{tr("Frissítés", "Refresh")}</span>
+        </button>
+      </div>
+      {fleetNotice && <div className="muted-sm sp-fleet-notice">{fleetNotice}</div>}
+      {fleetDevices.length === 0 ? (
+        <div className="muted-sm" style={{ padding: "6px 0" }}>
+          {tr(
+            "Jelenleg csak ez az eszköz érhető el — a helyi hálózaton és SkillPass.ID fiókon keresztül csatlakozó gépek automatikusan megjelennek itt.",
+            "Only this device is currently visible — machines connected over LAN or SkillPass.ID will appear here automatically."
+          )}
+        </div>
+      ) : (
+        <div className="sp-fleet-list">
+          {fleetDevices.map((dev) => (
+            <div key={dev.device_id} className="sp-fleet-row">
+              <div className="sp-fleet-main">
+                <span className={`sp-fleet-dot ${dev.online ? "online" : "offline"}`} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <strong className="truncate">{dev.device_name}</strong>
+                    {dev.is_current && (
+                      <span className="pill-badge">{tr("Ez a gép", "This device")}</span>
+                    )}
+                    <span className={`pill-badge ${dev.update_available ? "warn" : "ok"}`}>
+                      v{dev.app_version}
+                      {dev.update_available ? ` → v${dev.latest_version}` : ""}
+                    </span>
+                  </div>
+                  <div className="muted-sm" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <span>{dev.os}</span>
+                    <span>· {syncLevelLabel(dev.sync_level)}</span>
+                    {typeof dev.rtt_ms === "number" && dev.online && <span>· {dev.rtt_ms} ms</span>}
+                  </div>
+                </div>
+              </div>
+              <div className="sp-fleet-actions">
+                <button
+                  type="button"
+                  className="btn-xs"
+                  disabled={!dev.online || fleetBusyKey === `${dev.device_id}:sync_now`}
+                  onClick={() => void handleFleetAction(dev, "sync_now")}
+                >
+                  <RefreshCw size={11} />
+                  <span>{tr("Szinkron most", "Sync now")}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn-xs${dev.update_available ? " primary" : ""}`}
+                  disabled={!dev.online || fleetBusyKey === `${dev.device_id}:remote_update`}
+                  onClick={() => void handleFleetAction(dev, "remote_update")}
+                >
+                  <Download size={11} />
+                  <span>{tr("Távoli frissítés", "Remote update")}</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   const effectiveMask = profileConfig?.sync_mask ?? maskDraft;
   const isAuth = Boolean(authStatus?.authenticated);
@@ -208,6 +345,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
   if (!isAuth) {
     return (
       <div className="sp-sync-center">
+        {renderFleetCard()}
         <div className="sp-sync-promo-card">
           <div className="sp-sync-promo-left">
             <div className="sp-sync-promo-badge">
@@ -256,6 +394,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
   if (!syncEnabled) {
     return (
       <div className="sp-sync-center">
+        {renderFleetCard()}
         <div className="sp-sync-wizard-card">
           <div className="sp-sync-wizard-head">
             <div>
@@ -365,6 +504,7 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
 
   return (
     <div className="sp-sync-center">
+      {renderFleetCard()}
       {/* Top Status & Quick Action Bar */}
       <div className="sp-sync-active-bar">
         <div className="sp-sync-status-info">

@@ -10,6 +10,7 @@ import {
   markTalkChannelRead,
   moveTalkBubbleBy,
   openPassAppInMain,
+  openOrbitSpaceDeck,
   openTalkChannelInMain,
   openTalkQuickHub,
   setTalkBubbleExpanded,
@@ -607,6 +608,10 @@ export const TalkBubbleOverlay: React.FC = () => {
         onOpen={handleOpenOrb}
         onClose={() => void hideTalkBubble()}
         onOpenApp={() => void openTalkChannelInMain(null)}
+        onOpenSpaceDeck={() => {
+          setScreenshotMenuOpen(false);
+          void openOrbitSpaceDeck();
+        }}
         onClipPassClick={() => {
           setScreenshotMenuOpen(false);
           void openTalkQuickHub("clippass");

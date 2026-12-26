@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clipboard,
@@ -10,11 +11,13 @@ import {
   Columns2,
   Columns3,
   GitCompare,
+  History,
   Info,
   Layers,
   LifeBuoy,
   Link2,
   MessageCircle,
+  Monitor,
   Moon,
   Package,
   Pencil,
@@ -34,6 +37,7 @@ import { useI18n } from "../i18n/I18nContext";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { getLocalizedModuleName, getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
 import {
+  ECOSYSTEM_WEB_APPS,
   loadCustomWebApps,
   saveCustomWebApps,
   SpaceDeckDrawer,
@@ -43,6 +47,14 @@ import {
   type SpaceChromeCapabilities,
   type SpaceDeckTab,
 } from "../space-chrome";
+import type {
+  AppNavHistoryEntry,
+  DraftEditEntry,
+  UnifiedHistoryState,
+} from "../utils/historyAndDrafts";
+import { canStepBack, canStepForward } from "../utils/historyAndDrafts";
+import { WorldAtlasLogo } from "./WorldAtlasLogo";
+import { AppIconBadge } from "../utils/appIcons";
 import type {
   CloudPushConflictDto,
   HubTabId,
@@ -60,7 +72,6 @@ import type {
   WorkspaceDto,
 } from "../types/api";
 import { AccountMenu } from "./AccountMenu";
-import { LanguageSwitcher } from "./LanguageSwitcher";
 import { SkillPassLogo } from "./SkillPassLogo";
 import type { SettingsTab } from "./SettingsModal";
 import { APP_VERSION_FALLBACK } from "../utils/appVersion";
@@ -129,6 +140,16 @@ interface AppTopbarProps {
   profileRegistry: ProfileRegistryDto | null;
   onSelectApp: (app: SpaceAppId, hubTab?: HubTabId) => void;
   onOpenWebApp?: (app: EcosystemWebApp, mode?: "webpass" | "external") => void;
+  onOpenInWebPass?: (url: string, title: string, webAppId?: string) => void;
+  onSaveWebWorkspace?: (app: EcosystemWebApp) => void;
+  onDeckOpenChange?: (open: boolean) => void;
+  uninstalledModules?: string[];
+  onToggleUninstallModule?: (moduleId: string) => void;
+  navHistory?: UnifiedHistoryState;
+  onHistoryBack?: () => void;
+  onHistoryForward?: () => void;
+  onHistoryJump?: (entry: AppNavHistoryEntry) => void;
+  onHistoryUndoDraft?: (edit: DraftEditEntry) => void;
   onChangeLayout: (mode: "dual" | "triple" | "focus") => void;
   onToggleSyncNav: () => void;
   onOpenMultiRename: () => void;
@@ -214,6 +235,16 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   profileRegistry,
   onSelectApp,
   onOpenWebApp,
+  onOpenInWebPass,
+  onSaveWebWorkspace,
+  onDeckOpenChange,
+  uninstalledModules = [],
+  onToggleUninstallModule,
+  navHistory,
+  onHistoryBack,
+  onHistoryForward,
+  onHistoryJump,
+  onHistoryUndoDraft,
   onChangeLayout,
   onToggleSyncNav,
   onOpenMultiRename,
@@ -248,6 +279,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
 
   const [deckOpen, setDeckOpen] = useState(false);
   const [deckTab, setDeckTab] = useState<SpaceDeckTab>("apps");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [zenStripHidden, setZenStripHidden] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem("skillpass-zen-strip") === "true";
@@ -322,13 +354,20 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   }, [deckRequest?.nonce]);
 
   useEffect(() => {
-    if (!deckOpen) return;
+    onDeckOpenChange?.(deckOpen);
+  }, [deckOpen, onDeckOpenChange]);
+
+  useEffect(() => {
+    if (!deckOpen && !historyOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDeckOpen(false);
+      if (e.key === "Escape") {
+        setDeckOpen(false);
+        setHistoryOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deckOpen]);
+  }, [deckOpen, historyOpen]);
 
   useEffect(() => {
     let active = true;
@@ -378,6 +417,27 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     } else {
       setDeckTab(target);
       setDeckOpen(true);
+    }
+  };
+
+  const togglePrimaryDeck = () => {
+    if (deckOpen) {
+      setDeckOpen(false);
+    } else {
+      setDeckTab("apps");
+      setDeckOpen(true);
+    }
+  };
+
+  const openWorldAtlas = () => {
+    const wa = ECOSYSTEM_WEB_APPS.find((a) => a.id === "eco-worldatlas");
+    setDeckOpen(false);
+    if (wa && onOpenWebApp) {
+      onOpenWebApp(wa, "webpass");
+    } else if (onOpenInWebPass) {
+      onOpenInWebPass("https://worldatlasofai.com", "WorldAtlasOfAI", "eco-worldatlas");
+    } else {
+      void openExternalBrowserUrl("https://worldatlasofai.com");
     }
   };
 
@@ -461,6 +521,9 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
     syncBusy,
     installedApps,
     pinnedWidgets,
+    uninstalledModules,
+    onToggleUninstallModule,
+    onSaveWebWorkspace,
     customWebApps,
     onAddCustomWebApp: (item: EcosystemWebApp) => {
       const next = [item, ...customWebApps];
@@ -559,8 +622,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               type="button"
               className="eco-brand-trigger mobile"
               data-testid="topbar-app-switcher"
-              onClick={() => toggleDeckAt("apps")}
-              title={tr("Alkalmazásváltó megnyitása", "Open app switcher")}
+              onClick={togglePrimaryDeck}
+              title={deckOpen ? tr("Menü bezárása", "Close menu") : tr("Alkalmazásváltó megnyitása", "Open app switcher")}
             >
               <NineDotsIcon size={13} />
               <strong>{activeMobileAppLabel}</strong>
@@ -625,6 +688,16 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             >
               <Search size={18} />
             </button>
+            <button
+              type="button"
+              className="icon-btn sp-worldatlas-btn mobile"
+              data-testid="topbar-worldatlas-btn"
+              onClick={openWorldAtlas}
+              title={tr("WorldAtlasOfAI megnyitása (WebPass)", "Open WorldAtlasOfAI (WebPass)")}
+              aria-label="WorldAtlasOfAI"
+            >
+              <WorldAtlasLogo size={18} />
+            </button>
             <AccountMenu
               isMobile
               authStatus={authStatus}
@@ -639,6 +712,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               onOpenHelp={onOpenMobileMenu}
               onOpenAccountSettings={() => onOpenSettings("profile")}
               onOpenFullAuthView={onOpenVaultSkillPass}
+              onOpenInWebPass={onOpenInWebPass}
               onShowToast={onShowToast}
             />
           </div>
@@ -693,12 +767,14 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           </div>
           <button
             type="button"
-            className={`eco-brand-trigger ${deckOpen && deckTab === "apps" ? "active" : ""}`}
+            className={`eco-brand-trigger ${deckOpen ? "active" : ""}`}
             data-testid="topbar-app-switcher"
-            onClick={() => toggleDeckAt("apps")}
-            aria-expanded={deckOpen && deckTab === "apps"}
+            onClick={togglePrimaryDeck}
+            aria-expanded={deckOpen}
             title={
-              tr("Ökoszisztéma, Appok & WebPass (Space Deck)", "Ecosystem, Apps & WebPass (Space Deck)")
+              deckOpen
+                ? tr("Felső legördülő sáv bezárása", "Close top Space Deck")
+                : tr("Ökoszisztéma, Appok & WebPass (Space Deck)", "Ecosystem, Apps & WebPass (Space Deck)")
             }
           >
             <NineDotsIcon size={15} />
@@ -706,6 +782,142 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             <span className="sp-header-app-chip">{activeAppLabel}</span>
             <ChevronDown size={13} className={`eco-brand-chev ${deckOpen ? "open" : ""}`} />
           </button>
+
+          {navHistory && (
+            <div className="sp-history-nav-wrap" style={{ position: "relative" }}>
+              <div className="sp-history-nav-group">
+                <button
+                  type="button"
+                  className="sp-history-btn"
+                  data-testid="topbar-history-back"
+                  disabled={!canStepBack(navHistory)}
+                  onClick={() => onHistoryBack?.()}
+                  title={
+                    navHistory.undoDrafts.length > 0
+                      ? trf("Visszavonás: {0}", "Undo: {0}", [
+                          navHistory.undoDrafts[navHistory.undoDrafts.length - 1].label,
+                        ])
+                      : tr("Vissza az előző alkalmazáshoz", "Back to previous app")
+                  }
+                  aria-label={tr("Vissza / Visszavonás", "Back / Undo")}
+                >
+                  <ArrowLeft size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="sp-history-btn"
+                  data-testid="topbar-history-forward"
+                  disabled={!canStepForward(navHistory)}
+                  onClick={() => onHistoryForward?.()}
+                  title={
+                    navHistory.redoDrafts.length > 0
+                      ? trf("Újra: {0}", "Redo: {0}", [
+                          navHistory.redoDrafts[navHistory.redoDrafts.length - 1].label,
+                        ])
+                      : tr("Előre a következő alkalmazáshoz", "Forward to next app")
+                  }
+                  aria-label={tr("Előre / Újra", "Forward / Redo")}
+                >
+                  <ArrowRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={`sp-history-btn sp-history-chev${historyOpen ? " active" : ""}`}
+                  data-testid="topbar-history-dropdown"
+                  onClick={() => setHistoryOpen((o) => !o)}
+                  title={tr("Előzmények & piszkozatok", "History & auto-drafts")}
+                  aria-label={tr("Előzmények", "History")}
+                  aria-expanded={historyOpen}
+                >
+                  <ChevronDown size={11} />
+                </button>
+              </div>
+              {historyOpen && (
+                <div className="sp-popup sp-history-popover" role="dialog">
+                  <div className="sp-popup-head">
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <History size={14} />
+                      <strong>{tr("Előzmények & Piszkozatok", "History & Drafts")}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setHistoryOpen(false)}
+                      aria-label={tr("Bezárás", "Close")}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div className="sp-history-draft-banner">
+                    <Check size={12} color="#059669" />
+                    <span>
+                      {tr(
+                        "Automatikus piszkozatmentés aktív",
+                        "Auto-draft saving active"
+                      )}
+                    </span>
+                  </div>
+                  {navHistory.undoDrafts.length > 0 && (
+                    <div className="sp-history-sec">
+                      <div className="sp-history-sec-lbl">
+                        {tr("Visszavonható módosítások", "Undoable edits")}
+                      </div>
+                      {navHistory.undoDrafts
+                        .slice(-4)
+                        .reverse()
+                        .map((ed) => (
+                          <button
+                            key={ed.id}
+                            type="button"
+                            className="sp-history-row"
+                            onClick={() => {
+                              onHistoryUndoDraft?.(ed);
+                              setHistoryOpen(false);
+                            }}
+                          >
+                            <RefreshCw size={12} />
+                            <span className="truncate">{ed.label}</span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                  <div className="sp-history-sec">
+                    <div className="sp-history-sec-lbl">
+                      {tr("Megnyitott appok", "Opened apps")}
+                    </div>
+                    {navHistory.navEntries.length === 0 ? (
+                      <div className="muted-sm" style={{ padding: "6px 8px" }}>
+                        {tr("Még nincs előzmény.", "No history yet.")}
+                      </div>
+                    ) : (
+                      [...navHistory.navEntries]
+                        .map((ent, origIdx) => ({ ent, origIdx }))
+                        .reverse()
+                        .slice(0, 10)
+                        .map(({ ent, origIdx }) => {
+                          const isCur = origIdx === navHistory.navIndex;
+                          return (
+                            <button
+                              key={ent.id}
+                              type="button"
+                              className={`sp-history-row${isCur ? " current" : ""}`}
+                              onClick={() => {
+                                onHistoryJump?.(ent);
+                                setHistoryOpen(false);
+                              }}
+                            >
+                              <AppIconBadge appId={ent.appId as SpaceAppId} size="xs" />
+                              <span className="truncate">{ent.label}</span>
+                              {isCur && <Check size={12} className="sp-history-cur-ico" />}
+                            </button>
+                          );
+                        })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {hasNewUpdate && !storeMobileRestricted && onQuickRestartUpdate && (
             <button
@@ -885,7 +1097,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               {pendingConflict ? (
                 <AlertTriangle size={13} />
               ) : authStatus?.authenticated && isCloudSyncOn ? (
-                <CheckCircle2 size={13} />
+                <Monitor size={13} />
               ) : (
                 <Cloud size={13} />
               )}
@@ -897,23 +1109,14 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                     : !isCloudSyncOn
                       ? tr("Szinkron", "Setup Sync")
                       : totalPeers > 0
-                        ? `${onlinePeers}/${totalPeers} ${tr("gép", "peers")}`
-                        : tr("Szinkron aktív", "Synced")}
+                        ? trf("Gépek: {0} online ({1})", "Devices: {0} online ({1})", [
+                            onlinePeers,
+                            totalPeers,
+                          ])
+                        : tr("1 gép · Szinkron", "1 device · Synced")}
               </span>
             </button>
           )}
-
-          {/* Dedicated Space Deck Pull-Down Toggle */}
-          <button
-            type="button"
-            className={`sp-deck-trigger-btn ${deckOpen ? "open" : ""}`}
-            onClick={() => setDeckOpen((o) => !o)}
-            aria-expanded={deckOpen}
-            title={trf("Space Control Deck lenyitása ({0})", "Toggle Space Deck ({0})", [fmtShortcut("Ctrl+Shift+Space")])}
-          >
-            <span>{deckOpen ? (tr("Bezár", "Close")) : "Space Deck"}</span>
-            {deckOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          </button>
 
           {capabilities.runtime === "desktop" && (
             <button
@@ -960,7 +1163,8 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           <button
             type="button"
             className={`icon-btn sp-header-icon-btn ${sovMode === "local_only" ? "active" : ""}`}
-            onClick={() => onOpenSettings("general")}
+            data-testid="topbar-security-btn"
+            onClick={() => onOpenSettings("security")}
             title={
               sovMode === "local_only"
                 ? tr("Hálózati Pajzs: Teljes Offline (LAN/VPN)", "Network Shield: Full Offline (LAN/VPN)")
@@ -968,27 +1172,33 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
                 ? tr("Hálózati Pajzs: Saját szerver (BYO)", "Network Shield: Self-Hosted (BYO)")
                 : sovMode === "standard"
                 ? tr("Hálózati Pajzs: Nyílt / Big-Tech átjárhatóság", "Network Shield: Public Interop")
-                : tr("Hálózati Pajzs: EU adatközpontú Cosmos (0 Big-Tech) · Kattints az Offline módhoz", "Network Shield: EU Datacenter Cosmos (Zero Big-Tech) · Click for Offline mode")
+                : tr("Hálózati Pajzs & Adatvédelem megnyitása", "Open Network Shield & Privacy")
             }
             aria-label={tr("Hálózati szuverenitás és offline pajzs", "Network sovereignty and offline shield")}
           >
             <ShieldCheck size={15} />
           </button>
 
-          <LanguageSwitcher
-            variant="popover"
-            compact
-            onManageLanguages={() => onOpenSettings("i18n")}
-          />
-
           <button
             type="button"
             className="icon-btn sp-header-icon-btn"
+            data-testid="topbar-settings-btn"
             onClick={() => onOpenSettings("general")}
             title={t("topbar.settings")}
             aria-label={t("topbar.settings")}
           >
             <Settings size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn sp-worldatlas-btn"
+            data-testid="topbar-worldatlas-btn"
+            onClick={openWorldAtlas}
+            title={tr("WorldAtlasOfAI megnyitása (WebPass)", "Open WorldAtlasOfAI (WebPass)")}
+            aria-label="WorldAtlasOfAI"
+          >
+            <WorldAtlasLogo size={20} />
           </button>
 
           <AccountMenu
@@ -1006,6 +1216,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             onOpenHelp={onOpenHelp}
             onOpenAccountSettings={() => onOpenSettings("profile")}
             onOpenFullAuthView={onOpenVaultSkillPass}
+            onOpenInWebPass={onOpenInWebPass}
             onShowToast={onShowToast}
           />
         </div>

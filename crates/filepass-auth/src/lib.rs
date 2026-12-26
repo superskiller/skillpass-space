@@ -113,6 +113,84 @@ fn token_account_key(cfg: &SkillPassAuthConfig) -> String {
     )
 }
 
+fn token_account_key_for_sub(cfg: &SkillPassAuthConfig, sub: Option<&str>) -> String {
+    let base = token_account_key(cfg);
+    if let Some(s) = sub.map(str::trim).filter(|s| !s.is_empty()) {
+        format!("{base}::{s}")
+    } else {
+        base
+    }
+}
+
+pub fn normalize_avatar_url(raw: Option<&str>, issuer_url: &str) -> Option<String> {
+    let val = raw?.trim();
+    if val.is_empty() {
+        return None;
+    }
+    if val.starts_with("https://")
+        || val.starts_with("data:image/")
+        || val.starts_with("http://127.0.0.1")
+        || val.starts_with("http://localhost")
+    {
+        return Some(val.to_string());
+    }
+    if val.starts_with('/') {
+        let base = jwt::normalize_issuer(issuer_url);
+        if base.starts_with("https://")
+            || base.starts_with("http://127.0.0.1")
+            || base.starts_with("http://localhost")
+        {
+            return Some(format!("{base}{val}"));
+        }
+    }
+    None
+}
+
+fn pick_avatar_alias(
+    picture: Option<&str>,
+    avatar_url: Option<&str>,
+    avatar: Option<&str>,
+    image: Option<&str>,
+    photo_url: Option<&str>,
+    issuer_url: &str,
+) -> Option<String> {
+    for candidate in [picture, avatar_url, avatar, image, photo_url] {
+        if let Some(normalized) = normalize_avatar_url(candidate, issuer_url) {
+            return Some(normalized);
+        }
+    }
+    None
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct RawUserInfoResponse {
+    pub sub: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub email_verified: Option<bool>,
+    #[serde(default)]
+    pub preferred_username: Option<String>,
+    #[serde(default)]
+    pub picture: Option<String>,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
+    #[serde(default)]
+    pub avatar: Option<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub photo_url: Option<String>,
+    #[serde(default)]
+    pub membership_tier: Option<String>,
+    #[serde(default)]
+    pub entitlements: Vec<String>,
+    #[serde(default)]
+    pub is_superadmin: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillPassUserProfile {
     pub sub: String,
@@ -135,11 +213,19 @@ pub struct SkillPassUserProfile {
 }
 
 impl SkillPassUserProfile {
-    fn from_claims(claims: &IdTokenClaims) -> Self {
+    fn from_claims_with_issuer(claims: &IdTokenClaims, issuer_url: &str) -> Self {
         let is_superadmin = compute_verified_superadmin(
             claims.email.as_deref(),
             claims.email_verified,
             claims.is_superadmin,
+        );
+        let picture = pick_avatar_alias(
+            claims.picture.as_deref(),
+            claims.avatar_url.as_deref(),
+            claims.avatar.as_deref(),
+            claims.image.as_deref(),
+            claims.photo_url.as_deref(),
+            issuer_url,
         );
         Self {
             sub: claims.sub.clone(),
@@ -147,7 +233,7 @@ impl SkillPassUserProfile {
             email: claims.email.clone(),
             email_verified: claims.email_verified,
             preferred_username: claims.preferred_username.clone(),
-            picture: claims.picture.clone(),
+            picture,
             membership_tier: claims.membership_tier.clone(),
             entitlements: claims.entitlements.clone(),
             is_superadmin,
@@ -206,6 +292,8 @@ pub struct LogoutRequest {
     pub revoke: bool,
     #[serde(default)]
     pub browser_logout: bool,
+    #[serde(default)]
+    pub sub: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -274,12 +362,21 @@ struct CallbackSubmission {
     reply_tx: Option<oneshot::Sender<Result<Option<String>, String>>>,
 }
 
+#[derive(Clone)]
+struct CachedAccountSession {
+    access_token: Zeroizing<String>,
+    id_token: Option<Zeroizing<String>>,
+    access_token_expires_at_ms: Option<u64>,
+    profile: SkillPassUserProfile,
+}
+
 #[derive(Default)]
 struct AuthRuntimeState {
     access_token: Option<Zeroizing<String>>,
     id_token: Option<Zeroizing<String>>,
     access_token_expires_at_ms: Option<u64>,
     profile: Option<SkillPassUserProfile>,
+    sessions_by_sub: HashMap<String, CachedAccountSession>,
     login_in_progress: bool,
     pending_auth_url: Option<String>,
     pending_redirect_uri: Option<String>,
@@ -439,34 +536,200 @@ impl SkillPassAuthService {
         .await
     }
 
-    pub async fn status(&self) -> SkillPassSessionStatusDto {
+    async fn get_refresh_token_for_sub(
+        &self,
+        cfg: &SkillPassAuthConfig,
+        sub: Option<&str>,
+    ) -> Result<(String, Option<Zeroizing<String>>)> {
+        let per_sub_key = token_account_key_for_sub(cfg, sub);
+        if let Some(tok) = self.store_get_refresh_token(per_sub_key.clone()).await? {
+            return Ok((per_sub_key, Some(tok)));
+        }
+        if sub.map(str::trim).filter(|s| !s.is_empty()).is_some() {
+            let legacy_key = token_account_key(cfg);
+            if let Some(tok) = self.store_get_refresh_token(legacy_key.clone()).await? {
+                return Ok((legacy_key, Some(tok)));
+            }
+        }
+        Ok((per_sub_key, None))
+    }
+
+    pub async fn has_stored_session_for_sub(&self, sub: &str) -> bool {
+        let clean = sub.trim();
+        if clean.is_empty() {
+            return false;
+        }
+        {
+            let rt = self.state.read().await;
+            if rt.sessions_by_sub.contains_key(clean) {
+                return true;
+            }
+        }
         let cfg = self.vault.get_skillpass_auth();
-        let account_key = token_account_key(&cfg);
-        let has_refresh_token = self
-            .store_get_refresh_token(account_key)
+        let key = token_account_key_for_sub(&cfg, Some(clean));
+        if self
+            .store_get_refresh_token(key)
             .await
             .ok()
             .flatten()
-            .is_some();
-
-        let guard = self.state.read().await;
-        let fallback_profile = if guard.profile.is_none()
-            && cfg.connected
-            && (!cfg.subject_id.is_empty() || !cfg.account_email.is_empty())
+            .is_some()
         {
-            Some(SkillPassUserProfile {
-                sub: cfg.subject_id.clone(),
+            return true;
+        }
+        cfg.subject_id.trim() == clean
+            && self
+                .store_get_refresh_token(token_account_key(&cfg))
+                .await
+                .ok()
+                .flatten()
+                .is_some()
+    }
+
+    pub async fn signed_in_subs(&self) -> Vec<String> {
+        let rt = self.state.read().await;
+        rt.sessions_by_sub.keys().cloned().collect()
+    }
+
+    pub async fn switch_active_account(
+        &self,
+        target_sub: Option<&str>,
+        fallback_profile: Option<SkillPassUserProfile>,
+    ) -> Result<SkillPassSessionStatusDto> {
+        let _refresh_guard = self.refresh_lock.lock().await;
+        let cfg = self.vault.get_skillpass_auth();
+        let Some(sub) = target_sub.map(str::trim).filter(|s| !s.is_empty()) else {
+            // Switch to Local (Offline) Mode WITHOUT deleting any stored per-account refresh tokens!
+            {
+                let mut rt = self.state.write().await;
+                rt.access_token = None;
+                rt.id_token = None;
+                rt.access_token_expires_at_ms = None;
+                rt.profile = None;
+                rt.needs_reauth = false;
+                rt.last_error = None;
+            }
+            let mut updated = cfg;
+            updated.connected = false;
+            updated.subject_id.clear();
+            updated.account_email.clear();
+            updated.account_name.clear();
+            updated.preferred_username.clear();
+            updated.picture_url.clear();
+            let vault = self.vault.clone();
+            tokio::task::spawn_blocking(move || vault.set_skillpass_auth(updated)).await??;
+            return Ok(self.status().await);
+        };
+
+        let cached = {
+            let rt = self.state.read().await;
+            rt.sessions_by_sub.get(sub).cloned()
+        };
+        let (_, stored_rt) = self.get_refresh_token_for_sub(&cfg, Some(sub)).await?;
+        let profile = cached
+            .as_ref()
+            .map(|c| c.profile.clone())
+            .or(fallback_profile)
+            .unwrap_or_else(|| SkillPassUserProfile {
+                sub: sub.to_string(),
                 name: None,
-                email: (!cfg.account_email.is_empty()).then(|| cfg.account_email.clone()),
+                email: None,
                 email_verified: None,
                 preferred_username: None,
                 picture: None,
                 membership_tier: None,
                 entitlements: Vec::new(),
                 is_superadmin: false,
+            });
+
+        {
+            let mut rt = self.state.write().await;
+            if let Some(c) = cached {
+                rt.access_token = Some(c.access_token);
+                rt.id_token = c.id_token;
+                rt.access_token_expires_at_ms = c.access_token_expires_at_ms;
+                rt.profile = Some(c.profile);
+                rt.needs_reauth = false;
+                rt.last_error = None;
+            } else {
+                rt.access_token = None;
+                rt.id_token = None;
+                rt.access_token_expires_at_ms = None;
+                rt.profile = Some(profile.clone());
+                rt.needs_reauth = stored_rt.is_none();
+                rt.last_error = None;
+            }
+        }
+
+        let mut updated = cfg;
+        updated.connected = stored_rt.is_some()
+            || self.state.read().await.access_token.is_some();
+        updated.subject_id = sub.to_string();
+        updated.account_email = profile.email.clone().unwrap_or_default();
+        updated.account_name = profile.name.clone().unwrap_or_default();
+        updated.preferred_username = profile.preferred_username.clone().unwrap_or_default();
+        updated.picture_url = profile.picture.clone().unwrap_or_default();
+        let vault = self.vault.clone();
+        tokio::task::spawn_blocking(move || vault.set_skillpass_auth(updated)).await??;
+        drop(_refresh_guard);
+
+        let has_valid_at = {
+            let rt = self.state.read().await;
+            rt.access_token.is_some()
+                && rt
+                    .access_token_expires_at_ms
+                    .map(|e| e > now_unix_ms().saturating_add(60_000))
+                    .unwrap_or(false)
+        };
+        if !has_valid_at && stored_rt.is_some() {
+            let _ = self.refresh_session(false).await;
+        }
+        Ok(self.status().await)
+    }
+
+    pub async fn status(&self) -> SkillPassSessionStatusDto {
+        let cfg = self.vault.get_skillpass_auth();
+        let active_sub = (!cfg.subject_id.trim().is_empty()).then_some(cfg.subject_id.trim());
+        let has_refresh_token = self
+            .get_refresh_token_for_sub(&cfg, active_sub)
+            .await
+            .ok()
+            .and_then(|(_, tok)| tok)
+            .is_some();
+
+        let guard = self.state.read().await;
+        let cached_pic = normalize_avatar_url(
+            (!cfg.picture_url.trim().is_empty()).then_some(cfg.picture_url.as_str()),
+            &cfg.issuer_url,
+        );
+        let fallback_profile = if guard.profile.is_none()
+            && cfg.connected
+            && (!cfg.subject_id.is_empty() || !cfg.account_email.is_empty())
+        {
+            Some(SkillPassUserProfile {
+                sub: cfg.subject_id.clone(),
+                name: (!cfg.account_name.trim().is_empty()).then(|| cfg.account_name.clone()),
+                email: (!cfg.account_email.is_empty()).then(|| cfg.account_email.clone()),
+                email_verified: None,
+                preferred_username: (!cfg.preferred_username.trim().is_empty())
+                    .then(|| cfg.preferred_username.clone()),
+                picture: cached_pic,
+                membership_tier: None,
+                entitlements: Vec::new(),
+                is_superadmin: false,
             })
         } else {
-            guard.profile.clone()
+            guard.profile.clone().map(|mut p| {
+                if p.picture.is_none() {
+                    p.picture = cached_pic.clone();
+                }
+                if p.name.is_none() && !cfg.account_name.trim().is_empty() {
+                    p.name = Some(cfg.account_name.clone());
+                }
+                if p.preferred_username.is_none() && !cfg.preferred_username.trim().is_empty() {
+                    p.preferred_username = Some(cfg.preferred_username.clone());
+                }
+                p
+            })
         };
 
         let authenticated = guard.access_token.is_some() || (cfg.connected && has_refresh_token);
@@ -710,7 +973,11 @@ impl SkillPassAuthService {
                 pairs.append_pair("org", cfg.org_id.trim());
             }
             if let Some(hint) = login_hint.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                pairs.append_pair("login_hint", hint);
+                if hint == "__add_account__" {
+                    pairs.append_pair("prompt", "login");
+                } else {
+                    pairs.append_pair("login_hint", hint);
+                }
             }
         }
         let auth_url_str = auth_url.to_string();
@@ -1131,7 +1398,8 @@ impl SkillPassAuthService {
             )
             .await?;
 
-        let account_key = token_account_key(cfg);
+        let mut profile = SkillPassUserProfile::from_claims_with_issuer(&claims, &endpoints.issuer);
+        let account_key = token_account_key_for_sub(cfg, Some(&profile.sub));
         if let Some(ref refresh_tok) = token_resp.refresh_token
             && !refresh_tok.is_empty()
         {
@@ -1139,8 +1407,6 @@ impl SkillPassAuthService {
                 .await
                 .context("Failed to store refresh token in OS keyring")?;
         }
-
-        let mut profile = SkillPassUserProfile::from_claims(&claims);
         if let Some(ref userinfo_url) = endpoints.userinfo_endpoint
             && let Ok(extra) = self
                 .call_userinfo_endpoint(userinfo_url, &token_resp.access_token)
@@ -1179,9 +1445,20 @@ impl SkillPassAuthService {
         let expires_at_ms = now_unix_ms().saturating_add(expires_in_secs.saturating_mul(1000));
 
         {
+            let at_z = Zeroizing::new(token_resp.access_token);
+            let it_z = Zeroizing::new(id_token_raw.to_string());
             let mut rt = self.state.write().await;
-            rt.access_token = Some(Zeroizing::new(token_resp.access_token));
-            rt.id_token = Some(Zeroizing::new(id_token_raw.to_string()));
+            rt.sessions_by_sub.insert(
+                profile.sub.clone(),
+                CachedAccountSession {
+                    access_token: at_z.clone(),
+                    id_token: Some(it_z.clone()),
+                    access_token_expires_at_ms: Some(expires_at_ms),
+                    profile: profile.clone(),
+                },
+            );
+            rt.access_token = Some(at_z);
+            rt.id_token = Some(it_z);
             rt.access_token_expires_at_ms = Some(expires_at_ms);
             rt.profile = Some(profile.clone());
             rt.login_in_progress = false;
@@ -1196,9 +1473,10 @@ impl SkillPassAuthService {
         let mut updated_cfg = cfg.clone();
         updated_cfg.connected = true;
         updated_cfg.subject_id = profile.sub.clone();
-        if let Some(ref email) = profile.email {
-            updated_cfg.account_email = email.clone();
-        }
+        updated_cfg.account_email = profile.email.clone().unwrap_or_default();
+        updated_cfg.account_name = profile.name.clone().unwrap_or_default();
+        updated_cfg.preferred_username = profile.preferred_username.clone().unwrap_or_default();
+        updated_cfg.picture_url = profile.picture.clone().unwrap_or_default();
         let vault = self.vault.clone();
         tokio::task::spawn_blocking(move || vault.set_skillpass_auth(updated_cfg)).await??;
 
@@ -1220,17 +1498,17 @@ impl SkillPassAuthService {
         }
 
         let cfg = self.vault.get_skillpass_auth();
-        let account_key = token_account_key(&cfg);
+        let active_sub = (!cfg.subject_id.trim().is_empty()).then_some(cfg.subject_id.trim());
+        let per_sub_key = token_account_key_for_sub(&cfg, active_sub);
+        let legacy_key = token_account_key(&cfg);
         let endpoints = self.discover_endpoints(&cfg).await?;
 
         let mut attempt = 0u8;
-        let (status, bytes) = loop {
-            let refresh_tok = self
-                .store_get_refresh_token(account_key.clone())
-                .await?
-                .ok_or_else(|| {
-                    anyhow::anyhow!("No refresh token stored in OS keyring; login required")
-                })?;
+        let (status, bytes, resolved_key) = loop {
+            let (used_key, refresh_opt) = self.get_refresh_token_for_sub(&cfg, active_sub).await?;
+            let refresh_tok = refresh_opt.ok_or_else(|| {
+                anyhow::anyhow!("No refresh token stored in OS keyring; login required")
+            })?;
 
             let body = url::form_urlencoded::Serializer::new(String::new())
                 .append_pair("grant_type", "refresh_token")
@@ -1256,27 +1534,30 @@ impl SkillPassAuthService {
             let status = resp.status();
             let bytes = resp.bytes().await?;
             if status.is_success() {
-                break (status, bytes);
+                break (status, bytes, used_key);
             }
             if attempt == 0
                 && let Ok(oauth_err) = serde_json::from_slice::<OAuthErrorBody>(&bytes)
                 && oauth_err.error == "invalid_grant"
                 && let Ok(Some(reloaded_tok)) =
-                    self.store_get_refresh_token(account_key.clone()).await
+                    self.store_get_refresh_token(used_key.clone()).await
                 && reloaded_tok.as_str() != refresh_tok.as_str()
             {
                 // Another instance/process rotated the refresh token concurrently; retry with it once.
                 attempt = 1;
                 continue;
             }
-            break (status, bytes);
+            break (status, bytes, used_key);
         };
         if !status.is_success() {
             if let Ok(oauth_err) = serde_json::from_slice::<OAuthErrorBody>(&bytes)
                 && oauth_err.error == "invalid_grant"
             {
-                let _ = self.store_delete_refresh_token(account_key.clone()).await;
+                let _ = self.store_delete_refresh_token(resolved_key.clone()).await;
                 let mut rt = self.state.write().await;
+                if let Some(sub) = active_sub {
+                    rt.sessions_by_sub.remove(sub);
+                }
                 rt.access_token = None;
                 rt.id_token = None;
                 rt.access_token_expires_at_ms = None;
@@ -1306,15 +1587,6 @@ impl SkillPassAuthService {
         let token_resp: TokenEndpointResponse =
             serde_json::from_slice(&bytes).context("Invalid token refresh response JSON")?;
 
-        // Refresh rotation: immediately persist new refresh token before releasing lock
-        if let Some(ref next_refresh) = token_resp.refresh_token
-            && !next_refresh.is_empty()
-        {
-            self.store_set_refresh_token(account_key.clone(), next_refresh.clone())
-                .await
-                .context("Failed to persist rotated refresh token in OS keyring")?;
-        }
-
         let mut new_profile = None;
         if let Some(ref id_tok) = token_resp.id_token {
             let claims = self
@@ -1326,24 +1598,144 @@ impl SkillPassAuthService {
                     None,
                 )
                 .await?;
-            new_profile = Some(SkillPassUserProfile::from_claims(&claims));
+            new_profile = Some(SkillPassUserProfile::from_claims_with_issuer(
+                &claims,
+                &endpoints.issuer,
+            ));
+        }
+
+        // Migrate legacy key -> per-sub key cleanly on refresh rotation
+        let write_key = if let Some(ref prof) = new_profile {
+            token_account_key_for_sub(&cfg, Some(&prof.sub))
+        } else if active_sub.is_some() {
+            per_sub_key.clone()
+        } else {
+            legacy_key.clone()
+        };
+        if let Some(ref next_refresh) = token_resp.refresh_token
+            && !next_refresh.is_empty()
+        {
+            self.store_set_refresh_token(write_key.clone(), next_refresh.clone())
+                .await
+                .context("Failed to persist rotated refresh token in OS keyring")?;
+        }
+
+        // Preserve cached picture/name/username when id_token omits them & fetch userinfo if avatar is missing
+        let existing_profile = {
+            let rt = self.state.read().await;
+            rt.profile.clone().or_else(|| {
+                active_sub.and_then(|s| rt.sessions_by_sub.get(s).map(|c| c.profile.clone()))
+            })
+        };
+        let mut merged_profile = match (new_profile, existing_profile) {
+            (Some(mut np), Some(ep)) if np.sub == ep.sub => {
+                if np.picture.is_none() {
+                    np.picture = ep.picture;
+                }
+                if np.name.is_none() {
+                    np.name = ep.name;
+                }
+                if np.preferred_username.is_none() {
+                    np.preferred_username = ep.preferred_username;
+                }
+                Some(np)
+            }
+            (Some(np), _) => Some(np),
+            (None, Some(ep)) => Some(ep),
+            (None, None) => None,
+        };
+        if merged_profile
+            .as_ref()
+            .and_then(|p| p.picture.as_deref())
+            .is_none()
+            && !cfg.picture_url.trim().is_empty()
+            && let Some(ref mut p) = merged_profile
+        {
+            p.picture = normalize_avatar_url(Some(&cfg.picture_url), &endpoints.issuer);
+        }
+        if merged_profile
+            .as_ref()
+            .and_then(|p| p.picture.as_deref())
+            .is_none()
+            && let Some(ref userinfo_url) = endpoints.userinfo_endpoint
+            && let Ok(extra) = self
+                .call_userinfo_endpoint(userinfo_url, &token_resp.access_token)
+                .await
+        {
+            merged_profile = Some(match merged_profile {
+                Some(mut p) if p.sub == extra.sub => {
+                    if extra.picture.is_some() {
+                        p.picture = extra.picture;
+                    }
+                    if extra.name.is_some() {
+                        p.name = extra.name;
+                    }
+                    if extra.preferred_username.is_some() {
+                        p.preferred_username = extra.preferred_username;
+                    }
+                    if extra.email.is_some() {
+                        p.email = extra.email;
+                    }
+                    if extra.email_verified.is_some() {
+                        p.email_verified = extra.email_verified;
+                    }
+                    p.is_superadmin = compute_verified_superadmin(
+                        p.email.as_deref(),
+                        p.email_verified,
+                        p.is_superadmin || extra.is_superadmin,
+                    );
+                    p
+                }
+                _ => extra,
+            });
         }
 
         let expires_in_secs = token_resp.expires_in.unwrap_or(3600);
         let expires_at_ms = now_unix_ms().saturating_add(expires_in_secs.saturating_mul(1000));
 
         {
+            let at_z = Zeroizing::new(token_resp.access_token);
+            let it_z = token_resp.id_token.map(Zeroizing::new);
             let mut rt = self.state.write().await;
-            rt.access_token = Some(Zeroizing::new(token_resp.access_token));
-            if let Some(id_tok) = token_resp.id_token {
-                rt.id_token = Some(Zeroizing::new(id_tok));
+            rt.access_token = Some(at_z.clone());
+            if let Some(ref id_tok) = it_z {
+                rt.id_token = Some(id_tok.clone());
             }
             rt.access_token_expires_at_ms = Some(expires_at_ms);
-            if let Some(prof) = new_profile {
-                rt.profile = Some(prof);
+            if let Some(ref prof) = merged_profile {
+                rt.profile = Some(prof.clone());
+                let existing_id_token = rt.id_token.clone();
+                rt.sessions_by_sub.insert(
+                    prof.sub.clone(),
+                    CachedAccountSession {
+                        access_token: at_z,
+                        id_token: it_z.or(existing_id_token),
+                        access_token_expires_at_ms: Some(expires_at_ms),
+                        profile: prof.clone(),
+                    },
+                );
             }
             rt.needs_reauth = false;
             rt.last_error = None;
+        }
+        if let Some(prof) = merged_profile {
+            let mut updated = cfg.clone();
+            updated.connected = true;
+            updated.subject_id = prof.sub;
+            if let Some(em) = prof.email {
+                updated.account_email = em;
+            }
+            if let Some(nm) = prof.name {
+                updated.account_name = nm;
+            }
+            if let Some(un) = prof.preferred_username {
+                updated.preferred_username = un;
+            }
+            if let Some(pic) = prof.picture {
+                updated.picture_url = pic;
+            }
+            let vault = self.vault.clone();
+            let _ = tokio::task::spawn_blocking(move || vault.set_skillpass_auth(updated)).await;
         }
 
         Ok(self.status().await)
@@ -1392,6 +1784,15 @@ impl SkillPassAuthService {
         if let Some(ref email) = profile.email {
             updated.account_email = email.clone();
         }
+        if let Some(ref name) = profile.name {
+            updated.account_name = name.clone();
+        }
+        if let Some(ref uname) = profile.preferred_username {
+            updated.preferred_username = uname.clone();
+        }
+        if let Some(ref pic) = profile.picture {
+            updated.picture_url = pic.clone();
+        }
         let vault = self.vault.clone();
         tokio::task::spawn_blocking(move || vault.set_skillpass_auth(updated)).await??;
 
@@ -1401,64 +1802,116 @@ impl SkillPassAuthService {
     pub async fn logout(&self, req: LogoutRequest) -> Result<SkillPassSessionStatusDto> {
         let _refresh_guard = self.refresh_lock.lock().await;
         let cfg = self.vault.get_skillpass_auth();
-        let account_key = token_account_key(&cfg);
+        let target_sub = req
+            .sub
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| (!cfg.subject_id.trim().is_empty()).then_some(cfg.subject_id.trim()))
+            .map(str::to_string);
+        let account_key = token_account_key_for_sub(&cfg, target_sub.as_deref());
+        let legacy_key = token_account_key(&cfg);
         let refresh_tok = self
-            .store_get_refresh_token(account_key.clone())
+            .get_refresh_token_for_sub(&cfg, target_sub.as_deref())
             .await
             .ok()
-            .flatten();
-        let id_tok = self.state.read().await.id_token.clone();
+            .and_then(|(_, tok)| tok);
+        let id_tok = {
+            let rt = self.state.read().await;
+            target_sub
+                .as_deref()
+                .and_then(|s| rt.sessions_by_sub.get(s).and_then(|c| c.id_token.clone()))
+                .or_else(|| rt.id_token.clone())
+        };
 
         if (req.revoke || req.browser_logout)
-            && let Ok(endpoints) = self.discover_endpoints(&cfg).await {
-                if req.revoke
-                    && let Some(ref revoke_url) = endpoints.revocation_endpoint
-                    && let Some(ref rtok) = refresh_tok
-                {
-                    let body = url::form_urlencoded::Serializer::new(String::new())
-                        .append_pair("token", rtok.as_str())
-                        .append_pair("token_type_hint", "refresh_token")
-                        .append_pair("client_id", cfg.client_id.trim())
-                        .finish();
-                    let _ = self
-                        .client_for(revoke_url)
-                        .post(revoke_url)
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .body(body)
-                        .send()
-                        .await;
-                }
-
-                if req.browser_logout
-                    && let Some(ref end_session) = endpoints.end_session_endpoint
-                    && let Ok(logout_url) = build_end_session_url(
-                        end_session,
-                        id_tok.as_ref().map(|s| s.as_str()),
-                    )
-                {
-                    let _ = self.browser.open(&logout_url);
-                }
-            }
-
-        self.store_delete_refresh_token(account_key).await?;
+            && let Ok(endpoints) = self.discover_endpoints(&cfg).await
         {
-            let mut rt = self.state.write().await;
-            if let Some(tx) = rt.pending_cancel_tx.take() {
-                let _ = tx.send(());
+            if req.revoke
+                && let Some(ref revoke_url) = endpoints.revocation_endpoint
+                && let Some(ref rtok) = refresh_tok
+            {
+                let body = url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("token", rtok.as_str())
+                    .append_pair("token_type_hint", "refresh_token")
+                    .append_pair("client_id", cfg.client_id.trim())
+                    .finish();
+                let _ = self
+                    .client_for(revoke_url)
+                    .post(revoke_url)
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .body(body)
+                    .send()
+                    .await;
             }
-            rt.access_token = None;
-            rt.id_token = None;
-            rt.access_token_expires_at_ms = None;
-            rt.profile = None;
-            rt.login_in_progress = false;
-            rt.pending_auth_url = None;
-            rt.needs_reauth = false;
-            rt.last_error = None;
+
+            if req.browser_logout
+                && let Some(ref end_session) = endpoints.end_session_endpoint
+                && let Ok(logout_url) = build_end_session_url(
+                    end_session,
+                    id_tok.as_ref().map(|s| s.as_str()),
+                )
+            {
+                let _ = self.browser.open(&logout_url);
+            }
         }
 
+        let _ = self.store_delete_refresh_token(account_key).await;
+        if target_sub.as_deref() == (!cfg.subject_id.trim().is_empty()).then_some(cfg.subject_id.trim())
+        {
+            let _ = self.store_delete_refresh_token(legacy_key).await;
+        }
+        let next_active_session = {
+            let mut rt = self.state.write().await;
+            if let Some(ref s) = target_sub {
+                rt.sessions_by_sub.remove(s);
+            } else {
+                rt.sessions_by_sub.clear();
+            }
+            if target_sub.as_deref() == (!cfg.subject_id.trim().is_empty()).then_some(cfg.subject_id.trim())
+                || target_sub.is_none()
+            {
+                if let Some(tx) = rt.pending_cancel_tx.take() {
+                    let _ = tx.send(());
+                }
+                rt.login_in_progress = false;
+                rt.pending_auth_url = None;
+                rt.needs_reauth = false;
+                rt.last_error = None;
+                if let Some(next_sess) = rt.sessions_by_sub.values().next().cloned() {
+                    rt.access_token = Some(next_sess.access_token.clone());
+                    rt.id_token = next_sess.id_token.clone();
+                    rt.access_token_expires_at_ms = next_sess.access_token_expires_at_ms;
+                    rt.profile = Some(next_sess.profile.clone());
+                    Some(next_sess.profile)
+                } else {
+                    rt.access_token = None;
+                    rt.id_token = None;
+                    rt.access_token_expires_at_ms = None;
+                    rt.profile = None;
+                    None
+                }
+            } else {
+                rt.profile.clone()
+            }
+        };
+
         let mut updated = cfg;
-        updated.connected = false;
-        updated.subject_id.clear();
+        if let Some(prof) = next_active_session {
+            updated.connected = true;
+            updated.subject_id = prof.sub;
+            updated.account_email = prof.email.unwrap_or_default();
+            updated.account_name = prof.name.unwrap_or_default();
+            updated.preferred_username = prof.preferred_username.unwrap_or_default();
+            updated.picture_url = prof.picture.unwrap_or_default();
+        } else {
+            updated.connected = false;
+            updated.subject_id.clear();
+            updated.account_email.clear();
+            updated.account_name.clear();
+            updated.preferred_username.clear();
+            updated.picture_url.clear();
+        }
         let vault = self.vault.clone();
         tokio::task::spawn_blocking(move || vault.set_skillpass_auth(updated)).await??;
 
@@ -1581,7 +2034,35 @@ impl SkillPassAuthService {
             bail!("UserInfo request failed ({st}): {text}");
         }
         let bytes = resp.bytes().await?;
-        serde_json::from_slice(&bytes).context("Invalid UserInfo JSON")
+        let raw: RawUserInfoResponse =
+            serde_json::from_slice(&bytes).context("Invalid UserInfo JSON")?;
+        let origin_base = Url::parse(userinfo_url)
+            .ok()
+            .and_then(|u| {
+                let host = u.host_str()?;
+                let port = u.port().map(|p| format!(":{p}")).unwrap_or_default();
+                Some(format!("{}://{host}{port}", u.scheme()))
+            })
+            .unwrap_or_else(|| userinfo_url.to_string());
+        let picture = pick_avatar_alias(
+            raw.picture.as_deref(),
+            raw.avatar_url.as_deref(),
+            raw.avatar.as_deref(),
+            raw.image.as_deref(),
+            raw.photo_url.as_deref(),
+            &origin_base,
+        );
+        Ok(SkillPassUserProfile {
+            sub: raw.sub,
+            name: raw.name,
+            email: raw.email,
+            email_verified: raw.email_verified,
+            preferred_username: raw.preferred_username,
+            picture,
+            membership_tier: raw.membership_tier,
+            entitlements: raw.entitlements,
+            is_superadmin: raw.is_superadmin,
+        })
     }
 
     async fn verify_id_token_with_refresh(
@@ -2082,7 +2563,10 @@ mod tests {
             Some("kerek")
         );
 
-        let account_key = token_account_key(&cfg);
+        let account_key = token_account_key_for_sub(
+            &cfg,
+            logged_in.user.as_ref().map(|u| u.sub.as_str()),
+        );
         let first_rt = store.get_refresh_token(&account_key).unwrap().unwrap();
         let first_at = svc.access_token().await.unwrap();
 
@@ -2149,6 +2633,7 @@ mod tests {
             .logout(LogoutRequest {
                 revoke: true,
                 browser_logout: false,
+                sub: None,
             })
             .await
             .unwrap();
@@ -2456,5 +2941,97 @@ mod tests {
         assert!(!compute_verified_superadmin(Some("istvan.kerek@gmail.com"), None, true));
         assert!(!compute_verified_superadmin(Some("other@example.com"), Some(true), false));
         assert!(compute_verified_superadmin(Some("admin@skillpass.id"), Some(true), true));
+    }
+
+    #[test]
+    fn normalize_avatar_url_supports_relative_and_aliases() {
+        assert_eq!(
+            normalize_avatar_url(Some("https://skillpass.id/img/a.jpg"), "https://skillpass.id"),
+            Some("https://skillpass.id/img/a.jpg".to_string())
+        );
+        assert_eq!(
+            normalize_avatar_url(Some("/uploads/ava.png"), "https://skillpass.id/"),
+            Some("https://skillpass.id/uploads/ava.png".to_string())
+        );
+        assert_eq!(
+            normalize_avatar_url(Some("javascript:alert(1)"), "https://skillpass.id"),
+            None
+        );
+        assert_eq!(
+            pick_avatar_alias(
+                None,
+                Some("/avatars/user1.webp"),
+                None,
+                None,
+                None,
+                "https://skillpass.id"
+            ),
+            Some("https://skillpass.id/avatars/user1.webp".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn multi_account_switch_preserves_other_accounts() {
+        let tmp = std::env::temp_dir().join(format!("fp_auth_multi_{}", now_unix_ms()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let vault = VaultManager::open(tmp.join("vault")).unwrap();
+        let cfg = SkillPassAuthConfig {
+            issuer_url: "http://127.0.0.1:9".to_string(),
+            client_id: "skillpass-space".to_string(),
+            ..SkillPassAuthConfig::default()
+        };
+        vault.set_skillpass_auth(cfg.clone()).unwrap();
+        let store = Arc::new(MemoryTokenStore::new());
+        let key_a = token_account_key_for_sub(&cfg, Some("sub-a"));
+        let key_b = token_account_key_for_sub(&cfg, Some("sub-b"));
+        store.set_refresh_token(&key_a, "rt-a").unwrap();
+        store.set_refresh_token(&key_b, "rt-b").unwrap();
+
+        let svc = SkillPassAuthService::with_dependencies(
+            vault,
+            store.clone(),
+            Arc::new(SystemBrowserOpener),
+        );
+        let prof_a = SkillPassUserProfile {
+            sub: "sub-a".to_string(),
+            name: Some("Alice".to_string()),
+            email: Some("alice@skillpass.id".to_string()),
+            email_verified: Some(true),
+            preferred_username: Some("alice".to_string()),
+            picture: Some("https://skillpass.id/img/alice.png".to_string()),
+            membership_tier: None,
+            entitlements: Vec::new(),
+            is_superadmin: false,
+        };
+        let prof_b = SkillPassUserProfile {
+            sub: "sub-b".to_string(),
+            name: Some("Bob".to_string()),
+            email: Some("bob@skillpass.id".to_string()),
+            email_verified: Some(true),
+            preferred_username: Some("bob".to_string()),
+            picture: Some("https://skillpass.id/img/bob.png".to_string()),
+            membership_tier: None,
+            entitlements: Vec::new(),
+            is_superadmin: false,
+        };
+
+        let st_a = svc.switch_active_account(Some("sub-a"), Some(prof_a)).await.unwrap();
+        assert_eq!(st_a.user.as_ref().unwrap().sub, "sub-a");
+        assert_eq!(
+            st_a.user.as_ref().unwrap().picture.as_deref(),
+            Some("https://skillpass.id/img/alice.png")
+        );
+
+        let st_b = svc.switch_active_account(Some("sub-b"), Some(prof_b)).await.unwrap();
+        assert_eq!(st_b.user.as_ref().unwrap().sub, "sub-b");
+        assert!(svc.has_stored_session_for_sub("sub-a").await);
+        assert!(svc.has_stored_session_for_sub("sub-b").await);
+
+        let st_local = svc.switch_active_account(None, None).await.unwrap();
+        assert!(!st_local.authenticated);
+        assert!(store.get_refresh_token(&key_a).unwrap().is_some());
+        assert!(store.get_refresh_token(&key_b).unwrap().is_some());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

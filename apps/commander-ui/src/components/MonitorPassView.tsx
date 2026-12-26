@@ -3229,7 +3229,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
       {/* Confirmation Modal before Hard Kill (SIGKILL) Process Stop */}
       {confirmTerminateTarget && (
-        <div className="modal-backdrop" onClick={() => setConfirmTerminateTarget(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
@@ -3273,7 +3273,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
       {/* Confirmation Modal before disabling active protection */}
       {confirmDisableTarget && (
-        <div className="modal-backdrop" onClick={() => setConfirmDisableTarget(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
@@ -3305,7 +3305,7 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
 
       {/* Machine Naming / Grouping / Company & Contact Ownership Modal */}
       {editingPeer && (
-        <div className="modal-backdrop" onClick={() => setEditingPeer(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>

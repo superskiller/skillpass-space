@@ -3947,7 +3947,7 @@ export const SignPassView: React.FC<SignPassViewProps> = ({
 
       {/* Enhanced Personal Signature Creator Modal (Draw + Type + Upload) */}
       {sigPadOpen && (
-        <div className="modal-backdrop" onClick={() => setSigPadOpen(false)}>
+        <div className="modal-backdrop">
           <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
             <div className="modal-head">
               <h3>{tr("Saját aláírás létrehozása", "Create Your Signature")}</h3>

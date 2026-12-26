@@ -11,7 +11,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
   const { t } = useI18n();
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-box modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

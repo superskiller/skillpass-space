@@ -62,7 +62,7 @@ export const FileInfoModal: React.FC<FileInfoModalProps> = ({
     : "—";
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-card modal-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <strong style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>

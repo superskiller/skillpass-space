@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookmarkPlus,
   Check,
-  ChevronUp,
   Cloud,
   Code2,
   Coins,
+  Cpu,
   Download,
   ExternalLink,
   Globe,
@@ -13,6 +14,7 @@ import {
   Layers,
   Lock,
   Package,
+  Play,
   Plus,
   RefreshCw,
   Search,
@@ -25,8 +27,9 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { LanguageSwitcher } from "../components/LanguageSwitcher";
+import { api } from "../api/client";
 import { SkillPassLogo } from "../components/SkillPassLogo";
+import { CORE_UNREMOVABLE_MODULES, isModuleInstalledOnMachine } from "../utils/historyAndDrafts";
 import { STORE_CATALOG, type StoreItemKind } from "../components/StoreModal";
 import type { SettingsTab } from "../components/SettingsModal";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
@@ -36,6 +39,7 @@ import { APP_VERSION_FALLBACK } from "../utils/appVersion";
 import { AppIconBadge } from "../utils/appIcons";
 import type {
   CloudPushConflictDto,
+  CompanionAppDto,
   ProfileHistoryEntryDto,
   SkillPassSessionStatusDto,
   SpaceAppId,
@@ -88,6 +92,9 @@ interface SpaceDeckDrawerProps {
   syncBusy: boolean;
   installedApps?: string[];
   pinnedWidgets?: string[];
+  uninstalledModules?: string[];
+  onToggleUninstallModule?: (moduleId: string) => void;
+  onSaveWebWorkspace?: (app: EcosystemWebApp) => void;
   customWebApps: EcosystemWebApp[];
   onAddCustomWebApp: (item: EcosystemWebApp) => void;
   onRemoveCustomWebApp: (id: string) => void;
@@ -145,6 +152,9 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   syncBusy,
   installedApps = [],
   pinnedWidgets = [],
+  uninstalledModules = [],
+  onToggleUninstallModule,
+  onSaveWebWorkspace,
   customWebApps,
   onAddCustomWebApp,
   onRemoveCustomWebApp,
@@ -189,6 +199,8 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   const [liveRegistrySource, setLiveRegistrySource] = useState<"live" | "cache" | "error" | null>(
     null
   );
+  const [companionApps, setCompanionApps] = useState<CompanionAppDto[]>([]);
+  const [companionNotice, setCompanionNotice] = useState<string | null>(null);
   const [wsBusyId, setWsBusyId] = useState<string | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [creatingMobileWs, setCreatingMobileWs] = useState(false);
@@ -239,12 +251,39 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
     }
   }, [isOpen, activeTab, liveRegistryLoaded]);
 
+  useEffect(() => {
+    if (!isOpen || activeTab !== "apps") return;
+    let cancelled = false;
+    const fallbackCompanions: CompanionAppDto[] = [
+      { slug: "everengine", app_id: "space.skillpass.everengine", name: "EverEngine AI Creative Agency", short_name: "EverEngine", tagline_hu: "Géphez kötött zárt AI ügynökség", tagline_en: "Machine-bound closed AI agency", accent: "#7C3AED", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "vpe-studio", app_id: "space.skillpass.vpe", name: "VPE Studio", short_name: "VPE", tagline_hu: "Videó & Produkciós Stúdió", tagline_en: "Video & Production Studio", accent: "#0EA5E9", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "sqe", app_id: "space.skillpass.sqe", name: "SQE", short_name: "SQE", tagline_hu: "Squeezie Engine Automatizáció", tagline_en: "Squeezie Engine Automation", accent: "#10B981", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "cjm-guru", app_id: "space.skillpass.cjm", name: "CJM.Guru", short_name: "CJM", tagline_hu: tr("Ügyfélút-tervező", "Customer Journey Planner"), tagline_en: "Customer Journey Planner", accent: "#F59E0B", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "cmn-studio", app_id: "space.skillpass.cmn", name: "CMN Studio", short_name: "CMN", tagline_hu: "Kommunikáció & Márka Stúdió", tagline_en: "Communication & Brand Studio", accent: "#EC4899", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "aisentinel", app_id: "space.skillpass.aisentinel", name: "AI Sentinel", short_name: "Sentinel", tagline_hu: "AI Biztonság & Felügyelet", tagline_en: "AI Security & Monitoring", accent: "#EF4444", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "smm", app_id: "space.skillpass.smm", name: "SMM", short_name: "SMM", tagline_hu: "Social Media Management", tagline_en: "Social Media Management", accent: "#06B6D4", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "aibuilder", app_id: "space.skillpass.aibuilder", name: "AI Builder Studio", short_name: "AI Builder", tagline_hu: "No-Code AI Builder Stúdió", tagline_en: "No-Code AI Builder Studio", accent: "#6366F1", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+    ];
+    void api
+      .shellCompanionApps()
+      .then((rows) => {
+        if (!cancelled) setCompanionApps(Array.isArray(rows) && rows.length > 0 ? rows : fallbackCompanions);
+      })
+      .catch(() => {
+        if (!cancelled) setCompanionApps((prev) => (prev.length > 0 ? prev : fallbackCompanions));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeTab]);
+
   const allModules = useMemo(() => Object.values(PASS_MODULE_REGISTRY), []);
   const qLower = query.trim().toLowerCase();
 
   const filteredModules = useMemo(
     () =>
       allModules.filter((m) => {
+        if (!isModuleInstalledOnMachine(m.id, uninstalledModules)) return false;
         if (!qLower) return true;
         const localizedName = getLocalizedModuleName(m, tr).toLowerCase();
         const localizedDesc = tr(m.descriptionHu, m.descriptionEn).toLowerCase();
@@ -256,7 +295,21 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
           m.descriptionEn.toLowerCase().includes(qLower)
         );
       }),
-    [allModules, qLower, tr]
+    [allModules, uninstalledModules, qLower, tr]
+  );
+
+  const filteredCompanions = useMemo(
+    () =>
+      companionApps.filter((c) => {
+        if (!qLower) return true;
+        return (
+          c.name.toLowerCase().includes(qLower) ||
+          c.short_name.toLowerCase().includes(qLower) ||
+          c.tagline_hu.toLowerCase().includes(qLower) ||
+          c.tagline_en.toLowerCase().includes(qLower)
+        );
+      }),
+    [companionApps, qLower]
   );
 
   const installedRegistryWebApps = useMemo<EcosystemWebApp[]>(() => {
@@ -534,7 +587,6 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
     <div
       className={`sp-deck-backdrop ${isMobile ? "mobile" : ""}`}
       data-testid="space-deck-backdrop"
-      onClick={onClose}
       role="presentation"
     >
       <div
@@ -609,11 +661,12 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
           {!isMobile && (
             <button
               type="button"
-              className="btn-xs"
+              className="btn-xs sp-deck-close-btn"
+              data-testid="space-deck-close-btn"
               onClick={onClose}
               title={tr("Bezárás (Esc)", "Collapse (Esc)")}
             >
-              <ChevronUp size={14} />
+              <X size={14} />
               <span>{tr("Bezár", "Close")}</span>
             </button>
           )}
@@ -799,6 +852,75 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                 </div>
               </div>
 
+              {/* Column 2: Machine-Bound Closed-Source Companion Desktop Apps */}
+              <div className="sp-deck-col-companion" data-testid="space-deck-companion-col">
+                <div className="sp-deck-sec-head">
+                  <strong>
+                    <Cpu size={13} /> {tr("Gépen lévő Alkalmazások", "Desktop Companion Suite")}
+                  </strong>
+                  <span className="pill-badge">
+                    {filteredCompanions.filter((c) => c.installed).length}/{filteredCompanions.length}
+                  </span>
+                </div>
+                {companionNotice && (
+                  <div className="muted-sm" style={{ padding: "4px 6px", borderRadius: 6, background: "rgba(37,99,235,0.08)", marginBottom: 4 }}>
+                    {companionNotice}
+                  </div>
+                )}
+                <div className="sp-deck-companion-list">
+                  {filteredCompanions.map((comp) => (
+                    <div key={comp.slug} className="sp-deck-companion-card">
+                      <span
+                        className="sp-deck-companion-dot"
+                        style={{ background: comp.accent || "#2563EB" }}
+                      >
+                        {comp.short_name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <div className="sp-deck-web-meta">
+                        <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
+                          <strong className="truncate">{comp.name}</strong>
+                          {comp.machine_bound && (
+                            <span title={tr("Géphez kötött, zárt láncú alkalmazás", "Machine-bound closed-source app")}>
+                              <Lock size={10} />
+                            </span>
+                          )}
+                        </div>
+                        <span className="muted-sm truncate">
+                          {comp.running
+                            ? tr("Élő Bridge aktív", "Live Bridge active")
+                            : comp.installed
+                              ? tr("Telepítve · Kész", "Installed · Ready")
+                              : tr("Nincs a gépen · Shell kész", "Not installed · Shell ready")}
+                        </span>
+                      </div>
+                      {comp.installed ? (
+                        <button
+                          type="button"
+                          className="btn-xs primary"
+                          onClick={() => {
+                            void api
+                              .shellLaunchCompanion({ slug: comp.slug, workspace_id: activeWorkspaceId })
+                              .then(() => {
+                                setCompanionNotice(trf("{0} indítva.", "Launched {0}.", [comp.name]));
+                              })
+                              .catch((err) => {
+                                setCompanionNotice(err instanceof Error ? err.message : String(err));
+                              });
+                          }}
+                          title={tr("Alkalmazás indítása", "Launch app")}
+                        >
+                          <Play size={10} />
+                          <span>{tr("Indítás", "Launch")}</span>
+                        </button>
+                      ) : (
+                        <span className="pill-badge muted">{tr("Zárt", "Closed")}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Column 3: Ecosystem & WebPass Portals (chromeless + Save as Workspace) */}
               <div className="sp-deck-col-side">
                 <div className="sp-deck-sec-head">
                   <strong>
@@ -873,7 +995,20 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                           </span>
                         </div>
                       </button>
-                      <div style={{ display: "flex", gap: 2 }}>
+                      <div style={{ display: "flex", gap: 2, alignItems: "center" }}>
+                        {onSaveWebWorkspace && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => {
+                              onSaveWebWorkspace(app);
+                              onClose();
+                            }}
+                            title={tr("Mentés bal oldali munkatérként (+ Munkatér)", "Save as left-rail Workspace")}
+                          >
+                            <BookmarkPlus size={12} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="icon-btn"
@@ -1290,11 +1425,22 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
               <div className="sp-deck-lego-grid">
                 {filteredCatalog.map((item) => {
                   const targetApp = item.popoutAppId as SpaceAppId | undefined;
+                  const nativeModId =
+                    targetApp && targetApp in PASS_MODULE_REGISTRY
+                      ? targetApp
+                      : item.id in PASS_MODULE_REGISTRY
+                        ? item.id
+                        : undefined;
                   const pinned = targetApp ? favoriteApps.includes(targetApp) : false;
                   const isInstalled =
-                    item.kind === "widget"
-                      ? pinnedWidgets.includes(item.id)
-                      : installedApps.includes(item.id);
+                    nativeModId
+                      ? isModuleInstalledOnMachine(nativeModId, uninstalledModules)
+                      : item.kind === "widget"
+                        ? pinnedWidgets.includes(item.id)
+                        : installedApps.includes(item.id);
+                  const canUninstall = nativeModId
+                    ? !CORE_UNREMOVABLE_MODULES.has(nativeModId) && Boolean(onToggleUninstallModule)
+                    : true;
                   return (
                     <div key={item.id} className="sp-deck-lego-card">
                       <div className="sp-deck-lego-top">
@@ -1316,19 +1462,42 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                       </div>
                       <div className="sp-deck-lego-actions">
                         {(item.kind === "app" || item.kind === "widget") && (
-                          <button
-                            type="button"
-                            className={`btn-xs ${isInstalled ? "ok" : "primary"}`}
-                            onClick={() =>
-                              item.kind === "widget"
-                                ? onTogglePinnedWidget?.(item.id)
-                                : onToggleInstalledApp?.(item.id)
-                            }
-                          >
-                            {isInstalled
-                              ? tr("✓ Telepítve", "✓ Installed")
-                              : tr("Telepítés", "Install")}
-                          </button>
+                          isInstalled ? (
+                            <>
+                              <span className="pill-badge ok" style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                                <Check size={11} /> {tr("✓ Telepítve", "✓ Installed")}
+                              </span>
+                              {canUninstall && (
+                                <button
+                                  type="button"
+                                  className="btn-xs"
+                                  onClick={() =>
+                                    nativeModId && onToggleUninstallModule
+                                      ? onToggleUninstallModule(nativeModId)
+                                      : item.kind === "widget"
+                                        ? onTogglePinnedWidget?.(item.id)
+                                        : onToggleInstalledApp?.(item.id)
+                                  }
+                                >
+                                  {tr("Törlés a gépről", "Uninstall")}
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-xs primary"
+                              onClick={() =>
+                                nativeModId && onToggleUninstallModule
+                                  ? onToggleUninstallModule(nativeModId)
+                                  : item.kind === "widget"
+                                    ? onTogglePinnedWidget?.(item.id)
+                                    : onToggleInstalledApp?.(item.id)
+                              }
+                            >
+                              {tr("Telepítés", "Install")}
+                            </button>
+                          )
                         )}
                         {targetApp && (
                           <>
@@ -1358,10 +1527,20 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                 {filteredRegistry.map((reg) => {
                   const entryUrl = reg.entryUrl;
                   const isDev = devItems.some((d) => d.id === reg.id);
-                  const isInstalled =
-                    reg.kind === "widget"
+                  const regNativeId =
+                    reg.nativeAppId && reg.nativeAppId in PASS_MODULE_REGISTRY
+                      ? reg.nativeAppId
+                      : reg.id in PASS_MODULE_REGISTRY
+                        ? reg.id
+                        : undefined;
+                  const isInstalled = regNativeId
+                    ? isModuleInstalledOnMachine(regNativeId, uninstalledModules)
+                    : reg.kind === "widget"
                       ? pinnedWidgets.includes(reg.id)
                       : installedApps.includes(reg.id);
+                  const canUninstallReg = regNativeId
+                    ? !CORE_UNREMOVABLE_MODULES.has(regNativeId) && Boolean(onToggleUninstallModule)
+                    : true;
                   const useExternal =
                     reg.runtimeMode === "external_browser" || reg.commerceKind === "digital_goods";
                   return (
@@ -1405,19 +1584,40 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                             <Layers size={11} />{" "}
                             {tr("Munkatér létrehozása", "Create Workspace")}
                           </button>
+                        ) : isInstalled ? (
+                          <>
+                            <span className="pill-badge ok" style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                              <Check size={11} /> {tr("✓ Telepítve", "✓ Installed")}
+                            </span>
+                            {canUninstallReg && (
+                              <button
+                                type="button"
+                                className="btn-xs"
+                                onClick={() =>
+                                  regNativeId && onToggleUninstallModule
+                                    ? onToggleUninstallModule(regNativeId)
+                                    : reg.kind === "widget"
+                                      ? onTogglePinnedWidget?.(reg.id)
+                                      : onToggleInstalledApp?.(reg.id)
+                                }
+                              >
+                                {tr("Törlés a gépről", "Uninstall")}
+                              </button>
+                            )}
+                          </>
                         ) : (
                           <button
                             type="button"
-                            className={`btn-xs ${isInstalled ? "ok" : "primary"}`}
+                            className="btn-xs primary"
                             onClick={() =>
-                              reg.kind === "widget"
-                                ? onTogglePinnedWidget?.(reg.id)
-                                : onToggleInstalledApp?.(reg.id)
+                              regNativeId && onToggleUninstallModule
+                                ? onToggleUninstallModule(regNativeId)
+                                : reg.kind === "widget"
+                                  ? onTogglePinnedWidget?.(reg.id)
+                                  : onToggleInstalledApp?.(reg.id)
                             }
                           >
-                            {isInstalled
-                              ? tr("✓ Telepítve", "✓ Installed")
-                              : tr("Telepítés", "Install")}
+                            {tr("Telepítés", "Install")}
                           </button>
                         )}
                         {reg.nativeAppId && (
@@ -1474,14 +1674,16 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
         {isMobile ? (
           <div className="sp-deck-mobile-footer">
             <div className="sp-deck-mobile-utils">
-              <LanguageSwitcher
-                variant="popover"
-                compact
-                onManageLanguages={() => {
+              <button
+                type="button"
+                className="btn-xs"
+                onClick={() => {
                   onClose();
                   onOpenSettings("i18n");
                 }}
-              />
+              >
+                <Globe size={12} /> {tr("Nyelvek", "Languages")}
+              </button>
               <button
                 type="button"
                 className={`btn-xs ${!capabilities.storeMobileRestricted && updateStatus?.update_available ? "primary" : ""}`}

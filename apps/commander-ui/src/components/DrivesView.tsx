@@ -3081,7 +3081,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
 
       {/* Machine Customization Modal */}
       {editingMachine && (
-        <div className="modal-backdrop" onClick={() => setEditingMachine(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
@@ -3261,7 +3261,7 @@ export const DrivesView: React.FC<DrivesViewProps> = ({
 
       {/* Drive Metadata Customization Modal */}
       {editingDriveMeta && (
-        <div className="modal-backdrop" onClick={() => setEditingDriveMeta(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>

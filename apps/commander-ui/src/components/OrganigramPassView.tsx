@@ -1364,7 +1364,7 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
 
       {/* Modal 1: Add / Edit Employee or Contact + Role + Device */}
       {personModalOpen && (
-        <div className="modal-backdrop" onClick={() => setPersonModalOpen(false)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
@@ -1479,7 +1479,7 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
 
       {/* Modal 2: Add / Edit External Supplier or Company */}
       {companyModalOpen && (
-        <div className="modal-backdrop" onClick={() => setCompanyModalOpen(false)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
@@ -1555,7 +1555,7 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
 
       {/* Modal 3: Assign Device Owner */}
       {deviceModal && (
-        <div className="modal-backdrop" onClick={() => setDeviceModal(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>
@@ -1626,7 +1626,7 @@ export const OrganigramPassView: React.FC<OrganigramPassViewProps> = ({
 
       {/* Modal 4: Grant RolePass Role */}
       {roleModalSubject && (
-        <div className="modal-backdrop" onClick={() => setRoleModalSubject(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>{trf("RolePass kiosztás: {0}", "Grant RolePass Role: {0}", [roleModalSubject.label])}</h3>

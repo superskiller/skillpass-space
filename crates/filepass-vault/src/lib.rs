@@ -262,6 +262,12 @@ pub struct SkillPassAuthConfig {
     #[serde(default)]
     pub account_email: String,
     #[serde(default)]
+    pub account_name: String,
+    #[serde(default)]
+    pub preferred_username: String,
+    #[serde(default)]
+    pub picture_url: String,
+    #[serde(default)]
     pub subject_id: String,
     #[serde(default)]
     pub connected: bool,
@@ -283,6 +289,9 @@ impl Default for SkillPassAuthConfig {
             issuer_url: "https://skillpass.id".to_string(),
             client_id: "skillpass-space".to_string(),
             account_email: String::new(),
+            account_name: String::new(),
+            preferred_username: String::new(),
+            picture_url: String::new(),
             subject_id: String::new(),
             connected: false,
             scopes: default_scopes(),

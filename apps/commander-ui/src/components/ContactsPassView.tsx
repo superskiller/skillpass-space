@@ -3332,7 +3332,7 @@ export const ContactsPassView: React.FC<ContactsPassViewProps> = ({
 
       {/* Agent Meta Modal */}
       {editingAgent && (
-        <div className="modal-backdrop" onClick={() => setEditingAgent(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>{trf("Agent besorolása: {0}", "Assign Agent: {0}", [editingAgent.name])}</h3>

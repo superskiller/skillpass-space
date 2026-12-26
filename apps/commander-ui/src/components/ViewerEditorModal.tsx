@@ -751,7 +751,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
   const isIdeMode = prefs.editor_mode === "ide";
 
   return (
-    <div className="modal-backdrop" onClick={requestClose}>
+    <div className="modal-backdrop">
       <div
         className={`modal-box ${maximized ? "modal-fullscreen" : "modal-viewer"}`}
         onClick={(e) => e.stopPropagation()}
@@ -1363,7 +1363,7 @@ export const ViewerEditorModal: React.FC<ViewerEditorModalProps> = ({
         )}
 
         {unsavedPrompt && (
-          <div className="modal-backdrop" onClick={() => setUnsavedPrompt(false)}>
+          <div className="modal-backdrop">
             <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
               <h3 style={{ marginTop: 0 }}>
                 {tr("Mentetlen módosítások", "Unsaved changes")}

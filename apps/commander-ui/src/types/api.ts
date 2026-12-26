@@ -447,6 +447,14 @@ export interface WorkspaceDataSourceDto {
   protection: DataSourceProtectionDto;
 }
 
+export interface WorkspaceWebMenuItemDto {
+  id: string;
+  label_hu: string;
+  label_en: string;
+  url: string;
+  icon?: string | null;
+}
+
 export interface WorkspaceDto {
   id: string;
   name: string;
@@ -465,6 +473,10 @@ export interface WorkspaceDto {
   data_sources?: WorkspaceDataSourceDto[];
   marketplace_items?: string[];
   published_to_marketplace?: boolean;
+  default_app?: string | null;
+  web_app_id?: string | null;
+  web_app_url?: string | null;
+  web_menus?: WorkspaceWebMenuItemDto[];
   updated_at_ms: number;
 }
 
@@ -1189,6 +1201,7 @@ export interface LocalProfileEntry {
   last_seen_ms: number;
   device_name: string;
   known_contact_note?: string | null;
+  has_session?: boolean;
 }
 
 export interface DriveAccessLogEntry {
@@ -1210,6 +1223,89 @@ export interface ProfileRegistryDto {
 export interface SwitchProfileResponse {
   registry: ProfileRegistryDto;
   profile: SpaceProfileConfig;
+  auth_status?: SkillPassSessionStatusDto;
+}
+
+export interface CompanionAppDto {
+  slug: string;
+  app_id: string;
+  name: string;
+  short_name: string;
+  tagline_hu: string;
+  tagline_en: string;
+  accent: string;
+  installed: boolean;
+  running: boolean;
+  bundle_path: string;
+  daemon_url: string;
+  version: string;
+  pid: number;
+  machine_bound: boolean;
+  binding_mode: string;
+  device_bound_ok: boolean;
+  authorized_for_account: boolean;
+  closed_source: boolean;
+  last_access_ms?: number | null;
+  capabilities: string[];
+}
+
+export interface ShellAuditEntryDto {
+  id: string;
+  timestamp_ms: number;
+  app_slug: string;
+  app_name: string;
+  account_sub: string;
+  machine_id: string;
+  resource_kind: string;
+  action: string;
+  summary: string;
+  allowed: boolean;
+  blake3_prev: string;
+  blake3_hash: string;
+}
+
+export interface ImportedEcosystemAssetDto {
+  id: string;
+  source_domain: string;
+  kind: "skill" | "agent" | "mcp";
+  slug: string;
+  name: string;
+  description: string;
+  target_path: string;
+  enabled: boolean;
+  created_at_ms: number;
+}
+
+export interface FleetDeviceDto {
+  device_id: string;
+  endpoint_id: string;
+  device_name: string;
+  os: string;
+  is_current: boolean;
+  online: boolean;
+  app_version: string;
+  latest_version: string;
+  update_available: boolean;
+  sync_level: "full_cloud_p2p" | "cloud_profile" | "p2p_lan" | "local_only";
+  connection_kind: string;
+  rtt_ms?: number | null;
+  last_sync_ms: number;
+  file_count: number;
+}
+
+export interface ShellStatusDto {
+  ok: boolean;
+  shell_installed: boolean;
+  shell_version: string;
+  machine_id: string;
+  machine_name: string;
+  active_sub?: string | null;
+  companion_total: number;
+  companion_installed: number;
+  companion_running: number;
+  audit_count: number;
+  imported_count: number;
+  download_url: string;
 }
 
 export type SyncActionDirection =

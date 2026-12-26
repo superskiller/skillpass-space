@@ -297,7 +297,7 @@ def main() -> int:
                 assert_localized_shell_and_notes(browser, base_url, "ar", "ar-SA", "rtl")
                 assert_localized_shell_and_notes(browser, base_url, "ja", "ja-JP", "ltr")
 
-                # 5. Live LanguageSwitcher check (HU -> TR live switch on NotesPass without reload)
+                # 5. Live LanguageSwitcher check (HU -> TR via Settings -> i18n; removed from Topbar in v2.51.0)
                 sctx = browser.new_context(viewport={"width": 1440, "height": 900})
                 spage = sctx.new_page()
                 s_errors = []
@@ -311,19 +311,25 @@ def main() -> int:
                 """)
                 spage.goto(base_url, wait_until="domcontentloaded")
                 spage.wait_for_selector(".app-topbar", timeout=10000)
+                assert spage.locator(".app-topbar .lang-trigger").count() == 0, "Topbar LanguageSwitcher must be removed in v2.51.0"
                 spage.locator("aside.app-rail button[data-rail-app='notespass']").first.click()
                 spage.wait_for_selector(".keep-brand-badge", timeout=8000)
                 assert "Aktívak" in spage.locator("body").inner_text()
-                spage.locator(".app-topbar .lang-trigger").first.click()
-                spage.locator(".lang-popover-item").filter(has_text="Türkçe").first.click()
+                spage.locator("[data-testid='topbar-settings-btn']").click()
+                spage.wait_for_selector(".settings-modal-wide", timeout=6000)
+                spage.locator(".settings-nav-btn").filter(has_text="Nyelvek").first.click()
+                spage.wait_for_selector("[data-testid='settings-lang-cards']", timeout=5000)
+                spage.locator("[data-testid='settings-lang-cards'] button").filter(has_text="Türkçe").first.click()
                 spage.wait_for_timeout(200)
+                spage.locator("[data-testid='settings-close-btn']").click()
+                spage.wait_for_timeout(150)
                 assert spage.evaluate("document.documentElement.lang") == "tr-TR"
                 tr_live = load_phrases("tr")
                 live_body = spage.locator("body").inner_text()
                 assert tr_live["Active"] in live_body and "Aktívak" not in live_body
                 assert tr_live["Take a note..."] in live_body and "Jegyzet írása..." not in live_body
                 assert_no_alerts_or_errors(spage, s_errors, "Live HU->TR Switch")
-                print("PASS: Live LanguageSwitcher (HU -> TR) updates Topbar & NotesPass immediately")
+                print("PASS: Live Settings -> i18n language switch (HU -> TR) updates Topbar & NotesPass immediately (0 topbar lang trigger)")
                 sctx.close()
 
                 # 6. Regression test: switching workspace must NOT revert selected language back to Hungarian
@@ -624,6 +630,82 @@ def main() -> int:
                 assert_no_alerts_or_errors(dpage, d_errors, "FilePass Dual-Pane Drag-and-Drop")
                 print("PASS: FilePass dual-pane Drag-and-Drop (Right + Left + Retina dpr=2 + no self-pane highlight)")
                 dctx.close()
+
+                # 8. Super App Shell v2.51.0 (Topbar 1-8, 3-Col Deck, X-only Backdrop, Undo/Redo, Marketplace Uninstall, Chromeless WorldAtlasOfAI)
+                s8ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+                s8 = s8ctx.new_page()
+                s8_errors = []
+                s8.on("pageerror", lambda err: s8_errors.append(str(err)))
+                s8.add_init_script("""
+                    localStorage.setItem("filepass2-lang", "hu");
+                    localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({
+                        accepted: true,
+                        terms_version: "2026.05-alpha"
+                    }));
+                """)
+                s8.goto(base_url, wait_until="domcontentloaded")
+                s8.wait_for_selector(".app-topbar", timeout=10000)
+                s8.wait_for_timeout(250)
+
+                assert s8.locator(".app-topbar .lang-trigger").count() == 0, "Topbar LanguageSwitcher must be absent"
+                assert s8.locator(".app-topbar button").filter(has_text="Space Deck").count() == 0, "Right Space Deck button must be absent"
+
+                # Open 3-col Space Deck via left switcher; verify backdrop click does NOT close it; toggle closed via left switcher
+                s8.locator("[data-testid='topbar-app-switcher']").click()
+                s8.wait_for_selector(".sp-deck-panel", timeout=5000)
+                comp_col = s8.locator("[data-testid='space-deck-companion-col']")
+                assert comp_col.is_visible(), "Expected Companion Suite column 2"
+                comp_text = comp_col.inner_text()
+                assert "EverEngine" in comp_text and "SQE" in comp_text, f"Missing companion apps: {comp_text[:200]}"
+                s8.mouse.click(10, 885)
+                s8.wait_for_timeout(150)
+                assert s8.locator(".sp-deck-panel").is_visible(), "Space Deck must NOT close on backdrop click (X/Esc/switcher only)"
+
+                # Marketplace Lego: CopyPass shows Installed + Uninstall (NOT Install), toggles cleanly
+                s8.locator(".sp-deck-tab").filter(has_text="Marketplace").first.click()
+                s8.wait_for_timeout(180)
+                cp_card = s8.locator(".sp-deck-lego-card").filter(has_text="CopyPass").first
+                assert "Telepítve" in cp_card.inner_text(), f"Expected CopyPass Installed badge, got: {cp_card.inner_text()}"
+                cp_card.locator("button").filter(has_text="Törlés a gépről").first.click()
+                s8.wait_for_timeout(120)
+                assert "Telepítés" in cp_card.inner_text(), "Expected CopyPass to show Install after Uninstall"
+                cp_card.locator("button").filter(has_text="Telepítés").first.click()
+                s8.wait_for_timeout(120)
+                assert "Telepítve" in cp_card.inner_text(), "Expected CopyPass to restore Installed state"
+
+                # Toggle closed via left topbar switcher
+                s8.locator("[data-testid='topbar-app-switcher']").click()
+                s8.wait_for_timeout(150)
+                assert s8.locator(".sp-deck-panel").count() == 0, "Left topbar switcher must toggle Space Deck closed"
+
+                # Undo / Redo across opened apps (FilePass -> NotesPass -> Back -> Forward)
+                s8.locator("aside.app-rail button[data-rail-app='filepass']").first.click()
+                s8.wait_for_selector("[data-filepass-pane='left']", timeout=8000)
+                s8.locator("aside.app-rail button[data-rail-app='notespass']").first.click()
+                s8.wait_for_selector(".keep-brand-badge", timeout=8000)
+                s8.locator("[data-testid='topbar-history-back']").click()
+                s8.wait_for_selector("[data-filepass-pane='left']", timeout=8000)
+                s8.locator("[data-testid='topbar-history-forward']").click()
+                s8.wait_for_selector(".keep-brand-badge", timeout=8000)
+
+                # Shield button opens Settings -> Security tab; verify backdrop click does NOT close Settings (X only)
+                s8.locator("[data-testid='topbar-security-btn']").click()
+                s8.wait_for_selector("[data-testid='settings-security-panel']", timeout=6000)
+                s8.mouse.click(10, 10)
+                s8.wait_for_timeout(150)
+                assert s8.locator(".settings-modal-wide").is_visible(), "Settings modal must NOT close on backdrop click"
+                s8.locator("[data-testid='settings-close-btn']").click()
+                s8.wait_for_timeout(150)
+                assert s8.locator(".settings-modal-wide").count() == 0, "Settings X button must close modal"
+
+                # WorldAtlasOfAI logo button opens chromeless WebPass with left-rail menus
+                s8.locator("[data-testid='topbar-worldatlas-btn']").click()
+                s8.wait_for_selector("[data-testid='webpass-chromeless-pill']", timeout=6000)
+                assert s8.locator(".sp-webpass-trustbar").count() == 0, "Chromeless WebPass must hide browser address bar"
+                assert s8.locator("[data-testid='rail-webpass-menu']").is_visible(), "Expected left-rail WorldAtlasOfAI menus"
+                assert_no_alerts_or_errors(s8, s8_errors, "Super App Shell v2.51.0")
+                print("PASS: Super App Shell v2.51.0 (Topbar, 3-Col Deck, X-only backdrop, Marketplace Uninstall, Undo/Redo, Chromeless WorldAtlasOfAI)")
+                s8ctx.close()
 
             finally:
                 browser.close()

@@ -308,10 +308,12 @@ export function openExternalBrowserUrl(url: string): boolean {
   }
   try {
     const win = window.open(url, "_blank", "noopener,noreferrer");
-    return Boolean(win);
+    if (win) return true;
   } catch {
-    return false;
+    // fall through
   }
+  void api.shellOpenExternal(url).catch(() => {});
+  return true;
 }
 
 export function openAuthBrowserUrl(url: string): boolean {
@@ -1337,7 +1339,7 @@ export const api = {
     apiFetch<SkillPassSessionStatusDto>("/api/auth/skillpass/userinfo", {
       method: "POST",
     }),
-  authLogout: (payload: { revoke?: boolean; browser_logout?: boolean } = {}) =>
+  authLogout: (payload: { revoke?: boolean; browser_logout?: boolean; sub?: string } = {}) =>
     apiFetch<SkillPassSessionStatusDto>("/api/auth/skillpass/logout", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -1395,6 +1397,40 @@ export const api = {
     apiFetch<ProfileRegistryDto>("/api/profiles/remove", {
       method: "POST",
       body: JSON.stringify({ sub }),
+    }),
+  shellStatus: () => apiFetch<import("../types/api").ShellStatusDto>("/api/shell/status"),
+  shellCompanionApps: () => apiFetch<import("../types/api").CompanionAppDto[]>("/api/shell/companion-apps"),
+  shellLaunchCompanion: (payload: { slug: string; workspace_id?: string; handoff?: Record<string, unknown> }) =>
+    apiFetch<{ ok: boolean; slug: string; name: string; bundle_path: string }>("/api/shell/companion-apps/launch", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  shellAudit: () => apiFetch<import("../types/api").ShellAuditEntryDto[]>("/api/shell/audit"),
+  shellFleetDevices: () => apiFetch<import("../types/api").FleetDeviceDto[]>("/api/shell/fleet-devices"),
+  shellFleetAction: (payload: { device_id: string; endpoint_id?: string; action: "sync_now" | "remote_update" }) =>
+    apiFetch<{ ok: boolean; queued: boolean; action: string; device_id: string; message_hu?: string; message_en?: string }>("/api/shell/fleet-devices/action", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  shellImportAsset: (payload: {
+    source_domain: string;
+    kind: "skill" | "agent" | "mcp";
+    name: string;
+    description?: string;
+    content_md?: string;
+    system_prompt?: string;
+    mcp_command_or_url?: string;
+  }) =>
+    apiFetch<import("../types/api").ImportedEcosystemAssetDto>("/api/shell/import-asset", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  shellImportedAssets: () =>
+    apiFetch<import("../types/api").ImportedEcosystemAssetDto[]>("/api/shell/imported-assets"),
+  shellOpenExternal: (url: string) =>
+    apiFetch<{ ok: boolean }>("/api/shell/open-external", {
+      method: "POST",
+      body: JSON.stringify({ url }),
     }),
   catalogVolumes: () => apiFetch<CatalogVolumeDto[]>("/api/catalog/volumes"),
   catalogScan: (payload: { uri: string; label?: string; is_cloud?: boolean }) =>
@@ -4042,6 +4078,68 @@ export async function openWebPassWindow(url: string, title: string): Promise<voi
     }
   }
   await openExternalBrowserUrl(url);
+}
+
+export async function mountEmbeddedWebPass(opts: {
+  url: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  visible: boolean;
+}): Promise<boolean> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return false;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("mount_embedded_webpass", opts);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncEmbeddedWebPassBounds(opts: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  visible: boolean;
+}): Promise<void> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("sync_embedded_webpass_bounds", opts);
+  } catch {
+    // ignore
+  }
+}
+
+export async function hideEmbeddedWebPass(): Promise<void> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("hide_embedded_webpass");
+  } catch {
+    // ignore
+  }
+}
+
+export async function openOrbitSpaceDeck(): Promise<void> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_orbit_space_deck");
+  } catch {
+    // ignore
+  }
 }
 
 export async function focusMainWindow(): Promise<void> {

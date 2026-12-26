@@ -198,7 +198,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const doneChecklist = checklist.filter((c) => c.done).length;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-box task-detail-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

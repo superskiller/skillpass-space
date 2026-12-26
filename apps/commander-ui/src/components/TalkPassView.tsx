@@ -2116,7 +2116,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         </div>
 
         {showNewChannel && (
-          <div className="modal-backdrop" onClick={() => setShowNewChannel(false)}>
+          <div className="modal-backdrop">
             <div className="modal-box" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
               <div className="modal-header">
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -3746,7 +3746,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         )}
       </section>
       {showMembersModal && activeChannel && (
-        <div className="modal-backdrop" onClick={() => setShowMembersModal(false)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -3939,7 +3939,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         />
       )}
       {chipTaskModal && (
-        <div className="modal-backdrop" onClick={() => setChipTaskModal(null)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>

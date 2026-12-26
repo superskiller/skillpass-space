@@ -22,6 +22,7 @@ let updateWatcher;
 let selectionHelpers;
 let cleanpassHelpers;
 let filePaneHelpers;
+let historyAndDrafts;
 let tmpDir;
 
 before(async () => {
@@ -42,6 +43,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/selectionHelpers.ts"),
       path.join(UI_ROOT, "src/utils/cleanpassHelpers.ts"),
       path.join(UI_ROOT, "src/utils/filePaneHelpers.ts"),
+      path.join(UI_ROOT, "src/utils/historyAndDrafts.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -63,6 +65,7 @@ before(async () => {
   selectionHelpers = await import(pathToFileURL(path.join(tmpDir, "selectionHelpers.js")).href);
   cleanpassHelpers = await import(pathToFileURL(path.join(tmpDir, "cleanpassHelpers.js")).href);
   filePaneHelpers = await import(pathToFileURL(path.join(tmpDir, "filePaneHelpers.js")).href);
+  historyAndDrafts = await import(pathToFileURL(path.join(tmpDir, "historyAndDrafts.js")).href);
 });
 
 after(() => {
@@ -1058,5 +1061,86 @@ describe("FilePane Cross-Platform Drop Hit-Testing (v2.50.1)", () => {
       }),
       null
     );
+  });
+});
+
+describe("Super App Shell History, Auto-Drafts & Module Install Helpers", () => {
+  test("stepHistoryBack prioritizes draft edits before falling back to app navigation history", () => {
+    let st = historyAndDrafts.createInitialHistory({
+      id: "n1",
+      appId: "dashboard",
+      label: "Overview",
+      ts: 1,
+    });
+    st = historyAndDrafts.pushNavHistory(st, { id: "n2", appId: "filepass", label: "FilePass", ts: 2 });
+    st = historyAndDrafts.pushNavHistory(st, { id: "n3", appId: "notespass", label: "NotesPass", ts: 3 });
+    assert.equal(historyAndDrafts.canStepBack(st), true);
+    assert.equal(historyAndDrafts.canStepForward(st), false);
+
+    // Push a draft edit — Back must undo the draft edit FIRST without changing app
+    st = historyAndDrafts.pushDraftEdit(st, {
+      id: "d1",
+      key: "theme",
+      label: "Theme",
+      prevValue: "light",
+      nextValue: "dark",
+      ts: 4,
+    });
+    const r1 = historyAndDrafts.stepHistoryBack(st);
+    assert.equal(r1.kind, "draft");
+    assert.equal(r1.applyValue, "light");
+    st = r1.state;
+
+    // Now undo stack is empty -> Back steps across opened apps (notespass -> filepass)
+    const r2 = historyAndDrafts.stepHistoryBack(st);
+    assert.equal(r2.kind, "nav");
+    assert.equal(r2.entry.appId, "filepass");
+    st = r2.state;
+
+    // Forward prioritizes redo draft first if present
+    const r3 = historyAndDrafts.stepHistoryForward(st);
+    assert.equal(r3.kind, "draft");
+    assert.equal(r3.applyValue, "dark");
+    st = r3.state;
+
+    const r4 = historyAndDrafts.stepHistoryForward(st);
+    assert.equal(r4.kind, "nav");
+    assert.equal(r4.entry.appId, "notespass");
+  });
+
+  test("per-account auto-drafts remain strictly isolated across accounts", () => {
+    const map = new Map();
+    const fakeStorage = {
+      setItem: (k, v) => map.set(k, v),
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      removeItem: (k) => map.delete(k),
+    };
+    historyAndDrafts.saveAccountAutoDraft("sub-alice", "settings", { theme: "dark" }, fakeStorage);
+    historyAndDrafts.saveAccountAutoDraft("sub-bob", "settings", { theme: "light" }, fakeStorage);
+
+    assert.deepEqual(
+      historyAndDrafts.readAccountAutoDraft("sub-alice", "settings", fakeStorage)?.value,
+      { theme: "dark" }
+    );
+    assert.deepEqual(
+      historyAndDrafts.readAccountAutoDraft("sub-bob", "settings", fakeStorage)?.value,
+      { theme: "light" }
+    );
+    historyAndDrafts.clearAccountAutoDraft("sub-alice", "settings", fakeStorage);
+    assert.equal(historyAndDrafts.readAccountAutoDraft("sub-alice", "settings", fakeStorage), null);
+    assert.deepEqual(
+      historyAndDrafts.readAccountAutoDraft("sub-bob", "settings", fakeStorage)?.value,
+      { theme: "light" }
+    );
+  });
+
+  test("isModuleInstalledOnMachine protects core unremovable modules and toggles optional ones", () => {
+    const uninstalled = ["dashboard", "filepass", "webpass", "copypass", "notespass"];
+    assert.equal(historyAndDrafts.isModuleInstalledOnMachine("dashboard", uninstalled), true);
+    assert.equal(historyAndDrafts.isModuleInstalledOnMachine("filepass", uninstalled), true);
+    assert.equal(historyAndDrafts.isModuleInstalledOnMachine("webpass", uninstalled), true);
+    assert.equal(historyAndDrafts.isModuleInstalledOnMachine("copypass", uninstalled), false);
+    assert.equal(historyAndDrafts.isModuleInstalledOnMachine("notespass", uninstalled), false);
+    assert.equal(historyAndDrafts.isModuleInstalledOnMachine("talkpass", uninstalled), true);
   });
 });

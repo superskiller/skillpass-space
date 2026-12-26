@@ -596,11 +596,12 @@
 
 .sp-deck-apps-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2.35fr) minmax(240px, 0.85fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(215px, 0.92fr) minmax(220px, 0.95fr);
   gap: 14px;
 }
 
 .sp-deck-col-main,
+.sp-deck-col-companion,
 .sp-deck-col-side {
   display: flex;
   flex-direction: column;
@@ -1687,6 +1688,7 @@
     gap: 10px;
   }
   .sp-deck-backdrop:not(.mobile) .sp-deck-col-main,
+  .sp-deck-backdrop:not(.mobile) .sp-deck-col-companion,
   .sp-deck-backdrop:not(.mobile) .sp-deck-col-side {
     gap: 6px;
   }
@@ -1806,6 +1808,425 @@
   }
   .sp-webpass-trustbar {
     flex-wrap: wrap;
+  }
+}
+
+/* ==========================================================================
+   v2.51.0 Super App Shell — History Nav, WorldAtlas, 3-Col Companion Deck,
+   Chromeless WebPass, Left-Rail Web Menus, Fleet Devices & Audit Log
+   ========================================================================== */
+
+.sp-history-nav-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-bg, #fff);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sp-history-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.sp-history-btn:hover:not(:disabled),
+.sp-history-btn.active {
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+}
+
+.sp-history-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sp-history-chev {
+  width: 18px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.sp-history-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-start: 0;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  z-index: 1200;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel-bg, #fff);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+}
+
+.sp-history-draft-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #059669;
+  background: rgba(16, 185, 129, 0.1);
+  border-radius: 8px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+}
+
+.sp-history-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.sp-history-sec-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding: 2px 6px;
+}
+
+.sp-history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sp-history-row:hover,
+.sp-history-row.current {
+  background: rgba(37, 99, 235, 0.08);
+  color: #2563eb;
+}
+
+.sp-history-cur-ico {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+.sp-worldatlas-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-bg, #fff);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.sp-worldatlas-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(37, 99, 235, 0.45);
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.16);
+}
+
+.sp-worldatlas-btn.mobile {
+  width: 28px;
+  height: 28px;
+}
+
+/* Column 2: Companion Suite */
+.sp-deck-companion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-inline-end: 2px;
+}
+
+.sp-deck-companion-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-bg, #fff);
+  min-width: 0;
+}
+
+.sp-deck-companion-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.sp-deck-close-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Chromeless WebPass */
+.sp-webpass-shell.is-chromeless {
+  position: relative;
+}
+
+.sp-webpass-chromeless-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-bg, #fff);
+  min-height: 36px;
+}
+
+.sp-webpass-chromeless-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.sp-webpass-chromeless-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sp-webpass-native-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 240px;
+}
+
+/* Left-Rail Web Workspace Menus */
+@media (min-width: 1024px) {
+  .app-rail.is-web-menu {
+    width: 158px;
+    min-width: 158px;
+    align-items: stretch;
+  }
+}
+
+.sp-rail-webmenu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 6px;
+  box-sizing: border-box;
+}
+
+.sp-rail-webmenu-back {
+  width: 100% !important;
+  flex-direction: row !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  padding: 6px 8px !important;
+}
+
+.sp-rail-webmenu-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+}
+
+.sp-rail-webmenu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sp-rail-webmenu-item:hover {
+  background: rgba(37, 99, 235, 0.08);
+  color: #2563eb;
+}
+
+.sp-rail-webmenu-item.active {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.25);
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.sp-rail-webmenu-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px dashed rgba(37, 99, 235, 0.45);
+  background: rgba(37, 99, 235, 0.05);
+  color: #2563eb;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sp-rail-webmenu-save:hover {
+  background: rgba(37, 99, 235, 0.12);
+}
+
+/* Fleet Devices Card in SpaceSyncCenter */
+.sp-fleet-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-bg, #fff);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-fleet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-fleet-notice {
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.sp-fleet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sp-fleet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.sp-fleet-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.sp-fleet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.sp-fleet-dot.online {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+}
+
+.sp-fleet-dot.offline {
+  background: #94a3b8;
+}
+
+.sp-fleet-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Data Access Audit Log Table */
+.sp-audit-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.sp-audit-row {
+  display: grid;
+  grid-template-columns: 74px minmax(110px, 1fr) 90px minmax(120px, 1.5fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+:root[data-theme="dark"] .sp-history-nav-group,
+:root[data-theme="dark"] .sp-history-popover,
+:root[data-theme="dark"] .sp-worldatlas-btn,
+:root[data-theme="dark"] .sp-deck-companion-card,
+:root[data-theme="dark"] .sp-webpass-chromeless-pill,
+:root[data-theme="dark"] .sp-fleet-card {
+  background: var(--bg-elevated, #151b26);
+}
+
+@media (max-width: 767px) {
+  .sp-audit-row {
+    grid-template-columns: 60px minmax(0, 1fr) auto;
+  }
+  .sp-audit-row > :nth-child(4) {
+    display: none;
   }
 }
 

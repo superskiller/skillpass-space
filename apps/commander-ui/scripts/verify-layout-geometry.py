@@ -1317,7 +1317,7 @@ def main() -> int:
                                     page.wait_for_timeout(100)
 
                         # Also open Space Deck Drawer at this viewport & audit
-                        page.locator(".sp-deck-trigger-btn").first.click()
+                        page.locator("[data-testid='topbar-app-switcher']").first.click()
                         page.wait_for_selector(".sp-deck-panel", timeout=5000)
                         page.wait_for_timeout(150)
                         audit_page(page, errors, f"{lang} | {vp_label} | SpaceDeck")
@@ -1376,7 +1376,7 @@ def main() -> int:
                         dpage.goto(base_url, wait_until="domcontentloaded")
                         dpage.wait_for_selector(".app-topbar", timeout=10000)
                         dpage.wait_for_timeout(160)
-                        dpage.locator(".sp-deck-trigger-btn").first.click()
+                        dpage.locator("[data-testid='topbar-app-switcher']").first.click()
                         dpage.wait_for_selector("[data-testid='space-deck-panel']", timeout=5000)
                         dpage.wait_for_timeout(280)
 

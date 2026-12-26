@@ -115,7 +115,7 @@ export const OnboardingWizardModal: React.FC<OnboardingWizardModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={() => finishWizard()}>
+    <div className="modal-backdrop">
       <div className="modal-box wizard-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

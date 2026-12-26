@@ -417,7 +417,7 @@ export const TalkCallStage: React.FC<TalkCallStageProps> = ({
       )}
 
       {showInviteModal && (
-        <div className="modal-backdrop" onClick={() => setShowInviteModal(false)}>
+        <div className="modal-backdrop">
           <div className="modal-box" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

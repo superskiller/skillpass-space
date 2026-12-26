@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { isMobileStoreBuild, openAppWindow, openExternalBrowserUrl } from "../api/client";
 import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
+import { PASS_MODULE_REGISTRY } from "../pass-sdk";
+import { CORE_UNREMOVABLE_MODULES, isModuleInstalledOnMachine } from "../utils/historyAndDrafts";
 import {
   canAccessMarketplaceTier,
   fetchLiveMarketplaceRegistryWithMeta,
@@ -470,6 +472,8 @@ export const STORE_CATALOG: StoreCatalogItem[] = [
 interface StoreModalProps {
   installedApps: string[];
   pinnedWidgets: string[];
+  uninstalledModules?: string[];
+  onToggleUninstallModule?: (moduleId: string) => void;
   workspaces?: WorkspaceDto[];
   activeWorkspaceId?: string;
   authStatus?: SkillPassSessionStatusDto | null;
@@ -487,6 +491,8 @@ interface StoreModalProps {
 export const StoreModal: React.FC<StoreModalProps> = ({
   installedApps,
   pinnedWidgets,
+  uninstalledModules = [],
+  onToggleUninstallModule,
   workspaces = [],
   activeWorkspaceId,
   authStatus,
@@ -645,7 +651,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-box modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -932,10 +938,20 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                 </div>
                 <div className="store-grid">
                   {liveFilteredItems.map((reg) => {
-                    const active =
-                      reg.kind === "widget"
+                    const regNativeId =
+                      reg.nativeAppId && reg.nativeAppId in PASS_MODULE_REGISTRY
+                        ? reg.nativeAppId
+                        : reg.id in PASS_MODULE_REGISTRY
+                          ? reg.id
+                          : undefined;
+                    const active = regNativeId
+                      ? isModuleInstalledOnMachine(regNativeId, uninstalledModules)
+                      : reg.kind === "widget"
                         ? pinnedWidgets.includes(reg.id)
                         : installedApps.includes(reg.id);
+                    const canUninstall = Boolean(
+                      regNativeId ? !CORE_UNREMOVABLE_MODULES.has(regNativeId) && onToggleUninstallModule : true
+                    );
                     const useExternal =
                       reg.runtimeMode === "external_browser" ||
                       reg.commerceKind === "digital_goods";
@@ -1027,26 +1043,42 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                               <Download size={13} />{" "}
                               {tr("Munkatér létrehozása", "Create Workspace")}
                             </button>
+                          ) : active ? (
+                            <>
+                              <span className="pill-badge ok" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                <Check size={12} />{" "}
+                                {reg.kind === "widget" ? t("store.pinned") : tr("✓ Telepítve", "✓ Installed")}
+                              </span>
+                              {canUninstall && (
+                                <button
+                                  type="button"
+                                  className="btn-sm"
+                                  onClick={() =>
+                                    regNativeId && onToggleUninstallModule
+                                      ? onToggleUninstallModule(regNativeId)
+                                      : reg.kind === "widget"
+                                        ? onToggleWidget(reg.id)
+                                        : onToggleApp(reg.id)
+                                  }
+                                >
+                                  {tr("Törlés a gépről", "Uninstall")}
+                                </button>
+                              )}
+                            </>
                           ) : (
                             <button
-                              className={`btn-sm ${active ? "primary" : ""}`}
+                              type="button"
+                              className="btn-sm primary"
                               onClick={() =>
-                                reg.kind === "widget"
-                                  ? onToggleWidget(reg.id)
-                                  : onToggleApp(reg.id)
+                                regNativeId && onToggleUninstallModule
+                                  ? onToggleUninstallModule(regNativeId)
+                                  : reg.kind === "widget"
+                                    ? onToggleWidget(reg.id)
+                                    : onToggleApp(reg.id)
                               }
                             >
-                              {active ? (
-                                <>
-                                  <Check size={13} />{" "}
-                                  {reg.kind === "widget" ? t("store.pinned") : t("store.installed")}
-                                </>
-                              ) : (
-                                <>
-                                  {reg.kind === "widget" && <Pin size={13} />}
-                                  {reg.kind === "widget" ? t("store.pin") : t("store.install")}
-                                </>
-                              )}
+                              {reg.kind === "widget" && <Pin size={13} />}
+                              {reg.kind === "widget" ? t("store.pin") : t("store.install")}
                             </button>
                           )}
                         </div>
@@ -1059,12 +1091,23 @@ export const StoreModal: React.FC<StoreModalProps> = ({
 
             <div className="store-grid">
               {items.map((item) => {
+                const nativeModId =
+                  item.popoutAppId && item.popoutAppId in PASS_MODULE_REGISTRY
+                    ? item.popoutAppId
+                    : item.id in PASS_MODULE_REGISTRY
+                      ? item.id
+                      : undefined;
                 const active =
                   item.kind === "app"
-                    ? installedApps.includes(item.id)
+                    ? nativeModId
+                      ? isModuleInstalledOnMachine(nativeModId, uninstalledModules)
+                      : installedApps.includes(item.id)
                     : item.kind === "widget"
                     ? pinnedWidgets.includes(item.id)
                     : activeWs?.marketplace_items?.includes(item.id) || false;
+                const canUninstallItem = nativeModId
+                  ? !CORE_UNREMOVABLE_MODULES.has(nativeModId) && Boolean(onToggleUninstallModule)
+                  : true;
                 const trust = trustBadge(item.trustTier);
                 const reqTier: MarketplaceAccessTier = item.accessTier ?? "public_open";
                 const locked = !canAccessMarketplaceTier(reqTier, effectiveTier);
@@ -1174,26 +1217,44 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                               <Download size={13} /> {tr("Sablon létrehozása", "Create from Template")}
                             </button>
                           ) : item.kind === "app" || item.kind === "widget" ? (
-                            <button
-                              className={`btn-sm ${active ? "primary" : ""}`}
-                              onClick={() =>
-                                item.kind === "app"
-                                  ? onToggleApp(item.id)
-                                  : onToggleWidget(item.id)
-                              }
-                            >
-                              {active ? (
-                                <>
-                                  <Check size={13} />{" "}
-                                  {item.kind === "app" ? t("store.installed") : t("store.pinned")}
-                                </>
-                              ) : (
-                                <>
-                                  {item.kind === "widget" && <Pin size={13} />}
-                                  {item.kind === "app" ? t("store.install") : t("store.pin")}
-                                </>
-                              )}
-                            </button>
+                            active ? (
+                              <>
+                                <span className="pill-badge ok" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                  <Check size={12} />{" "}
+                                  {item.kind === "app" ? tr("✓ Telepítve", "✓ Installed") : t("store.pinned")}
+                                </span>
+                                {canUninstallItem && (
+                                  <button
+                                    type="button"
+                                    className="btn-sm"
+                                    onClick={() =>
+                                      nativeModId && onToggleUninstallModule
+                                        ? onToggleUninstallModule(nativeModId)
+                                        : item.kind === "app"
+                                          ? onToggleApp(item.id)
+                                          : onToggleWidget(item.id)
+                                    }
+                                  >
+                                    {tr("Törlés a gépről", "Uninstall")}
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn-sm primary"
+                                onClick={() =>
+                                  nativeModId && onToggleUninstallModule
+                                    ? onToggleUninstallModule(nativeModId)
+                                    : item.kind === "app"
+                                      ? onToggleApp(item.id)
+                                      : onToggleWidget(item.id)
+                                }
+                              >
+                                {item.kind === "widget" && <Pin size={13} />}
+                                {item.kind === "app" ? t("store.install") : t("store.pin")}
+                              </button>
+                            )
                           ) : (
                             <button
                               className="btn-sm"
