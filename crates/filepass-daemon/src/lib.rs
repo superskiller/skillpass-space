@@ -5898,6 +5898,35 @@ fn update_check_lock() -> &'static tokio::sync::Mutex<()> {
     LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
+/// Process-wide single-flight lock preventing concurrent background staging and
+/// manual update clicks from starting parallel HTTP downloads that overwrite
+/// the shared `state.update_progress` with oscillating percentages.
+fn update_download_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+fn apply_monotonic_download_progress(
+    p: &mut UpdateProgressDto,
+    downloaded: u64,
+    total_bytes: u64,
+    pct: f64,
+    speed_bps: u64,
+    eta_secs: Option<u64>,
+) {
+    if p.phase == "downloading" {
+        p.downloaded_bytes = p.downloaded_bytes.max(downloaded);
+        p.total_bytes = p.total_bytes.max(total_bytes);
+        p.percent = p.percent.max(pct).clamp(0.0, 100.0);
+    } else {
+        p.downloaded_bytes = downloaded;
+        p.total_bytes = total_bytes;
+        p.percent = pct.clamp(0.0, 100.0);
+    }
+    p.speed_bps = speed_bps;
+    p.eta_secs = eta_secs;
+}
+
 async fn perform_update_check(state: &AppState, force: bool) -> UpdateStatusDto {
     let _guard = update_check_lock().lock().await;
     let base_dir = updater_base_dir(state);
@@ -6734,6 +6763,11 @@ async fn perform_update_download_and_install(
     let ver_folder = sanitize_version_folder(&inferred_tag);
     let dest_dir = versions_archive_dir(base_dir).join(&ver_folder);
 
+    // Single-flight coalescing: wait if a background staging download is already running
+    // so we never start two parallel HTTP downloads fighting over `update_progress`.
+    // Once it finishes, `find_staged_update_package` hits immediately at 100%.
+    let _download_guard = update_download_lock().lock().await;
+
     if let Some((staged_path, staged_name)) = find_staged_update_package(base_dir, &inferred_tag) {
         if !apply_now {
             set_update_progress(progress, |p| {
@@ -6944,11 +6978,14 @@ async fn perform_update_download_and_install(
                         dl_start.elapsed().as_millis() as u64,
                     );
                     set_update_progress(progress, |p| {
-                        p.downloaded_bytes = downloaded;
-                        p.total_bytes = total_bytes;
-                        p.percent = pct;
-                        p.speed_bps = speed_bps;
-                        p.eta_secs = eta_secs;
+                        apply_monotonic_download_progress(
+                            p,
+                            downloaded,
+                            total_bytes,
+                            pct,
+                            speed_bps,
+                            eta_secs,
+                        );
                     });
                 }
             }
@@ -14607,6 +14644,23 @@ mod tests {
         assert!((pct - 50.0).abs() < 0.01);
         assert_eq!(spd, 5_000_000);
         assert_eq!(eta, Some(2));
+
+        // Monotonic progress guard never moves backward during downloading
+        let mut dto = UpdateProgressDto {
+            active: true,
+            phase: "downloading".into(),
+            downloaded_bytes: 12_000_000,
+            total_bytes: 20_000_000,
+            percent: 60.0,
+            ..Default::default()
+        };
+        apply_monotonic_download_progress(&mut dto, 4_000_000, 18_000_000, 22.0, 2_000_000, Some(7));
+        assert_eq!(dto.downloaded_bytes, 12_000_000);
+        assert_eq!(dto.total_bytes, 20_000_000);
+        assert!((dto.percent - 60.0).abs() < 0.001);
+        apply_monotonic_download_progress(&mut dto, 15_000_000, 20_000_000, 75.0, 3_000_000, Some(2));
+        assert_eq!(dto.downloaded_bytes, 15_000_000);
+        assert!((dto.percent - 75.0).abs() < 0.001);
 
         handle.shutdown();
         let _ = fs::remove_dir_all(&base_tmp);

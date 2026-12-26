@@ -7475,6 +7475,14 @@
     "Nem foglal helyet meghajtóként — csak titkosított 3-2-1 mentésre szolgál.",
     "CloudPass"
   ],
+  "Domain Atlas": [
+    "Domain Atlasz",
+    "SpaceDeck & Store"
+  ],
+  "Domain Intelligence & Monitoring": [
+    "Domain Intelligence & Monitoring",
+    "SpaceDeck & Store"
+  ],
   "done": [
     "kész",
     "NotesPass"
@@ -10653,7 +10661,7 @@
   ],
   "Import Asset": [
     "Skill / MCP Import",
-    "SpaceDeck & Store"
+    "Core UI"
   ],
   "Import Contacts": [
     "Importálás",
@@ -10677,7 +10685,7 @@
   ],
   "Import Skill, Agent, or MCP into local AgentPass": [
     "Skill, Agent vagy MCP importálása a helyi AgentPass-ba",
-    "SpaceDeck & Store"
+    "Core UI"
   ],
   "Import: Fill missing only": [
     "Import: Csak hiányzók pótlása",
@@ -10782,6 +10790,10 @@
   "In-app notification & banner": [
     "Alkalmazáson belüli jelzés & banner",
     "Core UI"
+  ],
+  "In-app Sign-In (WebPass SSO)": [
+    "Belépés alkalmazáson belül (SSO)",
+    "Settings & Auth"
   ],
   "In-folder filter (extension, size, date)": [
     "Mappán belüli szűrő (kiterjesztés, méret, dátum)",
@@ -18641,7 +18653,7 @@
   ],
   "Save as a left-rail Workspace": [
     "Mentés önálló bal oldali munkatérként",
-    "SpaceDeck & Store"
+    "Core UI"
   ],
   "Save as copy in a new tab": [
     "Mentés másolatként új lapon (az eredeti lap nyitva marad)",
@@ -18649,10 +18661,6 @@
   ],
   "Save as left-rail Workspace": [
     "Mentés bal oldali munkatérként (+ Munkatér)",
-    "SpaceDeck & Store"
-  ],
-  "Save as Workspace": [
-    "Mentés munkatérként",
     "SpaceDeck & Store"
   ],
   "Save As… (BrowsePass)": [
@@ -19943,10 +19951,6 @@
     "Részletek mutatása / elrejtése",
     "Settings & Auth"
   ],
-  "Show address bar": [
-    "URL sáv megjelenítése",
-    "SpaceDeck & Store"
-  ],
   "Show all ({0})": [
     "Összes mutatása ({0})",
     "SpaceDeck & Store"
@@ -20043,6 +20047,10 @@
     "Jelentkezz be a dash.cloudflare.com oldalra -> R2 Object Storage -> Overview.",
     "CloudPass"
   ],
+  "Sign in inside WebPass so WorldAtlasOfAI and all ecosystem portals share your SkillPass.ID session": [
+    "Bejelentkezés beépített WebPass ablakban, hogy a WorldAtlasOfAI és minden portál automatikusan belépve nyíljon meg",
+    "Settings & Auth"
+  ],
   "Sign in required for SkillPass.space sync": [
     "Belépés szükséges a SkillPass.space feltöltéshez",
     "Settings & Auth"
@@ -20050,6 +20058,10 @@
   "Sign in to sync preferences, access 100 MB free cloud quota, and bind devices.": [
     "Lépj be a profilbeállításaid, tárolód (100 MB ingyenes) és gépeid közötti azonosítás szinkronizálásához.",
     "Settings & Auth"
+  ],
+  "Sign in via SkillPass.ID in the top-right menu.": [
+    "Nincs aktív SkillPass.ID fiók — lépj be a jobb felső sarokban.",
+    "SpaceDeck & Store"
   ],
   "Sign in with SkillPass.ID": [
     "Belépés SkillPass.ID-vel",
@@ -20443,6 +20455,10 @@
     "SkillPass.ID",
     "Core UI"
   ],
+  "SkillPass.ID — In-App SSO": [
+    "SkillPass.ID — Alkalmazáson belüli SSO",
+    "Settings & Auth"
+  ],
   "SkillPass.ID — RFC 8252 / OIDC + PKCE Sign-In": [
     "SkillPass.ID — RFC 8252 / OIDC + PKCE Belépés",
     "Core UI"
@@ -20485,6 +20501,10 @@
   ],
   "SkillPass.ID signed in": [
     "SkillPass.ID belépés sikeres",
+    "Core UI"
+  ],
+  "SkillPass.ID SSO active — click to sync session": [
+    "SkillPass.ID SSO aktív — kattints a munkamenet frissítéséhez",
     "Core UI"
   ],
   "SkillPass.ID Tickets & Feedback": [
@@ -20810,6 +20830,18 @@
   "SSH-based secure SFTP server (port 22)": [
     "SSH alapú biztonságos SFTP szerver (port 22)",
     "CloudPass"
+  ],
+  "SSL & Security": [
+    "SSL & Biztonság",
+    "SpaceDeck & Store"
+  ],
+  "SSO active": [
+    "SSO aktív",
+    "Core UI"
+  ],
+  "SSO is managed directly in web mode.": [
+    "Web módban a SkillPass.ID munkamenet automatikusan fut.",
+    "SpaceDeck & Store"
   ],
   "Stage": [
     "CRM fázis",
@@ -21515,6 +21547,10 @@
     "Szinkron beállítások",
     "NotesPass"
   ],
+  "Sync SkillPass.ID sign-in": [
+    "SkillPass.ID bejelentkezés szinkronizálása",
+    "Core UI"
+  ],
   "Sync Slack": [
     "Slack szinkronizálás",
     "Core UI"
@@ -21558,6 +21594,10 @@
   "Synchronize Now ({0})": [
     "Szinkronizálás indítása ({0})",
     "Core UI"
+  ],
+  "Syncing SkillPass.ID SSO session…": [
+    "SkillPass.ID SSO szinkronizálása elindítva…",
+    "SpaceDeck & Store"
   ],
   "Syncing sources…": [
     "Begyűjtés folyamatban…",
@@ -23794,6 +23834,10 @@
   "Who:": [
     "Ki:",
     "Core UI"
+  ],
+  "WHOIS & DNS": [
+    "WHOIS & DNS",
+    "SpaceDeck & Store"
   ],
   "Wi-Fi": [
     "Wi-Fi",

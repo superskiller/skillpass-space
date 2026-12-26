@@ -4080,6 +4080,14 @@ export async function openWebPassWindow(url: string, title: string): Promise<voi
   await openExternalBrowserUrl(url);
 }
 
+export interface WebPassShellContextPayload {
+  authenticated: boolean;
+  sub: string;
+  email: string;
+  theme: string;
+  lang: string;
+}
+
 export async function mountEmbeddedWebPass(opts: {
   url: string;
   x: number;
@@ -4087,6 +4095,7 @@ export async function mountEmbeddedWebPass(opts: {
   width: number;
   height: number;
   visible: boolean;
+  context?: WebPassShellContextPayload;
 }): Promise<boolean> {
   if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
     return false;
@@ -4113,6 +4122,74 @@ export async function syncEmbeddedWebPassBounds(opts: {
   try {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("sync_embedded_webpass_bounds", opts);
+  } catch {
+    // ignore
+  }
+}
+
+export async function syncEmbeddedWebPassContext(
+  context: WebPassShellContextPayload
+): Promise<void> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("sync_embedded_webpass_context", { context });
+  } catch {
+    // ignore
+  }
+}
+
+export async function triggerEmbeddedWebPassSsoLogin(
+  context?: WebPassShellContextPayload
+): Promise<boolean> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return false;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return Boolean(await invoke("trigger_embedded_webpass_sso_login", { context }));
+  } catch {
+    return false;
+  }
+}
+
+export async function reloadEmbeddedWebPass(): Promise<void> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("reload_embedded_webpass");
+  } catch {
+    // ignore
+  }
+}
+
+export async function openSkillPassIdAuthWindow(
+  url: string,
+  title?: string
+): Promise<boolean> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return false;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_skillpass_id_auth_window", { url, title });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function closeWebPassAuthWindows(): Promise<void> {
+  if (typeof window === "undefined" || !window.__TAURI_INTERNALS__ || isMobileStoreBuild()) {
+    return;
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("close_webpass_auth_windows");
   } catch {
     // ignore
   }

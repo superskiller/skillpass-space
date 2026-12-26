@@ -25,7 +25,13 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { api, openExternalBrowserUrl, startSkillPassLogin } from "../api/client";
+import {
+  api,
+  isMobileStoreBuild,
+  openExternalBrowserUrl,
+  openSkillPassIdAuthWindow,
+  startSkillPassLogin,
+} from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   ProfileRegistryDto,
@@ -142,12 +148,24 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   const totalNotifCount = driveEvents.length + (updateAvailable ? 1 : 0);
   const unreadNotifs = Math.max(0, totalNotifCount - seenNotifCount);
 
-  const startLogin = async (hint?: string) => {
+  const isDesktopTauri =
+    typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__) && !isMobileStoreBuild();
+
+  const startLogin = async (hint?: string, inAppWebPass = false) => {
     setBusy(true);
     setError(null);
     try {
-      const { start, status, opened } = await startSkillPassLogin(hint, selectedBrowser);
-      if (selectedBrowser === "copy_only" && start.auth_url) {
+      const effectiveBrowser = inAppWebPass ? "copy_only" : selectedBrowser;
+      const { start, status, opened } = await startSkillPassLogin(hint, effectiveBrowser);
+      if (inAppWebPass && start.auth_url) {
+        const ok = await openSkillPassIdAuthWindow(
+          start.auth_url,
+          tr("SkillPass.ID — Alkalmazáson belüli SSO", "SkillPass.ID — In-App SSO")
+        );
+        if (!ok) {
+          openExternalBrowserUrl(start.auth_url);
+        }
+      } else if (selectedBrowser === "copy_only" && start.auth_url) {
         try {
           await navigator.clipboard.writeText(start.auth_url);
           onShowToast(
@@ -644,6 +662,22 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                     <LogIn size={15} />
                     <span>{tr("Belépés SkillPass.ID-vel", "Sign in with SkillPass.ID")}</span>
                   </button>
+                  {isDesktopTauri && (
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      style={{ justifyContent: "center" }}
+                      disabled={busy}
+                      onClick={() => startLogin(undefined, true)}
+                      title={tr(
+                        "Bejelentkezés beépített WebPass ablakban, hogy a WorldAtlasOfAI és minden portál automatikusan belépve nyíljon meg",
+                        "Sign in inside WebPass so WorldAtlasOfAI and all ecosystem portals share your SkillPass.ID session"
+                      )}
+                    >
+                      <ShieldCheck size={12} />
+                      <span>{tr("Belépés alkalmazáson belül (SSO)", "In-app Sign-In (WebPass SSO)")}</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>

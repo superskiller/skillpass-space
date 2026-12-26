@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -83,6 +83,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
   const [auditEntries, setAuditEntries] = useState<TransferAuditEntry[]>([]);
   const [cloudBackups, setCloudBackups] = useState<TransferJobCloudSnapshot[]>([]);
   const [cloudBusyId, setCloudBusyId] = useState<string | null>(null);
+  const highWaterPctRef = useRef<Record<string, number>>({});
 
   const latest =
     (selectedJobId ? jobs.find((j) => j.id === selectedJobId) : null) || jobs[0];
@@ -162,7 +163,7 @@ export const TransferBar: React.FC<TransferBarProps> = ({
         latest.failed_files -
         latest.skipped_files
     );
-  const pct =
+  const rawPct =
     latest.total_bytes > 0
       ? Math.min(100, Math.round((latest.bytes_done / latest.total_bytes) * 100))
       : latest.completed_files > 0
@@ -175,6 +176,14 @@ export const TransferBar: React.FC<TransferBarProps> = ({
             )
           )
         : 0;
+  let pct = rawPct;
+  if (latest.status === "running") {
+    const prevHigh = highWaterPctRef.current[latest.id] ?? 0;
+    pct = Math.max(prevHigh, rawPct);
+    highWaterPctRef.current[latest.id] = pct;
+  } else {
+    delete highWaterPctRef.current[latest.id];
+  }
   const failedPct =
     latest.total_files > 0
       ? Math.min(100 - pct, Math.round((failedCount / latest.total_files) * 100))
@@ -249,7 +258,10 @@ export const TransferBar: React.FC<TransferBarProps> = ({
             ) : (
               <button
                 className="btn-xs"
-                onClick={() => onRestart(latest.id)}
+                onClick={() => {
+                  delete highWaterPctRef.current[latest.id];
+                  onRestart(latest.id);
+                }}
                 title={tr("Másolás teljes újraindítása", "Restart job from 0%")}
               >
                 <RefreshCw size={11} /> {tr("Újraindítás", "Restart")}

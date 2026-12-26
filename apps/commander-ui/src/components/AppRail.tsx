@@ -17,6 +17,7 @@ import {
   Copy,
   Database,
   Disc3,
+  Download,
   Edit3,
   ExternalLink,
   EyeOff,
@@ -62,6 +63,7 @@ interface AppRailProps {
   onSelectWorkspace?: (ws: WorkspaceDto) => void;
   hasDirtyEditTabs: boolean;
   activeTransferCount?: number;
+  authAuthenticated?: boolean;
   syncSummary: SyncDashboardDto | null;
   activeWebApp?: ActiveWebRailMenu | null;
   activeWebUrl?: string;
@@ -84,6 +86,7 @@ export const AppRail: React.FC<AppRailProps> = ({
   onSelectWorkspace,
   hasDirtyEditTabs,
   activeTransferCount = 0,
+  authAuthenticated = false,
   syncSummary,
   activeWebApp = null,
   activeWebUrl = "",
@@ -477,7 +480,7 @@ export const AppRail: React.FC<AppRailProps> = ({
         <div className="sp-rail-webmenu" data-testid="rail-webpass-menu">
           <button
             type="button"
-            className="rail-btn sp-rail-webmenu-back"
+            className="sp-rail-webmenu-back"
             onClick={() => (onExitWebMenu ? onExitWebMenu() : onSelectApp("dashboard"))}
             title={tr("Vissza az alkalmazásokhoz", "Back to apps")}
           >
@@ -490,11 +493,20 @@ export const AppRail: React.FC<AppRailProps> = ({
           </div>
           {activeWebApp.menus.map((m) => {
             const label = tr(m.labelHu, m.labelEn);
-            const normCur = activeWebUrl.replace(/\/+$/, "");
-            const normItem = m.url.replace(/\/+$/, "");
+            const normalizeMenuPath = (raw: string) => {
+              try {
+                const u = new URL(raw);
+                const stripped = u.pathname.replace(/^\/[a-z]{2}(?=\/|$)/i, "") || "/";
+                return `${u.hostname.replace(/^www\./, "").toLowerCase()}${stripped.replace(/\/+$/, "") || "/"}`;
+              } catch {
+                return raw.replace(/\/+$/, "");
+              }
+            };
+            const normCur = normalizeMenuPath(activeWebUrl);
+            const normItem = normalizeMenuPath(m.url);
             const isActiveItem =
               Boolean(normCur) &&
-              (normCur === normItem || (normItem.length > 22 && normCur.startsWith(normItem)));
+              (normCur === normItem || (normItem.split("/").length > 1 && normCur.startsWith(`${normItem}/`)));
             return (
               <button
                 key={m.id}
@@ -518,6 +530,54 @@ export const AppRail: React.FC<AppRailProps> = ({
               <span>{tr("+ Munkatér", "+ Workspace")}</span>
             </button>
           )}
+          <div className="sp-rail-webmenu-tools" data-testid="rail-webpass-actions">
+            <button
+              type="button"
+              className={`sp-rail-webmenu-tool-btn${authAuthenticated ? " is-sso-ok" : ""}`}
+              data-testid="rail-webpass-sso-btn"
+              onClick={() => window.dispatchEvent(new CustomEvent("skillpass:webpass-sso-sync"))}
+              title={
+                authAuthenticated
+                  ? tr("SkillPass.ID SSO aktív — kattints a munkamenet frissítéséhez", "SkillPass.ID SSO active — click to sync session")
+                  : tr("SkillPass.ID bejelentkezés szinkronizálása", "Sync SkillPass.ID sign-in")
+              }
+            >
+              <ShieldCheck size={12} />
+              <span className="truncate">
+                {authAuthenticated ? tr("SSO aktív", "SSO active") : tr("SkillPass.ID", "SkillPass.ID")}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="sp-rail-webmenu-tool-btn"
+              data-testid="rail-webpass-import-btn"
+              onClick={() => window.dispatchEvent(new CustomEvent("skillpass:webpass-open-import"))}
+              title={tr("Skill, Agent vagy MCP importálása a helyi AgentPass-ba", "Import Skill, Agent, or MCP into local AgentPass")}
+            >
+              <Download size={12} />
+              <span className="truncate">{tr("Skill / MCP Import", "Import Asset")}</span>
+            </button>
+            <div className="sp-rail-webmenu-iconrow">
+              <button
+                type="button"
+                className="sp-rail-webmenu-iconbtn"
+                onClick={() => window.dispatchEvent(new CustomEvent("skillpass:webpass-reload"))}
+                title={tr("Újratöltés", "Reload")}
+                aria-label={tr("Újratöltés", "Reload")}
+              >
+                <RefreshCw size={12} />
+              </button>
+              <button
+                type="button"
+                className="sp-rail-webmenu-iconbtn"
+                onClick={() => window.dispatchEvent(new CustomEvent("skillpass:webpass-open-external"))}
+                title={tr("Megnyitás rendszerböngészőben", "Open in system browser")}
+                aria-label={tr("Megnyitás rendszerböngészőben", "Open in system browser")}
+              >
+                <ExternalLink size={12} />
+              </button>
+            </div>
+          </div>
         </div>
       ) : (
         <>
@@ -571,7 +631,9 @@ export const AppRail: React.FC<AppRailProps> = ({
       <div style={{ flex: "1 0 4px" }} />
 
       <button className="rail-btn" onClick={onOpenStore} title={t("topbar.store")}>
-        <Package size={18} />
+        <span className="sp-rail-footer-ico">
+          <Package size={15} />
+        </span>
         <span>{t("topbar.store")}</span>
       </button>
       <button
@@ -579,7 +641,9 @@ export const AppRail: React.FC<AppRailProps> = ({
         onClick={() => openAppWindow(activeApp, popoutTitles[activeApp])}
         title={t("shell.popout")}
       >
-        <ExternalLink size={16} />
+        <span className="sp-rail-footer-ico">
+          <ExternalLink size={15} />
+        </span>
         <span>{t("shell.popout")}</span>
       </button>
       {dragGhost && (

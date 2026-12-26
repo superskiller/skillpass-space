@@ -698,13 +698,15 @@ def main() -> int:
                 s8.wait_for_timeout(150)
                 assert s8.locator(".settings-modal-wide").count() == 0, "Settings X button must close modal"
 
-                # WorldAtlasOfAI logo button opens chromeless WebPass with left-rail menus
+                # WorldAtlasOfAI logo button opens chromeless WebPass with left-rail menus & zero redundant top bar
                 s8.locator("[data-testid='topbar-worldatlas-btn']").click()
-                s8.wait_for_selector("[data-testid='webpass-chromeless-pill']", timeout=6000)
+                s8.wait_for_selector("[data-testid='webpass-stage-chromeless']", timeout=6000)
                 assert s8.locator(".sp-webpass-trustbar").count() == 0, "Chromeless WebPass must hide browser address bar"
+                assert s8.locator("[data-testid='webpass-chromeless-pill']").count() == 0, "Chromeless WebPass must NOT render redundant top pill strip"
                 assert s8.locator("[data-testid='rail-webpass-menu']").is_visible(), "Expected left-rail WorldAtlasOfAI menus"
-                assert_no_alerts_or_errors(s8, s8_errors, "Super App Shell v2.51.0")
-                print("PASS: Super App Shell v2.51.0 (Topbar, 3-Col Deck, X-only backdrop, Marketplace Uninstall, Undo/Redo, Chromeless WorldAtlasOfAI)")
+                assert s8.locator("[data-testid='rail-webpass-import-btn']").is_visible(), "Expected Skill/MCP Import button inside left-rail menu"
+                assert_no_alerts_or_errors(s8, s8_errors, "Super App Shell v2.51.1")
+                print("PASS: Super App Shell v2.51.1 (Topbar, 3-Col Deck, X-only backdrop, Undo/Redo, Chromeless WorldAtlasOfAI w/ rail tools)")
                 s8ctx.close()
 
             finally:

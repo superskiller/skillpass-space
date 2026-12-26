@@ -865,6 +865,207 @@ fn validate_embedded_webpass_url(url: &str) -> Result<tauri::Url, String> {
 }
 
 #[cfg(not(mobile))]
+#[derive(Debug, Clone, serde::Deserialize, Default)]
+struct WebPassShellContext {
+    #[serde(default)]
+    authenticated: bool,
+    #[serde(default)]
+    sub: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    theme: String,
+    #[serde(default)]
+    lang: String,
+}
+
+#[cfg(not(mobile))]
+fn webpass_context_store() -> &'static std::sync::Mutex<WebPassShellContext> {
+    static STORE: std::sync::OnceLock<std::sync::Mutex<WebPassShellContext>> =
+        std::sync::OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new(WebPassShellContext::default()))
+}
+
+#[cfg(not(mobile))]
+fn compute_child_webview_rect(
+    app: &tauri::AppHandle,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> (tauri::LogicalPosition<f64>, tauri::LogicalSize<f64>) {
+    let mut offset_x = 0.0_f64;
+    let mut offset_y = 0.0_f64;
+    if let (Some(main_wv), Some(main_win)) = (app.get_webview("main"), app.get_window("main")) {
+        let scale = main_win.scale_factor().unwrap_or(1.0).max(0.5);
+        if let Ok(b) = main_wv.bounds() {
+            let pos = b.position.to_logical::<f64>(scale);
+            if pos.x.is_finite() && pos.x >= 0.0 && pos.x < 120.0 {
+                offset_x = pos.x;
+            }
+            if pos.y.is_finite() && pos.y >= 0.0 && pos.y < 120.0 {
+                offset_y = pos.y;
+            }
+        }
+    }
+    (
+        tauri::LogicalPosition::new((x + offset_x).max(0.0), (y + offset_y).max(0.0)),
+        tauri::LogicalSize::new(width.max(1.0), height.max(1.0)),
+    )
+}
+
+#[cfg(not(mobile))]
+fn build_webpass_shell_script(ctx: &WebPassShellContext, force_sso: bool) -> String {
+    let ctx_json = serde_json::json!({
+        "authenticated": ctx.authenticated,
+        "sub": ctx.sub,
+        "email": ctx.email,
+        "theme": ctx.theme,
+        "lang": ctx.lang,
+        "forceSso": force_sso,
+    })
+    .to_string();
+    format!(
+        r#"(function() {{
+  try {{
+    var __spCtx = {ctx_json};
+    var __spHost = (window.location.hostname || "").toLowerCase().replace(/^www\./, "");
+    var __spFirstPartyRoots = [
+      "worldatlasofai.com",
+      "worldatlasofdomains.com",
+      "atlasofdomains.com",
+      "skillpass.id",
+      "skillpass.space",
+      "superskiller.com",
+      "aibos.club",
+      "ai2know.it",
+      "aiagentekagyakorlatban.hu",
+      "aiaudit.club",
+      "monitor.cat",
+      "aibootcamp.hu"
+    ];
+    var __spIsFirstParty = __spFirstPartyRoots.some(function(d) {{
+      return __spHost === d || __spHost.endsWith("." + d);
+    }});
+    var __spHasEmbedParam = window.location.search.indexOf("embed=skillpass") !== -1;
+    if (__spHasEmbedParam || __spIsFirstParty) {{
+      try {{ sessionStorage.setItem("sp_embed_shell", "1"); }} catch (_e) {{}}
+    }}
+    var __spEmbedded = __spIsFirstParty || __spHasEmbedParam;
+    try {{ if (sessionStorage.getItem("sp_embed_shell") === "1") __spEmbedded = true; }} catch (_e) {{}}
+
+    if (__spEmbedded) {{
+      document.documentElement.dataset.skillpassEmbed = "1";
+      var __spStyleId = "sp-embed-chromeless-css";
+      var __spStyle = document.getElementById(__spStyleId);
+      if (!__spStyle) {{
+        __spStyle = document.createElement("style");
+        __spStyle.id = __spStyleId;
+        __spStyle.textContent = [
+          "html[data-skillpass-embed='1'] header.sp-hide-embed,",
+          "html[data-skillpass-embed='1'] .sp-hide-embed,",
+          "html[data-skillpass-embed='1'] nav[data-embed-hide],",
+          "html[data-skillpass-embed='1'] header[data-sp-global-nav],",
+          "html[data-skillpass-embed='1'] #root > div > header.sticky.top-0,",
+          "html[data-skillpass-embed='1'] #root > div > header:first-of-type,",
+          "html[data-skillpass-embed='1'] body > div > header.sticky.top-0 {{ display: none !important; }}",
+          "html[data-skillpass-embed='1'] {{ --sp-nav-h: 0px; }}"
+        ].join("\n");
+        (document.head || document.documentElement).appendChild(__spStyle);
+      }}
+      if (__spCtx.theme === "dark" || __spCtx.theme === "light") {{
+        try {{
+          document.documentElement.dataset.theme = __spCtx.theme;
+          document.documentElement.classList.toggle("dark", __spCtx.theme === "dark");
+          localStorage.setItem("sp-theme", __spCtx.theme);
+          localStorage.setItem("theme", __spCtx.theme);
+        }} catch (_e) {{}}
+      }}
+    }}
+
+    // Seamless first-party SkillPass.ID OIDC SSO & multi-account sync
+    if (!__spIsFirstParty) return;
+    var __spPath = window.location.pathname || "/";
+    if (__spHost === "skillpass.id" || __spHost.endsWith(".skillpass.id")) {{
+      // Pre-fill email login hint on SkillPass.ID sign-in form if shown once inside WebPass
+      if (__spCtx.email && __spPath.indexOf("login") !== -1) {{
+        var fillHint = function() {{
+          var inp = document.querySelector("input[type='email'], input[name='identifier'], input[name='email']");
+          if (inp && !inp.value) {{
+            inp.value = __spCtx.email;
+            inp.dispatchEvent(new Event("input", {{ bubbles: true }}));
+          }}
+        }};
+        if (document.readyState === "loading") {{
+          document.addEventListener("DOMContentLoaded", fillHint, {{ once: true }});
+        }} else {{
+          fillHint();
+        }}
+      }}
+      return;
+    }}
+    if (
+      __spPath.indexOf("/auth/") === 0 ||
+      __spPath.indexOf("/api/auth/") === 0 ||
+      __spPath.indexOf("/login") !== -1
+    ) {{
+      return;
+    }}
+    if (window.__spSsoCheckInFlight) return;
+    window.__spSsoCheckInFlight = true;
+    fetch("/api/auth/me", {{ credentials: "include", cache: "no-store" }})
+      .then(function(r) {{
+        if (!r.ok) return null;
+        var ct = (r.headers.get("content-type") || "").toLowerCase();
+        if (ct.indexOf("application/json") === -1) return null;
+        return r.json();
+      }})
+      .then(function(me) {{
+        if (!me || typeof me.authenticated !== "boolean") return;
+        var ret = encodeURIComponent(window.location.pathname + window.location.search);
+        var hint = __spCtx.email ? "&login_hint=" + encodeURIComponent(__spCtx.email) : "";
+        if (__spCtx.authenticated && __spCtx.sub) {{
+          if (me.authenticated && me.user && me.user.sub && me.user.sub !== __spCtx.sub) {{
+            return fetch("/api/auth/logout", {{ method: "POST", credentials: "include" }})
+              .catch(function() {{}})
+              .then(function() {{
+                try {{ sessionStorage.setItem("sp_sso_try_" + __spCtx.sub, String(Date.now())); }} catch (_e) {{}}
+                window.location.replace("/api/auth/login?returnTo=" + ret + hint);
+              }});
+          }}
+          if (!me.authenticated) {{
+            var key = "sp_sso_try_" + __spCtx.sub;
+            var alreadyTried = false;
+            try {{ alreadyTried = Boolean(sessionStorage.getItem(key)); }} catch (_e) {{}}
+            if (__spCtx.forceSso || !alreadyTried) {{
+              try {{ sessionStorage.setItem(key, String(Date.now())); }} catch (_e) {{}}
+              window.location.replace("/api/auth/login?returnTo=" + ret + hint);
+            }}
+          }} else {{
+            try {{ sessionStorage.removeItem("sp_sso_logged_out"); }} catch (_e) {{}}
+          }}
+        }} else if (!__spCtx.authenticated && me.authenticated) {{
+          var loKey = "sp_sso_logged_out";
+          var loDone = false;
+          try {{ loDone = Boolean(sessionStorage.getItem(loKey)); }} catch (_e) {{}}
+          if (!loDone) {{
+            try {{ sessionStorage.setItem(loKey, "1"); }} catch (_e) {{}}
+            return fetch("/api/auth/logout", {{ method: "POST", credentials: "include" }})
+              .catch(function() {{}})
+              .then(function() {{ window.location.reload(); }});
+          }}
+        }}
+      }})
+      .catch(function() {{}})
+      .finally(function() {{
+        window.__spSsoCheckInFlight = false;
+      }});
+  }} catch (_e) {{}}
+}})();"#
+    )
+}
+
+#[cfg(not(mobile))]
 #[tauri::command]
 async fn mount_embedded_webpass(
     app: tauri::AppHandle,
@@ -874,12 +1075,23 @@ async fn mount_embedded_webpass(
     width: f64,
     height: f64,
     visible: bool,
+    context: Option<WebPassShellContext>,
 ) -> Result<(), String> {
-    use tauri::{LogicalPosition, LogicalSize, WebviewUrl};
+    use tauri::WebviewUrl;
     let parsed = validate_embedded_webpass_url(&url)?;
+    let ctx = if let Some(c) = context {
+        if let Ok(mut g) = webpass_context_store().lock() {
+            *g = c.clone();
+        }
+        c
+    } else {
+        webpass_context_store()
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    };
     let show = visible && width > 24.0 && height > 24.0;
-    let pos = LogicalPosition::new(x.max(0.0), y.max(0.0));
-    let sz = LogicalSize::new(width.max(1.0), height.max(1.0));
+    let (pos, sz) = compute_child_webview_rect(&app, x, y, width, height);
 
     if let Some(existing) = app.get_webview("webpass-inline") {
         let same_url = existing
@@ -890,8 +1102,11 @@ async fn mount_embedded_webpass(
         if !same_url {
             let _ = existing.navigate(parsed);
         }
-        let _ = existing.set_position(pos);
-        let _ = existing.set_size(sz);
+        let _ = existing.set_bounds(tauri::Rect {
+            position: pos.into(),
+            size: sz.into(),
+        });
+        let _ = existing.eval(&build_webpass_shell_script(&ctx, false));
         if show {
             let _ = existing.show();
         } else {
@@ -904,18 +1119,18 @@ async fn mount_embedded_webpass(
         .get_window("main")
         .ok_or_else(|| "Main window not found".to_string())?;
     // Label "webpass-inline" is deliberately excluded from capabilities/default.json -> ZERO Tauri IPC privilege
-    let init_js = r#"
-      try {
-        if (window.location.search.indexOf("embed=skillpass") !== -1) {
-          document.documentElement.dataset.skillpassEmbed = "1";
-          const style = document.createElement("style");
-          style.textContent = "header.sp-hide-embed, .sp-hide-embed, nav[data-embed-hide] { display: none !important; }";
-          (document.head || document.documentElement).appendChild(style);
-        }
-      } catch (_e) {}
-    "#;
+    let init_js = build_webpass_shell_script(&ctx, false);
     let builder = tauri::webview::WebviewBuilder::new("webpass-inline", WebviewUrl::External(parsed))
-        .initialization_script(init_js)
+        .initialization_script(&init_js)
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                let latest_ctx = webpass_context_store()
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                let _ = webview.eval(&build_webpass_shell_script(&latest_ctx, false));
+            }
+        })
         .focused(false);
     let child = main_win
         .add_child(builder, pos, sz)
@@ -936,6 +1151,7 @@ async fn mount_embedded_webpass(
     _width: f64,
     _height: f64,
     _visible: bool,
+    _context: Option<serde_json::Value>,
 ) -> Result<(), String> {
     Ok(())
 }
@@ -950,12 +1166,14 @@ async fn sync_embedded_webpass_bounds(
     height: f64,
     visible: bool,
 ) -> Result<(), String> {
-    use tauri::{LogicalPosition, LogicalSize};
     if let Some(existing) = app.get_webview("webpass-inline") {
         let show = visible && width > 24.0 && height > 24.0;
         if show {
-            let _ = existing.set_position(LogicalPosition::new(x.max(0.0), y.max(0.0)));
-            let _ = existing.set_size(LogicalSize::new(width.max(1.0), height.max(1.0)));
+            let (pos, sz) = compute_child_webview_rect(&app, x, y, width, height);
+            let _ = existing.set_bounds(tauri::Rect {
+                position: pos.into(),
+                size: sz.into(),
+            });
             let _ = existing.show();
         } else {
             let _ = existing.hide();
@@ -974,6 +1192,136 @@ async fn sync_embedded_webpass_bounds(
     _height: f64,
     _visible: bool,
 ) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn sync_embedded_webpass_context(
+    app: tauri::AppHandle,
+    context: WebPassShellContext,
+) -> Result<(), String> {
+    if let Ok(mut g) = webpass_context_store().lock() {
+        *g = context.clone();
+    }
+    if let Some(existing) = app.get_webview("webpass-inline") {
+        let _ = existing.eval(&build_webpass_shell_script(&context, false));
+    }
+    Ok(())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn sync_embedded_webpass_context(
+    _app: tauri::AppHandle,
+    _context: serde_json::Value,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn trigger_embedded_webpass_sso_login(
+    app: tauri::AppHandle,
+    context: Option<WebPassShellContext>,
+) -> Result<bool, String> {
+    let ctx = if let Some(c) = context {
+        if let Ok(mut g) = webpass_context_store().lock() {
+            *g = c.clone();
+        }
+        c
+    } else {
+        webpass_context_store()
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    };
+    if let Some(existing) = app.get_webview("webpass-inline") {
+        let _ = existing.eval(&build_webpass_shell_script(&ctx, true));
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn trigger_embedded_webpass_sso_login(
+    _app: tauri::AppHandle,
+    _context: Option<serde_json::Value>,
+) -> Result<bool, String> {
+    Ok(false)
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn reload_embedded_webpass(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview("webpass-inline") {
+        let _ = existing.eval("window.location.reload()");
+    }
+    Ok(())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn reload_embedded_webpass(_app: tauri::AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn open_skillpass_id_auth_window(
+    app: tauri::AppHandle,
+    url: String,
+    title: Option<String>,
+) -> Result<(), String> {
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    let parsed = validate_embedded_webpass_url(&url)?;
+    let label = "skillpass-id-auth";
+    if let Some(existing) = app.get_webview_window(label) {
+        let _ = existing.navigate(parsed);
+        let _ = existing.unminimize();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    let win_title = title
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| "SkillPass.ID — Bejelentkezés".to_string());
+    // Label "skillpass-id-auth" is excluded from capabilities/default.json -> 0 Tauri IPC access
+    // Uses the default shared WKWebsiteDataStore / WebView2 cookie jar so all WebPass ecosystem
+    // portals inherit the SkillPass.ID IdP session automatically!
+    WebviewWindowBuilder::new(&app, label, WebviewUrl::External(parsed))
+        .title(win_title)
+        .inner_size(480.0, 700.0)
+        .min_inner_size(380.0, 520.0)
+        .center()
+        .focused(true)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn open_skillpass_id_auth_window(
+    _app: tauri::AppHandle,
+    _url: String,
+    _title: Option<String>,
+) -> Result<(), String> {
+    Err("Supported on desktop only.".to_string())
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+async fn close_webpass_auth_windows(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview_window("skillpass-id-auth") {
+        let _ = existing.close();
+    }
+    Ok(())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn close_webpass_auth_windows(_app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
@@ -1375,6 +1723,11 @@ pub fn run() {
             open_webpass_window,
             mount_embedded_webpass,
             sync_embedded_webpass_bounds,
+            sync_embedded_webpass_context,
+            trigger_embedded_webpass_sso_login,
+            reload_embedded_webpass,
+            open_skillpass_id_auth_window,
+            close_webpass_auth_windows,
             hide_embedded_webpass,
             open_orbit_space_deck,
             focus_main_window,

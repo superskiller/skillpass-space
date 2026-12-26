@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  closeWebPassAuthWindows,
   consumeAndroidAuthCallback,
   consumeAndroidCopyPassPayload,
   consumePendingAndroidTalkChannel,
@@ -104,6 +105,7 @@ import {
 import { writeCachedSovereignty } from "./utils/sovereignty";
 import { APP_VERSION_FALLBACK } from "./utils/appVersion";
 import { useUpdateWatcher } from "./utils/updateWatcher";
+import { clampMonotonicTransferBytes } from "./utils/updateCheckPolicy";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { InspectorPane } from "./components/InspectorPane";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
@@ -1323,7 +1325,13 @@ const MainSpaceApp: React.FC = () => {
               const idx = prev.findIndex((j) => j.id === ev.job.id);
               if (idx >= 0) {
                 const next = [...prev];
-                next[idx] = ev.job;
+                const existing = next[idx];
+                if (existing.status === "running" && ev.job.status === "running") {
+                  const clamped = clampMonotonicTransferBytes(existing, ev.job);
+                  next[idx] = { ...ev.job, bytes_done: clamped.bytes_done };
+                } else {
+                  next[idx] = ev.job;
+                }
                 return next;
               }
               return [ev.job, ...prev];
@@ -2456,6 +2464,12 @@ const MainSpaceApp: React.FC = () => {
   }, [applyImportedProfile, authStatus?.authenticated, authStatus?.login_in_progress, lang]);
 
   // Global TalkPass push & Android Bubbles bridge (active regardless of which module is focused)
+  useEffect(() => {
+    if (authStatus?.authenticated) {
+      void closeWebPassAuthWindows();
+    }
+  }, [authStatus?.authenticated]);
+
   const activeAppRef = useRef<SpaceAppId>(activeApp);
   activeAppRef.current = activeApp;
   const focusTalkChRef = useRef<string | null>(focusTalkChannelId);
@@ -2944,7 +2958,10 @@ const MainSpaceApp: React.FC = () => {
         .getUpdateProgress()
         .then((p) => {
           if (p.phase === "downloading" || p.phase === "verifying") {
-            setQuickUpdatePercent(p.percent ?? null);
+            const nextPct = typeof p.percent === "number" ? Math.min(100, Math.max(0, p.percent)) : null;
+            if (nextPct !== null) {
+              setQuickUpdatePercent((prev) => (prev === null ? nextPct : Math.max(prev, nextPct)));
+            }
           }
         })
         .catch(() => {});
@@ -4668,6 +4685,7 @@ const MainSpaceApp: React.FC = () => {
               applyWorkspace(ws, volumes[0]?.uri || leftUri, volumes[1]?.uri || rightUri)
             }
             hasDirtyEditTabs={editTabs.some((x) => x.dirty)}
+            authAuthenticated={Boolean(authStatus?.authenticated)}
             activeTransferCount={
               jobs.filter(
                 (j) =>
@@ -5844,6 +5862,13 @@ const MainSpaceApp: React.FC = () => {
                 capabilities={spaceChromeCapabilities}
                 tabs={webPassTabs}
                 activeTabId={activeWebPassTabId}
+                authContext={{
+                  authenticated: Boolean(authStatus?.authenticated),
+                  sub: authStatus?.user?.sub || "",
+                  email: authStatus?.user?.email || "",
+                  theme,
+                  lang,
+                }}
                 overlayBlocked={Boolean(
                   deckOpen ||
                     storeOpen ||

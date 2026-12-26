@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { SettingsPrivacySecurityCard } from "./SettingsPrivacySecurityCard";
+import { clampMonotonicUpdateProgress } from "../utils/updateCheckPolicy";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import {
   AlertTriangle,
@@ -947,7 +948,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       void api
         .getUpdateProgress()
         .then((p) => {
-          if (p.phase !== "idle") setUpdateProgress(p);
+          if (p.phase !== "idle") {
+            setUpdateProgress((prev) => clampMonotonicUpdateProgress(prev, p));
+          }
         })
         .catch(() => {});
       void api
@@ -963,7 +966,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const timer = window.setInterval(() => {
       void api
         .getUpdateProgress()
-        .then((p) => setUpdateProgress(p))
+        .then((p) => setUpdateProgress((prev) => clampMonotonicUpdateProgress(prev, p)))
         .catch(() => {});
     }, 300);
     return () => window.clearInterval(timer);

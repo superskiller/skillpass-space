@@ -11871,14 +11871,43 @@ button.talk-chip.is-clickable:hover {
 /* ===== Minimalist White Design System v3 Primitives ===== */
 
 .sp-app-icon-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 0 !important;
+  padding: 0;
+  box-sizing: border-box;
   flex-shrink: 0;
   color: var(--sp-ico-fg, #2563eb);
   background: var(--sp-ico-bg, #eff6ff);
   border: 1px solid color-mix(in srgb, var(--sp-ico-fg, #2563eb) 18%, transparent);
   transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.sp-app-icon-badge > svg,
+.sp-kit-icon-badge > svg,
+.sp-rail-footer-ico > svg,
+.rail-ws-dot > svg,
+.rail-btn svg {
+  display: block;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.sp-rail-footer-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 0 !important;
+  padding: 0;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  background: var(--panel-alt, #f1f5f9);
+  border: 1px solid var(--border);
+  color: var(--muted);
 }
 
 :root[data-theme="dark"] .sp-app-icon-badge {

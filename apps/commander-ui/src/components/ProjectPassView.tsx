@@ -1890,7 +1890,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                         <FolderOpen size={10} /> {tr("Mappa", "Folder")}
                                       </button>
                                     )}
-                                    {t.source_ref.startsWith("signpass:") && (() => {
+                                    {t.source_ref?.startsWith("signpass:") && (() => {
                                       const envId = t.source_ref.slice("signpass:".length).trim();
                                       const meta = signpassSummaries[envId];
                                       return (
@@ -2440,7 +2440,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                           </div>
                         )}
                         <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                          {f.uri.startsWith("http") ? (
+                          {(f.uri || "").startsWith("http") ? (
                             <a
                               href={f.uri}
                               target="_blank"

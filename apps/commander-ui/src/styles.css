@@ -1684,7 +1684,7 @@ kbd {
   overflow: hidden;
 }
 
-.rail-btn > span:not(.rail-badge):not(.sp-app-ico-badge) {
+.rail-btn > span:not(.rail-badge):not(.sp-app-icon-badge):not(.sp-app-ico-badge):not(.sp-kit-icon-badge):not(.sp-rail-footer-ico) {
   display: block;
   width: 100%;
   max-width: 100%;

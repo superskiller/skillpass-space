@@ -290,7 +290,7 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
       })
       .catch(() => {});
 
-    bridge.listPresets().then(setPresets).catch(() => {});
+    bridge.listPresets().then((list) => setPresets(Array.isArray(list) ? list : [])).catch(() => {});
     bridge.getOsIntegration().then(setOsIntegration).catch(() => {});
 
     const onAndroidShare = (ev: Event) => {
@@ -330,7 +330,8 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
           skip_hidden_system: skipHiddenSystem,
           exclude_patterns: parsePatterns(excludeText),
         });
-        setPlan(res);
+        const items = Array.isArray(res?.items) ? res.items : [];
+        setPlan({ ...res, items });
       } catch {
         setPlan(null);
       }
@@ -347,9 +348,10 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
         skip_hidden_system: skipHiddenSystem,
         exclude_patterns: parsePatterns(excludeText),
       });
-      setPlan(res);
+      const items = Array.isArray(res?.items) ? res.items : [];
+      setPlan({ ...res, items });
       setSelectedUris((prev) => {
-        const validUris = new Set(res.items.map((i) => i.uri));
+        const validUris = new Set(items.map((i) => i.uri));
         const kept = new Set(Array.from(prev).filter((u) => validUris.has(u)));
         // Preserve already-selected subfolder children too
         for (const children of Object.values(expandedDirs)) {
@@ -357,8 +359,8 @@ export const CopyPassView: React.FC<CopyPassViewProps> = ({
             if (prev.has(ch.uri)) kept.add(ch.uri);
           }
         }
-        if (kept.size === 0 && res.items.length > 0) {
-          return new Set(res.items.map((i) => i.uri));
+        if (kept.size === 0 && items.length > 0) {
+          return new Set(items.map((i) => i.uri));
         }
         return kept;
       });

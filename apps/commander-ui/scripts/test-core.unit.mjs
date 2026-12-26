@@ -709,6 +709,38 @@ describe("Offline QR & vCard / CSV CRM Helpers", () => {
       false
     );
   });
+
+  test("clampMonotonicUpdateProgress prevents out-of-order HTTP polls from jumping backward", () => {
+    const p1 = { active: true, phase: "downloading", version: "v2.51.1", downloaded_bytes: 20_000_000, total_bytes: 32_000_000, percent: 62.5 };
+    const stalePoll = { active: true, phase: "downloading", version: "v2.51.1", downloaded_bytes: 6_000_000, total_bytes: 32_000_000, percent: 18.7 };
+    const clamped = updateWatcher.clampMonotonicUpdateProgress(p1, stalePoll);
+    assert.equal(clamped.downloaded_bytes, 20_000_000);
+    assert.equal(clamped.percent, 62.5);
+
+    const newerPoll = { active: true, phase: "downloading", version: "v2.51.1", downloaded_bytes: 25_600_000, total_bytes: 32_000_000, percent: 80.0 };
+    const advanced = updateWatcher.clampMonotonicUpdateProgress(clamped, newerPoll);
+    assert.equal(advanced.downloaded_bytes, 25_600_000);
+    assert.equal(advanced.percent, 80.0);
+
+    // Resets cleanly for a different version or idle/error state
+    const otherVer = { active: true, phase: "downloading", version: "v2.52.0", downloaded_bytes: 1_000_000, total_bytes: 32_000_000, percent: 3.1 };
+    assert.equal(updateWatcher.clampMonotonicUpdateProgress(advanced, otherVer).percent, 3.1);
+    const errState = { active: false, phase: "error", version: "v2.51.1", downloaded_bytes: 0, total_bytes: 0, percent: 0 };
+    assert.equal(updateWatcher.clampMonotonicUpdateProgress(advanced, errState).phase, "error");
+  });
+
+  test("clampMonotonicTransferBytes keeps running transfer percentage non-decreasing", () => {
+    const prev = { id: "job-1", status: "running", bytes_done: 500, total_bytes: 1000 };
+    // Dynamic total_bytes discovery grows total while bytes_done lags in older frame
+    const dip = { id: "job-1", status: "running", bytes_done: 450, total_bytes: 1200 };
+    const res = updateWatcher.clampMonotonicTransferBytes(prev, dip);
+    assert.equal(res.bytes_done, 500);
+    assert.equal(res.monotonic_pct, 50);
+
+    // Different job or non-running status never clamps
+    const restarted = { id: "job-1", status: "queued", bytes_done: 0, total_bytes: 1000 };
+    assert.equal(updateWatcher.clampMonotonicTransferBytes(prev, restarted).bytes_done, 0);
+  });
 });
 
 describe("Selection Helpers (TC + Finder + Explorer)", () => {

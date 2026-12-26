@@ -223,6 +223,12 @@ const checks = [
       return hasGuard;
     })(),
   },
+  {
+    name: "AppRail .rail-btn > span excludes .sp-app-icon-badge so icons stay dead-center",
+    ok: /\.rail-btn\s*>\s*span:not\(\.rail-badge\):not\(\.sp-app-icon-badge\)/.test(
+      stylesCss
+    ),
+  },
 ];
 
 let failed = 0;

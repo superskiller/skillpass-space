@@ -2036,10 +2036,52 @@
 /* Left-Rail Web Workspace Menus */
 @media (min-width: 1024px) {
   .app-rail.is-web-menu {
-    width: 158px;
-    min-width: 158px;
+    width: 172px;
+    min-width: 172px;
     align-items: stretch;
   }
+}
+
+.app-rail.is-web-menu .rail-ws-pill {
+  width: calc(100% - 12px);
+  max-width: none;
+  min-height: 40px;
+  margin: 0 6px 4px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+}
+
+.app-rail.is-web-menu .rail-ws-label {
+  width: auto;
+  max-width: none;
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  font-size: 11.5px;
+}
+
+.app-rail.is-web-menu > .rail-btn {
+  width: calc(100% - 12px);
+  max-width: none;
+  margin: 0 6px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  text-align: start;
+}
+
+.app-rail.is-web-menu > .rail-btn > span:not(.rail-badge):not(.sp-app-icon-badge):not(.sp-app-ico-badge):not(.sp-kit-icon-badge):not(.sp-rail-footer-ico) {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+  text-align: start;
 }
 
 .sp-rail-webmenu {
@@ -2052,11 +2094,25 @@
 }
 
 .sp-rail-webmenu-back {
-  width: 100% !important;
-  flex-direction: row !important;
-  justify-content: flex-start !important;
-  gap: 6px !important;
-  padding: 6px 8px !important;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel-alt, #f1f5f9);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.sp-rail-webmenu-back:hover {
+  background: var(--row-hover);
+  border-color: var(--border-strong, #cbd5e1);
 }
 
 .sp-rail-webmenu-head {
@@ -2116,6 +2172,67 @@
 
 .sp-rail-webmenu-save:hover {
   background: rgba(37, 99, 235, 0.12);
+}
+
+.sp-rail-webmenu-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.sp-rail-webmenu-tool-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.sp-rail-webmenu-tool-btn:hover {
+  background: var(--row-hover);
+  border-color: var(--border-strong, #cbd5e1);
+}
+
+.sp-rail-webmenu-tool-btn.is-sso-ok {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+  color: #059669;
+}
+
+.sp-rail-webmenu-iconrow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.sp-rail-webmenu-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sp-rail-webmenu-iconbtn:hover {
+  color: var(--text);
+  background: var(--row-hover);
 }
 
 /* Fleet Devices Card in SpaceSyncCenter */

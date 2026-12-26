@@ -37,6 +37,40 @@ export function resolveSkillPassIdMenus(lang: string): NonNullable<EcosystemWebA
   ];
 }
 
+const FIRST_PARTY_ROOTS = [
+  "worldatlasofai.com",
+  "worldatlasofdomains.com",
+  "atlasofdomains.com",
+  "skillpass.id",
+  "skillpass.space",
+  "superskiller.com",
+  "aibos.club",
+  "ai2know.it",
+  "aiagentekagyakorlatban.hu",
+  "aiaudit.club",
+  "monitor.cat",
+  "aibootcamp.hu",
+];
+
+export function isFirstPartySkillPassHost(hostname: string): boolean {
+  const host = hostname.replace(/^www\./, "").toLowerCase();
+  return FIRST_PARTY_ROOTS.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+export function resolveWorldAtlasMenus(
+  lang: string
+): NonNullable<EcosystemWebApp["menus"]> {
+  const code = lang.slice(0, 2).toLowerCase();
+  const prefix = code === "en" ? "" : `/${code}`;
+  return [
+    { id: "wa-atlas", labelHu: "Atlasz", labelEn: "Atlas", url: `https://worldatlasofai.com${prefix || "/"}`, icon: "globe" },
+    { id: "wa-dir", labelHu: "AI Katalógus", labelEn: "Directory", url: `https://worldatlasofai.com${prefix}/directory`, icon: "search" },
+    { id: "wa-know", labelHu: "Tudástár", labelEn: "Knowledge", url: `https://worldatlasofai.com${prefix}/knowledge`, icon: "book" },
+    { id: "wa-eco", labelHu: "Ökoszisztéma", labelEn: "Ecosystem", url: `https://worldatlasofai.com${prefix}/ecosystem`, icon: "layers" },
+    { id: "wa-submit", labelHu: "Új beküldés", labelEn: "Submit", url: `https://worldatlasofai.com${prefix}/submit`, icon: "plus" },
+  ];
+}
+
 export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
   {
     id: "eco-worldatlas",
@@ -50,12 +84,25 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     embedMode: "iframe",
     chromeless: true,
     isFirstParty: true,
+    menus: resolveWorldAtlasMenus("hu"),
+  },
+  {
+    id: "eco-worldatlas-domains",
+    name: "WorldAtlasOfDomains",
+    domain: "worldatlasofdomains.com",
+    url: "https://worldatlasofdomains.com",
+    tagHu: "Domain Intelligence & Monitoring",
+    tagEn: "Domain Intelligence & Monitoring",
+    category: "ecosystem",
+    commerceKind: "none",
+    embedMode: "iframe",
+    chromeless: true,
+    isFirstParty: true,
     menus: [
-      { id: "wa-atlas", labelHu: "Atlasz", labelEn: "Atlas", url: "https://worldatlasofai.com/", icon: "globe" },
-      { id: "wa-dir", labelHu: "AI Katalógus", labelEn: "Directory", url: "https://worldatlasofai.com/directory", icon: "search" },
-      { id: "wa-know", labelHu: "Tudástár", labelEn: "Knowledge", url: "https://worldatlasofai.com/knowledge", icon: "book" },
-      { id: "wa-eco", labelHu: "Ökoszisztéma", labelEn: "Ecosystem", url: "https://worldatlasofai.com/ecosystem", icon: "layers" },
-      { id: "wa-submit", labelHu: "Új beküldés", labelEn: "Submit", url: "https://worldatlasofai.com/submit", icon: "plus" },
+      { id: "wad-atlas", labelHu: "Domain Atlasz", labelEn: "Domain Atlas", url: "https://worldatlasofdomains.com/", icon: "globe" },
+      { id: "wad-whois", labelHu: "WHOIS & DNS", labelEn: "WHOIS & DNS", url: "https://worldatlasofdomains.com/tools", icon: "search" },
+      { id: "wad-ssl", labelHu: "SSL & Biztonság", labelEn: "SSL & Security", url: "https://worldatlasofdomains.com/security", icon: "shield" },
+      { id: "wad-mon", labelHu: "Monitoring", labelEn: "Monitoring", url: "https://worldatlasofdomains.com/monitoring", icon: "layers" },
     ],
   },
   {
@@ -219,9 +266,13 @@ export function findEcosystemWebAppByIdOrUrl(
   if (id) {
     const byId = all.find((a) => a.id === id);
     if (byId) {
-      return byId.id === "eco-skillpass-id"
-        ? { ...byId, menus: resolveSkillPassIdMenus(lang) }
-        : byId;
+      if (byId.id === "eco-skillpass-id") {
+        return { ...byId, menus: resolveSkillPassIdMenus(lang) };
+      }
+      if (byId.id === "eco-worldatlas") {
+        return { ...byId, menus: resolveWorldAtlasMenus(lang) };
+      }
+      return byId;
     }
   }
   if (url) {
@@ -229,12 +280,21 @@ export function findEcosystemWebAppByIdOrUrl(
       const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
       const byHost = all.find((a) => {
         const d = a.domain.replace(/^www\./, "").toLowerCase();
-        return d === host || host.endsWith(`.${d}`) || (a.id === "eco-skillpass-id" && host === "app.skillpass.id");
+        return (
+          d === host ||
+          host.endsWith(`.${d}`) ||
+          (a.id === "eco-skillpass-id" && host === "app.skillpass.id") ||
+          (a.id === "eco-worldatlas-domains" && (host === "atlasofdomains.com" || host.endsWith(".atlasofdomains.com")))
+        );
       });
       if (byHost) {
-        return byHost.id === "eco-skillpass-id"
-          ? { ...byHost, menus: resolveSkillPassIdMenus(lang) }
-          : byHost;
+        if (byHost.id === "eco-skillpass-id") {
+          return { ...byHost, menus: resolveSkillPassIdMenus(lang) };
+        }
+        if (byHost.id === "eco-worldatlas") {
+          return { ...byHost, menus: resolveWorldAtlasMenus(lang) };
+        }
+        return byHost;
       }
     } catch {
       // ignore invalid url

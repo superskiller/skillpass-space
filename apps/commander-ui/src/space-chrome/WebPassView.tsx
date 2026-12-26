@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  BookmarkPlus,
   Download,
   ExternalLink,
   Globe,
@@ -11,7 +10,6 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import {
@@ -19,7 +17,11 @@ import {
   hideEmbeddedWebPass,
   isMobileStoreBuild,
   mountEmbeddedWebPass,
+  reloadEmbeddedWebPass,
   syncEmbeddedWebPassBounds,
+  syncEmbeddedWebPassContext,
+  triggerEmbeddedWebPassSsoLogin,
+  type WebPassShellContextPayload,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type { WebPassProbeResult } from "../types/api";
@@ -31,6 +33,7 @@ interface WebPassViewProps {
   tabs: WebPassTab[];
   activeTabId: string;
   overlayBlocked?: boolean;
+  authContext?: WebPassShellContextPayload;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onOpenUrl: (url: string, title?: string) => void;
@@ -64,6 +67,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
   tabs,
   activeTabId,
   overlayBlocked = false,
+  authContext,
   onSelectTab,
   onCloseTab,
   onOpenUrl,
@@ -75,7 +79,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
   onProbeUrl,
   onOpenNativeWindow,
   onOpenExternalUrl,
-  onSaveAsWorkspace,
+  onSaveAsWorkspace: _onSaveAsWorkspace,
   onToast,
 }) => {
   const { lang, tr, trf } = useI18n();
@@ -111,7 +115,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
           src.postMessage(
             {
               type: "skillpass:host_ready",
-              version: "2.51.0",
+              version: "2.51.1",
               runtime: capabilities.runtime,
               lang,
               permissions: ["ui:read", "asset:propose_import"],
@@ -216,6 +220,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
     }
 
     let cancelled = false;
+    let rafId = 0;
     const measure = () => {
       const r = el.getBoundingClientRect();
       return {
@@ -226,23 +231,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
       };
     };
 
-    const initial = measure();
-    if (initial.width < 40 || initial.height < 40) {
-      void hideEmbeddedWebPass();
-      setNativeMounted(false);
-      return;
-    }
-
-    const embedUrl = appendEmbedParam(activeTab.url);
-    void mountEmbeddedWebPass({
-      url: embedUrl,
-      ...initial,
-      visible: true,
-    }).then((ok) => {
-      if (!cancelled) setNativeMounted(ok);
-    });
-
-    const onSyncBounds = () => {
+    const runSync = () => {
       if (cancelled) return;
       const b = measure();
       if (b.width < 40 || b.height < 40) {
@@ -252,17 +241,63 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
       void syncEmbeddedWebPassBounds({ ...b, visible: true });
     };
 
+    const onSyncBounds = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(runSync);
+    };
+
+    const embedUrl = appendEmbedParam(activeTab.url);
+    const mountWhenReady = () => {
+      if (cancelled) return;
+      const initial = measure();
+      if (initial.width < 40 || initial.height < 40) {
+        void hideEmbeddedWebPass();
+        setNativeMounted(false);
+        return;
+      }
+      void mountEmbeddedWebPass({
+        url: embedUrl,
+        ...initial,
+        visible: true,
+        context: authContext,
+      }).then((ok) => {
+        if (!cancelled) {
+          setNativeMounted(ok);
+          if (ok) onSyncBounds();
+        }
+      });
+    };
+
+    rafId = window.requestAnimationFrame(mountWhenReady);
+
     const ro = new ResizeObserver(onSyncBounds);
     ro.observe(el);
+    ro.observe(document.documentElement);
     window.addEventListener("resize", onSyncBounds);
+    window.addEventListener("scroll", onSyncBounds, true);
 
     return () => {
       cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
       ro.disconnect();
       window.removeEventListener("resize", onSyncBounds);
+      window.removeEventListener("scroll", onSyncBounds, true);
       void hideEmbeddedWebPass();
     };
   }, [isDesktopTauri, activeTab?.id, activeTab?.url, activeTab?.status, activeReloadNonce, overlayBlocked, importModal]);
+
+  // Keep embedded WebPass shell theme/lang/SkillPass.ID SSO context synchronized live
+  useEffect(() => {
+    if (!isDesktopTauri || !authContext) return;
+    void syncEmbeddedWebPassContext(authContext);
+  }, [
+    isDesktopTauri,
+    authContext?.authenticated,
+    authContext?.sub,
+    authContext?.email,
+    authContext?.theme,
+    authContext?.lang,
+  ]);
 
   const handleSubmitUrl = (e: React.FormEvent) => {
     e.preventDefault();
@@ -300,6 +335,47 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
     });
   };
 
+  // Wire left-rail WebPass quick actions (zero top strip overlap in chromeless mode)
+  useEffect(() => {
+    const onOpenImport = () => openImportDialog();
+    const onReload = () => {
+      if (!activeTab) return;
+      if (isDesktopTauri && nativeMounted) {
+        void reloadEmbeddedWebPass();
+      } else {
+        handleTriggerReload(activeTab.id);
+      }
+    };
+    const onExternal = () => {
+      if (activeTab) onOpenExternalUrl(activeTab.url);
+    };
+    const onSsoSync = () => {
+      if (!isDesktopTauri) {
+        onToast?.(tr("Web módban a SkillPass.ID munkamenet automatikusan fut.", "SSO is managed directly in web mode."));
+        return;
+      }
+      void triggerEmbeddedWebPassSsoLogin(authContext).then((ok) => {
+        if (ok) {
+          onToast?.(
+            authContext?.authenticated
+              ? tr("SkillPass.ID SSO szinkronizálása elindítva…", "Syncing SkillPass.ID SSO session…")
+              : tr("Nincs aktív SkillPass.ID fiók — lépj be a jobb felső sarokban.", "Sign in via SkillPass.ID in the top-right menu.")
+          );
+        }
+      });
+    };
+    window.addEventListener("skillpass:webpass-open-import", onOpenImport);
+    window.addEventListener("skillpass:webpass-reload", onReload);
+    window.addEventListener("skillpass:webpass-open-external", onExternal);
+    window.addEventListener("skillpass:webpass-sso-sync", onSsoSync);
+    return () => {
+      window.removeEventListener("skillpass:webpass-open-import", onOpenImport);
+      window.removeEventListener("skillpass:webpass-reload", onReload);
+      window.removeEventListener("skillpass:webpass-open-external", onExternal);
+      window.removeEventListener("skillpass:webpass-sso-sync", onSsoSync);
+    };
+  }, [activeTab?.id, activeTab?.url, activeHost, isDesktopTauri, nativeMounted, authContext, onToast, onOpenExternalUrl, tr]);
+
   const handleConfirmImport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!importModal || !importModal.name.trim()) return;
@@ -330,69 +406,10 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
   };
 
   return (
-    <div className={`sp-webpass-shell${hideChrome ? " is-chromeless" : ""}`}>
-      {/* Slim Chromeless Workspace Action Strip */}
-      {activeTab && hideChrome && (
-        <div className="sp-webpass-chromeless-pill" data-testid="webpass-chromeless-pill">
-          <span className="sp-webpass-chromeless-host truncate">
-            {activeTab.isFirstParty ? (
-              <ShieldCheck size={12} className="sp-webpass-fp-ico" />
-            ) : (
-              <Lock size={12} />
-            )}
-            <strong>{activeTab.title || activeHost}</strong>
-          </span>
-          <div className="sp-webpass-chromeless-actions">
-            {onSaveAsWorkspace && (
-              <button
-                type="button"
-                className="btn-xs"
-                onClick={() => onSaveAsWorkspace(activeTab)}
-                title={tr("Mentés új bal oldali munkatérként", "Save as a left-rail Workspace")}
-              >
-                <BookmarkPlus size={12} />
-                <span>{tr("Mentés munkatérként", "Save as Workspace")}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn-xs"
-              onClick={openImportDialog}
-              title={tr("Skill, Agent vagy MCP importálása a helyi AgentPass-ba", "Import Skill, Agent, or MCP into local AgentPass")}
-            >
-              <Download size={12} />
-              <span>{tr("Skill / MCP Import", "Import Asset")}</span>
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => handleTriggerReload(activeTab.id)}
-              title={tr("Újratöltés", "Reload")}
-            >
-              <RefreshCw size={12} />
-            </button>
-            {!activeTab.isFirstParty && (
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setShowBrowserBar(true)}
-                title={tr("URL sáv megjelenítése", "Show address bar")}
-              >
-                <SlidersHorizontal size={12} />
-              </button>
-            )}
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => onOpenExternalUrl(activeTab.url)}
-              title={tr("Megnyitás rendszerböngészőben", "Open in system browser")}
-            >
-              <ExternalLink size={12} />
-            </button>
-          </div>
-        </div>
-      )}
-
+    <div
+      className={`sp-webpass-shell${hideChrome ? " is-chromeless" : ""}`}
+      data-testid={hideChrome ? "webpass-stage-chromeless" : "webpass-stage-full"}
+    >
       {/* 1. Browser Tabs Strip (only when browser chrome explicitly enabled) */}
       {!hideChrome && (
         <div className="sp-webpass-tabs">

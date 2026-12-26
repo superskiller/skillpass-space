@@ -624,9 +624,18 @@
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 0 !important;
+  padding: 0;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.sp-kit-icon-badge > svg {
+  display: block;
+  margin: 0;
   flex-shrink: 0;
 }
 

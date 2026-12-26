@@ -167,6 +167,20 @@ GEOMETRY_AUDIT_JS = """
           issues.push(`AppRail button collapsed vertically (${Math.round(rr.height)}px < 36px): "${lbl}"`);
         }
       }
+      // Dead-center icon geometry invariant: SVG center must stay within 1.2px of badge center
+      const badges = rail.querySelectorAll(".sp-app-icon-badge, .sp-rail-footer-ico");
+      for (const badge of badges) {
+        const br = visibleRect(badge);
+        if (!br) continue;
+        const svg = badge.querySelector("svg");
+        const sr = visibleRect(svg);
+        if (!sr) continue;
+        const dx = Math.abs((br.left + br.width / 2) - (sr.left + sr.width / 2));
+        const dy = Math.abs((br.top + br.height / 2) - (sr.top + sr.height / 2));
+        if (dx > 1.2 || dy > 1.2) {
+          issues.push(`AppRail icon off-center in box (dx=${dx.toFixed(2)}px, dy=${dy.toFixed(2)}px)`);
+        }
+      }
     }
   }
 
@@ -357,7 +371,7 @@ def install_mock_daemon_routes(page) -> None:
                 {"id": "done", "name": "Done", "color": "#10b981", "is_done": True},
             ]}],
             "tasks": [
-                {"id": "tsk-1", "title": "Fix mobile modal overflow", "description": "Stack inputs cleanly", "status": "todo", "priority": "high", "assignee": "Istvan", "due_date": "2026-12-15", "board_id": "b1", "checklist": [], "attachments": []},
+                {"id": "tsk-1", "title": "Fix mobile modal overflow", "description": "Stack inputs cleanly", "status": "todo", "priority": "high", "assignee": "Istvan", "due_date": "2026-12-15", "board_id": "b1", "source_ref": "", "checklist": [], "attachments": []},
             ],
         }
     ]
@@ -481,7 +495,7 @@ def install_mock_daemon_routes(page) -> None:
                     "updated_at_ms": 1765560000000,
                 }
             ]
-        elif ep.startswith("/api/drives/") and not ep.endswith("/scan"):
+        elif ep.startswith("/api/drives/") and not ep.endswith("/scan") and ep != "/api/drives/scans":
             data = {
                 "summary": mock_drives[0], "largest_files": [], "largest_folders": [],
                 "type_breakdown": [], "sightings": [], "snapshots": [], "change_events": [],
@@ -528,7 +542,6 @@ def install_mock_daemon_routes(page) -> None:
             "/api/drives/scans",
             "/api/transfers",
             "/api/transfers/cloud-backups",
-            "/api/transfers/audit/cloud",
             "/api/copypass/presets",
             "/api/updates/rollbacks",
             "/api/profile/history",
@@ -551,6 +564,19 @@ def install_mock_daemon_routes(page) -> None:
             "/api/signpass/envelopes/summary",
         ):
             data = []
+        elif ep == "/api/copypass/plan":
+            data = {
+                "dest_dir": "local:///storage/emulated/0",
+                "dest_total_bytes": 128000000000,
+                "dest_free_bytes": 48000000000,
+                "total_source_bytes": 1024,
+                "total_source_files": 1,
+                "fits": True,
+                "shortfall_bytes": 0,
+                "items": [],
+            }
+        elif ep in ("/api/transfers/audit", "/api/transfers/audit/cloud"):
+            data = {"entries": [], "cloud_count": 0, "local_count": 0}
         elif ep == "/api/signpass/state":
             data = {
                 "store": {
