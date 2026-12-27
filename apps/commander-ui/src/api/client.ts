@@ -1946,6 +1946,75 @@ export const api = {
         body: JSON.stringify({ feedback }),
       }
     ),
+  getSmartAgentMatches: (projectId: string, taskId: string) =>
+    apiFetch<import("../types/api").AgentMatchRecommendationDto[]>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/smart-match`
+    ),
+  buildContextBriefPack: (
+    projectId: string,
+    taskId: string,
+    req?: { dod_commands?: string[]; dod_required_files?: string[] }
+  ) =>
+    apiFetch<import("../types/api").ContextBriefPackDto>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/context-brief`,
+      {
+        method: "POST",
+        body: JSON.stringify(req ?? {}),
+      }
+    ),
+  dispatchRaceMode: (
+    projectId: string,
+    taskId: string,
+    req: { agent_ids: string[]; classification_tags?: string[] }
+  ) =>
+    apiFetch<{ race_group_id: string; candidates: Array<{ agent_id: string; allowed: boolean; thread_id?: string | null; worktree_branch?: string | null; error?: string | null }> }>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/dispatch-race`,
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  selectRaceWinner: (
+    projectId: string,
+    taskId: string,
+    req: { winner_thread_id: string; discard_losers?: boolean }
+  ) =>
+    apiFetch<{ winner_thread: import("../types/api").AgentHarnessThreadDto; discarded_thread_ids: string[] }>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/race/select-winner`,
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  dispatchPipelineHandoff: (
+    projectId: string,
+    taskId: string,
+    req?: { stages?: Array<{ name: string; agent_id: string; role?: string }>; classification_tags?: string[] }
+  ) =>
+    apiFetch<{ thread: import("../types/api").AgentHarnessThreadDto; stages: Array<{ name: string; agent_id: string }> }>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/dispatch-pipeline`,
+      {
+        method: "POST",
+        body: JSON.stringify(req ?? {}),
+      }
+    ),
+  savePostTaskBrainMemory: (
+    projectId: string,
+    taskId: string,
+    req?: { title?: string; extra_notes?: string; extra_tags?: string[] }
+  ) =>
+    apiFetch<import("../types/api").BrainMemoryReceiptDto>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/brain-memory`,
+      {
+        method: "POST",
+        body: JSON.stringify(req ?? {}),
+      }
+    ),
+  exportHarnessRelayEnvelope: (projectId: string, taskId: string) =>
+    apiFetch<import("../types/api").HarnessRelayEnvelopeDto>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/relay/export`,
+      { method: "POST" }
+    ),
   // TalkPass
   listTalkChannels: () => apiFetch<TalkChannelDto[]>("/api/talk/channels"),
   createTalkChannel: (req: {

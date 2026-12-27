@@ -9,6 +9,7 @@ pub mod claude_code;
 pub mod codex;
 pub mod dod_verifier;
 pub mod local_loop;
+pub mod m4_innovations;
 pub mod sanitize;
 pub mod worktree;
 

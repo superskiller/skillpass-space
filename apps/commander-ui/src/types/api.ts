@@ -5332,3 +5332,49 @@ export interface DodRunOutcomeDto {
   escalation_id?: string;
   verifications: ProjectTaskVerificationDto[];
 }
+
+export interface AgentMatchRecommendationDto {
+  agent_id: string;
+  agent_name: string;
+  provider: string;
+  driver_kind: string;
+  allowed: boolean;
+  score: number;
+  recommended: boolean;
+  cost_label: string;
+  privacy_badge: string;
+  reason: string;
+}
+
+export interface ContextBriefPackDto {
+  project_id: string;
+  task_id: string;
+  markdown: string;
+  brain_docs_included: number;
+  notes_included: number;
+  attachments_included: number;
+  gov_passport_scope: string;
+  eu_ai_act_art50: boolean;
+}
+
+export interface BrainMemoryReceiptDto {
+  doc_id: string;
+  inherited_gov_tags: string[];
+  pii_tokens_count: number;
+  secrets_redacted_count: number;
+  eu_ai_act_art50: boolean;
+}
+
+export interface HarnessRelayEnvelopeDto {
+  schema: string;
+  alg: string;
+  relay_infra_notice: string;
+  project_id: string;
+  task_id: string;
+  envelope_kind: string;
+  nonce_hex: string;
+  ciphertext_hex: string;
+  aad: string;
+  blake3_commitment: string;
+  created_at_ms: number;
+}

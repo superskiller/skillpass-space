@@ -901,3 +901,144 @@ pub(crate) async fn task_request_changes_handler(
     .await;
     Json(json!({ "ok": true, "resumed": resumed })).into_response()
 }
+
+// =========================================================================
+// M4 Innovations REST Handlers (Matcher, Brief Pack, Race, Pipeline, Brain L-5, E2EE Relay)
+// =========================================================================
+
+pub(crate) async fn task_smart_match_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+) -> Response {
+    match crate::harness_runners::m4_innovations::recommend_agents_for_task(
+        &state,
+        &project_id,
+        &task_id,
+        &[],
+    ) {
+        Ok(list) => Json(list).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+pub(crate) async fn task_context_brief_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(req): Json<crate::harness_runners::m4_innovations::ContextBriefPackReq>,
+) -> Response {
+    match crate::harness_runners::m4_innovations::build_enriched_context_brief_pack(
+        &state,
+        &project_id,
+        &task_id,
+        &req,
+    ) {
+        Ok(dto) => Json(dto).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+pub(crate) async fn task_dispatch_race_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(req): Json<crate::harness_runners::m4_innovations::RaceDispatchReq>,
+) -> Response {
+    match crate::harness_runners::m4_innovations::dispatch_race_mode(
+        &state,
+        &project_id,
+        &task_id,
+        req,
+    )
+    .await
+    {
+        Ok(dto) => Json(dto).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+pub(crate) async fn task_race_select_winner_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(req): Json<crate::harness_runners::m4_innovations::SelectRaceWinnerReq>,
+) -> Response {
+    match crate::harness_runners::m4_innovations::select_race_winner(
+        &state,
+        &project_id,
+        &task_id,
+        req,
+    )
+    .await
+    {
+        Ok(dto) => Json(dto).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+pub(crate) async fn task_dispatch_pipeline_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(req): Json<crate::harness_runners::m4_innovations::DispatchPipelineReq>,
+) -> Response {
+    match crate::harness_runners::m4_innovations::dispatch_pipeline_handoff(
+        &state,
+        &project_id,
+        &task_id,
+        req,
+    )
+    .await
+    {
+        Ok(dto) => Json(dto).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+pub(crate) async fn task_brain_memory_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(req): Json<crate::harness_runners::m4_innovations::SaveBrainMemoryReq>,
+) -> Response {
+    match crate::harness_runners::m4_innovations::save_post_task_brain_memory(
+        &state,
+        &project_id,
+        &task_id,
+        req,
+    )
+    .await
+    {
+        Ok(dto) => Json(dto).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+pub(crate) async fn task_relay_export_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+) -> Response {
+    match crate::harness_runners::m4_innovations::export_e2ee_relay_snapshot(
+        &state,
+        &project_id,
+        &task_id,
+    )
+    .await
+    {
+        Ok(env) => Json(env).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+pub(crate) async fn task_relay_resolve_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(env): Json<filepass_vault::harness::HarnessRelayEnvelopeDto>,
+) -> Response {
+    match crate::harness_runners::m4_innovations::resolve_e2ee_relay_decision(
+        &state,
+        &project_id,
+        &task_id,
+        env,
+    )
+    .await
+    {
+        Ok(val) => Json(val).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}

@@ -1280,6 +1280,38 @@ fn build_router_and_state(
             get(harness_api::harness_drivers_health_handler),
         )
         .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/smart-match",
+            get(harness_api::task_smart_match_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/context-brief",
+            post(harness_api::task_context_brief_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/dispatch-race",
+            post(harness_api::task_dispatch_race_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/race/select-winner",
+            post(harness_api::task_race_select_winner_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/dispatch-pipeline",
+            post(harness_api::task_dispatch_pipeline_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/brain-memory",
+            post(harness_api::task_brain_memory_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/relay/export",
+            post(harness_api::task_relay_export_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/relay/resolve",
+            post(harness_api::task_relay_resolve_handler),
+        )
+        .route(
             "/api/talk/channels",
             get(superapp::talk_channels_list_handler).post(superapp::talk_channels_create_handler),
         )
@@ -17138,6 +17170,331 @@ mod tests {
         assert!(saw_resume_decision.load(Ordering::SeqCst));
 
         mock_srv.abort();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn harness_m4_post_task_brain_memory_blocks_red_bin_422_and_inherits_gov_tags() {
+        let dir = std::env::temp_dir().join(format!(
+            "sp_m4_l5_{}",
+            generate_session_token().chars().take(12).collect::<String>()
+        ));
+        let cfg = DaemonConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            token: "admin-secret".into(),
+            static_dir: None,
+            locales_dir: dir.join("locales"),
+            workspaces_dir: dir.join("workspaces"),
+            vault_dir: dir.join("vault"),
+            snapshots_dir: dir.join("snapshots"),
+            update_repo: "superskiller/skillpass-space".into(),
+            enable_sync: false,
+            use_memory_token_store: true,
+        };
+        let state = StandaloneMcpServer::open(&cfg).state;
+        let _ = state.vault.init("test-passphrase-123").unwrap();
+
+        let proj_rb = state
+            .vault
+            .create_project(filepass_vault::superapp::CreateProjectReq {
+                name: "Quarantined Proj".into(),
+                color: "#dc2626".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let task_rb = state
+            .vault
+            .create_project_task(
+                &proj_rb.id,
+                filepass_vault::superapp::CreateProjectTaskReq {
+                    title: "Red Bin Task".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let _ = state
+            .vault
+            .quarantine_red_bin(&proj_rb.id, "", &task_rb.id, "pii_leak", "Test quarantine")
+            .unwrap();
+
+        let err = harness_runners::m4_innovations::save_post_task_brain_memory(
+            &state,
+            &proj_rb.id,
+            &task_rb.id,
+            harness_runners::m4_innovations::SaveBrainMemoryReq::default(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(err.1.contains("RED_BIN_QUARANTINED"));
+
+        let proj_ok = state
+            .vault
+            .create_project(filepass_vault::superapp::CreateProjectReq {
+                name: "Clean Lesson Proj".into(),
+                color: "#2563eb".into(),
+                tags: vec!["D2".into(), "P1".into(), "ip:client_owned".into(), "sector:custom".into()],
+                ..Default::default()
+            })
+            .unwrap();
+        let task_ok = state
+            .vault
+            .create_project_task(
+                &proj_ok.id,
+                filepass_vault::superapp::CreateProjectTaskReq {
+                    title: "Clean Lesson Task".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let saved = harness_runners::m4_innovations::save_post_task_brain_memory(
+            &state,
+            &proj_ok.id,
+            &task_ok.id,
+            harness_runners::m4_innovations::SaveBrainMemoryReq {
+                title: "Clean Lesson".into(),
+                extra_notes: "Always verify DoD".into(),
+                extra_tags: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        assert!(saved.eu_ai_act_art50);
+        for required in ["D2", "P1", "ip:client_owned", "sector:custom", "eu_ai_act:art50"] {
+            assert!(
+                saved.inherited_gov_tags.iter().any(|t| t == required),
+                "Missing inherited tag {required} in {:?}",
+                saved.inherited_gov_tags
+            );
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn harness_m4_smart_matcher_race_pipeline_and_e2ee_relay_resolve() {
+        let dir = std::env::temp_dir().join(format!(
+            "sp_m4_flow_{}",
+            generate_session_token().chars().take(12).collect::<String>()
+        ));
+        let repo = dir.join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        std::process::Command::new("git").args(["init", "-b", "main"]).current_dir(&repo).output().unwrap();
+        std::process::Command::new("git").args(["config", "user.email", "test@skillpass.space"]).current_dir(&repo).output().unwrap();
+        std::process::Command::new("git").args(["config", "user.name", "Test User"]).current_dir(&repo).output().unwrap();
+        fs::write(repo.join("README.md"), "# M4\n").unwrap();
+        std::process::Command::new("git").args(["add", "."]).current_dir(&repo).output().unwrap();
+        std::process::Command::new("git").args(["commit", "-m", "init"]).current_dir(&repo).output().unwrap();
+
+        let cfg = DaemonConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            token: "admin-secret".into(),
+            static_dir: None,
+            locales_dir: dir.join("locales"),
+            workspaces_dir: dir.join("workspaces"),
+            vault_dir: dir.join("vault"),
+            snapshots_dir: dir.join("snapshots"),
+            update_repo: "superskiller/skillpass-space".into(),
+            enable_sync: false,
+            use_memory_token_store: true,
+        };
+        let state = StandaloneMcpServer::open(&cfg).state;
+        let _ = state
+            .vault
+            .upsert_agent(filepass_vault::superapp::UpsertAgentReq {
+                id: Some("agent_ollama_m4".into()),
+                name: "Local Qwen".into(),
+                provider: "ollama".into(),
+                kind: "local".into(),
+                endpoint_url: "http://127.0.0.1:11434".into(),
+                model_name: "qwen3".into(),
+                binary_path: String::new(),
+                status: "online".into(),
+                capabilities: vec![],
+                notes: String::new(),
+            })
+            .unwrap();
+        let _ = state
+            .vault
+            .upsert_agent(filepass_vault::superapp::UpsertAgentReq {
+                id: Some("agent_claude_m4".into()),
+                name: "Claude Code".into(),
+                provider: "claude".into(),
+                kind: "cli".into(),
+                endpoint_url: String::new(),
+                model_name: "claude-sonnet".into(),
+                binary_path: String::new(),
+                status: "online".into(),
+                capabilities: vec![],
+                notes: String::new(),
+            })
+            .unwrap();
+        let _ = state
+            .vault
+            .upsert_agent(filepass_vault::superapp::UpsertAgentReq {
+                id: Some("agent_ollama_m4b".into()),
+                name: "Local MLX".into(),
+                provider: "mlx".into(),
+                kind: "local".into(),
+                endpoint_url: "http://127.0.0.1:8080".into(),
+                model_name: "qwen3-coder".into(),
+                binary_path: String::new(),
+                status: "online".into(),
+                capabilities: vec![],
+                notes: String::new(),
+            })
+            .unwrap();
+
+        let proj = state
+            .vault
+            .create_project(filepass_vault::superapp::CreateProjectReq {
+                name: "M4 P3 Project".into(),
+                color: "#2563eb".into(),
+                tags: vec!["P3".into()],
+                ..Default::default()
+            })
+            .unwrap();
+        let task = state
+            .vault
+            .create_project_task(
+                &proj.id,
+                filepass_vault::superapp::CreateProjectTaskReq {
+                    title: "M4 Multi-Worktree Task".into(),
+                    folder_uri: format!("local://{}", repo.to_string_lossy()),
+                    accountable_human_id: "owner@company.com".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        // 1. Smart Agent Matcher: on P3 task, cloud CLI blocked, local AI recommended #1
+        let recs = harness_runners::m4_innovations::recommend_agents_for_task(
+            &state,
+            &proj.id,
+            &task.id,
+            &[],
+        )
+        .unwrap();
+        assert!(recs.iter().find(|r| r.agent_id == "agent_claude_m4").map(|r| !r.allowed).unwrap_or(false));
+        assert!(recs[0].allowed && recs[0].recommended && recs[0].driver_kind == "local_loop");
+
+        // 2. Context Brief Pack includes SANDBOX_READONLY
+        let brief = harness_runners::m4_innovations::build_enriched_context_brief_pack(
+            &state,
+            &proj.id,
+            &task.id,
+            &harness_runners::m4_innovations::ContextBriefPackReq::default(),
+        )
+        .unwrap();
+        assert_eq!(brief.gov_passport_scope, "SANDBOX_READONLY");
+        assert!(brief.markdown.contains("SANDBOX_READONLY"));
+
+        // 3. Race & Consensus Mode (2 parallel local worktrees) + select winner
+        let race = harness_runners::m4_innovations::dispatch_race_mode(
+            &state,
+            &proj.id,
+            &task.id,
+            harness_runners::m4_innovations::RaceDispatchReq {
+                agent_ids: vec!["agent_ollama_m4".into(), "agent_ollama_m4b".into()],
+                classification_tags: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(race.candidates.len(), 2);
+        let winner_tid = race.candidates[0].thread_id.clone().unwrap();
+        let win_res = harness_runners::m4_innovations::select_race_winner(
+            &state,
+            &proj.id,
+            &task.id,
+            harness_runners::m4_innovations::SelectRaceWinnerReq {
+                winner_thread_id: winner_tid.clone(),
+                discard_losers: true,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(win_res.winner_thread.id, winner_tid);
+        assert_eq!(win_res.discarded_thread_ids.len(), 1);
+
+        // 4. Agent Pipeline Handoff (all local stages allowed on P3)
+        let pipe = harness_runners::m4_innovations::dispatch_pipeline_handoff(
+            &state,
+            &proj.id,
+            &task.id,
+            harness_runners::m4_innovations::DispatchPipelineReq {
+                stages: vec![
+                    harness_runners::m4_innovations::PipelineStageDto { name: "1. Plan".into(), agent_id: "agent_ollama_m4".into(), role: "plan".into() },
+                    harness_runners::m4_innovations::PipelineStageDto { name: "2. Build".into(), agent_id: "agent_ollama_m4b".into(), role: "build".into() },
+                    harness_runners::m4_innovations::PipelineStageDto { name: "3. Human Merge".into(), agent_id: "human_owner".into(), role: "merge".into() },
+                ],
+                classification_tags: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(pipe.stages.len(), 3);
+
+        // 5. E2EE XChaCha20-Poly1305 Relay export + resolve (200), tamper (403), duplicate CAS (409)
+        let esc = state
+            .vault
+            .create_escalation(filepass_vault::harness::CreateEscalationReq {
+                project_id: proj.id.clone(),
+                task_id: task.id.clone(),
+                category: "UX_PRODUCT_CHOICE".into(),
+                severity: "normal".into(),
+                question_title: "Web relay decision?".into(),
+                routed_to_user_id: "owner@company.com".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let snap = harness_runners::m4_innovations::export_e2ee_relay_snapshot(
+            &state, &proj.id, &task.id,
+        )
+        .await
+        .unwrap();
+        assert_eq!(snap.alg, "xchacha20-poly1305");
+        assert_eq!(snap.relay_infra_notice, filepass_vault::harness::HONEST_AMS1_INFRA_NOTICE);
+
+        let key = harness_runners::m4_innovations::relay_key_for_project(&state, &proj.id);
+        let dec_env = filepass_vault::harness::seal_harness_relay_envelope(
+            &key,
+            &proj.id,
+            &task.id,
+            "decision",
+            &serde_json::json!({
+                "escalation_id": esc.id,
+                "resolved_by_user_id": "owner@company.com",
+                "option_id": "approve",
+                "resolved_channel": "web"
+            }),
+        )
+        .unwrap();
+
+        let mut bad_env = dec_env.clone();
+        bad_env.ciphertext_hex = format!("00{}", &bad_env.ciphertext_hex[2..]);
+        let bad_res = harness_runners::m4_innovations::resolve_e2ee_relay_decision(
+            &state, &proj.id, &task.id, bad_env,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(bad_res.0, StatusCode::FORBIDDEN);
+
+        let ok_res = harness_runners::m4_innovations::resolve_e2ee_relay_decision(
+            &state, &proj.id, &task.id, dec_env.clone(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(ok_res["ok"], true);
+
+        let dup_res = harness_runners::m4_innovations::resolve_e2ee_relay_decision(
+            &state, &proj.id, &task.id, dec_env,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(dup_res.0, StatusCode::CONFLICT);
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

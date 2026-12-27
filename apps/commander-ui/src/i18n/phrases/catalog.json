@@ -2211,6 +2211,10 @@
     "Agent Marketplace",
     "AgentPass"
   ],
+  "Agent Pipeline Handoff": [
+    "Agent Pipeline Handoff",
+    "Core UI"
+  ],
   "Agent Preset": [
     "Agent Preset",
     "ClipPass"
@@ -5719,6 +5723,10 @@
     "Kontextus & Tudás",
     "AgentPass"
   ],
+  "Context Brief Pack": [
+    "Context Brief Pack",
+    "Core UI"
+  ],
   "Continuation started for pending & failed files!": [
     "Folytatás elindítva a megmaradt és hibás fájlokra!",
     "Core UI"
@@ -8118,6 +8126,10 @@
   "e.g. Work Google Drive / Synology SFTP": [
     "pl. Céges Google Drive / Synology SFTP",
     "CloudPass"
+  ],
+  "E2EE XChaCha20-Poly1305 relay · EU data center (Amsterdam / AMS-1), decoupled from Big-Tech providers": [
+    "E2EE XChaCha20-Poly1305 relé · EU adatközpontban (Amszterdam / AMS-1) futó, Big-Tech szolgáltatóktól függetlenített infrastruktúra",
+    "Core UI"
   ],
   "Early Alpha Terms accepted. Welcome to SkillPass Space!": [
     "Early Alpha ÁSZF elfogadva. Üdv a SkillPass Space-ben!",
@@ -16583,6 +16595,10 @@
     "Pipeline státusz:",
     "Core UI"
   ],
+  "Pipeline started": [
+    "Pipeline elindítva",
+    "Core UI"
+  ],
   "Pkarr URL": [
     "Pkarr URL",
     "Settings & Auth"
@@ -17519,6 +17535,14 @@
     "Qwen 2.5 Coder 14B · Lokális Ollama / MLX Profil",
     "SpaceDeck & Store"
   ],
+  "Race & Consensus (2–3 worktrees)": [
+    "Race & Consensus (2–3 worktree)",
+    "Core UI"
+  ],
+  "Race mode started": [
+    "Race mód elindítva",
+    "Core UI"
+  ],
   "RAG Rights": [
     "RAG Forrásnapló",
     "Core UI"
@@ -17701,6 +17725,10 @@
   ],
   "Recommended when you have a static IP (or do not use Mailgun IP Allowlist). If IP Allowlist is enabled, allowlist your own static IP in Mailgun.": [
     "Akkor ajánlott, ha fix IP-címed van (vagy nem használsz Mailgun IP Allowlistet). Bekapcsolt IP Allowlist esetén a saját fix IP-címedet kell engedélyezni a Mailgun felületén.",
+    "Core UI"
+  ],
+  "Recommended:": [
+    "Ajánlott:",
     "Core UI"
   ],
   "Reconciled": [
@@ -19103,6 +19131,10 @@
     "Mentés az AgentPass-ba",
     "SpaceDeck & Store"
   ],
+  "Save to BrainPass Memory": [
+    "Mentés BrainPass memóriába",
+    "Core UI"
+  ],
   "Save to ClipPass": [
     "Mentés ClipPass-ba",
     "ClipPass"
@@ -19173,6 +19205,10 @@
   ],
   "Saved to {0}": [
     "Elmentve ide: {0}",
+    "Core UI"
+  ],
+  "Saved to BrainPass memory": [
+    "Mentve a BrainPass memóriába",
     "Core UI"
   ],
   "Saved to local log: “{0}” → Support Ticket Project / SkillPass Space app": [

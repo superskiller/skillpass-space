@@ -1680,4 +1680,157 @@ mod tests {
         assert_eq!(swept[0].routed_to_user_id, "sub@test");
         assert!(swept[0].sla_due_at_ms > now_i64_ms());
     }
+
+    #[test]
+    fn e2ee_xchacha20_relay_envelope_roundtrip_and_tamper_rejection() {
+        let key = derive_harness_relay_key("daemon-secret-xyz", "prj_m4");
+        let payload = serde_json::json!({
+            "escalation_id": "esc_1",
+            "option_id": "approve",
+            "resolved_by_user_id": "lead@company.com"
+        });
+        let env = seal_harness_relay_envelope(&key, "prj_m4", "tsk_m4", "decision", &payload).unwrap();
+        assert_eq!(env.schema, "SP_HARNESS_E2EE_V1");
+        assert_eq!(env.alg, "xchacha20-poly1305");
+        assert_eq!(env.relay_infra_notice, HONEST_AMS1_INFRA_NOTICE);
+
+        let opened = open_harness_relay_envelope(&key, &env).unwrap();
+        assert_eq!(opened, payload);
+
+        // Wrong key rejected
+        let wrong_key = derive_harness_relay_key("wrong-secret", "prj_m4");
+        assert!(open_harness_relay_envelope(&wrong_key, &env).is_err());
+
+        // Tampered ciphertext rejected
+        let mut tampered = env.clone();
+        tampered.ciphertext_hex = format!("ff{}", &tampered.ciphertext_hex[2..]);
+        assert!(open_harness_relay_envelope(&key, &tampered).is_err());
+
+        // Tampered AAD rejected
+        let mut bad_aad = env;
+        bad_aad.aad = "wrong-aad".to_string();
+        assert!(open_harness_relay_envelope(&key, &bad_aad).is_err());
+    }
+}
+
+// =========================================================================
+// M4 E2EE XChaCha20-Poly1305 Relay Envelope (Pure Rust, AMS-1 Honest Notice)
+// =========================================================================
+
+pub const HONEST_AMS1_INFRA_NOTICE: &str =
+    "EU adatközpontban (Amszterdam / AMS-1) futó, Big-Tech szolgáltatóktól függetlenített infrastruktúra";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HarnessRelayEnvelopeDto {
+    pub schema: String,
+    pub alg: String,
+    pub relay_infra_notice: String,
+    pub project_id: String,
+    pub task_id: String,
+    pub envelope_kind: String,
+    pub nonce_hex: String,
+    pub ciphertext_hex: String,
+    pub aad: String,
+    pub blake3_commitment: String,
+    pub created_at_ms: i64,
+}
+
+pub fn derive_harness_relay_key(secret_material: &str, project_id: &str) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new_derive_key("skillpass.harness.e2ee_relay.v1");
+    hasher.update(secret_material.as_bytes());
+    hasher.update(b"|");
+    hasher.update(project_id.as_bytes());
+    *hasher.finalize().as_bytes()
+}
+
+pub fn seal_harness_relay_envelope(
+    key: &[u8; 32],
+    project_id: &str,
+    task_id: &str,
+    envelope_kind: &str,
+    payload: &serde_json::Value,
+) -> Result<HarnessRelayEnvelopeDto> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+
+    let aad = format!("SP_HARNESS_E2EE_V1|{project_id}|{task_id}|{envelope_kind}");
+    let plaintext = serde_json::to_vec(payload)?;
+    let mut nonce_bytes = [0u8; 24];
+    rand::rng().fill_bytes(&mut nonce_bytes);
+
+    let cipher = XChaCha20Poly1305::new(Key::from_slice(key));
+    let ciphertext = cipher
+        .encrypt(
+            XNonce::from_slice(&nonce_bytes),
+            Payload {
+                msg: &plaintext,
+                aad: aad.as_bytes(),
+            },
+        )
+        .map_err(|e| anyhow::anyhow!("XChaCha20-Poly1305 encrypt failed: {e}"))?;
+
+    let mut ch = blake3::Hasher::new();
+    ch.update(aad.as_bytes());
+    ch.update(&nonce_bytes);
+    ch.update(&ciphertext);
+    let commitment = ch.finalize().to_hex().to_string();
+
+    Ok(HarnessRelayEnvelopeDto {
+        schema: "SP_HARNESS_E2EE_V1".to_string(),
+        alg: "xchacha20-poly1305".to_string(),
+        relay_infra_notice: HONEST_AMS1_INFRA_NOTICE.to_string(),
+        project_id: project_id.to_string(),
+        task_id: task_id.to_string(),
+        envelope_kind: envelope_kind.to_string(),
+        nonce_hex: hex::encode(nonce_bytes),
+        ciphertext_hex: hex::encode(ciphertext),
+        aad,
+        blake3_commitment: commitment,
+        created_at_ms: now_i64_ms(),
+    })
+}
+
+pub fn open_harness_relay_envelope(
+    key: &[u8; 32],
+    env: &HarnessRelayEnvelopeDto,
+) -> Result<serde_json::Value> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+
+    if env.schema != "SP_HARNESS_E2EE_V1" || env.alg != "xchacha20-poly1305" {
+        bail!("Unsupported relay envelope schema/alg");
+    }
+    let expected_aad = format!(
+        "SP_HARNESS_E2EE_V1|{}|{}|{}",
+        env.project_id, env.task_id, env.envelope_kind
+    );
+    if env.aad != expected_aad {
+        bail!("Relay envelope AAD mismatch");
+    }
+    let nonce_bytes = hex::decode(&env.nonce_hex)?;
+    if nonce_bytes.len() != 24 {
+        bail!("Invalid XChaCha20 nonce length");
+    }
+    let ciphertext = hex::decode(&env.ciphertext_hex)?;
+
+    let mut ch = blake3::Hasher::new();
+    ch.update(env.aad.as_bytes());
+    ch.update(&nonce_bytes);
+    ch.update(&ciphertext);
+    let actual_commitment = ch.finalize().to_hex().to_string();
+    if actual_commitment != env.blake3_commitment {
+        bail!("Relay envelope BLAKE3 commitment mismatch");
+    }
+
+    let cipher = XChaCha20Poly1305::new(Key::from_slice(key));
+    let plaintext = cipher
+        .decrypt(
+            XNonce::from_slice(&nonce_bytes),
+            Payload {
+                msg: &ciphertext,
+                aad: env.aad.as_bytes(),
+            },
+        )
+        .map_err(|_| anyhow::anyhow!("XChaCha20-Poly1305 decrypt/auth failed"))?;
+    Ok(serde_json::from_slice(&plaintext)?)
 }

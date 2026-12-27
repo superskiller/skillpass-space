@@ -148,6 +148,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const [reviewerHumanId, setReviewerHumanId] = useState(task?.reviewer_human_id || "");
   const [reporterHumanId, setReporterHumanId] = useState(task?.reporter_human_id || "");
   const [harnessStatus, setHarnessStatus] = useState<TaskHarnessStatusDto | null>(null);
+  const [smartMatches, setSmartMatches] = useState<import("../types/api").AgentMatchRecommendationDto[]>([]);
+  const [briefPreview, setBriefPreview] = useState<string>("");
+  const [m4Status, setM4Status] = useState<string>("");
   const [dueDate, setDueDate] = useState(task?.due_date || "");
   const [description, setDescription] = useState(task?.description || "");
   const [descMode, setDescMode] = useState<"edit" | "preview">("edit");
@@ -211,6 +214,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         .getTaskHarnessStatus(project.id, task.id)
         .then((st) => {
           if (active) setHarnessStatus(st);
+        })
+        .catch(() => {
+          // ignore offline
+        });
+      void api
+        .getSmartAgentMatches(project.id, task.id)
+        .then((recs) => {
+          if (active) setSmartMatches(recs);
         })
         .catch(() => {
           // ignore offline
@@ -498,6 +509,67 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   placeholder={tr("pl. D1, P0, local_only, NDA, sector:uttv", "e.g. D1, P0, local_only, NDA, sector:uttv")}
                 />
               </div>
+              {task && (
+                <div className="task-modal-field" style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={async () => {
+                        setM4Status("");
+                        try {
+                          const pack = await api.buildContextBriefPack(project.id, task.id);
+                          setBriefPreview(pack.markdown);
+                        } catch (e) {
+                          setM4Status(e instanceof Error ? e.message : String(e));
+                        }
+                      }}
+                    >
+                      {tr("Context Brief Pack", "Context Brief Pack")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      disabled={agents.length < 2}
+                      onClick={async () => {
+                        setM4Status("");
+                        try {
+                          const ids = agents.slice(0, Math.min(3, agents.length)).map((a) => a.id);
+                          const res = await api.dispatchRaceMode(project.id, task.id, { agent_ids: ids });
+                          setM4Status(`${tr("Race mód elindítva", "Race mode started")} (${res.candidates.length})`);
+                          onDispatchedToAgent?.();
+                        } catch (e) {
+                          setM4Status(e instanceof Error ? e.message : String(e));
+                        }
+                      }}
+                    >
+                      {tr("Race & Consensus (2–3 worktree)", "Race & Consensus (2–3 worktrees)")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={async () => {
+                        setM4Status("");
+                        try {
+                          const res = await api.dispatchPipelineHandoff(project.id, task.id, {});
+                          setM4Status(`${tr("Pipeline elindítva", "Pipeline started")} (${res.stages.length})`);
+                          onDispatchedToAgent?.();
+                        } catch (e) {
+                          setM4Status(e instanceof Error ? e.message : String(e));
+                        }
+                      }}
+                    >
+                      {tr("Agent Pipeline Handoff", "Agent Pipeline Handoff")}
+                    </button>
+                  </div>
+                  {m4Status && <span style={{ fontSize: 11, opacity: 0.85 }}>{m4Status}</span>}
+                  {briefPreview && (
+                    <pre style={{ margin: 0, maxHeight: 160, overflow: "auto", fontSize: 11, padding: 8, borderRadius: 8, background: "var(--surface-muted, rgba(148,163,184,0.12))", whiteSpace: "pre-wrap" }}>
+                      {briefPreview}
+                    </pre>
+                  )}
+                </div>
+              )}
             </div>
           </AdvancedDisclosure>
 
@@ -1033,6 +1105,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       </option>
                     ))}
                   </select>
+                  {smartMatches.find((m) => m.recommended) && (
+                    <span className="pill-badge primary" style={{ fontSize: 11 }}>
+                      {tr("Ajánlott:", "Recommended:")} {smartMatches.find((m) => m.recommended)?.agent_name}
+                    </span>
+                  )}
                   {(() => {
                     const picked = agents.find((a) => a.id === selectedAgentId);
                     if (!picked) return null;

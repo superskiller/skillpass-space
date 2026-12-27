@@ -214,6 +214,28 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({
           type="button"
           className="btn-sm"
           disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setErrorMsg("");
+            setOkMsg("");
+            try {
+              const res = await api.savePostTaskBrainMemory(projectId, taskId);
+              setOkMsg(
+                `${tr("Mentve a BrainPass memóriába", "Saved to BrainPass memory")} (${res.inherited_gov_tags.join(", ")})`
+              );
+            } catch (e) {
+              setErrorMsg(e instanceof Error ? e.message : String(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <ShieldCheck size={13} /> {tr("Mentés BrainPass memóriába", "Save to BrainPass Memory")}
+        </button>
+        <button
+          type="button"
+          className="btn-sm"
+          disabled={busy}
           onClick={() => setShowChangesInput((v) => !v)}
         >
           <MessageSquarePlus size={13} /> {tr("Módosítás kérése", "Request Changes")}
@@ -223,6 +245,12 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({
         </button>
       </div>
 
+      <div style={{ fontSize: 10.5, opacity: 0.72 }}>
+        {tr(
+          "E2EE XChaCha20-Poly1305 relé · EU adatközpontban (Amszterdam / AMS-1) futó, Big-Tech szolgáltatóktól függetlenített infrastruktúra",
+          "E2EE XChaCha20-Poly1305 relay · EU data center (Amsterdam / AMS-1), decoupled from Big-Tech providers"
+        )}
+      </div>
       {showChangesInput && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <textarea
