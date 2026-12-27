@@ -138,7 +138,13 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <Bot size={14} />
           <strong style={{ fontSize: 13 }}>{tr("Elvégzési nyugta & Worktree", "Completion Receipt & Worktree")}</strong>
-          <span className="pill-badge primary">{thread.driver_kind}</span>
+          <span className="pill-badge primary">
+            {thread.driver_kind === "local_loop"
+              ? tr("Local ReAct · 0-GPU Pause", "Local ReAct · 0-GPU Pause")
+              : thread.driver_kind === "acp"
+                ? tr("ACP Stdio", "ACP Stdio")
+                : thread.driver_kind}
+          </span>
           <span className="pill-badge" title={tr("EU AI Act 50. cikk", "EU AI Act Art. 50")}>
             <ShieldCheck size={11} /> {tr("AI-által generált (Art. 50)", "AI-generated (Art. 50)")}
           </span>

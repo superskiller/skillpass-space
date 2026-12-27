@@ -40,6 +40,38 @@ pub struct WorktreeSanitizeReport {
     pub redacted_files: Vec<String>,
     pub secrets_redacted_count: usize,
     pub pii_tokens_count: usize,
+    #[serde(default)]
+    pub prompt_pii_tokens: usize,
+    #[serde(default)]
+    pub prompt_secrets_redacted: usize,
+}
+
+/// Applies `AnonimPass` (`full_anonim` on `D2+`/`P1+`, default secret redaction on `D0-D1`)
+/// to any task brief before it leaves for an external cloud CLI (`Codex`, `Claude Code`, `Antigravity`, `ACP`).
+pub fn redact_brief_for_cloud_cli(
+    vault: &VaultManager,
+    task_id: &str,
+    brief: &str,
+    d_level: u8,
+    p_level: u8,
+) -> (String, usize, usize) {
+    let policy = if d_level >= 2 || p_level >= 1 {
+        PiiRedactionPolicy::full_anonim()
+    } else {
+        PiiRedactionPolicy::default()
+    };
+    match vault.redact_for_ai(brief, &policy, Some(task_id)) {
+        Ok(res) => (res.redacted_text, res.pii_tokens_count, res.secrets_redacted_count),
+        Err(_) => (brief.to_string(), 0, 0),
+    }
+}
+
+/// Rehydrates `AnonimPass` tokens locally after receiving output from a cloud CLI.
+#[allow(dead_code)]
+pub fn rehydrate_harness_text(vault: &VaultManager, task_id: &str, text: &str) -> String {
+    vault
+        .rehydrate_from_ai(text, None, Some(task_id))
+        .unwrap_or_else(|_| text.to_string())
 }
 
 fn canonical_provider_key(agent_provider: &str, kind: HarnessKind) -> &'static str {
@@ -591,5 +623,21 @@ mod tests {
         assert!(wt.join("README.md").exists());
         assert!(rep.removed_paths.len() >= 4);
         let _ = std::fs::remove_dir_all(&wt);
+    }
+
+    #[test]
+    fn anonimpass_redacts_d2_brief_and_rehydrates_locally() {
+        let vault = test_vault();
+        let _ = vault.init("test-passphrase-123").unwrap();
+        let raw = "Contact Dr. Nagy Anna at anna.nagy@example.hu, phone +36 30 555 1234, key sk-1234567890abcdefghijklmnop.";
+        let (redacted, pii_count, secret_count) =
+            redact_brief_for_cloud_cli(&vault, "tsk_anon_m3", raw, 2, 1);
+        assert!(pii_count > 0 || secret_count > 0, "Expected redaction on D2/P1 brief");
+        assert!(!redacted.contains("anna.nagy@example.hu"), "Email must be redacted: {redacted}");
+        assert!(!redacted.contains("sk-1234567890abcdefghijklmnop"), "Secret must be redacted: {redacted}");
+
+        let restored = rehydrate_harness_text(&vault, "tsk_anon_m3", &redacted);
+        assert!(restored.contains("anna.nagy@example.hu"), "Email should rehydrate locally: {restored}");
+        assert!(!restored.contains("sk-1234567890abcdefghijklmnop"), "Secrets remain irreversibly redacted");
     }
 }

@@ -1033,6 +1033,25 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       </option>
                     ))}
                   </select>
+                  {(() => {
+                    const picked = agents.find((a) => a.id === selectedAgentId);
+                    if (!picked) return null;
+                    const prov = (picked.provider || "").toLowerCase();
+                    const aid = (picked.id || "").toLowerCase();
+                    const isLocalAi =
+                      ["ollama", "mlx", "lmstudio", "llamacpp", "local", "genesis"].some((k) =>
+                        prov.includes(k) || aid.includes(k)
+                      );
+                    return isLocalAi ? (
+                      <span className="pill-badge ok" style={{ fontSize: 11 }}>
+                        {tr("100% Lokális · 0 $ · P3/P4 OK", "100% Local · $0 · P3/P4 OK")}
+                      </span>
+                    ) : (
+                      <span className="pill-badge" style={{ fontSize: 11 }}>
+                        {tr("BYO CLI · AnonimPass + L-3", "BYO CLI · AnonimPass + L-3")}
+                      </span>
+                    );
+                  })()}
                   <button
                     type="button"
                     className="btn-sm"
@@ -1042,15 +1061,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       const picked = agents.find((a) => a.id === selectedAgentId);
                       const prov = (picked?.provider || "").toLowerCase();
                       const aid = (picked?.id || "").toLowerCase();
-                      const isExternalCli =
-                        prov.includes("codex") ||
-                        prov.includes("openai") ||
-                        prov.includes("claude") ||
-                        prov.includes("anthropic") ||
-                        prov.includes("antigravity") ||
-                        aid.includes("codex") ||
-                        aid.includes("claude") ||
-                        aid.includes("antigravity");
+                      const isLocalAi =
+                        ["ollama", "mlx", "lmstudio", "llamacpp", "local", "genesis"].some((k) =>
+                          prov.includes(k) || aid.includes(k)
+                        );
+                      const isExternalCli = !isLocalAi;
                       if (isExternalCli && storeManaged) {
                         setDispatchError(
                           tr(
@@ -1067,32 +1082,21 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       setDispatchingAgent(true);
                       setDispatchError("");
                       try {
-                        if (isExternalCli) {
-                          const dodCommands = dodCommandsText
-                            .split(/[,\n]+/)
-                            .map((s) => s.trim())
-                            .filter(Boolean);
-                          const classificationTags = classTagsText
-                            .split(/[,\n]+/)
-                            .map((s) => s.trim())
-                            .filter(Boolean);
-                          await api.dispatchTaskHarness(project.id, task.id, {
-                            agent_id: selectedAgentId,
-                            prompt: `${title}\n\n${description}`.trim(),
-                            dod_commands: dodCommands,
-                            classification_tags: classificationTags,
-                            byo_cli_acknowledged: true,
-                          });
-                        } else {
-                          await api.dispatchAgentSession({
-                            agent_id: selectedAgentId,
-                            project_id: project.id,
-                            task_id: task.id,
-                            title: trf("Feladat: {0}", "Task: {0}", [title]),
-                            prompt: `${title}\n\n${description}\n\n${tr("Mappa:", "Folder:")} ${folderUri || tr("nincs", "none")}`.trim(),
-                            execute_live: true,
-                          });
-                        }
+                        const dodCommands = dodCommandsText
+                          .split(/[,\n]+/)
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        const classificationTags = classTagsText
+                          .split(/[,\n]+/)
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        await api.dispatchTaskHarness(project.id, task.id, {
+                          agent_id: selectedAgentId,
+                          prompt: `${title}\n\n${description}`.trim(),
+                          dod_commands: dodCommands,
+                          classification_tags: classificationTags,
+                          byo_cli_acknowledged: isExternalCli,
+                        });
                         onDispatchedToAgent?.();
                         onClose();
                       } catch (e) {

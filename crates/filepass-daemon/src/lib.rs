@@ -16877,4 +16877,267 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[tokio::test]
+    async fn harness_m3_local_loop_offline_react_pause_resume_and_dod() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        let turn = Arc::new(AtomicUsize::new(0));
+        let saw_resume_decision = Arc::new(AtomicBool::new(false));
+        let turn_c = turn.clone();
+        let saw_c = saw_resume_decision.clone();
+
+        let mock_app = axum::Router::new().route(
+            "/v1/chat/completions",
+            post(move |axum::Json(body): axum::Json<serde_json::Value>| {
+                let t = turn_c.clone();
+                let s = saw_c.clone();
+                async move {
+                    let step = t.fetch_add(1, Ordering::SeqCst);
+                    let resp = match step {
+                        0 => serde_json::json!({
+                            "choices": [{
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "",
+                                    "tool_calls": [{
+                                        "id": "call_write_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "write_file",
+                                            "arguments": serde_json::json!({
+                                                "path": "offline_artifact.txt",
+                                                "content": "offline local react ok\n"
+                                            }).to_string()
+                                        }
+                                    }]
+                                }
+                            }],
+                            "usage": { "prompt_tokens": 50, "completion_tokens": 20 }
+                        }),
+                        1 => serde_json::json!({
+                            "choices": [{
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "",
+                                    "tool_calls": [{
+                                        "id": "call_esc_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "escalate_question",
+                                            "arguments": serde_json::json!({
+                                                "category": "REQUIREMENT_AMBIGUITY",
+                                                "severity": "normal",
+                                                "question_title": "Confirm offline artifact?",
+                                                "context_summary": "Ready to verify",
+                                                "blocking": true
+                                            }).to_string()
+                                        }
+                                    }]
+                                }
+                            }],
+                            "usage": { "prompt_tokens": 60, "completion_tokens": 15 }
+                        }),
+                        2 => {
+                            let body_str = body.to_string();
+                            if body_str.contains("Human decision resolved") {
+                                s.store(true, Ordering::SeqCst);
+                            }
+                            serde_json::json!({
+                                "choices": [{
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "",
+                                        "tool_calls": [{
+                                            "id": "call_cmd_1",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "run_command",
+                                                "arguments": serde_json::json!({ "command": "exit 0" }).to_string()
+                                            }
+                                        }]
+                                    }
+                                }]
+                            })
+                        }
+                        _ => serde_json::json!({
+                            "choices": [{
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "",
+                                    "tool_calls": [{
+                                        "id": "call_done_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "complete_task",
+                                            "arguments": serde_json::json!({
+                                                "summary": "Offline artifact complete",
+                                                "deliverables": ["offline_artifact.txt"],
+                                                "verification_commands_run": ["exit 0"]
+                                            }).to_string()
+                                        }
+                                    }]
+                                }
+                            }]
+                        }),
+                    };
+                    axum::Json(resp)
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mock_srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, mock_app).await;
+        });
+
+        let dir = std::env::temp_dir().join(format!(
+            "sp_m3_local_{}",
+            generate_session_token().chars().take(12).collect::<String>()
+        ));
+        let wt_dir = dir.join("worktree");
+        fs::create_dir_all(&wt_dir).unwrap();
+        let cfg = DaemonConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            token: "admin-secret".into(),
+            static_dir: None,
+            locales_dir: dir.join("locales"),
+            workspaces_dir: dir.join("workspaces"),
+            vault_dir: dir.join("vault"),
+            snapshots_dir: dir.join("snapshots"),
+            update_repo: "superskiller/skillpass-space".into(),
+            enable_sync: false,
+            use_memory_token_store: true,
+        };
+        let state = StandaloneMcpServer::open(&cfg).state;
+        let proj = state
+            .vault
+            .create_project(filepass_vault::superapp::CreateProjectReq {
+                name: "P3 Offline Project".into(),
+                color: "#2563eb".into(),
+                tags: vec!["P3".into(), "local_only".into()],
+                ..Default::default()
+            })
+            .unwrap();
+        let task = state
+            .vault
+            .create_project_task(
+                &proj.id,
+                filepass_vault::superapp::CreateProjectTaskReq {
+                    title: "Generate offline artifact".into(),
+                    assignee_kind: "agent".into(),
+                    executor_agent_id: "agent_ollama_local".into(),
+                    accountable_human_id: "owner@company.com".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        // P3/P4 + local_only MUST be allowed on LocalLoop!
+        let gate = harness_runners::sanitize::evaluate_external_cli_gate(
+            &state.vault,
+            &proj,
+            &task,
+            harness_runners::HarnessKind::LocalLoop,
+            "ollama",
+            &[],
+            true,
+        );
+        assert!(gate.allowed, "LocalLoop must be permitted on P3/P4 + local_only + Store build");
+
+        let thread = state
+            .vault
+            .upsert_harness_thread(filepass_vault::harness::UpsertHarnessThreadReq {
+                task_id: task.id.clone(),
+                project_id: proj.id.clone(),
+                agent_id: "agent_ollama_local".into(),
+                driver_kind: "local_loop".into(),
+                worktree_path: Some(wt_dir.to_string_lossy().to_string()),
+                run_state: "running".into(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let cp = harness_runners::local_loop::LocalLoopCheckpoint {
+            endpoint_url: format!("http://{addr}"),
+            model_name: "qwen3-coder".into(),
+            provider: "ollama".into(),
+            messages: vec![
+                serde_json::json!({ "role": "system", "content": "sys" }),
+                serde_json::json!({ "role": "user", "content": "create offline_artifact.txt" }),
+            ],
+            step_index: 0,
+            max_steps: 10,
+            dod_commands: vec!["exit 0".into()],
+            dod_required_files: vec!["offline_artifact.txt".into()],
+            worktree_path: wt_dir.to_string_lossy().to_string(),
+            worktree_branch: None,
+            project_id: proj.id.clone(),
+            task_id: task.id.clone(),
+            thread_id: thread.id.clone(),
+            agent_id: "agent_ollama_local".into(),
+            spill_base_dir: dir.to_string_lossy().to_string(),
+        };
+
+        // Run until 0-GPU pause!
+        let res1 = harness_runners::local_loop::run_local_react_loop(state.clone(), cp)
+            .await
+            .unwrap();
+        assert_eq!(res1, "awaiting_human");
+        assert!(wt_dir.join("offline_artifact.txt").is_file());
+
+        let paused = state.vault.get_latest_harness_thread(&task.id).unwrap().unwrap();
+        assert_eq!(paused.run_state, "awaiting_human");
+        assert!(paused.checkpoint_json.as_deref().unwrap_or("").contains("offline_artifact.txt"));
+
+        // Resolve escalation via CAS and resume via resume_task_driver
+        let escs = state
+            .vault
+            .list_escalations(None, Some(&proj.id), Some(&task.id), Some("pending"))
+            .unwrap();
+        assert_eq!(escs.len(), 1);
+        let _ = state
+            .vault
+            .resolve_escalation_cas(
+                &escs[0].id,
+                filepass_vault::harness::ResolveEscalationReq {
+                    resolved_by_user_id: "owner@company.com".into(),
+                    option_id: Some("approve".into()),
+                    resolved_channel: "projectpass".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let resumed = harness_runners::resume_task_driver(
+            &state,
+            &task.id,
+            harness_runners::EscalationResolutionPayload {
+                escalation_id: escs[0].id.clone(),
+                option_id: Some("approve".into()),
+                free_text: Some("Proceed".into()),
+                answer_json: None,
+                resolved_by_user_id: "owner@company.com".into(),
+                resolved_channel: "projectpass".into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(resumed);
+
+        let mut reached_review = false;
+        for _ in 0..40 {
+            let th = state.vault.get_latest_harness_thread(&task.id).unwrap().unwrap();
+            if th.run_state == "in_review" {
+                reached_review = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert!(reached_review, "Expected LocalAgentLoopDriver to complete into in_review");
+        assert!(saw_resume_decision.load(Ordering::SeqCst));
+
+        mock_srv.abort();
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -5279,6 +5279,8 @@ export interface WorktreeSanitizeReportDto {
   redacted_files: string[];
   secrets_redacted_count: number;
   pii_tokens_count: number;
+  prompt_pii_tokens?: number;
+  prompt_secrets_redacted?: number;
 }
 
 export interface DispatchHarnessResultDto {

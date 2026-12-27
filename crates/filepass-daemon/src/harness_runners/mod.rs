@@ -3,10 +3,12 @@
 //! All external CLI execution, HTTP/Connect requests, and Git worktree operations
 //! stay strictly inside `filepass-daemon` (never exposed to browser/WebView).
 
+pub mod acp;
 pub mod antigravity;
 pub mod claude_code;
 pub mod codex;
 pub mod dod_verifier;
+pub mod local_loop;
 pub mod sanitize;
 pub mod worktree;
 
@@ -77,7 +79,10 @@ impl HarnessKind {
     pub fn is_external_cloud_cli(&self) -> bool {
         matches!(
             self,
-            HarnessKind::Codex | HarnessKind::ClaudeCode | HarnessKind::Antigravity
+            HarnessKind::Codex
+                | HarnessKind::ClaudeCode
+                | HarnessKind::Antigravity
+                | HarnessKind::Acp
         )
     }
 }
@@ -102,6 +107,8 @@ pub struct HarnessLaunchContext {
     pub agent_name: String,
     pub agent_provider: String,
     pub agent_model: String,
+    #[serde(default)]
+    pub endpoint_url: String,
     pub prompt: String,
     pub brief_pack: String,
     pub worktree_path: PathBuf,
@@ -305,7 +312,8 @@ pub fn build_driver(kind: HarnessKind, state: Option<AppState>) -> Box<dyn Harne
         HarnessKind::Codex => Box::new(codex::CodexDriver::new(state)),
         HarnessKind::ClaudeCode => Box::new(claude_code::ClaudeCodeDriver::new(state)),
         HarnessKind::Antigravity => Box::new(antigravity::AntigravityDriver::new(state)),
-        _ => Box::new(codex::CodexDriver::new(state)),
+        HarnessKind::LocalLoop => Box::new(local_loop::LocalAgentLoopDriver::new(state)),
+        HarnessKind::Acp => Box::new(acp::AcpUniversalDriver::new(state)),
     }
 }
 
@@ -320,14 +328,20 @@ pub async fn drivers_health_summary(state: &AppState) -> Vec<DriverHealth> {
     let mut agy_h = antigravity::AntigravityDriver::new(Some(state.clone()))
         .health_check()
         .await;
+    let local_h = local_loop::LocalAgentLoopDriver::new(Some(state.clone()))
+        .health_check()
+        .await;
+    let mut acp_h = acp::AcpUniversalDriver::new(Some(state.clone()))
+        .health_check()
+        .await;
     if store_restricted {
-        for h in [&mut codex_h, &mut claude_h, &mut agy_h] {
+        for h in [&mut codex_h, &mut claude_h, &mut agy_h, &mut acp_h] {
             h.available = false;
             h.store_restricted = true;
             h.note = "Disabled in Store-managed build (external host CLI restricted).".to_string();
         }
     }
-    vec![codex_h, claude_h, agy_h]
+    vec![codex_h, claude_h, agy_h, local_h, acp_h]
 }
 
 pub fn resolve_binary(env_override: &str, default_name: &str) -> Option<PathBuf> {
@@ -463,6 +477,8 @@ pub async fn dispatch_task_harness(
         Some(ref ov) if ov == "codex" => HarnessKind::Codex,
         Some(ref ov) if ov == "claude_code" || ov == "claude" => HarnessKind::ClaudeCode,
         Some(ref ov) if ov == "antigravity" || ov == "agy" => HarnessKind::Antigravity,
+        Some(ref ov) if ov == "local_loop" || ov == "local" => HarnessKind::LocalLoop,
+        Some(ref ov) if ov == "acp" => HarnessKind::Acp,
         _ => HarnessKind::from_agent(&agent.provider, &agent.id),
     };
 
@@ -533,7 +549,7 @@ pub async fn dispatch_task_harness(
     let tid_san = task_id.to_string();
     let d_lvl = gate.d_level;
     let p_lvl = gate.p_level;
-    let sanitize_report = if kind.is_external_cloud_cli() {
+    let mut sanitize_report = if kind.is_external_cloud_cli() {
         tokio::task::spawn_blocking(move || {
             sanitize::sanitize_worktree_for_external_cli(&v_san, &wt_san, &tid_san, d_lvl, p_lvl)
         })
@@ -579,7 +595,7 @@ pub async fn dispatch_task_harness(
     } else {
         format!("{}\n\n{}", task.title, task.description).trim().to_string()
     };
-    let brief_pack = build_context_brief_pack(
+    let raw_brief_pack = build_context_brief_pack(
         &project.name,
         &task.title,
         &effective_prompt,
@@ -588,6 +604,35 @@ pub async fn dispatch_task_harness(
         &gate.detected_tags,
         &workspace.worktree_path,
     );
+    let brief_pack = if kind.is_external_cloud_cli() {
+        let v_an = state.vault.clone();
+        let tid_an = task_id.to_string();
+        let raw_b = raw_brief_pack.clone();
+        let (redacted_brief, pii_tok, sec_tok) = tokio::task::spawn_blocking(move || {
+            sanitize::redact_brief_for_cloud_cli(&v_an, &tid_an, &raw_b, d_lvl, p_lvl)
+        })
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        sanitize_report.prompt_pii_tokens = pii_tok;
+        sanitize_report.prompt_secrets_redacted = sec_tok;
+        if pii_tok > 0 || sec_tok > 0 {
+            record_audit_event(
+                state,
+                "harness.anonim_brief_redacted",
+                task_id,
+                json!({
+                    "project_id": project_id,
+                    "driver_kind": kind.as_str(),
+                    "prompt_pii_tokens": pii_tok,
+                    "prompt_secrets_redacted": sec_tok,
+                }),
+            )
+            .await;
+        }
+        redacted_brief
+    } else {
+        raw_brief_pack
+    };
 
     // Record initial thread row
     let v_th = state.vault.clone();
@@ -646,6 +691,7 @@ pub async fn dispatch_task_harness(
         agent_name: agent.name.clone(),
         agent_provider: agent.provider.clone(),
         agent_model: agent.model_name.clone(),
+        endpoint_url: agent.endpoint_url.clone(),
         prompt: effective_prompt,
         brief_pack,
         worktree_path: workspace.worktree_path.clone(),
@@ -757,6 +803,8 @@ pub async fn resume_task_driver(
             "codex" => HarnessKind::Codex,
             "claude_code" => HarnessKind::ClaudeCode,
             "antigravity" => HarnessKind::Antigravity,
+            "local_loop" => HarnessKind::LocalLoop,
+            "acp" => HarnessKind::Acp,
             _ => return Ok(false),
         };
         let Some(wt) = thread.worktree_path.as_deref().filter(|s| !s.is_empty()) else {

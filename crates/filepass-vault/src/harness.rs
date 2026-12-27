@@ -1257,6 +1257,28 @@ impl VaultManager {
         Ok(())
     }
 
+    pub fn update_harness_thread_checkpoint(
+        &self,
+        thread_id: &str,
+        checkpoint_json: Option<&str>,
+        run_state: Option<&str>,
+    ) -> Result<()> {
+        let now = now_i64_ms();
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Some(st) = run_state {
+            conn.execute(
+                "UPDATE agent_harness_threads SET checkpoint_json = ?1, run_state = ?2, updated_at_ms = ?3 WHERE id = ?4",
+                params![checkpoint_json, st, now, thread_id.trim()],
+            )?;
+        } else {
+            conn.execute(
+                "UPDATE agent_harness_threads SET checkpoint_json = ?1, updated_at_ms = ?2 WHERE id = ?3",
+                params![checkpoint_json, now, thread_id.trim()],
+            )?;
+        }
+        Ok(())
+    }
+
     pub fn update_harness_thread_usage(
         &self,
         thread_id: &str,

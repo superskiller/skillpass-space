@@ -240,7 +240,7 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
             ]
           : [];
     return {
-      appVersion: updateStatus?.current_version || "2.53.0",
+      appVersion: updateStatus?.current_version || "2.54.0",
       activeModule: activeApp || "dashboard",
       osName: monitorSnap?.os_name,
       osVersion: monitorSnap?.os_version,

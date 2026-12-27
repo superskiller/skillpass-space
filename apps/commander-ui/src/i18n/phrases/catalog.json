@@ -1323,6 +1323,10 @@
     "Teljesen anonim, Zero-PII gép- és sebességstatisztika a szoftver fejlesztéséhez. Soha nem küldünk hostnevet, IP-címet, felhasználónevet vagy fájlnevet.",
     "Settings & Auth"
   ],
+  "100% Local · $0 · P3/P4 OK": [
+    "100% Lokális · 0 $ · P3/P4 OK",
+    "Core UI"
+  ],
   "100% local processing": [
     "100% lokális feldolgozás",
     "Core UI"
@@ -1722,6 +1726,10 @@
   "Accountable human owner (A)": [
     "Elszámoltatható emberi felelős (A)",
     "ProjectPass"
+  ],
+  "ACP Stdio": [
+    "ACP Stdio",
+    "Core UI"
   ],
   "Act as Role: {0}": [
     "Szerepkör teszt: {0}",
@@ -4178,6 +4186,10 @@
   "By type": [
     "Típus szerint",
     "ContactsPass"
+  ],
+  "BYO CLI · AnonimPass + L-3": [
+    "BYO CLI · AnonimPass + L-3",
+    "Core UI"
   ],
   "BYO CLI Account Hygiene Notice": [
     "BYO CLI Fiókhigiénia nyilatkozat",
@@ -12406,6 +12418,10 @@
   "Local profile": [
     "Helyi profil",
     "TalkPass & AI"
+  ],
+  "Local ReAct · 0-GPU Pause": [
+    "Local ReAct · 0-GPU Pause",
+    "Core UI"
   ],
   "Local Rollback Archive": [
     "Helyi Visszaállási Pontok",
@@ -22274,10 +22290,6 @@
   "Task updated.": [
     "Feladat frissítve.",
     "ProjectPass"
-  ],
-  "Task: {0}": [
-    "Feladat: {0}",
-    "Core UI"
   ],
   "tasks": [
     "feladat",
