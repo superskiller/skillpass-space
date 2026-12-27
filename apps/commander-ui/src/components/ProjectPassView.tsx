@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localizeBuiltinProjectName } from "../i18n/builtinNames";
 import {
+  AlertTriangle,
   ArrowLeft,
   Bot,
   Brain,
@@ -51,11 +52,13 @@ import type {
   NoteDto,
   ProjectDto,
   ProjectTaskDto,
+  ProjectTaskEscalationDto,
   SignPassEnvelopeSummaryDto,
   VolumeInfo,
 } from "../types/api";
 import { SharedMarkdownPreview } from "../utils/markdown";
 import { ModuleSkeleton } from "./ModuleSkeleton";
+import { InteractiveDecisionCard, notifyEscalationsChanged } from "./InteractiveDecisionCard";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { FolderPickerModal } from "./FolderPickerModal";
 import {
@@ -147,6 +150,9 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const [pendingApprovals, setPendingApprovals] = useState<AgentApprovalRequestDto[]>(
     () => initialCache?.pendingApprovals ?? []
   );
+  const [escalations, setEscalations] = useState<ProjectTaskEscalationDto[]>([]);
+  const [taskAssigneeKind, setTaskAssigneeKind] = useState<"human" | "agent">("human");
+  const [taskExecutorAgentId, setTaskExecutorAgentId] = useState("");
   const [signpassSummaries, setSignpassSummaries] = useState<Record<string, SignPassEnvelopeSummaryDto>>({});
   const [agentSelectId, setAgentSelectId] = useState(() => initialCache?.agents?.[0]?.id ?? "");
   const [agentPrompt, setAgentPrompt] = useState("");
@@ -242,7 +248,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const loadAll = useCallback(async () => {
     if (!hasCacheRef.current) setLoading(true);
     try {
-      const [prjs, nts, cnts, drvs, vols, ags, sess, gov, sigSums] = await Promise.all([
+      const [prjs, nts, cnts, drvs, vols, ags, sess, gov, sigSums, escRows] = await Promise.all([
         api.listProjects(),
         api.listNotes().catch(() => [] as NoteDto[]),
         api.listContacts().catch(() => [] as ContactDto[]),
@@ -252,6 +258,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         api.listAgentSessions().catch(() => [] as AgentSessionDto[]),
         api.getAgentGovernance().catch(() => null),
         api.signpassSummary().catch(() => [] as SignPassEnvelopeSummaryDto[]),
+        api.listMyEscalations({ status: "pending", include_all: true }).catch(() => [] as ProjectTaskEscalationDto[]),
       ]);
       const sumMap: Record<string, SignPassEnvelopeSummaryDto> = {};
       for (const s of sigSums) {
@@ -267,6 +274,7 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
       setAgents(ags);
       setAgentSessions(sess);
       setPendingApprovals(approvals);
+      setEscalations(Array.isArray(escRows) ? escRows : []);
       hasCacheRef.current = true;
       writeViewCache("projectpass_v1", {
         projects: prjs,
@@ -295,6 +303,16 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
 
   useEffect(() => {
     loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    const onEsc = () => {
+      void loadAll();
+    };
+    window.addEventListener("skillpass:escalations-changed", onEsc);
+    return () => {
+      window.removeEventListener("skillpass:escalations-changed", onEsc);
+    };
   }, [loadAll]);
 
   useEffect(() => {
@@ -664,7 +682,13 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
         board_id: targetBoard?.id || "default",
         status: targetBoard?.columns[0]?.id || "todo",
         priority: taskPriority,
-        assignee: taskAssignee,
+        assignee:
+          taskAssigneeKind === "agent"
+            ? agents.find((a) => a.id === taskExecutorAgentId)?.name || taskExecutorAgentId
+            : taskAssignee,
+        assignee_kind: taskAssigneeKind,
+        executor_agent_id: taskAssigneeKind === "agent" ? taskExecutorAgentId : "",
+        accountable_human_id: taskAssignee || activeProject.owner_email || "owner",
         due_date: taskDue,
       });
       setProjects((prev) =>
@@ -1705,13 +1729,28 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                         <option value="urgent">{tr("Sürgős", "Urgent")}</option>
                       </select>
                       <select
-                        value={taskAssignee}
-                        onChange={(e) => setTaskAssignee(e.target.value)}
+                        value={taskAssigneeKind === "agent" ? `agent:${taskExecutorAgentId}` : taskAssignee}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v.startsWith("agent:")) {
+                            setTaskAssigneeKind("agent");
+                            setTaskExecutorAgentId(v.slice("agent:".length));
+                          } else {
+                            setTaskAssigneeKind("human");
+                            setTaskExecutorAgentId("");
+                            setTaskAssignee(v);
+                          }
+                        }}
                       >
-                        <option value="">{tr("Felelős…", "Assignee…")}</option>
+                        <option value="">{tr("Kiosztás (ember / agent)…", "Assign (human / agent)…")}</option>
                         {contacts.map((c) => (
                           <option key={c.id} value={c.name}>
                             {c.name}
+                          </option>
+                        ))}
+                        {agents.map((ag) => (
+                          <option key={ag.id} value={`agent:${ag.id}`}>
+                            {ag.name} ({tr("AI Agent", "AI Agent")})
                           </option>
                         ))}
                       </select>
@@ -1749,11 +1788,63 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                   </button>
                 </form>
 
+                {escalations.length > 0 && (
+                  <div className="sp-esc-strip" data-testid="projectpass-my-escalations">
+                    <div className="sp-esc-strip-head">
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                        <AlertTriangle size={14} color="#d97706" />
+                        <strong>{tr("Saját Döntéseim", "My Escalations")}</strong>
+                        <span className="pill-badge warn">{escalations.length}</span>
+                      </div>
+                      <span className="muted-sm">
+                        {tr(
+                          "A válaszod atomikusan zárolódik és azonnal folytatja az agent munkamenetét.",
+                          "Your decision locks atomically and immediately resumes the agent session."
+                        )}
+                      </span>
+                    </div>
+                    <div className="sp-esc-strip-grid">
+                      {escalations.map((esc) => (
+                        <InteractiveDecisionCard
+                          key={esc.id}
+                          escalation={esc}
+                          resolvedChannel="projectpass"
+                          compact
+                          onResolved={() => {
+                            notifyEscalationsChanged();
+                            void loadAll();
+                          }}
+                          onError={onShowToast}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {taskLayout === "kanban" && (() => {
-                  const colIds = new Set(activeBoard.columns.map((c) => c.id));
+                  const hasAwaiting = filteredTasks.some(
+                    (t) =>
+                      t.status === "awaiting_human_decision" ||
+                      escalations.some((e) => e.task_id === t.id && e.status === "pending")
+                  );
+                  const displayColumns =
+                    hasAwaiting &&
+                    !activeBoard.columns.some((c) => c.id === "awaiting_human_decision")
+                      ? [
+                          ...activeBoard.columns.slice(0, Math.min(2, activeBoard.columns.length)),
+                          {
+                            id: "awaiting_human_decision",
+                            name: tr("Emberi Döntésre Vár", "Awaiting Human Decision"),
+                            color: "#d97706",
+                            is_done: false,
+                          },
+                          ...activeBoard.columns.slice(Math.min(2, activeBoard.columns.length)),
+                        ]
+                      : activeBoard.columns;
+                  const colIds = new Set(displayColumns.map((c) => c.id));
                   return (
                     <div className="kanban-board">
-                      {activeBoard.columns.map((col, colIdx) => {
+                      {displayColumns.map((col, colIdx) => {
                         const colTasks = filteredTasks.filter(
                           (t) =>
                             t.status === col.id ||
@@ -1842,7 +1933,22 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                   )}
                                   <div className="kanban-card-meta">
                                     <span className="pill-badge">{t.priority}</span>
-                                    {t.assignee && (
+                                    {t.assignee_kind === "agent" && (
+                                      <>
+                                        <span className="pill-badge sp-esc-ai-badge" title={tr("EU AI Act 50. cikk szerinti jelölés", "EU AI Act Art. 50")}>
+                                          <Bot size={10} /> {t.executor_agent_id || tr("AI Agent", "AI Agent")}
+                                        </span>
+                                        <span className="pill-badge muted">
+                                          {tr("AI-által generált", "AI-generated")}
+                                        </span>
+                                      </>
+                                    )}
+                                    {t.accountable_human_id && (
+                                      <span className="pill-badge" title={tr("Elszámoltatható emberi felelős (A)", "Accountable human owner (A)")}>
+                                        A: {t.accountable_human_id}
+                                      </span>
+                                    )}
+                                    {t.assignee && t.assignee_kind !== "agent" && (
                                       <span className="pill-badge">
                                         <User size={10} /> {t.assignee}
                                       </span>

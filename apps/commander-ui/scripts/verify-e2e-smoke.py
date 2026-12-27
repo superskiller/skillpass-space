@@ -841,6 +841,201 @@ def main() -> int:
                     print("PASS: Help & Support Ticket Center (ScreenPass hooks, opt-in diagnostics & ProjectPass routing)")
                 s8ctx.close()
 
+                # 9. ProjectPass Multi-Harness M1 — Synchronized Decision Cards (ProjectPass <-> TalkPass)
+                s9ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+                s9 = s9ctx.new_page()
+                s9_errors = []
+                s9.on("pageerror", lambda err: s9_errors.append(str(err)))
+                s9.add_init_script("""
+                    localStorage.setItem("filepass2-lang", "hu");
+                    localStorage.setItem("skillpass-alpha-terms-acceptance-v1", JSON.stringify({
+                        accepted: true,
+                        terms_version: "2026.05-alpha"
+                    }));
+                """)
+                esc_state = [{
+                    "id": "esc_e2e_1",
+                    "project_id": "prj_m1",
+                    "task_id": "tsk_m1",
+                    "session_id": "sess_m1",
+                    "agent_id": "agent_claude",
+                    "category": "REQUIREMENT_AMBIGUITY",
+                    "severity": "high",
+                    "question_title": "Melyik export formátum legyen az alapértelmezett?",
+                    "context_summary": "A feladat JSON és Markdown formátumot is említ.",
+                    "options": [
+                        {"id": "md", "label": "Markdown", "recommended": True},
+                        {"id": "json", "label": "JSON"},
+                    ],
+                    "blocking": True,
+                    "routed_to_user_id": "owner@skillpass.test",
+                    "status": "pending",
+                    "sla_due_at_ms": 1898316000000,
+                    "created_at_ms": 1798316000000,
+                    "project_name": "Harness M1 E2E",
+                    "task_title": "Export specification",
+                    "executor_agent_id": "agent_claude",
+                }]
+                resolve_calls = []
+                talk_msg_card = {
+                    "id": "msg_esc_1",
+                    "channel_id": "ch_e2e_1",
+                    "sender": "agent_claude",
+                    "sender_type": "agent",
+                    "kind": "escalation_card",
+                    "body": json.dumps({
+                        "escalation_id": "esc_e2e_1",
+                        "project_id": "prj_m1",
+                        "task_id": "tsk_m1",
+                        "agent_id": "agent_claude",
+                        "category": "REQUIREMENT_AMBIGUITY",
+                        "severity": "high",
+                        "question_title": esc_state[0]["question_title"],
+                        "context_summary": esc_state[0]["context_summary"],
+                        "options": esc_state[0]["options"],
+                        "blocking": True,
+                        "routed_to_user_id": "owner@skillpass.test",
+                        "status": "pending",
+                        "sla_due_at_ms": 1898316000000,
+                    }),
+                    "translated_body": "",
+                    "lang": "hu",
+                    "attachment_uri": "",
+                    "attachment_name": "",
+                    "created_at_ms": 1798316000000,
+                }
+                m1_projects = [{
+                    "id": "prj_m1",
+                    "name": "Harness M1 E2E",
+                    "description": "Multi-harness escalation smoke",
+                    "status": "active",
+                    "color": "#2563eb",
+                    "tags": [],
+                    "owner_email": "owner@skillpass.test",
+                    "client_name": "",
+                    "owner_name": "Owner",
+                    "start_date": "",
+                    "due_date": "",
+                    "budget": "",
+                    "priority": "high",
+                    "repository_url": "",
+                    "members": ["Owner"],
+                    "parent_id": "",
+                    "department": "engineering",
+                    "boards": [{
+                        "id": "default",
+                        "name": "Fő tábla",
+                        "description": "",
+                        "color": "#2563eb",
+                        "columns": [
+                            {"id": "todo", "name": "Teendő", "color": "#64748b", "is_done": False},
+                            {"id": "in_progress", "name": "Folyamatban", "color": "#2563eb", "is_done": False},
+                            {"id": "awaiting_human_decision", "name": "Emberi Döntésre Vár", "color": "#d97706", "is_done": False},
+                            {"id": "review", "name": "Ellenőrzés", "color": "#7c3aed", "is_done": False},
+                            {"id": "done", "name": "Kész", "color": "#16a34a", "is_done": True},
+                        ],
+                    }],
+                    "created_at_ms": 1798316000000,
+                    "updated_at_ms": 1798316000000,
+                    "folders": [],
+                    "tasks": [{
+                        "id": "tsk_m1",
+                        "project_id": "prj_m1",
+                        "board_id": "default",
+                        "parent_task_id": "",
+                        "title": "Export specification",
+                        "description": "Needs human choice",
+                        "status": "awaiting_human_decision",
+                        "priority": "high",
+                        "assignee": "Claude Code",
+                        "assignee_kind": "agent",
+                        "executor_agent_id": "agent_claude",
+                        "accountable_human_id": "owner@skillpass.test",
+                        "due_date": "",
+                        "folder_uri": "",
+                        "checklist": [],
+                        "attachments": [],
+                        "source_ref": "",
+                        "created_at_ms": 1798316000000,
+                        "updated_at_ms": 1798316000000,
+                    }],
+                }]
+
+                def handle_m1_api(route):
+                    url = route.request.url
+                    method = route.request.method
+                    path = url.split("?")[0]
+                    if path.endswith("/api/projects"):
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps(m1_projects))
+                        return
+                    if path.endswith("/api/v1/escalations/mine"):
+                        q = url.split("?", 1)[1] if "?" in url else ""
+                        if "status=pending" in q:
+                            out = [e for e in esc_state if e["status"] == "pending"]
+                        else:
+                            out = esc_state
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps(out))
+                        return
+                    if path.endswith("/api/v1/escalations/esc_e2e_1/resolve") and method == "POST":
+                        payload = json.loads(route.request.post_data or "{}")
+                        resolve_calls.append(payload)
+                        esc_state[0]["status"] = "resolved"
+                        esc_state[0]["resolved_by_user_id"] = "owner@skillpass.test"
+                        esc_state[0]["resolved_channel"] = payload.get("resolved_channel", "projectpass")
+                        m1_projects[0]["tasks"][0]["status"] = "in_progress"
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps(esc_state[0]))
+                        return
+                    if path.endswith("/api/talk/channels"):
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps([{
+                            "id": "ch_e2e_1",
+                            "name": "Harness M1 E2E · #Export specification",
+                            "topic": "Agent task thread · tsk_m1",
+                            "kind": "channel",
+                            "project_id": "prj_m1",
+                            "linked_folder_uri": "",
+                            "participants": [],
+                            "meeting_notes": "",
+                            "whiteboard": [],
+                            "target_type": "task_harness",
+                            "target_id": "task:tsk_m1",
+                            "target_label": "tsk_m1",
+                            "target_meta": {},
+                            "created_at_ms": 1798316000000,
+                            "updated_at_ms": 1798316000000,
+                        }]))
+                        return
+                    if path.endswith("/api/talk/channels/ch_e2e_1/messages"):
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps([talk_msg_card]))
+                        return
+                    if path.endswith("/api/talk/directory"):
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                            "self_identity": {"display_name": "Owner", "verified": True, "device_name": "Mac", "device_os": "macOS"},
+                            "machines": [], "users": [], "agents": [],
+                        }))
+                        return
+                    if path.endswith("/api/notes") or path.endswith("/api/contacts") or path.endswith("/api/drives") or path.endswith("/api/volumes") or path.endswith("/api/agents") or path.endswith("/api/agents/sessions") or path.endswith("/api/signpass/summary"):
+                        route.fulfill(status=200, content_type="application/json", body="[]")
+                        return
+                    route.fulfill(status=404, content_type="application/json", body="{}")
+
+                s9.route("**/api/**", handle_m1_api)
+                s9.goto(base_url, wait_until="domcontentloaded")
+                s9.wait_for_selector(".app-topbar", timeout=10000)
+                s9.locator("aside.app-rail button[data-rail-app='projectpass']").first.click()
+                s9.wait_for_selector("[data-testid='projectpass-my-escalations']", timeout=8000)
+                card = s9.locator("[data-testid='decision-card-esc_e2e_1']").first
+                assert card.is_visible(), "Expected InteractiveDecisionCard in ProjectPass"
+                assert "AI-által generált" in card.inner_text(), "Expected EU AI Act Art. 50 badge"
+                card.locator("[data-testid='decision-option-0']").click()
+                s9.wait_for_timeout(300)
+                assert len(resolve_calls) == 1 and resolve_calls[0].get("option_id") == "md", f"Expected md resolve call, got {resolve_calls}"
+                # Now switch to TalkPass and verify the exact same escalation card is synchronized as resolved
+                s9.locator("aside.app-rail button[data-rail-app='talkpass']").first.click()
+                s9.wait_for_selector("[data-testid='decision-card-esc_e2e_1'] [data-testid='decision-resolved-badge']", timeout=8000)
+                assert_no_alerts_or_errors(s9, s9_errors, "ProjectPass M1 Decision Cards")
+                print("PASS: ProjectPass M1 (My Escalations, EU AI Act Art. 50 badge, CAS resolve & TalkPass sync)")
+                s9ctx.close()
+
             finally:
                 browser.close()
         print("All Playwright E2E smoke checks passed.")

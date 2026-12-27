@@ -515,6 +515,7 @@ export interface UpdateStatusDto {
   releases: ReleaseEntryDto[];
   disk_free_bytes?: number;
   update_cache_bytes?: number;
+  store_managed?: boolean;
 }
 
 export interface CleanupUpdateCacheRes {
@@ -1666,6 +1667,14 @@ export interface ProjectTaskDto {
   status: string;
   priority: "low" | "medium" | "high" | "urgent" | string;
   assignee: string;
+  assignee_kind?: "human" | "agent" | "squad" | string;
+  executor_agent_id?: string;
+  fallback_agent_id?: string;
+  active_session_id?: string;
+  worktree_branch?: string;
+  accountable_human_id?: string;
+  reviewer_human_id?: string;
+  reporter_human_id?: string;
   due_date: string;
   folder_uri: string;
   checklist: TaskChecklistItemDto[];
@@ -5174,4 +5183,83 @@ export interface PeerSecurityStatusDto {
   max_deletes_per_60s: number;
   max_overwrites_per_60s: number;
   tripped_peers: PeerSecurityBreakerInfoDto[];
+}
+
+// ---------- ProjectPass Multi-Harness M1 DTOs ----------
+export interface EscalationOptionDto {
+  id: string;
+  label: string;
+  description?: string;
+  recommended?: boolean;
+}
+
+export interface ProjectTaskEscalationDto {
+  id: string;
+  project_id: string;
+  task_id: string;
+  session_id: string;
+  agent_id: string;
+  category: string;
+  severity: "low" | "normal" | "high" | "critical" | string;
+  question_title: string;
+  context_summary: string;
+  options: EscalationOptionDto[];
+  requested_schema?: string | null;
+  diff_preview_ref?: string | null;
+  blocking: boolean;
+  routed_to_user_id: string;
+  substitute_user_id?: string | null;
+  dispatched_by_user_id?: string;
+  content_hash_blake3?: string | null;
+  status: "pending" | "resolved" | "expired" | "escalated_to_sub" | "cancelled" | string;
+  sla_due_at_ms: number;
+  resolved_by_user_id?: string | null;
+  answer_json?: string | null;
+  resolved_channel?: string | null;
+  created_at_ms: number;
+  resolved_at_ms?: number | null;
+  project_name?: string;
+  task_title?: string;
+  executor_agent_id?: string;
+}
+
+export interface AgentHarnessThreadDto {
+  id: string;
+  task_id: string;
+  project_id: string;
+  agent_id: string;
+  driver_kind: string;
+  external_thread_id?: string | null;
+  worktree_path?: string | null;
+  worktree_branch?: string | null;
+  run_state: string;
+  step_index: number;
+  step_total: number;
+  status_text?: string | null;
+  checkpoint_json?: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd_cents: number;
+  strike_count: number;
+  updated_at_ms: number;
+  created_at_ms: number;
+}
+
+export interface ProjectTaskVerificationDto {
+  id: string;
+  task_id: string;
+  thread_id: string;
+  profile_kind: string;
+  command_or_rule: string;
+  exit_code?: number | null;
+  passed: boolean;
+  summary_text: string;
+  output_spill_ref?: string | null;
+  executed_at_ms: number;
+}
+
+export interface TaskHarnessStatusDto {
+  thread: AgentHarnessThreadDto | null;
+  escalations: ProjectTaskEscalationDto[];
+  verifications: ProjectTaskVerificationDto[];
 }

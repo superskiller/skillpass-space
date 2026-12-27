@@ -194,6 +194,22 @@ function accountDraftStorageKey(accountSub: string | null | undefined, formKey: 
   return `skillpass.draft.v1.${cleanSub}.${cleanForm}`;
 }
 
+const SENSITIVE_DRAFT_KEY_RE =
+  /api_?key|secret|token|password|passwd|mailgun|s3_|private_?key|bearer|credential/i;
+
+export function stripSensitiveDraftFields<T>(input: T): T {
+  if (input === null || typeof input !== "object") return input;
+  if (Array.isArray(input)) {
+    return input.map((item) => stripSensitiveDraftFields(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+    if (SENSITIVE_DRAFT_KEY_RE.test(k)) continue;
+    out[k] = stripSensitiveDraftFields(v);
+  }
+  return out as T;
+}
+
 export function saveAccountAutoDraft<T>(
   accountSub: string | null | undefined,
   formKey: string,
@@ -202,11 +218,12 @@ export function saveAccountAutoDraft<T>(
 ): { savedAtMs: number; key: string } {
   const key = accountDraftStorageKey(accountSub, formKey);
   const savedAtMs = Date.now();
+  const safeValue = stripSensitiveDraftFields(value);
   const target =
     storage ?? (typeof window !== "undefined" ? window.localStorage : undefined);
   if (target) {
     try {
-      target.setItem(key, JSON.stringify({ savedAtMs, value }));
+      target.setItem(key, JSON.stringify({ savedAtMs, value: safeValue }));
     } catch {
       // ignore storage quota errors
     }

@@ -372,6 +372,20 @@ export function syncAndroidTheme(isDark: boolean): void {
   }
 }
 
+let cachedDaemonStoreBuild = false;
+
+export function setDaemonStoreBuildFlag(v: boolean): void {
+  cachedDaemonStoreBuild = Boolean(v);
+}
+
+export function isStoreManagedBuild(): boolean {
+  if (import.meta.env.VITE_STORE_BUILD === "1" || import.meta.env.VITE_STORE_BUILD === "true") {
+    return true;
+  }
+  if (cachedDaemonStoreBuild) return true;
+  return isMobileStoreBuild();
+}
+
 export function isMobileStoreBuild(): boolean {
   if (import.meta.env.VITE_STORE_MOBILE === "1") return true;
   if (typeof window === "undefined") return false;
@@ -1741,6 +1755,14 @@ export const api = {
       status?: string;
       priority?: string;
       assignee?: string;
+      assignee_kind?: string;
+      executor_agent_id?: string;
+      fallback_agent_id?: string;
+      active_session_id?: string;
+      worktree_branch?: string;
+      accountable_human_id?: string;
+      reviewer_human_id?: string;
+      reporter_human_id?: string;
       due_date?: string;
       folder_uri?: string;
       checklist?: TaskChecklistItemDto[];
@@ -1781,6 +1803,77 @@ export const api = {
     apiFetch<{ ok: boolean }>(
       `/api/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
       { method: "DELETE" }
+    ),
+  // ProjectPass Multi-Harness M1 — Escalations & Scoped MCP Tokens
+  listMyEscalations: (params?: {
+    owner?: string;
+    project_id?: string;
+    task_id?: string;
+    status?: string;
+    include_all?: boolean;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.owner) sp.set("owner", params.owner);
+    if (params?.project_id) sp.set("project_id", params.project_id);
+    if (params?.task_id) sp.set("task_id", params.task_id);
+    if (params?.status) sp.set("status", params.status);
+    if (params?.include_all) sp.set("include_all", "true");
+    const qs = sp.toString();
+    return apiFetch<import("../types/api").ProjectTaskEscalationDto[]>(
+      `/api/v1/escalations/mine${qs ? `?${qs}` : ""}`
+    );
+  },
+  createEscalation: (req: {
+    project_id: string;
+    task_id: string;
+    session_id?: string;
+    agent_id?: string;
+    category: string;
+    severity?: string;
+    question_title: string;
+    context_summary?: string;
+    options?: import("../types/api").EscalationOptionDto[];
+    diff_preview_ref?: string;
+    blocking?: boolean;
+    dispatched_by_user_id?: string;
+  }) =>
+    apiFetch<import("../types/api").ProjectTaskEscalationDto>("/api/v1/escalations", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  resolveEscalation: (
+    escalationId: string,
+    req: {
+      resolved_by_user_id?: string;
+      option_id?: string;
+      free_text?: string;
+      resolved_channel?: string;
+      maker_user_id?: string;
+      expected_content_hash?: string;
+    }
+  ) =>
+    apiFetch<import("../types/api").ProjectTaskEscalationDto>(
+      `/api/v1/escalations/${encodeURIComponent(escalationId)}/resolve`,
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  getTaskHarnessStatus: (projectId: string, taskId: string) =>
+    apiFetch<import("../types/api").TaskHarnessStatusDto>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/harness-status`
+    ),
+  issueTaskScopedToken: (
+    projectId: string,
+    taskId: string,
+    req?: { agent_id?: string; session_id?: string; ttl_ms?: number }
+  ) =>
+    apiFetch<{ token: string; scope: string; session_id: string; expires_at_ms: number }>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/scoped-token`,
+      {
+        method: "POST",
+        body: JSON.stringify(req ?? {}),
+      }
     ),
   // TalkPass
   listTalkChannels: () => apiFetch<TalkChannelDto[]>("/api/talk/channels"),

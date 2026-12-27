@@ -51,6 +51,7 @@ pub mod diagnostics;
 pub(crate) mod ecc_memory;
 pub(crate) mod ecc_shield;
 pub(crate) mod gov;
+pub(crate) mod harness_api;
 pub(crate) mod file_tools;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
@@ -864,7 +865,7 @@ pub(crate) fn api_err(status: StatusCode, err: impl std::fmt::Display) -> Respon
 
 async fn auth_middleware(
     State(state): State<AppState>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response {
     if req.method() == Method::OPTIONS {
@@ -903,6 +904,20 @@ async fn auth_middleware(
     if header_tok == Some(expected) || bearer_tok == Some(expected) || query_tok == Some(expected)
     {
         next.run(req).await
+    } else if req.uri().path() == "/mcp" {
+        if let Some(bt) = bearer_tok {
+            let vault = state.vault.clone();
+            let bt_owned = bt.to_string();
+            let verified = tokio::task::spawn_blocking(move || vault.verify_scoped_mcp_token(&bt_owned))
+                .await
+                .ok()
+                .flatten();
+            if let Some(rec) = verified {
+                req.extensions_mut().insert(harness_api::McpScopedAuth(rec));
+                return next.run(req).await;
+            }
+        }
+        (StatusCode::UNAUTHORIZED, "Unauthorized").into_response()
     } else {
         (StatusCode::UNAUTHORIZED, "Unauthorized").into_response()
     }
@@ -1212,6 +1227,26 @@ fn build_router_and_state(
             "/api/projects/{id}/tasks/{task_id}",
             axum::routing::put(superapp::projects_update_task_handler)
                 .delete(superapp::projects_delete_task_handler),
+        )
+        .route(
+            "/api/v1/escalations/mine",
+            get(harness_api::escalations_mine_handler),
+        )
+        .route(
+            "/api/v1/escalations",
+            post(harness_api::escalations_create_handler),
+        )
+        .route(
+            "/api/v1/escalations/{escalation_id}/resolve",
+            post(harness_api::escalations_resolve_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/harness-status",
+            get(harness_api::task_harness_status_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/scoped-token",
+            post(harness_api::task_issue_scoped_token_handler),
         )
         .route(
             "/api/talk/channels",
@@ -5325,6 +5360,9 @@ pub(crate) fn is_newer_version(current: &str, candidate: &str) -> bool {
 }
 
 pub(crate) fn trigger_self_app_update_background(state: &AppState) {
+    if is_store_managed_build() {
+        return;
+    }
     let state_c = state.clone();
     tokio::spawn(async move {
         let base_dir = updater_base_dir(&state_c);
@@ -6761,6 +6799,12 @@ async fn perform_update_download_and_install(
     apply_now: bool,
     progress: Option<&std::sync::Mutex<UpdateProgressDto>>,
 ) -> std::result::Result<InstallUpdateRes, (StatusCode, String)> {
+    if is_store_managed_build() {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Áruházi kiadásban a frissítést az alkalmazásbolt kezeli.".to_string(),
+        ));
+    }
     let url = url.trim().to_string();
     set_update_progress(progress, |p| {
         p.error = None;
@@ -10600,8 +10644,14 @@ async fn poll_and_execute_remote_commands(
                 }
             }
             "app_update" => {
-                trigger_self_app_update_background(state);
-                Ok("Távoli frissítés elindítva ezen a gépen".to_string())
+                if is_store_managed_build() {
+                    Err(anyhow::anyhow!(
+                        "Áruházi kiadásban a frissítést az alkalmazásbolt kezeli."
+                    ))
+                } else {
+                    trigger_self_app_update_background(state);
+                    Ok("Távoli frissítés elindítva ezen a gépen".to_string())
+                }
             }
             "sync_now" => {
                 schedule_superapp_cloud_sync(state);
@@ -16252,5 +16302,254 @@ mod tests {
         assert!(res.removed_items >= 2);
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn harness_m1_scoped_mcp_tools_cas_and_maker_checker_work() {
+        let dir = std::env::temp_dir().join(format!("sp_daemon_m1_{}", now_unix_ms()));
+        let cfg = DaemonConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            token: "admin-secret".into(),
+            static_dir: None,
+            locales_dir: dir.join("locales"),
+            workspaces_dir: dir.join("workspaces"),
+            vault_dir: dir.join("vault"),
+            snapshots_dir: dir.join("snapshots"),
+            update_repo: "superskiller/skillpass-space".into(),
+            enable_sync: false,
+            use_memory_token_store: true,
+        };
+        let app = build_router(&cfg);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let send_http = |method: &str, path: &str, token: &str, body: Option<String>| {
+            let method = method.to_string();
+            let path = path.to_string();
+            let token = token.to_string();
+            async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+                let b = body.unwrap_or_default();
+                let req = format!(
+                    "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}",
+                    b.len()
+                );
+                stream.write_all(req.as_bytes()).await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                let raw = String::from_utf8_lossy(&buf).to_string();
+                let (head, body_part) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+                let status: u16 = head
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                (status, body_part.to_string())
+            }
+        };
+
+        // 1. Create project + task with dual accountability
+        let (st, prj_raw) = send_http(
+            "POST",
+            "/api/projects",
+            "admin-secret",
+            Some(serde_json::json!({ "name": "M1 Project", "owner_email": "lead@test" }).to_string()),
+        )
+        .await;
+        assert_eq!(st, 200, "create project failed: {prj_raw}");
+        let prj: serde_json::Value = serde_json::from_str(&prj_raw).unwrap();
+        let pid = prj["id"].as_str().unwrap().to_string();
+
+        let (st, tsk_raw) = send_http(
+            "POST",
+            &format!("/api/projects/{pid}/tasks"),
+            "admin-secret",
+            Some(
+                serde_json::json!({
+                    "title": "Build harness M1",
+                    "assignee_kind": "agent",
+                    "executor_agent_id": "agent_claude",
+                    "accountable_human_id": "acc@test",
+                    "reviewer_human_id": "lead@test",
+                    "reporter_human_id": "pm@test"
+                })
+                .to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(st, 200, "create task failed: {tsk_raw}");
+        let tsk: serde_json::Value = serde_json::from_str(&tsk_raw).unwrap();
+        let tid = tsk["id"].as_str().unwrap().to_string();
+        assert_eq!(tsk["assignee_kind"], "agent");
+        assert_eq!(tsk["accountable_human_id"], "acc@test");
+
+        // 2. Issue scoped MCP token
+        let (st, tok_raw) = send_http(
+            "POST",
+            &format!("/api/v1/projects/{pid}/tasks/{tid}/scoped-token"),
+            "admin-secret",
+            Some(serde_json::json!({ "agent_id": "agent_claude" }).to_string()),
+        )
+        .await;
+        assert_eq!(st, 200, "issue scoped token failed: {tok_raw}");
+        let tok_json: serde_json::Value = serde_json::from_str(&tok_raw).unwrap();
+        let scoped_tok = tok_json["token"].as_str().unwrap().to_string();
+        assert!(scoped_tok.starts_with("spmcp_"));
+
+        // 3. Scoped token is rejected on non-/mcp routes
+        let (st, _) = send_http("GET", "/api/projects", &scoped_tok, None).await;
+        assert_eq!(st, 401);
+
+        // 4. Scoped token succeeds on POST /mcp for claim + progress + escalate + complete
+        let (st, claim_raw) = send_http(
+            "POST",
+            "/mcp",
+            &scoped_tok,
+            Some(
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "skillpass_claim_task",
+                        "arguments": {
+                            "task_id": tid,
+                            "plan_summary": "Run M1 integration",
+                            "estimated_steps": 3
+                        }
+                    }
+                })
+                .to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(st, 200);
+        assert!(claim_raw.contains("\"isError\":false") || claim_raw.contains("\"isError\": false"), "claim failed: {claim_raw}");
+
+        let (st, esc_raw) = send_http(
+            "POST",
+            "/mcp",
+            &scoped_tok,
+            Some(
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "skillpass_escalate_question",
+                        "arguments": {
+                            "task_id": tid,
+                            "category": "HIGH_RISK_ACTION_APPROVAL",
+                            "severity": "critical",
+                            "question_title": "Approve prod migration?",
+                            "options": [{ "id": "yes", "label": "Approve", "recommended": true }],
+                            "blocking": true
+                        }
+                    }
+                })
+                .to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(st, 200);
+        let esc_rpc: serde_json::Value = serde_json::from_str(&esc_raw).unwrap();
+        let esc_text = esc_rpc["result"]["content"][0]["text"].as_str().unwrap();
+        let esc_dto: serde_json::Value = serde_json::from_str(esc_text).unwrap();
+        let eid = esc_dto["id"].as_str().unwrap().to_string();
+        assert_eq!(esc_dto["routed_to_user_id"], "acc@test");
+
+        // 5. Cross-task call with scoped token is denied
+        let (st, wrong_raw) = send_http(
+            "POST",
+            "/mcp",
+            &scoped_tok,
+            Some(
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "skillpass_report_progress",
+                        "arguments": { "task_id": "tsk_other", "step_index": 1, "step_total": 2, "status_text": "hack" }
+                    }
+                })
+                .to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(st, 200);
+        assert!(wrong_raw.contains("isError\":true") || wrong_raw.contains("isError\": true"));
+
+        // 6. Maker == approver (dispatcher pm@test) -> 403
+        let (st, _) = send_http(
+            "POST",
+            &format!("/api/v1/escalations/{eid}/resolve"),
+            "admin-secret",
+            Some(serde_json::json!({ "resolved_by_user_id": "pm@test", "option_id": "yes" }).to_string()),
+        )
+        .await;
+        assert_eq!(st, 403);
+
+        // 7. Valid resolve -> 200
+        let (st, _) = send_http(
+            "POST",
+            &format!("/api/v1/escalations/{eid}/resolve"),
+            "admin-secret",
+            Some(
+                serde_json::json!({
+                    "resolved_by_user_id": "acc@test",
+                    "option_id": "yes",
+                    "resolved_channel": "projectpass",
+                    "expected_content_hash": esc_dto["content_hash_blake3"]
+                })
+                .to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(st, 200);
+
+        // 8. Duplicate CAS resolve -> 409 Conflict
+        let (st, _) = send_http(
+            "POST",
+            &format!("/api/v1/escalations/{eid}/resolve"),
+            "admin-secret",
+            Some(serde_json::json!({ "resolved_by_user_id": "other@test", "option_id": "yes" }).to_string()),
+        )
+        .await;
+        assert_eq!(st, 409);
+
+        // 9. Complete task via MCP -> receipts recorded
+        let (st, done_raw) = send_http(
+            "POST",
+            "/mcp",
+            &scoped_tok,
+            Some(
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "skillpass_complete_task",
+                        "arguments": {
+                            "task_id": tid,
+                            "summary": "All green",
+                            "verification_commands_run": ["cargo test"]
+                        }
+                    }
+                })
+                .to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(st, 200);
+        assert!(done_raw.contains("in_review") || done_raw.contains("review"), "complete failed: {done_raw}");
+
+        server.abort();
+        let _ = fs::remove_dir_all(&dir);
     }
 }

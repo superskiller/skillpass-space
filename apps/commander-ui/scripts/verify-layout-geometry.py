@@ -506,6 +506,35 @@ def install_mock_daemon_routes(page) -> None:
             }
         elif ep == "/api/projects":
             data = mock_projects
+        elif ep == "/api/v1/escalations/mine":
+            data = [
+                {
+                    "id": "esc-layout-1",
+                    "project_id": "prj-1",
+                    "task_id": "tsk-1",
+                    "session_id": "sess-layout-1",
+                    "agent_id": "agent_claude",
+                    "category": "HIGH_RISK_ACTION_APPROVAL",
+                    "severity": "critical",
+                    "question_title": "Approve release migration?",
+                    "context_summary": "Checks dual-accountability layout containment across desktop and mobile.",
+                    "options": [
+                        {"id": "yes", "label": "Approve", "recommended": True},
+                        {"id": "no", "label": "Hold"},
+                    ],
+                    "blocking": True,
+                    "routed_to_user_id": "owner@skillpass.test",
+                    "content_hash_blake3": "a" * 64,
+                    "status": "pending",
+                    "sla_due_at_ms": 1898316000000,
+                    "created_at_ms": 1798316000000,
+                    "project_name": "SkillPass Mobile 2.10",
+                    "task_title": "Fix mobile modal overflow",
+                    "executor_agent_id": "agent_claude",
+                }
+            ]
+        elif "/harness-status" in ep:
+            data = {"thread": None, "escalations": [], "verifications": []}
         elif ep == "/api/talk/channels":
             data = mock_channels
         elif "/messages" in ep and ep.startswith("/api/talk/"):

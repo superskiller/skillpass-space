@@ -24,7 +24,9 @@ pub mod contacts_crm;
 pub use contacts_crm::*;
 pub mod ecc;
 pub mod gov;
+pub mod harness;
 pub use ecc::*;
+pub use harness::*;
 
 use anyhow::{Context, Result, bail};
 use argon2::Argon2;

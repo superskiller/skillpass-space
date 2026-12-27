@@ -32,7 +32,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { api, getGlobalShortcuts, isMobileStoreBuild, notifyWebPassOverlay, openExternalBrowserUrl, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
+import { api, getGlobalShortcuts, isStoreManagedBuild, notifyWebPassOverlay, openExternalBrowserUrl, setDaemonStoreBuildFlag, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { getLocalizedModuleName, getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
@@ -401,7 +401,10 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   }, [authStatus?.authenticated, authStatus?.user?.sub]);
 
   const isTauri = typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
-  const storeMobileRestricted = isMobileStoreBuild();
+  if (typeof updateStatus?.store_managed === "boolean") {
+    setDaemonStoreBuildFlag(updateStatus.store_managed);
+  }
+  const storeMobileRestricted = isStoreManagedBuild();
   const isUpdateStaged = Boolean(
     updateStatus?.update_available &&
       updateStatus?.staged_version &&
@@ -717,6 +720,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               onRegistryChanged={onRegistryChanged}
               onProfileLoaded={onProfileLoaded}
               onOpenHelp={onOpenMobileMenu}
+              onOpenProjectPass={() => onSelectApp("projectpass")}
               onOpenAccountSettings={() => onOpenSettings("profile")}
               onOpenFullAuthView={onOpenVaultSkillPass}
               onOpenInWebPass={onOpenInWebPass}
@@ -1221,6 +1225,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             onRegistryChanged={onRegistryChanged}
             onProfileLoaded={onProfileLoaded}
             onOpenHelp={onOpenHelp}
+            onOpenProjectPass={() => onSelectApp("projectpass")}
             onOpenAccountSettings={() => onOpenSettings("profile")}
             onOpenFullAuthView={onOpenVaultSkillPass}
             onOpenInWebPass={onOpenInWebPass}

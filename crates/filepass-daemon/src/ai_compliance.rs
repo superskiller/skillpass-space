@@ -440,6 +440,7 @@ pub async fn ai_annex_iii_review_handler(
                     checklist: Vec::new(),
                     attachments: Vec::new(),
                     source_ref: format!("ai_act_annex_iii:{review_id_for_task}"),
+                    ..Default::default()
                 },
             )
             .ok()?;

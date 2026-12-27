@@ -278,6 +278,14 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
     ensure_column(conn, "project_tasks", "checklist_json", "TEXT NOT NULL DEFAULT '[]'")?;
     ensure_column(conn, "project_tasks", "board_id", "TEXT NOT NULL DEFAULT 'default'")?;
     ensure_column(conn, "project_tasks", "parent_task_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "project_tasks", "assignee_kind", "TEXT NOT NULL DEFAULT 'human'")?;
+    ensure_column(conn, "project_tasks", "executor_agent_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "project_tasks", "fallback_agent_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "project_tasks", "active_session_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "project_tasks", "worktree_branch", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "project_tasks", "accountable_human_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "project_tasks", "reviewer_human_id", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "project_tasks", "reporter_human_id", "TEXT NOT NULL DEFAULT ''")?;
 
     ensure_column(conn, "devices", "description", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "devices", "physical_location", "TEXT NOT NULL DEFAULT ''")?;
@@ -317,6 +325,7 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
     let _ = ensure_column(conn, "role_assignments", "expires_at_ms", "INTEGER NOT NULL DEFAULT 0");
     let _ = ensure_column(conn, "role_assignments", "drive_paths_json", "TEXT NOT NULL DEFAULT '[]'");
     let _ = ensure_column(conn, "role_assignments", "actions_override_json", "TEXT NOT NULL DEFAULT '[]'");
+    crate::harness::init_harness_schema(conn)?;
     Ok(())
 }
 
@@ -417,6 +426,10 @@ pub fn default_kanban_boards() -> Vec<KanbanBoardDto> {
     }]
 }
 
+fn default_assignee_kind() -> String {
+    "human".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectTaskDto {
     pub id: String,
@@ -430,6 +443,22 @@ pub struct ProjectTaskDto {
     pub status: String,
     pub priority: String,
     pub assignee: String,
+    #[serde(default = "default_assignee_kind")]
+    pub assignee_kind: String,
+    #[serde(default)]
+    pub executor_agent_id: String,
+    #[serde(default)]
+    pub fallback_agent_id: String,
+    #[serde(default)]
+    pub active_session_id: String,
+    #[serde(default)]
+    pub worktree_branch: String,
+    #[serde(default)]
+    pub accountable_human_id: String,
+    #[serde(default)]
+    pub reviewer_human_id: String,
+    #[serde(default)]
+    pub reporter_human_id: String,
     pub due_date: String,
     #[serde(default)]
     pub folder_uri: String,
@@ -575,6 +604,22 @@ pub struct CreateProjectTaskReq {
     #[serde(default)]
     pub assignee: String,
     #[serde(default)]
+    pub assignee_kind: String,
+    #[serde(default)]
+    pub executor_agent_id: String,
+    #[serde(default)]
+    pub fallback_agent_id: String,
+    #[serde(default)]
+    pub active_session_id: String,
+    #[serde(default)]
+    pub worktree_branch: String,
+    #[serde(default)]
+    pub accountable_human_id: String,
+    #[serde(default)]
+    pub reviewer_human_id: String,
+    #[serde(default)]
+    pub reporter_human_id: String,
+    #[serde(default)]
     pub due_date: String,
     #[serde(default)]
     pub folder_uri: String,
@@ -597,6 +642,22 @@ pub struct UpdateProjectTaskReq {
     pub status: Option<String>,
     pub priority: Option<String>,
     pub assignee: Option<String>,
+    #[serde(default)]
+    pub assignee_kind: Option<String>,
+    #[serde(default)]
+    pub executor_agent_id: Option<String>,
+    #[serde(default)]
+    pub fallback_agent_id: Option<String>,
+    #[serde(default)]
+    pub active_session_id: Option<String>,
+    #[serde(default)]
+    pub worktree_branch: Option<String>,
+    #[serde(default)]
+    pub accountable_human_id: Option<String>,
+    #[serde(default)]
+    pub reviewer_human_id: Option<String>,
+    #[serde(default)]
+    pub reporter_human_id: Option<String>,
     pub due_date: Option<String>,
     #[serde(default)]
     pub folder_uri: Option<String>,
@@ -1559,7 +1620,8 @@ impl VaultManager {
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         let mut t_stmt = conn.prepare(
-            "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms
+            "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms,
+                    assignee_kind, executor_agent_id, fallback_agent_id, active_session_id, worktree_branch, accountable_human_id, reviewer_human_id, reporter_human_id
              FROM project_tasks WHERE project_id = ?1 ORDER BY updated_at_ms DESC",
         )?;
         let tasks = t_stmt
@@ -1576,6 +1638,7 @@ impl VaultManager {
                 let att_raw: String = r.get(12)?;
                 let attachments: Vec<TaskAttachmentDto> =
                     serde_json::from_str(&att_raw).unwrap_or_default();
+                let raw_ak: String = r.get::<_, String>(16).unwrap_or_default();
                 Ok(ProjectTaskDto {
                     id: r.get(0)?,
                     project_id: r.get(1)?,
@@ -1586,6 +1649,14 @@ impl VaultManager {
                     status: r.get(6)?,
                     priority: r.get(7)?,
                     assignee: r.get(8)?,
+                    assignee_kind: if raw_ak.trim().is_empty() { "human".to_string() } else { raw_ak },
+                    executor_agent_id: r.get::<_, String>(17).unwrap_or_default(),
+                    fallback_agent_id: r.get::<_, String>(18).unwrap_or_default(),
+                    active_session_id: r.get::<_, String>(19).unwrap_or_default(),
+                    worktree_branch: r.get::<_, String>(20).unwrap_or_default(),
+                    accountable_human_id: r.get::<_, String>(21).unwrap_or_default(),
+                    reviewer_human_id: r.get::<_, String>(22).unwrap_or_default(),
+                    reporter_human_id: r.get::<_, String>(23).unwrap_or_default(),
                     due_date: r.get(9)?,
                     folder_uri: r.get(10)?,
                     checklist,
@@ -1888,9 +1959,21 @@ impl VaultManager {
         let chk_json = serde_json::to_string(&req.checklist)?;
         let att_json = serde_json::to_string(&req.attachments)?;
         let parent_task_id = req.parent_task_id.trim().to_string();
+        let assignee_kind = match req.assignee_kind.trim().to_ascii_lowercase().as_str() {
+            "agent" => "agent".to_string(),
+            "squad" => "squad".to_string(),
+            _ => "human".to_string(),
+        };
+        let executor_agent_id = req.executor_agent_id.trim().to_string();
+        let fallback_agent_id = req.fallback_agent_id.trim().to_string();
+        let active_session_id = req.active_session_id.trim().to_string();
+        let worktree_branch = req.worktree_branch.trim().to_string();
+        let accountable_human_id = req.accountable_human_id.trim().to_string();
+        let reviewer_human_id = req.reviewer_human_id.trim().to_string();
+        let reporter_human_id = req.reporter_human_id.trim().to_string();
         conn.execute(
-            "INSERT INTO project_tasks (id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+            "INSERT INTO project_tasks (id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms, assignee_kind, executor_agent_id, fallback_agent_id, active_session_id, worktree_branch, accountable_human_id, reviewer_human_id, reporter_human_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
             params![
                 &id,
                 project_id,
@@ -1908,6 +1991,14 @@ impl VaultManager {
                 req.source_ref,
                 now as i64,
                 now as i64,
+                &assignee_kind,
+                &executor_agent_id,
+                &fallback_agent_id,
+                &active_session_id,
+                &worktree_branch,
+                &accountable_human_id,
+                &reviewer_human_id,
+                &reporter_human_id,
             ],
         )?;
         conn.execute(
@@ -1924,6 +2015,14 @@ impl VaultManager {
             status: req.status,
             priority: req.priority,
             assignee: req.assignee,
+            assignee_kind,
+            executor_agent_id,
+            fallback_agent_id,
+            active_session_id,
+            worktree_branch,
+            accountable_human_id,
+            reviewer_human_id,
+            reporter_human_id,
             due_date: req.due_date,
             folder_uri: req.folder_uri,
             checklist: req.checklist,
@@ -1943,12 +2042,14 @@ impl VaultManager {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let cur = conn
             .query_row(
-                "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms
+                "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms,
+                        assignee_kind, executor_agent_id, fallback_agent_id, active_session_id, worktree_branch, accountable_human_id, reviewer_human_id, reporter_human_id
                  FROM project_tasks WHERE project_id=?1 AND id=?2",
                 params![project_id, task_id],
                 |r| {
                     let chk_raw: String = r.get(11)?;
                     let att_raw: String = r.get(12)?;
+                    let raw_ak: String = r.get::<_, String>(16).unwrap_or_default();
                     Ok(ProjectTaskDto {
                         id: r.get(0)?,
                         project_id: r.get(1)?,
@@ -1959,6 +2060,14 @@ impl VaultManager {
                         status: r.get(6)?,
                         priority: r.get(7)?,
                         assignee: r.get(8)?,
+                        assignee_kind: if raw_ak.trim().is_empty() { "human".to_string() } else { raw_ak },
+                        executor_agent_id: r.get::<_, String>(17).unwrap_or_default(),
+                        fallback_agent_id: r.get::<_, String>(18).unwrap_or_default(),
+                        active_session_id: r.get::<_, String>(19).unwrap_or_default(),
+                        worktree_branch: r.get::<_, String>(20).unwrap_or_default(),
+                        accountable_human_id: r.get::<_, String>(21).unwrap_or_default(),
+                        reviewer_human_id: r.get::<_, String>(22).unwrap_or_default(),
+                        reporter_human_id: r.get::<_, String>(23).unwrap_or_default(),
                         due_date: r.get(9)?,
                         folder_uri: r.get(10)?,
                         checklist: serde_json::from_str(&chk_raw).unwrap_or_default(),
@@ -1973,6 +2082,14 @@ impl VaultManager {
             .with_context(|| format!("Task {task_id} not found in project {project_id}"))?;
 
         let now = now_unix_ms();
+        let next_assignee_kind = match req.assignee_kind.as_deref() {
+            Some(v) => match v.trim().to_ascii_lowercase().as_str() {
+                "agent" => "agent".to_string(),
+                "squad" => "squad".to_string(),
+                _ => "human".to_string(),
+            },
+            None => cur.assignee_kind,
+        };
         let updated = ProjectTaskDto {
             id: cur.id,
             project_id: cur.project_id,
@@ -1994,6 +2111,35 @@ impl VaultManager {
             status: req.status.unwrap_or(cur.status),
             priority: req.priority.unwrap_or(cur.priority),
             assignee: req.assignee.unwrap_or(cur.assignee),
+            assignee_kind: next_assignee_kind,
+            executor_agent_id: req
+                .executor_agent_id
+                .map(|s| s.trim().to_string())
+                .unwrap_or(cur.executor_agent_id),
+            fallback_agent_id: req
+                .fallback_agent_id
+                .map(|s| s.trim().to_string())
+                .unwrap_or(cur.fallback_agent_id),
+            active_session_id: req
+                .active_session_id
+                .map(|s| s.trim().to_string())
+                .unwrap_or(cur.active_session_id),
+            worktree_branch: req
+                .worktree_branch
+                .map(|s| s.trim().to_string())
+                .unwrap_or(cur.worktree_branch),
+            accountable_human_id: req
+                .accountable_human_id
+                .map(|s| s.trim().to_string())
+                .unwrap_or(cur.accountable_human_id),
+            reviewer_human_id: req
+                .reviewer_human_id
+                .map(|s| s.trim().to_string())
+                .unwrap_or(cur.reviewer_human_id),
+            reporter_human_id: req
+                .reporter_human_id
+                .map(|s| s.trim().to_string())
+                .unwrap_or(cur.reporter_human_id),
             due_date: req.due_date.unwrap_or(cur.due_date),
             folder_uri: req.folder_uri.unwrap_or(cur.folder_uri),
             checklist: req.checklist.unwrap_or(cur.checklist),
@@ -2003,7 +2149,7 @@ impl VaultManager {
             updated_at_ms: now,
         };
         conn.execute(
-            "UPDATE project_tasks SET board_id=?1, parent_task_id=?2, title=?3, description=?4, status=?5, priority=?6, assignee=?7, due_date=?8, folder_uri=?9, checklist_json=?10, attachments_json=?11, source_ref=?12, updated_at_ms=?13 WHERE project_id=?14 AND id=?15",
+            "UPDATE project_tasks SET board_id=?1, parent_task_id=?2, title=?3, description=?4, status=?5, priority=?6, assignee=?7, due_date=?8, folder_uri=?9, checklist_json=?10, attachments_json=?11, source_ref=?12, updated_at_ms=?13, assignee_kind=?14, executor_agent_id=?15, fallback_agent_id=?16, active_session_id=?17, worktree_branch=?18, accountable_human_id=?19, reviewer_human_id=?20, reporter_human_id=?21 WHERE project_id=?22 AND id=?23",
             params![
                 &updated.board_id,
                 &updated.parent_task_id,
@@ -2018,6 +2164,14 @@ impl VaultManager {
                 serde_json::to_string(&updated.attachments)?,
                 &updated.source_ref,
                 now as i64,
+                &updated.assignee_kind,
+                &updated.executor_agent_id,
+                &updated.fallback_agent_id,
+                &updated.active_session_id,
+                &updated.worktree_branch,
+                &updated.accountable_human_id,
+                &updated.reviewer_human_id,
+                &updated.reporter_human_id,
                 project_id,
                 task_id,
             ],
@@ -2027,6 +2181,58 @@ impl VaultManager {
             params![now as i64, project_id],
         )?;
         Ok(updated)
+    }
+
+    pub fn get_project(&self, project_id: &str) -> Result<Option<ProjectDto>> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        self.read_project_by_id(&conn, project_id)
+    }
+
+    pub fn get_project_task(&self, task_id: &str) -> Result<Option<ProjectTaskDto>> {
+        let needle = task_id.trim();
+        if needle.is_empty() {
+            return Ok(None);
+        }
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        conn.query_row(
+            "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms,
+                    assignee_kind, executor_agent_id, fallback_agent_id, active_session_id, worktree_branch, accountable_human_id, reviewer_human_id, reporter_human_id
+             FROM project_tasks WHERE id=?1",
+            params![needle],
+            |r| {
+                let chk_json: String = r.get(11)?;
+                let att_json: String = r.get(12)?;
+                let raw_ak: String = r.get::<_, String>(16).unwrap_or_default();
+                Ok(ProjectTaskDto {
+                    id: r.get(0)?,
+                    project_id: r.get(1)?,
+                    board_id: r.get(2)?,
+                    parent_task_id: r.get(3)?,
+                    title: r.get(4)?,
+                    description: r.get(5)?,
+                    status: r.get(6)?,
+                    priority: r.get(7)?,
+                    assignee: r.get(8)?,
+                    assignee_kind: if raw_ak.trim().is_empty() { "human".to_string() } else { raw_ak },
+                    executor_agent_id: r.get::<_, String>(17).unwrap_or_default(),
+                    fallback_agent_id: r.get::<_, String>(18).unwrap_or_default(),
+                    active_session_id: r.get::<_, String>(19).unwrap_or_default(),
+                    worktree_branch: r.get::<_, String>(20).unwrap_or_default(),
+                    accountable_human_id: r.get::<_, String>(21).unwrap_or_default(),
+                    reviewer_human_id: r.get::<_, String>(22).unwrap_or_default(),
+                    reporter_human_id: r.get::<_, String>(23).unwrap_or_default(),
+                    due_date: r.get(9)?,
+                    folder_uri: r.get(10)?,
+                    checklist: serde_json::from_str(&chk_json).unwrap_or_default(),
+                    attachments: serde_json::from_str(&att_json).unwrap_or_default(),
+                    source_ref: r.get(13)?,
+                    created_at_ms: r.get::<_, i64>(14)? as u64,
+                    updated_at_ms: r.get::<_, i64>(15)? as u64,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
     }
 
     pub fn delete_project_task(&self, project_id: &str, task_id: &str) -> Result<bool> {
@@ -2045,12 +2251,14 @@ impl VaultManager {
         }
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut stmt = conn.prepare(
-            "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms
+            "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms,
+                    assignee_kind, executor_agent_id, fallback_agent_id, active_session_id, worktree_branch, accountable_human_id, reviewer_human_id, reporter_human_id
              FROM project_tasks WHERE source_ref=?1 ORDER BY updated_at_ms DESC",
         )?;
         let rows = stmt.query_map(params![needle], |r| {
             let chk_json: String = r.get(11)?;
             let att_json: String = r.get(12)?;
+            let raw_ak: String = r.get::<_, String>(16).unwrap_or_default();
             Ok(ProjectTaskDto {
                 id: r.get(0)?,
                 project_id: r.get(1)?,
@@ -2061,6 +2269,14 @@ impl VaultManager {
                 status: r.get(6)?,
                 priority: r.get(7)?,
                 assignee: r.get(8)?,
+                assignee_kind: if raw_ak.trim().is_empty() { "human".to_string() } else { raw_ak },
+                executor_agent_id: r.get::<_, String>(17).unwrap_or_default(),
+                fallback_agent_id: r.get::<_, String>(18).unwrap_or_default(),
+                active_session_id: r.get::<_, String>(19).unwrap_or_default(),
+                worktree_branch: r.get::<_, String>(20).unwrap_or_default(),
+                accountable_human_id: r.get::<_, String>(21).unwrap_or_default(),
+                reviewer_human_id: r.get::<_, String>(22).unwrap_or_default(),
+                reporter_human_id: r.get::<_, String>(23).unwrap_or_default(),
                 due_date: r.get(9)?,
                 folder_uri: r.get(10)?,
                 checklist: serde_json::from_str(&chk_json).unwrap_or_default(),
@@ -4415,13 +4631,20 @@ impl VaultManager {
                     } else {
                         t.board_id.clone()
                     };
+                    let ak = if t.assignee_kind.trim().is_empty() {
+                        "human"
+                    } else {
+                        t.assignee_kind.trim()
+                    };
                     conn.execute(
-                        "INSERT OR REPLACE INTO project_tasks (id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                        "INSERT OR REPLACE INTO project_tasks (id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms, assignee_kind, executor_agent_id, fallback_agent_id, active_session_id, worktree_branch, accountable_human_id, reviewer_human_id, reporter_human_id)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
                         params![
                             &t.id, &p.id, &bid, &t.parent_task_id, &t.title, &t.description, &t.status, &t.priority, &t.assignee,
                             &t.due_date, &t.folder_uri, &chk_json, &att_json, &t.source_ref,
-                            t.created_at_ms as i64, t.updated_at_ms as i64
+                            t.created_at_ms as i64, t.updated_at_ms as i64,
+                            ak, &t.executor_agent_id, &t.fallback_agent_id, &t.active_session_id,
+                            &t.worktree_branch, &t.accountable_human_id, &t.reviewer_human_id, &t.reporter_human_id
                         ],
                     )?;
                 }

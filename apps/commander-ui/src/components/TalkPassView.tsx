@@ -65,6 +65,7 @@ import { getActiveUiLang, translatePair, useI18n } from "../i18n/I18nContext";
 import type {
   ContactDto,
   ProjectDto,
+  ProjectTaskEscalationDto,
   TalkAgentEntryDto,
   TalkChannelDto,
   TalkDirectoryDto,
@@ -88,6 +89,7 @@ import {
 import { FolderPickerModal } from "./FolderPickerModal";
 import { BrowsePassModal, type BrowsePassSelectedItem } from "./BrowsePassModal";
 import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
+import { InteractiveDecisionCard, notifyEscalationsChanged } from "./InteractiveDecisionCard";
 import { TalkCallStage } from "./TalkCallStage";
 import { TalkDictationPanel } from "./TalkDictationPanel";
 import { TalkWhiteboard } from "./TalkWhiteboard";
@@ -233,6 +235,7 @@ function classifyMessageIdentity(m: TalkMessageDto): ClassifiedIdentity {
     m.sender_type === "agent" ||
     kind === "agent_response" ||
     kind === "agent_tasks_ingested" ||
+    kind === "escalation_card" ||
     sender.startsWith("🤖") ||
     sender.startsWith("⏱") ||
     sender.startsWith("⚙️") ||
@@ -288,6 +291,32 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const { lang, tr, bcp47, t, trf } = useI18n();
   const isHu = lang === "hu";
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [escalationsById, setEscalationsById] = useState<Record<string, ProjectTaskEscalationDto>>({});
+
+  useEffect(() => {
+    let active = true;
+    const loadEsc = () => {
+      void api
+        .listMyEscalations({ include_all: true })
+        .then((rows) => {
+          if (!active || !Array.isArray(rows)) return;
+          const map: Record<string, ProjectTaskEscalationDto> = {};
+          for (const r of rows) {
+            map[r.id] = r;
+          }
+          setEscalationsById(map);
+        })
+        .catch(() => {
+          // ignore offline
+        });
+    };
+    loadEsc();
+    window.addEventListener("skillpass:escalations-changed", loadEsc);
+    return () => {
+      active = false;
+      window.removeEventListener("skillpass:escalations-changed", loadEsc);
+    };
+  }, []);
 
   const initialCache = useMemo(
     () =>
@@ -2956,9 +2985,53 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                             </div>
 
                             <div className="talk-msg-body">
-                              {renderMessageWithChips(m.body, (sigil, val) => {
-                                void handleChipClick(sigil, val);
-                              })}
+                              {m.kind === "escalation_card" ? (() => {
+                                try {
+                                  const raw = JSON.parse(m.body) as Record<string, unknown>;
+                                  const escId = String(raw.escalation_id || raw.id || "");
+                                  const live = escId ? escalationsById[escId] : undefined;
+                                  const merged: ProjectTaskEscalationDto = live ?? {
+                                    id: escId,
+                                    project_id: String(raw.project_id || ""),
+                                    task_id: String(raw.task_id || ""),
+                                    session_id: String(raw.session_id || ""),
+                                    agent_id: String(raw.agent_id || m.sender_agent_id || ""),
+                                    category: String(raw.category || "REQUIREMENT_AMBIGUITY"),
+                                    severity: String(raw.severity || "normal"),
+                                    question_title: String(raw.question_title || tr("Agent kérdés", "Agent question")),
+                                    context_summary: String(raw.context_summary || ""),
+                                    options: Array.isArray(raw.options) ? (raw.options as ProjectTaskEscalationDto["options"]) : [],
+                                    diff_preview_ref: raw.diff_preview_ref ? String(raw.diff_preview_ref) : null,
+                                    blocking: Boolean(raw.blocking ?? true),
+                                    routed_to_user_id: String(raw.routed_to_user_id || ""),
+                                    substitute_user_id: raw.substitute_user_id ? String(raw.substitute_user_id) : null,
+                                    content_hash_blake3: raw.content_hash_blake3 ? String(raw.content_hash_blake3) : null,
+                                    status: String(raw.status || "pending"),
+                                    sla_due_at_ms: Number(raw.sla_due_at_ms || Date.now() + 3_600_000),
+                                    created_at_ms: m.created_at_ms,
+                                  };
+                                  return (
+                                    <InteractiveDecisionCard
+                                      escalation={merged}
+                                      resolvedChannel="talkpass"
+                                      compact
+                                      onResolved={(upd) => {
+                                        setEscalationsById((prev) => ({ ...prev, [upd.id]: upd }));
+                                        notifyEscalationsChanged();
+                                      }}
+                                      onError={onShowToast}
+                                    />
+                                  );
+                                } catch {
+                                  return renderMessageWithChips(m.body, (sigil, val) => {
+                                    void handleChipClick(sigil, val);
+                                  });
+                                }
+                              })() : (
+                                renderMessageWithChips(m.body, (sigil, val) => {
+                                  void handleChipClick(sigil, val);
+                                })
+                              )}
                             </div>
                             {m.translated_body && (
                               <div className="talk-msg-tr">{m.translated_body}</div>

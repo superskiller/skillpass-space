@@ -184,6 +184,24 @@ export function GovPassView({
             </button>
           </div>
         </div>
+        <div
+          className="sp-observe-only-banner"
+          style={{
+            marginBottom: 12,
+            padding: "8px 12px",
+            borderRadius: 8,
+            border: "1px solid var(--border)",
+            borderLeft: "3px solid #d97706",
+            background: "var(--panel)",
+            fontSize: 12,
+            color: "var(--text)",
+          }}
+        >
+          {tr(
+            "Nyilvántartási / audit mód (OBSERVE_ONLY) — még nem blokkol futásidőben minden agent-indítást.",
+            "Registry / audit mode (OBSERVE_ONLY) — does not yet enforce runtime blocking on all agent launches."
+          )}
+        </div>
 
         <GovLegalDisclaimerBanner warning={overview?.encryption.residual_risk_warning || undefined} />
 

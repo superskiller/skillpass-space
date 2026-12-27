@@ -1380,3 +1380,207 @@
   right: -4px;
   border-radius: 3px 0 0 3px;
 }
+
+/* ---------- ProjectPass Multi-Harness M1 — Decision Cards & My Escalations ---------- */
+.sp-esc-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 14px 0;
+  padding: 12px 14px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--sp-radius-md, 10px);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.sp-esc-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-esc-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.sp-esc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid #d97706;
+  border-radius: var(--sp-radius-md, 8px);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+[dir="rtl"] .sp-esc-card {
+  border-left: 1px solid var(--border);
+  border-right: 3px solid #d97706;
+}
+
+.sp-esc-card.compact {
+  padding: 10px 12px;
+  gap: 6px;
+}
+
+.sp-esc-card.critical {
+  border-left-color: #dc2626;
+}
+
+[dir="rtl"] .sp-esc-card.critical {
+  border-right-color: #dc2626;
+}
+
+.sp-esc-card.resolved {
+  border-left-color: #16a34a;
+  opacity: 0.9;
+}
+
+[dir="rtl"] .sp-esc-card.resolved {
+  border-right-color: #16a34a;
+}
+
+.sp-esc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sp-esc-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sp-esc-ai-badge {
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-color: rgba(37, 99, 235, 0.22);
+}
+
+.sp-esc-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.sp-esc-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.sp-esc-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.sp-esc-context {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.sp-esc-diff-ref {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--panel-alt);
+  font-size: 11.5px;
+  overflow-x: auto;
+}
+
+.sp-esc-options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sp-esc-reply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sp-esc-reply input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.sp-esc-confirm-guard {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.06);
+  font-size: 12px;
+}
+
+.sp-esc-hash {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--panel-alt);
+}
+
+.sp-esc-error {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+.sp-esc-sla-note {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+@media (max-width: 767px) {
+  .sp-esc-strip {
+    padding: 10px;
+  }
+  .sp-esc-card {
+    padding: 10px;
+  }
+  .sp-esc-reply input {
+    flex: 1 1 120px;
+  }
+}

@@ -431,6 +431,10 @@
     "{0} IP",
     "Core UI"
   ],
+  "{0} is operated externally (e.g. WorldAtlasOfAI: Everengine Kft. / Cloudflare Workers). Your email (login_hint) is shared only with consent.": [
+    "A(z) {0} külső üzemeltetőnél (pl. WorldAtlasOfAI: Everengine Kft. / Cloudflare Workers) fut. E-mail címed (login_hint) csak jóváhagyással kerül átadásra.",
+    "SpaceDeck & Store"
+  ],
   "{0} is this machine.": [
     "{0} ez a jelenlegi géped.",
     "TalkPass & AI"
@@ -1463,6 +1467,10 @@
     "3-2-1: {0}/100",
     "DrivePass"
   ],
+  "3-strike verification failed": [
+    "3x ellenőrzési hiba",
+    "Core UI"
+  ],
   "3-Way Speed Test": [
     "3-szintű Sebességmérés",
     "Core UI"
@@ -1583,6 +1591,10 @@
     "5 perc",
     "AutoPass"
   ],
+  "5-column workflow with human decision gate": [
+    "5 oszlopos munkafolyamat emberi döntési kapuval",
+    "Core UI"
+  ],
   "5. Connect SkillPass.ID — Sync, Tickets & Ecosystem": [
     "5. SkillPass.ID összekötése — Közös munka, Ticketek & Ökoszisztéma",
     "Core UI"
@@ -1694,6 +1706,14 @@
   "Account Protected": [
     "Fiók védett",
     "Settings & Auth"
+  ],
+  "Accountable (A)": [
+    "Felelős (A)",
+    "Core UI"
+  ],
+  "Accountable human owner (A)": [
+    "Elszámoltatható emberi felelős (A)",
+    "ProjectPass"
   ],
   "Act as Role: {0}": [
     "Szerepkör teszt: {0}",
@@ -2103,6 +2123,10 @@
     "Bővebb beállítások",
     "NotesPass"
   ],
+  "Advanced settings (RACI & Worktree)": [
+    "Haladó beállítások (RACI & Worktree)",
+    "Core UI"
+  ],
   "Advanced Settings, Presets & OS Integration": [
     "Bővebb beállítások, Sablonok & Jobbklikk integráció",
     "CopyPass"
@@ -2178,6 +2202,10 @@
   "Agent profile saved": [
     "Agent profil elmentve",
     "Core UI"
+  ],
+  "Agent question": [
+    "Agent kérdés",
+    "TalkPass & AI"
   ],
   "Agent request approved.": [
     "Agent kérelem jóváhagyva.",
@@ -2443,6 +2471,10 @@
     "AI hangasszisztens",
     "Core UI"
   ],
+  "AI-generated": [
+    "AI-által generált",
+    "ProjectPass"
+  ],
   "AI-Generated": [
     "AI által generált",
     "Core UI"
@@ -2670,6 +2702,10 @@
   "Allow partner to control mouse and keyboard": [
     "Egér és billentyűzet vezérlés engedélyezése a partnernek",
     "RemotePass"
+  ],
+  "Allow SSO for this domain": [
+    "SSO engedélyezése erre a domainre",
+    "SpaceDeck & Store"
   ],
   "Allow unattended (PIN) access": [
     "Felügyelet nélküli (PIN) hozzáférés engedélyezése",
@@ -3079,6 +3115,10 @@
     "Appok & Web",
     "SpaceDeck & Store"
   ],
+  "Architecture decision": [
+    "Architektúra döntés",
+    "Core UI"
+  ],
   "Archive": [
     "Archiválás",
     "NotesPass"
@@ -3143,6 +3183,10 @@
     "Hozzárendelés",
     "ContactsPass"
   ],
+  "Assign (human / agent)…": [
+    "Kiosztás (ember / agent)…",
+    "ProjectPass"
+  ],
   "Assign Agent: {0}": [
     "Agent besorolása: {0}",
     "ContactsPass"
@@ -3191,9 +3235,9 @@
     "Felelős (@)",
     "TalkPass & AI"
   ],
-  "Assignee…": [
-    "Felelős…",
-    "ProjectPass"
+  "Assignment": [
+    "Kiosztás",
+    "Core UI"
   ],
   "Assignments ({0})": [
     "Hozzárendelések ({0})",
@@ -3566,6 +3610,14 @@
   "Avg progress: {0}%": [
     "Átlagos haladás: {0}%",
     "Core UI"
+  ],
+  "Awaiting decision": [
+    "Döntésre vár",
+    "Settings & Auth"
+  ],
+  "Awaiting Human Decision": [
+    "Emberi Döntésre Vár",
+    "ProjectPass"
   ],
   "Awaiting stream": [
     "Nincs még élő stream",
@@ -4010,6 +4062,10 @@
   "Budget / Hours": [
     "Költségkeret / Órakeret",
     "ProjectPass"
+  ],
+  "Budget / Runtime": [
+    "Költségkeret / Futtató",
+    "Core UI"
   ],
   "Budgeting, approval, payment, accounting": [
     "Költségvetés, jóváhagyás, utalás, könyvelés",
@@ -4477,10 +4533,6 @@
   ],
   "Choose what to clean": [
     "Pipáld ki, mit törölhet",
-    "Core UI"
-  ],
-  "Classic 4-column workflow": [
-    "Klasszikus 4 oszlopos munkafolyamat",
     "Core UI"
   ],
   "Classic FTP server connection (port 21)": [
@@ -5322,6 +5374,10 @@
   "Configure which apps and widgets each member can access (e.g. ": [
     "Állítsd be, ki mely alkalmazásokat és widgeteket láthatja (pl. ",
     "Settings & Auth"
+  ],
+  "Confirm & resume": [
+    "Megerősítés & folytatás",
+    "Core UI"
   ],
   "Confirm Disabling Protection": [
     "Védelem kikapcsolásának megerősítése",
@@ -6511,6 +6567,10 @@
     "Egyedi emlékeztető szöveg (opcionális)",
     "Core UI"
   ],
+  "Custom reply or instruction…": [
+    "Egyedi válasz vagy utasítás…",
+    "Core UI"
+  ],
   "Custom REST API": [
     "Egyedi REST API",
     "Core UI"
@@ -7203,6 +7263,10 @@
     "Összehasonlítás",
     "Core UI"
   ],
+  "Diff / log preview": [
+    "Diff / napló előnézet",
+    "Core UI"
+  ],
   "Diff preview": [
     "Diff előnézet",
     "EditPass"
@@ -7518,14 +7582,6 @@
   "Does not mount as a drive — used strictly for encrypted 3-2-1 backups.": [
     "Nem foglal helyet meghajtóként — csak titkosított 3-2-1 mentésre szolgál.",
     "CloudPass"
-  ],
-  "Domain Atlas": [
-    "Domain Atlasz",
-    "SpaceDeck & Store"
-  ],
-  "Domain Intelligence & Monitoring": [
-    "Domain Intelligence & Monitoring",
-    "SpaceDeck & Store"
   ],
   "done": [
     "kész",
@@ -8583,6 +8639,10 @@
     "EU és magyar jogi időállapot (2026-12-26)",
     "Core UI"
   ],
+  "EU AI Act Art. 50": [
+    "EU AI Act 50. cikk szerinti jelölés",
+    "ProjectPass"
+  ],
   "EU AI Act Art. 50 disclosure: You are interacting with an AI voice system. Verify critical outputs with human review.": [
     "EU AI Act 50. cikk szerinti tájékoztatás: mesterséges intelligencia alapú hangrendszerrel kommunikálsz. A kimenetek pontosságát emberi ellenőrzéssel erősítsd meg.",
     "Core UI"
@@ -8590,6 +8650,10 @@
   "EU AI Act Art. 50 Greeting": [
     "EU AI Act 50. cikk köszöntő",
     "TalkPass & AI"
+  ],
+  "EU AI Act Art. 50 transparency badge": [
+    "EU AI Act 50. cikk szerinti jelölés",
+    "Core UI"
   ],
   "EU AI Act Art. 50 Transparency Studio": [
     "EU AI Act Art. 50 Transzparencia Stúdió",
@@ -8915,6 +8979,10 @@
     "Külső beszállítók & Partnerek a szervezetben",
     "OrganigramPass"
   ],
+  "External third-party source! Only import trusted content — AgentShield scans before saving.": [
+    "Külső, nem-ökoszisztéma forrás! Csak ellenőrzött tartalmat importálj — az AgentShield mentés előtt átvizsgálja.",
+    "SpaceDeck & Store"
+  ],
   "Extra Env Vars (JSON, optional)": [
     "Extra ENV változók (JSON, opcionális)",
     "Core UI"
@@ -9002,6 +9070,10 @@
   "Fal.ai (Flux / Kling Video / Whisper)": [
     "Fal.ai (Flux / Kling Videó / Whisper)",
     "AgentPass"
+  ],
+  "Fallback agent": [
+    "Tartalék agent",
+    "Core UI"
   ],
   "Fallback Model": [
     "Átváltás fallback modellre",
@@ -9967,8 +10039,8 @@
     "Globális",
     "Core UI"
   ],
-  "Global AI Atlas & Directory": [
-    "Globális AI Atlasz & Katalógus",
+  "Global AI Atlas · Everengine Kft. (Cloudflare Workers)": [
+    "Globális AI Atlasz · Everengine Kft. (Cloudflare Workers)",
     "SpaceDeck & Store"
   ],
   "Global Search": [
@@ -10367,8 +10439,16 @@
     "Magas kockázat",
     "Core UI"
   ],
+  "High-risk approval": [
+    "Magas kockázatú jóváhagyás",
+    "Core UI"
+  ],
   "High-risk domain (EU AI Act Annex III / GDPR Art. 22): This agent produces HR, financial, or compliance recommendations. Outputs are strictly advisory — mandatory human approval is required before any decision with legal or significant effect. Audit records are retained for 5 years.": [
     "Magas kockázatú terület (AI Act Annex III / GDPR 22. cikk): Ez az ágens HR, pénzügyi vagy megfelelőségi javaslatot készít. Az eredmény kizárólag előkészítő jellegű — joghatással járó döntés előtt kötelező az emberi jóváhagyás. A jóváhagyási napló 5 évig megőrzésre kerül.",
+    "Core UI"
+  ],
+  "High-risk gate: verify your reply and content hash, then confirm with the button.": [
+    "Magas kockázatú kapu: ellenőrizd az átírt szöveget és a hash-t, majd erősítsd meg gombbal.",
     "Core UI"
   ],
   "High: {0}": [
@@ -10542,6 +10622,10 @@
   "HuggingFace Inference (Free)": [
     "HuggingFace Inference (ingyenes)",
     "AgentPass"
+  ],
+  "Human": [
+    "Ember",
+    "Core UI"
   ],
   "Human Approval": [
     "Emberi jóváhagyás",
@@ -11595,6 +11679,10 @@
     "Lead, kapcsolatfelvétel, ajánlat, tárgyalás, lezárt",
     "Core UI"
   ],
+  "lead@company.com": [
+    "lead@ceg.hu",
+    "Core UI"
+  ],
   "Leader Agent": [
     "Vezető Agent (Orchestrator)",
     "AgentPass"
@@ -12290,6 +12378,10 @@
   "Local Ticket Draft & Tracking": [
     "Helyi Ticket piszkozat & nyomon követés",
     "SpaceHub"
+  ],
+  "Local ticket log (saved to your own ProjectPass workspace). For official support tickets, consumer complaints, or GDPR requests, use direct submission below.": [
+    "Helyi hibajegy-napló (a saját ProjectPass mappádba mentve). Hivatalos ügyfélszolgálati bejelentéshez, fogyasztói panaszhoz (Fgytv. 17/A. §) vagy GDPR kérelemhez használd a közvetlen beküldést.",
+    "Core UI"
   ],
   "Local Vault Rehydrate": [
     "Helyi Vault visszafejtés",
@@ -13422,6 +13514,10 @@
   "My Drafts ({0})": [
     "Tervezeteim ({0})",
     "Core UI"
+  ],
+  "My Escalations": [
+    "Saját Döntéseim",
+    "ProjectPass"
   ],
   "My Free SkillPass Digital ID": [
     "Saját 0 Ft SkillPass Digital ID",
@@ -15735,6 +15831,14 @@
     "Tulajdonos:",
     "ContactsPass"
   ],
+  "Owner: {0}": [
+    "Felelős: {0}",
+    "Core UI"
+  ],
+  "owner@company.com": [
+    "owner@ceg.hu / név",
+    "Core UI"
+  ],
   "Owners (UBO):": [
     "Tulajdonosok (UBO):",
     "ContactsPass"
@@ -16259,6 +16363,10 @@
     "Válassz egy képet a feldolgozottak közül vagy tölts be fotót!",
     "Core UI"
   ],
+  "Pick agent…": [
+    "Válassz agentet…",
+    "Core UI"
+  ],
   "Pick any file from the left Project Explorer, open a folder/project, or create a blank document.": [
     "Válassz egy fájlt a bal oldali Projekt Fájlfából, nyiss meg mappát/projektet, vagy hozz létre új dokumentumot!",
     "EditPass"
@@ -16445,6 +16553,10 @@
   ],
   "Pluggable slot": [
     "Plugin bővíthető",
+    "Core UI"
+  ],
+  "pm@company.com": [
+    "pm@ceg.hu",
     "Core UI"
   ],
   "PNG render failed": [
@@ -16675,6 +16787,10 @@
     "Adatvédelem",
     "Settings & Auth"
   ],
+  "Privacy / Legal": [
+    "Adatvédelem / Jog",
+    "Core UI"
+  ],
   "Privacy / sync setting updated.": [
     "Adatvédelmi / szinkron beállítás frissítve.",
     "ClipPass"
@@ -16877,7 +16993,7 @@
   ],
   "ProjectPass": [
     "ProjectPass",
-    "Core UI"
+    "Settings & Auth"
   ],
   "ProjectPass — Projects & Tasks": [
     "ProjectPass — Projektek & Feladatok",
@@ -17467,6 +17583,10 @@
     "ajánlott",
     "CopyPass"
   ],
+  "Recommended": [
+    "Ajánlott",
+    "Core UI"
+  ],
   "Recommended (All)": [
     "Ajánlott (Minden modul)",
     "SpaceDeck & Store"
@@ -17662,6 +17782,10 @@
   "Registry": [
     "Registry",
     "Settings & Auth"
+  ],
+  "Registry / audit mode (OBSERVE_ONLY) — does not yet enforce runtime blocking on all agent launches.": [
+    "Nyilvántartási / audit mód (OBSERVE_ONLY) — még nem blokkol futásidőben minden agent-indítást.",
+    "AgentPass"
   ],
   "Registry Status": [
     "Cégjegyzék státusz",
@@ -17983,6 +18107,10 @@
     "Bejelentve, kivizsgálás, javítás, visszaigazolva",
     "Core UI"
   ],
+  "Reporter / Business Owner": [
+    "Kiíró / Üzleti felelős",
+    "Core UI"
+  ],
   "Reporting Hierarchy": [
     "Vezetői hierarchia",
     "OrganigramPass"
@@ -18002,6 +18130,10 @@
   "Require SkillPass.ID Login": [
     "Kötelező SkillPass.ID belépés",
     "SpaceHub"
+  ],
+  "Requirement ambiguity": [
+    "Követelmény tisztázás",
+    "Core UI"
   ],
   "Requires active SkillPass.ID sign-in. Your Mailgun API key is never stored on SkillPass servers.": [
     "Aktív SkillPass.ID belépés szükséges. A Mailgun API kulcsod soha nem tárolódik a SkillPass szerverein.",
@@ -18045,6 +18177,10 @@
   ],
   "Resolved": [
     "Megoldva",
+    "Core UI"
+  ],
+  "Resolved · {0}": [
+    "Megválaszolva · {0}",
     "Core UI"
   ],
   "Response / Task lists (- [ ] lines can be ingested in 1 click):": [
@@ -18201,6 +18337,10 @@
   ],
   "Reviewed": [
     "Jóváhagyva",
+    "Core UI"
+  ],
+  "Reviewer (Tech Lead)": [
+    "Szakmai ellenőr (Tech Lead)",
     "Core UI"
   ],
   "Revoke": [
@@ -18925,6 +19065,10 @@
   ],
   "Saved to {0}": [
     "Elmentve ide: {0}",
+    "Core UI"
+  ],
+  "Saved to local log: “{0}” → Support Ticket Project / SkillPass Space app": [
+    "Helyi naplóba mentve: „{0}” → Support Ticket Project / SkillPass Space app",
     "Core UI"
   ],
   "Saved video: {0}": [
@@ -20667,6 +20811,10 @@
     "SLA / Szerződéses szint",
     "Core UI"
   ],
+  "SLA timers and substitutes exist strictly for operational continuity.": [
+    "Az SLA és helyettesítés kizárólag operatív ügymenet-folytonosságra szolgál (Mt. 11/A. §).",
+    "Core UI"
+  ],
   "Slack": [
     "Slack",
     "Core UI"
@@ -20883,6 +21031,10 @@
     "SQLCipher (AES-256) adatbázis-titkosítás aktív — catalog.db titkosítva.",
     "Core UI"
   ],
+  "Squad": [
+    "Csapat",
+    "Core UI"
+  ],
   "Squad Name*": [
     "Squad neve*",
     "AgentPass"
@@ -20910,10 +21062,6 @@
   "SSH-based secure SFTP server (port 22)": [
     "SSH alapú biztonságos SFTP szerver (port 22)",
     "CloudPass"
-  ],
-  "SSL & Security": [
-    "SSL & Biztonság",
-    "SpaceDeck & Store"
   ],
   "SSO active": [
     "SSO aktív",
@@ -21379,8 +21527,8 @@
     "Köteg kiadása ({0} SPC letét)",
     "QueuePass"
   ],
-  "Submit bugs with ScreenPass screenshots and optional machine/storage diagnostics, then track resolution live.": [
-    "Küldj hibajelentést ScreenPass képernyőképpel és opcionális gép-/tárhely-diagnosztikával, és kövesd élőben a megoldást.",
+  "Submit directly (skillpass.id)": [
+    "Közvetlen beküldés (skillpass.id)",
     "Core UI"
   ],
   "Submit PR (Registry)": [
@@ -21390,10 +21538,6 @@
   "Submit Ticket": [
     "Hibajegy beküldése",
     "ScreenPass"
-  ],
-  "Submitted: “{0}” → Support Ticket Project / SkillPass Space app": [
-    "Beküldve: „{0}” → Support Ticket Project / SkillPass Space app",
-    "Core UI"
   ],
   "Submitting…": [
     "Beküldés…",
@@ -23295,6 +23439,10 @@
     "Felhasználók & SkillPass.ID",
     "TalkPass & AI"
   ],
+  "UX / Product choice": [
+    "UX / Termék döntés",
+    "Core UI"
+  ],
   "Valid": [
     "Ép & Hiteles",
     "Settings & Auth"
@@ -23959,10 +24107,6 @@
     "Ki:",
     "Core UI"
   ],
-  "WHOIS & DNS": [
-    "WHOIS & DNS",
-    "SpaceDeck & Store"
-  ],
   "Wi-Fi": [
     "Wi-Fi",
     "Core UI"
@@ -24183,6 +24327,10 @@
     "Munkaterek:",
     "SpaceDeck & Store"
   ],
+  "Worktree branch": [
+    "Worktree branch",
+    "Core UI"
+  ],
   "Write": [
     "Írás",
     "Core UI"
@@ -24258,6 +24406,10 @@
   "Your 24-word BIP39 Quantum Recovery Phrase (store offline safely!):": [
     "24 szavas BIP39 kvantumbiztos helyreállító szavaid (mentsd el biztonságos helyre!):",
     "Core UI"
+  ],
+  "Your decision locks atomically and immediately resumes the agent session.": [
+    "A válaszod atomikusan zárolódik és azonnal folytatja az agent munkamenetét.",
+    "ProjectPass"
   ],
   "Your Documents": [
     "Dokumentumaid",

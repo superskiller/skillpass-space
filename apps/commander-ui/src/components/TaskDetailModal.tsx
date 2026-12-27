@@ -24,6 +24,8 @@ import { api } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { normalizeProjectBoards } from "./KanbanBoardEditorModal";
+import { AdvancedDisclosure } from "./AdvancedDisclosure";
+import { InteractiveDecisionCard, notifyEscalationsChanged } from "./InteractiveDecisionCard";
 import type {
   AgentDto,
   ContactDto,
@@ -33,6 +35,7 @@ import type {
   ProjectTaskDto,
   TaskAttachmentDto,
   TaskChecklistItemDto,
+  TaskHarnessStatusDto,
   VolumeInfo,
 } from "../types/api";
 import { SharedMarkdownPreview } from "../utils/markdown";
@@ -44,6 +47,13 @@ export interface TaskDetailSavePayload {
   status: string;
   priority: string;
   assignee: string;
+  assignee_kind?: string;
+  executor_agent_id?: string;
+  fallback_agent_id?: string;
+  worktree_branch?: string;
+  accountable_human_id?: string;
+  reviewer_human_id?: string;
+  reporter_human_id?: string;
   due_date: string;
   folder_uri: string;
   checklist: TaskChecklistItemDto[];
@@ -121,6 +131,22 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   );
   const [priority, setPriority] = useState(task?.priority || "medium");
   const [assignee, setAssignee] = useState(task?.assignee || "");
+  const [assigneeKind, setAssigneeKind] = useState<"human" | "agent" | "squad">(
+    task?.assignee_kind === "agent"
+      ? "agent"
+      : task?.assignee_kind === "squad"
+        ? "squad"
+        : "human"
+  );
+  const [executorAgentId, setExecutorAgentId] = useState(task?.executor_agent_id || "");
+  const [fallbackAgentId, setFallbackAgentId] = useState(task?.fallback_agent_id || "");
+  const [worktreeBranch, setWorktreeBranch] = useState(task?.worktree_branch || "");
+  const [accountableHumanId, setAccountableHumanId] = useState(
+    task?.accountable_human_id || ""
+  );
+  const [reviewerHumanId, setReviewerHumanId] = useState(task?.reviewer_human_id || "");
+  const [reporterHumanId, setReporterHumanId] = useState(task?.reporter_human_id || "");
+  const [harnessStatus, setHarnessStatus] = useState<TaskHarnessStatusDto | null>(null);
   const [dueDate, setDueDate] = useState(task?.due_date || "");
   const [description, setDescription] = useState(task?.description || "");
   const [descMode, setDescMode] = useState<"edit" | "preview">("edit");
@@ -161,6 +187,30 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (!task?.id) {
+      setHarnessStatus(null);
+      return;
+    }
+    let active = true;
+    const loadHarness = () => {
+      void api
+        .getTaskHarnessStatus(project.id, task.id)
+        .then((st) => {
+          if (active) setHarnessStatus(st);
+        })
+        .catch(() => {
+          // ignore offline
+        });
+    };
+    loadHarness();
+    window.addEventListener("skillpass:escalations-changed", loadHarness);
+    return () => {
+      active = false;
+      window.removeEventListener("skillpass:escalations-changed", loadHarness);
+    };
+  }, [project.id, task?.id]);
+
   const assigneeChoices = Array.from(
     new Set([
       ...project.members,
@@ -181,7 +231,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           description,
           status,
           priority,
-          assignee: assignee.trim(),
+          assignee:
+            assigneeKind === "agent"
+              ? agents.find((a) => a.id === executorAgentId)?.name || executorAgentId || assignee.trim()
+              : assignee.trim(),
+          assignee_kind: assigneeKind,
+          executor_agent_id: assigneeKind === "agent" ? executorAgentId.trim() : "",
+          fallback_agent_id: fallbackAgentId.trim(),
+          worktree_branch: worktreeBranch.trim(),
+          accountable_human_id: accountableHumanId.trim(),
+          reviewer_human_id: reviewerHumanId.trim(),
+          reporter_human_id: reporterHumanId.trim(),
           due_date: dueDate,
           folder_uri: folderUri.trim(),
           checklist,
@@ -296,30 +356,65 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             </div>
             <div className="task-modal-field">
               <label>
-                <User size={12} /> {tr("Felelős", "Assignee")}
+                {assigneeKind === "agent" ? <Bot size={12} /> : <User size={12} />}{" "}
+                {tr("Kiosztás", "Assignment")}
               </label>
               <div style={{ display: "flex", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
                 <select
-                  value={assigneeChoices.includes(assignee) ? assignee : ""}
+                  value={assigneeKind}
                   onChange={(e) => {
-                    if (e.target.value) setAssignee(e.target.value);
+                    const k = e.target.value as "human" | "agent" | "squad";
+                    setAssigneeKind(k);
+                    if (k === "agent" && !executorAgentId && agents[0]) {
+                      setExecutorAgentId(agents[0].id);
+                    }
                   }}
-                  style={{ flex: "1 1 110px", minWidth: 0 }}
+                  style={{ flex: "0 0 110px", minWidth: 0 }}
                 >
-                  <option value="">{tr("Válassz…", "Pick…")}</option>
-                  {assigneeChoices.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
+                  <option value="human">{tr("Ember", "Human")}</option>
+                  <option value="agent">{tr("AI Agent", "AI Agent")}</option>
+                  <option value="squad">{tr("Csapat", "Squad")}</option>
                 </select>
-                <input
-                  value={assignee}
-                  onChange={(e) => setAssignee(e.target.value)}
-                  placeholder={tr("Név vagy @tag", "Name")}
-                  style={{ flex: "1 1 120px", minWidth: 0 }}
-                />
+                {assigneeKind === "agent" ? (
+                  <select
+                    value={executorAgentId}
+                    onChange={(e) => setExecutorAgentId(e.target.value)}
+                    style={{ flex: "1 1 140px", minWidth: 0 }}
+                  >
+                    <option value="">{tr("Válassz agentet…", "Pick agent…")}</option>
+                    {agents.map((ag) => (
+                      <option key={ag.id} value={ag.id}>
+                        {ag.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    value={assigneeChoices.includes(assignee) ? assignee : ""}
+                    onChange={(e) => {
+                      if (e.target.value) setAssignee(e.target.value);
+                    }}
+                    style={{ flex: "1 1 110px", minWidth: 0 }}
+                  >
+                    <option value="">{tr("Válassz…", "Pick…")}</option>
+                    {assigneeChoices.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
+            </div>
+            <div className="task-modal-field">
+              <label>
+                <User size={12} /> {tr("Felelős (A)", "Accountable (A)")}
+              </label>
+              <input
+                value={accountableHumanId}
+                onChange={(e) => setAccountableHumanId(e.target.value)}
+                placeholder={tr("owner@ceg.hu / név", "owner@company.com")}
+              />
             </div>
             <div className="task-modal-field">
               <label>
@@ -332,6 +427,83 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               />
             </div>
           </div>
+
+          <AdvancedDisclosure
+            title={tr(
+              "Haladó beállítások (RACI & Worktree)",
+              "Advanced settings (RACI & Worktree)"
+            )}
+          >
+            <div className="task-modal-grid">
+              <div className="task-modal-field">
+                <label>{tr("Szakmai ellenőr (Tech Lead)", "Reviewer (Tech Lead)")}</label>
+                <input
+                  value={reviewerHumanId}
+                  onChange={(e) => setReviewerHumanId(e.target.value)}
+                  placeholder={tr("lead@ceg.hu", "lead@company.com")}
+                />
+              </div>
+              <div className="task-modal-field">
+                <label>{tr("Kiíró / Üzleti felelős", "Reporter / Business Owner")}</label>
+                <input
+                  value={reporterHumanId}
+                  onChange={(e) => setReporterHumanId(e.target.value)}
+                  placeholder={tr("pm@ceg.hu", "pm@company.com")}
+                />
+              </div>
+              <div className="task-modal-field">
+                <label>{tr("Tartalék agent", "Fallback agent")}</label>
+                <input
+                  value={fallbackAgentId}
+                  onChange={(e) => setFallbackAgentId(e.target.value)}
+                  placeholder="agent_codex"
+                />
+              </div>
+              <div className="task-modal-field">
+                <label>
+                  <GitBranch size={12} /> {tr("Worktree branch", "Worktree branch")}
+                </label>
+                <input
+                  value={worktreeBranch}
+                  onChange={(e) => setWorktreeBranch(e.target.value)}
+                  placeholder="sp/task-agent"
+                />
+              </div>
+            </div>
+          </AdvancedDisclosure>
+
+          {harnessStatus &&
+            (harnessStatus.escalations.length > 0 ||
+              harnessStatus.verifications.length > 0) && (
+              <div className="task-modal-field" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {harnessStatus.escalations.map((esc) => (
+                  <InteractiveDecisionCard
+                    key={esc.id}
+                    escalation={esc}
+                    resolvedChannel="projectpass"
+                    compact
+                    onResolved={() => {
+                      notifyEscalationsChanged();
+                      if (task?.id) {
+                        void api
+                          .getTaskHarnessStatus(project.id, task.id)
+                          .then(setHarnessStatus)
+                          .catch(() => {});
+                      }
+                    }}
+                  />
+                ))}
+                {harnessStatus.verifications.length > 0 && (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {harnessStatus.verifications.slice(0, 6).map((v) => (
+                      <span key={v.id} className={`pill-badge ${v.passed ? "ok" : "danger"}`}>
+                        {v.profile_kind}: {v.command_or_rule}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
           <div className="task-modal-field">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>

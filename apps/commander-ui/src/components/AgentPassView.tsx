@@ -641,6 +641,12 @@ export const AgentPassView: React.FC<AgentPassViewProps> = ({
               ? trf("Lokális rendszer-leltár ({0} · {1}) — CLI agentek, asztali AI appok, MLX/Ollama modellek, mappák és MCP", "Local system inventory ({0} · {1}) — CLI agents, desktop AI apps, MLX/Ollama models, folders & MCP", [machineScan.host_os.toUpperCase(), machineScan.home_dir])
               : t("agentpass.subtitle")}
           </p>
+          <p className="muted-sm" style={{ margin: "4px 0 0", color: "#b45309" }}>
+            {tr(
+              "Nyilvántartási / audit mód (OBSERVE_ONLY) — még nem blokkol futásidőben minden agent-indítást.",
+              "Registry / audit mode (OBSERVE_ONLY) — does not yet enforce runtime blocking on all agent launches."
+            )}
+          </p>
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

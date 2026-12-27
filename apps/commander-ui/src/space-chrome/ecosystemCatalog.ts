@@ -6,8 +6,11 @@ export function appendEmbedParam(url: string): string {
   try {
     const u = new URL(url);
     if (u.protocol === "https:" || u.hostname === "127.0.0.1" || u.hostname === "localhost") {
-      if (!u.searchParams.has("embed")) {
-        u.searchParams.set("embed", "skillpass");
+      if (!u.searchParams.has("sp_mode")) {
+        u.searchParams.set("sp_mode", "workspace");
+      }
+      if (!u.searchParams.has("sp_chrome")) {
+        u.searchParams.set("sp_chrome", "compact");
       }
       return u.toString();
     }
@@ -39,8 +42,6 @@ export function resolveSkillPassIdMenus(lang: string): NonNullable<EcosystemWebA
 
 const FIRST_PARTY_ROOTS = [
   "worldatlasofai.com",
-  "worldatlasofdomains.com",
-  "atlasofdomains.com",
   "skillpass.id",
   "skillpass.space",
   "superskiller.com",
@@ -77,33 +78,14 @@ export const ECOSYSTEM_WEB_APPS: EcosystemWebApp[] = [
     name: "WorldAtlasOfAI",
     domain: "worldatlasofai.com",
     url: "https://worldatlasofai.com",
-    tagHu: "Globális AI Atlasz & Katalógus",
-    tagEn: "Global AI Atlas & Directory",
+    tagHu: "Globális AI Atlasz · Everengine Kft. (Cloudflare Workers)",
+    tagEn: "Global AI Atlas · Everengine Kft. (Cloudflare Workers)",
     category: "ecosystem",
     commerceKind: "none",
     embedMode: "iframe",
     chromeless: true,
     isFirstParty: true,
     menus: resolveWorldAtlasMenus("hu"),
-  },
-  {
-    id: "eco-worldatlas-domains",
-    name: "WorldAtlasOfDomains",
-    domain: "worldatlasofdomains.com",
-    url: "https://worldatlasofdomains.com",
-    tagHu: "Domain Intelligence & Monitoring",
-    tagEn: "Domain Intelligence & Monitoring",
-    category: "ecosystem",
-    commerceKind: "none",
-    embedMode: "iframe",
-    chromeless: true,
-    isFirstParty: true,
-    menus: [
-      { id: "wad-atlas", labelHu: "Domain Atlasz", labelEn: "Domain Atlas", url: "https://worldatlasofdomains.com/", icon: "globe" },
-      { id: "wad-whois", labelHu: "WHOIS & DNS", labelEn: "WHOIS & DNS", url: "https://worldatlasofdomains.com/tools", icon: "search" },
-      { id: "wad-ssl", labelHu: "SSL & Biztonság", labelEn: "SSL & Security", url: "https://worldatlasofdomains.com/security", icon: "shield" },
-      { id: "wad-mon", labelHu: "Monitoring", labelEn: "Monitoring", url: "https://worldatlasofdomains.com/monitoring", icon: "layers" },
-    ],
   },
   {
     id: "eco-skillpass-space",
@@ -283,8 +265,7 @@ export function findEcosystemWebAppByIdOrUrl(
         return (
           d === host ||
           host.endsWith(`.${d}`) ||
-          (a.id === "eco-skillpass-id" && host === "app.skillpass.id") ||
-          (a.id === "eco-worldatlas-domains" && (host === "atlasofdomains.com" || host.endsWith(".atlasofdomains.com")))
+          (a.id === "eco-skillpass-id" && host === "app.skillpass.id")
         );
       });
       if (byHost) {

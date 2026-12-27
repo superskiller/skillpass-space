@@ -60,7 +60,7 @@ import {
   getDaemonConnection,
   getTalkOverlayCapabilities,
   hideTalkBubble,
-  isMobileStoreBuild,
+  isStoreManagedBuild,
   openAndroidBubbleSettings,
   openExternalBrowserUrl,
   registerAndroidDaemonForTalkPush,
@@ -449,7 +449,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const { lang, bcp47, setLang, t, tr, trf } = useI18n();
-  const mobileStoreBuild = isMobileStoreBuild();
+  const mobileStoreBuild = isStoreManagedBuild();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
 
   // Unified Profile & Cloud Config Sync state

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Bell,
   Check,
@@ -36,6 +37,7 @@ import {
 import { useI18n } from "../i18n/I18nContext";
 import type {
   ProfileRegistryDto,
+  ProjectTaskEscalationDto,
   SkillPassSessionStatusDto,
   SpaceProfileConfig,
   UpdateStatusDto,
@@ -58,6 +60,7 @@ interface AccountMenuProps {
   onRegistryChanged: (reg: ProfileRegistryDto) => void;
   onProfileLoaded: (cfg: SpaceProfileConfig) => Promise<void>;
   onOpenHelp: () => void;
+  onOpenProjectPass?: () => void;
   onOpenAccountSettings: () => void;
   onOpenFullAuthView: () => void;
   onOpenInWebPass?: (url: string, title: string, webAppId?: string) => void;
@@ -83,6 +86,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   onRegistryChanged,
   onProfileLoaded,
   onOpenHelp,
+  onOpenProjectPass,
   onOpenAccountSettings,
   onOpenFullAuthView,
   onOpenInWebPass,
@@ -100,7 +104,30 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [seenNotifCount, setSeenNotifCount] = useState(0);
   const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
+  const [pendingEscalations, setPendingEscalations] = useState<ProjectTaskEscalationDto[]>([]);
   const { browsers, selectedBrowser, setSelectedBrowser } = useAuthBrowserSelection();
+
+  useEffect(() => {
+    let active = true;
+    const loadEsc = () => {
+      void api
+        .listMyEscalations({ status: "pending" })
+        .then((rows) => {
+          if (active) setPendingEscalations(Array.isArray(rows) ? rows : []);
+        })
+        .catch(() => {
+          // ignore offline
+        });
+    };
+    loadEsc();
+    const timer = window.setInterval(loadEsc, 30_000);
+    window.addEventListener("skillpass:escalations-changed", loadEsc);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("skillpass:escalations-changed", loadEsc);
+    };
+  }, []);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -153,7 +180,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
     [profileRegistry]
   );
   const updateAvailable = Boolean(updateStatus?.update_available && updateStatus?.latest_version);
-  const totalNotifCount = driveEvents.length + (updateAvailable ? 1 : 0);
+  const totalNotifCount = driveEvents.length + pendingEscalations.length + (updateAvailable ? 1 : 0);
   const unreadNotifs = Math.max(0, totalNotifCount - seenNotifCount);
 
   const isDesktopTauri =
@@ -380,7 +407,31 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
                 <ChevronRight size={14} className="muted-ico" />
               </button>
             )}
-            {driveEvents.length === 0 && !updateAvailable ? (
+            {pendingEscalations.slice(0, 6).map((esc) => (
+              <button
+                key={esc.id}
+                type="button"
+                className="sp-notif-row"
+                data-testid={`notif-esc-${esc.id}`}
+                onClick={() => {
+                  setNotifOpen(false);
+                  onOpenProjectPass?.();
+                }}
+              >
+                <AlertTriangle size={14} color={esc.severity === "critical" ? "#dc2626" : "#d97706"} />
+                <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+                  <div className="sp-notif-title">
+                    <strong className="truncate">{esc.question_title}</strong>
+                  </div>
+                  <div className="sp-notif-sub">
+                    {esc.project_name || tr("ProjectPass", "ProjectPass")} ·{" "}
+                    {tr("Döntésre vár", "Awaiting decision")}
+                  </div>
+                </div>
+                <ChevronRight size={14} className="muted-ico" />
+              </button>
+            ))}
+            {driveEvents.length === 0 && pendingEscalations.length === 0 && !updateAvailable ? (
               <div className="dict-ref" style={{ padding: 12, textAlign: "center" }}>
                 {tr(
                   "Nincs új értesítés. A meghajtó-csatlakozások és profilváltások itt jelennek meg.",

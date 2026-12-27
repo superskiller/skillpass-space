@@ -140,6 +140,11 @@ pub async fn install_monitor_admin_rpc_handler(state: &AppState) {
             })
             .await??;
             if trigger_upd {
+                if crate::is_store_managed_build() {
+                    return Err(anyhow::anyhow!(
+                        "Áruházi kiadásban a frissítést az alkalmazásbolt kezeli."
+                    ));
+                }
                 crate::trigger_self_app_update_background(&state_c);
                 return Ok(serde_json::json!({
                     "ok": true,

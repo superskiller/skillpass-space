@@ -240,7 +240,7 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
             ]
           : [];
     return {
-      appVersion: updateStatus?.current_version || "2.51.2",
+      appVersion: updateStatus?.current_version || "2.52.0",
       activeModule: activeApp || "dashboard",
       osName: monitorSnap?.os_name,
       osVersion: monitorSnap?.os_version,
@@ -503,10 +503,24 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
                 </div>
                 <p className="muted-sm" style={{ margin: "4px 0 0" }}>
                   {tr(
-                    "Küldj hibajelentést ScreenPass képernyőképpel és opcionális gép-/tárhely-diagnosztikával, és kövesd élőben a megoldást.",
-                    "Submit bugs with ScreenPass screenshots and optional machine/storage diagnostics, then track resolution live."
+                    "Helyi hibajegy-napló (a saját ProjectPass mappádba mentve). Hivatalos ügyfélszolgálati bejelentéshez, fogyasztói panaszhoz (Fgytv. 17/A. §) vagy GDPR kérelemhez használd a közvetlen beküldést.",
+                    "Local ticket log (saved to your own ProjectPass workspace). For official support tickets, consumer complaints, or GDPR requests, use direct submission below."
                   )}
                 </p>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                  <a
+                    className="btn-xs primary"
+                    href={`https://skillpass.id/${lang}/account/tickets/add`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <ExternalLink size={11} />
+                    <span>{tr("Közvetlen beküldés (skillpass.id)", "Submit directly (skillpass.id)")}</span>
+                  </a>
+                  <a className="btn-xs" href="mailto:support@skillpass.id">
+                    <span>support@skillpass.id</span>
+                  </a>
+                </div>
               </div>
               <div className="seg-group" style={{ flexShrink: 0 }}>
                 <button
@@ -537,8 +551,8 @@ export const HelpFaqModal: React.FC<HelpFaqModalProps> = ({
                   <CheckCircle2 size={16} color="#059669" />
                   <span className="truncate">
                     {trf(
-                      "Beküldve: „{0}” → Support Ticket Project / SkillPass Space app",
-                      "Submitted: “{0}” → Support Ticket Project / SkillPass Space app",
+                      "Helyi naplóba mentve: „{0}” → Support Ticket Project / SkillPass Space app",
+                      "Saved to local log: “{0}” → Support Ticket Project / SkillPass Space app",
                       [submitBanner.title]
                     )}
                   </span>

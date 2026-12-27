@@ -1031,7 +1031,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                   ))}
                 </div>
 
-                {visibleWebshops.length > 0 && (
+                {!capabilities.storeMobileRestricted && visibleWebshops.length > 0 && (
                   <>
                     <div className="sp-deck-sec-head" style={{ marginTop: 10 }}>
                       <strong>

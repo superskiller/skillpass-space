@@ -1219,4 +1219,30 @@ describe("Support Ticket Routing & Diagnostics Helpers (v2.51.2)", () => {
     assert.equal(supportTicketRouting.mapProjectTaskStatusToTicketStatus("in_progress"), "in_progress");
     assert.equal(supportTicketRouting.mapProjectTaskStatusToTicketStatus("done"), "resolved");
   });
+
+  test("saveAccountAutoDraft strips sensitive secret fields before writing to storage", () => {
+    const store = new Map();
+    const fakeStorage = {
+      setItem: (k, v) => store.set(k, v),
+      getItem: (k) => store.get(k) ?? null,
+    };
+    historyAndDrafts.saveAccountAutoDraft(
+      "sub-sec",
+      "connect",
+      {
+        label: "Mailgun EU",
+        api_key: "key-super-secret",
+        mailgun_secret: "mg-secret",
+        nested: { access_token: "tok_123", safe_host: "mgeu.skillpass.space", s3_secret_key: "s3" },
+      },
+      fakeStorage
+    );
+    const saved = historyAndDrafts.readAccountAutoDraft("sub-sec", "connect", fakeStorage)?.value;
+    assert.equal(saved.label, "Mailgun EU");
+    assert.equal(saved.nested.safe_host, "mgeu.skillpass.space");
+    assert.equal("api_key" in saved, false);
+    assert.equal("mailgun_secret" in saved, false);
+    assert.equal("access_token" in saved.nested, false);
+    assert.equal("s3_secret_key" in saved.nested, false);
+  });
 });

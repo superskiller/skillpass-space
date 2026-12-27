@@ -248,6 +248,96 @@ fn tool_defs() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "skillpass_claim_task",
+            "description": "Claim a ProjectPass task for execution, create/update its harness thread, and post the plan to the dedicated TalkPass task thread.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string" },
+                    "project_id": { "type": "string" },
+                    "agent_id": { "type": "string" },
+                    "plan_summary": { "type": "string" },
+                    "estimated_steps": { "type": "integer" }
+                },
+                "required": ["task_id", "plan_summary"]
+            }
+        }),
+        json!({
+            "name": "skillpass_report_progress",
+            "description": "Report live step progress for a claimed ProjectPass task.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string" },
+                    "step_index": { "type": "integer" },
+                    "step_total": { "type": "integer" },
+                    "status_text": { "type": "string" },
+                    "touched_files": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["task_id", "step_index", "step_total", "status_text"]
+            }
+        }),
+        json!({
+            "name": "skillpass_escalate_question",
+            "description": "MCP elicitation-style escalation to the deterministic RACI/GovPass/OrganigramPass human owner. Pauses execution when blocking=true and posts an Interactive Decision Card to ProjectPass and TalkPass.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string" },
+                    "project_id": { "type": "string" },
+                    "agent_id": { "type": "string" },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "REQUIREMENT_AMBIGUITY",
+                            "UX_PRODUCT_CHOICE",
+                            "ARCHITECTURE_OR_DEPENDENCY",
+                            "VERIFICATION_FAILED_3STRIKE",
+                            "HIGH_RISK_ACTION_APPROVAL",
+                            "PRIVACY_LEGAL_COMPLIANCE",
+                            "BUDGET_QUOTA_OR_RUNTIME"
+                        ]
+                    },
+                    "severity": { "type": "string", "enum": ["low", "normal", "high", "critical"] },
+                    "question_title": { "type": "string" },
+                    "context_summary": { "type": "string" },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": { "type": "string" },
+                                "label": { "type": "string" },
+                                "description": { "type": "string" },
+                                "recommended": { "type": "boolean" }
+                            },
+                            "required": ["id", "label"]
+                        }
+                    },
+                    "requested_schema": { "type": "string" },
+                    "diff_preview_ref": { "type": "string" },
+                    "blocking": { "type": "boolean" }
+                },
+                "required": ["task_id", "category", "question_title"]
+            }
+        }),
+        json!({
+            "name": "skillpass_complete_task",
+            "description": "Submit evidence of completion for a ProjectPass task, record verification receipts, and move the card to review.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string" },
+                    "project_id": { "type": "string" },
+                    "summary": { "type": "string" },
+                    "deliverables": { "type": "array", "items": { "type": "string" } },
+                    "verification_commands_run": { "type": "array", "items": { "type": "string" } },
+                    "commit_sha": { "type": "string" }
+                },
+                "required": ["task_id", "summary"]
+            }
+        }),
+        json!({
             "name": "signpass_list_templates",
             "description": "List available SignPass dynamic variable contract templates.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -751,9 +841,29 @@ pub async fn validate_mcp_file_access(
     Ok(())
 }
 
-async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Value> {
+async fn execute_tool(
+    state: &AppState,
+    name: &str,
+    args: &Value,
+    scoped: Option<&filepass_vault::harness::ScopedMcpTokenRecord>,
+) -> Result<Value> {
     let vault = state.vault.clone();
-    let agent_id_opt = args.get("agent_id").and_then(|v| v.as_str());
+    if let Some(sc) = scoped {
+        if let Some(tid) = args.get("task_id").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+            if tid.trim() != sc.task_id {
+                anyhow::bail!("Scoped MCP token is bound to task '{}', denied for '{}'", sc.task_id, tid);
+            }
+        }
+        if let Some(pid) = args.get("project_id").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+            if pid.trim() != sc.project_id {
+                anyhow::bail!("Scoped MCP token is bound to project '{}', denied for '{}'", sc.project_id, pid);
+            }
+        }
+    }
+    let agent_id_opt = args
+        .get("agent_id")
+        .and_then(|v| v.as_str())
+        .or_else(|| scoped.map(|s| s.agent_id.as_str()));
     let base_dir = updater_base_dir(state);
     let hook_profile = {
         let gov = load_agent_governance(&base_dir);
@@ -1105,6 +1215,318 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
             .await;
             Ok(serde_json::to_value(doc)?)
         }
+        "skillpass_claim_task" => {
+            let task_id = arg_str(args, "task_id")?.to_string();
+            let plan_summary = arg_str(args, "plan_summary")?.to_string();
+            let estimated_steps = args
+                .get("estimated_steps")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(1)
+                .max(1);
+            let vault_c = vault.clone();
+            let tid_c = task_id.clone();
+            let task = tokio::task::spawn_blocking(move || vault_c.get_project_task(&tid_c))
+                .await??
+                .ok_or_else(|| anyhow::anyhow!("Task {task_id} not found"))?;
+            let agent_id = scoped
+                .map(|s| s.agent_id.clone())
+                .filter(|s| !s.is_empty())
+                .or_else(|| args.get("agent_id").and_then(|v| v.as_str()).map(str::to_string))
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| {
+                    if !task.executor_agent_id.is_empty() {
+                        task.executor_agent_id.clone()
+                    } else {
+                        "mcp-agent".to_string()
+                    }
+                });
+            let session_id = scoped
+                .map(|s| s.session_id.clone())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("sess_{}", crate::generate_session_token()));
+
+            let v_up = vault.clone();
+            let pid_u = task.project_id.clone();
+            let tid_u = task.id.clone();
+            let sid_u = session_id.clone();
+            let aid_u = agent_id.clone();
+            let plan_u = plan_summary.clone();
+            let thread = tokio::task::spawn_blocking(move || -> Result<_> {
+                let th = v_up.upsert_harness_thread(filepass_vault::harness::UpsertHarnessThreadReq {
+                    id: Some(sid_u.clone()),
+                    task_id: tid_u.clone(),
+                    project_id: pid_u.clone(),
+                    agent_id: aid_u.clone(),
+                    driver_kind: "mcp".to_string(),
+                    run_state: "running".to_string(),
+                    step_index: 0,
+                    step_total: estimated_steps,
+                    status_text: Some(plan_u),
+                    ..Default::default()
+                })?;
+                v_up.update_project_task(
+                    &pid_u,
+                    &tid_u,
+                    filepass_vault::superapp::UpdateProjectTaskReq {
+                        status: Some("in_progress".to_string()),
+                        active_session_id: Some(sid_u),
+                        ..Default::default()
+                    },
+                )?;
+                Ok(th)
+            })
+            .await??;
+
+            let _ = crate::harness_api::post_task_thread_message(
+                state,
+                &task.project_id,
+                &task.id,
+                &agent_id,
+                "agent",
+                "agent_dispatch",
+                format!("Task claimed ({estimated_steps} steps): {plan_summary}"),
+                &agent_id,
+            )
+            .await;
+            crate::record_audit_event(
+                state,
+                "harness.task_claimed",
+                &task.id,
+                json!({
+                    "project_id": task.project_id,
+                    "agent_id": agent_id,
+                    "session_id": thread.id,
+                    "estimated_steps": estimated_steps,
+                }),
+            )
+            .await;
+            crate::harness_api::emit_harness_signal(
+                state,
+                "harness_progress",
+                serde_json::to_value(&thread)?,
+            );
+            Ok(serde_json::to_value(thread)?)
+        }
+        "skillpass_report_progress" => {
+            let task_id = arg_str(args, "task_id")?.to_string();
+            let step_index = args.get("step_index").and_then(|v| v.as_i64()).unwrap_or(0);
+            let step_total = args.get("step_total").and_then(|v| v.as_i64()).unwrap_or(1);
+            let status_text = arg_str(args, "status_text")?.to_string();
+            let v_p = vault.clone();
+            let tid_p = task_id.clone();
+            let st_p = status_text.clone();
+            let updated = tokio::task::spawn_blocking(move || {
+                v_p.update_harness_thread_progress(&tid_p, step_index, step_total, &st_p, Some("running"))
+            })
+            .await??;
+            if let Some(ref th) = updated {
+                crate::harness_api::emit_harness_signal(
+                    state,
+                    "harness_progress",
+                    serde_json::to_value(th)?,
+                );
+            }
+            Ok(json!({ "ok": updated.is_some(), "thread": updated }))
+        }
+        "skillpass_escalate_question" => {
+            let task_id = arg_str(args, "task_id")?.to_string();
+            let category = arg_str(args, "category")?.to_string();
+            let question_title = arg_str(args, "question_title")?.to_string();
+            let severity = arg_opt_str(args, "severity");
+            let context_summary = arg_opt_str(args, "context_summary");
+            let blocking = args.get("blocking").and_then(|v| v.as_bool()).unwrap_or(true);
+            let requested_schema = args
+                .get("requested_schema")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let diff_preview_ref = args
+                .get("diff_preview_ref")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let options: Vec<filepass_vault::harness::EscalationOptionDto> = args
+                .get("options")
+                .cloned()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+
+            let v_t = vault.clone();
+            let tid_t = task_id.clone();
+            let task = tokio::task::spawn_blocking(move || v_t.get_project_task(&tid_t))
+                .await??
+                .ok_or_else(|| anyhow::anyhow!("Task {task_id} not found"))?;
+            let project_id = args
+                .get("project_id")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string)
+                .unwrap_or(task.project_id.clone());
+            let agent_id = scoped
+                .map(|s| s.agent_id.clone())
+                .filter(|s| !s.is_empty())
+                .or_else(|| args.get("agent_id").and_then(|v| v.as_str()).map(str::to_string))
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(task.executor_agent_id.clone());
+            let session_id = scoped
+                .map(|s| s.session_id.clone())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(task.active_session_id.clone());
+
+            let esc = crate::harness_api::create_and_broadcast_escalation(
+                state,
+                filepass_vault::harness::CreateEscalationReq {
+                    project_id,
+                    task_id: task.id,
+                    session_id,
+                    agent_id,
+                    category,
+                    severity: if severity.is_empty() { "normal".to_string() } else { severity },
+                    question_title,
+                    context_summary,
+                    options,
+                    requested_schema,
+                    diff_preview_ref,
+                    blocking,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            Ok(serde_json::to_value(esc)?)
+        }
+        "skillpass_complete_task" => {
+            let task_id = arg_str(args, "task_id")?.to_string();
+            let summary = arg_str(args, "summary")?.to_string();
+            let commit_sha = arg_opt_str(args, "commit_sha");
+            let deliverables: Vec<String> = args
+                .get("deliverables")
+                .cloned()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+            let commands: Vec<String> = args
+                .get("verification_commands_run")
+                .cloned()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+
+            let v_t = vault.clone();
+            let tid_t = task_id.clone();
+            let task = tokio::task::spawn_blocking(move || v_t.get_project_task(&tid_t))
+                .await??
+                .ok_or_else(|| anyhow::anyhow!("Task {task_id} not found"))?;
+            let thread_id = scoped
+                .map(|s| s.session_id.clone())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| task.active_session_id.clone());
+
+            let v_c = vault.clone();
+            let pid_c = task.project_id.clone();
+            let tid_c = task.id.clone();
+            let th_c = thread_id.clone();
+            let sum_c = summary.clone();
+            let cmd_list = commands.clone();
+            let deliv_list = deliverables.clone();
+            let sha_c = commit_sha.clone();
+            let receipts = tokio::task::spawn_blocking(move || -> Result<_> {
+                let mut recs = Vec::new();
+                for cmd in &cmd_list {
+                    recs.push(v_c.record_task_verification(
+                        filepass_vault::harness::RecordVerificationReq {
+                            task_id: tid_c.clone(),
+                            thread_id: th_c.clone(),
+                            profile_kind: "code_verifier".to_string(),
+                            command_or_rule: cmd.clone(),
+                            exit_code: Some(0),
+                            passed: true,
+                            summary_text: "Reported by MCP agent".to_string(),
+                            ..Default::default()
+                        },
+                    )?);
+                }
+                if !deliv_list.is_empty() {
+                    recs.push(v_c.record_task_verification(
+                        filepass_vault::harness::RecordVerificationReq {
+                            task_id: tid_c.clone(),
+                            thread_id: th_c.clone(),
+                            profile_kind: "file_verifier".to_string(),
+                            command_or_rule: deliv_list.join(", "),
+                            exit_code: None,
+                            passed: true,
+                            summary_text: format!("{} deliverable(s)", deliv_list.len()),
+                            ..Default::default()
+                        },
+                    )?);
+                }
+                if recs.is_empty() {
+                    recs.push(v_c.record_task_verification(
+                        filepass_vault::harness::RecordVerificationReq {
+                            task_id: tid_c.clone(),
+                            thread_id: th_c.clone(),
+                            profile_kind: "checklist_verifier".to_string(),
+                            command_or_rule: if sha_c.is_empty() {
+                                "summary".to_string()
+                            } else {
+                                format!("commit:{sha_c}")
+                            },
+                            exit_code: None,
+                            passed: true,
+                            summary_text: sum_c.clone(),
+                            ..Default::default()
+                        },
+                    )?);
+                }
+                v_c.update_harness_thread_progress(&tid_c, 1, 1, "in_review", Some("in_review"))?;
+                v_c.update_project_task(
+                    &pid_c,
+                    &tid_c,
+                    filepass_vault::superapp::UpdateProjectTaskReq {
+                        status: Some("review".to_string()),
+                        ..Default::default()
+                    },
+                )?;
+                Ok(recs)
+            })
+            .await??;
+
+            let _ = crate::harness_api::post_task_thread_message(
+                state,
+                &task.project_id,
+                &task.id,
+                if task.executor_agent_id.is_empty() {
+                    "AI Agent"
+                } else {
+                    &task.executor_agent_id
+                },
+                "agent",
+                "agent_response",
+                format!(
+                    "Completion Receipt (in_review): {summary}{}",
+                    if commit_sha.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · commit {commit_sha}")
+                    }
+                ),
+                &task.executor_agent_id,
+            )
+            .await;
+            crate::record_audit_event(
+                state,
+                "harness.task_completed_for_review",
+                &task.id,
+                json!({
+                    "project_id": task.project_id,
+                    "commit_sha": commit_sha,
+                    "receipts": receipts.len(),
+                    "eu_ai_act_art50": true,
+                }),
+            )
+            .await;
+            crate::harness_api::emit_harness_signal(
+                state,
+                "harness_completed",
+                json!({ "project_id": task.project_id, "task_id": task.id, "summary": summary }),
+            );
+            Ok(json!({ "ok": true, "status": "review", "receipts": receipts }))
+        }
         "signpass_list_templates" => {
             let store = crate::sign_pass::load_signpass_store(state);
             Ok(serde_json::to_value(store.templates)?)
@@ -1372,7 +1794,18 @@ async fn execute_tool(state: &AppState, name: &str, args: &Value) -> Result<Valu
     }
 }
 
-pub(crate) async fn handle_mcp_jsonrpc(state: &AppState, payload: Value) -> Option<Value> {
+pub(crate) async fn handle_mcp_jsonrpc(
+    state: &AppState,
+    payload: Value,
+) -> Option<Value> {
+    handle_mcp_jsonrpc_scoped(state, payload, None).await
+}
+
+pub(crate) async fn handle_mcp_jsonrpc_scoped(
+    state: &AppState,
+    payload: Value,
+    scoped: Option<&filepass_vault::harness::ScopedMcpTokenRecord>,
+) -> Option<Value> {
     let id = payload.get("id").cloned();
     let method = payload
         .get("method")
@@ -1408,7 +1841,7 @@ pub(crate) async fn handle_mcp_jsonrpc(state: &AppState, payload: Value) -> Opti
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            match execute_tool(state, name, &args).await {
+            match execute_tool(state, name, &args, scoped).await {
                 Ok(val) => {
                     let pretty =
                         serde_json::to_string_pretty(&val).unwrap_or_else(|_| val.to_string());
@@ -1453,7 +1886,7 @@ pub(crate) async fn handle_mcp_jsonrpc(state: &AppState, payload: Value) -> Opti
                 "skillpass://sync/status" => "skillpass_space_sync_status",
                 _ => return rpc_err(id, -32602, format!("Unknown resource URI: {uri}")),
             };
-            match execute_tool(state, tool, &json!({})).await {
+            match execute_tool(state, tool, &json!({}), scoped).await {
                 Ok(val) => {
                     let text = serde_json::to_string_pretty(&val).unwrap_or_default();
                     rpc_ok(
@@ -1483,9 +1916,11 @@ pub(crate) async fn mcp_info_handler() -> Response {
 
 pub(crate) async fn mcp_http_handler(
     State(state): State<AppState>,
+    scoped_ext: Option<axum::Extension<crate::harness_api::McpScopedAuth>>,
     Json(payload): Json<Value>,
 ) -> Response {
-    match handle_mcp_jsonrpc(&state, payload).await {
+    let scoped = scoped_ext.as_ref().map(|e| &e.0.0);
+    match handle_mcp_jsonrpc_scoped(&state, payload, scoped).await {
         Some(resp) => Json(resp).into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
     }
@@ -1962,6 +2397,7 @@ mod tests {
             &srv.state,
             "skillpass_read_file",
             &json!({ "uri": allowed_file.to_string_lossy() }),
+            None,
         )
         .await;
         assert!(ok_res.is_ok(), "expected allowed read to succeed: {ok_res:?}");
@@ -1974,6 +2410,7 @@ mod tests {
                 "uri": allowed_dir.join("created.txt").to_string_lossy(),
                 "content": "hello sandbox"
             }),
+            None,
         )
         .await;
         assert!(write_ok.is_ok(), "expected allowed write to succeed: {write_ok:?}");
@@ -1983,6 +2420,7 @@ mod tests {
             &srv.state,
             "skillpass_read_file",
             &json!({ "uri": outside_file.to_string_lossy() }),
+            None,
         )
         .await;
         assert!(outside_res.is_err());
@@ -1992,6 +2430,7 @@ mod tests {
             &srv.state,
             "skillpass_read_file",
             &json!({ "uri": ssh_key_file.to_string_lossy() }),
+            None,
         )
         .await;
         assert!(ssh_res.is_err());
@@ -2002,6 +2441,7 @@ mod tests {
                 &srv.state,
                 "skillpass_read_file",
                 &json!({ "uri": base.join("vault").join(blocked_name).to_string_lossy() }),
+                None,
             )
             .await;
             assert!(
@@ -2038,6 +2478,7 @@ mod tests {
             &srv.state,
             "signpass_create_draft_envelope",
             &json!({ "title": "AI Draft NDA", "body_text": "Confidential terms" }),
+            None,
         )
         .await
         .expect("draft creation");
@@ -2048,6 +2489,7 @@ mod tests {
             &srv.state,
             "signpass_sign_document",
             &json!({ "envelope_id": eid }),
+            None,
         )
         .await;
         assert!(sign_attempt.is_err());
@@ -2058,6 +2500,7 @@ mod tests {
             &srv.state,
             "signpass_send_envelope",
             &json!({ "envelope_id": eid, "agent_id": "legal-bot" }),
+            None,
         )
         .await;
         assert!(send_blocked.is_err());

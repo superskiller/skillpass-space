@@ -1117,7 +1117,7 @@ pub(crate) async fn shell_fleet_action_handler(
                 .into_response();
             }
 
-            let mut last_err: String;
+            let last_err: String;
             if !remote_node_id.is_empty() {
                 let p2p_res = tokio::time::timeout(
                     std::time::Duration::from_secs(8),
@@ -1191,6 +1191,12 @@ pub(crate) async fn shell_fleet_action_handler(
         }
         "remote_update" => {
             if is_self {
+                if crate::is_store_managed_build() {
+                    return api_err(
+                        StatusCode::FORBIDDEN,
+                        "Áruházi kiadásban a frissítést az alkalmazásbolt kezeli.",
+                    );
+                }
                 crate::trigger_self_app_update_background(&state);
                 append_shell_audit_entry(
                     &base,
@@ -1221,7 +1227,7 @@ pub(crate) async fn shell_fleet_action_handler(
                 .into_response();
             }
 
-            let mut last_err: String;
+            let last_err: String;
             if !remote_node_id.is_empty() {
                 let p2p_res = tokio::time::timeout(
                     std::time::Duration::from_secs(8),
@@ -1355,6 +1361,35 @@ pub(crate) async fn shell_import_asset_handler(
     }
     if req.name.trim().is_empty() {
         return api_err(StatusCode::BAD_REQUEST, "A név megadása kötelező.");
+    }
+
+    // P1-7: AgentShield scan BEFORE writing imported WebPass asset to disk
+    let shield_sample = format!(
+        "name: {}\ndescription: {}\ncontent:\n{}\nsystem_prompt:\n{}\nmcp:\n{}",
+        req.name, req.description, req.content_md, req.system_prompt, req.mcp_command_or_url
+    );
+    let risk = crate::ecc_shield::assess_tool_risk("webpass_import_asset", &shield_sample, "strict");
+    if risk.suggested_action == "block" {
+        record_audit_event(
+            &state,
+            "webpass.import_blocked_agentshield",
+            &req.name,
+            serde_json::json!({
+                "kind": kind,
+                "source_domain": req.source_domain,
+                "score": risk.score,
+                "reasons": risk.reasons,
+            }),
+        )
+        .await;
+        return api_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "AgentShield blokkolta az importot (kockázat: {:.2}): {}",
+                risk.score,
+                risk.reasons.join(", ")
+            ),
+        );
     }
 
     let base = shell_config_dir();

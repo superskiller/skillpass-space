@@ -25,7 +25,7 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type { WebPassProbeResult } from "../types/api";
-import { appendEmbedParam, ECOSYSTEM_WEB_APPS, normalizeWebUrlInput } from "./ecosystemCatalog";
+import { appendEmbedParam, ECOSYSTEM_WEB_APPS, isFirstPartySkillPassHost, normalizeWebUrlInput } from "./ecosystemCatalog";
 import type { SpaceChromeCapabilities, WebPassTab } from "./types";
 
 interface WebPassViewProps {
@@ -91,6 +91,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
   const [nativeMounted, setNativeMounted] = useState(false);
   const [importModal, setImportModal] = useState<PendingImportAsset | null>(null);
   const [importBusy, setImportBusy] = useState(false);
+  const [ssoConsentMap, setSsoConsentMap] = useState<Record<string, boolean>>({});
   const [activeNativeOverlays, setActiveNativeOverlays] = useState<Set<string>>(() => new Set());
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const isDesktopTauri =
@@ -133,16 +134,32 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
       if (ev.data.type === "skillpass:hello") {
         const src = ev.source as Window | null;
         if (!src || typeof src.postMessage !== "function") return;
+        // Strict origin gate: NEVER call postMessage with "*" targetOrigin
+        if (!ev.origin || ev.origin === "null") return;
+        let allowedOrigin = "";
+        try {
+          const parsed = new URL(ev.origin);
+          const h = parsed.hostname.replace(/^www\./, "").toLowerCase();
+          if (
+            (parsed.protocol === "https:" && isFirstPartySkillPassHost(h)) ||
+            (parsed.protocol === "http:" && (h === "127.0.0.1" || h === "localhost"))
+          ) {
+            allowedOrigin = parsed.origin;
+          }
+        } catch {
+          return;
+        }
+        if (!allowedOrigin) return;
         try {
           src.postMessage(
             {
               type: "skillpass:host_ready",
-              version: "2.51.2",
+              version: "2.52.0",
               runtime: capabilities.runtime,
               lang,
               permissions: ["ui:read", "asset:propose_import"],
             },
-            ev.origin && ev.origin !== "null" ? ev.origin : "*"
+            allowedOrigin
           );
         } catch {
           // ignore cross-origin postMessage restrictions
@@ -279,11 +296,41 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
       }
       const doMount = (targetUrl: string) => {
         if (cancelled) return;
+        // P1-1: Strip SSO email/login_hint context for non-SuperSkiller operators (e.g. Everengine Kft. / WorldAtlasOfAI)
+        // until the user grants one-time transparent consent for that domain.
+        let safeContext = authContext;
+        try {
+          const u = new URL(targetUrl);
+          const h = u.hostname.replace(/^www\./, "").toLowerCase();
+          const isSuperSkillerOwned =
+            h === "skillpass.id" ||
+            h.endsWith(".skillpass.id") ||
+            h === "skillpass.space" ||
+            h.endsWith(".skillpass.space") ||
+            h === "superskiller.com" ||
+            h.endsWith(".superskiller.com");
+          if (!isSuperSkillerOwned && authContext?.email) {
+            const consented =
+              Boolean(ssoConsentMap[h]) ||
+              (() => {
+                try {
+                  return localStorage.getItem(`skillpass.sso_consent.v1.${h}`) === "1";
+                } catch {
+                  return false;
+                }
+              })();
+            if (!consented) {
+              safeContext = { ...authContext, email: "" };
+            }
+          }
+        } catch {
+          // ignore
+        }
         void mountEmbeddedWebPass({
           url: targetUrl,
           ...initial,
           visible: true,
-          context: authContext,
+          context: safeContext,
         }).then((ok) => {
           if (!cancelled) {
             setNativeMounted(ok);
@@ -346,7 +393,7 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
       window.removeEventListener("scroll", onSyncBounds, true);
       void hideEmbeddedWebPass();
     };
-  }, [isDesktopTauri, activeTab?.id, activeTab?.url, activeTab?.status, activeReloadNonce, effectiveOverlayBlocked]);
+  }, [isDesktopTauri, activeTab?.id, activeTab?.url, activeTab?.status, activeReloadNonce, effectiveOverlayBlocked, ssoConsentMap]);
 
   // Keep embedded WebPass shell theme/lang/SkillPass.ID SSO context synchronized live
   useEffect(() => {
@@ -467,11 +514,82 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
     }
   };
 
+  const activeDomainClean = (() => {
+    try {
+      return activeTab ? new URL(activeTab.url).hostname.replace(/^www\./, "").toLowerCase() : "";
+    } catch {
+      return "";
+    }
+  })();
+  const isSuperSkillerDomain =
+    activeDomainClean === "skillpass.id" ||
+    activeDomainClean.endsWith(".skillpass.id") ||
+    activeDomainClean === "skillpass.space" ||
+    activeDomainClean.endsWith(".skillpass.space") ||
+    activeDomainClean === "superskiller.com" ||
+    activeDomainClean.endsWith(".superskiller.com") ||
+    activeDomainClean === "127.0.0.1" ||
+    activeDomainClean === "localhost";
+  const needsThirdPartySsoConsent =
+    Boolean(activeDomainClean) &&
+    !isSuperSkillerDomain &&
+    Boolean(authContext?.email) &&
+    !ssoConsentMap[activeDomainClean] &&
+    (() => {
+      try {
+        return localStorage.getItem(`skillpass.sso_consent.v1.${activeDomainClean}`) !== "1";
+      } catch {
+        return true;
+      }
+    })();
+
+  const grantThirdPartySsoConsent = () => {
+    if (!activeDomainClean) return;
+    try {
+      localStorage.setItem(`skillpass.sso_consent.v1.${activeDomainClean}`, "1");
+    } catch {
+      // ignore
+    }
+    setSsoConsentMap((prev) => ({ ...prev, [activeDomainClean]: true }));
+  };
+
   return (
     <div
       className={`sp-webpass-shell${hideChrome ? " is-chromeless" : ""}`}
       data-testid={hideChrome ? "webpass-stage-chromeless" : "webpass-stage-full"}
     >
+      {needsThirdPartySsoConsent && (
+        <div
+          className="sp-observe-only-banner"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            flexWrap: "wrap",
+            padding: "6px 12px",
+            borderBottom: "1px solid var(--border)",
+            borderLeft: "3px solid #2563eb",
+            background: "var(--panel)",
+            fontSize: 12,
+          }}
+        >
+          <span>
+            {trf(
+              "A(z) {0} külső üzemeltetőnél (pl. WorldAtlasOfAI: Everengine Kft. / Cloudflare Workers) fut. E-mail címed (login_hint) csak jóváhagyással kerül átadásra.",
+              "{0} is operated externally (e.g. WorldAtlasOfAI: Everengine Kft. / Cloudflare Workers). Your email (login_hint) is shared only with consent.",
+              [activeDomainClean]
+            )}
+          </span>
+          <button
+            type="button"
+            className="btn-xs primary"
+            onClick={grantThirdPartySsoConsent}
+          >
+            {tr("SSO engedélyezése erre a domainre", "Allow SSO for this domain")}
+          </button>
+        </div>
+      )}
       {/* 1. Browser Tabs Strip (only when browser chrome explicitly enabled) */}
       {!hideChrome && (
         <div className="sp-webpass-tabs">
@@ -753,6 +871,24 @@ export const WebPassView: React.FC<WebPassViewProps> = ({
               <div className="muted-sm">
                 {tr("Forrás domain:", "Source domain:")} <strong>{importModal.source_domain}</strong>
               </div>
+              {!isFirstPartySkillPassHost(importModal.source_domain) && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    border: "1px solid rgba(220,38,38,0.45)",
+                    background: "rgba(220,38,38,0.08)",
+                    color: "#b91c1c",
+                    fontSize: 12,
+                  }}
+                >
+                  {tr(
+                    "Külső, nem-ökoszisztéma forrás! Csak ellenőrzött tartalmat importálj — az AgentShield mentés előtt átvizsgálja.",
+                    "External third-party source! Only import trusted content — AgentShield scans before saving."
+                  )}
+                </div>
+              )}
               <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <span className="muted-sm">{tr("Típus", "Kind")}</span>
                 <select
