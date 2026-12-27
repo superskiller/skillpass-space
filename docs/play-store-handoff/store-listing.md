@@ -12,8 +12,8 @@ A szövegek ellenőrzött hosszúságúak, közvetlenül bemásolhatók a **Goog
 - **Kategória:** Termelékenység (*Productivity*) / Eszközök (*Utilities & Tools*)
 - **Címkék (Tags):** File Manager, Post-Quantum Vault, P2P Sync, AI Workspace, Project Management, E-Signature
 - **Tartalom besorolás:** Minden korosztálynak (*PEGI 3 / ESRB Everyone / IARC 3+ / USK 0*) — nincs hirdetés, nincs szerencsejáték
-- **Árazás & Vásárlás (Zero Upgrade / Zero IAP):** 100%-ban ingyenes (*Free*) — alkalmazáson belüli vásárlás (IAP) és külső előfizetési/upgrade linkek nélkül
-- **Infrastruktúra:** EU-szuverén **AMS-1 (Amszterdam)** Cosmos + Hetzner `nbg1` EU adatközpont (Big-Tech-mentes működés)
+- **Árazás & Vásárlás (Zero Upgrade / Zero IAP):** Ingyenes letöltés és alapfunkciók; opcionális külső tagsági modulok (IAP és alkalmazáson belüli upgrade link nélkül)
+- **Infrastruktúra:** EU adatközpontban (AMS-1, Amszterdam) futó, Big-Tech szolgáltatóktól függetlenített infrastruktúra + Hetzner `nbg1` EU adatközpont
 - **Elérhetőségek (Store Contact):**
   - Webhely: `https://skillpass.space`
   - E-mail: `support@skillpass.id` / `developer@superskiller.com`
@@ -31,7 +31,7 @@ FilePass Pro, PQ Vault, P2P szinkron, CleanPass v2 Pro, GovPass & Super App.
 
 ### Teljes leírás (max. 4000 karakter)
 ```text
-A SkillPass Space a SuperSkiller.com ZRt. egységes, EU-szuverén (AMS-1) asztali és mobil munkatere: professzionális fájlkezelő (FilePass Pro), poszt-kvantum titkosított széf, P2P mappaszinkron, lemeztisztító (CleanPass v2 Pro), vállalati adatvédelmi irányítás (GovPass/LegalPass), e-aláírás (SignPass), projekt- és csapatközpont egyetlen alkalmazásban — 100%-ban ingyenesen, alkalmazáson belüli vásárlás (Zero IAP / Zero Upgrade) és hirdetési nyomkövetők nélkül.
+A SkillPass Space a SuperSkiller.com ZRt. egységes, EU adatközpontban (AMS-1, Amszterdam) futó, Big-Tech szolgáltatóktól függetlenített asztali és mobil munkatere: professzionális fájlkezelő (FilePass Pro), poszt-kvantum titkosított széf, P2P mappaszinkron, lemeztisztító (CleanPass v2 Pro), vállalati adatvédelmi irányítás (GovPass/LegalPass), e-aláírás (SignPass), projekt- és csapatközpont egyetlen alkalmazásban — ingyenes letöltéssel és alapfunkciókkal, opcionális külső tagsági modulokkal (IAP és alkalmazáson belüli upgrade link nélkül), hirdetési nyomkövetők nélkül.
 
 FŐBB MODULOK ÉS FUNKCIÓK (v2.51.3)
 
@@ -66,7 +66,7 @@ A fájlok az eszközeiden maradnak. Nem használunk hirdetési SDK-kat, nincs in
 • v2.51.3: Super App Shell & izolált WebPass fejlesztések
 • FilePass Pro kétpaneles motor és CleanPass v2 Pro tárhelytisztító
 • GovPass / LegalPass EU GDPR irányítópult és audit naplózás
-• Frissített PrivacyInfo.xcprivacy, Data Safety (Zero IAP / Zero Tracking) és AMS-1 EU szuverén végpontok
+• Frissített PrivacyInfo.xcprivacy, Data Safety (Zero IAP / Zero Tracking) és EU adatközpontban (AMS-1, Amszterdam) futó végpontok
 ```
 
 ---
@@ -80,7 +80,7 @@ FilePass Pro, PQ Vault, P2P sync, CleanPass v2 Pro, GovPass & Super App Shell.
 
 ### Full Description (max. 4000 chars)
 ```text
-SkillPass Space by SuperSkiller.com ZRt. is an EU-sovereign (AMS-1) mobile and desktop operations workspace uniting FilePass Pro, a post-quantum encrypted Vault, direct P2P sync, CleanPass v2 Pro, GovPass/LegalPass compliance, SignPass e-signing, project tracking, and team collaboration in one app — 100% free with Zero IAP, Zero Upgrade paywalls, and zero ad trackers.
+SkillPass Space by SuperSkiller.com ZRt. is a mobile and desktop operations workspace hosted in EU data center infrastructure (AMS-1, Amsterdam), decoupled from Big-Tech providers, uniting FilePass Pro, a post-quantum encrypted Vault, direct P2P sync, CleanPass v2 Pro, GovPass/LegalPass compliance, SignPass e-signing, project tracking, and team collaboration in one app — free download and core features with optional external membership modules (Zero IAP, Zero in-app upgrade links), and zero ad trackers.
 
 KEY MODULES & FEATURES (v2.51.3)
 

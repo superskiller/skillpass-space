@@ -915,14 +915,55 @@ fn compute_child_webview_rect(
 }
 
 #[cfg(not(mobile))]
-fn build_webpass_shell_script(ctx: &WebPassShellContext, force_sso: bool) -> String {
+fn is_first_party_skillpass_host(host: &str) -> bool {
+    let clean = host
+        .trim()
+        .to_ascii_lowercase();
+    let clean = clean.strip_prefix("www.").unwrap_or(&clean);
+    const FIRST_PARTY_ROOTS: &[&str] = &[
+        "worldatlasofai.com",
+        "skillpass.id",
+        "skillpass.space",
+        "superskiller.com",
+        "aibos.club",
+        "ai2know.it",
+        "aiagentekagyakorlatban.hu",
+        "aiaudit.club",
+        "monitor.cat",
+        "aibootcamp.hu",
+    ];
+    FIRST_PARTY_ROOTS
+        .iter()
+        .any(|d| clean == *d || clean.ends_with(&format!(".{d}")))
+}
+
+#[cfg(not(mobile))]
+fn build_webpass_shell_script(
+    ctx: &WebPassShellContext,
+    target_url: Option<&tauri::Url>,
+    force_sso: bool,
+) -> String {
+    let rust_is_first_party = target_url
+        .and_then(|u| u.host_str())
+        .map(is_first_party_skillpass_host)
+        .unwrap_or(false);
+    let safe_sub = if rust_is_first_party {
+        ctx.sub.as_str()
+    } else {
+        ""
+    };
+    let safe_email = if rust_is_first_party {
+        ctx.email.as_str()
+    } else {
+        ""
+    };
     let ctx_json = serde_json::json!({
-        "authenticated": ctx.authenticated,
-        "sub": ctx.sub,
-        "email": ctx.email,
+        "authenticated": ctx.authenticated && rust_is_first_party,
+        "sub": safe_sub,
+        "email": safe_email,
         "theme": ctx.theme,
         "lang": ctx.lang,
-        "forceSso": force_sso,
+        "forceSso": force_sso && rust_is_first_party,
     })
     .to_string();
     format!(
@@ -932,8 +973,6 @@ fn build_webpass_shell_script(ctx: &WebPassShellContext, force_sso: bool) -> Str
     var __spHost = (window.location.hostname || "").toLowerCase().replace(/^www\./, "");
     var __spFirstPartyRoots = [
       "worldatlasofai.com",
-      "worldatlasofdomains.com",
-      "atlasofdomains.com",
       "skillpass.id",
       "skillpass.space",
       "superskiller.com",
@@ -947,7 +986,7 @@ fn build_webpass_shell_script(ctx: &WebPassShellContext, force_sso: bool) -> Str
     var __spIsFirstParty = __spFirstPartyRoots.some(function(d) {{
       return __spHost === d || __spHost.endsWith("." + d);
     }});
-    var __spHasEmbedParam = window.location.search.indexOf("embed=skillpass") !== -1;
+    var __spHasEmbedParam = window.location.search.indexOf("embed=skillpass") !== -1 || window.location.search.indexOf("sp_mode=workspace") !== -1;
     if (__spHasEmbedParam || __spIsFirstParty) {{
       try {{ sessionStorage.setItem("sp_embed_shell", "1"); }} catch (_e) {{}}
     }}
@@ -1125,13 +1164,13 @@ async fn mount_embedded_webpass(
             .map(|u| u.as_str().trim_end_matches('/') == parsed.as_str().trim_end_matches('/'))
             .unwrap_or(false);
         if !same_url {
-            let _ = existing.navigate(parsed);
+            let _ = existing.navigate(parsed.clone());
         }
         let _ = existing.set_bounds(tauri::Rect {
             position: pos.into(),
             size: sz.into(),
         });
-        let _ = existing.eval(&build_webpass_shell_script(&ctx, false));
+        let _ = existing.eval(&build_webpass_shell_script(&ctx, Some(&parsed), false));
         if show {
             let _ = existing.show();
         } else {
@@ -1144,7 +1183,7 @@ async fn mount_embedded_webpass(
         .get_window("main")
         .ok_or_else(|| "Main window not found".to_string())?;
     // Label "webpass-inline" is deliberately excluded from capabilities/default.json -> ZERO Tauri IPC privilege
-    let init_js = build_webpass_shell_script(&ctx, false);
+    let init_js = build_webpass_shell_script(&ctx, Some(&parsed), false);
     let builder = tauri::webview::WebviewBuilder::new("webpass-inline", WebviewUrl::External(parsed))
         .initialization_script(&init_js)
         .on_page_load(|webview, payload| {
@@ -1153,7 +1192,8 @@ async fn mount_embedded_webpass(
                     .lock()
                     .map(|g| g.clone())
                     .unwrap_or_default();
-                let _ = webview.eval(&build_webpass_shell_script(&latest_ctx, false));
+                let current_url = webview.url().ok();
+                let _ = webview.eval(&build_webpass_shell_script(&latest_ctx, current_url.as_ref(), false));
             }
         })
         .focused(false);
@@ -1230,7 +1270,8 @@ async fn sync_embedded_webpass_context(
         *g = context.clone();
     }
     if let Some(existing) = app.get_webview("webpass-inline") {
-        let _ = existing.eval(&build_webpass_shell_script(&context, false));
+        let current_url = existing.url().ok();
+        let _ = existing.eval(&build_webpass_shell_script(&context, current_url.as_ref(), false));
     }
     Ok(())
 }
@@ -1262,7 +1303,8 @@ async fn trigger_embedded_webpass_sso_login(
             .unwrap_or_default()
     };
     if let Some(existing) = app.get_webview("webpass-inline") {
-        let _ = existing.eval(&build_webpass_shell_script(&ctx, true));
+        let current_url = existing.url().ok();
+        let _ = existing.eval(&build_webpass_shell_script(&ctx, current_url.as_ref(), true));
         return Ok(true);
     }
     Ok(false)

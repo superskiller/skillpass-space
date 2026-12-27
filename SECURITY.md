@@ -7,7 +7,7 @@ SuperSkiller.com ZRt. follows a Coordinated Vulnerability Disclosure (CVD) polic
 | Version | Supported |
 | :--- | :--- |
 | `2.52.x` (latest) | ✅ Yes |
-| `< 2.52.0` | ⚠️ Upgrade to latest release |
+| `< 2.52.1` | ⚠️ Upgrade to latest release |
 
 ## Reporting a Vulnerability
 
@@ -30,7 +30,7 @@ SuperSkiller.com ZRt. follows a Coordinated Vulnerability Disclosure (CVD) polic
 - **At-Rest Local Database Encryption:** `SQLCipher` (AES-256-CBC + HMAC-SHA512) enabled by default on `catalog.db` (users may freely opt out to `plaintext_user_opted_out` after explicit risk confirmation).
 - **Post-Quantum Hybrid P2P & Vault:** `NIST FIPS 203 ML-KEM-768` + `X25519` + `ChaCha20-Poly1305` over `Iroh QUIC / TLS 1.3`.
 - **Tamper-Evident Audit Chain:** BLAKE3 chained local audit log for vault, sync, AI Act Annex III human-review, escalation (`CAS`), and consent events.
-- **WebPass & Asset Import Hardening (`v2.52.0`):** Strict `postMessage` origin allowlist (never `"*"` `targetOrigin`); `AgentShield` (`ecc_shield.rs`) blocks critical imported `SKILL.md` / prompt / MCP payloads (`HTTP 422`); unregistered domains (`worldatlasofdomains.com`) removed from catalog; one-time consent before sending `login_hint` to non-SuperSkiller operators (`Everengine Kft.` / `WorldAtlasOfAI`).
+- **WebPass & Asset Import Hardening (`v2.52.0` / `v2.52.1`):** Strict `postMessage` origin allowlist (never `"*"` `targetOrigin`); `AgentShield` (`ecc_shield.rs`) blocks critical imported `SKILL.md` / prompt / MCP payloads (`HTTP 422`); unregistered domains (`worldatlasofdomains.com`, `atlasofdomains.com`) removed from both JS catalog and native Tauri `lib.rs` `__spFirstPartyRoots` with Rust-side `is_first_party_skillpass_host` guard before injecting `sub`/`email`; one-time consent before sending `login_hint` to non-SuperSkiller operators (`Everengine Kft.` / `WorldAtlasOfAI`).
 - **Scoped MCP Tokens (`ProjectPass` M1):** 256-bit `CSPRNG` task-bound tokens (`spmcp_*`), stored as `SHA-256` hash only, restricted strictly to `/mcp` and single `project_id`/`task_id` scope; `maker != approver` and `dispatcher != approver` four-eyes checks on `HIGH_RISK_ACTION_APPROVAL`; `A5_HARD_STOP` enforced server-side.
 - **Auto-Draft Secret Hygiene:** `saveAccountAutoDraft` recursively strips `api_key`, `secret`, `token`, `password`, `mailgun`, `s3_*`, and `private_key` keys before writing to `localStorage`.
 - **BYO CLI & Companion Suite Boundary:** External `BYO CLI` agents (OpenAI, Anthropic, Google) are user-owned accounts — NOT SuperSkiller processors. Closed-source companion desktop apps (`SP-DEV-*`, `suite-context.json`, `sibling-assertion`) are licensed separately from the `MIT OR Apache-2.0` open-source core.

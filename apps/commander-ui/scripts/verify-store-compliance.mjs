@@ -62,15 +62,15 @@ if (
   fail("Missing Privacy Policy or Account Deletion link in AccountMenu.tsx or SettingsModal.tsx");
 }
 
-// 3. Mobile Store self-update guard (Google Play / Apple App Store compliance)
+// 3. Mobile & Desktop Store self-update guard (Google Play / Apple App Store / Microsoft Store compliance)
 if (
-  settingsModal.includes("isMobileStoreBuild") &&
+  (settingsModal.includes("isStoreManagedBuild") || settingsModal.includes("isMobileStoreBuild")) &&
   settingsModal.includes("if (mobileStoreBuild)") &&
   settingsModal.includes("!mobileStoreBuild &&")
 ) {
-  pass("Mobile store self-update guard verified in SettingsModal.tsx");
+  pass("Store-managed self-update guard verified in SettingsModal.tsx");
 } else {
-  fail("SettingsModal.tsx must guard in-app APK/binary updates with isMobileStoreBuild()");
+  fail("SettingsModal.tsx must guard in-app APK/binary updates with isStoreManagedBuild()");
 }
 
 // 4. Digital goods & restricted content guards in SpaceDeckDrawer & StoreModal
