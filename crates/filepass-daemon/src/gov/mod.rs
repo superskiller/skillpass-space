@@ -5,9 +5,15 @@
 //! - Pure-Rust metadata scrubbing with mandatory C2PA / AudioSeal / Art. 50 whitelist
 //! - Canonical AGENT-GOV 360 v4.1 invariants (`R0` = Elhanyagolható, `A5` & `prohibited` HARD STOP)
 
+pub mod control_tower;
+pub mod iso;
 pub mod legal_kisokos;
+pub mod nis;
 pub mod passport;
+pub mod privacy;
 pub mod rdpa;
+pub mod red_bin;
+pub mod runtime;
 pub mod scrubber;
 pub mod tags;
 
@@ -122,9 +128,86 @@ pub fn gov_router() -> Router<AppState> {
         )
         .route(
             "/api/v1/gov/red-bin",
-            get(gov_red_bin_list_handler).post(gov_red_bin_create_handler),
+            get(red_bin::gov_red_bin_list_handler).post(red_bin::gov_red_bin_create_handler),
         )
-        // LegalPass Kisokos Core
+        .route(
+            "/api/v1/gov/red-bin/{red_bin_id}",
+            patch(red_bin::gov_red_bin_patch_handler),
+        )
+        // Runtime Harness 11-step PDP, Audit Chain & 9-Scope Kill Switch (MVP 2)
+        .route(
+            "/api/v1/gov/runtime/evaluate",
+            post(runtime::gov_runtime_evaluate_handler),
+        )
+        .route(
+            "/api/v1/gov/runtime/audit",
+            get(runtime::gov_runtime_audit_list_handler),
+        )
+        .route(
+            "/api/v1/gov/runtime/kill-switch",
+            get(runtime::gov_kill_switch_list_handler)
+                .post(runtime::gov_kill_switch_trigger_handler),
+        )
+        .route(
+            "/api/v1/gov/runtime/kill-switch/{id}/lift",
+            post(runtime::gov_kill_switch_lift_handler),
+        )
+        // NISPass: Incidents, Parallel Clocks, First Aid, Scope & SBOM (MVP 2–3)
+        .route(
+            "/api/v1/gov/incidents",
+            get(nis::gov_incidents_list_handler).post(nis::gov_incidents_create_handler),
+        )
+        .route(
+            "/api/v1/gov/incidents/{incident_id}",
+            patch(nis::gov_incidents_patch_handler),
+        )
+        .route(
+            "/api/v1/gov/nis/scope",
+            get(nis::gov_nis_scope_list_handler).post(nis::gov_nis_scope_save_handler),
+        )
+        .route(
+            "/api/v1/gov/nis/sbom",
+            get(nis::gov_nis_sbom_list_handler).post(nis::gov_nis_sbom_create_handler),
+        )
+        // ISOPass: SoA, Internal Audits & Read-Only Auditor Room (MVP 3)
+        .route(
+            "/api/v1/gov/iso/soa",
+            get(iso::gov_iso_soa_list_handler).post(iso::gov_iso_soa_upsert_handler),
+        )
+        .route(
+            "/api/v1/gov/iso/audits",
+            get(iso::gov_iso_audits_list_handler).post(iso::gov_iso_audits_create_handler),
+        )
+        .route(
+            "/api/v1/gov/iso/auditor-room",
+            get(iso::gov_iso_auditor_room_list_handler)
+                .post(iso::gov_iso_auditor_room_create_handler),
+        )
+        // PrivacyPass: ROPA, DPIA/LIA/TIA, DSAR Cascade & Re-id Risk Test (MVP 3)
+        .route(
+            "/api/v1/gov/privacy/ropa",
+            get(privacy::gov_privacy_ropa_list_handler)
+                .post(privacy::gov_privacy_ropa_create_handler),
+        )
+        .route(
+            "/api/v1/gov/privacy/dpia",
+            get(privacy::gov_privacy_dpia_list_handler)
+                .post(privacy::gov_privacy_dpia_create_handler),
+        )
+        .route(
+            "/api/v1/gov/privacy/dsar",
+            get(privacy::gov_privacy_dsar_list_handler)
+                .post(privacy::gov_privacy_dsar_create_handler),
+        )
+        .route(
+            "/api/v1/gov/privacy/dsar/{dsar_id}/verify-cascade",
+            post(privacy::gov_privacy_dsar_verify_cascade_handler),
+        )
+        .route(
+            "/api/v1/gov/privacy/reid-test",
+            post(privacy::gov_privacy_reid_test_handler),
+        )
+        // LegalPass Kisokos Core + Art. 4 Literacy + Commercial Guardrails
         .route(
             "/api/v1/gov/decision-logs",
             get(legal_kisokos::gov_decision_logs_list_handler)
@@ -152,6 +235,60 @@ pub fn gov_router() -> Router<AppState> {
             get(legal_kisokos::gov_provider_accounts_list_handler)
                 .post(legal_kisokos::gov_provider_accounts_create_handler),
         )
+        .route(
+            "/api/v1/gov/literacy",
+            get(legal_kisokos::gov_literacy_list_handler)
+                .post(legal_kisokos::gov_literacy_submit_handler),
+        )
+        .route(
+            "/api/v1/gov/legal/commercial-check",
+            post(legal_kisokos::gov_commercial_check_handler),
+        )
+        // AIBOS Control Tower (MVP 4)
+        .route(
+            "/api/v1/gov/reports/board-pack",
+            post(control_tower::gov_board_pack_handler),
+        )
+        .route(
+            "/api/v1/gov/shadow-ai",
+            get(control_tower::gov_shadow_ai_list_handler)
+                .post(control_tower::gov_shadow_ai_create_handler),
+        )
+        .route(
+            "/api/v1/gov/vendors",
+            get(control_tower::gov_vendors_list_handler)
+                .post(control_tower::gov_vendors_create_handler),
+        )
+        .route(
+            "/api/v1/gov/vendors/{vendor_id}/notices",
+            post(control_tower::gov_vendor_notice_create_handler),
+        )
+        .route(
+            "/api/v1/gov/vendors/{vendor_id}/impact-graph",
+            get(control_tower::gov_vendor_impact_graph_handler),
+        )
+        .route(
+            "/api/v1/gov/value-scorecards",
+            get(control_tower::gov_value_scorecards_list_handler)
+                .post(control_tower::gov_value_scorecards_create_handler),
+        )
+        .route(
+            "/api/v1/gov/committee/meetings",
+            get(control_tower::gov_committee_list_handler)
+                .post(control_tower::gov_committee_create_handler),
+        )
+        .route(
+            "/api/v1/gov/sync/push",
+            post(control_tower::gov_sync_push_handler),
+        )
+        .route(
+            "/api/v1/gov/sync/pull",
+            get(control_tower::gov_sync_pull_handler),
+        )
+        .route(
+            "/api/v1/gov/evidence/presign",
+            post(control_tower::gov_evidence_presign_handler),
+        )
         // Non-destructive Metadata Scrubber (Art. 50 / C2PA / AudioSeal whitelist)
         .route(
             "/api/v1/gov/files/scrub-metadata",
@@ -171,6 +308,15 @@ pub async fn gov_overview_handler(State(state): State<AppState>) -> Response {
         let decision_logs = vault.list_decision_logs()?;
         let tags = vault.list_gov_tags()?;
         let reqs = vault.list_gov_compliance_requirements()?;
+        let incidents = vault.list_gov_incidents().unwrap_or_default();
+        let iso_soa = vault.list_iso_soa_entries(None).unwrap_or_default();
+        let iso_audits = vault.list_iso_audits().unwrap_or_default();
+        let nis_sbom = vault.list_nis_sbom_records().unwrap_or_default();
+        let ropa = vault.list_privacy_ropa_entries().unwrap_or_default();
+        let dpias = vault.list_privacy_dpias().unwrap_or_default();
+        let dsars = vault.list_privacy_dsars().unwrap_or_default();
+        let literacy = vault.list_gov_literacy_completions().unwrap_or_default();
+        let active_ks = vault.list_gov_kill_switches(true).unwrap_or_default();
 
         let u27_total = controls.iter().filter(|c| c.is_u27).count();
         let u27_verified = controls
@@ -191,6 +337,7 @@ pub async fn gov_overview_handler(State(state): State<AppState>) -> Response {
         Ok(json!({
             "canon_version": "AGENT-GOV 360 v4.1",
             "date_anchor": "2026-12-26",
+            "runtime_enforcement_ready": true,
             "systems_count": systems.len(),
             "legacy_migration_count": legacy_count,
             "passports_total": passports.len(),
@@ -202,6 +349,15 @@ pub async fn gov_overview_handler(State(state): State<AppState>) -> Response {
             "u27_verified": u27_verified,
             "evidence_count": evidence.len(),
             "open_red_bin_count": open_red_bin,
+            "incidents_open_count": incidents.iter().filter(|i| i.status != "CLOSED").count(),
+            "iso_soa_count": iso_soa.len(),
+            "iso_audits_count": iso_audits.len(),
+            "nis_sbom_count": nis_sbom.len(),
+            "ropa_count": ropa.len(),
+            "dpia_count": dpias.len(),
+            "dsar_open_count": dsars.iter().filter(|d| d.status != "COMPLETED" && d.status != "REFUSED").count(),
+            "literacy_passed_count": literacy.iter().filter(|l| l.passed).count(),
+            "active_kill_switches_count": active_ks.len(),
             "decision_logs_count": decision_logs.len(),
             "tags_count": tags.len(),
             "compliance_requirements": reqs,
@@ -372,55 +528,6 @@ pub async fn gov_evidence_create_handler(
     }
 }
 
-pub async fn gov_red_bin_list_handler(State(state): State<AppState>) -> Response {
-    let vault = state.vault.clone();
-    match tokio::task::spawn_blocking(move || vault.list_red_bin()).await {
-        Ok(Ok(items)) => Json(json!({ "items": items })).into_response(),
-        Ok(Err(e)) => gov_problem(StatusCode::INTERNAL_SERVER_ERROR, "gov_internal_error", "Red Bin list failed", format!("{e:#}")),
-        Err(e) => gov_problem(StatusCode::INTERNAL_SERVER_ERROR, "gov_internal_error", "Join error", format!("{e}")),
-    }
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CreateRedBinReq {
-    #[serde(default)]
-    pub system_id: String,
-    #[serde(default)]
-    pub session_id: String,
-    #[serde(default)]
-    pub event_id: String,
-    #[serde(default = "default_safety_anomaly")]
-    pub category: String,
-    pub quarantined_reason: String,
-}
-
-fn default_safety_anomaly() -> String { "safety_anomaly".to_string() }
-
-pub async fn gov_red_bin_create_handler(
-    State(state): State<AppState>,
-    Json(req): Json<CreateRedBinReq>,
-) -> Response {
-    let vault = state.vault.clone();
-    match tokio::task::spawn_blocking(move || {
-        vault.quarantine_red_bin(
-            &req.system_id,
-            &req.session_id,
-            &req.event_id,
-            &req.category,
-            &req.quarantined_reason,
-        )
-    })
-    .await
-    {
-        Ok(Ok(item)) => {
-            record_audit_event(&state, "gov_red_bin_quarantined", &item.red_bin_id, json!({ "session_id": item.session_id, "allow_training_use": false })).await;
-            (StatusCode::CREATED, Json(json!({ "ok": true, "item": item }))).into_response()
-        }
-        Ok(Err(e)) => gov_problem(StatusCode::UNPROCESSABLE_ENTITY, "gov_red_bin_error", "Red Bin quarantine failed", format!("{e:#}")),
-        Err(e) => gov_problem(StatusCode::INTERNAL_SERVER_ERROR, "gov_internal_error", "Join error", format!("{e}")),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -530,6 +637,119 @@ mod tests {
         assert!(r5.starts_with("HTTP/1.1 200"));
         assert!(r5.contains("plaintext_user_opted_out"), "{r5}");
         assert!(r5.contains("DEGRADED"), "{r5}");
+
+        srv.abort();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn gov_http_integration_mvp2_3_4_full_compliance_suite() {
+        let tmp = std::env::temp_dir().join(format!("sp_gov_full_{}", generate_session_token()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mut cfg = DaemonConfig::default();
+        cfg.token = "gov-test-token".to_string();
+        cfg.vault_dir = tmp.join("vault");
+        cfg.workspaces_dir = tmp.join("workspaces");
+        cfg.locales_dir = tmp.join("locales");
+        cfg.snapshots_dir = tmp.join("snapshots");
+        cfg.use_memory_token_store = true;
+        let app = build_router_with_sync(&cfg, filepass_sync::SyncService::disabled());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let parse_json = |raw: &str| -> serde_json::Value {
+            let body = raw.split("\r\n\r\n").nth(1).unwrap_or("{}");
+            serde_json::from_str(body).unwrap()
+        };
+
+        // 1. Register system + publish immutable Passport
+        let s_raw = send_http(addr, "POST", "/api/v1/gov/systems", Some(r#"{"system_code":"CT-1","system_name":"Support Copilot","vendor_name":"Anthropic","hosting_type":"local_only","enforcement_mode":"ENFORCED","lifecycle_status":"SANDBOX_READONLY","a_level":"A2","reversibility_max":"Rev1"}"#)).await;
+        assert!(s_raw.starts_with("HTTP/1.1 201"), "{s_raw}");
+        let sys_id = parse_json(&s_raw)["item"]["system_id"].as_str().unwrap().to_string();
+
+        // Missing passport -> DENY
+        let eval_no_p = send_http(addr, "POST", "/api/v1/gov/runtime/evaluate", Some(&format!(r#"{{"system_id":"{sys_id}","action_id":"read_note"}}"#))).await;
+        assert!(eval_no_p.contains("passport_invalid_or_missing"), "{eval_no_p}");
+
+        let p_raw = send_http(addr, "POST", "/api/v1/gov/passports", Some(&format!(r#"{{"system_id":"{sys_id}","passport_version":"1.0.0"}}"#))).await;
+        let pid = parse_json(&p_raw)["item"]["passport_id"].as_str().unwrap().to_string();
+        let pub_raw = send_http(addr, "POST", &format!("/api/v1/gov/passports/{pid}/snapshot"), Some(r#"{"signpass_signature_ref":"sig-1"}"#)).await;
+        let phash = parse_json(&pub_raw)["item"]["passport_hash"].as_str().unwrap().to_string();
+
+        // Valid ALLOW + BLAKE3 audit event
+        let eval_ok = send_http(addr, "POST", "/api/v1/gov/runtime/evaluate", Some(&format!(r#"{{"system_id":"{sys_id}","passport_hash":"{phash}","action_id":"read_note"}}"#))).await;
+        assert!(eval_ok.contains("\"decision\":\"ALLOW\""), "{eval_ok}");
+
+        // ASI07 privilege escalation -> DENY
+        let eval_asi07 = send_http(addr, "POST", "/api/v1/gov/runtime/evaluate", Some(&format!(r#"{{"system_id":"{sys_id}","passport_hash":"{phash}","action_id":"delegate","parent_scopes":["read"],"requested_scopes":["read","admin_write"]}}"#))).await;
+        assert!(eval_asi07.contains("asi07_privilege_escalation"), "{eval_asi07}");
+
+        // ASI05 unsandboxed code execution -> DENY
+        let eval_asi05 = send_http(addr, "POST", "/api/v1/gov/runtime/evaluate", Some(&format!(r#"{{"system_id":"{sys_id}","passport_hash":"{phash}","action_id":"code_execution","sandbox_enabled":false}}"#))).await;
+        assert!(eval_asi05.contains("asi05_unsandboxed_code_execution"), "{eval_asi05}");
+
+        // Rev3 without approval_hash -> REQUIRE_APPROVAL
+        let eval_rev3 = send_http(addr, "POST", "/api/v1/gov/runtime/evaluate", Some(&format!(r#"{{"system_id":"{sys_id}","passport_hash":"{phash}","action_id":"send_email","reversibility":"Rev3"}}"#))).await;
+        assert!(eval_rev3.contains("REQUIRE_APPROVAL"), "{eval_rev3}");
+
+        // 2. 9-scope Kill Switch -> TERMINATE
+        let ks_raw = send_http(addr, "POST", "/api/v1/gov/runtime/kill-switch", Some(&format!(r#"{{"scope":"single_agent","target_id":"{sys_id}","reason":"Emergency test"}}"#))).await;
+        assert!(ks_raw.starts_with("HTTP/1.1 201"), "{ks_raw}");
+        let ks_id = parse_json(&ks_raw)["item"]["id"].as_str().unwrap().to_string();
+        let eval_killed = send_http(addr, "POST", "/api/v1/gov/runtime/evaluate", Some(&format!(r#"{{"system_id":"{sys_id}","passport_hash":"{phash}","action_id":"read_note"}}"#))).await;
+        assert!(eval_killed.contains("TERMINATE"), "{eval_killed}");
+        let _ = send_http(addr, "POST", &format!("/api/v1/gov/runtime/kill-switch/{ks_id}/lift"), None).await;
+
+        // 3. NISPass incident parallel clocks + first aid (auto_submitted == false)
+        let inc_raw = send_http(addr, "POST", "/api/v1/gov/incidents", Some(&format!(r#"{{"system_id":"{sys_id}","severity":"SEV1","summary":"Accidental upload","incident_type":"accidental_upload_first_aid","nis2_immediate_phone_required":true,"nis2_in_scope":true,"cra_in_scope":true,"dora_in_scope":true,"gdpr_affected":true,"ai_act_high_risk":true}}"#))).await;
+        assert!(inc_raw.starts_with("HTTP/1.1 201"), "{inc_raw}");
+        let inc = parse_json(&inc_raw);
+        assert_eq!(inc["item"]["auto_submitted"], false);
+        assert!(inc["item"]["nis2_24h_due_at"].is_string());
+        assert!(inc["item"]["cra_early_warning_24h_due_at"].is_string());
+        assert!(inc["item"]["gdpr_72h_due_at"].is_string());
+        assert!(inc["item"]["ai_act_art73_due_at"].is_string());
+        assert!(inc["item"]["dora_notification_due_at"].is_string());
+        assert_eq!(inc["item"]["first_aid_checklist"].as_array().unwrap().len(), 6);
+
+        // 4. ISOPass SoA auto-seed + read-only auditor room
+        let soa_raw = send_http(addr, "GET", "/api/v1/gov/iso/soa", None).await;
+        assert!(soa_raw.starts_with("HTTP/1.1 200") && parse_json(&soa_raw)["items"].as_array().unwrap().len() > 10);
+        let ar_raw = send_http(addr, "POST", "/api/v1/gov/iso/auditor-room", Some(r#"{"title":"Q4 Audit","expires_days":7}"#)).await;
+        assert!(ar_raw.starts_with("HTTP/1.1 201") && parse_json(&ar_raw)["read_only"] == true);
+
+        // 5. PrivacyPass DSAR 7-surface cascade + re-id test
+        let dsar_raw = send_http(addr, "POST", "/api/v1/gov/privacy/dsar", Some(r#"{"request_type":"erasure_art17","requester_ref":"alice@example.com"}"#)).await;
+        let dsar_id = parse_json(&dsar_raw)["item"]["dsar_id"].as_str().unwrap().to_string();
+        let casc_raw = send_http(addr, "POST", &format!("/api/v1/gov/privacy/dsar/{dsar_id}/verify-cascade"), None).await;
+        assert_eq!(parse_json(&casc_raw)["item"]["propagation_verified"].as_object().unwrap().len(), 7);
+        let reid_raw = send_http(addr, "POST", "/api/v1/gov/privacy/reid-test", Some(r#"{"quasi_identifiers":["zip","age"],"target_k":3,"rows":[{"zip":"1011","age":"30"},{"zip":"1012","age":"41"}]}"#)).await;
+        assert_eq!(parse_json(&reid_raw)["risk_level"], "HIGH");
+
+        // 6. LegalPass Art. 4 literacy + Art. 5(1)(f) commercial check
+        let lit_raw = send_http(addr, "POST", "/api/v1/gov/literacy", Some(r#"{"user_id":"istvan","answers":{"s1_shadow_pii":"no_red_stop","s2_art50_mark":"yes_mandatory","s3_c2pa_keep":"never_keep_whitelist","s4_rag_hr":"no_hard_block","s5_a5_prohibited":"hard_stop","s6_upload_first_aid":"no_human_only"}}"#)).await;
+        assert_eq!(parse_json(&lit_raw)["item"]["passed"], true);
+        let cc_raw = send_http(addr, "POST", "/api/v1/gov/legal/commercial-check", Some(r#"{"text":"Ready/Willing/Able érzelemfelismerés"}"#)).await;
+        assert_eq!(parse_json(&cc_raw)["gate_tag"], "gate:red_stop");
+
+        // 7. Control Tower Shadow AI Mt. 11/A. § -> HTTP 403 gov_mt11a_required
+        let _ = send_http(addr, "POST", "/api/v1/gov/shadow-ai", Some(r#"{"tool_domain":"chat.openai.com","mt_11a_notice_verified":false}"#)).await;
+        let sai_ind = send_http(addr, "GET", "/api/v1/gov/shadow-ai?aggregation_mode=INDIVIDUAL", None).await;
+        assert!(sai_ind.starts_with("HTTP/1.1 403"), "{sai_ind}");
+        assert!(sai_ind.contains("gov_mt11a_required"), "{sai_ind}");
+        let sai_agg = send_http(addr, "GET", "/api/v1/gov/shadow-ai", None).await;
+        assert!(sai_agg.starts_with("HTTP/1.1 200") && sai_agg.contains("AGGREGATED_ANONYMIZED"));
+
+        // 8. Board Pack JSON + Value Scorecard + Vendor Impact Graph + Sync Delta
+        let bp_raw = send_http(addr, "POST", "/api/v1/gov/reports/board-pack", Some(r#"{"pack_type":"u27_sme","format":"json"}"#)).await;
+        assert!(bp_raw.starts_with("HTTP/1.1 201") && bp_raw.contains("cross_matrix"));
+        let sc_raw = send_http(addr, "POST", "/api/v1/gov/value-scorecards", Some(&format!(r#"{{"system_id":"{sys_id}","period_label":"2026-Q4","p_factor":2.0,"a_factor":3.0,"q_factor":1.0,"r_factor":1.0,"c_cost":1.5,"hours_saved_estimate":20,"realized_cash_eur":0}}"#))).await;
+        assert_eq!(parse_json(&sc_raw)["item"]["value_score"], 4.5);
+        let ig_raw = send_http(addr, "GET", "/api/v1/gov/vendors/Anthropic/impact-graph", None).await;
+        assert!(ig_raw.contains("Support Copilot"), "{ig_raw}");
+        let sync_raw = send_http(addr, "POST", "/api/v1/gov/sync/push", None).await;
+        assert!(sync_raw.contains("metadata_only") && sync_raw.contains("\"raw_prompts_included\":false"));
 
         srv.abort();
         let _ = std::fs::remove_dir_all(&tmp);

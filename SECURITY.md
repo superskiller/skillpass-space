@@ -6,8 +6,8 @@ SuperSkiller.com ZRt. follows a Coordinated Vulnerability Disclosure (CVD) polic
 
 | Version | Supported |
 | :--- | :--- |
-| `2.52.x` (latest) | ✅ Yes |
-| `< 2.55.0` | ⚠️ Upgrade to latest release |
+| `2.56.x` (latest) | ✅ Yes |
+| `< 2.56.0` | ⚠️ Upgrade to latest release |
 
 ## Reporting a Vulnerability
 

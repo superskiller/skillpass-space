@@ -14,6 +14,7 @@ import {
   Camera,
   CheckSquare,
   Clipboard,
+  ClipboardCheck,
   Copy,
   Database,
   Disc3,
@@ -23,6 +24,7 @@ import {
   FilePlus2,
   FileSignature,
   FileText,
+  Fingerprint,
   FolderKanban,
   FolderPlus,
   GitCompare,
@@ -41,6 +43,7 @@ import {
   Scale,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -206,6 +209,15 @@ const GovPassView = lazy(() =>
 );
 const LegalPassView = lazy(() =>
   import("./components/LegalPassView").then((m) => ({ default: m.LegalPassView }))
+);
+const ISOPassView = lazy(() =>
+  import("./components/ISOPassView").then((m) => ({ default: m.ISOPassView }))
+);
+const NISPassView = lazy(() =>
+  import("./components/NISPassView").then((m) => ({ default: m.NISPassView }))
+);
+const PrivacyPassView = lazy(() =>
+  import("./components/PrivacyPassView").then((m) => ({ default: m.PrivacyPassView }))
 );
 const SignPassView = lazy(() =>
   import("./components/SignPassView").then((m) => ({ default: m.SignPassView }))
@@ -4424,6 +4436,33 @@ const MainSpaceApp: React.FC = () => {
         run: () => setActiveApp("legalpass"),
       },
       {
+        id: "cmd-app-isopass",
+        title: tr(
+          "ISOPass — ISO/IEC 42001/27001/23894, SoA, Belső Audit & Auditori Szoba",
+          "ISOPass — ISO/IEC 42001/27001/23894, SoA, Audits & Auditor Room"
+        ),
+        category: "App",
+        run: () => setActiveApp("isopass"),
+      },
+      {
+        id: "cmd-app-nispass",
+        title: tr(
+          "NISPass — NIS2 / CRA Art. 14 / DORA, Elsősegély & SBOM",
+          "NISPass — NIS2 / CRA Art. 14 / DORA, First Aid & SBOM"
+        ),
+        category: "App",
+        run: () => setActiveApp("nispass"),
+      },
+      {
+        id: "cmd-app-privacypass",
+        title: tr(
+          "PrivacyPass — GDPR ROPA, DPIA, DSAR Kaszkád & k-anonimitás",
+          "PrivacyPass — GDPR ROPA, DPIA, DSAR Cascade & k-anonymity"
+        ),
+        category: "App",
+        run: () => setActiveApp("privacypass"),
+      },
+      {
         id: "cmd-app-signpass",
         title: tr(
           "SignPass — E-Aláírás (0 Ft Digital ID, Adobe Sign, DÁP/QTSP, ProjectPass Kanban)",
@@ -5799,12 +5838,37 @@ const MainSpaceApp: React.FC = () => {
                 <GovPassView
                   isMobile={isMobile}
                   onOpenLegalPass={() => setActiveApp("legalpass")}
+                  onOpenIsoPass={() => setActiveApp("isopass")}
+                  onOpenNisPass={() => setActiveApp("nispass")}
+                  onOpenPrivacyPass={() => setActiveApp("privacypass")}
+                  onOpenControlTower={() => setActiveApp("monitorpass")}
                   onShowToast={showToast}
                 />
               )}
 
               {activeApp === "legalpass" && (
                 <LegalPassView
+                  isMobile={isMobile}
+                  onShowToast={showToast}
+                />
+              )}
+
+              {activeApp === "isopass" && (
+                <ISOPassView
+                  isMobile={isMobile}
+                  onShowToast={showToast}
+                />
+              )}
+
+              {activeApp === "nispass" && (
+                <NISPassView
+                  isMobile={isMobile}
+                  onShowToast={showToast}
+                />
+              )}
+
+              {activeApp === "privacypass" && (
+                <PrivacyPassView
                   isMobile={isMobile}
                   onShowToast={showToast}
                 />
@@ -6010,6 +6074,9 @@ const MainSpaceApp: React.FC = () => {
           cleanpass: { label: "CleanPass", icon: <Sparkles size={18} /> },
           govpass: { label: "GovPass", icon: <Shield size={18} /> },
           legalpass: { label: "LegalPass", icon: <Scale size={18} /> },
+          isopass: { label: "ISOPass", icon: <ClipboardCheck size={18} /> },
+          nispass: { label: "NISPass", icon: <ShieldAlert size={18} /> },
+          privacypass: { label: "PrivacyPass", icon: <Fingerprint size={18} /> },
           webpass: { label: "WebPass", icon: <Globe size={18} /> },
           drives: { label: "DrivePass", icon: <Disc3 size={18} /> },
           sync: { label: t("shell.sync"), icon: <RefreshCw size={18} /> },
@@ -6449,6 +6516,39 @@ const MainSpaceApp: React.FC = () => {
               >
                 <Scale size={16} />
                 <span>{"LegalPass"}</span>
+              </button>
+              <button
+                data-mobile-app="isopass"
+                className={activeApp === "isopass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("isopass");
+                }}
+              >
+                <ClipboardCheck size={16} />
+                <span>{"ISOPass"}</span>
+              </button>
+              <button
+                data-mobile-app="nispass"
+                className={activeApp === "nispass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("nispass");
+                }}
+              >
+                <ShieldAlert size={16} />
+                <span>{"NISPass"}</span>
+              </button>
+              <button
+                data-mobile-app="privacypass"
+                className={activeApp === "privacypass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("privacypass");
+                }}
+              >
+                <Fingerprint size={16} />
+                <span>{"PrivacyPass"}</span>
               </button>
               <button
                 data-mobile-app="signpass"

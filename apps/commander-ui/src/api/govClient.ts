@@ -29,6 +29,7 @@ export interface GovComplianceReqDto {
 export interface GovOverviewDto {
   canon_version: string;
   date_anchor: string;
+  runtime_enforcement_ready?: boolean;
   systems_count: number;
   legacy_migration_count: number;
   passports_total: number;
@@ -40,6 +41,15 @@ export interface GovOverviewDto {
   u27_verified: number;
   evidence_count: number;
   open_red_bin_count: number;
+  incidents_open_count?: number;
+  iso_soa_count?: number;
+  iso_audits_count?: number;
+  nis_sbom_count?: number;
+  ropa_count?: number;
+  dpia_count?: number;
+  dsar_open_count?: number;
+  literacy_passed_count?: number;
+  active_kill_switches_count?: number;
   decision_logs_count: number;
   tags_count: number;
   compliance_requirements: GovComplianceReqDto[];
@@ -178,9 +188,194 @@ export interface GovRedBinDto {
   event_id: string;
   category: string;
   quarantined_reason: string;
+  rca_summary?: string;
+  capa_ref?: string;
   allow_training_use: boolean;
   status: string;
   created_at_ms: number;
+}
+
+export interface GovKillSwitchDto {
+  id: string;
+  scope: string;
+  target_id: string;
+  reason: string;
+  triggered_by: string;
+  active: boolean;
+  affected_sessions_count: number;
+  created_at: string;
+  lifted_at: string | null;
+}
+
+export interface GovRuntimeAuditEventDto {
+  id: string;
+  system_id: string;
+  passport_hash: string;
+  action_id: string;
+  decision: string;
+  reason_code: string;
+  monotonic_guard_locked: boolean;
+  event_hash_blake3: string;
+  created_at: string;
+}
+
+export interface GovIncidentDto {
+  incident_id: string;
+  system_id: string;
+  severity: string;
+  summary: string;
+  incident_type: string;
+  status: string;
+  nis2_immediate_phone_required: boolean;
+  first_aid_checklist: Array<{ step: number; code: string; label: string; done: boolean }>;
+  ai_act_art73_due_at: string | null;
+  gdpr_72h_due_at: string | null;
+  nis2_24h_due_at: string | null;
+  nis2_72h_due_at: string | null;
+  nis2_final_1m_due_at: string | null;
+  cra_early_warning_24h_due_at: string | null;
+  cra_notification_72h_due_at: string | null;
+  cra_final_report_due_at: string | null;
+  dora_notification_due_at: string | null;
+  auto_submitted: boolean;
+  created_at: string;
+}
+
+export interface GovIsoSoaDto {
+  soa_id: string;
+  standard: string;
+  clause_ref: string;
+  control_code: string;
+  title: string;
+  applicable: boolean;
+  justification: string;
+  implementation_status: string;
+  evidence_id: string | null;
+  updated_at: string;
+}
+
+export interface GovIsoAuditDto {
+  audit_id: string;
+  standard: string;
+  audit_type: string;
+  scope_summary: string;
+  auditor_name: string;
+  finding_severity: string;
+  finding_summary: string;
+  status: string;
+  scheduled_at: string;
+}
+
+export interface GovIsoAuditorRoomDto {
+  room_id: string;
+  title: string;
+  standards: string[];
+  scope_summary: string;
+  token_hash: string;
+  expires_at: string;
+  read_only: boolean;
+  created_at: string;
+}
+
+export interface GovNisScopeDto {
+  scope_id: string;
+  sector_code: string;
+  size_category: string;
+  nis2_status: string;
+  security_class: string;
+  cra_in_scope: boolean;
+  dora_in_scope: boolean;
+  updated_at: string;
+}
+
+export interface GovNisSbomDto {
+  sbom_id: string;
+  component_name: string;
+  version: string;
+  format: string;
+  cyclonedx_sha256: string;
+  mcp_server_hash: string;
+  vuln_critical: number;
+  vuln_high: number;
+  status: string;
+  created_at: string;
+}
+
+export interface GovPrivacyRopaDto {
+  ropa_id: string;
+  activity_name: string;
+  purpose: string;
+  legal_basis: string;
+  data_categories: string;
+  third_country_transfers: string;
+  retention_period: string;
+  updated_at: string;
+}
+
+export interface GovPrivacyDpiaDto {
+  dpia_id: string;
+  assessment_type: string;
+  title: string;
+  naih_list_item: string;
+  risk_level: string;
+  reidentification_risk_score: number | null;
+  dpo_consulted: boolean;
+  status: string;
+  updated_at: string;
+}
+
+export interface GovDsarDto {
+  dsar_id: string;
+  request_type: string;
+  requester_ref: string;
+  status: string;
+  due_1m_at: string;
+  extended_due_3m_at: string;
+  propagation_verified: Record<string, { verified: boolean; hits: number; status: string }>;
+  created_at: string;
+}
+
+export interface GovLiteracyCompletionDto {
+  completion_id: string;
+  user_id: string;
+  scenario_pack_version: string;
+  score: number;
+  max_score: number;
+  passed: boolean;
+  completed_at: string;
+  valid_until: string;
+}
+
+export interface GovVendorDto {
+  vendor_id: string;
+  name: string;
+  country: string;
+  dpa_signed: boolean;
+  scc_module: string;
+  status: string;
+}
+
+export interface GovValueScorecardDto {
+  scorecard_id: string;
+  system_id: string;
+  period_label: string;
+  p_factor: number;
+  a_factor: number;
+  q_factor: number;
+  r_factor: number;
+  c_cost: number;
+  value_score: number;
+  hours_saved_estimate: number;
+  realized_cash_eur: number;
+}
+
+export interface GovCommitteeMeetingDto {
+  meeting_id: string;
+  title: string;
+  meeting_date: string;
+  attendees: string[];
+  quorum_met: boolean;
+  resolutions: Array<Record<string, unknown>>;
 }
 
 export interface GovDecisionLogDto {
@@ -305,6 +500,156 @@ export const govApi = {
       body: JSON.stringify(body),
     }),
   redBin: () => apiFetch<{ items: GovRedBinDto[] }>("/api/v1/gov/red-bin"),
+  createRedBin: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovRedBinDto }>("/api/v1/gov/red-bin", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateRedBin: (redBinId: string, body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovRedBinDto }>(
+      `/api/v1/gov/red-bin/${encodeURIComponent(redBinId)}`,
+      { method: "PATCH", body: JSON.stringify(body) }
+    ),
+  runtimeEvaluate: (body: Record<string, unknown>) =>
+    apiFetch<Record<string, unknown>>("/api/v1/gov/runtime/evaluate", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  runtimeAudit: () => apiFetch<{ items: GovRuntimeAuditEventDto[] }>("/api/v1/gov/runtime/audit"),
+  killSwitches: () =>
+    apiFetch<{ items: GovKillSwitchDto[]; scopes: string[] }>("/api/v1/gov/runtime/kill-switch"),
+  triggerKillSwitch: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovKillSwitchDto }>("/api/v1/gov/runtime/kill-switch", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  liftKillSwitch: (id: string) =>
+    apiFetch<{ ok: boolean; item: GovKillSwitchDto }>(
+      `/api/v1/gov/runtime/kill-switch/${encodeURIComponent(id)}/lift`,
+      { method: "POST" }
+    ),
+  incidents: () =>
+    apiFetch<{ items: GovIncidentDto[]; auto_submit_supported: boolean }>("/api/v1/gov/incidents"),
+  createIncident: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovIncidentDto }>("/api/v1/gov/incidents", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateIncident: (id: string, body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovIncidentDto }>(`/api/v1/gov/incidents/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  nisScopes: () => apiFetch<{ items: GovNisScopeDto[] }>("/api/v1/gov/nis/scope"),
+  saveNisScope: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovNisScopeDto }>("/api/v1/gov/nis/scope", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  nisSboms: () => apiFetch<{ items: GovNisSbomDto[] }>("/api/v1/gov/nis/sbom"),
+  createNisSbom: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovNisSbomDto }>("/api/v1/gov/nis/sbom", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  isoSoa: (standard?: string) =>
+    apiFetch<{ items: GovIsoSoaDto[] }>(
+      standard ? `/api/v1/gov/iso/soa?standard=${encodeURIComponent(standard)}` : "/api/v1/gov/iso/soa"
+    ),
+  saveIsoSoa: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovIsoSoaDto }>("/api/v1/gov/iso/soa", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  isoAudits: () => apiFetch<{ items: GovIsoAuditDto[] }>("/api/v1/gov/iso/audits"),
+  createIsoAudit: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovIsoAuditDto }>("/api/v1/gov/iso/audits", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  isoAuditorRooms: () => apiFetch<{ items: GovIsoAuditorRoomDto[] }>("/api/v1/gov/iso/auditor-room"),
+  createIsoAuditorRoom: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovIsoAuditorRoomDto; share_token_once: string; portal_url_preview: string }>(
+      "/api/v1/gov/iso/auditor-room",
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+  privacyRopa: () => apiFetch<{ items: GovPrivacyRopaDto[] }>("/api/v1/gov/privacy/ropa"),
+  createPrivacyRopa: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovPrivacyRopaDto }>("/api/v1/gov/privacy/ropa", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  privacyDpia: () => apiFetch<{ items: GovPrivacyDpiaDto[] }>("/api/v1/gov/privacy/dpia"),
+  createPrivacyDpia: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovPrivacyDpiaDto }>("/api/v1/gov/privacy/dpia", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  privacyDsar: () => apiFetch<{ items: GovDsarDto[] }>("/api/v1/gov/privacy/dsar"),
+  createPrivacyDsar: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovDsarDto }>("/api/v1/gov/privacy/dsar", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  verifyPrivacyDsarCascade: (dsarId: string) =>
+    apiFetch<{ ok: boolean; item: GovDsarDto }>(
+      `/api/v1/gov/privacy/dsar/${encodeURIComponent(dsarId)}/verify-cascade`,
+      { method: "POST" }
+    ),
+  privacyReidTest: (body: Record<string, unknown>) =>
+    apiFetch<Record<string, unknown>>("/api/v1/gov/privacy/reid-test", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  literacy: () =>
+    apiFetch<{
+      items: GovLiteracyCompletionDto[];
+      pass_threshold_pct: number;
+      scenarios: Array<{ id: string; question_hu: string; question_en: string; correct: string }>;
+    }>("/api/v1/gov/literacy"),
+  submitLiteracy: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovLiteracyCompletionDto }>("/api/v1/gov/literacy", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  commercialCheck: (text: string, channel = "web") =>
+    apiFetch<{
+      gate_tag: "gate:green_try" | "gate:yellow_consult" | "gate:red_stop";
+      flags: Array<{ law: string; severity: string; message: string }>;
+      disclaimer: string;
+    }>("/api/v1/gov/legal/commercial-check", {
+      method: "POST",
+      body: JSON.stringify({ text, channel }),
+    }),
+  boardPack: (pack_type: string, format: "json" | "pdf" = "json") =>
+    apiFetch<Record<string, unknown>>("/api/v1/gov/reports/board-pack", {
+      method: "POST",
+      body: JSON.stringify({ pack_type, format }),
+    }),
+  shadowAi: (aggregationMode: "AGGREGATED_ANONYMIZED" | "INDIVIDUAL" = "AGGREGATED_ANONYMIZED") =>
+    apiFetch<{
+      aggregation_mode: string;
+      total_events?: number;
+      aggregated?: Array<{ tool_domain: string; risk_tier: string; event_count: number }>;
+      mt_11a_protection?: string;
+    }>(`/api/v1/gov/shadow-ai?aggregation_mode=${aggregationMode}`),
+  vendors: () => apiFetch<{ items: GovVendorDto[] }>("/api/v1/gov/vendors"),
+  vendorImpactGraph: (vendorId: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/gov/vendors/${encodeURIComponent(vendorId)}/impact-graph`),
+  valueScorecards: () =>
+    apiFetch<{ formula: string; warning: string; items: GovValueScorecardDto[] }>("/api/v1/gov/value-scorecards"),
+  createValueScorecard: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovValueScorecardDto }>("/api/v1/gov/value-scorecards", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  committeeMeetings: () => apiFetch<{ items: GovCommitteeMeetingDto[] }>("/api/v1/gov/committee/meetings"),
+  createCommitteeMeeting: (body: Record<string, unknown>) =>
+    apiFetch<{ ok: boolean; item: GovCommitteeMeetingDto }>("/api/v1/gov/committee/meetings", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  syncPush: () => apiFetch<Record<string, unknown>>("/api/v1/gov/sync/push", { method: "POST" }),
   decisionLogs: () => apiFetch<{ items: GovDecisionLogDto[] }>("/api/v1/gov/decision-logs"),
   createDecisionLog: (body: Record<string, unknown>) =>
     apiFetch<{ ok: boolean; item: GovDecisionLogDto }>("/api/v1/gov/decision-logs", {

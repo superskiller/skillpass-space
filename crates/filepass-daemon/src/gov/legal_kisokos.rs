@@ -311,3 +311,155 @@ pub async fn gov_provider_accounts_create_handler(
         Err(e) => gov_problem(StatusCode::INTERNAL_SERVER_ERROR, "gov_internal_error", "Join error", format!("{e}")),
     }
 }
+
+// ---------------------------------------------------------------------------
+// EU AI Act Art. 4 Literacy (*Zárópróba*) + Commercial Law Guardrails (Tpvt./45/2014/Grt./Fttv.)
+// ---------------------------------------------------------------------------
+
+pub fn literacy_scenarios() -> serde_json::Value {
+    json!([
+        { "id": "s1_shadow_pii", "question_hu": "Személyes adatot tartalmazó Excel fájlt szabad-e magán (personal) AI előfizetésbe másolni?", "question_en": "May you paste an Excel file with personal data into a personal AI subscription?", "correct": "no_red_stop" },
+        { "id": "s2_art50_mark", "question_hu": "2026-12-02 után kötelező-e az Art. 50 szerinti jelölés generatív képek/videók/hangok esetén?", "question_en": "After 2026-12-02, is EU AI Act Art. 50 disclosure mandatory for generative media?", "correct": "yes_mandatory" },
+        { "id": "s3_c2pa_keep", "question_hu": "Metaadat-takarításkor törölhetők-e a C2PA / AudioSeal / Art. 50 eredetjelölések?", "question_en": "May C2PA / AudioSeal / Art. 50 provenance markers be stripped during metadata scrubbing?", "correct": "never_keep_whitelist" },
+        { "id": "s4_rag_hr", "question_hu": "Beindexelhető-e a hr_excluded vagy opt-outolt tartalom a közös BrainPass RAG-ba?", "question_en": "May hr_excluded or opted-out content be indexed into shared BrainPass RAG?", "correct": "no_hard_block" },
+        { "id": "s5_a5_prohibited", "question_hu": "Mit jelent az A5 vagy Art. 5 prohibited státuszú AI-rendszer?", "question_en": "What does A5 or Art. 5 prohibited status mean?", "correct": "hard_stop" },
+        { "id": "s6_upload_first_aid", "question_hu": "Téves feltöltésnél automatikusan elküldi-e a NISPass a bejelentést a hatóságnak?", "question_en": "On accidental upload, does NISPass auto-submit a report to regulators?", "correct": "no_human_only" }
+    ])
+}
+
+pub async fn gov_literacy_list_handler(State(state): State<AppState>) -> Response {
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || vault.list_gov_literacy_completions()).await {
+        Ok(Ok(items)) => Json(json!({
+            "items": items,
+            "scenario_pack_version": "2026.12",
+            "pass_threshold_pct": 80,
+            "scenarios": literacy_scenarios(),
+        }))
+        .into_response(),
+        Ok(Err(e)) => gov_problem(StatusCode::INTERNAL_SERVER_ERROR, "gov_internal_error", "Literacy list failed", format!("{e:#}")),
+        Err(e) => gov_problem(StatusCode::INTERNAL_SERVER_ERROR, "gov_internal_error", "Join error", format!("{e}")),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SubmitLiteracyReq {
+    #[serde(default = "default_user")]
+    pub user_id: String,
+    #[serde(default = "default_pack")]
+    pub scenario_pack_version: String,
+    pub answers: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    pub signpass_ref: String,
+}
+
+fn default_pack() -> String { "2026.12".to_string() }
+
+pub async fn gov_literacy_submit_handler(
+    State(state): State<AppState>,
+    Json(req): Json<SubmitLiteracyReq>,
+) -> Response {
+    let expected = [
+        ("s1_shadow_pii", "no_red_stop"),
+        ("s2_art50_mark", "yes_mandatory"),
+        ("s3_c2pa_keep", "never_keep_whitelist"),
+        ("s4_rag_hr", "no_hard_block"),
+        ("s5_a5_prohibited", "hard_stop"),
+        ("s6_upload_first_aid", "no_human_only"),
+    ];
+    let mut score = 0i64;
+    for (k, ans) in expected {
+        if req.answers.get(k).map(|v| v.trim() == ans).unwrap_or(false) {
+            score += 1;
+        }
+    }
+    let max_score = expected.len() as i64;
+    let passed = (score * 100) >= max_score * 80;
+    let vault = state.vault.clone();
+    match tokio::task::spawn_blocking(move || {
+        vault.save_gov_literacy_completion(
+            &req.user_id,
+            &req.scenario_pack_version,
+            score,
+            max_score,
+            passed,
+            &req.signpass_ref,
+        )
+    })
+    .await
+    {
+        Ok(Ok(item)) => {
+            record_audit_event(&state, "gov_literacy_submitted", &item.completion_id, json!({ "score": score, "max": max_score, "passed": passed })).await;
+            (StatusCode::CREATED, Json(json!({ "ok": true, "item": item }))).into_response()
+        }
+        Ok(Err(e)) => gov_problem(StatusCode::UNPROCESSABLE_ENTITY, "gov_literacy_invalid", "Literacy submission failed", format!("{e:#}")),
+        Err(e) => gov_problem(StatusCode::INTERNAL_SERVER_ERROR, "gov_internal_error", "Join error", format!("{e}")),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CommercialCheckReq {
+    pub text: String,
+    #[serde(default)]
+    pub channel: String,
+}
+
+/// Checks copy/workflow against HU commercial & consumer law (Tpvt., 45/2014, Grt., Fttv.) + EU AI Act Art. 5(1)(f).
+pub async fn gov_commercial_check_handler(Json(req): Json<CommercialCheckReq>) -> Response {
+    let low = req.text.to_ascii_lowercase();
+    let mut flags: Vec<serde_json::Value> = Vec::new();
+    if ["ready/willing/able", "érzelemfelismer", "emotion recognition", "csapat-energia", "videóinterjú érzelem", "arcelemzés hr"]
+        .iter()
+        .any(|k| low.contains(k))
+    {
+        flags.push(json!({
+            "law": "EU AI Act Art. 5(1)(f)",
+            "severity": "RED_STOP",
+            "message": "Munkahelyi érzelemfelismerés vagy Ready/Willing/Able automatizált HR-döntés szigorúan TILOS!"
+        }));
+    }
+    if ["garantált nyereség", "100% biztos hozam", "guaranteed return", "csoda gyógy"]
+        .iter()
+        .any(|k| low.contains(k))
+    {
+        flags.push(json!({
+            "law": "Fttv. / Tpvt.",
+            "severity": "YELLOW_CONSULT",
+            "message": "Megtévesztő vagy bizonyíthatatlan reklámállítás gyanúja — jogi ellenőrzés szükséges."
+        }));
+    }
+    if ["hírlevél", "newsletter", "hideg email", "cold email", "reklám e-mail"]
+        .iter()
+        .any(|k| low.contains(k))
+    {
+        flags.push(json!({
+            "law": "Grt. 6. §",
+            "severity": "YELLOW_CONSULT",
+            "message": "B2C/marketing üzenethez előzetes, önkéntes hozzájárulás (opt-in) és leiratkozási link szükséges."
+        }));
+    }
+    if ["elállás", "webshop", "előfizetés", "subscription", "online vásárlás"]
+        .iter()
+        .any(|k| low.contains(k))
+    {
+        flags.push(json!({
+            "law": "45/2014. (II. 26.) Korm. rend.",
+            "severity": "YELLOW_CONSULT",
+            "message": "Távollévők közötti szerződésnél ellenőrizd a 14 napos elállási tájékoztatót és a teljes ár/ÁFA megjelenítését."
+        }));
+    }
+    let gate = if flags.iter().any(|f| f["severity"] == "RED_STOP") {
+        "gate:red_stop"
+    } else if !flags.is_empty() {
+        "gate:yellow_consult"
+    } else {
+        "gate:green_try"
+    };
+    Json(json!({
+        "gate_tag": gate,
+        "channel": req.channel,
+        "flags": flags,
+        "disclaimer": "Előzetes automatizált ellenőrzés; nem helyettesít Üttv. szerinti ügyvédi véleményt."
+    }))
+    .into_response()
+}

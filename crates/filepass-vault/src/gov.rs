@@ -443,6 +443,7 @@ pub fn init_gov_schema(conn: &Connection) -> Result<()> {
     seed_gov_tags(conn)?;
     seed_gov_controls(conn)?;
     seed_compliance_requirements(conn)?;
+    crate::gov_ext::init_gov_ext_schema(conn)?;
     Ok(())
 }
 

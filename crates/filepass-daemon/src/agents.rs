@@ -1660,6 +1660,14 @@ pub(crate) async fn dispatch_agent_session_core(
         let agent = vault
             .get_agent(&agent_id)?
             .with_context(|| format!("Agent not found: {agent_id}"))?;
+        if let Err(block_reason) = crate::gov::runtime::preflight_dispatch_gov_check(
+            &vault,
+            &agent.id,
+            &project_id,
+            &agent.provider,
+        ) {
+            anyhow::bail!("{block_reason}");
+        }
         let ch_id = if !req_channel_id.trim().is_empty() {
             req_channel_id
         } else {

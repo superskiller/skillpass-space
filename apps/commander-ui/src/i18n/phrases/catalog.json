@@ -135,6 +135,10 @@
     "— Válassz —",
     "Core UI"
   ],
+  "— Select answer —": [
+    "— Válassz választ —",
+    "Core UI"
+  ],
   "— Select channel —": [
     "— Válassz csatornát —",
     "Core UI"
@@ -1227,6 +1231,10 @@
     "1 év",
     "Core UI"
   ],
+  "1-Click Accidental Upload First Aid": [
+    "1-kattintásos Téves Feltöltés Elsősegély",
+    "Core UI"
+  ],
   "1-Click Full Offline / Local Network Switch": [
     "1-Kattintásos Teljes Offline / Saját Hálózat Kapcsoló",
     "Settings & Auth"
@@ -1274,6 +1282,10 @@
   "1. Local files remain private on your device": [
     "1. Helyi adataid a gépeden maradnak",
     "SpaceDeck & Store"
+  ],
+  "1. Paste personal data into a personal AI tier?": [
+    "1. Személyes adat másolása personal AI előfizetésbe?",
+    "Core UI"
   ],
   "1. Pick Files": [
     "1. Fájlok kiválasztása",
@@ -1339,6 +1351,14 @@
     "100% offline, felhőmentes nyílt forrású víruskereső modul érzékeny dokumentumok és letöltések helyi ellenőrzésére.",
     "Core UI"
   ],
+  "11-step Fail-Closed Runtime Harness & 9-scope Kill Switch active — legacy/unregistered agents stay OBSERVE_ONLY while ENFORCED systems are blocked at runtime.": [
+    "11-lépéses Fail-Closed Runtime Harness & 9-hatókörű Kill Switch kész — a régi/nem regisztrált agentek OBSERVE_ONLY módban maradnak, az ENFORCED jelölésű rendszerek futásidőben védettek.",
+    "Core UI"
+  ],
+  "11-Step Runtime Audit Chain (BLAKE3)": [
+    "11-lépéses Futásidejű Auditlánc (BLAKE3)",
+    "Core UI"
+  ],
   "12-digit code": [
     "12 számjegyű kód",
     "RemotePass"
@@ -1397,6 +1417,10 @@
   ],
   "2. Is it covered by trade secret, NDA, or sectoral secrecy?": [
     "2. Védett-e üzleti titok, NDA vagy ágazati titok (Eüak./Üttv./Hpt.) által?",
+    "Core UI"
+  ],
+  "2. Mandatory Art. 50 marking after 2026-12-02?": [
+    "2. 2026-12-02 után kötelező-e az Art. 50 jelölés?",
     "Core UI"
   ],
   "2. Paste partner's Answer code...": [
@@ -1503,6 +1527,10 @@
     "3. DrivePass Meghajtók & Fájl-szintű SkillPass.space Szinkron",
     "Settings & Auth"
   ],
+  "3. May C2PA / AudioSeal markers be stripped?": [
+    "3. Törölhetők-e a C2PA / AudioSeal jelölések?",
+    "Core UI"
+  ],
   "3. Place & Resize": [
     "3. Aláírás elhelyezése",
     "Core UI"
@@ -1571,6 +1599,10 @@
     "4 gyors kérdés mielőtt bemásolod az AI-ba",
     "Core UI"
   ],
+  "4. Index hr_excluded content into shared RAG?": [
+    "4. Beindexelhető-e hr_excluded tartalom RAG-ba?",
+    "Core UI"
+  ],
   "4. Is the output reversible, and who reviews it as a human?": [
     "4. Visszafordítható-e a kimenet, és ki hagyja jóvá emberként?",
     "Core UI"
@@ -1607,6 +1639,10 @@
     "5. SkillPass.ID összekötése — Közös munka, Ticketek & Ökoszisztéma",
     "Core UI"
   ],
+  "5. What does A5 / Art. 5 prohibited mean?": [
+    "5. Mit jelent az A5 / Art. 5 prohibited?",
+    "Core UI"
+  ],
   "50 keys / batch": [
     "50 kulcs / kör",
     "Settings & Auth"
@@ -1614,6 +1650,10 @@
   "6 hours": [
     "6 óra",
     "AutoPass"
+  ],
+  "6. Does NISPass auto-submit to authorities?": [
+    "6. Automatikusan küld-e a NISPass hatósági bejelentést?",
+    "Core UI"
   ],
   "6+ display live overview wall": [
     "6+ monitoros élő áttekintő nézet",
@@ -1631,6 +1671,10 @@
     "7-pilléres Passport publikálva és zárolva!",
     "Core UI"
   ],
+  "7-surface cascade check complete.": [
+    "7-felületű kaszkád ellenőrzés kész.",
+    "Core UI"
+  ],
   "72 Controls": [
     "72 Kontroll",
     "Core UI"
@@ -1641,6 +1685,10 @@
   ],
   "8-block Log": [
     "8-blokkos Napló",
+    "Core UI"
+  ],
+  "9-Scope Global Kill Switch": [
+    "9-hatókörű Globális Kill Switch",
     "Core UI"
   ],
   "A": [
@@ -1710,6 +1758,10 @@
   "Accessibility permission must be enabled on the remote machine for remote control.": [
     "A távoli gépen engedélyezni kell a Kisegítő lehetőségek (Accessibility) jogosultságot a vezérléshez.",
     "RemotePass"
+  ],
+  "Accidental sensitive data upload to AI": [
+    "Téves feltöltés / érzékeny adat AI-ba másolva",
+    "Core UI"
   ],
   "Account Owner": [
     "Account felelős",
@@ -1874,6 +1926,10 @@
   "Add": [
     "Hozzáad",
     "AgentPass"
+  ],
+  "Add a new standard clause.": [
+    "Adj hozzá egy új szabvány-követelményt.",
+    "Core UI"
   ],
   "Add Account": [
     "Fiók hozzáadása",
@@ -2415,8 +2471,8 @@
     "AI-jogi kisokos Core · 3-színű lámpa, 8-blokkos napló, RAG jogok, Metadata Scrubber & Art. 50 Stúdió",
     "Core UI"
   ],
-  "AI Legal Guide Core: 3-color light, 8-block log, RAG rights, Metadata Scrubber & Art. 50 Studio": [
-    "AI-jogi kisokos Core: 3-színű lámpa, 8-blokkos napló, RAG jogok, Metadata Scrubber & Art. 50 Stúdió",
+  "AI Legal Guide Core: 3-color light, 8-block log, RAG rights, Metadata Scrubber, Art. 50 Studio & Art. 4 Quiz": [
+    "AI-jogi kisokos Core: 3-színű lámpa, 8-blokkos napló, RAG jogok, Metadata Scrubber, Art. 50 Stúdió & Art. 4 Zárópróba",
     "Core UI"
   ],
   "AI Model & Quota": [
@@ -2447,8 +2503,16 @@
     "AI keret:",
     "ContactsPass"
   ],
+  "AI Red Bin": [
+    "AI Red Bin",
+    "Core UI"
+  ],
   "AI Red Bin Quarantine": [
     "AI Red Bin karantén",
+    "Core UI"
+  ],
+  "AI Red Bin quarantine: allow_training_use = 0 DB constraint on every row; brain_instincts extraction blocked with HTTP 422.": [
+    "AI Red Bin karantén: minden rekordnál allow_training_use = 0 kemény DB-kényszer; brain_instincts kinyerés HTTP 422-vel tiltva.",
     "Core UI"
   ],
   "AI Research & Learning DB": [
@@ -2675,6 +2739,10 @@
     "Minden forrás",
     "Core UI"
   ],
+  "All standards": [
+    "Összes szabvány",
+    "Core UI"
+  ],
   "All Telegram chats": [
     "Minden Telegram chat",
     "Core UI"
@@ -2737,6 +2805,10 @@
   ],
   "allow_training_use = 0": [
     "allow_training_use = 0",
+    "Core UI"
+  ],
+  "Allowed": [
+    "Engedett",
     "Core UI"
   ],
   "Allowed AI Agents": [
@@ -3199,6 +3271,10 @@
     "Új Agent Squad (Csapat összeállítása)",
     "AgentPass"
   ],
+  "Assessment title": [
+    "Hatásvizsgálat címe",
+    "Core UI"
+  ],
   "Asset Transfer Audit Log": [
     "SafeCopy nagy másolások és szinkron műveletek teljes audit naplója.",
     "DrivePass"
@@ -3419,6 +3495,10 @@
     "Olvasási audit",
     "Settings & Auth"
   ],
+  "Audit scope (e.g. Q4 AI Governance)": [
+    "Audit hatóköre (pl. Q4 AI-irányítás)",
+    "Core UI"
+  ],
   "Audit Trail": [
     "Auditlánc",
     "Core UI"
@@ -3426,6 +3506,10 @@
   "Audit Trail Branch": [
     "Megfelelőségi napló",
     "AutoPass"
+  ],
+  "Auditor Room": [
+    "Auditori Szoba",
+    "Core UI"
   ],
   "Auth Method": [
     "Hitelesítés típusa",
@@ -3751,6 +3835,10 @@
     "Alap pontszám",
     "Core UI"
   ],
+  "basic": [
+    "alap",
+    "Core UI"
+  ],
   "Basic Auth": [
     "Basic Auth",
     "Core UI"
@@ -3889,6 +3977,10 @@
   ],
   "Board Name*": [
     "Board neve*",
+    "Core UI"
+  ],
+  "Board Pack & Cross-Matrix": [
+    "Board Pack & Kereszt-mátrix",
     "Core UI"
   ],
   "Board saved: {0}": [
@@ -4157,6 +4249,10 @@
   ],
   "Business secrets": [
     "Üzleti titok záradékok",
+    "Core UI"
+  ],
+  "Business Value Scorecard (V = P×A×Q×R - C)": [
+    "Üzleti Érték Scorecard (V = P×A×Q×R - C)",
     "Core UI"
   ],
   "By Content (BLAKE3)": [
@@ -4467,6 +4563,10 @@
     "chat üzenet csatorna diktálás csapat",
     "Core UI"
   ],
+  "Check": [
+    "Ellenőrzés",
+    "Core UI"
+  ],
   "Check File Lockers…": [
     "Ki zárolja ezt a fájlt?",
     "Core UI"
@@ -4574,6 +4674,10 @@
   "Classic FTP server connection (port 21)": [
     "Klasszikus FTP szerver kapcsolat (port 21)",
     "CloudPass"
+  ],
+  "Clause (e.g. A.6.2)": [
+    "Pont (pl. A.6.2)",
+    "Core UI"
   ],
   "Clean cache & old backups": [
     "Gyorsítótár és régi mentések törlése",
@@ -5191,8 +5295,16 @@
     "Gyors parancs & munkatér keresés ({0})",
     "Core UI"
   ],
+  "Commercial & Labor Guard (Consumer Law & Art. 5(1)(f))": [
+    "Kereskedelmi & Munkajogi Őr (Tpvt., 45/2014, Grt., Fttv., Art. 5(1)(f))",
+    "Core UI"
+  ],
   "Commercial & public use (mandatory AudioSeal / C2PA, EU AI Act Art. 50)": [
     "Kereskedelmi és nyilvános felhasználás (AudioSeal / C2PA kötelező, EU AI Act 50. cikk)",
+    "Core UI"
+  ],
+  "Commercial Guards": [
+    "Kereskedelmi Őrök",
     "Core UI"
   ],
   "Commit": [
@@ -5345,6 +5457,10 @@
   ],
   "Compliance report copied to clipboard.": [
     "Audit riport a vágólapra másolva.",
+    "Core UI"
+  ],
+  "Component / MCP server name": [
+    "Komponens / MCP szerver neve",
     "Core UI"
   ],
   "Compose Message / Draft": [
@@ -5797,6 +5913,10 @@
   ],
   "Control session started": [
     "Vezérlőmunkamenet elindítva",
+    "Core UI"
+  ],
+  "Control Tower": [
+    "Control Tower",
     "Core UI"
   ],
   "Control your desktop Mac / Windows machines from mobile. Incoming desktop screen-hosting is disabled on mobile.": [
@@ -6771,6 +6891,10 @@
     "Adatforrások",
     "SpaceDeck & Store"
   ],
+  "Data subject email or identifier": [
+    "Érintett e-mail vagy azonosító",
+    "Core UI"
+  ],
   "Data subject email*": [
     "Érintett e-mail címe*",
     "Core UI"
@@ -7311,6 +7435,10 @@
     "Diktálási hiba:",
     "Core UI"
   ],
+  "Did not reach the 80% threshold.": [
+    "Nem érte el a 80%-os küszöböt.",
+    "Core UI"
+  ],
   "Diff": [
     "Összehasonlítás",
     "Core UI"
@@ -7715,6 +7843,10 @@
     "Letöltések:",
     "SpaceHub"
   ],
+  "DPIA / LIA / TIA": [
+    "DPIA / LIA / TIA",
+    "Core UI"
+  ],
   "Dr., Ms., Mr.": [
     "Dr., Prof., Ms., Mr.",
     "Core UI"
@@ -7877,6 +8009,10 @@
   ],
   "Dry-Run Simulation: {0} affected ({1} items, {2} inner entries) — nothing was deleted!": [
     "Szimuláció (Dry-Run): {0} érintett ({1} tétel, {2} belső elem) — semmi nem törlődött!",
+    "Core UI"
+  ],
+  "DSAR & Cascade": [
+    "DSAR & Kaszkád",
     "Core UI"
   ],
   "Dual-pane local, cloud & P2P file commander.": [
@@ -8355,6 +8491,10 @@
     "Üres = ~/SkillPassCloud/<név>",
     "CloudPass"
   ],
+  "Empty AI Red Bin": [
+    "Üres AI Red Bin",
+    "Core UI"
+  ],
   "Empty entire Trash": [
     "Kuka teljes ürítése",
     "Core UI"
@@ -8691,6 +8831,10 @@
     "Becsült idő",
     "Core UI"
   ],
+  "Estimated hours saved do NOT equal realized cash revenue!": [
+    "A felszabadított óra (becslés) NEM egyenlő a realizált pénzügyi bevétellel!",
+    "Core UI"
+  ],
   "Estimated speed: ~{0} MB/s": [
     "Becsült sebesség: ~{0} MB/s",
     "Core UI"
@@ -8721,6 +8865,10 @@
   ],
   "EU & Hungarian Regulatory Status (2026-12-26)": [
     "EU és magyar jogi időállapot (2026-12-26)",
+    "Core UI"
+  ],
+  "EU AI Act Art. 4 AI Literacy Quiz (80% threshold)": [
+    "EU AI Act Art. 4 AI-jártassági Zárópróba (80% küszöb)",
     "Core UI"
   ],
   "EU AI Act Art. 50": [
@@ -8951,6 +9099,10 @@
     "Lejárt",
     "Core UI"
   ],
+  "Expires:": [
+    "Lejárat:",
+    "Core UI"
+  ],
   "Expires: {0}": [
     "Lejár: {0}",
     "Core UI"
@@ -8997,6 +9149,10 @@
   ],
   "Extension": [
     "Kiterjesztés",
+    "Core UI"
+  ],
+  "External auditor room title (read-only)": [
+    "Külső auditori szoba neve (csak olvasható)",
     "Core UI"
   ],
   "External browser": [
@@ -9559,8 +9715,16 @@
     "Tűzfal blokkolások",
     "Core UI"
   ],
+  "First Aid & Incidents": [
+    "Elsősegély & Incidensek",
+    "Core UI"
+  ],
   "First Name": [
     "Keresztnév",
+    "Core UI"
+  ],
+  "First-aid checklist & parallel clocks started (no auto regulatory submission!).": [
+    "Elsősegély checklist & párhuzamos órák elindítva (0 automata hatósági küldés!).",
     "Core UI"
   ],
   "Fit strategy": [
@@ -9737,6 +9901,10 @@
   ],
   "For your own static IP": [
     "Saját fix IP-hez",
+    "Core UI"
+  ],
+  "Forbidden (Red Stop)": [
+    "TILOS (Red Stop)",
     "Core UI"
   ],
   "Force Hard kill (SIGKILL — Owner permission)": [
@@ -10013,6 +10181,14 @@
   ],
   "GDPR & Notes": [
     "GDPR & Jegyzet",
+    "Core UI"
+  ],
+  "GDPR & Privacy · ROPA (Art. 30), DPIA/LIA/TIA, DSAR Cascade & Re-id Test": [
+    "GDPR & Infotv. · ROPA (Art. 30), DPIA/LIA/TIA, DSAR kaszkád & Újraazonosítási teszt",
+    "Core UI"
+  ],
+  "GDPR & Privacy: ROPA (Art. 30), DPIA/LIA/TIA, DSAR 7-surface cascade & k-anonymity test": [
+    "GDPR & Infotv.: ROPA (Art. 30), DPIA/LIA/TIA, DSAR 7-felületű kaszkád & k-anonimitás teszt",
     "Core UI"
   ],
   "GDPR Consent Status": [
@@ -10367,6 +10543,10 @@
     "Hard",
     "Core UI"
   ],
+  "HARD STOP": [
+    "HARD STOP",
+    "Core UI"
+  ],
   "Hardware & Volume Verification": [
     "Hardver & kötet ellenőrzés",
     "DrivePass"
@@ -10509,6 +10689,10 @@
   ],
   "Hide workspace bar (Zen)": [
     "Munkatér sáv elrejtése (Zen mód)",
+    "Core UI"
+  ],
+  "high": [
+    "magas",
     "Core UI"
   ],
   "High": [
@@ -11331,6 +11515,14 @@
     "Belső / Felhő források",
     "Core UI"
   ],
+  "Internal audit created.": [
+    "Belső audit létrehozva.",
+    "Core UI"
+  ],
+  "Internal Audits & CAPA": [
+    "Belső Audit & CAPA",
+    "Core UI"
+  ],
   "Internal department:": [
     "Belső osztály:",
     "ContactsPass"
@@ -11447,9 +11639,29 @@
     "Iroh Relay URL",
     "Settings & Auth"
   ],
+  "ISO/IEC 42001, 27001, 23894 & NIST AI RMF · Live SoA, Internal Audit & Auditor Room": [
+    "ISO/IEC 42001, 27001, 23894 & NIST AI RMF · Élő SoA, Belső Audit & Auditori Szoba",
+    "Core UI"
+  ],
+  "ISO/IEC 42001, 27001, 23894 & NIST AI RMF: live SoA, internal audit & read-only auditor room": [
+    "ISO/IEC 42001, 27001, 23894 & NIST AI RMF: élő SoA, belső audit & csak olvasható auditori szoba",
+    "Core UI"
+  ],
   "Isolated by default with raw file and network restrictions": [
     "Alapértelmezés szerint izolált, nyers fájl- és hálózati tiltással",
     "SpaceDeck & Store"
+  ],
+  "ISOPass — ISO/IEC 42001/27001/23894, SoA, Audits & Auditor Room": [
+    "ISOPass — ISO/IEC 42001/27001/23894, SoA, Belső Audit & Auditori Szoba",
+    "Core UI"
+  ],
+  "ISOPass (ISO/IEC 42001/27001/23894, SoA, Audits & Auditor Room)": [
+    "ISOPass (ISO/IEC 42001/27001/23894, SoA, Belső Audit & Auditori Szoba)",
+    "Core UI"
+  ],
+  "isopass iso42001 iso27001 nist soa audit auditor room": [
+    "isopass iso42001 iso27001 nist soa audit auditori szoba",
+    "Core UI"
   ],
   "Issued Partner Grants ({0})": [
     "Kiadott partner engedélyek ({0})",
@@ -11586,6 +11798,10 @@
   "Keyboard ACTIVE": [
     "Billentyűzet AKTÍV",
     "RemotePass"
+  ],
+  "Kill Switch activated.": [
+    "Kill Switch aktiválva.",
+    "Core UI"
   ],
   "Kind": [
     "Típus",
@@ -11843,6 +12059,10 @@
     "Jogi",
     "Core UI"
   ],
+  "Legal basis": [
+    "Jogalap",
+    "Core UI"
+  ],
   "Legal Form": [
     "Cégforma",
     "Core UI"
@@ -11881,6 +12101,10 @@
   ],
   "Lesson": [
     "Tanulság",
+    "Core UI"
+  ],
+  "Lift": [
+    "Feloldás",
     "Core UI"
   ],
   "Light mode": [
@@ -11997,6 +12221,14 @@
   ],
   "Listening": [
     "Diktálás aktív",
+    "Core UI"
+  ],
+  "Literacy Quiz (Art. 4)": [
+    "Zárópróba (Art. 4)",
+    "Core UI"
+  ],
+  "Literacy quiz passed!": [
+    "Sikeres Zárópróba!",
     "Core UI"
   ],
   "Live": [
@@ -12319,6 +12551,10 @@
     "Helyi IP & Kapcsolódás",
     "Core UI"
   ],
+  "Local k-anonymity & re-identification risk test": [
+    "Lokális k-anonimitás & újraazonosítási teszt",
+    "Core UI"
+  ],
   "Local LAN": [
     "Helyi LAN",
     "SpaceHub"
@@ -12534,6 +12770,10 @@
   "Log agent tasks in TalkPass": [
     "Agent feladatok naplózása a TalkPass-ban",
     "Settings & Auth"
+  ],
+  "Log Incident": [
+    "Incidens rögzítése",
+    "Core UI"
   ],
   "Log Interaction": [
     "Rögzítés az idővonalra",
@@ -13187,6 +13427,10 @@
     "Metadata Scrubber",
     "Core UI"
   ],
+  "Metadata-only sync delta prepared.": [
+    "Metaadat-only szinkron delta előkészítve.",
+    "Core UI"
+  ],
   "Mic": [
     "Mikrofon",
     "Core UI"
@@ -13767,6 +14011,10 @@
     "Soha (állandó)",
     "Core UI"
   ],
+  "NEVER (whitelist)": [
+    "SOHA (whitelist)",
+    "Core UI"
+  ],
   "Never pre-selected": [
     "Soha nincs előre bepipálva",
     "Core UI"
@@ -13790,6 +14038,10 @@
   "New agents start in SANDBOX_READONLY; a published Passport is required before A3/A4/ACTIVE.": [
     "Új agentek SANDBOX_READONLY módban indulnak; A3/A4/ACTIVE emelés előtt publikált Passport szükséges.",
     "AgentPass"
+  ],
+  "New Audit": [
+    "Új audit",
+    "Core UI"
   ],
   "New automation started!": [
     "Új automatizmus elindítva!",
@@ -14063,6 +14315,34 @@
     "Nextcloud / WebDAV beállítás",
     "CloudPass"
   ],
+  "NIS2 / CRA / DORA Scope": [
+    "NIS2 / CRA / DORA Hatály",
+    "Core UI"
+  ],
+  "NIS2 / CRA Art. 14 / DORA · Accidental Upload First Aid, Parallel Clocks & SBOM": [
+    "NIS2 / CRA Art. 14 / DORA · Téves feltöltés Elsősegély, Párhuzamos órák & SBOM",
+    "Core UI"
+  ],
+  "NIS2 / CRA Art. 14 / DORA: 1-click First Aid, parallel clocks & SBOM": [
+    "NIS2 / CRA Art. 14 / DORA: 1-kattintásos Elsősegély, párhuzamos hatósági órák & SBOM",
+    "Core UI"
+  ],
+  "NISPass — NIS2 / CRA Art. 14 / DORA, First Aid & SBOM": [
+    "NISPass — NIS2 / CRA Art. 14 / DORA, Elsősegély & SBOM",
+    "Core UI"
+  ],
+  "NISPass (NIS2 / CRA Art. 14 / DORA, First Aid & SBOM)": [
+    "NISPass (NIS2 / CRA Art. 14 / DORA, Elsősegély & SBOM)",
+    "Core UI"
+  ],
+  "NISPass NEVER auto-submits reports to NKI, NAIH, or any authority — every submission requires human approval!": [
+    "A NISPass SOHA nem küld automatikusan bejelentést az NKI, NAIH vagy más hatóság felé — minden beküldés emberi döntést igényel!",
+    "Core UI"
+  ],
+  "nispass nis2 cra dora incident first aid sbom": [
+    "nispass nis2 cra dora incidens elsosegely sbom nki",
+    "Core UI"
+  ],
   "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 blind sharding": [
     "NIST FIPS 203 ML-KEM-768 + X25519 + ChaCha20 vak szeletelés",
     "QueuePass"
@@ -14071,8 +14351,16 @@
     "Nem",
     "Core UI"
   ],
+  "No (HARD BLOCK)": [
+    "Nem (HARD BLOCK)",
+    "Core UI"
+  ],
   "No 8-block decision logs yet": [
     "Még nincs 8-blokkos döntési napló",
+    "Core UI"
+  ],
+  "No active auditor rooms": [
+    "Nincs aktív auditori szoba",
     "Core UI"
   ],
   "No active callable AI agent running on this machine. Start Ollama / MLX or enable an online API agent in AgentPass.": [
@@ -14359,6 +14647,10 @@
     "Még nincs rögzített ösztön. Kattints a „Helyi minta-kivonás” gombra vagy adj hozzá újat.",
     "Core UI"
   ],
+  "No internal audits yet": [
+    "Még nincs belső audit",
+    "Core UI"
+  ],
   "No items match your filters. Click \"Capture OS Clipboard\" or \"New Item\"!": [
     "Nincs találat a szűrőknek megfelelően. Kattints az „OS Vágólap beolvasása” vagy az „Új elem” gombra!",
     "ClipPass"
@@ -14467,6 +14759,10 @@
     "Nincs új értesítés. A meghajtó-csatlakozások és profilváltások itt jelennek meg.",
     "Settings & Auth"
   ],
+  "No open incidents": [
+    "Nincs nyitott incidens",
+    "Core UI"
+  ],
   "No open tasks.": [
     "Nincs nyitott feladat.",
     "Core UI"
@@ -14547,6 +14843,10 @@
     "Nincs publikált Passport",
     "Core UI"
   ],
+  "No quarantined runs.": [
+    "Nincs karanténozott futás.",
+    "Core UI"
+  ],
   "No recent notes or pending signatures yet.": [
     "Még nincs rögzített jegyzet vagy folyamatban lévő aláírás.",
     "Core UI"
@@ -14583,9 +14883,17 @@
     "Nincs kiosztott RolePass szerepkör. Válassz fentről egy szerepkört a jogosultságok megadásához.",
     "ContactsPass"
   ],
+  "No ROPA entries yet": [
+    "Még nincs ROPA bejegyzés",
+    "Core UI"
+  ],
   "No rules in this view. Click \"+ New Automation\" above or pick a template!": [
     "Nincs szabály ebben a nézetben. Kattints felül a „+ Új automatizmus” gombra vagy válassz egy sablont!",
     "AutoPass"
+  ],
+  "No runtime evaluations yet.": [
+    "Még nincs futásidejű értékelési bejegyzés.",
+    "Core UI"
   ],
   "No saved ClipPass items yet.": [
     "Még nincs mentett ClipPass elem.",
@@ -14627,6 +14935,10 @@
     "Nem található biztonsági probléma a vizsgált fájlokban.",
     "Core UI"
   ],
+  "No Shadow AI events detected.": [
+    "Nincs észlelt Shadow AI esemény.",
+    "Core UI"
+  ],
   "No shared drives or folders.": [
     "Nincs megosztott meghajtó vagy mappa.",
     "Core UI"
@@ -14654,6 +14966,10 @@
   "No snapshots yet — create a checkpoint or push to cloud to start version history.": [
     "Még nincs mentési pont — kattints a 'Mentési pont' vagy 'Mentés felhőbe' gombra az első verzió rögzítéséhez.",
     "SpaceDeck & Store"
+  ],
+  "No SoA entries": [
+    "Nincs SoA bejegyzés",
+    "Core UI"
   ],
   "No sources selected yet — click '+ Add Sources' or right-click files from your OS.": [
     "Nincs kiválasztott forrás — kattints a „+ Forrás hozzáadása” gombra, vagy küldj ide fájlokat jobbklikkel!",
@@ -14711,6 +15027,10 @@
     "NINCS ÉRVÉNYES ALÁÍRÁS VAGY MÓDOSÍTOTT PDF",
     "Core UI"
   ],
+  "No value scorecards yet.": [
+    "Még nincs érték-scorecard.",
+    "Core UI"
+  ],
   "No visual alert scenarios saved yet. Create a multi-branch AND/OR rule in AutoPass!": [
     "Még nincs rögzített vizuális riasztási folyamat. Hozz létre egy többlépcsős ÉS/VAGY szabályt az AutoPass-ban!",
     "Core UI"
@@ -14725,6 +15045,10 @@
   ],
   "No volumes indexed on this machine.": [
     "Nincs elérhető kötet ezen a gépen.",
+    "Core UI"
+  ],
+  "No, human approval only": [
+    "Nem, csak emberi döntéssel",
     "Core UI"
   ],
   "Nominal": [
@@ -15158,6 +15482,10 @@
   "once — macOS applies new screen recording permissions only after a restart.": [
     "appot — a macOS csak újraindítás után érvényesíti az új képernyőfelvételi engedélyt.",
     "RemotePass"
+  ],
+  "One-time access token (share securely):": [
+    "Egyszeri hozzáférési token (biztonságosan továbbítsd):",
+    "Core UI"
   ],
   "online": [
     "online",
@@ -15655,6 +15983,10 @@
     "Ajánlott",
     "AgentPass"
   ],
+  "Optional": [
+    "Opcionális",
+    "Core UI"
+  ],
   "Optional agent.yaml…": [
     "Opcionális agent.yaml…",
     "Core UI"
@@ -16122,6 +16454,10 @@
   "Paste local skillpass-plugin.json to preview pass-sdk permissions and install locally:": [
     "Illessz be egy helyi skillpass-plugin.json manifesztet a pass-sdk jogosultsági előnézethez és helyi telepítéshez:",
     "SpaceDeck & Store"
+  ],
+  "Paste marketing copy or HR workflow text...": [
+    "Illessz be marketing szöveget vagy HR munkafolyamatot...",
+    "Core UI"
   ],
   "Paste peer sp-peer://... URI (local LAN IP or Tailscale/WireGuard)": [
     "Illeszd be a másik gép sp-peer://... címét (pl. LAN IP vagy Tailscale/WireGuard)",
@@ -16935,6 +17271,18 @@
     "Adatvédelem, ÁSZF & Fióktörlés (GDPR / Store)",
     "Settings & Auth"
   ],
+  "PrivacyPass — GDPR ROPA, DPIA, DSAR Cascade & k-anonymity": [
+    "PrivacyPass — GDPR ROPA, DPIA, DSAR Kaszkád & k-anonimitás",
+    "Core UI"
+  ],
+  "PrivacyPass (GDPR ROPA, DPIA, DSAR Cascade & k-anonymity)": [
+    "PrivacyPass (GDPR ROPA, DPIA, DSAR Kaszkád & k-anonimitás)",
+    "Core UI"
+  ],
+  "privacypass gdpr ropa dpia lia tia dsar cascade edpb": [
+    "privacypass gdpr ropa dpia lia tia dsar kaszkad edpb",
+    "Core UI"
+  ],
   "Private": [
     "Privát",
     "ClipPass"
@@ -16973,6 +17321,10 @@
   ],
   "Processes Holding This File": [
     "Ki zárolja ezt a fájlt?",
+    "Core UI"
+  ],
+  "Processing activity name": [
+    "Adatkezelési tevékenység neve",
     "Core UI"
   ],
   "Processor & GPU": [
@@ -17375,6 +17727,18 @@
     "Kvantumtitkosított (SP-PQT2: ML-KEM-768 + X25519 + LZ4 + FastCDC) P2P alagút és tartalom-alapú delta másolás.",
     "Core UI"
   ],
+  "Quarantine": [
+    "Karanténozás",
+    "Core UI"
+  ],
+  "Quarantine reason": [
+    "Karantén oka",
+    "Core UI"
+  ],
+  "Quarantined in AI Red Bin.": [
+    "Karanténozva az AI Red Bin-be.",
+    "Core UI"
+  ],
   "Queue (sequential)": [
     "Sorba állítás (egymás után)",
     "CopyPass"
@@ -17579,6 +17943,10 @@
     "Újra-észlelés",
     "Core UI"
   ],
+  "Re-id Risk (EDPB 28/2024)": [
+    "Újraazonosítás (EDPB 28/2024)",
+    "Core UI"
+  ],
   "Re-pull": [
     "Frissítés / Újratöltés",
     "ModelPass"
@@ -17627,12 +17995,20 @@
     "Csak olvasás",
     "AgentPass"
   ],
+  "READ ONLY": [
+    "CSAK OLVASHATÓ",
+    "Core UI"
+  ],
   "Read Only (read_only)": [
     "Csak olvasás (read_only)",
     "Core UI"
   ],
   "Read-only": [
     "Csak olvasás",
+    "Core UI"
+  ],
+  "Read-only auditor room created.": [
+    "Csak olvasható auditori szoba létrehozva.",
     "Core UI"
   ],
   "Read/Write": [
@@ -17742,6 +18118,10 @@
   "Record agent sessions in channel": [
     "Agent Sessionök rögzítése csatornába",
     "Settings & Auth"
+  ],
+  "Record GDPR Art. 30 processing activities.": [
+    "Rögzítsd a GDPR Art. 30 szerinti adatkezelési tevékenységeket.",
+    "Core UI"
   ],
   "Record into BLAKE3 Audit Chain": [
     "Naplózás a BLAKE3 Audit láncba",
@@ -18271,6 +18651,10 @@
     "Követelmény tisztázás",
     "Core UI"
   ],
+  "Requirement title": [
+    "Követelmény címe",
+    "Core UI"
+  ],
   "Requires active SkillPass.ID sign-in. Your Mailgun API key is never stored on SkillPass servers.": [
     "Aktív SkillPass.ID belépés szükséges. A Mailgun API kulcsod soha nem tárolódik a SkillPass szerverein.",
     "Core UI"
@@ -18703,6 +19087,10 @@
     "Szobák & Gépek",
     "Core UI"
   ],
+  "ROPA (Art. 30)": [
+    "ROPA (Art. 30)",
+    "Core UI"
+  ],
   "rows": [
     "sor",
     "EditPass"
@@ -18757,6 +19145,10 @@
   ],
   "Run Now": [
     "Futtatás most",
+    "Core UI"
+  ],
+  "Run Risk Test": [
+    "Teszt futtatása",
     "Core UI"
   ],
   "Run Scan": [
@@ -19263,6 +19655,10 @@
     "Mentés…",
     "Settings & Auth"
   ],
+  "SBOM & MCP Hash Pin": [
+    "SBOM & MCP Hash Pin",
+    "Core UI"
+  ],
   "Scan": [
     "Elemzés",
     "Core UI"
@@ -19335,6 +19731,10 @@
     "Ellenőrzi az AI konfigurációkat, MCP szervereket, titok-szivárgásokat és prompt injectionöket (100% helyi).",
     "Core UI"
   ],
+  "Schedule your first internal audit.": [
+    "Tervezd meg az első ISO/IEC 42001 vagy 27001 belső auditot.",
+    "Core UI"
+  ],
   "Scheduled": [
     "Időzített",
     "AutoPass"
@@ -19369,6 +19769,10 @@
   ],
   "Schrems II notice: US Mailgun region selected — email metadata/content leaves the EEA under US jurisdiction. EU region is recommended for EU data.": [
     "Schrems II figyelmeztetés: US Mailgun régiót választottál — a továbbított e-mail adatok az USA joghatósága alá kerülnek. Személyes/EU üzleti levelezéshez az EU régió ajánlott.",
+    "Core UI"
+  ],
+  "Scope assessment saved.": [
+    "Hatályvizsgálat elmentve.",
     "Core UI"
   ],
   "Scopes": [
@@ -19665,6 +20069,10 @@
   ],
   "Secrets": [
     "Kulcstár",
+    "Core UI"
+  ],
+  "Sector": [
+    "Ágazat",
     "Core UI"
   ],
   "Secure Channels": [
@@ -20155,6 +20563,10 @@
     "SFTP / SSH szerver kapcsolat beállítása",
     "CloudPass"
   ],
+  "SHA-256 hash pin (OWASP ASI04)": [
+    "SHA-256 hash pin (OWASP ASI04)",
+    "Core UI"
+  ],
   "SHA-256 safety": [
     "SHA-256 védelem",
     "Settings & Auth"
@@ -20169,6 +20581,10 @@
   ],
   "SHA-256: {0}": [
     "SHA-256: {0}",
+    "Core UI"
+  ],
+  "Shadow AI (aggregated by default)": [
+    "Shadow AI (Mt. 11/A. § — aggregált alapmód)",
     "Core UI"
   ],
   "Shard Count (max 32)": [
@@ -20561,6 +20977,10 @@
   ],
   "Signers": [
     "Aláírók",
+    "Core UI"
+  ],
+  "significant": [
+    "jelentős",
     "Core UI"
   ],
   "Signing portal URL copied.": [
@@ -21051,6 +21471,14 @@
     "Snapshot importálva és alkalmazva!",
     "Settings & Auth"
   ],
+  "SoA entry saved.": [
+    "SoA bejegyzés mentve.",
+    "Core UI"
+  ],
+  "SoA Matrix": [
+    "SoA Mátrix",
+    "Core UI"
+  ],
   "Social messaging": [
     "Közösségi csatorna",
     "Core UI"
@@ -21303,6 +21731,14 @@
     "Kezdés dátuma",
     "ProjectPass"
   ],
+  "Start DSAR": [
+    "DSAR indítása",
+    "Core UI"
+  ],
+  "Start First Aid": [
+    "Elsősegély indítása",
+    "Core UI"
+  ],
   "Start Fresh Login in Selected Browser": [
     "Új belépés indítása választott böngészővel",
     "Settings & Auth"
@@ -21454,6 +21890,10 @@
   "Stop dictation & transcribe (Whisper CPU)": [
     "Diktálás befejezése és átírás (Whisper CPU)",
     "TalkPass & AI"
+  ],
+  "Stop reason": [
+    "Leállítás oka",
+    "Core UI"
   ],
   "Stop Running App": [
     "Alkalmazás leállítása",
@@ -21678,6 +22118,10 @@
   "Submit ({0} SPC escrow)": [
     "Köteg kiadása ({0} SPC letét)",
     "QueuePass"
+  ],
+  "Submit & Grade": [
+    "Beküldés & Értékelés",
+    "Core UI"
   ],
   "Submit directly (skillpass.id)": [
     "Közvetlen beküldés (skillpass.id)",
@@ -22007,6 +22451,10 @@
     "Rendszer / Galéria",
     "Core UI"
   ],
+  "System / Project ID": [
+    "Rendszer / Projekt ID",
+    "Core UI"
+  ],
   "System clipboard history, screenshots, prompts, SKILL.md, guardrails and evals with an anywhere (⌘⇧V) Space quick controller.": [
     "Rendszerszintű vágólap-előzmények, képernyőfotók, promptok, SKILL.md, guardrail és eval sablonok bárhonnan elérhető (⌘⇧V) gyorsvezérlővel.",
     "SpaceDeck & Store"
@@ -22237,6 +22685,10 @@
   ],
   "Target format (100% local, offline)": [
     "Célformátum (100% helyi, felhő nélkül)",
+    "Core UI"
+  ],
+  "Target ID (or *)": [
+    "Cél azonosító (vagy *)",
     "Core UI"
   ],
   "Target path:": [
@@ -22811,6 +23263,10 @@
     "Időpont",
     "CopyPass"
   ],
+  "Time-boxed, strictly read-only access for external auditors.": [
+    "Időkorlátos, szigorúan csak-olvasható betekintés külső auditoroknak.",
+    "Core UI"
+  ],
   "Timeline": [
     "Határidők",
     "ProjectPass"
@@ -23219,6 +23675,10 @@
     "Gépelt aláírás szöveg",
     "Core UI"
   ],
+  "U27 Board Pack generated.": [
+    "U27 Board Pack elkészült.",
+    "Core UI"
+  ],
   "U27 SME Minimum": [
     "U27 KKV-minimum",
     "Core UI"
@@ -23563,6 +24023,10 @@
     "Használat",
     "Core UI"
   ],
+  "Use First Aid if an accidental upload or anomaly occurs.": [
+    "Téves feltöltés vagy biztonsági anomália esetén indítsd az Elsősegélyt.",
+    "Core UI"
+  ],
   "Use Local LLM/Vision": [
     "Lokális LLM/Vision használata",
     "Core UI"
@@ -23741,6 +24205,10 @@
   ],
   "Verify Bot & Discover Chats": [
     "Bot ellenőrzése & Chatek felderítése",
+    "Core UI"
+  ],
+  "Verify Cascade": [
+    "Kaszkád ellenőrzés",
     "Core UI"
   ],
   "Verify Hash": [
@@ -24003,6 +24471,10 @@
     "Figyelmeztetés",
     "Core UI"
   ],
+  "Warning only": [
+    "Csak figyelmeztetés",
+    "Core UI"
+  ],
   "Warning: {{folder}} size is {{size_mb}} MB ({{file_count}} files)!": [
     "Figyelem: {{folder}} mérete {{size_mb}} MB ({{file_count}} fájl)!",
     "AutoPass"
@@ -24161,6 +24633,10 @@
   ],
   "What are Workspaces, Store, and SkillPass.ID sync?": [
     "Mire jók a Munkaterek (Workspaces), a Store és a SkillPass.ID fiókszinkron?",
+    "Core UI"
+  ],
+  "What happened? (brief summary)": [
+    "Mi történt? (rövid összefoglaló)",
     "Core UI"
   ],
   "What happened? (details)": [
@@ -24547,6 +25023,10 @@
     "Igen, azonnali Hard leállítás",
     "Core UI"
   ],
+  "Yes, mandatory": [
+    "Igen, kötelező",
+    "Core UI"
+  ],
   "You": [
     "Te",
     "TalkPass & AI"
@@ -24633,6 +25113,10 @@
   ],
   "Zero-Trust External Partner Tunnels (Accountant / Vendor)": [
     "Zero-Trust Külső Partner Alagutak (Könyvelő / Beszállító)",
+    "Core UI"
+  ],
+  "ZK Sync Delta": [
+    "ZK Szinkron Delta",
     "Core UI"
   ],
   "Zoom in": [

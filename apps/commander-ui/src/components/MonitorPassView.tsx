@@ -49,6 +49,7 @@ import { useI18n } from "../i18n/I18nContext";
 import { readViewCache, writeViewCache } from "../utils/viewCache";
 import { AppIconBadge as PassAppIconBadge } from "../utils/appIcons";
 import { AdvancedDisclosure } from "./AdvancedDisclosure";
+import { AiRedBinPanel, GovControlTowerPanel } from "./GovControlTowerPanel";
 import type {
   AutomationDto,
   CompanyDto,
@@ -77,7 +78,7 @@ interface MonitorPassViewProps {
   onOpenAutoPass?: () => void;
 }
 
-type MonitorTab = "overview" | "software" | "alerts" | "security";
+type MonitorTab = "overview" | "software" | "alerts" | "security" | "control_tower" | "red_bin";
 type FleetOwnershipFilter = "all" | "own" | "shared" | "lan" | "internet" | "offline";
 type DrillTab = "cpu" | "ram" | "net" | null;
 type SoftwareViewMode = "grid" | "list";
@@ -851,6 +852,8 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
                 snapshot?.security_sensors.length ?? 0,
               ]),
             ],
+            ["control_tower", tr("Control Tower", "Control Tower")],
+            ["red_bin", tr("AI Red Bin", "AI Red Bin")],
           ] as [MonitorTab, string][]
         ).map(([id, label]) => (
           <button
@@ -3046,6 +3049,10 @@ export const MonitorPassView: React.FC<MonitorPassViewProps> = ({
               </form>
             </details>
           </div>
+        ) : tab === "control_tower" ? (
+          <GovControlTowerPanel onShowToast={onShowToast} />
+        ) : tab === "red_bin" ? (
+          <AiRedBinPanel onShowToast={onShowToast} />
         ) : (
           <div className="vault-list">
             <AgentShieldPanel mode="monitor" onShowToast={onShowToast} />

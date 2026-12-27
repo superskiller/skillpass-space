@@ -14,6 +14,7 @@ import { api } from "../api/client";
 import {
   govApi,
   type GovDecisionLogDto,
+  type GovLiteracyCompletionDto,
   type GovProviderAccountDto,
   type GovRagSourceRightDto,
   type GovScrubReportDto,
@@ -23,7 +24,7 @@ import { AppIconBadge } from "../utils/appIcons";
 import { KitCard, KitEmptyState } from "./DesignKit";
 import { GovLegalDisclaimerBanner, GovStatusBadge, GovTagBar } from "./GovSharedWidgets";
 
-type LegalTab = "traffic" | "decisions" | "rag" | "scrubber" | "art50" | "providers";
+type LegalTab = "traffic" | "decisions" | "rag" | "scrubber" | "art50" | "providers" | "literacy" | "commercial";
 
 export function LegalPassView({
   onShowToast,
@@ -60,16 +61,27 @@ export function LegalPassView({
   const [provCredRef, setProvCredRef] = useState("");
   const [provTier, setProvTier] = useState<"personal" | "business" | "enterprise" | "api">("business");
 
+  // Art. 4 Literacy & Commercial Guardrails (v2.56.0)
+  const [literacyItems, setLiteracyItems] = useState<GovLiteracyCompletionDto[]>([]);
+  const [literacyAnswers, setLiteracyAnswers] = useState<Record<string, string>>({});
+  const [commercialText, setCommercialText] = useState("");
+  const [commercialResult, setCommercialResult] = useState<{
+    gate_tag: string;
+    flags: Array<{ law: string; severity: string; message: string }>;
+  } | null>(null);
+
   const loadData = useCallback(async () => {
     try {
-      const [dl, rg, pr] = await Promise.all([
+      const [dl, rg, pr, lit] = await Promise.all([
         govApi.decisionLogs(),
         govApi.ragRights(),
         govApi.providerAccounts(),
+        govApi.literacy(),
       ]);
       setDecisionLogs(dl.items);
       setRagRights(rg.items);
       setProviders(pr.items);
+      setLiteracyItems(lit.items);
     } catch (e) {
       onShowToast?.(e instanceof Error ? e.message : String(e));
     }
@@ -111,6 +123,8 @@ export function LegalPassView({
               ["scrubber", tr("Metadata Scrubber", "Metadata Scrubber")],
               ["art50", tr("Art. 50 Stúdió", "Art. 50 Studio")],
               ["providers", tr("Szolgáltatói Fiókok", "Provider Accounts")],
+              ["literacy", tr("Zárópróba (Art. 4)", "Literacy Quiz (Art. 4)")],
+              ["commercial", tr("Kereskedelmi Őrök", "Commercial Guards")],
             ] as Array<[LegalTab, string]>
           ).map(([id, label]) => (
             <button key={id} className={`btn-sm ${tab === id ? "primary" : ""}`} onClick={() => setTab(id)}>
@@ -366,6 +380,94 @@ export function LegalPassView({
               ))
             )}
           </div>
+        )}
+
+        {tab === "literacy" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <KitCard accentColor="#4f46e5">
+              <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>
+                {tr("EU AI Act Art. 4 AI-jártassági Zárópróba (80% küszöb)", "EU AI Act Art. 4 AI Literacy Quiz (80% threshold)")}
+              </div>
+              {[
+                ["s1_shadow_pii", tr("1. Személyes adat másolása personal AI előfizetésbe?", "1. Paste personal data into a personal AI tier?"), [["no_red_stop", tr("TILOS (Red Stop)", "Forbidden (Red Stop)")], ["yes", tr("Engedett", "Allowed")]]],
+                ["s2_art50_mark", tr("2. 2026-12-02 után kötelező-e az Art. 50 jelölés?", "2. Mandatory Art. 50 marking after 2026-12-02?"), [["yes_mandatory", tr("Igen, kötelező", "Yes, mandatory")], ["optional", tr("Opcionális", "Optional")]]],
+                ["s3_c2pa_keep", tr("3. Törölhetők-e a C2PA / AudioSeal jelölések?", "3. May C2PA / AudioSeal markers be stripped?"), [["never_keep_whitelist", tr("SOHA (whitelist)", "NEVER (whitelist)")], ["yes", tr("Igen", "Yes")]]],
+                ["s4_rag_hr", tr("4. Beindexelhető-e hr_excluded tartalom RAG-ba?", "4. Index hr_excluded content into shared RAG?"), [["no_hard_block", tr("Nem (HARD BLOCK)", "No (HARD BLOCK)")], ["yes", tr("Igen", "Yes")]]],
+                ["s5_a5_prohibited", tr("5. Mit jelent az A5 / Art. 5 prohibited?", "5. What does A5 / Art. 5 prohibited mean?"), [["hard_stop", tr("HARD STOP", "HARD STOP")], ["warn", tr("Csak figyelmeztetés", "Warning only")]]],
+                ["s6_upload_first_aid", tr("6. Automatikusan küld-e a NISPass hatósági bejelentést?", "6. Does NISPass auto-submit to authorities?"), [["no_human_only", tr("Nem, csak emberi döntéssel", "No, human approval only")], ["yes", tr("Igen", "Yes")]]],
+              ].map(([id, label, opts]) => (
+                <div key={String(id)} style={{ marginBottom: 8 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>{String(label)}</div>
+                  <select
+                    value={literacyAnswers[String(id)] || ""}
+                    onChange={(e) => setLiteracyAnswers((prev) => ({ ...prev, [String(id)]: e.target.value }))}
+                  >
+                    <option value="">{tr("— Válassz választ —", "— Select answer —")}</option>
+                    {(opts as string[][]).map(([v, l]) => (
+                      <option key={v} value={v}>{l}</option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+              <button
+                className="btn-sm primary"
+                onClick={async () => {
+                  const res = await govApi.submitLiteracy({ user_id: "user", answers: literacyAnswers });
+                  onShowToast?.(
+                    res.item.passed
+                      ? tr("Sikeres Zárópróba!", "Literacy quiz passed!")
+                      : tr("Nem érte el a 80%-os küszöböt.", "Did not reach the 80% threshold.")
+                  );
+                  await loadData();
+                }}
+              >
+                {tr("Beküldés & Értékelés", "Submit & Grade")}
+              </button>
+            </KitCard>
+            {literacyItems.map((l) => (
+              <KitCard key={l.completion_id} accentColor={l.passed ? "#059669" : "#d97706"}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <strong>{l.user_id} · {l.score}/{l.max_score}</strong>
+                  <GovStatusBadge status={l.passed ? "PASS" : "FAIL"} />
+                </div>
+                <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 4 }}>{l.completed_at}</div>
+              </KitCard>
+            ))}
+          </div>
+        )}
+
+        {tab === "commercial" && (
+          <KitCard accentColor="#0284c7">
+            <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>
+              {tr("Kereskedelmi & Munkajogi Őr (Tpvt., 45/2014, Grt., Fttv., Art. 5(1)(f))", "Commercial & Labor Guard (Consumer Law & Art. 5(1)(f))")}
+            </div>
+            <textarea
+              value={commercialText}
+              onChange={(e) => setCommercialText(e.target.value)}
+              rows={4}
+              placeholder={tr("Illessz be marketing szöveget vagy HR munkafolyamatot...", "Paste marketing copy or HR workflow text...")}
+              style={{ width: "100%", marginBottom: 8 }}
+            />
+            <button
+              className="btn-sm primary"
+              onClick={async () => {
+                const res = await govApi.commercialCheck(commercialText);
+                setCommercialResult(res);
+              }}
+            >
+              {tr("Ellenőrzés", "Check")}
+            </button>
+            {commercialResult && (
+              <div style={{ marginTop: 10 }}>
+                <GovTagBar gateTag={commercialResult.gate_tag as "gate:green_try" | "gate:yellow_consult" | "gate:red_stop"} />
+                {commercialResult.flags.map((f, idx) => (
+                  <div key={idx} style={{ marginTop: 6, padding: 8, borderRadius: 6, background: "var(--panel-alt)", border: "1px solid var(--border)", fontSize: 12 }}>
+                    <strong>{f.law} ({f.severity})</strong>: {f.message}
+                  </div>
+                ))}
+              </div>
+            )}
+          </KitCard>
         )}
       </div>
     </div>

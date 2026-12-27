@@ -38,10 +38,18 @@ const U27_PACK_NAMES: Record<number, { hu: string; en: string }> = {
 
 export function GovPassView({
   onOpenLegalPass,
+  onOpenIsoPass,
+  onOpenNisPass,
+  onOpenPrivacyPass,
+  onOpenControlTower,
   onShowToast,
 }: {
   isMobile?: boolean;
   onOpenLegalPass?: () => void;
+  onOpenIsoPass?: () => void;
+  onOpenNisPass?: () => void;
+  onOpenPrivacyPass?: () => void;
+  onOpenControlTower?: () => void;
   onShowToast?: (msg: string) => void;
 }) {
   const { tr } = useI18n();
@@ -179,6 +187,18 @@ export function GovPassView({
                 <Scale size={14} /> {tr("LegalPass Kisokos", "LegalPass Guide")}
               </button>
             )}
+            {onOpenIsoPass && (
+              <button className="btn-sm" onClick={onOpenIsoPass}>{"ISOPass"}</button>
+            )}
+            {onOpenNisPass && (
+              <button className="btn-sm" onClick={onOpenNisPass}>{"NISPass"}</button>
+            )}
+            {onOpenPrivacyPass && (
+              <button className="btn-sm" onClick={onOpenPrivacyPass}>{"PrivacyPass"}</button>
+            )}
+            {onOpenControlTower && (
+              <button className="btn-sm" onClick={onOpenControlTower}>{"Control Tower"}</button>
+            )}
             <button className="btn-sm primary" onClick={() => void loadAll()} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <RefreshCw size={14} /> {tr("Frissítés", "Refresh")}
             </button>
@@ -191,16 +211,21 @@ export function GovPassView({
             padding: "8px 12px",
             borderRadius: 8,
             border: "1px solid var(--border)",
-            borderLeft: "3px solid #d97706",
+            borderLeft: overview?.runtime_enforcement_ready ? "3px solid #2563eb" : "3px solid #d97706",
             background: "var(--panel)",
             fontSize: 12,
             color: "var(--text)",
           }}
         >
-          {tr(
-            "Nyilvántartási / audit mód (OBSERVE_ONLY) — még nem blokkol futásidőben minden agent-indítást.",
-            "Registry / audit mode (OBSERVE_ONLY) — does not yet enforce runtime blocking on all agent launches."
-          )}
+          {overview?.runtime_enforcement_ready
+            ? tr(
+                "11-lépéses Fail-Closed Runtime Harness & 9-hatókörű Kill Switch kész — a régi/nem regisztrált agentek OBSERVE_ONLY módban maradnak, az ENFORCED jelölésű rendszerek futásidőben védettek.",
+                "11-step Fail-Closed Runtime Harness & 9-scope Kill Switch active — legacy/unregistered agents stay OBSERVE_ONLY while ENFORCED systems are blocked at runtime."
+              )
+            : tr(
+                "Nyilvántartási / audit mód (OBSERVE_ONLY) — még nem blokkol futásidőben minden agent-indítást.",
+                "Registry / audit mode (OBSERVE_ONLY) — does not yet enforce runtime blocking on all agent launches."
+              )}
         </div>
 
         <GovLegalDisclaimerBanner warning={overview?.encryption.residual_risk_warning || undefined} />

@@ -24,8 +24,10 @@ pub mod contacts_crm;
 pub use contacts_crm::*;
 pub mod ecc;
 pub mod gov;
+pub mod gov_ext;
 pub mod harness;
 pub use ecc::*;
+pub use gov_ext::*;
 pub use harness::*;
 
 use anyhow::{Context, Result, bail};

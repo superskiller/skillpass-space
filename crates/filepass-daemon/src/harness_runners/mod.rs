@@ -209,6 +209,29 @@ impl ActiveHarnessRegistry {
     pub async fn remove(&self, task_id: &str) -> Option<ActiveHarnessRun> {
         self.runs.write().await.remove(task_id)
     }
+
+    /// Marks matching active harness runs as killed for the 9-scope GovPass Kill Switch.
+    pub async fn kill_matching(&self, scope: &str, target_id: &str) -> usize {
+        let mut runs = self.runs.write().await;
+        let mut killed = 0usize;
+        for run in runs.values_mut() {
+            if run.state == "killed" {
+                continue;
+            }
+            let hit = match scope {
+                "organization" => true,
+                "single_run" => run.handle.task_id == target_id || target_id == "*",
+                "single_agent" => run.handle.kind.as_str() == target_id || target_id == "*",
+                "workflow" => run.handle.project_id == target_id || target_id == "*",
+                _ => target_id == "*" || run.handle.task_id == target_id || run.handle.project_id == target_id,
+            };
+            if hit {
+                run.state = "killed".to_string();
+                killed += 1;
+            }
+        }
+        killed
+    }
 }
 
 /// Writes outputs larger than 16 KiB to disk so context windows stay clean.

@@ -4,6 +4,24 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.56.0] - 2026-12-27
+
+### SkillPass Compliance & Governance Suite — Full MVP 2 + MVP 3 + MVP 4 (`OpenAPI v3.1` 100%)
+- **MVP 2 — 11-Step Fail-Closed Runtime Harness & 9-Scope Kill Switch (`crates/filepass-daemon/src/gov/runtime.rs`, `red_bin.rs`)**:
+  - Added `/api/v1/gov/runtime/evaluate` implementing immutable Passport hash verification, active Kill Switch check (`TERMINATE`), `A5`/`prohibited` hard stop, `ecc_shield` **Monotonic Guard**, Art. 5 / `2026-12-02` Digital Omnibus red-stop, `Intent Gate` egress policy, `OWASP ASI07` token attenuation, `OWASP ASI05` `code_execution` sandbox enforcement, `Rev3`/`Rev4`/`A4` human approval gate, and BLAKE3-chained `gov_runtime_audit_events`.
+  - Added `/api/v1/gov/runtime/kill-switch` (all 9 scopes: `single_run`, `single_action`, `single_integration`, `single_agent`, `agent_version`, `workflow`, `model`, `vendor`, `organization`) wired to `ActiveHarnessRegistry::kill_matching`, `vault.update_agent_control_session_status`, and `agents.rs::dispatch_agent_session_core`.
+  - Added `PATCH /api/v1/gov/red-bin/{id}` for RCA/CAPA workflows while keeping `allow_training_use = 0` strictly enforced at the SQLCipher layer.
+- **MVP 3 — `ISOPass`, `NISPass`, `PrivacyPass` & `LegalPass` Art. 4 / Commercial Guardrails**:
+  - **`ISOPass` (`/api/v1/gov/iso/{soa,audits,auditor-room}`):** Auto-seeded live ISO/IEC 42001/27001/23894 & NIST AI RMF Statement of Applicability, internal audit & CAPA tracking, and strictly `read_only = 1` time-boxed Auditor Rooms.
+  - **`NISPass` (`/api/v1/gov/incidents`, `/nis/{scope,sbom}`):** Parallel `NIS2` (`24h` + phone / `72h` / `1m`), `CRA Art. 14` (`24h`/`72h`/`14d`), `GDPR 72h`, `AI Act Art. 73`, and `DORA` countdown clocks, 1-click *Téves feltöltés Elsősegély* 6-step containment checklist (`auto_submitted = 0` always), NIS2/CRA/DORA scope assessments, and CycloneDX 1.5 SBOM + MCP hash pin (`OWASP ASI04`).
+  - **`PrivacyPass` (`/api/v1/gov/privacy/{ropa,dpia,dsar,reid-test}`):** GDPR Art. 30 ROPA, DPIA/LIA/TIA, DSAR 1+2 month clock with live 7-surface cascade check (`crm`, `brain_index`, `preview`, `cache`, `log`, `backup`, `art19_recipients`), and local EDPB 28/2024 k-anonymity re-identification risk tester.
+  - **`LegalPass` Extensions (`/api/v1/gov/literacy`, `/legal/commercial-check`):** Server-graded 6-scenario EU AI Act Art. 4 *Zárópróba* (80% threshold) and commercial/consumer law checker (`Tpvt.`, `45/2014`, `Grt.`, `Fttv.`, `Art. 5(1)(f)` workplace emotion/HR hard ban).
+- **MVP 4 — `AIBOS Control Tower` (`crates/filepass-daemon/src/gov/control_tower.rs`)**:
+  - Added Board Pack / U27 / Cross-Matrix export (`JSON` & pure-Rust `PDF`), `Shadow AI` (`AGGREGATED_ANONYMIZED` default; `HTTP 403 gov_mt11a_required` for individual view without `Mt. 11/A. §` notice), Vendors & Change Notice Impact Graph, `V = P×A×Q×R - C` Business Value Scorecards (strictly separating estimated hours saved vs. realized cash EUR), AI Governance Committee meetings, and metadata-only ZK sync delta (`raw_prompts_included: false`).
+- **UI & 30-Language i18n**: Registered `isopass`, `nispass`, and `privacypass` as full Design Kit v4 modules + added `Control Tower` and `AI Red Bin` tabs to `MonitorPassView` and `literacy`/`commercial` tabs to `LegalPassView`, localized across all 30 languages.
+
+---
+
 ## [2.48.0] - 2026-12-26
 
 ### CleanPass v2 Pro — Contents-Only Safe Cleaning, Lock/Age/TOCTOU Guardrails, Dry-Run Simulator & Integrated Trash Manager
