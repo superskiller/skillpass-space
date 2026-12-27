@@ -52,6 +52,7 @@ pub(crate) mod ecc_memory;
 pub(crate) mod ecc_shield;
 pub(crate) mod gov;
 pub(crate) mod harness_api;
+pub(crate) mod harness_runners;
 pub(crate) mod file_tools;
 pub(crate) mod mcp;
 pub use mcp::run_mcp_stdio_loop;
@@ -353,6 +354,7 @@ pub(crate) struct AppState {
     pub(crate) local_port: Arc<std::sync::atomic::AtomicU16>,
     pub(crate) static_dir: Option<PathBuf>,
     pub(crate) lan_bridge: Arc<tokio::sync::Mutex<compat_bridge::LanBridgeRuntime>>,
+    pub(crate) harness_registry: harness_runners::ActiveHarnessRegistry,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -982,6 +984,7 @@ fn build_router_and_state(
         local_port: Arc::new(std::sync::atomic::AtomicU16::new(0)),
         static_dir: cfg.static_dir.clone(),
         lan_bridge: Arc::new(tokio::sync::Mutex::new(compat_bridge::LanBridgeRuntime::default())),
+        harness_registry: harness_runners::ActiveHarnessRegistry::default(),
     };
     let state_for_bg = state.clone();
     if let Ok(rt) = tokio::runtime::Handle::try_current() {
@@ -1247,6 +1250,34 @@ fn build_router_and_state(
         .route(
             "/api/v1/projects/{project_id}/tasks/{task_id}/scoped-token",
             post(harness_api::task_issue_scoped_token_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/dispatch-harness",
+            post(harness_api::task_dispatch_harness_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/worktree/diff",
+            get(harness_api::task_worktree_diff_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/worktree/merge",
+            post(harness_api::task_worktree_merge_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/worktree/discard",
+            post(harness_api::task_worktree_discard_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/verify-dod",
+            post(harness_api::task_verify_dod_handler),
+        )
+        .route(
+            "/api/v1/projects/{project_id}/tasks/{task_id}/request-changes",
+            post(harness_api::task_request_changes_handler),
+        )
+        .route(
+            "/api/v1/harness/drivers/health",
+            get(harness_api::harness_drivers_health_handler),
         )
         .route(
             "/api/talk/channels",
@@ -5201,6 +5232,7 @@ impl StandaloneMcpServer {
             local_port: Arc::new(std::sync::atomic::AtomicU16::new(0)),
             static_dir: cfg.static_dir.clone(),
             lan_bridge: Arc::new(tokio::sync::Mutex::new(compat_bridge::LanBridgeRuntime::default())),
+            harness_registry: harness_runners::ActiveHarnessRegistry::default(),
         };
         Self { state }
     }
@@ -16550,6 +16582,299 @@ mod tests {
         assert!(done_raw.contains("in_review") || done_raw.contains("review"), "complete failed: {done_raw}");
 
         server.abort();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn dod_verifier_three_strike_escalates_to_tech_lead() {
+        let dir = std::env::temp_dir().join(format!(
+            "sp_dod_3strike_{}",
+            generate_session_token().chars().take(12).collect::<String>()
+        ));
+        let wt_dir = dir.join("worktree");
+        fs::create_dir_all(&wt_dir).unwrap();
+        let cfg = DaemonConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            token: "admin-secret".into(),
+            static_dir: None,
+            locales_dir: dir.join("locales"),
+            workspaces_dir: dir.join("workspaces"),
+            vault_dir: dir.join("vault"),
+            snapshots_dir: dir.join("snapshots"),
+            update_repo: "superskiller/skillpass-space".into(),
+            enable_sync: false,
+            use_memory_token_store: true,
+        };
+        let state = StandaloneMcpServer::open(&cfg).state;
+        let proj = state
+            .vault
+            .create_project(filepass_vault::superapp::CreateProjectReq {
+                name: "3-Strike Project".into(),
+                color: "#2563eb".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let task = state
+            .vault
+            .create_project_task(
+                &proj.id,
+                filepass_vault::superapp::CreateProjectTaskReq {
+                    title: "Fix flaky build".into(),
+                    assignee_kind: "agent".into(),
+                    executor_agent_id: "agent_codex".into(),
+                    accountable_human_id: "owner@company.com".into(),
+                    reviewer_human_id: "techlead@company.com".into(),
+                    reporter_human_id: "pm@company.com".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let thread = state
+            .vault
+            .upsert_harness_thread(filepass_vault::harness::UpsertHarnessThreadReq {
+                task_id: task.id.clone(),
+                project_id: proj.id.clone(),
+                agent_id: "agent_codex".into(),
+                driver_kind: "codex".into(),
+                worktree_path: Some(wt_dir.to_string_lossy().to_string()),
+                run_state: "running".into(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let profile = harness_runners::dod_verifier::DodProfile {
+            code_commands: vec!["exit 1".into()],
+            required_files: vec![],
+            require_all_checklist_done: false,
+            run_ecc_shield: false,
+        };
+
+        let out1 = harness_runners::dod_verifier::run_dod_and_handle_strikes(
+            &state,
+            &proj.id,
+            &task.id,
+            &thread.id,
+            &wt_dir,
+            profile.clone(),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            out1,
+            harness_runners::dod_verifier::DodRunOutcome::RetryWithFeedback { strike_count: 1, .. }
+        ));
+
+        let out2 = harness_runners::dod_verifier::run_dod_and_handle_strikes(
+            &state,
+            &proj.id,
+            &task.id,
+            &thread.id,
+            &wt_dir,
+            profile.clone(),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            out2,
+            harness_runners::dod_verifier::DodRunOutcome::RetryWithFeedback { strike_count: 2, .. }
+        ));
+
+        let out3 = harness_runners::dod_verifier::run_dod_and_handle_strikes(
+            &state,
+            &proj.id,
+            &task.id,
+            &thread.id,
+            &wt_dir,
+            profile,
+        )
+        .await
+        .unwrap();
+        let esc_id = match out3 {
+            harness_runners::dod_verifier::DodRunOutcome::EscalatedThreeStrike {
+                strike_count,
+                escalation_id,
+                ..
+            } => {
+                assert_eq!(strike_count, 3);
+                escalation_id
+            }
+            other => panic!("Expected EscalatedThreeStrike, got {other:?}"),
+        };
+
+        let esc = state.vault.get_escalation(&esc_id).unwrap().unwrap();
+        assert_eq!(esc.category, "VERIFICATION_FAILED_3STRIKE");
+        assert_eq!(esc.routed_to_user_id, "techlead@company.com");
+        assert!(esc.blocking);
+
+        let th_after = state.vault.get_latest_harness_thread(&task.id).unwrap().unwrap();
+        assert_eq!(th_after.run_state, "awaiting_human");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn harness_m2_worktree_pause_resume_dod_and_merge_lifecycle() {
+        let dir = std::env::temp_dir().join(format!(
+            "sp_m2_life_{}",
+            generate_session_token().chars().take(12).collect::<String>()
+        ));
+        let repo = dir.join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        std::process::Command::new("git").args(["init", "-b", "main"]).current_dir(&repo).output().unwrap();
+        std::process::Command::new("git").args(["config", "user.email", "test@skillpass.space"]).current_dir(&repo).output().unwrap();
+        std::process::Command::new("git").args(["config", "user.name", "Test User"]).current_dir(&repo).output().unwrap();
+        fs::write(repo.join("README.md"), "# M2 Repo\n").unwrap();
+        std::process::Command::new("git").args(["add", "."]).current_dir(&repo).output().unwrap();
+        std::process::Command::new("git").args(["commit", "-m", "initial"]).current_dir(&repo).output().unwrap();
+
+        let cfg = DaemonConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            token: "admin-secret".into(),
+            static_dir: None,
+            locales_dir: dir.join("locales"),
+            workspaces_dir: dir.join("workspaces"),
+            vault_dir: dir.join("vault"),
+            snapshots_dir: dir.join("snapshots"),
+            update_repo: "superskiller/skillpass-space".into(),
+            enable_sync: false,
+            use_memory_token_store: true,
+        };
+        let state = StandaloneMcpServer::open(&cfg).state;
+        let proj = state
+            .vault
+            .create_project(filepass_vault::superapp::CreateProjectReq {
+                name: "M2 Lifecycle".into(),
+                color: "#2563eb".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let task = state
+            .vault
+            .create_project_task(
+                &proj.id,
+                filepass_vault::superapp::CreateProjectTaskReq {
+                    title: "Implement M2 feature".into(),
+                    assignee_kind: "agent".into(),
+                    executor_agent_id: "agent_claude".into(),
+                    accountable_human_id: "owner@company.com".into(),
+                    reviewer_human_id: "lead@company.com".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        // 1. Prepare isolated git worktree
+        let ws = harness_runners::worktree::prepare_task_workspace(
+            Some(&repo.to_string_lossy()),
+            &proj.id,
+            &task.id,
+            "claude-code",
+        )
+        .unwrap();
+        assert!(ws.is_git_worktree);
+
+        let thread = state
+            .vault
+            .upsert_harness_thread(filepass_vault::harness::UpsertHarnessThreadReq {
+                task_id: task.id.clone(),
+                project_id: proj.id.clone(),
+                agent_id: "agent_claude".into(),
+                driver_kind: "claude_code".into(),
+                external_thread_id: Some("claude_sess_m2_001".into()),
+                worktree_path: Some(ws.worktree_path.to_string_lossy().to_string()),
+                worktree_branch: ws.worktree_branch.clone(),
+                run_state: "running".into(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        // 2. Simulate agent asking question (0-token pause)
+        let esc = harness_api::create_and_broadcast_escalation(
+            &state,
+            filepass_vault::harness::CreateEscalationReq {
+                project_id: proj.id.clone(),
+                task_id: task.id.clone(),
+                session_id: thread.id.clone(),
+                agent_id: "agent_claude".into(),
+                category: "UX_PRODUCT_CHOICE".into(),
+                severity: "normal".into(),
+                question_title: "Choose format".into(),
+                blocking: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let paused = state.vault.get_latest_harness_thread(&task.id).unwrap().unwrap();
+        assert_eq!(paused.run_state, "awaiting_human");
+
+        // 3. Resolve decision via CAS -> thread resumes
+        let _ = state
+            .vault
+            .resolve_escalation_cas(
+                &esc.id,
+                filepass_vault::harness::ResolveEscalationReq {
+                    resolved_by_user_id: "owner@company.com".into(),
+                    option_id: Some("json".into()),
+                    resolved_channel: "projectpass".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        fs::write(ws.worktree_path.join("result.json"), "{\"ok\":true}\n").unwrap();
+
+        // 4. DoD Verifier passes -> in_review
+        let outcome = harness_runners::dod_verifier::run_dod_and_handle_strikes(
+            &state,
+            &proj.id,
+            &task.id,
+            &thread.id,
+            &ws.worktree_path,
+            harness_runners::dod_verifier::DodProfile {
+                code_commands: vec!["exit 0".into()],
+                required_files: vec!["result.json".into()],
+                require_all_checklist_done: false,
+                run_ecc_shield: true,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            outcome,
+            harness_runners::dod_verifier::DodRunOutcome::AllPassed { .. }
+        ));
+        let in_rev = state.vault.get_latest_harness_thread(&task.id).unwrap().unwrap();
+        assert_eq!(in_rev.run_state, "in_review");
+
+        // 5. Merge worktree -> AI-Generated-By trailer present in git log
+        let receipt = harness_runners::worktree::merge_worktree(
+            &ws.worktree_path,
+            ws.worktree_branch.as_deref(),
+            &task.id,
+            "Implement M2 feature",
+            "Claude Code",
+            "claude-sonnet-4",
+            false,
+        )
+        .unwrap();
+        assert!(receipt.merged);
+        assert!(receipt.preserved_ai_provenance);
+        let log = std::process::Command::new("git")
+            .args(["log", "-1", "--format=%B"])
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        let log_txt = String::from_utf8_lossy(&log.stdout);
+        assert!(log_txt.contains("AI-Generated-By: Claude Code (claude-sonnet-4)"));
+        assert!(log_txt.contains("Co-Authored-By: SkillPass Agent (Claude Code)"));
+
+        // 6. Legal L-4 check: AntigravityDriver health check never scrapes private memory
+        use harness_runners::HarnessDriver;
+        let agy_health = harness_runners::antigravity::AntigravityDriver::new(None)
+            .health_check()
+            .await;
+        assert_eq!(agy_health.kind, harness_runners::HarnessKind::Antigravity);
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

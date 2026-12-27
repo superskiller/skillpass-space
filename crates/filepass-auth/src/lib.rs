@@ -1940,7 +1940,7 @@ impl SkillPassAuthService {
         }
         let endpoint = format!("{issuer}/api/auth/native-session-ticket");
         let client = net::build_http_client(
-            Some("SkillPass-WebPass-SSO/2.52.1"),
+            Some("SkillPass-WebPass-SSO/2.53.0"),
             std::time::Duration::from_secs(3),
         );
         let body = serde_json::json!({ "return_to": return_to }).to_string();

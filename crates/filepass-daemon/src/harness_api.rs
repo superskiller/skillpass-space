@@ -506,6 +506,22 @@ pub(crate) async fn escalations_resolve_handler(
 
     emit_harness_signal(&state, "escalation_resolved", serde_json::to_value(&resolved).unwrap_or_default());
     schedule_superapp_cloud_sync(&state);
+
+    // M2 Auto-Resume Bridge: wake paused harness thread with exact human decision
+    let resume_state = state.clone();
+    let resume_tid = resolved.task_id.clone();
+    let resume_payload = crate::harness_runners::EscalationResolutionPayload {
+        escalation_id: resolved.id.clone(),
+        option_id: None,
+        free_text: None,
+        answer_json: resolved.answer_json.clone(),
+        resolved_by_user_id: resolved.resolved_by_user_id.clone().unwrap_or_default(),
+        resolved_channel: resolved.resolved_channel.clone().unwrap_or_else(|| "projectpass".to_string()),
+    };
+    tokio::spawn(async move {
+        let _ = crate::harness_runners::resume_task_driver(&resume_state, &resume_tid, resume_payload).await;
+    });
+
     Json(resolved).into_response()
 }
 
@@ -606,4 +622,282 @@ pub(crate) async fn task_issue_scoped_token_handler(
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, e),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
+}
+
+// =========================================================================
+// M2 Multi-Harness Dispatch, Worktree & DoD REST Handlers
+// =========================================================================
+
+pub(crate) async fn harness_drivers_health_handler(State(state): State<AppState>) -> Response {
+    let list = crate::harness_runners::drivers_health_summary(&state).await;
+    Json(list).into_response()
+}
+
+pub(crate) async fn task_dispatch_harness_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(req): Json<crate::harness_runners::DispatchHarnessHttpReq>,
+) -> Response {
+    match crate::harness_runners::dispatch_task_harness(&state, &project_id, &task_id, req).await {
+        Ok(res) => Json(res).into_response(),
+        Err((code, msg)) => api_err(code, msg),
+    }
+}
+
+pub(crate) async fn task_worktree_diff_handler(
+    State(state): State<AppState>,
+    AxumPath((_project_id, task_id)): AxumPath<(String, String)>,
+) -> Response {
+    let vault = state.vault.clone();
+    let tid = task_id.clone();
+    let spill_base = crate::updater_base_dir(&state);
+    let res = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let thread = vault
+            .get_latest_harness_thread(&tid)?
+            .ok_or_else(|| anyhow::anyhow!("No harness thread for task {tid}"))?;
+        let wt = thread
+            .worktree_path
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| anyhow::anyhow!("No worktree path recorded for task {tid}"))?;
+        crate::harness_runners::worktree::get_worktree_diff(
+            std::path::Path::new(wt),
+            thread.worktree_branch.as_deref(),
+            &spill_base,
+            &tid,
+        )
+    })
+    .await;
+
+    match res {
+        Ok(Ok(dto)) => Json(dto).into_response(),
+        Ok(Err(e)) => api_err(StatusCode::NOT_FOUND, e),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct MergeWorktreeReq {
+    #[serde(default)]
+    pub commit_title: String,
+    #[serde(default)]
+    pub human_editorial_override: bool,
+}
+
+pub(crate) async fn task_worktree_merge_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(req): Json<MergeWorktreeReq>,
+) -> Response {
+    let vault = state.vault.clone();
+    let pid = project_id.clone();
+    let tid = task_id.clone();
+    let res = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let thread = vault
+            .get_latest_harness_thread(&tid)?
+            .ok_or_else(|| anyhow::anyhow!("No harness thread for task {tid}"))?;
+        let wt = thread
+            .worktree_path
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| anyhow::anyhow!("No worktree path recorded for task {tid}"))?;
+        let task = vault.get_project_task(&tid)?;
+        let agent = vault.get_agent(&thread.agent_id).ok().flatten();
+        let agent_name = agent
+            .as_ref()
+            .map(|a| a.name.clone())
+            .unwrap_or_else(|| thread.agent_id.clone());
+        let agent_model = agent.map(|a| a.model_name).unwrap_or_default();
+        let title = if !req.commit_title.trim().is_empty() {
+            req.commit_title.trim().to_string()
+        } else {
+            task.map(|t| t.title).unwrap_or_else(|| tid.clone())
+        };
+        let receipt = crate::harness_runners::worktree::merge_worktree(
+            std::path::Path::new(wt),
+            thread.worktree_branch.as_deref(),
+            &tid,
+            &title,
+            &agent_name,
+            &agent_model,
+            req.human_editorial_override,
+        )?;
+        let _ = vault.update_harness_thread_progress(&tid, 1, 1, "Merged & Completed", Some("completed"));
+        let _ = vault.update_project_task(
+            &pid,
+            &tid,
+            UpdateProjectTaskReq {
+                status: Some("done".to_string()),
+                ..Default::default()
+            },
+        );
+        Ok(receipt)
+    })
+    .await;
+
+    match res {
+        Ok(Ok(receipt)) => {
+            state.harness_registry.remove(&task_id).await;
+            record_audit_event(
+                &state,
+                "harness.worktree_merged",
+                &task_id,
+                json!({
+                    "project_id": project_id,
+                    "commit_sha": receipt.commit_sha,
+                    "ai_generated_by_trailer": receipt.ai_generated_by_trailer,
+                    "blake3_hash": receipt.blake3_hash,
+                    "preserved_ai_provenance": receipt.preserved_ai_provenance,
+                }),
+            )
+            .await;
+            emit_harness_signal(&state, "harness_merged", json!({ "project_id": project_id, "task_id": task_id }));
+            schedule_superapp_cloud_sync(&state);
+            Json(receipt).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, e),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub(crate) async fn task_worktree_discard_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+) -> Response {
+    let _ = crate::harness_runners::cancel_task_driver(&state, &task_id, "Worktree discarded by user").await;
+    let vault = state.vault.clone();
+    let tid = task_id.clone();
+    let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        if let Some(thread) = vault.get_latest_harness_thread(&tid)? {
+            if let Some(wt) = thread.worktree_path.as_deref().filter(|s| !s.trim().is_empty()) {
+                crate::harness_runners::worktree::discard_worktree(
+                    None,
+                    std::path::Path::new(wt),
+                    thread.worktree_branch.as_deref(),
+                )?;
+            }
+            let _ = vault.update_harness_thread_progress(&tid, 0, 0, "Worktree discarded", Some("cancelled"));
+        }
+        Ok(())
+    })
+    .await;
+
+    match res {
+        Ok(Ok(())) => {
+            record_audit_event(
+                &state,
+                "harness.worktree_discarded",
+                &task_id,
+                json!({ "project_id": project_id }),
+            )
+            .await;
+            emit_harness_signal(&state, "harness_discarded", json!({ "project_id": project_id, "task_id": task_id }));
+            Json(json!({ "ok": true, "discarded": true })).into_response()
+        }
+        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, e),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub(crate) async fn task_verify_dod_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(profile): Json<crate::harness_runners::dod_verifier::DodProfile>,
+) -> Response {
+    let vault = state.vault.clone();
+    let tid = task_id.clone();
+    let thread_opt = tokio::task::spawn_blocking(move || vault.get_latest_harness_thread(&tid))
+        .await
+        .ok()
+        .and_then(|r| r.ok())
+        .flatten();
+    let Some(thread) = thread_opt else {
+        return api_err(StatusCode::NOT_FOUND, "No harness thread found for task");
+    };
+    let wt_path = thread
+        .worktree_path
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    match crate::harness_runners::dod_verifier::run_dod_and_handle_strikes(
+        &state,
+        &project_id,
+        &task_id,
+        &thread.id,
+        &wt_path,
+        profile,
+    )
+    .await
+    {
+        Ok(outcome) => Json(outcome).into_response(),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct RequestChangesReq {
+    pub feedback: String,
+}
+
+pub(crate) async fn task_request_changes_handler(
+    State(state): State<AppState>,
+    AxumPath((project_id, task_id)): AxumPath<(String, String)>,
+    Json(req): Json<RequestChangesReq>,
+) -> Response {
+    let feedback = req.feedback.trim().to_string();
+    if feedback.is_empty() {
+        return api_err(StatusCode::BAD_REQUEST, "Feedback text is required");
+    }
+    let user_id = active_user_id(&state);
+    let v = state.vault.clone();
+    let pid = project_id.clone();
+    let tid = task_id.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = v.update_project_task(
+            &pid,
+            &tid,
+            UpdateProjectTaskReq {
+                status: Some("in_progress".to_string()),
+                ..Default::default()
+            },
+        );
+        let _ = v.update_harness_thread_progress(&tid, 0, 0, "Changes requested — resumed", Some("resumed"));
+    })
+    .await;
+
+    let resumed = crate::harness_runners::resume_task_driver(
+        &state,
+        &task_id,
+        crate::harness_runners::EscalationResolutionPayload {
+            escalation_id: "change_request".to_string(),
+            option_id: Some("request_changes".to_string()),
+            free_text: Some(feedback.clone()),
+            answer_json: None,
+            resolved_by_user_id: user_id.clone(),
+            resolved_channel: "projectpass".to_string(),
+        },
+    )
+    .await
+    .unwrap_or(false);
+
+    let _ = post_task_thread_message(
+        &state,
+        &project_id,
+        &task_id,
+        &user_id,
+        "system",
+        "system",
+        format!("Changes requested: {feedback}"),
+        "",
+    )
+    .await;
+    record_audit_event(
+        &state,
+        "harness.changes_requested",
+        &task_id,
+        json!({ "project_id": project_id, "resumed": resumed }),
+    )
+    .await;
+    Json(json!({ "ok": true, "resumed": resumed })).into_response()
 }

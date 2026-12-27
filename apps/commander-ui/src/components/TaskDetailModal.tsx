@@ -20,11 +20,12 @@ import {
   User,
   X,
 } from "lucide-react";
-import { api } from "../api/client";
+import { api, isStoreManagedBuild } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { FolderPickerModal } from "./FolderPickerModal";
 import { normalizeProjectBoards } from "./KanbanBoardEditorModal";
 import { AdvancedDisclosure } from "./AdvancedDisclosure";
+import { CompletionReceiptCard } from "./CompletionReceiptCard";
 import { InteractiveDecisionCard, notifyEscalationsChanged } from "./InteractiveDecisionCard";
 import type {
   AgentDto,
@@ -160,6 +161,18 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const [agents, setAgents] = useState<AgentDto[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState("");
   const [dispatchingAgent, setDispatchingAgent] = useState(false);
+  const [dispatchError, setDispatchError] = useState("");
+  const [dodCommandsText, setDodCommandsText] = useState("");
+  const [classTagsText, setClassTagsText] = useState("");
+  const [byoAck, setByoAck] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("skillpass.byo_cli_ack.v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [showByoConfirm, setShowByoConfirm] = useState(false);
+  const storeManaged = isStoreManagedBuild();
   const [pickerTarget, setPickerTarget] = useState<"folder" | "attachment" | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [subtaskBusy, setSubtaskBusy] = useState(false);
@@ -469,8 +482,90 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   placeholder="sp/task-agent"
                 />
               </div>
+              <div className="task-modal-field">
+                <label>{tr("DoD ellenőrző parancsok (soronként)", "DoD verification commands (per line)")}</label>
+                <input
+                  value={dodCommandsText}
+                  onChange={(e) => setDodCommandsText(e.target.value)}
+                  placeholder={tr("pl. cargo test, npm run build", "e.g. cargo test, npm run build")}
+                />
+              </div>
+              <div className="task-modal-field">
+                <label>{tr("Adatbesorolási címkék (L-3)", "Data classification tags (L-3)")}</label>
+                <input
+                  value={classTagsText}
+                  onChange={(e) => setClassTagsText(e.target.value)}
+                  placeholder={tr("pl. D1, P0, local_only, NDA, sector:uttv", "e.g. D1, P0, local_only, NDA, sector:uttv")}
+                />
+              </div>
             </div>
           </AdvancedDisclosure>
+
+          {harnessStatus?.thread && task && (
+            <CompletionReceiptCard
+              projectId={project.id}
+              taskId={task.id}
+              thread={harnessStatus.thread}
+              verifications={harnessStatus.verifications}
+              onChanged={() => {
+                notifyEscalationsChanged();
+                void api
+                  .getTaskHarnessStatus(project.id, task.id)
+                  .then(setHarnessStatus)
+                  .catch(() => {});
+              }}
+            />
+          )}
+
+          {dispatchError && (
+            <div style={{ fontSize: 12, color: "var(--danger, #dc2626)", padding: "6px 10px", borderRadius: 8, background: "rgba(220,38,38,0.08)" }}>
+              {dispatchError}
+            </div>
+          )}
+
+          {showByoConfirm && (
+            <div
+              className="sp-surface-card"
+              style={{
+                padding: 12,
+                border: "1px solid rgba(217,119,6,0.45)",
+                borderRadius: 10,
+                background: "rgba(217,119,6,0.08)",
+                fontSize: 12,
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <strong>{tr("BYO CLI Fiókhigiénia nyilatkozat", "BYO CLI Account Hygiene Notice")}</strong>
+              <span>
+                {tr(
+                  "Az OpenAI (Codex), Anthropic (Claude Code) és Google (Antigravity/Gemini CLI) a saját fiókoddal használt külső szolgáltatók — NEM a SuperSkiller.com ZRt. adatfeldolgozói (GDPR 28. cikk). Személyes fiók: automatikus D0–D1 / P0 korlát; P3/P4, local_only és sector:* hard-tiltva.",
+                  "OpenAI (Codex), Anthropic (Claude Code), and Google (Antigravity/Gemini CLI) run under your own account as external providers — NOT SuperSkiller.com ZRt. data processors (GDPR Art. 28). Personal accounts are limited to D0–D1 / P0; P3/P4, local_only, and sector:* are hard-blocked."
+                )}
+              </span>
+              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                <button type="button" className="btn-sm" onClick={() => setShowByoConfirm(false)}>
+                  {tr("Mégse", "Cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm btn-primary"
+                  onClick={() => {
+                    try {
+                      localStorage.setItem("skillpass.byo_cli_ack.v1", "1");
+                    } catch {
+                      /* ignore */
+                    }
+                    setByoAck(true);
+                    setShowByoConfirm(false);
+                  }}
+                >
+                  {tr("Megértettem, folytatás", "Understood, continue")}
+                </button>
+              </div>
+            </div>
+          )}
 
           {harnessStatus &&
             (harnessStatus.escalations.length > 0 ||
@@ -944,18 +1039,64 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     disabled={dispatchingAgent || !selectedAgentId}
                     onClick={async () => {
                       if (!selectedAgentId) return;
+                      const picked = agents.find((a) => a.id === selectedAgentId);
+                      const prov = (picked?.provider || "").toLowerCase();
+                      const aid = (picked?.id || "").toLowerCase();
+                      const isExternalCli =
+                        prov.includes("codex") ||
+                        prov.includes("openai") ||
+                        prov.includes("claude") ||
+                        prov.includes("anthropic") ||
+                        prov.includes("antigravity") ||
+                        aid.includes("codex") ||
+                        aid.includes("claude") ||
+                        aid.includes("antigravity");
+                      if (isExternalCli && storeManaged) {
+                        setDispatchError(
+                          tr(
+                            "A külső host CLI indítás áruházi (Store) kiadásban nem érhető el.",
+                            "External host CLI execution is disabled in Store-managed builds."
+                          )
+                        );
+                        return;
+                      }
+                      if (isExternalCli && !byoAck) {
+                        setShowByoConfirm(true);
+                        return;
+                      }
                       setDispatchingAgent(true);
+                      setDispatchError("");
                       try {
-                        await api.dispatchAgentSession({
-                          agent_id: selectedAgentId,
-                          project_id: project.id,
-                          task_id: task.id,
-                          title: trf("Feladat: {0}", "Task: {0}", [title]),
-                          prompt: `${title}\n\n${description}\n\n${tr("Mappa:", "Folder:")} ${folderUri || tr("nincs", "none")}`.trim(),
-                          execute_live: true,
-                        });
+                        if (isExternalCli) {
+                          const dodCommands = dodCommandsText
+                            .split(/[,\n]+/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          const classificationTags = classTagsText
+                            .split(/[,\n]+/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          await api.dispatchTaskHarness(project.id, task.id, {
+                            agent_id: selectedAgentId,
+                            prompt: `${title}\n\n${description}`.trim(),
+                            dod_commands: dodCommands,
+                            classification_tags: classificationTags,
+                            byo_cli_acknowledged: true,
+                          });
+                        } else {
+                          await api.dispatchAgentSession({
+                            agent_id: selectedAgentId,
+                            project_id: project.id,
+                            task_id: task.id,
+                            title: trf("Feladat: {0}", "Task: {0}", [title]),
+                            prompt: `${title}\n\n${description}\n\n${tr("Mappa:", "Folder:")} ${folderUri || tr("nincs", "none")}`.trim(),
+                            execute_live: true,
+                          });
+                        }
                         onDispatchedToAgent?.();
                         onClose();
+                      } catch (e) {
+                        setDispatchError(e instanceof Error ? e.message : String(e));
                       } finally {
                         setDispatchingAgent(false);
                       }

@@ -1941,6 +1941,11 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
                                         <span className="pill-badge muted">
                                           {tr("AI-által generált", "AI-generated")}
                                         </span>
+                                        {t.worktree_branch && (
+                                          <span className="pill-badge" title={t.worktree_branch}>
+                                            <GitBranch size={10} /> {t.worktree_branch}
+                                          </span>
+                                        )}
                                       </>
                                     )}
                                     {t.accountable_human_id && (

@@ -1228,6 +1228,91 @@ impl VaultManager {
         .map_err(Into::into)
     }
 
+    pub fn get_harness_thread_by_id(&self, thread_id: &str) -> Result<Option<AgentHarnessThreadDto>> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        conn.query_row(
+            "SELECT id, task_id, project_id, agent_id, driver_kind, external_thread_id,
+                    worktree_path, worktree_branch, run_state, step_index, step_total,
+                    status_text, checkpoint_json, input_tokens, output_tokens,
+                    cost_usd_cents, strike_count, updated_at_ms, created_at_ms
+             FROM agent_harness_threads WHERE id = ?1 LIMIT 1",
+            params![thread_id.trim()],
+            map_thread,
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    pub fn update_harness_thread_external_id(
+        &self,
+        thread_id: &str,
+        external_thread_id: &str,
+    ) -> Result<()> {
+        let now = now_i64_ms();
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        conn.execute(
+            "UPDATE agent_harness_threads SET external_thread_id = ?1, updated_at_ms = ?2 WHERE id = ?3",
+            params![external_thread_id.trim(), now, thread_id.trim()],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_harness_thread_usage(
+        &self,
+        thread_id: &str,
+        input_tokens: i64,
+        output_tokens: i64,
+        cost_usd_cents: i64,
+    ) -> Result<()> {
+        let now = now_i64_ms();
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        conn.execute(
+            "UPDATE agent_harness_threads
+             SET input_tokens = input_tokens + ?1,
+                 output_tokens = output_tokens + ?2,
+                 cost_usd_cents = cost_usd_cents + ?3,
+                 updated_at_ms = ?4
+             WHERE id = ?5",
+            params![input_tokens.max(0), output_tokens.max(0), cost_usd_cents.max(0), now, thread_id.trim()],
+        )?;
+        Ok(())
+    }
+
+    pub fn increment_harness_strike_count(&self, task_id: &str) -> Result<i64> {
+        let now = now_i64_ms();
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let tid: Option<String> = conn
+            .query_row(
+                "SELECT id FROM agent_harness_threads WHERE task_id = ?1 ORDER BY updated_at_ms DESC LIMIT 1",
+                params![task_id.trim()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(thread_id) = tid else {
+            return Ok(1);
+        };
+        conn.execute(
+            "UPDATE agent_harness_threads SET strike_count = strike_count + 1, updated_at_ms = ?1 WHERE id = ?2",
+            params![now, &thread_id],
+        )?;
+        let count: i64 = conn.query_row(
+            "SELECT strike_count FROM agent_harness_threads WHERE id = ?1",
+            params![&thread_id],
+            |r| r.get(0),
+        )?;
+        Ok(count)
+    }
+
+    pub fn reset_harness_strike_count(&self, task_id: &str) -> Result<()> {
+        let now = now_i64_ms();
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        conn.execute(
+            "UPDATE agent_harness_threads SET strike_count = 0, updated_at_ms = ?1 WHERE task_id = ?2",
+            params![now, task_id.trim()],
+        )?;
+        Ok(())
+    }
+
     pub fn list_harness_threads_for_project(
         &self,
         project_id: &str,

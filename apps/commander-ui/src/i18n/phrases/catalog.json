@@ -1191,6 +1191,10 @@
     "🟢 3+ másolat",
     "Core UI"
   ],
+  "$0.00 · Local GPU": [
+    "0 $ · Helyi GPU",
+    "Core UI"
+  ],
   "0 external traffic": [
     "0 külső forgalom",
     "Core UI"
@@ -1662,6 +1666,10 @@
   "Accept & Continue": [
     "Elfogadom és belépek",
     "SpaceDeck & Store"
+  ],
+  "Accept & Merge": [
+    "Elfogadás & Merge",
+    "Core UI"
   ],
   "Accept Answer": [
     "Answer elfogadása",
@@ -2477,6 +2485,10 @@
   ],
   "AI-Generated": [
     "AI által generált",
+    "Core UI"
+  ],
+  "AI-generated (Art. 50)": [
+    "AI-által generált (Art. 50)",
     "Core UI"
   ],
   "AI-Generated Media · AudioSeal / C2PA Marked": [
@@ -4167,6 +4179,10 @@
     "Típus szerint",
     "ContactsPass"
   ],
+  "BYO CLI Account Hygiene Notice": [
+    "BYO CLI Fiókhigiénia nyilatkozat",
+    "Core UI"
+  ],
   "Bypass queue and start immediately in parallel": [
     "Várólista megkerülése és azonnali párhuzamos indítás",
     "Core UI"
@@ -4357,6 +4373,10 @@
   ],
   "Change Reference Face": [
     "Referencia arc cseréje",
+    "Core UI"
+  ],
+  "Change request sent, session resumed.": [
+    "Módosítási kérés elküldve, munkamenet felébresztve.",
     "Core UI"
   ],
   "Change Timeline & 1-Click Restore": [
@@ -5297,6 +5317,10 @@
   ],
   "Completed CleanPass runs appear here with timestamps and reclaimed space.": [
     "Az elvégzett CleanPass műveletek itt jelennek meg időbélyeggel és felszabadított tárhellyel.",
+    "Core UI"
+  ],
+  "Completion Receipt & Worktree": [
+    "Elvégzési nyugta & Worktree",
     "Core UI"
   ],
   "Compliance": [
@@ -6703,6 +6727,10 @@
     "Adat & Modell Csomag",
     "Core UI"
   ],
+  "Data classification tags (L-3)": [
+    "Adatbesorolási címkék (L-3)",
+    "Core UI"
+  ],
   "Data controller / company": [
     "Adatkezelő neve / cég",
     "Core UI"
@@ -7034,6 +7062,10 @@
   "Dependencies": [
     "Függőségek (vesszővel)",
     "ModelPass"
+  ],
+  "Describe requested changes...": [
+    "Írd le, min módosítson az agent...",
+    "Core UI"
   ],
   "Describe the issue or requested action...": [
     "Mit látsz a képen / mi a teendő?",
@@ -7383,6 +7415,14 @@
     "Elvetés és bezárás",
     "EditPass"
   ],
+  "Discard this isolated worktree?": [
+    "Biztosan elveted ezt az izolált worktree-t?",
+    "Core UI"
+  ],
+  "Discard Worktree": [
+    "Worktree elvetése",
+    "Core UI"
+  ],
   "Disconnect": [
     "Bontás",
     "RemotePass"
@@ -7577,6 +7617,14 @@
   ],
   "Documents → .md": [
     "Dokumentumok → .md",
+    "Core UI"
+  ],
+  "DoD verification commands (per line)": [
+    "DoD ellenőrző parancsok (soronként)",
+    "Core UI"
+  ],
+  "DoD:": [
+    "DoD:",
     "Core UI"
   ],
   "Does not mount as a drive — used strictly for encrypted 3-2-1 backups.": [
@@ -7943,6 +7991,10 @@
     "pl. Architektúra áttekintés & teendők",
     "AgentPass"
   ],
+  "e.g. cargo test, npm run build": [
+    "pl. cargo test, npm run build",
+    "Core UI"
+  ],
   "e.g. CEO / SysAdmin": [
     "pl. CEO / Rendszergazda",
     "OrganigramPass"
@@ -7950,6 +8002,10 @@
   "e.g. Contracts PII Anonymize": [
     "Pl. Szerződések anonimizálása .md-be",
     "QueuePass"
+  ],
+  "e.g. D1, P0, local_only, NDA, sector:uttv": [
+    "pl. D1, P0, local_only, NDA, sector:uttv",
+    "Core UI"
   ],
   "e.g. EU-Frankfurt TDX Node": [
     "pl. EU-Frankfurt TDX Enklávé",
@@ -8174,6 +8230,10 @@
   "Editor Settings": [
     "Szerkesztő Beállítások",
     "EditPass"
+  ],
+  "EditPass": [
+    "EditPass",
+    "Core UI"
   ],
   "EditPass · Multi-tab IDE & Document Studio": [
     "EditPass · Multi-tab IDE & Dokumentumstúdió",
@@ -8640,7 +8700,7 @@
     "Core UI"
   ],
   "EU AI Act Art. 50": [
-    "EU AI Act 50. cikk szerinti jelölés",
+    "EU AI Act 50. cikk",
     "ProjectPass"
   ],
   "EU AI Act Art. 50 disclosure: You are interacting with an AI voice system. Verify critical outputs with human review.": [
@@ -8937,6 +8997,10 @@
   ],
   "External drive removed: {0}": [
     "Külső meghajtó eltávolítva: {0}",
+    "Core UI"
+  ],
+  "External host CLI execution is disabled in Store-managed builds.": [
+    "A külső host CLI indítás áruházi (Store) kiadásban nem érhető el.",
     "Core UI"
   ],
   "External HTTPS site (zero native bridge access)": [
@@ -11463,6 +11527,10 @@
     "Tudásbázis",
     "EditPass"
   ],
+  "Keep AI-Generated-By Git trailer (EU AI Act Art. 50 default)": [
+    "AI-Generated-By Git trailer megőrzése (EU AI Act Art. 50 alapértelmezett)",
+    "Core UI"
+  ],
   "Keep Both (Pull & Merge Safely)": [
     "Mindkettő megőrzése (Biztonságos összefésülés)",
     "SpaceDeck & Store"
@@ -13022,6 +13090,10 @@
   "Merge with another profile": [
     "Összevonás másik profillal",
     "ContactsPass"
+  ],
+  "Merged": [
+    "Beolvasztva",
+    "Core UI"
   ],
   "Merged from legacy P2P name ({0})": [
     "Korábbi P2P névről ({0}) egyesítve",
@@ -14595,6 +14667,10 @@
     "Még nincs szinkronizált üzenet. Küldj egy /start üzenetet a botnak Telegramon, majd kattints a „Telegram szinkronizálás” gombra!",
     "Core UI"
   ],
+  "No text diff (new or non-code files).": [
+    "Nincs szöveges diff (új vagy nem-kód fájlok).",
+    "Core UI"
+  ],
   "No transfer jobs in queue yet.": [
     "Jelenleg nincs aktív vagy korábbi CopyPass feladat.",
     "CopyPass"
@@ -15203,6 +15279,10 @@
     "Áttekintés (Dashboard) megnyitása",
     "Core UI"
   ],
+  "Open Diff in EditPass": [
+    "Diff megnyitása EditPass-ban",
+    "Core UI"
+  ],
   "Open directory / archive or preview file": [
     "Belépés mappába/archívumba vagy megnyitás",
     "Core UI"
@@ -15483,6 +15563,10 @@
     "Nyílt súlyú modellek ingyenes Serverless API-val.",
     "AgentPass"
   ],
+  "OpenAI (Codex), Anthropic (Claude Code), and Google (Antigravity/Gemini CLI) run under your own account as external providers — NOT SuperSkiller.com ZRt. data processors (GDPR Art. 28). Personal accounts are limited to D0–D1 / P0; P3/P4, local_only, and sector:* are hard-blocked.": [
+    "Az OpenAI (Codex), Anthropic (Claude Code) és Google (Antigravity/Gemini CLI) a saját fiókoddal használt külső szolgáltatók — NEM a SuperSkiller.com ZRt. adatfeldolgozói (GDPR 28. cikk). Személyes fiók: automatikus D0–D1 / P0 korlát; P3/P4, local_only és sector:* hard-tiltva.",
+    "Core UI"
+  ],
   "Opened apps": [
     "Megnyitott appok",
     "Core UI"
@@ -15721,6 +15805,10 @@
   ],
   "Output .anon.md folder (empty = source/anonim_md)": [
     "Kimeneti .anon.md mappa (üres = eredeti mappa/anonim_md)",
+    "Core UI"
+  ],
+  "Output bundle & provenance saved.": [
+    "Kimeneti csomag és eredetjelölés mentve.",
     "Core UI"
   ],
   "Output Dir": [
@@ -18115,6 +18203,10 @@
     "Vezetői hierarchia",
     "OrganigramPass"
   ],
+  "Request Changes": [
+    "Módosítás kérése",
+    "Core UI"
+  ],
   "Request Human Review": [
     "Felülvizsgálat kérése",
     "Core UI"
@@ -19799,6 +19891,10 @@
     "Küldés és megosztás",
     "Core UI"
   ],
+  "Send & Resume": [
+    "Küldés & Folytatás",
+    "Core UI"
+  ],
   "Send a task on the left, or connect from an external AI client via MCP!": [
     "Küldj egy feladatot bal oldalon, vagy csatlakozz külső AI kliensből MCP-n át!",
     "AgentPass"
@@ -21386,6 +21482,10 @@
   "STRICTLY NO confidential, restricted, or personal (PII) data! Without hardware TEE, the host operator can theoretically inspect RAM. Public, synthetic, or verified anonymized tasks only.": [
     "TILOS bizalmas (confidential / restricted) vagy személyes (PII) adatot futtatni! Hardveres TEE nélkül a gép gazdája elméletileg hozzáférhet a RAM-hoz. Csak publikus, szintetikus vagy AnonimPass-szal ellenőrzött feladathoz!",
     "QueuePass"
+  ],
+  "Strikes:": [
+    "Strike:",
+    "Core UI"
   ],
   "Strip accents": [
     "Ékezetek eltávolítása (á→a)",
@@ -23115,6 +23215,10 @@
     "Alprojekt:",
     "ProjectPass"
   ],
+  "Understood, continue": [
+    "Megértettem, folytatás",
+    "Core UI"
+  ],
   "Undo": [
     "Visszavonás",
     "Core UI"
@@ -24329,6 +24433,10 @@
   ],
   "Worktree branch": [
     "Worktree branch",
+    "Core UI"
+  ],
+  "Worktree discarded.": [
+    "Worktree elvetve.",
     "Core UI"
   ],
   "Write": [

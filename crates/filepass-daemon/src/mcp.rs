@@ -1417,6 +1417,38 @@ async fn execute_tool(
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| task.active_session_id.clone());
 
+            let v_wt = vault.clone();
+            let tid_wt = task.id.clone();
+            let existing_wt = tokio::task::spawn_blocking(move || {
+                v_wt.get_latest_harness_thread(&tid_wt)
+                    .ok()
+                    .flatten()
+                    .and_then(|th| th.worktree_path.filter(|s| !s.trim().is_empty()).map(|p| (th.id, p)))
+            })
+            .await?;
+
+            // M2 DoD Verifier: when an isolated worktree exists, verify deterministically with 3-Strike breaker!
+            if let Some((wt_thread_id, wt_path_str)) = existing_wt {
+                let wt_path = std::path::PathBuf::from(&wt_path_str);
+                if wt_path.exists() {
+                    let outcome = crate::harness_runners::dod_verifier::run_dod_and_handle_strikes(
+                        state,
+                        &task.project_id,
+                        &task.id,
+                        &wt_thread_id,
+                        &wt_path,
+                        crate::harness_runners::dod_verifier::DodProfile {
+                            code_commands: commands.clone(),
+                            required_files: deliverables.clone(),
+                            require_all_checklist_done: false,
+                            run_ecc_shield: true,
+                        },
+                    )
+                    .await?;
+                    return Ok(serde_json::to_value(outcome)?);
+                }
+            }
+
             let v_c = vault.clone();
             let pid_c = task.project_id.clone();
             let tid_c = task.id.clone();

@@ -1875,6 +1875,77 @@ export const api = {
         body: JSON.stringify(req ?? {}),
       }
     ),
+  getHarnessDriversHealth: () =>
+    apiFetch<import("../types/api").HarnessDriverHealthDto[]>("/api/v1/harness/drivers/health"),
+  dispatchTaskHarness: (
+    projectId: string,
+    taskId: string,
+    req: {
+      agent_id: string;
+      prompt?: string;
+      driver_override?: string;
+      dod_commands?: string[];
+      dod_required_files?: string[];
+      classification_tags?: string[];
+      byo_cli_acknowledged?: boolean;
+      max_runtime_secs?: number;
+    }
+  ) =>
+    apiFetch<import("../types/api").DispatchHarnessResultDto>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/dispatch-harness`,
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  getTaskWorktreeDiff: (projectId: string, taskId: string) =>
+    apiFetch<import("../types/api").WorktreeDiffDto>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/worktree/diff`
+    ),
+  mergeTaskWorktree: (
+    projectId: string,
+    taskId: string,
+    req?: { commit_title?: string; human_editorial_override?: boolean }
+  ) =>
+    apiFetch<import("../types/api").WorktreeMergeReceiptDto>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/worktree/merge`,
+      {
+        method: "POST",
+        body: JSON.stringify(req ?? {}),
+      }
+    ),
+  discardTaskWorktree: (projectId: string, taskId: string) =>
+    apiFetch<{ ok: boolean; discarded: boolean }>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/worktree/discard`,
+      {
+        method: "POST",
+      }
+    ),
+  verifyTaskDod: (
+    projectId: string,
+    taskId: string,
+    profile: {
+      code_commands?: string[];
+      required_files?: string[];
+      require_all_checklist_done?: boolean;
+      run_ecc_shield?: boolean;
+    }
+  ) =>
+    apiFetch<import("../types/api").DodRunOutcomeDto>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/verify-dod`,
+      {
+        method: "POST",
+        body: JSON.stringify(profile),
+      }
+    ),
+  requestTaskChanges: (projectId: string, taskId: string, feedback: string) =>
+    apiFetch<{ ok: boolean; resumed: boolean }>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/request-changes`,
+      {
+        method: "POST",
+        body: JSON.stringify({ feedback }),
+      }
+    ),
   // TalkPass
   listTalkChannels: () => apiFetch<TalkChannelDto[]>("/api/talk/channels"),
   createTalkChannel: (req: {

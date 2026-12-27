@@ -5263,3 +5263,70 @@ export interface TaskHarnessStatusDto {
   escalations: ProjectTaskEscalationDto[];
   verifications: ProjectTaskVerificationDto[];
 }
+
+export interface HarnessDriverHealthDto {
+  kind: "codex" | "claude_code" | "antigravity" | "local_loop" | "acp" | string;
+  available: boolean;
+  mode: string;
+  binary_or_endpoint: string;
+  version_hint: string;
+  store_restricted: boolean;
+  note: string;
+}
+
+export interface WorktreeSanitizeReportDto {
+  removed_paths: string[];
+  redacted_files: string[];
+  secrets_redacted_count: number;
+  pii_tokens_count: number;
+}
+
+export interface DispatchHarnessResultDto {
+  thread: AgentHarnessThreadDto;
+  driver_kind: string;
+  mode: string;
+  worktree_path: string;
+  worktree_branch?: string | null;
+  is_git_worktree: boolean;
+  sanitize_report: WorktreeSanitizeReportDto;
+  byo_provider_notice: string;
+  eu_ai_act_art50: boolean;
+}
+
+export interface WorktreeDiffFileDto {
+  path: string;
+  status: string;
+  insertions: number;
+  deletions: number;
+}
+
+export interface WorktreeDiffDto {
+  worktree_path: string;
+  branch?: string | null;
+  is_git_worktree: boolean;
+  files_changed: number;
+  insertions: number;
+  deletions: number;
+  files: WorktreeDiffFileDto[];
+  unified_diff: string;
+  spill_ref?: string | null;
+}
+
+export interface WorktreeMergeReceiptDto {
+  merged: boolean;
+  commit_sha?: string | null;
+  branch?: string | null;
+  target_branch?: string | null;
+  ai_generated_by_trailer?: string | null;
+  provenance_file?: string | null;
+  blake3_hash: string;
+  preserved_ai_provenance: boolean;
+}
+
+export interface DodRunOutcomeDto {
+  outcome: "all_passed" | "retry_with_feedback" | "escalated_three_strike" | string;
+  strike_count?: number;
+  feedback_summary?: string;
+  escalation_id?: string;
+  verifications: ProjectTaskVerificationDto[];
+}
