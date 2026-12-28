@@ -6408,5 +6408,10 @@
   "Thermal cap: {0}°C OK": "温度上限: {0}°C OK",
   "Thermal throttle active": "サーマルスロットリング中",
   "{0} files scanned": "{0} 件のファイルをスキャンしました",
-  "{0} secret warnings (ecc_shield):": "{0} 件のシークレット警告 (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "{0} 件のシークレット警告 (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor 有効 (L-MOD-2)",
+  "GovPass Connected": "GovPass 接続済み",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor 有効 — GovPass 連携アプリがなくても Art. 50、A5、および P3/P4 の保護機能は有効のまま維持されます (L-MOD-2)。",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock 有効 (400 ms fail-closed、L-MOD-2)。GovPass 連携アプリに現在到達できません。",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

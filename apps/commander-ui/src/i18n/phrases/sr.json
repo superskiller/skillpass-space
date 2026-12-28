@@ -7023,5 +7023,10 @@
   "Thermal cap: {0}°C OK": "Termalno ograničenje: {0}°C OK",
   "Thermal throttle active": "Termalno ograničavanje aktivno",
   "{0} files scanned": "Skenirano fajlova: {0}",
-  "{0} secret warnings (ecc_shield):": "Upozorenja o tajnama ({0}, ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "Upozorenja o tajnama ({0}, ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor aktivan (L-MOD-2)",
+  "GovPass Connected": "GovPass povezan",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor aktivan — zaštite Art. 50, A5 i P3/P4 ostaju aktivne bez prateće aplikacije GovPass (L-MOD-2).",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock aktivan (400 ms fail-closed, L-MOD-2). Prateća aplikacija GovPass trenutno nije dostupna.",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

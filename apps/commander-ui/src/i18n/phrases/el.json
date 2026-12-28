@@ -6408,5 +6408,10 @@
   "Thermal cap: {0}°C OK": "Θερμικό όριο: {0}°C OK",
   "Thermal throttle active": "Θερμικός περιορισμός ενεργός",
   "{0} files scanned": "Σαρώθηκαν {0} αρχεία",
-  "{0} secret warnings (ecc_shield):": "Προειδοποιήσεις μυστικών: {0} (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "Προειδοποιήσεις μυστικών: {0} (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor ενεργό (L-MOD-2)",
+  "GovPass Connected": "GovPass συνδεδεμένο",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor ενεργό — οι προστασίες Art. 50, A5 και P3/P4 παραμένουν ενεργές χωρίς τη συνοδευτική εφαρμογή GovPass (L-MOD-2).",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock ενεργό (400 ms fail-closed, L-MOD-2). Η συνοδευτική εφαρμογή GovPass δεν είναι προς το παρόν προσβάσιμη.",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

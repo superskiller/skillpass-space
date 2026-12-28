@@ -4,6 +4,25 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.58.0] - 2026-12-28
+
+### `P3` — Dynamic Companion Module Manager (`Ed25519` + `7d` Offline Grace) & `GovernanceConnector` (`L-MOD-2`)
+- **Dynamic Module Manager (`crates/filepass-daemon/src/module_manager.rs`)**:
+  - Added signed dynamic catalog cache (`~/.config/skillpass/module-catalog.cache.json`, `0o600` at creation) with fallback to the built-in 10-app catalog (`bizdevpass` & `govpass` registered as external closed companions — **0 bytes** of closed companion code in this public repository!).
+  - Added `/api/v1/modules/entitlements`, `/api/v1/modules/{slug}/download-ticket`, `/api/v1/modules/{slug}/install` (`SHA-256` + `Ed25519` verification via `ed25519-dalek`; immediate temp-file deletion on mismatch), and `/api/v1/modules/{slug}/verify-launch` (`7-day` offline grace + `revocation_epoch` check).
+  - **`SP_STORE_BUILD` (`Apple 3.1.1` / `MSG-20261228-020-APP`):** hides uninstalled paid/closed modules, disables download-ticket & install endpoints (`HTTP 403 SP_STORE_BUILD_FORBIDDEN`), zero prices/external download copy.
+  - **Anti-lock-in:** revocation/expiry never deletes user local files.
+- **Thin `GovernanceConnector` (`crates/filepass-daemon/src/gov_connector.rs`, `L-MOD-2`)**:
+  - `base_safety_floor` (Art. 50, A5 prohibited stop, P3/P4 external egress block, CAS human approval) always active even without `GovPass` companion.
+  - Configurable `fail_mode`: `base_floor` (default, visible status banner in `SpaceDeckDrawer` & `GovPassView`) or `strict_lock` (`400 ms` fail-closed `HTTP 503`).
+- **Companion Shell Hardening (`companion_shell.rs`)**:
+  - Upgraded `atomic_write_json` to `OpenOptionsExt::mode(0o600)` at creation (zero TOCTOU window).
+- **Security Refinement (`MSG-20261228-013-SECURITY`)**:
+  - Switched `swarm_s1.rs::is_sensitive_routing_label` to Unicode `to_lowercase()` (catches uppercase `"ÜTTV"`/`"EÜAK"`) with token-boundary matching for short acronyms (`p3`, `p4`, `d3`, `nda`, `hpt`).
+- **30-Language i18n**: Synced 5 new P3 phrases across all 28 non-HU/EN locales (`6333` AST phrases, `0` HU leaks, `0` stray literals).
+
+---
+
 ## [2.57.0] - 2026-12-28
 
 ### `S1` — QueuePass VRAM Scheduler (`P0–P3`), `SEC-Q1..Q3` / `L-MOD-6` & TalkPass↔ProjectPass Swarm `M5`

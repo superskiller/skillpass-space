@@ -27,7 +27,11 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { api } from "../api/client";
+import {
+  api,
+  type GovConnectorStatusDto,
+  type ModuleEntitlementsRespDto,
+} from "../api/client";
 import { SkillPassLogo } from "../components/SkillPassLogo";
 import { CORE_UNREMOVABLE_MODULES, isModuleInstalledOnMachine } from "../utils/historyAndDrafts";
 import { STORE_CATALOG, type StoreItemKind } from "../components/StoreModal";
@@ -201,6 +205,14 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   );
   const [companionApps, setCompanionApps] = useState<CompanionAppDto[]>([]);
   const [companionNotice, setCompanionNotice] = useState<string | null>(null);
+  const [govConn, setGovConn] = useState<GovConnectorStatusDto | null>(null);
+  const [entitlements, setEntitlements] = useState<ModuleEntitlementsRespDto | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void api.getGovConnectorStatus().then(setGovConn).catch(() => {});
+    void api.getModuleEntitlements().then(setEntitlements).catch(() => {});
+  }, [isOpen]);
   const [wsBusyId, setWsBusyId] = useState<string | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [creatingMobileWs, setCreatingMobileWs] = useState(false);
@@ -301,6 +313,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
   const filteredCompanions = useMemo(
     () =>
       companionApps.filter((c) => {
+        if (entitlements?.is_store_managed_build && !c.installed) return false;
         if (!qLower) return true;
         return (
           c.name.toLowerCase().includes(qLower) ||
@@ -309,7 +322,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
           c.tagline_en.toLowerCase().includes(qLower)
         );
       }),
-    [companionApps, qLower]
+    [companionApps, entitlements?.is_store_managed_build, qLower]
   );
 
   const installedRegistryWebApps = useMemo<EcosystemWebApp[]>(() => {
@@ -865,6 +878,32 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
                 {companionNotice && (
                   <div className="muted-sm" style={{ padding: "4px 6px", borderRadius: 6, background: "rgba(37,99,235,0.08)", marginBottom: 4 }}>
                     {companionNotice}
+                  </div>
+                )}
+                {govConn && (
+                  <div
+                    className="muted-sm"
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "4px 6px",
+                      borderRadius: 6,
+                      background: govConn.govpass_connected
+                        ? "rgba(16,185,129,0.10)"
+                        : "rgba(245,158,11,0.10)",
+                      marginBottom: 4,
+                      fontSize: 10.5,
+                    }}
+                  >
+                    <span>
+                      {govConn.govpass_connected
+                        ? tr("GovPass csatlakozva", "GovPass Connected")
+                        : govConn.fail_mode === "strict_lock"
+                          ? tr("Strict Lock (400 ms fail-closed)", "Strict Lock (400 ms fail-closed)")
+                          : tr("Alap biztonsági szint aktív (L-MOD-2)", "Base Safety Floor active (L-MOD-2)")}
+                    </span>
                   </div>
                 )}
                 <div className="sp-deck-companion-list">

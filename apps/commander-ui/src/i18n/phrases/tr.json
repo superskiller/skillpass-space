@@ -7023,5 +7023,10 @@
   "Thermal cap: {0}°C OK": "Termal sınır: {0}°C OK",
   "Thermal throttle active": "Termal kısıtlama etkin",
   "{0} files scanned": "{0} dosya tarandı",
-  "{0} secret warnings (ecc_shield):": "{0} gizli bilgi uyarısı (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "{0} gizli bilgi uyarısı (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor etkin (L-MOD-2)",
+  "GovPass Connected": "GovPass bağlı",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor etkin — Art. 50, A5 ve P3/P4 korumaları GovPass yardımcı uygulaması olmadan da etkin kalır (L-MOD-2).",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock etkin (400 ms fail-closed, L-MOD-2). GovPass yardımcı uygulamasına şu anda ulaşılamıyor.",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

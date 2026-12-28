@@ -6408,5 +6408,10 @@
   "Thermal cap: {0}°C OK": "তাপীয় সীমা: {0}°C OK",
   "Thermal throttle active": "থার্মাল থ্রটল সক্রিয়",
   "{0} files scanned": "{0}টি ফাইল স্ক্যান করা হয়েছে",
-  "{0} secret warnings (ecc_shield):": "{0}টি সিক্রেট সতর্কতা (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "{0}টি সিক্রেট সতর্কতা (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor সক্রিয় (L-MOD-2)",
+  "GovPass Connected": "GovPass সংযুক্ত",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor সক্রিয় — GovPass সহায়ক অ্যাপ ছাড়াই Art. 50, A5 এবং P3/P4 সুরক্ষাগুলি সক্রিয় থাকে (L-MOD-2)।",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock সক্রিয় (400 ms fail-closed, L-MOD-2)। GovPass সহায়ক অ্যাপে বর্তমানে পৌঁছানো যাচ্ছে না।",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

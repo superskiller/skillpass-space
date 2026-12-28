@@ -9,6 +9,7 @@ import {
   Scale,
   Shield,
 } from "lucide-react";
+import { api, type GovConnectorStatusDto } from "../api/client";
 import {
   govApi,
   type GovAgentPassportDto,
@@ -70,6 +71,11 @@ export function GovPassView({
   const [hasMailbox, setHasMailbox] = useState(false);
   const [controlFilter, setControlFilter] = useState<"all" | "u27" | "degraded">("u27");
   const [search, setSearch] = useState("");
+  const [connStatus, setConnStatus] = useState<GovConnectorStatusDto | null>(null);
+
+  useEffect(() => {
+    void api.getGovConnectorStatus().then(setConnStatus).catch(() => {});
+  }, []);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -167,6 +173,29 @@ export function GovPassView({
   return (
     <div className="superapp-view" style={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%", overflow: "hidden" }}>
       <div style={{ flex: "1 1 0%", minHeight: 0, overflowY: "auto", padding: "20px 88px 96px 24px" }}>
+        {connStatus && !connStatus.govpass_connected && (
+          <div
+            className="muted-sm"
+            style={{
+              marginBottom: 10,
+              padding: "8px 12px",
+              borderRadius: 10,
+              border: "1px solid rgba(245,158,11,0.45)",
+              background: "rgba(245,158,11,0.08)",
+              fontSize: 12,
+            }}
+          >
+            {connStatus.fail_mode === "strict_lock"
+              ? tr(
+                  "GovernanceConnector: Strict Lock aktív (400 ms fail-closed, L-MOD-2). A GovPass társalkalmazás jelenleg nem elérhető.",
+                  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable."
+                )
+              : tr(
+                  "GovernanceConnector: Alap biztonsági szint (Base Safety Floor) aktív — Art. 50, A5 és P3/P4 védelem GovPass társalkalmazás nélkül is működik (L-MOD-2).",
+                  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2)."
+                )}
+          </div>
+        )}
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

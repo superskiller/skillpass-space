@@ -91,10 +91,15 @@ pub fn estimate_vram_footprint_mb(model_weights_mb: i64, num_ctx: i64, batch_siz
 
 /// Checks `L-MOD-6` sensitivity tags requiring strict `own_machines` (`trust_tier <= 1`) routing.
 pub fn is_sensitive_routing_label(text: &str) -> bool {
-    let low = text.to_ascii_lowercase();
-    ["p3", "p4", "d3", "nda", "local_only", "local-only", "sector:", "uttv", "euak", "hpt", "üttv", "eüak"]
+    let low = text.to_lowercase();
+    if ["local_only", "local-only", "sector:", "uttv", "euak", "üttv", "eüak"]
         .iter()
         .any(|k| low.contains(k))
+    {
+        return true;
+    }
+    low.split(|c: char| !c.is_alphanumeric())
+        .any(|tok| matches!(tok, "p3" | "p4" | "d3" | "nda" | "hpt"))
 }
 
 /// `L-MOD-4`: Strictly rejects human/user/member/email/contact identifiers from `agent_category_ratings`.
@@ -752,5 +757,16 @@ mod tests {
         assert_eq!(expired.len(), 1);
         assert_eq!(expired[0].status, "reassigned");
         assert_eq!(expired[0].fallback_agent_id, "claude");
+    }
+
+    #[test]
+    fn sensitive_routing_label_handles_unicode_and_token_boundaries() {
+        assert!(is_sensitive_routing_label("ÜTTV ügyvédi adat"));
+        assert!(is_sensitive_routing_label("EÜAK egészségügyi"));
+        assert!(is_sensitive_routing_label("P3/NDA szerződés"));
+        assert!(is_sensitive_routing_label("sector:health"));
+        assert!(is_sensitive_routing_label("local_only"));
+        assert!(!is_sensitive_routing_label("sunday planning memo"));
+        assert!(!is_sensitive_routing_label("standard calendar update"));
     }
 }

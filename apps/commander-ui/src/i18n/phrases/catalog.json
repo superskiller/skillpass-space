@@ -3863,6 +3863,10 @@
     "Bank neve",
     "Core UI"
   ],
+  "Base Safety Floor active (L-MOD-2)": [
+    "Alap biztonsági szint aktív (L-MOD-2)",
+    "SpaceDeck & Store"
+  ],
   "Baseline score": [
     "Alap pontszám",
     "Core UI"
@@ -10415,6 +10419,14 @@
     "Irányítási, nyilvántartási és bizonyítékkezelő szoftver; nem minősül ügyvédi tanácsnak vagy bejelentett szervezet (notified body) általi tanúsításnak.",
     "Core UI"
   ],
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": [
+    "GovernanceConnector: Alap biztonsági szint (Base Safety Floor) aktív — Art. 50, A5 és P3/P4 védelem GovPass társalkalmazás nélkül is működik (L-MOD-2).",
+    "Core UI"
+  ],
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": [
+    "GovernanceConnector: Strict Lock aktív (400 ms fail-closed, L-MOD-2). A GovPass társalkalmazás jelenleg nem elérhető.",
+    "Core UI"
+  ],
   "GovPass — AGENT-GOV 360 v4.1, AI Inventory & 7-pillar Passport": [
     "GovPass — AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport",
     "Core UI"
@@ -10422,6 +10434,10 @@
   "GovPass (AGENT-GOV 360 v4.1, AI Inventory & 7-pillar Passport)": [
     "GovPass (AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport)",
     "Core UI"
+  ],
+  "GovPass Connected": [
+    "GovPass csatlakozva",
+    "SpaceDeck & Store"
   ],
   "govpass governance compliance agent passport u27 eu ai act rdpa": [
     "govpass irányítás megfelelőség agent passport u27 eu ai act rdpa",
@@ -22106,6 +22122,10 @@
   "Strict Guard": [
     "Szigorú őr (Strict)",
     "Core UI"
+  ],
+  "Strict Lock (400 ms fail-closed)": [
+    "Strict Lock (400 ms fail-closed)",
+    "SpaceDeck & Store"
   ],
   "Strict privacy (hide text)": [
     "Teljes titoktartás (szöveg elrejtve)",

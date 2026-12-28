@@ -63,15 +63,28 @@ fn set_mode_0600(path: &Path) {
 #[cfg(not(unix))]
 fn set_mode_0600(_path: &Path) {}
 
-fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    use std::io::Write;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create dir {}: {e}", parent.display()))?;
     }
     let tmp = path.with_extension("json.tmp");
     let data = serde_json::to_vec_pretty(value).map_err(|e| format!("JSON serialize error: {e}"))?;
-    fs::write(&tmp, data).map_err(|e| format!("Write error {}: {e}", tmp.display()))?;
-    set_mode_0600(&tmp);
+    let mut opts = fs::OpenOptions::new();
+    opts.create(true).write(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts
+        .open(&tmp)
+        .map_err(|e| format!("Write open error {}: {e}", tmp.display()))?;
+    f.write_all(&data)
+        .map_err(|e| format!("Write error {}: {e}", tmp.display()))?;
+    f.sync_all().ok();
+    drop(f);
     fs::rename(&tmp, path).map_err(|e| format!("Rename error {}: {e}", path.display()))?;
     set_mode_0600(path);
     Ok(())
@@ -205,6 +218,34 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
         linux_bin: "aibuilder-studio",
         machine_bound: true,
         capabilities: &["webbuilder", "puck", "deploy", "mcp"],
+    },
+    CompanionSpec {
+        slug: "bizdevpass",
+        app_id: "space.skillpass.bizdev",
+        name: "AI BizDevPass",
+        short_name: "BizDevPass",
+        tagline_hu: "Vezetői irányítópult & 60 eszköz (L-MOD-3)",
+        tagline_en: "Executive Command Center & 60 tools (L-MOD-3)",
+        accent: "#0284c7",
+        mac_bundle: "BizDevPass.app",
+        win_exe: "BizDevPass.exe",
+        linux_bin: "bizdevpass",
+        machine_bound: true,
+        capabilities: &["bizdev", "strategy", "okr", "frameworks"],
+    },
+    CompanionSpec {
+        slug: "govpass",
+        app_id: "space.skillpass.govpass",
+        name: "GovernancePass",
+        short_name: "GovPass",
+        tagline_hu: "AI Governance, NIS2, ISO & AI-Érettség",
+        tagline_en: "AI Governance, NIS2, ISO & AI Readiness",
+        accent: "#0f766e",
+        mac_bundle: "GovernancePass.app",
+        win_exe: "GovernancePass.exe",
+        linux_bin: "govpass",
+        machine_bound: true,
+        capabilities: &["governance", "aiact", "nis2", "iso42001", "aiaudit"],
     },
 ];
 
@@ -1584,8 +1625,8 @@ mod tests {
     }
 
     #[test]
-    fn companion_catalog_contains_all_eight_apps() {
-        assert_eq!(COMPANION_CATALOG.len(), 8);
+    fn companion_catalog_contains_all_ten_apps() {
+        assert_eq!(COMPANION_CATALOG.len(), 10);
         for slug in [
             "everengine",
             "vpe-studio",
@@ -1595,6 +1636,8 @@ mod tests {
             "aisentinel",
             "smm",
             "aibuilder",
+            "bizdevpass",
+            "govpass",
         ] {
             assert!(find_spec(slug).is_some(), "Missing companion app: {slug}");
         }

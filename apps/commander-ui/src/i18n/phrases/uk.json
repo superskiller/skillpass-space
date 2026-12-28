@@ -6408,5 +6408,10 @@
   "Thermal cap: {0}°C OK": "Температурна межа: {0}°C OK",
   "Thermal throttle active": "Активний тепловий тротлінг",
   "{0} files scanned": "Проскановано файлів: {0}",
-  "{0} secret warnings (ecc_shield):": "Попереджень про секрети: {0} (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "Попереджень про секрети: {0} (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor активний (L-MOD-2)",
+  "GovPass Connected": "GovPass підключено",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor активний — захист Art. 50, A5 і P3/P4 залишається активним без застосунку-супутника GovPass (L-MOD-2).",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock активний (400 ms fail-closed, L-MOD-2). Застосунок-супутник GovPass наразі недоступний.",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

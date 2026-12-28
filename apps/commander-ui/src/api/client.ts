@@ -3976,6 +3976,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify(req),
     }),
+  // P3: Dynamic Module Manager (Ed25519 + 7d offline grace + SP_STORE_BUILD guard) & GovConnector (L-MOD-2)
+  getModuleEntitlements: () =>
+    apiFetch<ModuleEntitlementsRespDto>("/api/v1/modules/entitlements"),
+  requestModuleDownloadTicket: (slug: string, req?: { os?: string; arch?: string; current_version?: string }) =>
+    apiFetch<Record<string, unknown>>(
+      `/api/v1/modules/${encodeURIComponent(slug)}/download-ticket`,
+      { method: "POST", body: JSON.stringify(req ?? {}) }
+    ),
+  getGovConnectorStatus: () =>
+    apiFetch<GovConnectorStatusDto>("/api/v1/gov-connector/status"),
+  updateGovConnectorConfig: (cfg: { fail_mode: "base_floor" | "strict_lock"; companion_url: string }) =>
+    apiFetch<{ ok: boolean }>("/api/v1/gov-connector/config", {
+      method: "PUT",
+      body: JSON.stringify(cfg),
+    }),
   aiVoiceConsentList: () =>
     apiFetch<{ consents: Array<{ voice_consent_id: string; subject_full_name: string; subject_email: string; allow_personal_internal: boolean; allow_commercial_public: boolean; allow_team_sharing: boolean; local_only: boolean; status: string; created_at_ms: number; revoked_at_ms?: number | null }> }>("/api/ai/voice-consent"),
   aiVoiceConsentCreate: (req: {
@@ -4907,4 +4922,37 @@ export interface ProjectImportWizardResultDto {
   steps?: string[];
   project?: { id: string; name: string };
   epic?: { id: string; title: string };
+}
+
+export interface ModuleEntitlementItemDto {
+  slug: string;
+  app_id: string;
+  name: string;
+  tagline_hu: string;
+  tagline_en: string;
+  vendor: string;
+  latest_version: string;
+  min_shell_version: string;
+  installed: boolean;
+  entitled: boolean;
+  status: string;
+  revocation_epoch: number;
+  local_files_preserved: boolean;
+}
+
+export interface ModuleEntitlementsRespDto {
+  is_store_managed_build: boolean;
+  source: string;
+  offline_grace_days: number;
+  anti_lock_in: boolean;
+  items: ModuleEntitlementItemDto[];
+}
+
+export interface GovConnectorStatusDto {
+  govpass_installed: boolean;
+  govpass_connected: boolean;
+  fail_mode: "base_floor" | "strict_lock";
+  timeout_ms: number;
+  base_safety_floor_active: boolean;
+  is_store_managed_build: boolean;
 }

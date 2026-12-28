@@ -6408,5 +6408,10 @@
   "Thermal cap: {0}°C OK": "Giới hạn nhiệt: {0}°C OK",
   "Thermal throttle active": "Đang kích hoạt giảm xung do nhiệt",
   "{0} files scanned": "Đã quét {0} tệp",
-  "{0} secret warnings (ecc_shield):": "{0} cảnh báo bí mật (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "{0} cảnh báo bí mật (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor đang hoạt động (L-MOD-2)",
+  "GovPass Connected": "GovPass đã kết nối",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor đang hoạt động — các cơ chế bảo vệ Art. 50, A5 và P3/P4 vẫn hoạt động khi không có ứng dụng đồng hành GovPass (L-MOD-2).",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock đang hoạt động (400 ms fail-closed, L-MOD-2). Ứng dụng đồng hành GovPass hiện không thể truy cập.",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

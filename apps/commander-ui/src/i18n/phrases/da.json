@@ -6408,5 +6408,10 @@
   "Thermal cap: {0}°C OK": "Temperaturgrænse: {0}°C OK",
   "Thermal throttle active": "Termisk drosling aktiv",
   "{0} files scanned": "{0} filer scannet",
-  "{0} secret warnings (ecc_shield):": "{0} advarsler om hemmeligheder (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "{0} advarsler om hemmeligheder (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor aktiv (L-MOD-2)",
+  "GovPass Connected": "GovPass forbundet",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor aktiv — beskyttelserne for Art. 50, A5 og P3/P4 forbliver aktive uden GovPass-kompagnon (L-MOD-2).",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock aktiv (400 ms fail-closed, L-MOD-2). GovPass-kompagnon kan i øjeblikket ikke nås.",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

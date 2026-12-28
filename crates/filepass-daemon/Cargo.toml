@@ -9,6 +9,8 @@ anyhow.workspace = true
 axum.workspace = true
 base64.workspace = true
 blake3.workspace = true
+constant_time_eq.workspace = true
+ed25519-dalek.workspace = true
 filepass-auth = { path = "../filepass-auth" }
 filepass-core = { path = "../filepass-core" }
 filepass-ops = { path = "../filepass-ops" }

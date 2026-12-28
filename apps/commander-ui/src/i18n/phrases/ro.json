@@ -7023,5 +7023,10 @@
   "Thermal cap: {0}°C OK": "Limită termică: {0}°C OK",
   "Thermal throttle active": "Limitare termică activă",
   "{0} files scanned": "{0} fișiere scanate",
-  "{0} secret warnings (ecc_shield):": "{0} avertismente de secrete (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "{0} avertismente de secrete (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor activ (L-MOD-2)",
+  "GovPass Connected": "GovPass conectat",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor activ — protecțiile Art. 50, A5 și P3/P4 rămân active fără aplicația asociată GovPass (L-MOD-2).",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock activ (400 ms fail-closed, L-MOD-2). Aplicația asociată GovPass nu este accesibilă momentan.",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

@@ -6408,5 +6408,10 @@
   "Thermal cap: {0}°C OK": "الحد الحراري: {0}°C سليم",
   "Thermal throttle active": "تقييد الأداء الحراري نشط",
   "{0} files scanned": "تم فحص {0} ملف",
-  "{0} secret warnings (ecc_shield):": "{0} تحذيرات أسرار (ecc_shield):"
+  "{0} secret warnings (ecc_shield):": "{0} تحذيرات أسرار (ecc_shield):",
+  "Base Safety Floor active (L-MOD-2)": "Base Safety Floor نشط (L-MOD-2)",
+  "GovPass Connected": "GovPass متصل",
+  "GovernanceConnector: Base Safety Floor active — Art. 50, A5, and P3/P4 protections remain active without GovPass companion (L-MOD-2).": "GovernanceConnector: Base Safety Floor نشط — تظل حمايات Art. 50 وA5 وP3/P4 نشطة دون التطبيق المرافق GovPass (L-MOD-2).",
+  "GovernanceConnector: Strict Lock active (400 ms fail-closed, L-MOD-2). GovPass companion is currently unreachable.": "GovernanceConnector: Strict Lock نشط (400 ms fail-closed, L-MOD-2). التطبيق المرافق GovPass غير قابل للوصول حاليًا.",
+  "Strict Lock (400 ms fail-closed)": "Strict Lock (400 ms fail-closed)"
 }

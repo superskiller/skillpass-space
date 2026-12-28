@@ -50,6 +50,8 @@ pub(crate) mod contacts_crm;
 pub mod diagnostics;
 pub(crate) mod local_scheduler;
 pub(crate) mod swarm_m5;
+pub(crate) mod module_manager;
+pub(crate) mod gov_connector;
 pub(crate) mod ecc_memory;
 pub(crate) mod ecc_shield;
 pub(crate) mod gov;
@@ -1041,6 +1043,14 @@ fn build_router_and_state(
         .route("/api/shell/status", get(companion_shell::shell_status_handler))
         .route("/api/shell/companion-apps", get(companion_shell::shell_companion_apps_handler))
         .route("/api/shell/companion-apps/launch", post(companion_shell::shell_companion_launch_handler))
+        // P3: Dynamic Module Manager (Ed25519 + 7d offline grace + SP_STORE_BUILD guard) & GovConnector (L-MOD-2)
+        .route("/api/v1/modules/entitlements", get(module_manager::modules_entitlements_handler))
+        .route("/api/v1/modules/{slug}/download-ticket", post(module_manager::module_download_ticket_handler))
+        .route("/api/v1/modules/{slug}/install", post(module_manager::module_install_handler))
+        .route("/api/v1/modules/{slug}/verify-launch", post(module_manager::module_verify_launch_handler))
+        .route("/api/v1/gov-connector/status", get(gov_connector::gov_connector_status_handler))
+        .route("/api/v1/gov-connector/config", axum::routing::put(gov_connector::gov_connector_config_put_handler))
+        .route("/api/v1/gov-connector/evaluate", post(gov_connector::gov_connector_evaluate_handler))
         .route("/api/shell/data-access", post(companion_shell::shell_data_access_handler))
         .route("/api/shell/audit", get(companion_shell::shell_audit_handler))
         .route("/api/shell/open-external", post(companion_shell::shell_open_external_handler))

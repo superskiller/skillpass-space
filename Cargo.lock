@@ -1145,6 +1145,8 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "blake3",
+ "constant_time_eq",
+ "ed25519-dalek",
  "filepass-auth",
  "filepass-core",
  "filepass-ops",
