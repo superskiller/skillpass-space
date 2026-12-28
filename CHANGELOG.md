@@ -4,6 +4,15 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.58.1] - 2026-12-28
+
+### Security Hotfix (`MSG-20261228-023-SECURITY` — All 3 `P3` Audit Findings Fixed)
+- **`P0` (`module_manager.rs`):** Removed caller-supplied `ed25519_pubkey_b64` and `min_revocation_epoch` from `install` and `verify-launch` endpoints; pinned compile-time `SKILLPASS_ROOT_ED25519_PUBKEY_B64` (fail-closed `HTTP 503 PINNED_ROOT_KEY_MISSING` when unset) and added local `0o600` monotonic high-water mark (`module-revocation-epochs.json`).
+- **`P1` (`module_manager.rs`):** Added strict slug allowlist `^[a-z0-9][a-z0-9-]{0,63}$` on all module endpoints (`download-ticket`, `install`, `verify-launch`) and rejected future `issued_at_sec > now + 300s` clock-skew bypasses.
+- **`P1` (`gov_connector.rs`):** Replaced `starts_with("http://127.0.0.1:")` with strict `url::Url::parse` validation rejecting `@` userinfo bypasses (`http://127.0.0.1:4790@evil.example`) on both config save and runtime evaluate.
+
+---
+
 ## [2.58.0] - 2026-12-28
 
 ### `P3` — Dynamic Companion Module Manager (`Ed25519` + `7d` Offline Grace) & `GovernanceConnector` (`L-MOD-2`)

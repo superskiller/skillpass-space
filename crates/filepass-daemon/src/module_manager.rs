@@ -32,7 +32,55 @@ use crate::companion_shell::{atomic_write_json, shell_config_dir};
 use crate::{AppState, api_err, is_store_managed_build, local_machine_label, record_audit_event};
 
 pub const OFFLINE_GRACE_SECONDS: u64 = 7 * 24 * 60 * 60; // 7 days
+pub const MAX_FUTURE_CLOCK_SKEW_SECONDS: u64 = 300; // 5 minutes
 const CATALOG_CACHE_FILE: &str = "module-catalog.cache.json";
+const REVOCATION_EPOCHS_FILE: &str = "module-revocation-epochs.json";
+
+/// Strict allowlist for companion module slugs (`^[a-z0-9][a-z0-9-]{0,63}$`).
+/// Blocks path traversal, query injection, `#`, and whitespace.
+pub fn is_valid_module_slug(slug: &str) -> bool {
+    let bytes = slug.as_bytes();
+    if bytes.is_empty() || bytes.len() > 64 {
+        return false;
+    }
+    if !bytes[0].is_ascii_lowercase() && !bytes[0].is_ascii_digit() {
+        return false;
+    }
+    bytes
+        .iter()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+}
+
+/// Returns the compile-time pinned SkillPass root Ed25519 public key (base64).
+/// Fails closed (`None`) if not embedded at build time — caller-supplied keys are NEVER trusted!
+pub fn pinned_root_ed25519_pubkey_b64() -> Option<&'static str> {
+    option_env!("SKILLPASS_ROOT_ED25519_PUBKEY_B64").filter(|s| !s.trim().is_empty())
+}
+
+fn revocation_epochs_path(base: &Path) -> PathBuf {
+    base.join(REVOCATION_EPOCHS_FILE)
+}
+
+fn load_revocation_epoch(base: &Path, slug: &str) -> u64 {
+    let map: std::collections::HashMap<String, u64> = fs::read(revocation_epochs_path(base))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    map.get(slug).copied().unwrap_or(1)
+}
+
+fn bump_revocation_epoch(base: &Path, slug: &str, new_epoch: u64) -> Result<(), String> {
+    let mut map: std::collections::HashMap<String, u64> = fs::read(revocation_epochs_path(base))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let cur = map.get(slug).copied().unwrap_or(1);
+    if new_epoch > cur {
+        map.insert(slug.to_string(), new_epoch);
+        atomic_write_json(&revocation_epochs_path(base), &map)?;
+    }
+    Ok(())
+}
 
 fn now_sec() -> u64 {
     SystemTime::now()
@@ -251,6 +299,12 @@ pub fn verify_entitlement_assertion(
                 .into(),
         );
     }
+    if payload.issued_at_sec > current_sec.saturating_add(MAX_FUTURE_CLOCK_SKEW_SECONDS) {
+        return Err(
+            "ENTITLEMENT_INVALID: issued_at_sec is too far in the future (clock skew > 300s)"
+                .into(),
+        );
+    }
     Ok(payload)
 }
 
@@ -282,6 +336,11 @@ pub async fn modules_entitlements_handler(State(state): State<AppState>) -> Resp
                     && let Ok(remote) = serde_json::from_slice::<ModuleCatalogCache>(&body_bytes)
                     && !remote.items.is_empty()
                 {
+                    for it in &remote.items {
+                        if is_valid_module_slug(&it.slug) {
+                            let _ = bump_revocation_epoch(&base, &it.slug, it.revocation_epoch);
+                        }
+                    }
                     let _ = atomic_write_json(&catalog_cache_path(&base), &remote);
                     items = remote.items;
                     source = "skillpass_id_live";
@@ -322,6 +381,13 @@ pub async fn module_download_ticket_handler(
             "SP_STORE_BUILD_FORBIDDEN: binary downloads are disabled in Store-managed builds.",
         );
     }
+    let clean_slug = slug.trim().to_ascii_lowercase();
+    if !is_valid_module_slug(&clean_slug) {
+        return api_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_MODULE_SLUG: slug must match ^[a-z0-9][a-z0-9-]{0,63}$.",
+        );
+    }
     let tok = match state.auth.access_token().await {
         Ok(t) => t,
         Err(_) => {
@@ -332,10 +398,7 @@ pub async fn module_download_ticket_handler(
         }
     };
     let device_id = local_machine_label();
-    let url = format!(
-        "https://skillpass.id/api/v1/modules/{}/download-ticket",
-        slug.trim()
-    );
+    let url = format!("https://skillpass.id/api/v1/modules/{clean_slug}/download-ticket");
     let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()
@@ -372,7 +435,6 @@ pub async fn module_download_ticket_handler(
 pub struct InstallModuleReq {
     pub artifact_b64: String,
     pub sha256_hex: String,
-    pub ed25519_pubkey_b64: String,
     pub ed25519_sig_b64: String,
     #[serde(default = "default_ver")]
     pub version: String,
@@ -392,9 +454,19 @@ pub async fn module_install_handler(
         );
     }
     let clean_slug = slug.trim().to_ascii_lowercase();
-    if clean_slug.is_empty() || clean_slug.contains('/') || clean_slug.contains("..") {
-        return api_err(StatusCode::UNPROCESSABLE_ENTITY, "Invalid module slug.");
+    if !is_valid_module_slug(&clean_slug) {
+        return api_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_MODULE_SLUG: slug must match ^[a-z0-9][a-z0-9-]{0,63}$.",
+        );
     }
+    // P0: NEVER trust caller-supplied public key! Require pinned compile-time root key.
+    let Some(pinned_pk) = pinned_root_ed25519_pubkey_b64() else {
+        return api_err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "PINNED_ROOT_KEY_MISSING: build has no pinned SKILLPASS_ROOT_ED25519_PUBKEY_B64 (fail-closed).",
+        );
+    };
     let bytes = match B64.decode(req.artifact_b64.trim()) {
         Ok(b) => b,
         Err(_) => return api_err(StatusCode::UNPROCESSABLE_ENTITY, "Invalid artifact_b64."),
@@ -409,7 +481,7 @@ pub async fn module_install_handler(
     if let Err(err) = verify_artifact_or_delete(
         &tmp_path,
         &req.sha256_hex,
-        &req.ed25519_pubkey_b64,
+        pinned_pk,
         &req.ed25519_sig_b64,
     ) {
         return api_err(StatusCode::UNPROCESSABLE_ENTITY, err);
@@ -435,28 +507,39 @@ pub async fn module_install_handler(
 pub struct VerifyLaunchReq {
     pub payload_json: String,
     pub ed25519_sig_b64: String,
-    pub ed25519_pubkey_b64: String,
     #[serde(default)]
     pub device_id: String,
-    #[serde(default = "default_epoch")]
-    pub min_revocation_epoch: u64,
 }
-
-fn default_epoch() -> u64 { 1 }
 
 pub async fn module_verify_launch_handler(
     AxumPath(slug): AxumPath<String>,
     Json(req): Json<VerifyLaunchReq>,
 ) -> Response {
+    let clean_slug = slug.trim().to_ascii_lowercase();
+    if !is_valid_module_slug(&clean_slug) {
+        return api_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_MODULE_SLUG: slug must match ^[a-z0-9][a-z0-9-]{0,63}$.",
+        );
+    }
+    // P0: NEVER trust caller-supplied pubkey or min_revocation_epoch!
+    let Some(pinned_pk) = pinned_root_ed25519_pubkey_b64() else {
+        return api_err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "PINNED_ROOT_KEY_MISSING: build has no pinned SKILLPASS_ROOT_ED25519_PUBKEY_B64 (fail-closed).",
+        );
+    };
+    let base = shell_config_dir();
+    let local_min_epoch = load_revocation_epoch(&base, &clean_slug);
     match verify_entitlement_assertion(
         req.payload_json.as_bytes(),
         &req.ed25519_sig_b64,
-        &req.ed25519_pubkey_b64,
+        pinned_pk,
         &req.device_id,
-        req.min_revocation_epoch,
+        local_min_epoch,
         now_sec(),
     ) {
-        Ok(p) if p.slug == slug.trim().to_ascii_lowercase() => {
+        Ok(p) if p.slug == clean_slug => {
             Json(json!({ "ok": true, "allowed": true, "payload": p, "local_files_preserved": true })).into_response()
         }
         Ok(_) => api_err(StatusCode::FORBIDDEN, "ENTITLEMENT_REVOKED: slug mismatch (local files preserved)"),
@@ -532,6 +615,30 @@ mod tests {
 
         // Outdated revocation_epoch
         assert!(verify_entitlement_assertion(&ok_payload, &ok_sig, &pk_b64, "SP-DEV-1", 4, now).unwrap_err().contains("revocation_epoch"));
+
+        // Future issued_at_sec (> 300s skew) MUST be rejected
+        let fut_payload = serde_json::to_vec(&EntitlementAssertionPayload {
+            slug: "bizdevpass".into(),
+            device_id: "SP-DEV-1".into(),
+            status: "active".into(),
+            revocation_epoch: 3,
+            issued_at_sec: now + 3600,
+        })
+        .unwrap();
+        let fut_sig = B64.encode(sk.sign(&fut_payload).to_bytes());
+        assert!(verify_entitlement_assertion(&fut_payload, &fut_sig, &pk_b64, "SP-DEV-1", 3, now).unwrap_err().contains("future"));
+    }
+
+    #[test]
+    fn slug_allowlist_blocks_traversal_and_query_injection() {
+        assert!(is_valid_module_slug("bizdevpass"));
+        assert!(is_valid_module_slug("vpe-studio"));
+        assert!(is_valid_module_slug("govpass2"));
+        assert!(!is_valid_module_slug("../evil"));
+        assert!(!is_valid_module_slug("bizdev?admin=1"));
+        assert!(!is_valid_module_slug("govpass#frag"));
+        assert!(!is_valid_module_slug("-leading-dash"));
+        assert!(!is_valid_module_slug(""));
     }
 
     #[test]

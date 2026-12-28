@@ -85,16 +85,30 @@ pub async fn gov_connector_status_handler() -> Response {
     .into_response()
 }
 
+/// Strict URL validation for `GovPass` companion loopback endpoint.
+/// Blocks `@` userinfo bypasses like `http://127.0.0.1:4790@evil.example`.
+pub fn is_valid_loopback_companion_url(raw: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(raw.trim()) else {
+        return false;
+    };
+    parsed.scheme() == "http"
+        && parsed.host_str() == Some("127.0.0.1")
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.port().is_some()
+}
+
 pub async fn gov_connector_config_put_handler(
     Json(mut cfg): Json<GovConnectorConfig>,
 ) -> Response {
     if cfg.fail_mode != "base_floor" && cfg.fail_mode != "strict_lock" {
         return api_err(StatusCode::UNPROCESSABLE_ENTITY, "fail_mode must be 'base_floor' or 'strict_lock'.");
     }
-    if !cfg.companion_url.is_empty()
-        && !cfg.companion_url.starts_with("http://127.0.0.1:")
-    {
-        return api_err(StatusCode::UNPROCESSABLE_ENTITY, "companion_url must bind to loopback http://127.0.0.1:<port>.");
+    if !cfg.companion_url.is_empty() && !is_valid_loopback_companion_url(&cfg.companion_url) {
+        return api_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "companion_url must be a strict loopback URL http://127.0.0.1:<port> with no userinfo.",
+        );
     }
     cfg.companion_url = cfg.companion_url.trim().to_string();
     let base = shell_config_dir();
@@ -147,8 +161,8 @@ pub async fn gov_connector_evaluate_handler(
             .into_response();
     }
 
-    // 2. Try live GovPass companion within 400ms timeout
-    if !cfg.companion_url.trim().is_empty() {
+    // 2. Try live GovPass companion within 400ms timeout (re-validate URL at call time!)
+    if !cfg.companion_url.trim().is_empty() && is_valid_loopback_companion_url(&cfg.companion_url) {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_millis(STRICT_LOCK_TIMEOUT_MS))
             .build();
@@ -213,6 +227,16 @@ mod tests {
         assert!(!evaluate_base_safety_floor("A1", "P3", true, true).0);
         assert!(!evaluate_base_safety_floor("A4", "P0", false, false).0);
         assert!(evaluate_base_safety_floor("A1", "P3", false, false).0);
+    }
+
+    #[test]
+    fn loopback_url_rejects_userinfo_bypass() {
+        assert!(is_valid_loopback_companion_url("http://127.0.0.1:4790"));
+        assert!(!is_valid_loopback_companion_url("http://127.0.0.1:4790@evil.example"));
+        assert!(!is_valid_loopback_companion_url("http://user:pass@127.0.0.1:4790"));
+        assert!(!is_valid_loopback_companion_url("https://127.0.0.1:4790"));
+        assert!(!is_valid_loopback_companion_url("http://evil.example:4790"));
+        assert!(!is_valid_loopback_companion_url("http://127.0.0.1"));
     }
 
     #[tokio::test]
