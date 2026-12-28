@@ -2666,7 +2666,17 @@ pub async fn queue_jobs_dispatch_handler(
         Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     };
 
-    let pool: Vec<&QueueWorkerDto> = if job.distribution_mode == "space_network" {
+    let sensitive = filepass_vault::swarm_s1::is_sensitive_routing_label(&format!(
+        "{} {} {} {}",
+        job.title, job.job_type, job.params_json, job.distribution_mode
+    ));
+    let pool: Vec<&QueueWorkerDto> = if sensitive || job.distribution_mode == "own_machines" {
+        // SEC-Q2 + SEC-Q3 + L-MOD-6: strictly own_machines (trust_tier <= 1); never Tier 2/3!
+        workers
+            .iter()
+            .filter(|w| w.online && w.trust_tier <= 1)
+            .collect()
+    } else if job.distribution_mode == "space_network" {
         workers
             .iter()
             .filter(|w| w.online && w.kind == "space_community")
@@ -2674,14 +2684,21 @@ pub async fn queue_jobs_dispatch_handler(
     } else {
         workers
             .iter()
-            .filter(|w| w.online && w.kind != "space_community")
+            .filter(|w| w.online && w.trust_tier <= 1)
             .collect()
     };
-    let active_pool = if pool.is_empty() {
-        vec![&workers[0]]
-    } else {
-        pool
-    };
+    // SEC-Q1: Fail-closed — never fall back to &workers[0] when pool is empty!
+    if pool.is_empty() {
+        return api_err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            if sensitive {
+                "L-MOD-6 / Fail-closed: nincs elérhető saját (trust_tier <= 1) gép az érzékeny P3/P4 / D3 / NDA / sector:* feladathoz."
+            } else {
+                "Fail-closed: nincs elérhető megfelelő worker a sorban lévő feladathoz."
+            },
+        );
+    }
+    let active_pool = pool;
 
     let mut assignments = Vec::new();
     for (idx, shard) in job.shards.iter().enumerate() {
@@ -3088,7 +3105,17 @@ pub async fn queue_jobs_execute_handler(
     // - own_machines: Tier 0/1 only
     // - rented_enclave: Tier 2 confidential enclave (fallback Tier 0/1)
     // - space_network: Tier 3 community nodes
-    let pool: Vec<&QueueWorkerDto> = if job.distribution_mode == "space_network" {
+    let sensitive_exec = filepass_vault::swarm_s1::is_sensitive_routing_label(&format!(
+        "{} {} {} {}",
+        job.title, job.job_type, job.params_json, job.distribution_mode
+    ));
+    let pool: Vec<&QueueWorkerDto> = if sensitive_exec {
+        // SEC-Q3 + L-MOD-6: strictly own_machines (trust_tier <= 1)
+        workers
+            .iter()
+            .filter(|w| w.online && w.trust_tier <= 1)
+            .collect()
+    } else if job.distribution_mode == "space_network" {
         workers
             .iter()
             .filter(|w| w.online && w.kind == "space_community")
@@ -3112,11 +3139,14 @@ pub async fn queue_jobs_execute_handler(
             .filter(|w| w.online && w.trust_tier <= 1)
             .collect()
     };
-    let active_pool: Vec<&QueueWorkerDto> = if pool.is_empty() {
-        vec![&workers[0]]
-    } else {
-        pool
-    };
+    // SEC-Q1: Fail-closed — never fall back to &workers[0]!
+    if pool.is_empty() {
+        return api_err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Fail-closed: nincs elérhető megfelelő (trust_tier) worker a végrehajtáshoz.",
+        );
+    }
+    let active_pool: Vec<&QueueWorkerDto> = pool;
 
     let mut pending_assignments = Vec::new();
     for (idx, shard) in job.shards.iter().enumerate() {

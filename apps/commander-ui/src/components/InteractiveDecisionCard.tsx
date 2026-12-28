@@ -52,6 +52,8 @@ export const InteractiveDecisionCard: React.FC<InteractiveDecisionCardProps> = (
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [pendingConfirmText, setPendingConfirmText] = useState<string | null>(null);
+  const [showReassign, setShowReassign] = useState(false);
+  const [reassignTarget, setReassignTarget] = useState("");
 
   const isResolved = escalation.status === "resolved";
   const isHighRisk = escalation.category === "HIGH_RISK_ACTION_APPROVAL";
@@ -247,12 +249,60 @@ export const InteractiveDecisionCard: React.FC<InteractiveDecisionCardProps> = (
             </button>
           </form>
 
-          <div className="sp-esc-sla-note">
-            {tr(
-              "Az SLA és helyettesítés kizárólag operatív ügymenet-folytonosságra szolgál (Mt. 11/A. §).",
-              "SLA timers and substitutes exist strictly for operational continuity."
-            )}
+          <div className="sp-esc-sla-note" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span>
+              {tr(
+                "Az SLA és helyettesítés kizárólag operatív ügymenet-folytonosságra szolgál (Mt. 11/A. §).",
+                "SLA timers and substitutes exist strictly for operational continuity."
+              )}
+            </span>
+            <button
+              type="button"
+              className="btn-xs"
+              disabled={busy}
+              onClick={() => setShowReassign((v) => !v)}
+            >
+              {tr("Átadás másik embernek", "Reassign to another person")}
+            </button>
           </div>
+          {showReassign && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
+              <input
+                value={reassignTarget}
+                onChange={(e) => setReassignTarget(e.target.value)}
+                placeholder={tr("Cél felhasználó ID vagy e-mail…", "Target user ID or email…")}
+                disabled={busy}
+                style={{ flex: "1 1 180px", minWidth: 0 }}
+              />
+              <button
+                type="button"
+                className="btn-xs primary"
+                disabled={busy || !reassignTarget.trim()}
+                onClick={async () => {
+                  setBusy(true);
+                  setLocalError(null);
+                  try {
+                    const res = await api.reassignEscalationHuman(
+                      escalation.id,
+                      reassignTarget.trim()
+                    );
+                    setShowReassign(false);
+                    setReassignTarget("");
+                    notifyEscalationsChanged();
+                    onResolved?.(res.escalation);
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    setLocalError(msg);
+                    onError?.(msg);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {tr("Átadás", "Reassign")}
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>

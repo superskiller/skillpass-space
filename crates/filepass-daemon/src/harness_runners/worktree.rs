@@ -489,6 +489,53 @@ pub fn discard_worktree(
     Ok(())
 }
 
+pub const MAX_FILES_PER_PR: usize = 15;
+
+/// Enforces BütyökAI `M5` worker worktree guardrails:
+/// - Rejects diffs exceeding `MAX_FILES_PER_PR` (15 files — must split into lanes)
+/// - Rejects worker edits to version manifests (`Cargo.toml` / `package.json` `version`) unless `allow_version_bump`
+pub fn enforce_worker_worktree_guardrails(
+    diff: &WorktreeDiffDto,
+    allow_version_bump: bool,
+) -> Result<()> {
+    if diff.files.len() > MAX_FILES_PER_PR {
+        bail!(
+            "MAX_FILES_PER_PR_EXCEEDED: diff touches {} files (limit {MAX_FILES_PER_PR}); split task into smaller lanes",
+            diff.files.len()
+        );
+    }
+    if !allow_version_bump {
+        let touched_manifest = diff.files.iter().find(|f| {
+            let p = f.path.replace('\\', "/");
+            let fname = p.rsplit('/').next().unwrap_or(&p);
+            matches!(fname, "Cargo.toml" | "package.json" | "tauri.conf.json")
+        });
+        if let Some(mf) = touched_manifest {
+            let mut in_manifest = false;
+            for line in diff.unified_diff.lines() {
+                if line.starts_with("+++ b/") || line.starts_with("diff --git ") {
+                    in_manifest = line.ends_with("Cargo.toml")
+                        || line.ends_with("package.json")
+                        || line.ends_with("tauri.conf.json");
+                    continue;
+                }
+                if in_manifest
+                    && line.starts_with('+')
+                    && !line.starts_with("+++")
+                    && (line.contains("\"version\"")
+                        || line.trim_start_matches('+').trim_start().starts_with("version"))
+                {
+                    bail!(
+                        "VERSION_BUMP_FORBIDDEN_FOR_WORKER: worker may not alter version field in {}",
+                        mf.path
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

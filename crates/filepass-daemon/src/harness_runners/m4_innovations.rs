@@ -200,7 +200,7 @@ pub fn recommend_agents_for_task(
         let is_local = kind == HarnessKind::LocalLoop;
         let high_privacy = gate.p_level >= 3 || gate.is_local_only || !gate.sector_tags.is_empty();
 
-        let score = if !gate.allowed {
+        let base_score = if !gate.allowed {
             0
         } else if is_local && high_privacy {
             98
@@ -214,6 +214,22 @@ pub fn recommend_agents_for_task(
             86
         } else {
             78
+        };
+        let rating_adj = if gate.allowed {
+            state
+                .vault
+                .list_agent_category_ratings(None)
+                .ok()
+                .and_then(|rs| rs.into_iter().find(|r| r.agent_id == a.id))
+                .map(|r| ((r.ewma_score - 0.5) * 16.0).round() as i32)
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let score: i32 = if base_score == 0 {
+            0
+        } else {
+            (base_score as i32 + rating_adj).clamp(1, 100)
         };
 
         let privacy_badge = if is_local {
@@ -552,6 +568,21 @@ pub struct PipelineDispatchResultDto {
     pub worktree_branch: Option<String>,
 }
 
+pub fn model_family(provider_or_agent: &str) -> &'static str {
+    let low = provider_or_agent.trim().to_ascii_lowercase();
+    if low.contains("openai") || low.contains("codex") || low.contains("gpt") {
+        "openai"
+    } else if low.contains("anthropic") || low.contains("claude") {
+        "anthropic"
+    } else if low.contains("google") || low.contains("gemini") || low.contains("antigravity") {
+        "google"
+    } else if low.contains("ollama") || low.contains("mlx") || low.contains("llamacpp") || low.contains("lmstudio") || low.contains("local") || low.contains("qwen") {
+        "local"
+    } else {
+        "other"
+    }
+}
+
 pub async fn dispatch_pipeline_handoff(
     state: &AppState,
     project_id: &str,
@@ -568,6 +599,30 @@ pub async fn dispatch_pipeline_handoff(
     } else {
         req.stages
     };
+
+    // BütyökAI M5: Cross-Model Independent Review (Author Family != Reviewer Family)
+    let author_stage = stages.iter().find(|s| {
+        let r = s.role.to_ascii_lowercase();
+        r.contains("build") || r.contains("implement") || r.contains("author")
+    });
+    if let Some(author) = author_stage {
+        let author_fam = model_family(&author.agent_id);
+        for rev in stages.iter().filter(|s| {
+            let r = s.role.to_ascii_lowercase();
+            (r.contains("review") || r.contains("verify")) && s.agent_id != "human_owner"
+        }) {
+            let rev_fam = model_family(&rev.agent_id);
+            if author_fam != "other" && author_fam == rev_fam {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!(
+                        "CROSS_MODEL_REVIEW_REQUIRED: author '{}' ({author_fam}) and reviewer '{}' ({rev_fam}) share the same model family.",
+                        author.agent_id, rev.agent_id
+                    ),
+                ));
+            }
+        }
+    }
 
     let v = state.vault.clone();
     let pid = project_id.to_string();

@@ -4,6 +4,21 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.57.0] - 2026-12-28
+
+### `S1` — QueuePass VRAM Scheduler (`P0–P3`), `SEC-Q1..Q3` / `L-MOD-6` & TalkPass↔ProjectPass Swarm `M5`
+- **QueuePass VRAM-Aware Local Compute Scheduler (`local_scheduler.rs`, `swarm_s1.rs`, `QueuePassView.tsx`)**:
+  - Added `local_compute_queue_slots`, explicit `num_ctx > 0` admission control (`Safety_Margin >= 2048 MB`), 4-tier priority queue (`P0_RESUMED_ESCALATION > P1_INTERACTIVE_TALKPASS > P2_ACTIVE_AGENT_TASK > P3_RACE_PIPELINE_BATCH`), `0-GPU Pause` release on `awaiting_human`, thermal throttle badge, and 1-click `[Prioritás emelése]`, `[Átküldés másik gépre]`, and `[Szüneteltetés]` controls.
+- **Security & Legal Guardrails (`SEC-Q1..Q3`, `L-MOD-4`, `L-MOD-6`)**:
+  - Removed `&workers[0]` fail-open fallback in `suite.rs` dispatch/execute handlers (now returns `HTTP 503` fail-closed when no eligible worker exists).
+  - Strictly restricted `P3/P4`, `D3/NDA`, `local_only`, and `sector:*` jobs to `own_machines` (`trust_tier <= 1`) in both `suite.rs` and `local_scheduler.rs`.
+  - Enforced AI-only `agent_category_ratings` (`L-MOD-4` / `Mt. 11/A. §`): human escalation reassignment never touches ratings and human IDs are rejected with `HTTP 422`.
+- **TalkPass ↔ ProjectPass Swarm `M5` (`swarm_m5.rs`, `talkIntentTf.ts`, `TalkPassView.tsx`, `InteractiveDecisionCard.tsx`, `CompletionReceiptCard.tsx`, `ProjectPassView.tsx`)**:
+  - Added deterministic slash-command parser (`/task`, `/edit`, `/assign`, `/handoff`), `"Csak emberi döntések"` filter pill, 1-click `[+ Feladat]` / `[Módosítás]` message actions, `[Átadás másik embernek]` escalation handoff, 3-step SHA-256 delivery (`stored → received → completed`), 15m `Lane Claim Lease` heartbeat & sweep, `MAX_FILES_PER_PR = 15` & version-file guardrail helper, cross-model review (`Author Family ≠ Reviewer Family`), honest `tests_written_awaiting_approval` badge, `[Hiba → Új kártya]`, and 6-step `Zero-to-Kanban` Project Import Wizard (`ecc_shield` secret scan + private-by-default).
+- **30-Language i18n**: Synced 42 new S1 phrases across all 28 non-HU/EN locales (`6328` AST phrases, `0` HU leaks, `0` stray literals).
+
+---
+
 ## [2.56.0] - 2026-12-27
 
 ### SkillPass Compliance & Governance Suite — Full MVP 2 + MVP 3 + MVP 4 (`OpenAPI v3.1` 100%)

@@ -370,6 +370,20 @@ pub async fn run_local_react_loop(
     let wt_path = PathBuf::from(&cp.worktree_path);
     let spill_base = PathBuf::from(&cp.spill_base_dir);
     let url = format!("{}/v1/chat/completions", cp.endpoint_url.trim_end_matches('/'));
+    let default_ctx: i64 = 8192;
+    let model_label = if cp.model_name.trim().is_empty() { "default" } else { cp.model_name.trim() }.to_string();
+    let v_q = state.vault.clone();
+    let j_id = cp.task_id.clone();
+    let th_q = cp.thread_id.clone();
+    let est_mb = filepass_vault::swarm_s1::estimate_vram_footprint_mb(4096, default_ctx, 1);
+    let queue_slot_id = tokio::task::spawn_blocking(move || {
+        v_q.enqueue_local_compute_slot(&j_id, &th_q, "local", 2, &model_label, default_ctx, est_mb, "D1/P0")
+            .ok()
+            .map(|s| s.id)
+    })
+    .await
+    .ok()
+    .flatten();
 
     while cp.step_index < cp.max_steps {
         cp.step_index += 1;
@@ -378,7 +392,7 @@ pub async fn run_local_react_loop(
             &state,
             "harness.local_turn_start",
             &cp.task_id,
-            json!({ "thread_id": cp.thread_id, "step": step }),
+            json!({ "thread_id": cp.thread_id, "step": step, "queue_slot_id": queue_slot_id }),
         )
         .await;
 
@@ -387,7 +401,8 @@ pub async fn run_local_react_loop(
             "messages": cp.messages,
             "tools": tool_definitions(),
             "tool_choice": "auto",
-            "temperature": 0.2
+            "temperature": 0.2,
+            "options": { "num_ctx": default_ctx }
         });
         let resp = client
             .post(&url)
@@ -467,12 +482,30 @@ pub async fn run_local_react_loop(
                     required_files: cp.dod_required_files.clone(),
                     require_all_checklist_done: false,
                     run_ecc_shield: true,
+                    require_human_test_approval: false,
                 },
             )
             .await?;
             return match outcome {
-                dod_verifier::DodRunOutcome::AllPassed { .. } => Ok("in_review".to_string()),
+                dod_verifier::DodRunOutcome::AllPassed { .. } => {
+                    if let Some(sid) = queue_slot_id.clone() {
+                        let v_s = state.vault.clone();
+                        let _ = tokio::task::spawn_blocking(move || v_s.complete_local_slot(&sid, false)).await;
+                    }
+                    Ok("in_review".to_string())
+                }
+                dod_verifier::DodRunOutcome::TestsWrittenAwaitingApproval { .. } => {
+                    if let Some(sid) = queue_slot_id.clone() {
+                        let v_s = state.vault.clone();
+                        let _ = tokio::task::spawn_blocking(move || v_s.release_local_slot_pause(&sid)).await;
+                    }
+                    Ok("awaiting_human".to_string())
+                }
                 dod_verifier::DodRunOutcome::EscalatedThreeStrike { .. } => {
+                    if let Some(sid) = queue_slot_id.clone() {
+                        let v_s = state.vault.clone();
+                        let _ = tokio::task::spawn_blocking(move || v_s.release_local_slot_pause(&sid)).await;
+                    }
                     let cp_json = serde_json::to_string(&cp)?;
                     let v_cp = state.vault.clone();
                     let th_id = cp.thread_id.clone();
@@ -562,6 +595,10 @@ pub async fn run_local_react_loop(
                     "content": format!("Escalation created ({}). Execution paused with 0 GPU held.", esc.id)
                 }));
                 if blocking {
+                    if let Some(sid) = queue_slot_id.clone() {
+                        let v_s = state.vault.clone();
+                        let _ = tokio::task::spawn_blocking(move || v_s.release_local_slot_pause(&sid)).await;
+                    }
                     let cp_json = serde_json::to_string(&cp)?;
                     let v_cp = state.vault.clone();
                     let th_id = cp.thread_id.clone();
@@ -604,11 +641,16 @@ pub async fn run_local_react_loop(
                         required_files: delivs,
                         require_all_checklist_done: false,
                         run_ecc_shield: true,
+                        require_human_test_approval: false,
                     },
                 )
                 .await?;
                 match outcome {
                     dod_verifier::DodRunOutcome::AllPassed { .. } => {
+                        if let Some(sid) = queue_slot_id.clone() {
+                            let v_s = state.vault.clone();
+                            let _ = tokio::task::spawn_blocking(move || v_s.complete_local_slot(&sid, false)).await;
+                        }
                         let v_cp = state.vault.clone();
                         let th_id = cp.thread_id.clone();
                         let _ = tokio::task::spawn_blocking(move || {
@@ -624,7 +666,18 @@ pub async fn run_local_react_loop(
                         .await;
                         return Ok("in_review".to_string());
                     }
+                    dod_verifier::DodRunOutcome::TestsWrittenAwaitingApproval { .. } => {
+                        if let Some(sid) = queue_slot_id.clone() {
+                            let v_s = state.vault.clone();
+                            let _ = tokio::task::spawn_blocking(move || v_s.release_local_slot_pause(&sid)).await;
+                        }
+                        return Ok("awaiting_human".to_string());
+                    }
                     dod_verifier::DodRunOutcome::EscalatedThreeStrike { escalation_id, .. } => {
+                        if let Some(sid) = queue_slot_id.clone() {
+                            let v_s = state.vault.clone();
+                            let _ = tokio::task::spawn_blocking(move || v_s.release_local_slot_pause(&sid)).await;
+                        }
                         cp.messages.push(json!({
                             "role": "tool",
                             "tool_call_id": call_id,

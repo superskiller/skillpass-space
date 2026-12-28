@@ -78,6 +78,7 @@ import {
   analyzeTalkIntent,
   extractTalkTokens,
   initTalkIntentModel,
+  parseTalkSlashCommand,
   type TalkIntentPrediction,
 } from "../utils/talkIntentTf";
 import { TalkCallEngine } from "../utils/webrtcCall";
@@ -354,7 +355,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     "all"
   );
   const [dirSearch, setDirSearch] = useState("");
-  const [msgFilter, setMsgFilter] = useState<"all" | "humans" | "agents" | "files">("all");
+  const [msgFilter, setMsgFilter] = useState<"all" | "humans" | "agents" | "files" | "decisions">("all");
   const [syncingNow, setSyncingNow] = useState(false);
   const [notifyPrefs, setNotifyPrefs] = useState<TalkNotificationPrefsDto>(() =>
     normalizeTalkNotificationPrefs(null)
@@ -1369,6 +1370,84 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         });
       }
 
+      const slashCmd = parseTalkSlashCommand(trimmed);
+      if (slashCmd) {
+        const targetProj = linkedProject || projects[0];
+        if (!targetProj) {
+          onShowToast(tr("Nincs kiválasztott projekt a parancshoz.", "No project available for slash command."));
+        } else if (slashCmd.kind === "task") {
+          const created = await api
+            .createTaskFromTalkMessage(`slash-${Date.now()}`, {
+              project_id: targetProj.id,
+              title: slashCmd.title,
+              body: trimmed,
+              assignee_id: slashCmd.assignee,
+              assignee_name: slashCmd.assignee,
+            })
+            .catch((e) => {
+              onShowToast(String(e));
+              return null;
+            });
+          if (created) {
+            onShowToast(trf("Feladat létrehozva: #{0}", "Task created: #{0}", [created.task.title]));
+          }
+        } else if (slashCmd.kind === "edit") {
+          const hit = targetProj.tasks.find(
+            (t) => t.id === slashCmd.taskId || t.id.startsWith(slashCmd.taskId)
+          );
+          if (hit) {
+            await api
+              .amendTaskFromTalkMessage(`slash-${Date.now()}`, hit.id, {
+                project_id: targetProj.id,
+                amendment_text: slashCmd.text,
+              })
+              .then(() =>
+                onShowToast(trf("Feladat módosítva: #{0}", "Task amended: #{0}", [hit.title]))
+              )
+              .catch((e) => onShowToast(String(e)));
+          } else {
+            onShowToast(tr("Nem található ilyen feladat ID.", "Task ID not found."));
+          }
+        } else if (slashCmd.kind === "assign") {
+          const hit = targetProj.tasks.find(
+            (t) => t.id === slashCmd.taskId || t.id.startsWith(slashCmd.taskId)
+          );
+          if (hit) {
+            await api
+              .updateProjectTask(targetProj.id, hit.id, {
+                assignee: slashCmd.agent,
+              })
+              .then(() =>
+                onShowToast(
+                  trf("Kiosztva @{0} részére: #{1}", "Assigned to @{0}: #{1}", [
+                    slashCmd.agent,
+                    hit.title,
+                  ])
+                )
+              )
+              .catch((e) => onShowToast(String(e)));
+          }
+        } else if (slashCmd.kind === "handoff") {
+          const escMatch = Object.values(escalationsById).find(
+            (e) => e.task_id === slashCmd.taskId || e.id === slashCmd.taskId || e.id.startsWith(slashCmd.taskId)
+          );
+          if (escMatch) {
+            await api
+              .reassignEscalationHuman(escMatch.id, slashCmd.person)
+              .then((r) => {
+                setEscalationsById((prev) => ({ ...prev, [r.escalation.id]: r.escalation }));
+                notifyEscalationsChanged();
+                onShowToast(
+                  trf("Átadva @{0} részére.", "Handed off to @{0}.", [slashCmd.person])
+                );
+              })
+              .catch((e) => onShowToast(String(e)));
+          } else {
+            onShowToast(tr("Nem található ilyen eszkaláció/feladat.", "No matching escalation/task found."));
+          }
+        }
+      }
+
       const parsedTokens = extractTalkTokens(trimmed);
       for (const person of parsedTokens.mentions) {
         const isAg = directory?.agents.some(
@@ -1937,6 +2016,9 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       if (msgFilter === "humans") return cls.role === "user" || cls.role === "device";
       if (msgFilter === "files") {
         return Boolean(m.attachment_uri) || Boolean(m.attachments && m.attachments.length > 0);
+      }
+      if (msgFilter === "decisions") {
+        return m.kind === "escalation_card";
       }
       return true;
     });
@@ -2856,6 +2938,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                       {(
                         [
                           ["all", tr("Összes üzenet", "All messages")],
+                          ["decisions", tr("Csak emberi döntések", "Human decisions only")],
                           ["humans", tr("Emberek & Gépek", "People & Devices")],
                           ["agents", tr("AI Agentek", "AI Agents")],
                           ["files", tr("Fájlok", "Files")],
@@ -2980,6 +3063,63 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                               {status === "mesh_synced" && (
                                 <span className="talk-v2-delivery mesh">
                                   <Clock size={11} /> {tr("Szinkron", "Sync")}
+                                </span>
+                              )}
+
+                              {m.kind === "text" && m.body.trim().length > 0 && (linkedProject || projects[0]) && (
+                                <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4 }}>
+                                  <button
+                                    type="button"
+                                    className="btn-xs"
+                                    style={{ padding: "1px 6px", fontSize: 10.5 }}
+                                    onClick={async () => {
+                                      const tp = linkedProject || projects[0];
+                                      if (!tp) return;
+                                      try {
+                                        const res = await api.createTaskFromTalkMessage(m.id, {
+                                          project_id: tp.id,
+                                          title: m.body.trim().slice(0, 72),
+                                          body: m.body.trim(),
+                                        });
+                                        onShowToast(
+                                          trf("Feladat létrehozva: #{0}", "Task created: #{0}", [
+                                            res.task.title,
+                                          ])
+                                        );
+                                      } catch (e) {
+                                        onShowToast(String(e));
+                                      }
+                                    }}
+                                  >
+                                    {tr("+ Feladat", "+ Task")}
+                                  </button>
+                                  {(linkedProject || projects[0])?.tasks?.[0] && (
+                                    <button
+                                      type="button"
+                                      className="btn-xs"
+                                      style={{ padding: "1px 6px", fontSize: 10.5 }}
+                                      onClick={async () => {
+                                        const tp = linkedProject || projects[0];
+                                        const targetTask = tp?.tasks?.[0];
+                                        if (!tp || !targetTask) return;
+                                        try {
+                                          await api.amendTaskFromTalkMessage(m.id, targetTask.id, {
+                                            project_id: tp.id,
+                                            amendment_text: m.body.trim(),
+                                          });
+                                          onShowToast(
+                                            trf("Hozzáírva: #{0}", "Amended: #{0}", [
+                                              targetTask.title,
+                                            ])
+                                          );
+                                        } catch (e) {
+                                          onShowToast(String(e));
+                                        }
+                                      }}
+                                    >
+                                      {tr("Módosítás", "Amend")}
+                                    </button>
+                                  )}
                                 </span>
                               )}
                             </div>

@@ -152,6 +152,7 @@ impl ClaudeCodeDriver {
                             required_files: dod_required_files,
                             require_all_checklist_done: false,
                             run_ecc_shield: true,
+                            require_human_test_approval: false,
                         },
                     )
                     .await;

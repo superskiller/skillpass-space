@@ -117,6 +117,7 @@ pub fn init_harness_schema(conn: &Connection) -> Result<()> {
         "ALTER TABLE project_task_escalations ADD COLUMN dispatched_by_user_id TEXT NOT NULL DEFAULT ''",
         [],
     );
+    crate::swarm_s1::init_swarm_s1_schema(conn)?;
     Ok(())
 }
 
@@ -1044,6 +1045,31 @@ impl VaultManager {
         }
         self.get_escalation(id)?
             .ok_or_else(|| anyhow::anyhow!("not_found: escalation disappeared after resolve"))
+    }
+
+    /// Reassigns a pending escalation directly to another human (`[Átadás másik embernek]`).
+    /// Strictly NEVER writes to `agent_category_ratings` (`L-MOD-4`).
+    pub fn reassign_escalation_human(
+        &self,
+        escalation_id: &str,
+        routed_to_user_id: &str,
+    ) -> Result<ProjectTaskEscalationDto> {
+        let target = routed_to_user_id.trim();
+        if target.is_empty() {
+            bail!("routed_to_user_id is required");
+        }
+        let changed = {
+            let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+            conn.execute(
+                "UPDATE project_task_escalations SET routed_to_user_id = ?1 WHERE id = ?2 AND status = 'pending'",
+                params![target, escalation_id.trim()],
+            )?
+        };
+        if changed == 0 {
+            bail!("not_found_or_resolved: escalation not pending");
+        }
+        self.get_escalation(escalation_id)?
+            .ok_or_else(|| anyhow::anyhow!("not_found: escalation disappeared after reassign"))
     }
 
     pub fn sweep_overdue_escalations(&self, now_ms: i64) -> Result<Vec<ProjectTaskEscalationDto>> {

@@ -48,6 +48,12 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({
 
   const costUsd = ((thread.cost_usd_cents || 0) / 100).toFixed(2);
   const passedCount = verifications.filter((v) => v.passed).length;
+  const awaitingTestApproval = verifications.some(
+    (v) =>
+      (v.summary_text || "").includes("tests_written_awaiting_approval") ||
+      (v.profile_kind || "").includes("tests_written_awaiting_approval")
+  );
+  const failedVerification = verifications.find((v) => !v.passed);
   const isLocal =
     thread.driver_kind === "local_loop" ||
     thread.agent_id.includes("ollama") ||
@@ -154,6 +160,23 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({
         </span>
       </div>
 
+      {awaitingTestApproval && (
+        <div
+          className="pill-badge"
+          style={{
+            background: "rgba(245, 158, 11, 0.14)",
+            color: "#b45309",
+            borderColor: "rgba(245, 158, 11, 0.45)",
+            alignSelf: "flex-start",
+          }}
+        >
+          {tr(
+            "Tesztek megírva — emberi jóváhagyásra vár",
+            "Tests written — awaiting human approval"
+          )}
+        </div>
+      )}
+
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 12, opacity: 0.85 }}>
         {thread.worktree_branch && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -240,6 +263,34 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({
         >
           <MessageSquarePlus size={13} /> {tr("Módosítás kérése", "Request Changes")}
         </button>
+        {failedVerification && (
+          <button
+            type="button"
+            className="btn-sm"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setErrorMsg("");
+              setOkMsg("");
+              try {
+                await api.createTaskFromTalkMessage(thread.id || taskId, {
+                  project_id: projectId,
+                  title: tr("Hiba javítása — ellenőrzés sikertelen", "Fix verification failure"),
+                  body: failedVerification.summary_text || failedVerification.command_or_rule || "",
+                  priority: "high",
+                });
+                setOkMsg(tr("Új hiba-kártya létrehozva a táblán.", "New bug card created on board."));
+                onChanged();
+              } catch (e) {
+                setErrorMsg(e instanceof Error ? e.message : String(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {tr("Hiba → Új kártya", "Failure → New Card")}
+          </button>
+        )}
         <button type="button" className="btn-sm danger" disabled={busy} onClick={handleDiscard}>
           <Trash2 size={13} /> {tr("Worktree elvetése", "Discard Worktree")}
         </button>

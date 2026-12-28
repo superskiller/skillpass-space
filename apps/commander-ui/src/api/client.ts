@@ -3891,6 +3891,91 @@ export const api = {
         body: JSON.stringify({}),
       }
     ),
+  // S1: QueuePass VRAM-aware Local Compute Scheduler (P0..P3 + L-MOD-6)
+  localSchedulerState: () =>
+    apiFetch<LocalSchedulerStateDto>("/api/queue/local-scheduler/state"),
+  enqueueLocalSlot: (req: {
+    job_id: string;
+    thread_id?: string;
+    node_id?: string;
+    priority_tier?: number;
+    model_id: string;
+    num_ctx: number;
+    model_weights_mb?: number;
+    batch_size?: number;
+    sensitivity_class?: string;
+    target_trust_tier?: number;
+  }) =>
+    apiFetch<{ ok: boolean; slot: LocalComputeSlotDto }>(
+      "/api/queue/local-scheduler/enqueue",
+      { method: "POST", body: JSON.stringify(req) }
+    ),
+  boostLocalSlot: (id: string) =>
+    apiFetch<{ ok: boolean; slot: LocalComputeSlotDto }>(
+      `/api/queue/local-scheduler/${encodeURIComponent(id)}/boost`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+  rerouteLocalSlot: (
+    id: string,
+    target_node_id: string,
+    target_trust_tier = 0
+  ) =>
+    apiFetch<{ ok: boolean; slot: LocalComputeSlotDto }>(
+      `/api/queue/local-scheduler/${encodeURIComponent(id)}/reroute`,
+      {
+        method: "POST",
+        body: JSON.stringify({ target_node_id, target_trust_tier }),
+      }
+    ),
+  releaseLocalSlotPause: (id: string) =>
+    apiFetch<{ ok: boolean; state: string }>(
+      `/api/queue/local-scheduler/${encodeURIComponent(id)}/release-pause`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+  // S1: TalkPass <-> ProjectPass Swarm M5
+  createTaskFromTalkMessage: (
+    messageId: string,
+    req: {
+      project_id: string;
+      title: string;
+      body?: string;
+      assignee_id?: string;
+      assignee_name?: string;
+      priority?: string;
+    }
+  ) =>
+    apiFetch<{ ok: boolean; task: { id: string; project_id: string; title: string } }>(
+      `/api/v1/talk/messages/${encodeURIComponent(messageId)}/create-task`,
+      { method: "POST", body: JSON.stringify(req) }
+    ),
+  amendTaskFromTalkMessage: (
+    messageId: string,
+    taskId: string,
+    req: { project_id: string; amendment_text: string }
+  ) =>
+    apiFetch<{ ok: boolean; task: { id: string; project_id: string; title: string } }>(
+      `/api/v1/talk/messages/${encodeURIComponent(messageId)}/amend-task/${encodeURIComponent(taskId)}`,
+      { method: "POST", body: JSON.stringify(req) }
+    ),
+  reassignEscalationHuman: (escalationId: string, routed_to_user_id: string) =>
+    apiFetch<{ ok: boolean; escalation: import("../types/api").ProjectTaskEscalationDto }>(
+      `/api/v1/escalations/${encodeURIComponent(escalationId)}/reassign-human`,
+      { method: "POST", body: JSON.stringify({ routed_to_user_id }) }
+    ),
+  listAgentRatings: (taskCategory?: string) =>
+    apiFetch<{ items: AgentCategoryRatingDto[]; ai_only_policy: string }>(
+      `/api/v1/agents/ratings${taskCategory ? `?task_category=${encodeURIComponent(taskCategory)}` : ""}`
+    ),
+  runProjectImportWizard: (req: {
+    local_path: string;
+    project_name?: string;
+    is_private?: boolean;
+    dry_run?: boolean;
+  }) =>
+    apiFetch<ProjectImportWizardResultDto>("/api/v1/projects/import-wizard", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
   aiVoiceConsentList: () =>
     apiFetch<{ consents: Array<{ voice_consent_id: string; subject_full_name: string; subject_email: string; allow_personal_internal: boolean; allow_commercial_public: boolean; allow_team_sharing: boolean; local_only: boolean; status: string; created_at_ms: number; revoked_at_ms?: number | null }> }>("/api/ai/voice-consent"),
   aiVoiceConsentCreate: (req: {
@@ -4770,4 +4855,56 @@ export async function subscribeTransferEvents(
     if (timer) window.clearTimeout(timer);
     ws?.close();
   };
+}
+
+export interface LocalComputeSlotDto {
+  id: string;
+  job_id: string;
+  thread_id: string;
+  node_id: string;
+  priority_tier: number;
+  model_id: string;
+  num_ctx: number;
+  est_vram_mb: number;
+  state: string;
+  skip_count: number;
+  sensitivity_class: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface LocalSchedulerStateDto {
+  ram_total_mb: number;
+  ram_available_mb: number;
+  safety_margin_mb: number;
+  thermal_throttle_celsius: number;
+  thermal_throttled: boolean;
+  active_model_id: string;
+  lmod6_policy: string;
+  priority_tiers: Array<{ tier: number; code: string }>;
+  slots: LocalComputeSlotDto[];
+}
+
+export interface AgentCategoryRatingDto {
+  agent_id: string;
+  model_id: string;
+  task_category: string;
+  first_pass_count: number;
+  send_back_count: number;
+  strike_3_count: number;
+  ewma_score: number;
+  updated_at_ms: number;
+}
+
+export interface ProjectImportWizardResultDto {
+  ok: boolean;
+  dry_run: boolean;
+  project_name: string;
+  is_private: boolean;
+  files_scanned: number;
+  stacks?: { rust: boolean; typescript: boolean; python: boolean };
+  secret_warnings: string[];
+  steps?: string[];
+  project?: { id: string; name: string };
+  epic?: { id: string; title: string };
 }

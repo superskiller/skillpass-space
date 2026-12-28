@@ -26,6 +26,9 @@ pub struct DodProfile {
     pub require_all_checklist_done: bool,
     #[serde(default = "default_true")]
     pub run_ecc_shield: bool,
+    /// BütyökAI M5 honest test status: when true, marks risky unrun tests as `tests_written_awaiting_approval` instead of false green.
+    #[serde(default)]
+    pub require_human_test_approval: bool,
 }
 
 fn default_true() -> bool {
@@ -46,6 +49,9 @@ pub enum DodRunOutcome {
     EscalatedThreeStrike {
         strike_count: i64,
         escalation_id: String,
+        verifications: Vec<ProjectTaskVerificationDto>,
+    },
+    TestsWrittenAwaitingApproval {
         verifications: Vec<ProjectTaskVerificationDto>,
     },
 }
@@ -305,6 +311,23 @@ pub async fn run_dod_and_handle_strikes(
             json!({ "project_id": project_id, "task_id": task_id }),
         );
         schedule_superapp_cloud_sync(state);
+        if profile.require_human_test_approval {
+            let v_ap = state.vault.clone();
+            let tid_ap = task_id.to_string();
+            let _ = tokio::task::spawn_blocking(move || {
+                v_ap.update_harness_thread_progress(
+                    &tid_ap,
+                    0,
+                    0,
+                    "tests_written_awaiting_approval",
+                    Some("awaiting_human"),
+                )
+            })
+            .await;
+            return Ok(DodRunOutcome::TestsWrittenAwaitingApproval {
+                verifications: records,
+            });
+        }
         return Ok(DodRunOutcome::AllPassed {
             verifications: records,
         });

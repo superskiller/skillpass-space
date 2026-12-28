@@ -312,6 +312,7 @@ impl HarnessDriver for AcpUniversalDriver {
                                             required_files: dod_files.clone(),
                                             require_all_checklist_done: false,
                                             run_ecc_shield: true,
+                                            require_human_test_approval: false,
                                         },
                                     )
                                     .await;

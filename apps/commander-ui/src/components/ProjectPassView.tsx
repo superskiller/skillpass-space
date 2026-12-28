@@ -40,7 +40,10 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { api } from "../api/client";
+import {
+  api,
+  type ProjectImportWizardResultDto,
+} from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   AgentApprovalRequestDto,
@@ -221,6 +224,15 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
   const [newTags, setNewTags] = useState("");
   const [newParentId, setNewParentId] = useState("");
   const [newDepartment, setNewDepartment] = useState("");
+
+  // S1: 6-step Zero-to-Kanban Project Import Wizard
+  const [showImportWizard, setShowImportWizard] = useState(false);
+  const [importPath, setImportPath] = useState("");
+  const [importName, setImportName] = useState("");
+  const [importPrivate, setImportPrivate] = useState(true);
+  const [importPreview, setImportPreview] = useState<ProjectImportWizardResultDto | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState("");
 
   // Editable project datasheet & description
   const [dsDirty, setDsDirty] = useState(false);
@@ -1023,6 +1035,19 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
             >
               <RefreshCw size={12} className={syncingProjects ? "spin" : ""} />
               <span>{tr("Szinkron", "Sync")}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-xs"
+              onClick={() => {
+                setImportError("");
+                setImportPreview(null);
+                setShowImportWizard(true);
+              }}
+              title={tr("Projekt Import (Zero-to-Kanban)", "Project Import (Zero-to-Kanban)")}
+            >
+              <FolderPlus size={12} />
+              <span>{tr("Import", "Import")}</span>
             </button>
             <button
               type="button"
@@ -3118,6 +3143,164 @@ export const ProjectPassView: React.FC<ProjectPassViewProps> = ({
           }}
           onClose={() => setFolderPickerOpen(false)}
         />
+      )}
+
+      {showImportWizard && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card" style={{ maxWidth: 540, width: "92%" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <strong style={{ fontSize: 15 }}>
+                {tr("Projekt Import (Zero-to-Kanban)", "Project Import (Zero-to-Kanban)")}
+              </strong>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={tr("Bezárás", "Close")}
+                onClick={() => setShowImportWizard(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <p className="muted-sm" style={{ marginTop: 4 }}>
+              {tr(
+                "6 lépéses varázsló: mappa szkennelés, ecc_shield titok-ellenőrzés, privát alapértelmezés és kezdő [Epic] kártya.",
+                "6-step wizard: folder scan, ecc_shield secret check, private-by-default gate, and starter [Epic] card."
+              )}
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                <span>{tr("Helyi projekt mappa útvonala", "Local project folder path")}</span>
+                <input
+                  value={importPath}
+                  onChange={(e) => {
+                    setImportPath(e.target.value);
+                    setImportPreview(null);
+                  }}
+                  placeholder="/Users/…/my-project"
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                <span>{tr("Projekt neve (opcionális)", "Project name (optional)")}</span>
+                <input
+                  value={importName}
+                  onChange={(e) => setImportName(e.target.value)}
+                  placeholder={tr("Üresen a mappa neve lesz", "Defaults to folder name")}
+                />
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                <input
+                  type="checkbox"
+                  checked={importPrivate}
+                  onChange={(e) => setImportPrivate(e.target.checked)}
+                />
+                {tr("Privát alapértelmezés (L-MOD biztonsági kapu)", "Private by default (safety gate)")}
+              </label>
+              {importError && (
+                <div style={{ fontSize: 12, color: "var(--danger, #dc2626)" }}>{importError}</div>
+              )}
+              {importPreview && (
+                <div
+                  style={{
+                    border: "1px solid var(--border)",
+                    borderRadius: 10,
+                    padding: 10,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    fontSize: 12,
+                  }}
+                >
+                  <div>
+                    <strong>{importPreview.project_name}</strong> ·{" "}
+                    {trf("{0} fájl vizsgálva", "{0} files scanned", [importPreview.files_scanned])}
+                  </div>
+                  {importPreview.stacks && (
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {importPreview.stacks.rust && <span className="pill-badge primary">{"Rust"}</span>}
+                      {importPreview.stacks.typescript && <span className="pill-badge primary">{"TypeScript"}</span>}
+                      {importPreview.stacks.python && <span className="pill-badge primary">{"Python"}</span>}
+                    </div>
+                  )}
+                  {importPreview.secret_warnings.length > 0 ? (
+                    <div style={{ color: "#b45309" }}>
+                      {trf("{0} titok-figyelmeztetés (ecc_shield):", "{0} secret warnings (ecc_shield):", [
+                        importPreview.secret_warnings.length,
+                      ])}
+                      <ul style={{ margin: "4px 0 0 18px" }}>
+                        {importPreview.secret_warnings.slice(0, 5).map((w, i) => (
+                          <li key={i}>{w}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <div style={{ color: "#15803d" }}>
+                      {tr("Nem található nyílt titok (ecc_shield OK).", "No exposed secrets found (ecc_shield OK).")}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  disabled={importBusy || !importPath.trim()}
+                  onClick={async () => {
+                    setImportBusy(true);
+                    setImportError("");
+                    try {
+                      const prev = await api.runProjectImportWizard({
+                        local_path: importPath.trim(),
+                        project_name: importName.trim(),
+                        is_private: importPrivate,
+                        dry_run: true,
+                      });
+                      setImportPreview(prev);
+                    } catch (e) {
+                      setImportError(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setImportBusy(false);
+                    }
+                  }}
+                >
+                  {tr("Előnézet & vizsgálat", "Preview & Scan")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm primary"
+                  disabled={importBusy || !importPath.trim() || !importPreview}
+                  onClick={async () => {
+                    setImportBusy(true);
+                    setImportError("");
+                    try {
+                      const res = await api.runProjectImportWizard({
+                        local_path: importPath.trim(),
+                        project_name: importName.trim(),
+                        is_private: importPrivate,
+                        dry_run: false,
+                      });
+                      setShowImportWizard(false);
+                      setImportPreview(null);
+                      setImportPath("");
+                      setImportName("");
+                      await loadAll();
+                      onShowToast(
+                        trf("Projekt importálva: {0}", "Project imported: {0}", [
+                          res.project?.name || res.project_name,
+                        ])
+                      );
+                    } catch (e) {
+                      setImportError(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setImportBusy(false);
+                    }
+                  }}
+                >
+                  {tr("Projekt létrehozása", "Create Project")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

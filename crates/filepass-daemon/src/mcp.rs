@@ -1442,6 +1442,7 @@ async fn execute_tool(
                             required_files: deliverables.clone(),
                             require_all_checklist_done: false,
                             run_ecc_shield: true,
+                            require_human_test_approval: false,
                         },
                     )
                     .await?;

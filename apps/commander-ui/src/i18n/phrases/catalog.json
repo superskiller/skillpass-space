@@ -415,6 +415,10 @@
     "{0} fájl • {1} ms",
     "Core UI"
   ],
+  "{0} files scanned": [
+    "{0} fájl vizsgálva",
+    "ProjectPass"
+  ],
   "{0} free": [
     "{0} szabad",
     "Core UI"
@@ -554,6 +558,10 @@
   "{0} secret": [
     "{0} titok",
     "Core UI"
+  ],
+  "{0} secret warnings (ecc_shield):": [
+    "{0} titok-figyelmeztetés (ecc_shield):",
+    "ProjectPass"
   ],
   "{0} session/log": [
     "{0} munkamenet/napló",
@@ -1207,6 +1215,10 @@
     "0 Ft SkillPass Digital ID (PAdES), Adobe Sign, DÁP/QTSP, PDF szerkesztő & ProjectPass Kanban",
     "Core UI"
   ],
+  "0-GPU pause released.": [
+    "0-GPU szünet felszabadítva.",
+    "QueuePass"
+  ],
   "1 Copy (At Risk)": [
     "1 példány (Veszélyben)",
     "Core UI"
@@ -1651,6 +1663,10 @@
     "6 óra",
     "AutoPass"
   ],
+  "6-step wizard: folder scan, ecc_shield secret check, private-by-default gate, and starter [Epic] card.": [
+    "6 lépéses varázsló: mappa szkennelés, ecc_shield titok-ellenőrzés, privát alapértelmezés és kezdő [Epic] kártya.",
+    "ProjectPass"
+  ],
   "6. Does NISPass auto-submit to authorities?": [
     "6. Automatikusan küld-e a NISPass hatósági bejelentést?",
     "Core UI"
@@ -1862,6 +1878,10 @@
   "Active Mode": [
     "Aktív mód",
     "DrivePass"
+  ],
+  "Active model:": [
+    "Aktív modell:",
+    "QueuePass"
   ],
   "Active now ✓": [
     "Aktív nyelv ✓",
@@ -2879,6 +2899,14 @@
     "Méz",
     "NotesPass"
   ],
+  "Amend": [
+    "Módosítás",
+    "TalkPass & AI"
+  ],
+  "Amended: #{0}": [
+    "Hozzáírva: #{0}",
+    "TalkPass & AI"
+  ],
   "An AI voice assistant has joined this call.": [
     "AI hangasszisztens csatlakozott a beszélgetéshez.",
     "TalkPass & AI"
@@ -3326,6 +3354,10 @@
   "Assigned Machines": [
     "Hozzárendelt gépek",
     "ContactsPass"
+  ],
+  "Assigned to @{0}: #{1}": [
+    "Kiosztva @{0} részére: #{1}",
+    "TalkPass & AI"
   ],
   "Assignee": [
     "Felelős",
@@ -4010,6 +4042,10 @@
   "Books": [
     "Kiadványok",
     "SpaceDeck & Store"
+  ],
+  "Boost Priority": [
+    "Prioritás emelése",
+    "QueuePass"
   ],
   "Bootcamp": [
     "Képzés & Cikkek",
@@ -6387,6 +6423,10 @@
     "Passport létrehozása",
     "Core UI"
   ],
+  "Create Project": [
+    "Projekt létrehozása",
+    "ProjectPass"
+  ],
   "Create project + add task": [
     "Projekt létrehozása + feladat felvétele",
     "Core UI"
@@ -7018,6 +7058,10 @@
   "Default task view": [
     "Alapértelmezett feladat nézet",
     "Settings & Auth"
+  ],
+  "Defaults to folder name": [
+    "Üresen a mappa neve lesz",
+    "ProjectPass"
   ],
   "Delete": [
     "Törlés",
@@ -9311,6 +9355,10 @@
     "Nem sikerült menteni a munkatér módosításait.",
     "Core UI"
   ],
+  "Failure → New Card": [
+    "Hiba → Új kártya",
+    "Core UI"
+  ],
   "Fal.ai (Flux / Kling Video / Whisper)": [
     "Fal.ai (Flux / Kling Videó / Whisper)",
     "AgentPass"
@@ -9735,6 +9783,10 @@
     "Ablakhoz igazít",
     "EditPass"
   ],
+  "Fix verification failure": [
+    "Hiba javítása — ellenőrzés sikertelen",
+    "Core UI"
+  ],
   "Fixed loopback port (empty = auto)": [
     "Fix loopback port (üres = automatikus)",
     "Core UI"
@@ -9990,6 +10042,10 @@
   "Free machine RAM / disk space (RAM: {{ram_pct}}%, Disk: {{free_pct}}%)": [
     "Gép tárhely / RAM felszabadítása (RAM: {{ram_pct}}%, Lemez: {{free_pct}}%)",
     "AutoPass"
+  ],
+  "Free RAM: {0} / {1} MB": [
+    "Szabad RAM: {0} / {1} MB",
+    "QueuePass"
   ],
   "Free space: {0} · Reclaimable update cache: {1}. Free up at least ~250 MB for a safe update.": [
     "Szabad tárhely: {0} · Tisztítható frissítési gyorsítótár: {1}. Szabadíts fel legalább ~250 MB helyet a biztonságos frissítéshez.",
@@ -10535,6 +10591,10 @@
     "Útmutató",
     "Core UI"
   ],
+  "Handed off to @{0}.": [
+    "Átadva @{0} részére.",
+    "TalkPass & AI"
+  ],
   "Handoff": [
     "Átadás",
     "Core UI"
@@ -10907,6 +10967,10 @@
     "Emberi Jóváhagyási Sor (Human-in-the-Loop)",
     "AgentPass"
   ],
+  "Human decisions only": [
+    "Csak emberi döntések",
+    "TalkPass & AI"
+  ],
   "Human Escalation Rule": [
     "Emberi eszkalációs szabály",
     "AgentPass"
@@ -11054,6 +11118,10 @@
   "Immediately dispatches shards to available P2P / Enclave workers on submit.": [
     "A köteg kiosztásra kerül a szabad P2P / Enklávé munkagép(ek)re a mentés pillanatában.",
     "QueuePass"
+  ],
+  "Import": [
+    "Import",
+    "ProjectPass"
   ],
   "Import (Gated by AgentShield)": [
     "Importálás (AgentShield ellenőrzéssel)",
@@ -11834,6 +11902,10 @@
   "KSH Statistical Code": [
     "KSH statisztikai számjel",
     "Core UI"
+  ],
+  "L-MOD-6: P3/P4, D3/NDA, local_only, and sector:* jobs strictly run on own_machines (trust_tier <= 1).": [
+    "L-MOD-6: P3/P4, D3/NDA, local_only és ágazati feladatok kizárólag saját gépen (trust_tier <= 1) futhatnak.",
+    "QueuePass"
   ],
   "Label": [
     "Címke (pl. Piros Samsung T7)",
@@ -12667,6 +12739,10 @@
     "Helyi profil",
     "TalkPass & AI"
   ],
+  "Local project folder path": [
+    "Helyi projekt mappa útvonala",
+    "ProjectPass"
+  ],
   "Local ReAct · 0-GPU Pause": [
     "Local ReAct · 0-GPU Pause",
     "Core UI"
@@ -12726,6 +12802,10 @@
   "Local Vision LLM (for images)": [
     "Lokális Vision modell (képekhez)",
     "Core UI"
+  ],
+  "Local VRAM Scheduler (P0–P3)": [
+    "Lokális VRAM Ütemező (P0–P3)",
+    "QueuePass"
   ],
   "Local-only measurement": [
     "Csak lokális mérés",
@@ -14055,6 +14135,10 @@
     "Új ág",
     "AutoPass"
   ],
+  "New bug card created on board.": [
+    "Új hiba-kártya létrehozva a táblán.",
+    "Core UI"
+  ],
   "New ClipPass item created.": [
     "Új ClipPass elem létrehozva.",
     "ClipPass"
@@ -14551,6 +14635,10 @@
     "Még nincs munkatárs vagy tulajdonos az organigramban. Vedd fel az első vezetőt vagy munkatársat a fenti '+ Munkatárs' gombbal!",
     "OrganigramPass"
   ],
+  "No exposed secrets found (ecc_shield OK).": [
+    "Nem található nyílt titok (ecc_shield OK).",
+    "ProjectPass"
+  ],
   "No external supplier companies registered yet.": [
     "Még nincs felvett külső beszállító cég.",
     "OrganigramPass"
@@ -14703,6 +14791,10 @@
     "Nincs a szűrésnek megfelelő kifejezés.",
     "Settings & Auth"
   ],
+  "No matching escalation/task found.": [
+    "Nem található ilyen eszkaláció/feladat.",
+    "TalkPass & AI"
+  ],
   "No matching FAQ entries": [
     "Nincs találat a keresésre",
     "Core UI"
@@ -14818,6 +14910,10 @@
   "No process is holding this file open.": [
     "Egyetlen folyamat sem zárolja a fájlt.",
     "Core UI"
+  ],
+  "No project available for slash command.": [
+    "Nincs kiválasztott projekt a parancshoz.",
+    "TalkPass & AI"
   ],
   "No project linked": [
     "Nincs projekt társítva",
@@ -16523,6 +16619,10 @@
     "Szünet",
     "AutoPass"
   ],
+  "Pause (0-GPU)": [
+    "Szüneteltetés",
+    "QueuePass"
+  ],
   "Pause Agent": [
     "Agent azonnali megállítása",
     "AgentPass"
@@ -17151,6 +17251,10 @@
     "Megtekintés",
     "EditPass"
   ],
+  "Preview & Scan": [
+    "Előnézet & vizsgálat",
+    "ProjectPass"
+  ],
   "Preview & Transfer": [
     "Előnézet & Átvitel",
     "Core UI"
@@ -17239,6 +17343,10 @@
     "Prioritás",
     "NotesPass"
   ],
+  "Priority boosted to P0.": [
+    "Prioritás P0-ra emelve.",
+    "QueuePass"
+  ],
   "Privacy": [
     "Adatvédelem",
     "Settings & Auth"
@@ -17290,6 +17398,10 @@
   "Private (only me)": [
     "Privát (csak én)",
     "ClipPass"
+  ],
+  "Private by default (safety gate)": [
+    "Privát alapértelmezés (L-MOD biztonsági kapu)",
+    "ProjectPass"
   ],
   "Private chat": [
     "Privát beszélgetés",
@@ -17415,6 +17527,14 @@
     "Projekt ID",
     "Core UI"
   ],
+  "Project Import (Zero-to-Kanban)": [
+    "Projekt Import (Zero-to-Kanban)",
+    "ProjectPass"
+  ],
+  "Project imported: {0}": [
+    "Projekt importálva: {0}",
+    "ProjectPass"
+  ],
   "Project instinct saved": [
     "Projekt ösztön elmentve",
     "Core UI"
@@ -17426,6 +17546,10 @@
   "Project link": [
     "Projekt kapcsolat / váltás",
     "NotesPass"
+  ],
+  "Project name (optional)": [
+    "Projekt neve (opcionális)",
+    "ProjectPass"
   ],
   "Project name...": [
     "Új projekt neve...",
@@ -18043,6 +18167,14 @@
     "Indoklás / Megjegyzés",
     "Core UI"
   ],
+  "Reassign": [
+    "Átadás",
+    "Core UI"
+  ],
+  "Reassign to another person": [
+    "Átadás másik embernek",
+    "Core UI"
+  ],
   "REC {0}s · Stop": [
     "REC {0}s · Állj",
     "ScreenPass"
@@ -18658,6 +18790,14 @@
   "Requires active SkillPass.ID sign-in. Your Mailgun API key is never stored on SkillPass servers.": [
     "Aktív SkillPass.ID belépés szükséges. A Mailgun API kulcsod soha nem tárolódik a SkillPass szerverein.",
     "Core UI"
+  ],
+  "Reroute": [
+    "Átküldés másik gépre",
+    "QueuePass"
+  ],
+  "Rerouted to own machine: {0}": [
+    "Átirányítva másik saját gépre: {0}",
+    "QueuePass"
   ],
   "Rescan": [
     "Újraszkennelés",
@@ -22707,6 +22847,10 @@
     "Cél Telegram Chat / Csoport",
     "Core UI"
   ],
+  "Target user ID or email…": [
+    "Cél felhasználó ID vagy e-mail…",
+    "Core UI"
+  ],
   "target, node_modules (contents)": [
     "target, node_modules (tartalom)",
     "Core UI"
@@ -22727,12 +22871,20 @@
     "Feladat hozzáadva a jegyzethez.",
     "NotesPass"
   ],
+  "Task amended: #{0}": [
+    "Feladat módosítva: #{0}",
+    "TalkPass & AI"
+  ],
   "Task created with attachment.": [
     "Új feladat létrehozva csatolmánnyal.",
     "ProjectPass"
   ],
   "Task created: {0}": [
     "Feladat létrehozva: {0}",
+    "TalkPass & AI"
+  ],
+  "Task created: #{0}": [
+    "Feladat létrehozva: #{0}",
     "TalkPass & AI"
   ],
   "Task created.": [
@@ -22746,6 +22898,10 @@
   "Task Details": [
     "Feladat részletes adatlapja",
     "Core UI"
+  ],
+  "Task ID not found.": [
+    "Nem található ilyen feladat ID.",
+    "TalkPass & AI"
   ],
   "Task list": [
     "Teendőlista",
@@ -23011,6 +23167,10 @@
     "Mérés…",
     "Core UI"
   ],
+  "Tests written — awaiting human approval": [
+    "Tesztek megírva — emberi jóváhagyásra vár",
+    "Core UI"
+  ],
   "text": [
     "szöveg",
     "AutoPass"
@@ -23071,6 +23231,10 @@
     "Hőmérséklet",
     "Core UI"
   ],
+  "Thermal cap: {0}°C OK": [
+    "Hőkorlát: {0}°C OK",
+    "QueuePass"
+  ],
   "Thermal envelope nominal": [
     "Hővédelmi szint optimális",
     "Core UI"
@@ -23078,6 +23242,10 @@
   "Thermal sensor": [
     "Élő hűtési állapot",
     "Core UI"
+  ],
+  "Thermal throttle active": [
+    "Hőmérséklet-korlát aktív",
+    "QueuePass"
   ],
   "Third-party provider notice:": [
     "Külső szolgáltatói kockázati figyelmeztetés:",

@@ -24,7 +24,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api } from "../api/client";
+import {
+  api,
+  type LocalSchedulerStateDto,
+} from "../api/client";
 import { AppIconBadge } from "../utils/appIcons";
 import { useI18n } from "../i18n/I18nContext";
 import type {
@@ -85,6 +88,8 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
   const [expandedShards, setExpandedShards] = useState<Record<string, boolean>>({});
   const [statusFilter, setStatusFilter] = useState<JobStatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [localSched, setLocalSched] = useState<LocalSchedulerStateDto | null>(null);
+  const [schedBusyId, setSchedBusyId] = useState<string | null>(null);
 
   const [showEnclaveForm, setShowEnclaveForm] = useState(false);
   const [encName, setEncName] = useState("");
@@ -110,16 +115,18 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
   const loadAll = useCallback(async () => {
     if (!hasCacheRef.current) setLoading(true);
     try {
-      const [jList, wList, cSum, encList] = await Promise.all([
+      const [jList, wList, cSum, encList, lsState] = await Promise.all([
         api.listQueueJobs(),
         api.listQueueWorkers(),
         api.getSpaceCredits(),
         api.listQueueEnclaves().catch(() => [] as ConfidentialEnclaveDto[]),
+        api.localSchedulerState().catch(() => null),
       ]);
       setJobs(jList);
       setWorkers(wList);
       setCredits(cSum);
       setEnclaves(encList);
+      setLocalSched(lsState);
       hasCacheRef.current = true;
       writeViewCache("queuepass_v1", { jobs: jList, workers: wList, enclaves: encList, credits: cSum });
     } catch (e) {
@@ -369,6 +376,144 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
               </div>
             </div>
           </div>
+
+          {/* S1: Local VRAM-Aware Scheduler (P0..P3 + L-MOD-6) */}
+          {localSched && (
+            <div className="drive-detail-card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
+                  <Cpu size={15} color="#2563eb" />
+                  <strong>{tr("Lokális VRAM Ütemező (P0–P3)", "Local VRAM Scheduler (P0–P3)")}</strong>
+                  <span className="pill-badge">
+                    {trf("Szabad RAM: {0} / {1} MB", "Free RAM: {0} / {1} MB", [
+                      localSched.ram_available_mb,
+                      localSched.ram_total_mb,
+                    ])}
+                  </span>
+                  <span className={`pill-badge ${localSched.thermal_throttled ? "danger" : "ok"}`}>
+                    {localSched.thermal_throttled
+                      ? tr("Hőmérséklet-korlát aktív", "Thermal throttle active")
+                      : trf("Hőkorlát: {0}°C OK", "Thermal cap: {0}°C OK", [localSched.thermal_throttle_celsius])}
+                  </span>
+                </div>
+                {localSched.active_model_id && (
+                  <span className="muted-sm">
+                    {tr("Aktív modell:", "Active model:")} <code>{localSched.active_model_id}</code>
+                  </span>
+                )}
+              </div>
+              <div className="muted-sm" style={{ fontSize: 11.5 }}>
+                {tr(
+                  "L-MOD-6: P3/P4, D3/NDA, local_only és ágazati feladatok kizárólag saját gépen (trust_tier <= 1) futhatnak.",
+                  "L-MOD-6: P3/P4, D3/NDA, local_only, and sector:* jobs strictly run on own_machines (trust_tier <= 1)."
+                )}
+              </div>
+              {localSched.slots.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {localSched.slots.slice(0, 6).map((slot) => (
+                    <div
+                      key={slot.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                        padding: "6px 8px",
+                        border: "1px solid var(--border)",
+                        borderRadius: 8,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
+                        <span className={`pill-badge ${slot.priority_tier === 0 ? "primary" : ""}`}>
+                          {`P${slot.priority_tier}`}
+                        </span>
+                        <code style={{ fontSize: 12 }}>{slot.model_id}</code>
+                        <span className="muted-sm">
+                          {`ctx=${slot.num_ctx} · ${slot.est_vram_mb} MB · ${slot.node_id} · ${slot.state}`}
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                        {slot.priority_tier > 0 && (
+                          <button
+                            type="button"
+                            className="btn-xs"
+                            disabled={schedBusyId === slot.id}
+                            onClick={async () => {
+                              setSchedBusyId(slot.id);
+                              try {
+                                await api.boostLocalSlot(slot.id);
+                                setLocalSched(await api.localSchedulerState());
+                                onShowToast(tr("Prioritás P0-ra emelve.", "Priority boosted to P0."));
+                              } catch (e) {
+                                onShowToast(String(e));
+                              } finally {
+                                setSchedBusyId(null);
+                              }
+                            }}
+                          >
+                            {tr("Prioritás emelése", "Boost Priority")}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-xs"
+                          disabled={schedBusyId === slot.id}
+                          onClick={async () => {
+                            setSchedBusyId(slot.id);
+                            try {
+                              const ownCandidate = workers.find(
+                                (w) =>
+                                  w.online &&
+                                  w.kind !== "space_community" &&
+                                  ((w as { trust_tier?: number }).trust_tier ?? 0) <= 1 &&
+                                  w.id !== slot.node_id
+                              );
+                              const targetNode = ownCandidate?.id || "local-backup";
+                              await api.rerouteLocalSlot(slot.id, targetNode, 0);
+                              setLocalSched(await api.localSchedulerState());
+                              onShowToast(
+                                trf("Átirányítva másik saját gépre: {0}", "Rerouted to own machine: {0}", [
+                                  ownCandidate?.name || targetNode,
+                                ])
+                              );
+                            } catch (e) {
+                              onShowToast(String(e));
+                            } finally {
+                              setSchedBusyId(null);
+                            }
+                          }}
+                        >
+                          {tr("Átküldés másik gépre", "Reroute")}
+                        </button>
+                        {slot.state !== "released_pause" && slot.state !== "completed" && (
+                          <button
+                            type="button"
+                            className="btn-xs"
+                            disabled={schedBusyId === slot.id}
+                            onClick={async () => {
+                              setSchedBusyId(slot.id);
+                              try {
+                                await api.releaseLocalSlotPause(slot.id);
+                                setLocalSched(await api.localSchedulerState());
+                                onShowToast(tr("0-GPU szünet felszabadítva.", "0-GPU pause released."));
+                              } catch (e) {
+                                onShowToast(String(e));
+                              } finally {
+                                setSchedBusyId(null);
+                              }
+                            }}
+                          >
+                            {tr("Szüneteltetés", "Pause (0-GPU)")}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Search, Filter Pills & Bulk Controls */}
           <div className="queue-filter-bar">

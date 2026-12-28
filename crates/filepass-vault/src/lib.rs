@@ -26,9 +26,11 @@ pub mod ecc;
 pub mod gov;
 pub mod gov_ext;
 pub mod harness;
+pub mod swarm_s1;
 pub use ecc::*;
 pub use gov_ext::*;
 pub use harness::*;
+pub use swarm_s1::*;
 
 use anyhow::{Context, Result, bail};
 use argon2::Argon2;

@@ -48,6 +48,8 @@ pub(crate) mod compat_bridge;
 pub(crate) mod connect;
 pub(crate) mod contacts_crm;
 pub mod diagnostics;
+pub(crate) mod local_scheduler;
+pub(crate) mod swarm_m5;
 pub(crate) mod ecc_memory;
 pub(crate) mod ecc_shield;
 pub(crate) mod gov;
@@ -1948,6 +1950,69 @@ fn build_router_and_state(
         .route("/api/queue/jobs/{id}/execute", post(suite::queue_jobs_execute_handler))
         .route("/api/queue/jobs/{id}/pause", post(suite::queue_jobs_pause_handler))
         .route("/api/queue/jobs/{id}/resume", post(suite::queue_jobs_resume_handler))
+        // S1: QueuePass VRAM-aware local compute scheduler (P0..P3 + L-MOD-6)
+        .route(
+            "/api/queue/local-scheduler/state",
+            get(local_scheduler::local_scheduler_state_handler),
+        )
+        .route(
+            "/api/queue/local-scheduler/enqueue",
+            post(local_scheduler::local_scheduler_enqueue_handler),
+        )
+        .route(
+            "/api/queue/local-scheduler/{id}/boost",
+            post(local_scheduler::local_scheduler_boost_handler),
+        )
+        .route(
+            "/api/queue/local-scheduler/{id}/reroute",
+            post(local_scheduler::local_scheduler_reroute_handler),
+        )
+        .route(
+            "/api/queue/local-scheduler/{id}/release-pause",
+            post(local_scheduler::local_scheduler_release_pause_handler),
+        )
+        // S1: TalkPass <-> ProjectPass Swarm M5 (1-click task/amend, human reassign, 3-step delivery, AI-only ratings, Lane Lease, Project Import)
+        .route(
+            "/api/v1/talk/messages/{mid}/create-task",
+            post(swarm_m5::talk_message_create_task_handler),
+        )
+        .route(
+            "/api/v1/talk/messages/{mid}/amend-task/{tid}",
+            post(swarm_m5::talk_message_amend_task_handler),
+        )
+        .route(
+            "/api/v1/escalations/{eid}/reassign-human",
+            post(swarm_m5::escalation_reassign_human_handler),
+        )
+        .route(
+            "/api/v1/talk/deliveries",
+            post(swarm_m5::talk_delivery_create_handler),
+        )
+        .route(
+            "/api/v1/talk/deliveries/{id}/ack",
+            post(swarm_m5::talk_delivery_ack_handler),
+        )
+        .route(
+            "/api/v1/talk/deliveries/{id}/complete",
+            post(swarm_m5::talk_delivery_complete_handler),
+        )
+        .route(
+            "/api/v1/agents/ratings",
+            get(swarm_m5::agent_ratings_list_handler)
+                .post(swarm_m5::agent_ratings_record_handler),
+        )
+        .route(
+            "/api/v1/lanes/heartbeat",
+            post(swarm_m5::lane_heartbeat_handler),
+        )
+        .route(
+            "/api/v1/lanes/sweep",
+            post(swarm_m5::lane_sweep_handler),
+        )
+        .route(
+            "/api/v1/projects/import-wizard",
+            post(swarm_m5::project_import_wizard_handler),
+        )
         .route("/api/queue/jobs/{id}/retry", post(suite::queue_jobs_retry_handler))
         .route(
             "/api/queue/jobs/{id}/shards/{shard_id}/complete",
@@ -16679,6 +16744,7 @@ mod tests {
             required_files: vec![],
             require_all_checklist_done: false,
             run_ecc_shield: false,
+            require_human_test_approval: false,
         };
 
         let out1 = harness_runners::dod_verifier::run_dod_and_handle_strikes(
@@ -16867,6 +16933,7 @@ mod tests {
                 required_files: vec!["result.json".into()],
                 require_all_checklist_done: false,
                 run_ecc_shield: true,
+                require_human_test_approval: false,
             },
         )
         .await

@@ -339,3 +339,49 @@ export async function analyzeTalkIntent(
     usedTfModel,
   };
 }
+
+export type TalkSlashCommand =
+  | { kind: "task"; title: string; assignee: string }
+  | { kind: "edit"; taskId: string; text: string }
+  | { kind: "assign"; taskId: string; agent: string }
+  | { kind: "handoff"; taskId: string; person: string };
+
+/**
+ * Deterministic slash-command parser for TalkPass <-> ProjectPass Swarm M5 (S1).
+ * Supports:
+ * - `/task <title> [@Agent]`
+ * - `/edit #<id> <text>`
+ * - `/assign #<id> @<Agent>`
+ * - `/handoff #<id> @<Person>`
+ */
+export function parseTalkSlashCommand(raw: string): TalkSlashCommand | null {
+  const s = raw.trim();
+  if (!s.startsWith("/")) return null;
+
+  const mTask = /^\/task\s+(.+)$/i.exec(s);
+  if (mTask) {
+    const rest = mTask[1].trim();
+    const assigneeMatch = /@([\p{L}\p{N}._-]{2,48})\s*$/u.exec(rest);
+    const assignee = assigneeMatch ? assigneeMatch[1] : "";
+    const title = assigneeMatch ? rest.slice(0, assigneeMatch.index).trim() : rest;
+    if (!title) return null;
+    return { kind: "task", title, assignee };
+  }
+
+  const mEdit = /^\/edit\s+#?([\w-]{2,64})\s+(.+)$/i.exec(s);
+  if (mEdit) {
+    return { kind: "edit", taskId: mEdit[1], text: mEdit[2].trim() };
+  }
+
+  const mAssign = /^\/assign\s+#?([\w-]{2,64})\s+@?([\p{L}\p{N}._-]{2,48})$/iu.exec(s);
+  if (mAssign) {
+    return { kind: "assign", taskId: mAssign[1], agent: mAssign[2] };
+  }
+
+  const mHandoff = /^\/handoff\s+#?([\w-]{2,64})\s+@?([\p{L}\p{N}._-]{2,48})$/iu.exec(s);
+  if (mHandoff) {
+    return { kind: "handoff", taskId: mHandoff[1], person: mHandoff[2] };
+  }
+
+  return null;
+}
