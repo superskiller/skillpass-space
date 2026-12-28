@@ -4,6 +4,14 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.58.2] - 2026-12-28
+
+### Final Canonical Module Slugs & `legacy_slugs` Backward-Compatibility Aliases (`MSG-20261228-034-APP`)
+- Updated `COMPANION_CATALOG`, `module_manager.rs`, and `gov_connector.rs` to the 10 canonical repo/module slugs: `ai-creative-agency`, `vpe`, `sqe`, `cjm`, `cmn`, `aisentinel`, `smm`, `aibuilder`, `aibizdev`, `governance`.
+- Added `legacy_slugs` alias resolution (`bizdevpass→aibizdev`, `govpass→governance`, `vpe-studio→vpe`, `cmn-studio→cmn`, `aibuilder-studio→aibuilder`, `cjm-guru→cjm`, `everengine→ai-creative-agency`, `squeezy-smm→smm`) so existing installations remain 100% compatible.
+
+---
+
 ## [2.58.1] - 2026-12-28
 
 ### Security Hotfix (`MSG-20261228-023-SECURITY` — All 3 `P3` Audit Findings Fixed)

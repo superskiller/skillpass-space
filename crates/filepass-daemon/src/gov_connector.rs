@@ -73,7 +73,8 @@ pub fn evaluate_base_safety_floor(
 pub async fn gov_connector_status_handler() -> Response {
     let base = shell_config_dir();
     let cfg = load_gov_connector_config(&base);
-    let installed = base.join("suite-apps").join("govpass.json").exists();
+    let installed = base.join("suite-apps").join("governance.json").exists()
+        || base.join("suite-apps").join("govpass.json").exists();
     Json(json!({
         "govpass_installed": installed,
         "govpass_connected": !cfg.companion_url.trim().is_empty(),

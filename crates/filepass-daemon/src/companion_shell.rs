@@ -93,6 +93,7 @@ pub(crate) fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<
 #[derive(Debug, Clone, Copy)]
 struct CompanionSpec {
     slug: &'static str,
+    legacy_slugs: &'static [&'static str],
     app_id: &'static str,
     name: &'static str,
     short_name: &'static str,
@@ -108,7 +109,8 @@ struct CompanionSpec {
 
 const COMPANION_CATALOG: &[CompanionSpec] = &[
     CompanionSpec {
-        slug: "everengine",
+        slug: "ai-creative-agency",
+        legacy_slugs: &["everengine"],
         app_id: "space.skillpass.everengine",
         name: "EverEngine AI Creative Agency",
         short_name: "EverEngine",
@@ -117,12 +119,13 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
         accent: "#2563eb",
         mac_bundle: "EverEngine Creative Agency.app",
         win_exe: "EverEngine Creative Agency.exe",
-        linux_bin: "everengine",
+        linux_bin: "ai-creative-agency",
         machine_bound: true,
         capabilities: &["agency", "kb", "flywheel", "workflows", "projects"],
     },
     CompanionSpec {
-        slug: "vpe-studio",
+        slug: "vpe",
+        legacy_slugs: &["vpe-studio"],
         app_id: "space.skillpass.vpe",
         name: "VPE Studio",
         short_name: "VPE Studio",
@@ -131,12 +134,13 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
         accent: "#0284c7",
         mac_bundle: "VPE Studio.app",
         win_exe: "VPE Studio.exe",
-        linux_bin: "vpe-studio",
+        linux_bin: "vpe",
         machine_bound: true,
         capabilities: &["video", "signage", "render", "datasets"],
     },
     CompanionSpec {
         slug: "sqe",
+        legacy_slugs: &[],
         app_id: "space.skillpass.sqe",
         name: "SQE (Squeezy Engine)",
         short_name: "SQE",
@@ -145,12 +149,13 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
         accent: "#4f46e5",
         mac_bundle: "Squeezy Engine.app",
         win_exe: "Squeezy Engine.exe",
-        linux_bin: "squeezy-engine",
+        linux_bin: "sqe",
         machine_bound: true,
         capabilities: &["icp", "research", "prospecting", "outreach", "mcp"],
     },
     CompanionSpec {
-        slug: "cjm-guru",
+        slug: "cjm",
+        legacy_slugs: &["cjm-guru"],
         app_id: "space.skillpass.cjm",
         name: "CJM.Guru",
         short_name: "CJM.Guru",
@@ -159,12 +164,13 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
         accent: "#7c3aed",
         mac_bundle: "CJM.Guru.app",
         win_exe: "CJM.Guru.exe",
-        linux_bin: "cjm-guru",
+        linux_bin: "cjm",
         machine_bound: true,
         capabilities: &["cjm", "crm", "scoring", "simulator"],
     },
     CompanionSpec {
-        slug: "cmn-studio",
+        slug: "cmn",
+        legacy_slugs: &["cmn-studio"],
         app_id: "space.skillpass.cmn",
         name: "CMN Studio",
         short_name: "CMN Studio",
@@ -173,12 +179,13 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
         accent: "#059669",
         mac_bundle: "CMN Studio.app",
         win_exe: "CMN Studio.exe",
-        linux_bin: "cmn-studio",
+        linux_bin: "cmn",
         machine_bound: true,
         capabilities: &["ads", "publishers", "credits", "monitorcat"],
     },
     CompanionSpec {
         slug: "aisentinel",
+        legacy_slugs: &[],
         app_id: "space.skillpass.aisentinel",
         name: "AI Sentinel",
         short_name: "AI Sentinel",
@@ -187,12 +194,13 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
         accent: "#dc2626",
         mac_bundle: "AI Sentinel.app",
         win_exe: "AI Sentinel.exe",
-        linux_bin: "ai-sentinel",
+        linux_bin: "aisentinel",
         machine_bound: true,
         capabilities: &["security", "aiops", "patch", "cleaner", "audit"],
     },
     CompanionSpec {
         slug: "smm",
+        legacy_slugs: &["squeezy-smm"],
         app_id: "space.skillpass.squeezy.smm",
         name: "SMM",
         short_name: "SMM",
@@ -207,6 +215,7 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
     },
     CompanionSpec {
         slug: "aibuilder",
+        legacy_slugs: &["aibuilder-studio"],
         app_id: "space.skillpass.aibuilder",
         name: "AI Builder Studio",
         short_name: "AI Builder Studio",
@@ -215,45 +224,61 @@ const COMPANION_CATALOG: &[CompanionSpec] = &[
         accent: "#0d9488",
         mac_bundle: "AIBuilder Studio.app",
         win_exe: "AIBuilder Studio.exe",
-        linux_bin: "aibuilder-studio",
+        linux_bin: "aibuilder",
         machine_bound: true,
         capabilities: &["webbuilder", "puck", "deploy", "mcp"],
     },
     CompanionSpec {
-        slug: "bizdevpass",
-        app_id: "space.skillpass.bizdev",
-        name: "AI BizDevPass",
-        short_name: "BizDevPass",
+        slug: "aibizdev",
+        legacy_slugs: &["bizdevpass"],
+        app_id: "space.skillpass.aibizdev",
+        name: "AI BizDev",
+        short_name: "AI BizDev",
         tagline_hu: "Vezetői irányítópult & 60 eszköz (L-MOD-3)",
         tagline_en: "Executive Command Center & 60 tools (L-MOD-3)",
         accent: "#0284c7",
-        mac_bundle: "BizDevPass.app",
-        win_exe: "BizDevPass.exe",
-        linux_bin: "bizdevpass",
+        mac_bundle: "AI BizDev.app",
+        win_exe: "AI BizDev.exe",
+        linux_bin: "aibizdev",
         machine_bound: true,
         capabilities: &["bizdev", "strategy", "okr", "frameworks"],
     },
     CompanionSpec {
-        slug: "govpass",
-        app_id: "space.skillpass.govpass",
-        name: "GovernancePass",
-        short_name: "GovPass",
+        slug: "governance",
+        legacy_slugs: &["govpass"],
+        app_id: "space.skillpass.governance",
+        name: "Governance",
+        short_name: "Governance",
         tagline_hu: "AI Governance, NIS2, ISO & AI-Érettség",
         tagline_en: "AI Governance, NIS2, ISO & AI Readiness",
         accent: "#0f766e",
-        mac_bundle: "GovernancePass.app",
-        win_exe: "GovernancePass.exe",
-        linux_bin: "govpass",
+        mac_bundle: "Governance.app",
+        win_exe: "Governance.exe",
+        linux_bin: "governance",
         machine_bound: true,
         capabilities: &["governance", "aiact", "nis2", "iso42001", "aiaudit"],
     },
 ];
 
+pub(crate) fn canonical_companion_slug(slug: &str) -> String {
+    let clean = slug.trim().to_ascii_lowercase();
+    if let Some(spec) = COMPANION_CATALOG
+        .iter()
+        .find(|s| s.slug == clean || s.legacy_slugs.contains(&clean.as_str()))
+    {
+        spec.slug.to_string()
+    } else {
+        clean
+    }
+}
+
 fn find_spec(slug: &str) -> Option<&'static CompanionSpec> {
     let clean = slug.trim().to_ascii_lowercase();
-    COMPANION_CATALOG
-        .iter()
-        .find(|s| s.slug == clean || s.app_id == clean)
+    COMPANION_CATALOG.iter().find(|s| {
+        s.slug == clean
+            || s.app_id == clean
+            || s.legacy_slugs.contains(&clean.as_str())
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1625,21 +1650,35 @@ mod tests {
     }
 
     #[test]
-    fn companion_catalog_contains_all_ten_apps() {
+    fn companion_catalog_contains_all_ten_apps_and_legacy_aliases() {
         assert_eq!(COMPANION_CATALOG.len(), 10);
         for slug in [
-            "everengine",
-            "vpe-studio",
+            "ai-creative-agency",
+            "vpe",
             "sqe",
-            "cjm-guru",
-            "cmn-studio",
+            "cjm",
+            "cmn",
             "aisentinel",
             "smm",
             "aibuilder",
-            "bizdevpass",
-            "govpass",
+            "aibizdev",
+            "governance",
         ] {
             assert!(find_spec(slug).is_some(), "Missing companion app: {slug}");
+        }
+        // Verify all 8 legacy aliases resolve seamlessly
+        for (legacy, canonical) in [
+            ("bizdevpass", "aibizdev"),
+            ("govpass", "governance"),
+            ("vpe-studio", "vpe"),
+            ("cmn-studio", "cmn"),
+            ("aibuilder-studio", "aibuilder"),
+            ("cjm-guru", "cjm"),
+            ("everengine", "ai-creative-agency"),
+            ("squeezy-smm", "smm"),
+        ] {
+            assert_eq!(canonical_companion_slug(legacy), canonical);
+            assert_eq!(find_spec(legacy).unwrap().slug, canonical);
         }
     }
 

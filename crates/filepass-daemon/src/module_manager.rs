@@ -125,22 +125,23 @@ pub fn load_catalog_cache(base: &Path) -> Option<ModuleCatalogCache> {
 
 pub fn builtin_ten_modules(base: &Path) -> Vec<ModuleCatalogEntryDto> {
     let suite_dir = base.join("suite-apps");
-    let entries: &[(&str, &str, &str, &str, &str)] = &[
-        ("everengine", "space.skillpass.everengine", "EverEngine AI Creative Agency", "5-fázisú Lean Marketing OS & AI OS", "5-Phase Lean Marketing OS & AI OS"),
-        ("vpe-studio", "space.skillpass.vpe", "VPE Studio", "Videó perszonalizáció & Signage", "Video Personalization & Signage"),
-        ("sqe", "space.skillpass.sqe", "SQE (Squeezy Engine)", "Ügyfélépítési folyamat & MCP szervező", "Customer Acquisition Engine & MCP"),
-        ("cjm-guru", "space.skillpass.cjm", "CJM.Guru", "Ügyfélút, scoring & szimulátor", "Customer Journey, Scoring & Simulator"),
-        ("cmn-studio", "space.skillpass.cmn", "CMN Studio", "Hirdetési hálózat, kredit & audit", "Ad Network, Credits & Audit"),
-        ("aisentinel", "space.skillpass.aisentinel", "AI Sentinel", "Biztonság, AIOps, patch & audit", "Security, AIOps, Patch & Audit"),
-        ("smm", "space.skillpass.squeezy.smm", "SMM", "Social Media naptár, inbox & hirdetések", "Social Media Calendar, Inbox & Ads"),
-        ("aibuilder", "space.skillpass.aibuilder", "AI Builder Studio", "Tiszta kódú weboldalkészítő & MCP", "Clean-Code Web Builder & MCP"),
-        ("bizdevpass", "space.skillpass.bizdev", "AI BizDevPass", "Vezetői irányítópult & 60 eszköz (L-MOD-3)", "Executive Command Center & 60 tools (L-MOD-3)"),
-        ("govpass", "space.skillpass.govpass", "GovernancePass", "AI Governance, NIS2, ISO & AI-Érettség", "AI Governance, NIS2, ISO & AI Readiness"),
+    let entries: &[(&str, &[&str], &str, &str, &str, &str)] = &[
+        ("ai-creative-agency", &["everengine"], "space.skillpass.everengine", "EverEngine AI Creative Agency", "5-fázisú Lean Marketing OS & AI OS", "5-Phase Lean Marketing OS & AI OS"),
+        ("vpe", &["vpe-studio"], "space.skillpass.vpe", "VPE Studio", "Videó perszonalizáció & Signage", "Video Personalization & Signage"),
+        ("sqe", &[], "space.skillpass.sqe", "SQE (Squeezy Engine)", "Ügyfélépítési folyamat & MCP szervező", "Customer Acquisition Engine & MCP"),
+        ("cjm", &["cjm-guru"], "space.skillpass.cjm", "CJM.Guru", "Ügyfélút, scoring & szimulátor", "Customer Journey, Scoring & Simulator"),
+        ("cmn", &["cmn-studio"], "space.skillpass.cmn", "CMN Studio", "Hirdetési hálózat, kredit & audit", "Ad Network, Credits & Audit"),
+        ("aisentinel", &[], "space.skillpass.aisentinel", "AI Sentinel", "Biztonság, AIOps, patch & audit", "Security, AIOps, Patch & Audit"),
+        ("smm", &["squeezy-smm"], "space.skillpass.squeezy.smm", "SMM", "Social Media naptár, inbox & hirdetések", "Social Media Calendar, Inbox & Ads"),
+        ("aibuilder", &["aibuilder-studio"], "space.skillpass.aibuilder", "AI Builder Studio", "Tiszta kódú weboldalkészítő & MCP", "Clean-Code Web Builder & MCP"),
+        ("aibizdev", &["bizdevpass"], "space.skillpass.aibizdev", "AI BizDev", "Vezetői irányítópult & 60 eszköz (L-MOD-3)", "Executive Command Center & 60 tools (L-MOD-3)"),
+        ("governance", &["govpass"], "space.skillpass.governance", "Governance", "AI Governance, NIS2, ISO & AI-Érettség", "AI Governance, NIS2, ISO & AI Readiness"),
     ];
     entries
         .iter()
-        .map(|(slug, app_id, name, th, te)| {
-            let installed = suite_dir.join(format!("{slug}.json")).exists();
+        .map(|(slug, legacy, app_id, name, th, te)| {
+            let installed = suite_dir.join(format!("{slug}.json")).exists()
+                || legacy.iter().any(|l| suite_dir.join(format!("{l}.json")).exists());
             ModuleCatalogEntryDto {
                 slug: (*slug).into(),
                 app_id: (*app_id).into(),
