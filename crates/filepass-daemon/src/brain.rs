@@ -4,7 +4,6 @@
 //! - Anonymized Full-Text Search, Role/Agent Scoped Access & Local Rehydration API
 
 use std::fs::{self, File};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use axum::Json;
@@ -132,256 +131,37 @@ fn default_true_b() -> bool {
     true
 }
 
-fn strip_xml_to_lines(xml: &str) -> String {
-    let mut normalized = xml
-        .replace("</w:p>", "\n")
-        .replace("</w:tr>", "\n")
-        .replace("</p>", "\n")
-        .replace("<br/>", "\n")
-        .replace("<br>", "\n")
-        .replace("</t>", " ")
-        .replace("</text:p>", "\n")
-        .replace("</a:p>", "\n")
-        .replace("</si>", "\n");
-    let mut out = String::with_capacity(normalized.len() / 2);
-    let mut in_tag = false;
-    for ch in normalized.drain(..) {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            c if !in_tag => out.push(c),
-            _ => {}
-        }
-    }
-    let decoded = out
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&#39;", "'");
-    decoded
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn format_csv_markdown(raw: &str, delim: char) -> String {
-    let mut lines_out = Vec::new();
-    for (idx, line) in raw.lines().take(120).enumerate() {
-        let cells: Vec<String> = line
-            .split(delim)
-            .map(|c| c.trim().trim_matches('"').replace('|', "\\|"))
-            .collect();
-        if cells.is_empty() {
-            continue;
-        }
-        lines_out.push(format!("| {} |", cells.join(" | ")));
-        if idx == 0 {
-            let sep = cells.iter().map(|_| "---").collect::<Vec<_>>().join(" | ");
-            lines_out.push(format!("| {sep} |"));
-        }
-    }
-    if raw.lines().count() > 120 {
-        lines_out.push("\n_... (csonkolva 120 sor után / truncated after 120 rows)_".into());
-    }
-    lines_out.join("\n")
-}
-
-fn extract_ooxml_text(path: &Path, ext: &str) -> anyhow::Result<String> {
-    let f = File::open(path)?;
-    let mut archive = zip::ZipArchive::new(f)?;
-    let mut parts = Vec::new();
-
-    match ext {
-        "docx" => {
-            if let Ok(entry) = archive.by_name("word/document.xml") {
-                let mut s = String::new();
-                let _ = entry.take(2_500_000).read_to_string(&mut s);
-                let txt = strip_xml_to_lines(&s);
-                if !txt.is_empty() {
-                    parts.push(txt);
-                }
-            }
-        }
-        "xlsx" => {
-            if let Ok(entry) = archive.by_name("xl/sharedStrings.xml") {
-                let mut s = String::new();
-                let _ = entry.take(2_500_000).read_to_string(&mut s);
-                let txt = strip_xml_to_lines(&s);
-                if !txt.is_empty() {
-                    parts.push(txt);
-                }
-            }
-        }
-        "pptx" => {
-            let mut slide_names: Vec<String> = (0..archive.len())
-                .filter_map(|i| archive.by_index(i).ok().map(|e| e.name().to_string()))
-                .filter(|n| n.starts_with("ppt/slides/slide") && n.ends_with(".xml"))
-                .collect();
-            slide_names.sort();
-            for sname in slide_names.into_iter().take(60) {
-                if let Ok(entry) = archive.by_name(&sname) {
-                    let mut s = String::new();
-                    let _ = entry.take(512_000).read_to_string(&mut s);
-                    let txt = strip_xml_to_lines(&s);
-                    if !txt.is_empty() {
-                        parts.push(format!("## {sname}\n{txt}"));
-                    }
-                }
-            }
-        }
-        "odt" | "ods" | "odp" => {
-            if let Ok(entry) = archive.by_name("content.xml") {
-                let mut s = String::new();
-                let _ = entry.take(2_500_000).read_to_string(&mut s);
-                let txt = strip_xml_to_lines(&s);
-                if !txt.is_empty() {
-                    parts.push(txt);
-                }
-            }
-        }
-        _ => {}
-    }
-    Ok(parts.join("\n\n"))
-}
-
-fn extract_pdf_text_lossy(path: &Path) -> anyhow::Result<(String, bool)> {
-    let f = File::open(path)?;
-    let mut bytes = Vec::new();
-    f.take(3_000_000).read_to_end(&mut bytes)?;
-    // Collect readable ASCII/UTF-8 text spans between PDF parentheses `(...)` plus fallback printable runs
-    let mut extracted = String::new();
-    let mut in_paren = false;
-    let mut escaped = false;
-    let mut buf = Vec::new();
-    for &b in &bytes {
-        if !in_paren {
-            if b == b'(' {
-                in_paren = true;
-                buf.clear();
-            }
-        } else if escaped {
-            buf.push(b);
-            escaped = false;
-        } else if b == b'\\' {
-            escaped = true;
-        } else if b == b')' {
-            in_paren = false;
-            if let Ok(s) = std::str::from_utf8(&buf) {
-                let clean: String = s
-                    .chars()
-                    .filter(|c| !c.is_control() || *c == ' ')
-                    .collect();
-                if clean.trim().len() >= 3 && clean.chars().any(|c| c.is_alphabetic()) {
-                    extracted.push_str(clean.trim());
-                    extracted.push('\n');
-                }
-            }
-        } else if buf.len() < 4096 {
-            buf.push(b);
-        }
-        if extracted.len() > 180_000 {
-            break;
-        }
-    }
-    let sparse_ocr_needed = extracted.trim().len() < 80;
-    if sparse_ocr_needed {
-        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("document.pdf");
-        let meta = format!(
-            "# {name}\n\n_Beolvasott / képalapú PDF dokumentum (`ocr_candidate`). Használható a helyi LLM / OCR feldolgozásához._"
-        );
-        return Ok((meta, true));
-    }
-    Ok((extracted, false))
-}
-
 pub fn extract_file_to_markdown(path: &Path) -> anyhow::Result<(String, Vec<String>)> {
+    if !path.is_file() {
+        anyhow::bail!("A megadott útvonal nem fájl: {}", path.display());
+    }
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+    if !mdpass::is_supported_extension(&ext) {
+        anyhow::bail!("Nem támogatott fájlkiterjesztés (.{ext})");
+    }
+    let res = mdpass::MdPass::new(mdpass::MdPassOptions {
+        allow_network: false,
+        ..Default::default()
+    })
+    .convert_path(path)?;
+    let mut tags = res.tags;
+    if !tags.iter().any(|t| t == "mdpass") {
+        tags.push("mdpass".into());
+    }
     let file_name = path
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("file");
-    let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-
-    let is_image = matches!(
-        ext.as_str(),
-        "png" | "jpg" | "jpeg" | "webp" | "heic" | "tiff" | "bmp" | "gif"
-    );
-    if is_image {
-        let md = format!(
-            "# {file_name}\n\n- **Típus:** Képfájl (.{ext})\n- **Méret:** {size} bájt\n- **Útvonal:** `{}`\n\n_Képalapú vállalati dokumentum (`image_asset`, `ocr_candidate`)._",
-            path.display()
-        );
-        return Ok((md, vec!["image_asset".into(), "ocr_candidate".into()]));
-    }
-
-    if matches!(ext.as_str(), "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp") {
-        let text = extract_ooxml_text(path, &ext).unwrap_or_default();
-        let md = if text.trim().is_empty() {
-            format!("# {file_name}\n\n_Üres vagy védett irodai dokumentum ({ext})._")
-        } else {
-            format!("# {file_name}\n\n{text}")
-        };
-        return Ok((md, vec![ext, "office_doc".into()]));
-    }
-
-    if ext == "pdf" {
-        let (text, ocr_needed) = extract_pdf_text_lossy(path)?;
-        let mut tags = vec!["pdf".to_string()];
-        if ocr_needed {
-            tags.push("ocr_candidate".into());
-        }
-        return Ok((format!("# {file_name}\n\n{text}"), tags));
-    }
-
-    let is_text_like = matches!(
-        ext.as_str(),
-        "md" | "txt"
-            | "log"
-            | "csv"
-            | "tsv"
-            | "json"
-            | "yaml"
-            | "yml"
-            | "toml"
-            | "xml"
-            | "html"
-            | "htm"
-            | "rs"
-            | "ts"
-            | "tsx"
-            | "js"
-            | "jsx"
-            | "py"
-            | "sql"
-            | "sh"
-            | "env"
-            | "conf"
-    );
-    if !is_text_like {
-        anyhow::bail!("Nem támogatott fájlkiterjesztés (.{ext})");
-    }
-
-    let f = File::open(path)?;
-    let mut raw = String::new();
-    f.take(600_000).read_to_string(&mut raw)?;
-    let body = match ext.as_str() {
-        "csv" => format_csv_markdown(&raw, ','),
-        "tsv" => format_csv_markdown(&raw, '\t'),
-        "html" | "htm" => strip_xml_to_lines(&raw),
-        "json" | "yaml" | "yml" | "toml" | "rs" | "ts" | "tsx" | "js" | "py" | "sql" => {
-            format!("```{ext}\n{}\n```", raw.trim())
-        }
-        _ => raw,
+    let md = if res.markdown.starts_with(&format!("# {file_name}")) {
+        res.markdown
+    } else {
+        format!("# {file_name}\n\n{}", res.markdown)
     };
-    Ok((format!("# {file_name}\n\n{body}"), vec![ext]))
+    Ok((md, tags))
 }
 
 fn resolve_folder_path(raw: &str) -> anyhow::Result<PathBuf> {

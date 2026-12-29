@@ -15,6 +15,11 @@ interface FileConvertModalProps {
 
 const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "ico", "tiff"];
 const TEXT_EXTS = ["csv", "json", "md", "txt"];
+const MDPASS_DOC_EXTS = [
+  "pdf", "docx", "doc", "xlsx", "xls", "xlsb", "ods", "pptx", "odt", "odp",
+  "rtf", "html", "htm", "xhtml", "mhtml", "epub", "ipynb", "msg", "eml",
+  "xml", "rss", "atom", "zip", "tsv", "yaml", "yml", "toml", "sql", "log",
+];
 
 export const FileConvertModal: React.FC<FileConvertModalProps> = ({
   mode,
@@ -26,11 +31,14 @@ export const FileConvertModal: React.FC<FileConvertModalProps> = ({
   const { tr, trf } = useI18n();
   const ext = (entry.extension || entry.name.split(".").pop() || "").toLowerCase();
   const isImage = IMAGE_EXTS.includes(ext);
+  const isMdPassDoc = MDPASS_DOC_EXTS.includes(ext);
   const candidates = isImage
-    ? IMAGE_EXTS.filter((x) => x !== ext)
-    : TEXT_EXTS.filter((x) => x !== ext);
+    ? [...IMAGE_EXTS.filter((x) => x !== ext), "md"]
+    : isMdPassDoc
+      ? ["md"]
+      : TEXT_EXTS.filter((x) => x !== ext);
 
-  const [targetFmt, setTargetFmt] = useState(candidates[0] || "png");
+  const [targetFmt, setTargetFmt] = useState(candidates[0] || "md");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);

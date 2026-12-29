@@ -326,6 +326,18 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
     webSupported: true,
     mobileSupported: true,
   },
+  mdpass: {
+    id: "mdpass",
+    passName: "MDPass",
+    mobileTitle: "MDPass",
+    descriptionHu: "Tiszta Rust dokumentum → Markdown motor (PDF, DOCX, XLSX, PPTX, EPUB, EML/MSG, HTML, ZIP, OCR) & AnonimPass híd",
+    descriptionEn: "Pure-Rust document-to-Markdown engine (PDF, DOCX, XLSX, PPTX, EPUB, EML/MSG, HTML, ZIP, OCR) & AnonimPass bridge",
+    permissions: ["mdpass:convert", "mdpass:batch"],
+    supportsPopout: true,
+    supportsOsIntent: false,
+    webSupported: true,
+    mobileSupported: true,
+  },
   cleanpass: {
     id: "cleanpass",
     passName: "CleanPass",

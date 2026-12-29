@@ -12,6 +12,7 @@ import {
   Disc3,
   Edit3,
   EyeOff,
+  FileCode2,
   FileSignature,
   Fingerprint,
   FolderKanban,
@@ -198,6 +199,13 @@ export const APP_ICON_META: Record<SpaceAppId, AppIconMeta> = {
     color: "#DB2777",
     bg: "#FDF2F8",
     darkBg: "rgba(219, 39, 119, 0.2)",
+    category: "ai",
+  },
+  mdpass: {
+    icon: FileCode2,
+    color: "#059669",
+    bg: "#ECFDF5",
+    darkBg: "rgba(5, 150, 105, 0.2)",
     category: "ai",
   },
   cleanpass: {

@@ -248,6 +248,20 @@ fn tool_defs() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "skillpass_mdpass_convert",
+            "description": "Convert PDF, DOCX, XLSX/XLS/ODS, PPTX, ODT, EPUB, EML/MSG, HTML, RSS, IPYNB, RTF, CSV, images (EXIF/OCR), audio, or ZIP archives into clean Markdown via pure-Rust MDPass, with optional AnonimPass PII redaction.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "uri_or_path": { "type": "string", "description": "Local file path, file:///local:// URI, data: URI, or http(s) URL (when allow_network=true)." },
+                    "enable_ocr": { "type": "boolean" },
+                    "anonymize": { "type": "boolean", "description": "When true, redacts PII and secrets locally via AnonimPass before returning Markdown." },
+                    "allow_network": { "type": "boolean" }
+                },
+                "required": ["uri_or_path"]
+            }
+        }),
+        json!({
             "name": "skillpass_claim_task",
             "description": "Claim a ProjectPass task for execution, create/update its harness thread, and post the plan to the dedicated TalkPass task thread.",
             "inputSchema": {
@@ -1979,6 +1993,50 @@ async fn execute_tool(
             anyhow::bail!(
                 "RECORDPASS_MCP_FORBIDDEN_CAPTURE: AI agentek számára a mikrofon-rögzítés vagy globális szövegbeillesztés indítása tiltott!"
             );
+        }
+        "skillpass_mdpass_convert" => {
+            let target = args
+                .get("uri_or_path")
+                .or_else(|| args.get("uri"))
+                .or_else(|| args.get("path"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if target.is_empty() {
+                anyhow::bail!("uri_or_path is required");
+            }
+            let is_url = target.starts_with("http://") || target.starts_with("https://");
+            let req = crate::mdpass_api::MdPassConvertReq {
+                source_path: if !is_url && !target.contains("://") {
+                    target.to_string()
+                } else {
+                    String::new()
+                },
+                source_uri: if !is_url && target.contains("://") {
+                    target.to_string()
+                } else {
+                    String::new()
+                },
+                url: if is_url { target.to_string() } else { String::new() },
+                enable_ocr: args.get("enable_ocr").and_then(|v| v.as_bool()).unwrap_or(false),
+                anonymize: args.get("anonymize").and_then(|v| v.as_bool()).unwrap_or(false),
+                allow_network: args.get("allow_network").and_then(|v| v.as_bool()).unwrap_or(false),
+                ..Default::default()
+            };
+            let res = crate::mdpass_api::execute_single_convert(state, req).await?;
+            let text_out = res.markdown_anonymized.clone().unwrap_or(res.markdown.clone());
+            Ok(json!({
+                "ok": true,
+                "converter": res.converter,
+                "title": res.title,
+                "char_count": res.char_count,
+                "token_estimate": res.token_estimate,
+                "ocr_candidate": res.ocr_candidate,
+                "anonymized": res.markdown_anonymized.is_some(),
+                "pii_tokens_count": res.pii_tokens_count,
+                "secrets_redacted_count": res.secrets_redacted_count,
+                "markdown": text_out
+            }))
         }
         _ => anyhow::bail!("Unknown MCP tool: {name}"),
     }

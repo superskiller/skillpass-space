@@ -1604,6 +1604,7 @@ export type SpaceAppId =
   | "connectpass"
   | "brainpass"
   | "anonimpass"
+  | "mdpass"
   | "cleanpass"
   | "govpass"
   | "legalpass"
@@ -4382,6 +4383,8 @@ export interface AnonimCapabilitiesDto {
   has_whisper_cli: boolean;
   has_textutil: boolean;
   local_llm_supported: boolean;
+  mdpass_engine?: string;
+  mdpass_formats_count?: number;
   warnings: AnonimCapabilityWarningDto[];
 }
 
@@ -5381,4 +5384,105 @@ export interface HarnessRelayEnvelopeDto {
   aad: string;
   blake3_commitment: string;
   created_at_ms: number;
+}
+
+export interface MdPassFormatDescriptorDto {
+  converter: string;
+  extensions: string[];
+  category: string;
+  pure_rust: boolean;
+  notes: string;
+}
+
+export interface MdPassLocalBackendsDto {
+  has_tesseract: boolean;
+  has_ffmpeg: boolean;
+  has_whisper: boolean;
+  has_pdftoppm: boolean;
+  has_textutil: boolean;
+}
+
+export interface MdPassFormatsDto {
+  engine: string;
+  version: string;
+  extensions_count: number;
+  extensions: string[];
+  formats: MdPassFormatDescriptorDto[];
+  local_backends: MdPassLocalBackendsDto;
+}
+
+export interface MdPassConvertReq {
+  source_path?: string;
+  source_uri?: string;
+  url?: string;
+  raw_content?: string;
+  ext_hint?: string;
+  filename_hint?: string;
+  enable_ocr?: boolean;
+  vision_model?: string;
+  ollama_url?: string;
+  enable_audio_transcription?: boolean;
+  allow_network?: boolean;
+  recurse_zip?: boolean;
+  max_table_rows?: number;
+  save_md?: boolean;
+  output_dir?: string;
+  anonymize?: boolean;
+  index_in_brain?: boolean;
+  sensitivity?: string;
+}
+
+export interface MdPassConvertRes {
+  ok: boolean;
+  converter: string;
+  title?: string | null;
+  markdown: string;
+  markdown_anonymized?: string | null;
+  output_md_path?: string | null;
+  brain_doc_id?: string | null;
+  pii_session_id?: string | null;
+  pii_tokens_count: number;
+  secrets_redacted_count: number;
+  metadata: Record<string, string>;
+  tags: string[];
+  ocr_candidate: boolean;
+  warnings: string[];
+  elapsed_ms: number;
+  char_count: number;
+  token_estimate: number;
+}
+
+export interface MdPassBatchReq {
+  dir?: string;
+  paths?: string[];
+  recursive?: boolean;
+  max_files?: number;
+  output_dir?: string;
+  enable_ocr?: boolean;
+  vision_model?: string;
+  anonymize?: boolean;
+  index_in_brain?: boolean;
+  sensitivity?: string;
+}
+
+export interface MdPassBatchItemRes {
+  source_path: string;
+  ok: boolean;
+  converter: string;
+  output_md_path?: string | null;
+  brain_doc_id?: string | null;
+  pii_tokens_count: number;
+  secrets_redacted_count: number;
+  char_count: number;
+  token_estimate: number;
+  ocr_candidate: boolean;
+  error?: string | null;
+}
+
+export interface MdPassBatchRes {
+  ok: boolean;
+  total: number;
+  converted: number;
+  failed: number;
+  items: MdPassBatchItemRes[];
 }

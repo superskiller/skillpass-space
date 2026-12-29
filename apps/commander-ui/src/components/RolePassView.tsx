@@ -89,6 +89,7 @@ const AVAILABLE_MODULES: Array<{ id: string; label: string }> = [
   { id: "organigrampass", label: "OrganigramPass" },
   { id: "brainpass", label: "BrainPass" },
   { id: "anonimpass", label: "AnonimPass" },
+  { id: "mdpass", label: "MDPass" },
   { id: "cleanpass", label: "CleanPass" },
   { id: "govpass", label: "GovPass" },
   { id: "legalpass", label: "LegalPass" },

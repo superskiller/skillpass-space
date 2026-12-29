@@ -988,6 +988,32 @@ pub fn convert_file_sync(src: &Path, target_fmt: &str, overwrite: bool) -> anyho
         });
     }
 
+    if tgt == "md"
+        && mdpass::is_supported_extension(&src_ext)
+        && !matches!(src_ext.as_str(), "csv" | "json" | "md" | "txt")
+    {
+        if meta.len() > 128 * 1024 * 1024 {
+            anyhow::bail!("File exceeds 128 MiB MDPass offline conversion limit");
+        }
+        let res = mdpass::MdPass::new(mdpass::MdPassOptions {
+            allow_network: false,
+            ..Default::default()
+        })
+        .convert_path(src)?;
+        let out_path = choose_output_path(src, "md", overwrite);
+        let tmp_path = out_path.with_extension("md.part");
+        fs::write(&tmp_path, res.markdown.as_bytes())?;
+        fs::rename(&tmp_path, &out_path)?;
+        let bytes = fs::metadata(&out_path)?.len();
+        return Ok(FileConvertResultDto {
+            ok: true,
+            output_uri: VfsUri::local(&out_path).raw,
+            output_path: out_path.display().to_string(),
+            target_format: "md".to_string(),
+            bytes,
+        });
+    }
+
     if txt_exts.contains(&tgt.as_str()) && txt_exts.contains(&src_ext.as_str()) {
         if meta.len() > CONVERT_TEXT_MAX_BYTES {
             anyhow::bail!("Text file exceeds 10 MiB offline conversion limit");

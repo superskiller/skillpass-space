@@ -41,6 +41,7 @@ use tower_http::services::{ServeDir, ServeFile};
 pub(crate) mod agents;
 pub(crate) mod ai_compliance;
 pub(crate) mod anonim;
+pub(crate) mod mdpass_api;
 pub(crate) mod brain;
 pub(crate) mod browse_pass;
 pub(crate) mod cleanpass;
@@ -1779,6 +1780,9 @@ fn build_router_and_state(
             post(anonim::anonim_save_redacted_image_handler),
         )
         .route("/api/anonim/media-preview", get(anonim::anonim_media_preview_handler))
+        .route("/api/mdpass/formats", get(mdpass_api::mdpass_formats_handler))
+        .route("/api/mdpass/convert", post(mdpass_api::mdpass_convert_handler))
+        .route("/api/mdpass/batch", post(mdpass_api::mdpass_batch_handler))
         .route(
             "/api/partners/grants",
             get(partners::partners_list_handler).post(partners::partners_create_handler),

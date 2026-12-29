@@ -22,6 +22,7 @@ import {
   Edit3,
   ExternalLink,
   EyeOff,
+  FileCode2,
   FileSignature,
   Fingerprint,
   FolderKanban,
@@ -213,6 +214,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     connectpass: "SkillPass · ConnectPass",
     brainpass: "SkillPass · BrainPass",
     anonimpass: "SkillPass · AnonimPass",
+    mdpass: "SkillPass · MDPass",
     cleanpass: "SkillPass · CleanPass",
     govpass: "SkillPass · GovPass",
     legalpass: "SkillPass · LegalPass",
@@ -414,6 +416,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("AnonimPass (PII & Üzleti Titok Anonimizáló, Kép/Videó & Arc-kockázó)", "AnonimPass (PII Anonymizer, Media Index & Face Pixelator)"),
       icon: <EyeOff size={18} />,
       onClick: () => onSelectApp("anonimpass"),
+    },
+    mdpass: {
+      label: "MDPass",
+      title: tr("MDPass (Pure-Rust MarkItDown — PDF/DOCX/XLSX/PPTX/EPUB/EML/HTML/ZIP → Markdown)", "MDPass (Pure-Rust MarkItDown — Documents → Markdown)"),
+      icon: <FileCode2 size={18} />,
+      onClick: () => onSelectApp("mdpass"),
     },
     cleanpass: {
       label: "CleanPass",

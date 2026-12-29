@@ -32,6 +32,11 @@ import type {
   AnonimProcessReq,
   AnonimSaveRedactedImageReq,
   AnonimScanResultDto,
+  MdPassBatchReq,
+  MdPassBatchRes,
+  MdPassConvertReq,
+  MdPassConvertRes,
+  MdPassFormatsDto,
   AssetSafetyReportDto,
   ComplianceReportDto,
   MeshPeerRecordDto,
@@ -3996,6 +4001,18 @@ export const api = {
     apiFetch<BrainComplianceReportDto>("/api/brain/compliance-report"),
   anonimCapabilities: () =>
     apiFetch<AnonimCapabilitiesDto>("/api/anonim/capabilities"),
+  mdpassFormats: () =>
+    apiFetch<MdPassFormatsDto>("/api/mdpass/formats"),
+  mdpassConvert: (req: MdPassConvertReq) =>
+    apiFetch<MdPassConvertRes>("/api/mdpass/convert", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  mdpassBatch: (req: MdPassBatchReq) =>
+    apiFetch<MdPassBatchRes>("/api/mdpass/batch", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
   anonimScan: (req: { path: string; paths?: string[]; include_subfolders?: boolean; max_files?: number }) =>
     apiFetch<AnonimScanResultDto>("/api/anonim/scan", {
       method: "POST",

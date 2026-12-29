@@ -20,6 +20,7 @@ import {
   Edit3,
   ExternalLink,
   EyeOff,
+  FileCode2,
   Fingerprint,
   FolderKanban,
   Globe,
@@ -390,6 +391,12 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         label: "AnonimPass",
         keywords: tr("anonim pii titok md docx xlsx ocr kép videó arc kockázó contactspass", "anonymize pii trade secret md docx xlsx ocr image video face blur contactspass"),
         icon: <EyeOff size={16} />,
+      },
+      {
+        app: "mdpass",
+        label: "MDPass",
+        keywords: tr("mdpass markdown markitdown rust pdf docx xlsx pptx epub eml msg html ipynb zip ocr konvertálás", "mdpass markdown markitdown rust pdf docx xlsx pptx epub eml msg html ipynb zip ocr convert"),
+        icon: <FileCode2 size={16} />,
       },
       {
         app: "cleanpass",

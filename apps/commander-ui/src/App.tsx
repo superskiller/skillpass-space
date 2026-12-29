@@ -21,6 +21,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  FileCode2,
   FilePlus2,
   FileSignature,
   FileText,
@@ -202,6 +203,9 @@ const BrainPassView = lazy(() =>
 );
 const AnonimPassView = lazy(() =>
   import("./components/AnonimPassView").then((m) => ({ default: m.AnonimPassView }))
+);
+const MDPassView = lazy(() =>
+  import("./components/MDPassView").then((m) => ({ default: m.MDPassView }))
 );
 const CleanPassView = lazy(() =>
   import("./components/CleanPassView").then((m) => ({ default: m.CleanPassView }))
@@ -429,6 +433,7 @@ const MainSpaceApp: React.FC = () => {
   const [activeEditTabId, setActiveEditTabId] = useState<string>("");
   const [pendingProjectAtt, setPendingProjectAtt] = useState<PendingProjectAttachment | null>(null);
   const [pendingAnonimPath, setPendingAnonimPath] = useState<string | null>(null);
+  const [pendingMdPassPath, setPendingMdPassPath] = useState<string | null>(null);
   const [pendingSignPassEnvelopeId, setPendingSignPassEnvelopeId] = useState<string | null>(null);
   const [pendingSignPassFileUri, setPendingSignPassFileUri] = useState<string | null>(null);
   const [targetProjectId, setTargetProjectId] = useState<string | null>(null);
@@ -4424,6 +4429,15 @@ const MainSpaceApp: React.FC = () => {
         run: () => setActiveApp("anonimpass"),
       },
       {
+        id: "cmd-app-mdpass",
+        title: tr(
+          "MDPass — Pure-Rust MarkItDown (PDF/DOCX/XLSX/PPTX/EPUB/EML/HTML/ZIP → Markdown)",
+          "MDPass — Pure-Rust MarkItDown (Documents → Markdown)"
+        ),
+        category: "App",
+        run: () => setActiveApp("mdpass"),
+      },
+      {
         id: "cmd-app-cleanpass",
         title: tr(
           "CleanPass — Tárhelytisztító, Build Cache & Böngésző karbantartó",
@@ -5922,6 +5936,25 @@ const MainSpaceApp: React.FC = () => {
                   onShowToast={showToast}
                   onOpenContactsPass={() => setActiveApp("contactspass")}
                   onOpenBrainPass={() => setActiveApp("brainpass")}
+                  onOpenMdPassWithPath={(p) => {
+                    if (p) setPendingMdPassPath(p);
+                    setActiveApp("mdpass");
+                  }}
+                />
+              )}
+
+              {activeApp === "mdpass" && (
+                <MDPassView
+                  isMobile={isMobile}
+                  defaultPath={leftUri}
+                  initialTargetPath={pendingMdPassPath}
+                  onClearInitialTarget={() => setPendingMdPassPath(null)}
+                  onShowToast={showToast}
+                  onOpenAnonimPassWithPath={(p) => {
+                    if (p) setPendingAnonimPath(p);
+                    setActiveApp("anonimpass");
+                  }}
+                  onOpenBrainPass={() => setActiveApp("brainpass")}
                 />
               )}
 
@@ -6110,6 +6143,7 @@ const MainSpaceApp: React.FC = () => {
           connectpass: { label: "ConnectPass", icon: <Plug size={18} /> },
           brainpass: { label: "BrainPass", icon: <Brain size={18} /> },
           anonimpass: { label: "AnonimPass", icon: <EyeOff size={18} /> },
+          mdpass: { label: "MDPass", icon: <FileCode2 size={18} /> },
           cleanpass: { label: "CleanPass", icon: <Sparkles size={18} /> },
           recordpass: { label: "RecordPass", icon: <Mic size={18} /> },
           govpass: { label: "GovPass", icon: <Shield size={18} /> },
@@ -6523,6 +6557,17 @@ const MainSpaceApp: React.FC = () => {
               >
                 <EyeOff size={16} />
                 <span>{"AnonimPass"}</span>
+              </button>
+              <button
+                data-mobile-app="mdpass"
+                className={activeApp === "mdpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("mdpass");
+                }}
+              >
+                <FileCode2 size={16} />
+                <span>{"MDPass"}</span>
               </button>
               <button
                 data-mobile-app="cleanpass"

@@ -63,6 +63,10 @@ pub struct AnonimCapabilitiesDto {
     pub has_whisper_cli: bool,
     pub has_textutil: bool,
     pub local_llm_supported: bool,
+    #[serde(default)]
+    pub mdpass_engine: String,
+    #[serde(default)]
+    pub mdpass_formats_count: usize,
     pub warnings: Vec<AnonimCapabilityWarning>,
 }
 
@@ -399,6 +403,8 @@ pub async fn anonim_capabilities_handler() -> Response {
         has_whisper_cli,
         has_textutil,
         local_llm_supported,
+        mdpass_engine: "mdpass-rust".into(),
+        mdpass_formats_count: mdpass::supported_extensions().len(),
         warnings,
     })
     .into_response()
@@ -424,9 +430,11 @@ fn resolve_target_path(raw: &str) -> anyhow::Result<PathBuf> {
 
 fn classify_media_kind(ext: &str) -> (&'static str, bool) {
     match ext {
-        "txt" | "md" | "markdown" | "doc" | "docx" | "xls" | "xlsx" | "csv" | "tsv" | "ppt"
-        | "pptx" | "odt" | "ods" | "odp" | "rtf" | "pdf" | "html" | "htm" | "xml" | "json"
-        | "yaml" | "yml" | "toml" | "log" | "eml" | "sql" | "ini" | "conf" => ("document", true),
+        "txt" | "md" | "markdown" | "doc" | "docx" | "xls" | "xlsx" | "xlsm" | "xlsb" | "csv"
+        | "tsv" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "rtf" | "pdf" | "html" | "htm"
+        | "xhtml" | "mhtml" | "xml" | "rss" | "atom" | "json" | "ipynb" | "yaml" | "yml"
+        | "toml" | "log" | "eml" | "msg" | "epub" | "zip" | "sql" | "ini" | "conf"
+        | "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "opus" => ("document", true),
         "png" | "jpg" | "jpeg" | "webp" | "heic" | "tiff" | "tif" | "bmp" | "gif" => {
             ("image", true)
         }
@@ -616,233 +624,27 @@ pub async fn anonim_scan_handler(Json(req): Json<AnonimScanReq>) -> Response {
     .into_response()
 }
 
-fn strip_xml_simple(xml: &str) -> String {
-    let mut normalized = xml
-        .replace("</w:p>", "\n")
-        .replace("</w:tr>", "\n")
-        .replace("</p>", "\n")
-        .replace("<br/>", "\n")
-        .replace("<br>", "\n")
-        .replace("</t>", " ")
-        .replace("</text:p>", "\n")
-        .replace("</a:p>", "\n")
-        .replace("</si>", "\n");
-    let mut out = String::with_capacity(normalized.len() / 2);
-    let mut in_tag = false;
-    for ch in normalized.drain(..) {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            c if !in_tag => out.push(c),
-            _ => {}
-        }
-    }
-    out.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&#39;", "'")
-}
-
-fn parse_xlsx_worksheets_markdown(path: &Path) -> Option<String> {
-    let f = File::open(path).ok()?;
-    let mut archive = zip::ZipArchive::new(f).ok()?;
-    let mut shared_strings: Vec<String> = Vec::new();
-    if let Ok(entry) = archive.by_name("xl/sharedStrings.xml") {
-        let mut s = String::new();
-        let _ = entry.take(2_500_000).read_to_string(&mut s);
-        for chunk in s.split("<si>").skip(1) {
-            let block = chunk.split("</si>").next().unwrap_or("");
-            let txt = strip_xml_simple(block)
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-            shared_strings.push(txt);
-        }
-    }
-
-    let mut sheet_names: Vec<String> = (0..archive.len())
-        .filter_map(|i| archive.by_index(i).ok().map(|e| e.name().to_string()))
-        .filter(|n| n.starts_with("xl/worksheets/sheet") && n.ends_with(".xml"))
-        .collect();
-    sheet_names.sort();
-
-    if sheet_names.is_empty() && !shared_strings.is_empty() {
-        return Some(shared_strings.join("\n"));
-    }
-
-    let mut md_sections = Vec::new();
-    for (si, sname) in sheet_names.into_iter().take(12).enumerate() {
-        let Ok(entry) = archive.by_name(&sname) else {
-            continue;
-        };
-        let mut xml = String::new();
-        let _ = entry.take(2_500_000).read_to_string(&mut xml);
-        let mut rows_out: Vec<Vec<String>> = Vec::new();
-        for row_chunk in xml.split("<row").skip(1).take(120) {
-            let row_body = row_chunk.split("</row>").next().unwrap_or("");
-            let mut cells = Vec::new();
-            for c_chunk in row_body.split("<c ").skip(1) {
-                let c_header = c_chunk.split('>').next().unwrap_or("");
-                let is_shared = c_header.contains("t=\"s\"");
-                let is_inline = c_header.contains("t=\"inlineStr\"");
-                let c_body = c_chunk.split("</c>").next().unwrap_or("");
-                let val = if is_inline {
-                    strip_xml_simple(c_body).trim().to_string()
-                } else if let Some(vs) = c_body.split("<v>").nth(1) {
-                    let raw_v = vs.split("</v>").next().unwrap_or("").trim();
-                    if is_shared {
-                        if let Ok(idx) = raw_v.parse::<usize>() {
-                            shared_strings.get(idx).cloned().unwrap_or_default()
-                        } else {
-                            raw_v.to_string()
-                        }
-                    } else {
-                        raw_v.to_string()
-                    }
-                } else {
-                    String::new()
-                };
-                if !val.is_empty() {
-                    cells.push(val.replace('|', "\\|").replace('\n', " "));
-                }
-            }
-            if !cells.is_empty() {
-                rows_out.push(cells);
-            }
-        }
-        if !rows_out.is_empty() {
-            let mut tbl = vec![format!("## Sheet {}", si + 1)];
-            let max_cols = rows_out.iter().map(|r| r.len()).max().unwrap_or(1).clamp(1, 20);
-            for (ridx, r) in rows_out.into_iter().enumerate() {
-                let mut padded = r;
-                padded.resize(max_cols, String::new());
-                tbl.push(format!("| {} |", padded.join(" | ")));
-                if ridx == 0 {
-                    let sep = (0..max_cols).map(|_| "---").collect::<Vec<_>>().join(" | ");
-                    tbl.push(format!("| {sep} |"));
-                }
-            }
-            md_sections.push(tbl.join("\n"));
-        }
-    }
-    if md_sections.is_empty() && !shared_strings.is_empty() {
-        return Some(shared_strings.join("\n"));
-    }
-    if md_sections.is_empty() {
-        None
-    } else {
-        Some(md_sections.join("\n\n"))
-    }
-}
-
-fn extract_legacy_doc_or_rtf(path: &Path, ext: &str) -> String {
-    #[cfg(target_os = "macos")]
-    {
-        if matches!(ext, "doc" | "docx" | "rtf")
-            && let Ok(out) = std::process::Command::new("textutil")
-                .args(["-convert", "txt", "-stdout"])
-                .arg(path)
-                .output()
-            && out.status.success()
-        {
-            let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !txt.is_empty() {
-                return txt;
-            }
-        }
-    }
-    let Ok(f) = File::open(path) else {
-        return String::new();
+fn extract_document_markdown_with_opts(
+    path: &Path,
+    _ext: &str,
+    enable_ocr: bool,
+    vision_model: &str,
+    ollama_url: &str,
+) -> anyhow::Result<(String, Vec<String>)> {
+    // Strictly offline (`allow_network: false`) inside AnonimPass.
+    let opts = mdpass::MdPassOptions {
+        allow_network: false,
+        enable_ocr,
+        vision_model: (!vision_model.trim().is_empty()).then(|| vision_model.trim().to_string()),
+        ollama_url: Some(ollama_url.trim().to_string()),
+        enable_audio_transcription: true,
+        recurse_zip: true,
+        ..Default::default()
     };
-    let mut bytes = Vec::new();
-    let _ = f.take(2_000_000).read_to_end(&mut bytes);
-    if ext == "rtf" {
-        let s = String::from_utf8_lossy(&bytes);
-        let mut out = String::new();
-        let mut in_ctrl = false;
-        let mut skip_group = 0usize;
-        for ch in s.chars() {
-            match ch {
-                '{' => {
-                    if skip_group > 0 {
-                        skip_group += 1;
-                    }
-                    in_ctrl = false;
-                }
-                '}' => {
-                    skip_group = skip_group.saturating_sub(1);
-                    in_ctrl = false;
-                }
-                '\\' => in_ctrl = true,
-                ' ' | '\n' | '\r' => {
-                    if in_ctrl {
-                        in_ctrl = false;
-                    } else if skip_group == 0 {
-                        out.push(ch);
-                    }
-                }
-                c if !in_ctrl && skip_group == 0 && (!c.is_control()) => out.push(c),
-                _ => {}
-            }
-        }
-        return out
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n");
-    }
-
-    // Extract printable UTF-8/ASCII text runs from legacy binary .doc/.xls streams
-    let mut runs = Vec::new();
-    let mut cur = Vec::new();
-    for &b in &bytes {
-        if (0x20..=0x7E).contains(&b) || b >= 0xC0 {
-            cur.push(b);
-        } else {
-            if cur.len() >= 8 {
-                if let Ok(s) = std::str::from_utf8(&cur) {
-                    let trimmed = s.trim();
-                    if trimmed.chars().filter(|c| c.is_alphabetic()).count() >= 4 {
-                        runs.push(trimmed.to_string());
-                    }
-                }
-            }
-            cur.clear();
-        }
-    }
-    runs.join("\n")
-}
-
-fn extract_document_markdown(path: &Path, ext: &str) -> anyhow::Result<(String, Vec<String>)> {
-    let fname = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("document");
-    if ext == "xlsx"
-        && let Some(tbl) = parse_xlsx_worksheets_markdown(path)
-    {
-        return Ok((format!("# {fname}\n\n{tbl}"), vec!["xlsx".into(), "spreadsheet".into()]));
-    }
-    if matches!(ext, "doc" | "xls" | "rtf") {
-        let txt = extract_legacy_doc_or_rtf(path, ext);
-        let md = if txt.trim().is_empty() {
-            format!("# {fname}\n\n_Üres vagy védett irodai fájl (.{ext})._")
-        } else {
-            format!("# {fname}\n\n{txt}")
-        };
-        return Ok((md, vec![ext.to_string(), "office_doc".into()]));
-    }
-    if ext == "eml" || ext == "ini" {
-        let mut raw = String::new();
-        File::open(path)?.take(600_000).read_to_string(&mut raw)?;
-        return Ok((format!("# {fname}\n\n{raw}"), vec![ext.to_string()]));
-    }
-    crate::brain::extract_file_to_markdown(path)
+    let res = mdpass::MdPass::new(opts).convert_path(path)?;
+    let mut tags = res.tags;
+    tags.push("mdpass".into());
+    Ok((res.markdown, tags))
 }
 
 fn extract_heuristic_entities(text: &str) -> Vec<ExtractedEntityInput> {
@@ -1349,10 +1151,18 @@ pub async fn anonim_process_handler(
         match scan.media_kind.as_str() {
             "document" => {
                 docs_count += 1;
-                match extract_document_markdown(&fp, &scan.ext) {
+                let enable_doc_ocr = has_tesseract || (req.use_local_llm && ollama_online && !chosen_vision_model.is_empty());
+                match extract_document_markdown_with_opts(
+                    &fp,
+                    &scan.ext,
+                    enable_doc_ocr,
+                    if req.use_local_llm && ollama_online { &chosen_vision_model } else { "" },
+                    &ollama_url,
+                ) {
                     Ok((md, mut extra_tags)) => {
                         raw_markdown = md;
                         tags.append(&mut extra_tags);
+                        engine_used = "mdpass_rust+rust_pii".into();
                     }
                     Err(e) => {
                         item_warnings.push(format!("Szövegkinyerési hiba: {e}"));

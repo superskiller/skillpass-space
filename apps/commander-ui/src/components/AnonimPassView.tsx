@@ -7,6 +7,7 @@ import {
   Cpu,
   Download,
   Eye,
+  FileCode2,
   FileText,
   Film,
   FolderOpen,
@@ -56,6 +57,7 @@ interface AnonimPassViewProps {
   onShowToast: (msg: string) => void;
   onOpenContactsPass?: () => void;
   onOpenBrainPass?: () => void;
+  onOpenMdPassWithPath?: (path?: string) => void;
 }
 
 type AnonimTab = "scan" | "library" | "faces" | "contacts";
@@ -76,6 +78,7 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
   onShowToast,
   onOpenContactsPass,
   onOpenBrainPass,
+  onOpenMdPassWithPath,
 }) => {
   const { tr, trf } = useI18n();
 
@@ -586,6 +589,31 @@ export const AnonimPassView: React.FC<AnonimPassViewProps> = ({
           </div>
         </div>
         <div className="sp-mod-actions">
+          {caps?.mdpass_engine && (
+            <span
+              className="sp-chip"
+              title={tr(
+                "PDF, DOCX, XLSX/XLS/ODS, PPTX, ODT, EPUB, EML/MSG, IPYNB, HTML, RSS, RTF, CSV, ZIP, kép/hang OCR",
+                "PDF, DOCX, XLSX/XLS/ODS, PPTX, ODT, EPUB, EML/MSG, IPYNB, HTML, RSS, RTF, CSV, ZIP, image/audio OCR"
+              )}
+              style={{
+                background: "rgba(5, 150, 105, 0.12)",
+                color: "#059669",
+                fontWeight: 600,
+              }}
+            >
+              {`MDPass Rust · ${caps.mdpass_formats_count ?? 0}`}
+            </span>
+          )}
+          {onOpenMdPassWithPath && (
+            <button
+              type="button"
+              className="btn-sm"
+              onClick={() => onOpenMdPassWithPath(targetPath.trim() || undefined)}
+            >
+              <FileCode2 size={14} /> <span>{"MDPass"}</span>
+            </button>
+          )}
           {onOpenBrainPass && (
             <button type="button" className="btn-sm" onClick={onOpenBrainPass}>
               <Brain size={14} /> <span>{"BrainPass"}</span>
