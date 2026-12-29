@@ -5381,6 +5381,8 @@ export interface FocusedAppContextDto {
   bundle_id: string;
   window_title: string;
   browser_url: string;
+  has_focused_text_input?: boolean;
+  focused_role?: string;
 }
 
 export interface RecordPassPasteResultDto {

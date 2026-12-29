@@ -19,6 +19,8 @@ pub struct FocusedAppContextDto {
     pub bundle_id: String,
     pub window_title: String,
     pub browser_url: String,
+    pub has_focused_text_input: bool,
+    pub focused_role: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -79,21 +81,56 @@ fn macos_write_clipboard(text: &str) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn macos_run_static_osascript(script: &str) -> Option<String> {
-    let out = std::process::Command::new("osascript")
+fn macos_run_static_osascript_timeout(script: &str, timeout_ms: u64) -> Option<String> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let mut child = Command::new("osascript")
         .args(["-e", script])
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .ok()?;
-    if out.status.success() {
-        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
-    } else {
-        None
+
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                let mut buf = String::new();
+                if let Some(mut out) = child.stdout.take() {
+                    let _ = out.read_to_string(&mut buf);
+                }
+                return Some(buf.trim().to_string());
+            }
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
     }
 }
 
 #[cfg(target_os = "macos")]
+fn macos_run_static_osascript(script: &str) -> Option<String> {
+    macos_run_static_osascript_timeout(script, 1200)
+}
+
+#[cfg(target_os = "macos")]
 fn macos_capture_context(capture_url: bool) -> FocusedAppContextDto {
-    let raw = macos_run_static_osascript(
+    let raw = macos_run_static_osascript_timeout(
         r#"tell application "System Events"
 set fp to first application process whose frontmost is true
 set aname to name of fp
@@ -105,29 +142,45 @@ set wt to ""
 try
 set wt to name of front window of fp
 end try
-return aname & "|||" & bid & "|||" & wt
+set frole to ""
+try
+set fe to value of attribute "AXFocusedUIElement" of fp
+if fe is not missing value then
+set frole to role of fe
+end if
+end try
+return aname & "|||" & bid & "|||" & wt & "|||" & frole
 end tell"#,
+        650,
     )
     .unwrap_or_default();
     let mut parts = raw.split("|||");
     let app_name = parts.next().unwrap_or("").trim().to_string();
     let bundle_id = parts.next().unwrap_or("").trim().to_string();
     let window_title = parts.next().unwrap_or("").trim().to_string();
+    let focused_role = parts.next().unwrap_or("").trim().to_string();
+
+    let low_app = app_name.to_lowercase();
+    let is_desktop_shell = matches!(low_app.as_str(), "finder" | "dock" | "loginwindow");
+    let has_focused_text_input = !is_desktop_shell
+        && matches!(
+            focused_role.as_str(),
+            "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField" | "AXWebArea"
+        );
 
     let mut browser_url = String::new();
     if capture_url {
-        let low = app_name.to_lowercase();
-        let url_script = if low.contains("chrome") {
+        let url_script = if low_app.contains("chrome") {
             Some(r#"tell application "Google Chrome" to get URL of active tab of front window"#)
-        } else if low.contains("safari") {
+        } else if low_app.contains("safari") {
             Some(r#"tell application "Safari" to get URL of current tab of front window"#)
-        } else if low.contains("arc") {
+        } else if low_app.contains("arc") {
             Some(r#"tell application "Arc" to get URL of active tab of front window"#)
         } else {
             None
         };
         if let Some(s) = url_script {
-            browser_url = macos_run_static_osascript(s).unwrap_or_default();
+            browser_url = macos_run_static_osascript_timeout(s, 650).unwrap_or_default();
         }
     }
 
@@ -136,6 +189,8 @@ end tell"#,
         bundle_id,
         window_title,
         browser_url,
+        has_focused_text_input,
+        focused_role,
     }
 }
 
@@ -298,18 +353,65 @@ fn win_send_ctrl_key(vk_key: u16) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 fn win_capture_context() -> FocusedAppContextDto {
     use std::ffi::c_void;
+    #[repr(C)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+    #[repr(C)]
+    struct GuiThreadInfo {
+        cb_size: u32,
+        flags: u32,
+        hwnd_active: *mut c_void,
+        hwnd_focus: *mut c_void,
+        hwnd_capture: *mut c_void,
+        hwnd_menu_owner: *mut c_void,
+        hwnd_move_size: *mut c_void,
+        hwnd_caret: *mut c_void,
+        rc_caret: Rect,
+    }
     #[link(name = "user32")]
     unsafe extern "system" {
         fn GetForegroundWindow() -> *mut c_void;
         fn GetWindowTextW(h_wnd: *mut c_void, lp_string: *mut u16, n_max_count: i32) -> i32;
+        fn GetWindowThreadProcessId(h_wnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
+        fn GetGUIThreadInfo(id_thread: u32, pgui: *mut GuiThreadInfo) -> i32;
     }
     let hwnd = unsafe { GetForegroundWindow() };
     let mut title = String::new();
+    let mut has_caret = false;
+    let mut focused_role = String::new();
     if !hwnd.is_null() {
         let mut buf = vec![0u16; 512];
         let n = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
         if n > 0 {
             title = String::from_utf16_lossy(&buf[..n as usize]);
+        }
+        let mut pid: u32 = 0;
+        let tid = unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        if tid != 0 {
+            let mut gti = GuiThreadInfo {
+                cb_size: std::mem::size_of::<GuiThreadInfo>() as u32,
+                flags: 0,
+                hwnd_active: std::ptr::null_mut(),
+                hwnd_focus: std::ptr::null_mut(),
+                hwnd_capture: std::ptr::null_mut(),
+                hwnd_menu_owner: std::ptr::null_mut(),
+                hwnd_move_size: std::ptr::null_mut(),
+                hwnd_caret: std::ptr::null_mut(),
+                rc_caret: Rect {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                },
+            };
+            if unsafe { GetGUIThreadInfo(tid, &mut gti) } != 0 && !gti.hwnd_caret.is_null() {
+                has_caret = true;
+                focused_role = "Win32Caret".into();
+            }
         }
     }
     let app_name = title
@@ -323,6 +425,8 @@ fn win_capture_context() -> FocusedAppContextDto {
         bundle_id: String::new(),
         window_title: title,
         browser_url: String::new(),
+        has_focused_text_input: has_caret,
+        focused_role,
     }
 }
 
@@ -744,8 +848,10 @@ pub async fn toggle_record_overlay(
         "polish" => "polish".to_string(),
         _ => "dictate".to_string(),
     };
-    // Capture focused app context FIRST before showing overlay window.
-    let context = capture_focused_app_context(Some(false));
+    // Capture focused app context FIRST off the async runtime thread before showing overlay window.
+    let context = tokio::task::spawn_blocking(|| capture_focused_app_context(Some(false)))
+        .await
+        .unwrap_or_default();
 
     let win = if let Some(existing) = app.get_webview_window(RECORD_OVERLAY_LABEL) {
         if existing.is_visible().unwrap_or(false) && mode.is_none() {
@@ -754,11 +860,11 @@ pub async fn toggle_record_overlay(
         }
         existing
     } else {
-        let (px, py) = record_overlay_position(&app, 368.0, 76.0);
+        let (px, py) = record_overlay_position(&app, 412.0, 76.0);
         let url = WebviewUrl::App(format!("index.html?mode=record-overlay&action={clean_mode}").into());
         let built = WebviewWindowBuilder::new(&app, RECORD_OVERLAY_LABEL, url)
             .title("RecordPass")
-            .inner_size(368.0, 76.0)
+            .inner_size(412.0, 76.0)
             .position(px, py)
             .decorations(false)
             .transparent(true)
@@ -773,8 +879,9 @@ pub async fn toggle_record_overlay(
         built
     };
 
-    let (px, py) = record_overlay_position(&app, 368.0, 76.0);
+    let (px, py) = record_overlay_position(&app, 412.0, 76.0);
     let _ = win.set_position(LogicalPosition::new(px, py));
+    let _ = win.set_size(tauri::LogicalSize::new(412.0, 76.0));
     let _ = win.show();
     let _ = app.emit(
         "recordpass-overlay-trigger",

@@ -120,3 +120,18 @@ export function uiLangToWhisperLang(uiLang?: string | null): string {
   const key = (uiLang || "hu").toLowerCase().slice(0, 2);
   return map[key] || "auto";
 }
+
+/**
+ * Generates a concise single-line NotesPass title (max 52 chars) from dictated text.
+ */
+export function makeNotesPassTitle(text: string): string {
+  const firstLine = (text || "").trim().split(/\r?\n/)[0] || "";
+  const compact = firstLine.replace(/\s+/g, " ").trim();
+  if (!compact) return "RecordPass";
+  const maxLen = 52;
+  if (compact.length <= maxLen) return compact;
+  const sliced = compact.slice(0, maxLen - 1);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cut = lastSpace >= 20 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[.,;:!?-]+$/, "").trim()}…`;
+}

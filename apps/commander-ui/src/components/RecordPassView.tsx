@@ -22,6 +22,7 @@ import {
   Sparkles,
   Square,
   Star,
+  StickyNote,
   ThumbsDown,
   ThumbsUp,
   Trash2,
@@ -59,7 +60,7 @@ import {
   playRecordCue,
   type DictationState,
 } from "../utils/whisperDictation";
-import { formatDurationClock } from "../utils/recordpassHelpers";
+import { formatDurationClock, makeNotesPassTitle } from "../utils/recordpassHelpers";
 import { AdvancedDisclosure, MinimalToggleSwitch } from "./AdvancedDisclosure";
 import {
   KitEmptyState,
@@ -841,6 +842,25 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                   className="btn-xs"
                   disabled={!lastDictOutput.trim()}
                   onClick={async () => {
+                    try {
+                      await api.createNote({
+                        title: makeNotesPassTitle(lastDictOutput),
+                        body: lastDictOutput,
+                        labels: ["recordpass"],
+                      });
+                      toast(tr("Mentve új NotesPass jegyzetként!", "Saved as a new NotesPass note!"));
+                    } catch (e) {
+                      toast(e instanceof Error ? e.message : tr("NotesPass mentési hiba.", "NotesPass save failed."));
+                    }
+                  }}
+                >
+                  <StickyNote size={12} /> <span>{tr("Új NotesPass jegyzet", "New NotesPass note")}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-xs"
+                  disabled={!lastDictOutput.trim()}
+                  onClick={async () => {
                     await api.createRecordPassNote({ title: "", content: lastDictOutput });
                     setNotes(await api.listRecordPassNotes(""));
                     setTab("scratchpad");
@@ -954,6 +974,24 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                         }}
                       >
                         <span>{tr("Szerkesztés", "Edit")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={async () => {
+                          try {
+                            await api.createNote({
+                              title: makeNotesPassTitle(body),
+                              body,
+                              labels: ["recordpass"],
+                            });
+                            toast(tr("Mentve új NotesPass jegyzetként!", "Saved as a new NotesPass note!"));
+                          } catch (e) {
+                            toast(e instanceof Error ? e.message : tr("NotesPass mentési hiba.", "NotesPass save failed."));
+                          }
+                        }}
+                      >
+                        <StickyNote size={12} /> <span>{tr("Új NotesPass jegyzet", "New NotesPass note")}</span>
                       </button>
                       <button
                         type="button"

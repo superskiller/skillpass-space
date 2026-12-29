@@ -1272,6 +1272,30 @@ describe("RecordPass CPU VAD & Helpers", () => {
     assert.equal(recordpassHelpers.uiLangToWhisperLang("hu"), "hungarian");
     assert.equal(recordpassHelpers.uiLangToWhisperLang("ja"), "japanese");
   });
+
+  test("makeNotesPassTitle returns concise single-line title up to 52 chars", () => {
+    assert.equal(recordpassHelpers.makeNotesPassTitle(""), "RecordPass");
+    assert.equal(recordpassHelpers.makeNotesPassTitle("  Első sor\nMásodik sor"), "Első sor");
+    const long =
+      "Ez egy nagyon hosszú lediktált jegyzet szöveg amely biztosan hosszabb ötvenkét karakternél";
+    const title = recordpassHelpers.makeNotesPassTitle(long);
+    assert.ok(title.length <= 52, `expected <= 52 chars, got ${title.length}: ${title}`);
+    assert.ok(title.endsWith("…"));
+  });
+
+  test("whisperWorker uses local ORT .mjs glue + EU Cosmos non-asyncify .wasm", () => {
+    const ortMjs = path.join(UI_ROOT, "public/ort/ort-wasm-simd-threaded.mjs");
+    assert.ok(fs.existsSync(ortMjs), "missing apps/commander-ui/public/ort/ort-wasm-simd-threaded.mjs");
+    const workerSrc = fs.readFileSync(path.join(UI_ROOT, "src/workers/whisperWorker.ts"), "utf8");
+    assert.ok(workerSrc.includes("https://models.skillpass.space/"));
+    assert.ok(workerSrc.includes("/ort/ort-wasm-simd-threaded.mjs"));
+    assert.ok(workerSrc.includes("ort-wasm-simd-threaded.wasm"));
+    assert.ok(workerSrc.includes("proxy = false"));
+    assert.ok(!workerSrc.includes("asyncify.wasm"));
+    assert.ok(!workerSrc.includes("asyncify.mjs"));
+    const tauriConf = fs.readFileSync(path.join(UI_ROOT, "src-tauri/tauri.conf.json"), "utf8");
+    assert.ok(tauriConf.includes("script-src 'self' 'wasm-unsafe-eval' blob:"));
+  });
 });
 
 describe("Governance Companion Separation (v2.59.1)", () => {

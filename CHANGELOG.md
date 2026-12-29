@@ -4,6 +4,24 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.59.2] - 2026-12-29
+
+### RecordPass macOS WASM Backend Fix, Freeze Prevention & NotesPass Auto-Save
+- **Fix `no available backend found. ERR: [wasm]` on macOS (`whisperWorker.ts`, `tauri.conf.json`, `public/ort/`):**
+  - Bundled the 24 KB `ort-wasm-simd-threaded.mjs` ES module glue locally under `apps/commander-ui/public/ort/` (served from `'self'`, CSP-compliant) while streaming the 14 MB `ort-wasm-simd-threaded.wasm` binary from the sovereign EU Cosmos mirror (`https://models.skillpass.space/transformers/4.3.2/dist/`).
+  - Explicitly pinned `wasmPaths: { mjs, wasm }` to the non-asyncify artifact (avoiding the missing `.asyncify.wasm` HTTP 404 in `@huggingface/transformers@4.3.2`), with `proxy = false` and `numThreads = 1`.
+  - Updated `script-src` in `tauri.conf.json` to `'self' 'wasm-unsafe-eval' blob:`.
+- **Freeze & hang elimination (`whisperDictation.ts`, `RecordOverlayPill.tsx`, `recordpass_native.rs`):**
+  - Added worker `onerror` / `onmessageerror` handlers plus `90 s` (`LOAD`) and `45 s` (`TRANSCRIBE`) timeouts with clean worker termination/reset and promise rejection.
+  - Mounted the `RecordOverlayPill` controller and `recordpass-overlay-trigger` listener exactly once (`[]`) using refs so re-renders never recreate the worker or deadlock `busyRef`.
+  - Added `macos_run_static_osascript_timeout` (650 ms polling `try_wait()` with kill+reap) and moved `capture_focused_app_context` onto `tokio::task::spawn_blocking` inside `toggle_record_overlay`.
+- **Automatic & manual `NotesPass` saving (`recordpass_native.rs`, `RecordOverlayPill.tsx`, `RecordPassView.tsx`, `recordpassHelpers.ts`):**
+  - Added `has_focused_text_input` and `focused_role` detection on macOS (`AXFocusedUIElement` role check excluding Finder/Dock/loginwindow) and Windows (`GetGUIThreadInfo` caret check).
+  - When no text input field is focused (or `auto_paste` is disabled or paste fails), `RecordOverlayPill` automatically saves the transcription as a new `NotesPass` note (label `recordpass`, concise 1-line title via `makeNotesPassTitle`) and copies it to the clipboard.
+  - Added explicit `StickyNote` save-to-`NotesPass` buttons in the floating overlay pill (widened to `412 × 76`) during recording/completion, in the Quick Dictation composer, and on every History card in `RecordPassView`.
+
+---
+
 ## [2.59.1] - 2026-12-29
 
 ### SpaceDeck Companion Column Full Height & Governance Companion Visibility Split

@@ -303,7 +303,7 @@
 
 .rp-pill {
   width: 100%;
-  max-width: 356px;
+  max-width: 400px;
   height: 60px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.94);
@@ -376,6 +376,18 @@
 
 .rp-pill-btn:hover {
   background: rgba(255, 255, 255, 0.22);
+}
+
+.rp-pill-btn.is-note {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #0f172a;
+}
+
+.rp-pill-btn.is-note:hover {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
 }
 
 .rp-pill-btn.is-stop {

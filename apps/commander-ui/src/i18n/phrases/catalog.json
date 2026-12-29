@@ -1915,10 +1915,6 @@
     "Aktív AI Agentek",
     "TalkPass & AI"
   ],
-  "Active app": [
-    "Aktív alkalmazás",
-    "Core UI"
-  ],
   "Active config promoted": [
     "Aktív konfiguráció frissítve",
     "Core UI"
@@ -3083,6 +3079,10 @@
     "AnonimPass PII & .md köteg",
     "QueuePass"
   ],
+  "Anonymize (AnonimPass)": [
+    "Anonimizálás (AnonimPass)",
+    "Core UI"
+  ],
   "Anonymize & .md Export (AnonimPass)…": [
     "Anonimizálás & MD átírás (AnonimPass)…",
     "Core UI"
@@ -3093,6 +3093,10 @@
   ],
   "anonymize pii trade secret md docx xlsx ocr image video face blur contactspass": [
     "anonim pii titok md docx xlsx ocr kép videó arc kockázó contactspass",
+    "Core UI"
+  ],
+  "Anonymized": [
+    "Anonim nézet",
     "Core UI"
   ],
   "Anonymized .md:": [
@@ -3979,6 +3983,18 @@
     "Alapadatok*",
     "Core UI"
   ],
+  "Batch convert directory": [
+    "Teljes mappa kötegelt átírása",
+    "Core UI"
+  ],
+  "Batch folder mode": [
+    "Kötegelt mappa mód",
+    "Core UI"
+  ],
+  "Batch result: {0} converted, {1} failed / {2} total": [
+    "Kötegelt eredmény: {0} sikeres, {1} hibás / {2} összesen",
+    "Core UI"
+  ],
   "Batch size": [
     "Kötegméret",
     "Settings & Auth"
@@ -4787,6 +4803,10 @@
     "Kimeneti .anon.md mappa választása",
     "Core UI"
   ],
+  "Choose a file or folder (e.g. contract.pdf, report.docx, sheet.xlsx)…": [
+    "Válassz fájlt vagy mappát (pl. szerzodes.pdf, jelentes.docx, tabla.xlsx)…",
+    "Core UI"
+  ],
   "Choose a folder to back up...": [
     "Válassz mentendő mappát...",
     "CloudPass"
@@ -4930,6 +4950,10 @@
   "CLI & Desktop": [
     "CLI & Desktop",
     "AgentPass"
+  ],
+  "CLI & MCP": [
+    "CLI & MCP",
+    "Core UI"
   ],
   "Click": [
     "Kattints",
@@ -6107,9 +6131,21 @@
     "Beszélgetések",
     "ContactsPass"
   ],
+  "Convert": [
+    "Konvertálás",
+    "Core UI"
+  ],
   "Convert {0} checklist items into linked ProjectPass sub-tasks": [
     "A jegyzet {0} teendőjéből önálló ProjectPass alfeladatok létrehozása (saját adatlappal)",
     "NotesPass"
+  ],
+  "Convert every supported file": [
+    "Teljes mappa feldolgozása",
+    "Core UI"
+  ],
+  "Convert Folder": [
+    "Köteg konvertálása",
+    "Core UI"
   ],
   "Convert Now": [
     "Átalakítás indítása",
@@ -6117,6 +6153,18 @@
   ],
   "Convert Offline…": [
     "Offline átalakítás…",
+    "Core UI"
+  ],
+  "Convert to Markdown": [
+    "Konvertálás Markdownba",
+    "Core UI"
+  ],
+  "Converted ({0}) · {1} ms": [
+    "Átalakítva ({0}) · {1} ms",
+    "Core UI"
+  ],
+  "Converted ({0}) · ~{1} tokens": [
+    "Átalakítva ({0}) · ~{1} token",
     "Core UI"
   ],
   "Converted: {0} ({1})": [
@@ -6163,10 +6211,6 @@
     "Vágólapra másolva",
     "Core UI"
   ],
-  "Copied to clipboard (⌘V)": [
-    "Vágólapra másolva (⌘V)",
-    "Core UI"
-  ],
   "Copied to clipboard: {0}": [
     "Vágólapra másolva: {0}",
     "ClipPass"
@@ -6176,7 +6220,7 @@
     "AgentPass"
   ],
   "Copied!": [
-    "Vágólapra másolva",
+    "Másolva!",
     "Core UI"
   ],
   "Copied.": [
@@ -6222,6 +6266,10 @@
   "Copy error: {0}": [
     "Másolási hiba: {0}",
     "ClipPass"
+  ],
+  "Copy failed": [
+    "Másolás sikertelen",
+    "Core UI"
   ],
   "Copy failed — copy manually: 195.242.153.253": [
     "Másolás sikertelen — másold kézzel: 195.242.153.253",
@@ -8975,6 +9023,10 @@
     "Adj meg legalább 6 karakteres jelszót a Zero-Knowledge titkosításhoz.",
     "Core UI"
   ],
+  "Enter a URL or paste content.": [
+    "Adj meg egy URL-t vagy illessz be tartalmat.",
+    "Core UI"
+  ],
   "Enter API base URL and PQ Vault secret.": [
     "Add meg az API végpontot és a PQ Vaultba mentett kulcsot.",
     "Core UI"
@@ -9382,6 +9434,10 @@
   "Export": [
     "Exportálás",
     "Settings & Auth"
+  ],
+  "Export .md file": [
+    "Mentés .md fájlba",
+    "Core UI"
   ],
   "Export \"{0}\" as Marketplace bundle": [
     "„{0}” feltöltése Marketplace csomagként",
@@ -10234,6 +10290,10 @@
   "Format": [
     "Formátum",
     "ModelPass"
+  ],
+  "formats": [
+    "formátum",
+    "Core UI"
   ],
   "Formatted": [
     "Formázott nézet",
@@ -11223,6 +11283,10 @@
     "HTTPS MCP végpont URL",
     "SpaceDeck & Store"
   ],
+  "https://... (SSRF-checked fetch, Wikipedia / YouTube / HTML)": [
+    "https://... (SSRF-védett letöltés, Wikipedia / YouTube / HTML támogatás)",
+    "Core UI"
+  ],
   "HU leak": [
     "Magyar szöveg",
     "Settings & Auth"
@@ -11591,6 +11655,10 @@
     "Időbélyeg + PAdES felirat az aláírás alá",
     "Core UI"
   ],
+  "Include subfolders": [
+    "Almappák is",
+    "Core UI"
+  ],
   "Include Subfolders": [
     "Almappák bevonása",
     "Core UI"
@@ -11633,6 +11701,10 @@
   ],
   "Index Folder into Brain": [
     "Mappa beolvasása a Vault agyba",
+    "Core UI"
+  ],
+  "Index in BrainPass": [
+    "BrainPass indexelés",
     "Core UI"
   ],
   "Index in BrainPass Vault": [
@@ -12599,10 +12671,6 @@
     "Diktálás aktív",
     "Core UI"
   ],
-  "Listening…": [
-    "Figyelek…",
-    "Core UI"
-  ],
   "Literacy Quiz (Art. 4)": [
     "Zárópróba (Art. 4)",
     "Core UI"
@@ -13019,6 +13087,10 @@
     "Helyi hálózat (LAN)",
     "RemotePass"
   ],
+  "Local OCR / Vision": [
+    "Lokális OCR / Vision",
+    "Core UI"
+  ],
   "Local Ollama": [
     "Helyi Ollama",
     "Core UI"
@@ -13053,6 +13125,10 @@
   ],
   "Local PII & trade-secret anonymizer (.md + ContactsPass IDs), media OCR indexer & face pixelator": [
     "Lokális PII/üzleti titok anonimizáló (.md + ContactsPass ID), OCR/videó indexelő & fotó arc-kockázó",
+    "Core UI"
+  ],
+  "Local PII & trade-secret masking": [
+    "PII és üzleti titkok lokális maszkolása",
     "Core UI"
   ],
   "Local profile": [
@@ -13675,6 +13751,22 @@
     "MCP-k",
     "AgentPass"
   ],
+  "MDPass — Pure-Rust MarkItDown (Documents → Markdown)": [
+    "MDPass — Pure-Rust MarkItDown (PDF/DOCX/XLSX/PPTX/EPUB/EML/HTML/ZIP → Markdown)",
+    "Core UI"
+  ],
+  "MDPass (Pure-Rust MarkItDown — Documents → Markdown)": [
+    "MDPass (Pure-Rust MarkItDown — PDF/DOCX/XLSX/PPTX/EPUB/EML/HTML/ZIP → Markdown)",
+    "Core UI"
+  ],
+  "MDPass batch complete: {0}/{1} files": [
+    "MDPass köteg kész: {0}/{1} fájl",
+    "Core UI"
+  ],
+  "mdpass markdown markitdown rust pdf docx xlsx pptx epub eml msg html ipynb zip ocr convert": [
+    "mdpass markdown markitdown rust pdf docx xlsx pptx epub eml msg html ipynb zip ocr konvertálás",
+    "Core UI"
+  ],
   "ME": [
     "ÉN",
     "Core UI"
@@ -13893,10 +13985,6 @@
   ],
   "Microphone ({0})": [
     "Mikrofon ({0})",
-    "Core UI"
-  ],
-  "Microphone error": [
-    "Mikrofon hiba",
     "Core UI"
   ],
   "Microphone error: {0}": [
@@ -14646,6 +14734,10 @@
   "New Note": [
     "Új jegyzet",
     "AutoPass"
+  ],
+  "New NotesPass note": [
+    "Új NotesPass jegyzet",
+    "Core UI"
   ],
   "New Person Contact": [
     "Új személy felvétele",
@@ -15479,10 +15571,6 @@
     "Nincs kiválasztott forrás — kattints a „+ Forrás hozzáadása” gombra, vagy küldj ide fájlokat jobbklikkel!",
     "Core UI"
   ],
-  "No speech detected": [
-    "Nem hallottam beszédet",
-    "Core UI"
-  ],
   "No speech detected (VAD).": [
     "Nem volt felismerhető beszéd (VAD).",
     "Core UI"
@@ -15525,10 +15613,6 @@
   ],
   "No text diff (new or non-code files).": [
     "Nincs szöveges diff (új vagy nem-kód fájlok).",
-    "Core UI"
-  ],
-  "No text selected": [
-    "Nincs kijelölt szöveg",
     "Core UI"
   ],
   "No transfer jobs in queue yet.": [
@@ -15763,6 +15847,10 @@
     "NotesPass jegyzetek",
     "ContactsPass"
   ],
+  "NotesPass save failed.": [
+    "NotesPass mentési hiba.",
+    "Core UI"
+  ],
   "Notice · Remote Monitoring": [
     "Mt. 11/A. § · Távoli figyelés",
     "Core UI"
@@ -15837,6 +15925,10 @@
   ],
   "OAuth2 Token URL": [
     "OAuth2 Token URL",
+    "Core UI"
+  ],
+  "OCR candidate": [
+    "OCR javasolt",
     "Core UI"
   ],
   "OCR text + local face redaction": [
@@ -16559,6 +16651,10 @@
     "Vagy illeszd be a CSV / BEGIN:VCARD tartalmat ide...",
     "Core UI"
   ],
+  "Or paste raw HTML / CSV / JSON / XML text:": [
+    "Vagy illessz be nyers szöveget / HTML / CSV / JSON tartalmat:",
+    "Core UI"
+  ],
   "OR Router": [
     "VAGY Elágazó",
     "AutoPass"
@@ -16659,6 +16755,10 @@
     "Eredeti belépési link kimásolva — illeszd be a kívánt böngészőbe!",
     "Settings & Auth"
   ],
+  "Original MD": [
+    "Eredeti MD",
+    "Core UI"
+  ],
   "Original Name": [
     "Eredeti név",
     "Core UI"
@@ -16705,6 +16805,10 @@
   ],
   "Output Dir": [
     "Célmappa",
+    "Core UI"
+  ],
+  "Output folder (optional — defaults next to source)": [
+    "Kimeneti mappa (üresen: forrás mellett)",
     "Core UI"
   ],
   "Overdue": [
@@ -16983,6 +17087,10 @@
     "127.0.0.1/?code=... (ha böngésző nem ért el ide)",
     "Settings & Auth"
   ],
+  "Paste content here…": [
+    "Illessz be tartalmat ide…",
+    "Core UI"
+  ],
   "Paste draft text to sanitize into a fictional example...": [
     "Illessz be vázlatot a személyes/titkos adatok előszűréséhez...",
     "Core UI"
@@ -17121,6 +17229,10 @@
   ],
   "PDF signature field overlay": [
     "PDF aláírási mező réteg",
+    "Core UI"
+  ],
+  "PDF, DOCX, XLSX/XLS/ODS, PPTX, ODT, EPUB, EML/MSG, IPYNB, HTML, RSS, RTF, CSV, ZIP, image/audio OCR": [
+    "PDF, DOCX, XLSX/XLS/ODS, PPTX, ODT, EPUB, EML/MSG, IPYNB, HTML, RSS, RTF, CSV, ZIP, kép/hang OCR",
     "Core UI"
   ],
   "PdfCraft": [
@@ -17555,6 +17667,10 @@
     "A mappa olvasásához engedélyezd a telefon Beállításokban a „Minden fájl kezelése” jogosultságot a SkillPass Space számára, vagy nyisd meg fent a SkillPass Mappa kötetet.",
     "Core UI"
   ],
+  "Please choose a file or folder path.": [
+    "Adj meg egy fájl- vagy mappaútvonalat.",
+    "Core UI"
+  ],
   "Please enter a short ticket title.": [
     "Add meg a hibajegy rövid címét.",
     "Core UI"
@@ -17587,20 +17703,8 @@
     "Polish hiba.",
     "Core UI"
   ],
-  "Polish failed": [
-    "Polish hiba",
-    "Core UI"
-  ],
   "Polished result appears here…": [
     "A javított szöveg itt jelenik meg…",
-    "Core UI"
-  ],
-  "Polished!": [
-    "Polish kész!",
-    "Core UI"
-  ],
-  "Polishing selection…": [
-    "Kijelölt szöveg javítása…",
     "Core UI"
   ],
   "Polling LAN / VPN peers…": [
@@ -18291,6 +18395,14 @@
     "Letöltés...",
     "ModelPass"
   ],
+  "Pure-Rust document-to-Markdown engine (PDF, DOCX, XLSX, PPTX, EPUB, EML/MSG, HTML, ZIP, OCR) & AnonimPass bridge": [
+    "Tiszta Rust dokumentum → Markdown motor (PDF, DOCX, XLSX, PPTX, EPUB, EML/MSG, HTML, ZIP, OCR) & AnonimPass híd",
+    "Core UI"
+  ],
+  "Pure-Rust MarkItDown engine — PDF, Office, EPUB, EML/MSG, HTML, ZIP, media → Markdown (standalone + AnonimPass bridge)": [
+    "Tiszta Rust MarkItDown motor — PDF, Office, EPUB, EML/MSG, HTML, ZIP, kép/hang → Markdown (önálló + AnonimPass híd)",
+    "Core UI"
+  ],
   "Purge all history (GDPR)": [
     "Összes előzmény törlése (GDPR)",
     "Core UI"
@@ -18559,6 +18671,10 @@
     "Nyers ASR",
     "Core UI"
   ],
+  "Raw MD": [
+    "Nyers MD",
+    "Core UI"
+  ],
   "Raw samples: local-only": [
     "Nyers minta: local-only",
     "Core UI"
@@ -18822,6 +18938,10 @@
   "Rectangle": [
     "Téglalap",
     "ScreenPass"
+  ],
+  "Recursive ZIP conversion": [
+    "ZIP rekurzív kibontás",
+    "Core UI"
   ],
   "Recursively scans all nested folders.": [
     "A mappa alatti összes fájlt átnézi.",
@@ -20095,6 +20215,10 @@
     "Mentés bal oldali munkatérként (+ Munkatér)",
     "SpaceDeck & Store"
   ],
+  "Save as NotesPass note": [
+    "Mentés NotesPass jegyzetként",
+    "Core UI"
+  ],
   "Save As… (BrowsePass)": [
     "Mentés másként… (BrowsePass)",
     "Core UI"
@@ -20243,6 +20367,10 @@
     "Mentés mappába…",
     "DrivePass"
   ],
+  "Save to FTS5 knowledge brain": [
+    "Kereshető FTS5 tudásbázis mentés",
+    "Core UI"
+  ],
   "Save to My Folder": [
     "Mentés a saját mappámba",
     "Core UI"
@@ -20286,6 +20414,10 @@
   "Saved agent: {0}": [
     "Agent mentve: {0}",
     "AgentPass"
+  ],
+  "Saved as a new NotesPass note!": [
+    "Mentve új NotesPass jegyzetként!",
+    "Core UI"
   ],
   "Saved automatically": [
     "Automatikusan mentve",
@@ -20975,6 +21107,10 @@
     "Feladat kiválasztása vagy létrehozása (#)",
     "TalkPass & AI"
   ],
+  "Select output folder": [
+    "Kimeneti mappa kiválasztása",
+    "Core UI"
+  ],
   "Select Remaining ({0})": [
     "Maradék ({0}) kijelölése új célhoz",
     "Core UI"
@@ -20982,6 +21118,10 @@
   "Select sign-in browser": [
     "Belépési böngésző kiválasztása",
     "Settings & Auth"
+  ],
+  "Select source file or folder": [
+    "Forrás fájl vagy mappa kiválasztása",
+    "Core UI"
   ],
   "Select Source Files or Folder for QueuePass": [
     "Forrás fájlok vagy mappa kiválasztása QueuePass-ba",
@@ -21795,6 +21935,10 @@
     "Egy fájl",
     "ContactsPass"
   ],
+  "Single file → Markdown": [
+    "Egyetlen fájl → Markdown",
+    "Core UI"
+  ],
   "Single Folder": [
     "Egy mappa",
     "ContactsPass"
@@ -22419,6 +22563,14 @@
     "Önálló dokumentum",
     "Core UI"
   ],
+  "Standalone MCP server (stdio)": [
+    "Önálló MCP szerver (stdio)",
+    "Core UI"
+  ],
+  "Standalone MDPass CLI & MCP Server (zero SkillPass deps)": [
+    "Önálló MDPass CLI & MCP szerver (0 SkillPass függőség)",
+    "Core UI"
+  ],
   "Standalone reusable SafeCopy BLAKE3 studio with green capacity-fit selector, multi-job queue, cloud state backup and OS right-click integration.": [
     "Különálló, újrafelhasználható SafeCopy BLAKE3 modul zöld tárhely-szimulátorral, mappanév/méret kijelöléssel, párhuzamos sorral, felhő állapotmentéssel és OS jobbklikk integrációval.",
     "SpaceDeck & Store"
@@ -22590,6 +22742,10 @@
   "Stay open in CopyPass (multi-job ready)": [
     "Maradjon nyitva külön CopyPass ablakként (több feladat is futhat)",
     "CopyPass"
+  ],
+  "Stdin pipe (HTML / CSV / JSON)": [
+    "Stdin pipe (HTML / CSV / JSON)",
+    "Core UI"
   ],
   "Stdio (local command)": [
     "Stdio (lokális parancs)",
@@ -23037,6 +23193,10 @@
   ],
   "Supported Connectors, MCP & Webhooks": [
     "Támogatott csatorna, MCP, API & Webhook sablonok",
+    "Core UI"
+  ],
+  "Supported Converters": [
+    "Támogatott konverterek",
     "Core UI"
   ],
   "Suspended": [
@@ -23787,6 +23947,10 @@
     "Tesseract OCR / Metaadatok",
     "Core UI"
   ],
+  "Tesseract or local Ollama": [
+    "Tesseract vagy helyi Ollama",
+    "Core UI"
+  ],
   "Test": [
     "Teszt",
     "CloudPass"
@@ -24331,10 +24495,6 @@
     "Beszéd feldolgozása helyben CPU-n (Whisper ONNX)…",
     "Core UI"
   ],
-  "Transcribing on CPU…": [
-    "Átírás CPU-val…",
-    "Core UI"
-  ],
   "Transcribing…": [
     "Átírás…",
     "Core UI"
@@ -24351,13 +24511,13 @@
     "Átírás BE",
     "Core UI"
   ],
-  "Transcription error": [
-    "Átírási hiba",
-    "Core UI"
-  ],
   "Transcription error.": [
     "Átírási hiba.",
     "Core UI"
+  ],
+  "Transcription timed out — worker restarted.": [
+    "Az átírás túllépte az időkeretet — a feldolgozó újraindítva.",
+    "TalkPass & AI"
   ],
   "Transfer ~ \"{0}\"": [
     "Átvitel ~ \"{0}\"",
@@ -24883,6 +25043,10 @@
     "Kritikus",
     "NotesPass"
   ],
+  "URL / Paste": [
+    "URL / Beillesztés",
+    "Core UI"
+  ],
   "US / Global (mg.skillpass.space → api.mailgun.net)": [
     "US / Globális (mg.skillpass.space → api.mailgun.net)",
     "Core UI"
@@ -25251,6 +25415,10 @@
     "Minden csatlakozott gép és felhasználó láthatja.",
     "TalkPass & AI"
   ],
+  "Vision model (e.g. qwen2.5vl:7b)": [
+    "Vision modell (pl. qwen2.5vl:7b)",
+    "Core UI"
+  ],
   "Visual File-System Explorer & Per-Item Backup": [
     "Egyedi fájlok & mappák böngészője",
     "DrivePass"
@@ -25603,6 +25771,10 @@
     "Whisper Base (Pontos · CPU ~75 MB)",
     "TalkPass & AI"
   ],
+  "Whisper CPU model loading timed out (90 s).": [
+    "A Whisper CPU modell betöltése túllépte az időkeretet (90 mp).",
+    "TalkPass & AI"
+  ],
   "Whisper Small (Highest accuracy · ~240 MB)": [
     "Whisper Small (Legpontosabb magyar · ~240 MB)",
     "TalkPass & AI"
@@ -25670,6 +25842,10 @@
   "Windows Toast + Floating Chat Head": [
     "Windows Értesítés + Lebegő Chat Buborék",
     "Settings & Auth"
+  ],
+  "With bomb & traversal limits": [
+    "Bomba- és traversal-védelemmel",
+    "Core UI"
   ],
   "Withdraw Consent & Delete": [
     "Hozzájárulás visszavonása és törlés",
@@ -25849,6 +26025,10 @@
   ],
   "Write": [
     "Írás",
+    "Core UI"
+  ],
+  "Write .md / .anon.md to disk": [
+    "Kimenet fájlként is elmentve",
     "Core UI"
   ],
   "Write a concise technical summary and a - [ ] formatted test plan.": [

@@ -225,16 +225,24 @@ export class Pcm16kRecorder {
 }
 
 export class WhisperDictationController {
+  private static readonly LOAD_TIMEOUT_MS = 90_000;
+  private static readonly TRANSCRIBE_TIMEOUT_MS = 45_000;
+
   private worker: Worker | null = null;
   private recorder = new Pcm16kRecorder();
   private listeners = new Set<(st: DictationState) => void>();
   private pending = new Map<
     string,
-    { resolve: (res: { text: string; elapsedMs: number }) => void; reject: (err: Error) => void }
+    {
+      resolve: (res: { text: string; elapsedMs: number }) => void;
+      reject: (err: Error) => void;
+      timeoutId: number;
+    }
   >();
   private loadResolvers: Array<{
     resolve: () => void;
     reject: (err: Error) => void;
+    timeoutId: number;
   }> = [];
   private idleTimerId: number | null = null;
   private idleUnloadSec = 300;
@@ -278,11 +286,42 @@ export class WhisperDictationController {
     }
   }
 
+  private failAndResetWorker(errText: string) {
+    const err = new Error(errText);
+    const pendingEntries = Array.from(this.pending.values());
+    this.pending.clear();
+    for (const entry of pendingEntries) {
+      window.clearTimeout(entry.timeoutId);
+      entry.reject(err);
+    }
+    const resolvers = this.loadResolvers.splice(0);
+    for (const r of resolvers) {
+      window.clearTimeout(r.timeoutId);
+      r.reject(err);
+    }
+    if (this.worker) {
+      try {
+        this.worker.terminate();
+      } catch {
+        // ignore terminate errors
+      }
+      this.worker = null;
+    }
+    this.emit({ phase: "error", readyModelId: "", audioLevel: 0, errorMsg: errText });
+  }
+
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
     const w = new Worker(new URL("../workers/whisperWorker.ts", import.meta.url), {
       type: "module",
     });
+    w.onerror = (ev) => {
+      ev.preventDefault?.();
+      this.failAndResetWorker(ev.message || "Whisper CPU worker error");
+    };
+    w.onmessageerror = () => {
+      this.failAndResetWorker("Whisper CPU worker message serialization error");
+    };
     w.onmessage = (ev: MessageEvent<Record<string, unknown>>) => {
       const data = ev.data || {};
       const type = String(data.type || "");
@@ -316,7 +355,10 @@ export class WhisperDictationController {
           errorMsg: "",
         });
         const resolvers = this.loadResolvers.splice(0);
-        resolvers.forEach((r) => r.resolve());
+        resolvers.forEach((r) => {
+          window.clearTimeout(r.timeoutId);
+          r.resolve();
+        });
       } else if (type === "UNLOADED") {
         this.emit({ phase: "idle", readyModelId: "", progressPct: 0, progressFile: "" });
       } else if (type === "RESULT") {
@@ -332,6 +374,7 @@ export class WhisperDictationController {
         this.bumpIdleUnload();
         const entry = this.pending.get(reqId);
         if (entry) {
+          window.clearTimeout(entry.timeoutId);
           this.pending.delete(reqId);
           entry.resolve({ text, elapsedMs });
         }
@@ -341,11 +384,15 @@ export class WhisperDictationController {
         this.emit({ phase: "error", errorMsg: errText });
         if (reqId && this.pending.has(reqId)) {
           const entry = this.pending.get(reqId)!;
+          window.clearTimeout(entry.timeoutId);
           this.pending.delete(reqId);
           entry.reject(new Error(errText));
         }
         const resolvers = this.loadResolvers.splice(0);
-        resolvers.forEach((r) => r.reject(new Error(errText)));
+        resolvers.forEach((r) => {
+          window.clearTimeout(r.timeoutId);
+          r.reject(new Error(errText));
+        });
       }
     };
     this.worker = w;
@@ -376,7 +423,22 @@ export class WhisperDictationController {
     const w = this.ensureWorker();
     const mirror = resolveWhisperWorkerUrls();
     return new Promise((resolve, reject) => {
-      this.loadResolvers.push({ resolve, reject });
+      const entry = {
+        resolve,
+        reject,
+        timeoutId: 0,
+      };
+      entry.timeoutId = window.setTimeout(() => {
+        if (!this.loadResolvers.includes(entry)) return;
+        this.failAndResetWorker(
+          translatePair(
+            getActiveUiLang(),
+            "A Whisper CPU modell betöltése túllépte az időkeretet (90 mp).",
+            "Whisper CPU model loading timed out (90 s)."
+          )
+        );
+      }, WhisperDictationController.LOAD_TIMEOUT_MS);
+      this.loadResolvers.push(entry);
       w.postMessage({ type: "LOAD", modelId: target, ...mirror });
     });
   }
@@ -460,9 +522,23 @@ export class WhisperDictationController {
     const mirror = resolveWhisperWorkerUrls();
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve, reject) => {
+      const timeoutMs = needDownload
+        ? WhisperDictationController.LOAD_TIMEOUT_MS
+        : WhisperDictationController.TRANSCRIBE_TIMEOUT_MS;
+      const timeoutId = window.setTimeout(() => {
+        if (!this.pending.has(requestId)) return;
+        this.failAndResetWorker(
+          translatePair(
+            getActiveUiLang(),
+            "Az átírás túllépte az időkeretet — a feldolgozó újraindítva.",
+            "Transcription timed out — worker restarted."
+          )
+        );
+      }, timeoutMs);
       this.pending.set(requestId, {
         resolve: (res) => resolve({ ...res, speechDurationMs }),
         reject,
+        timeoutId,
       });
       w.postMessage(
         {
@@ -493,6 +569,12 @@ export class WhisperDictationController {
     if (this.idleTimerId !== null) {
       window.clearTimeout(this.idleTimerId);
       this.idleTimerId = null;
+    }
+    for (const entry of this.pending.values()) {
+      window.clearTimeout(entry.timeoutId);
+    }
+    for (const r of this.loadResolvers) {
+      window.clearTimeout(r.timeoutId);
     }
     this.recorder.stopAndDiscard();
     this.worker?.terminate();

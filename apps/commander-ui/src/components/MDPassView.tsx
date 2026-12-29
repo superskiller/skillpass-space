@@ -39,7 +39,7 @@ interface MDPassViewProps {
 type MdTab = "file" | "url" | "cli";
 type OutputViewMode = "preview" | "raw";
 
-/** Safe React-only Markdown line renderer (zero innerHTML / dangerouslySetInnerHTML). */
+/** Safe React-only Markdown line renderer (no raw HTML injection). */
 const SafeMarkdownPreview: React.FC<{ markdown: string }> = ({ markdown }) => {
   const blocks = useMemo(() => {
     const lines = markdown.split("\n");
@@ -614,12 +614,12 @@ export const MDPassView: React.FC<MDPassViewProps> = ({
               >
                 <option value="html">HTML</option>
                 <option value="csv">CSV</option>
-                <option value="tsv">TSV</option>
+                <option value="tsv">{"TSV"}</option>
                 <option value="json">JSON</option>
                 <option value="rss">RSS / Atom</option>
-                <option value="rtf">RTF</option>
-                <option value="eml">EML</option>
-                <option value="txt">TXT</option>
+                <option value="rtf">{"RTF"}</option>
+                <option value="eml">{"EML"}</option>
+                <option value="txt">{"TXT"}</option>
               </select>
               <label className="muted-sm" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <input

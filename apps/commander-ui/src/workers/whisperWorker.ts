@@ -9,14 +9,37 @@ env.useBrowserCache = true;
 env.remoteHost = DEFAULT_EU_HF_HOST;
 env.remotePathTemplate = "{model}/resolve/{revision}/";
 
+const DEFAULT_LOCAL_ORT_MJS = new URL("/ort/ort-wasm-simd-threaded.mjs", self.location.origin).href;
+
 const onnxBackend = (
-  env.backends as { onnx?: { wasm?: { numThreads?: number; wasmPaths?: string } } } | undefined
+  env.backends as
+    | {
+        onnx?: {
+          wasm?: {
+            proxy?: boolean;
+            numThreads?: number;
+            wasmPaths?: string | { mjs: string; wasm: string };
+          };
+        };
+      }
+    | undefined
 )?.onnx;
-if (onnxBackend?.wasm) {
+
+function applyWasmPaths(wasmBaseUrl?: string) {
+  if (!onnxBackend?.wasm) return;
+  const cleanWasmBase = (wasmBaseUrl || DEFAULT_EU_WASM_BASE).replace(/\/+$/, "") + "/";
+  // Keep proxy disabled and single-threaded inside Tauri WebView (no COOP/COEP required).
+  onnxBackend.wasm.proxy = false;
   onnxBackend.wasm.numThreads = 1;
-  // Load ONNX WASM runtime from Sovereign EU Cosmos mirror by default (zero Big-Tech CDN tracking)
-  onnxBackend.wasm.wasmPaths = DEFAULT_EU_WASM_BASE;
+  // Serve ES glue from 'self' (CSP-compliant) while streaming the 14 MB .wasm from EU Cosmos mirror.
+  // Explicitly pin the non-asyncify artifact since models.skillpass.space hosts ort-wasm-simd-threaded.wasm.
+  onnxBackend.wasm.wasmPaths = {
+    mjs: DEFAULT_LOCAL_ORT_MJS,
+    wasm: `${cleanWasmBase}ort-wasm-simd-threaded.wasm`,
+  };
 }
+
+applyWasmPaths(DEFAULT_EU_WASM_BASE);
 
 function configureWorkerMirrors(wasmBaseUrl?: string, modelsRemoteHost?: string, offlineOnly?: boolean) {
   if (offlineOnly) {
@@ -27,9 +50,7 @@ function configureWorkerMirrors(wasmBaseUrl?: string, modelsRemoteHost?: string,
   const cleanHost = (modelsRemoteHost || DEFAULT_EU_HF_HOST).replace(/\/+$/, "") + "/";
   env.remoteHost = cleanHost;
   env.remotePathTemplate = "{model}/resolve/{revision}/";
-  if (onnxBackend?.wasm) {
-    onnxBackend.wasm.wasmPaths = (wasmBaseUrl || DEFAULT_EU_WASM_BASE).replace(/\/+$/, "") + "/";
-  }
+  applyWasmPaths(wasmBaseUrl);
 }
 
 type AsrCallable = ((
@@ -51,7 +72,13 @@ async function ensurePipeline(
   offlineOnly?: boolean
 ): Promise<AsrCallable> {
   configureWorkerMirrors(wasmBaseUrl, modelsRemoteHost, offlineOnly);
-  const mirrorKey = `${env.remoteHost}|${onnxBackend?.wasm?.wasmPaths || ""}|${Boolean(offlineOnly)}`;
+  const wasmKey =
+    typeof onnxBackend?.wasm?.wasmPaths === "string"
+      ? onnxBackend.wasm.wasmPaths
+      : onnxBackend?.wasm?.wasmPaths
+        ? `${onnxBackend.wasm.wasmPaths.mjs}|${onnxBackend.wasm.wasmPaths.wasm}`
+        : "";
+  const mirrorKey = `${env.remoteHost}|${wasmKey}|${Boolean(offlineOnly)}`;
   if (activePipeline && activeModelId === modelId && activeMirrorKey === mirrorKey) {
     return activePipeline;
   }
