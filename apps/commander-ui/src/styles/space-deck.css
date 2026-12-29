@@ -607,6 +607,7 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  height: 100%;
 }
 
 .sp-deck-sec-head {
@@ -1956,8 +1957,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 340px;
-  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
   padding-inline-end: 2px;
 }
 

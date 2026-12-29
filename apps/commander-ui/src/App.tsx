@@ -526,6 +526,13 @@ const MainSpaceApp: React.FC = () => {
       return [];
     }
   });
+  const [govCompanionConnected, setGovCompanionConnected] = useState<boolean>(false);
+  useEffect(() => {
+    void api
+      .getGovConnectorStatus()
+      .then((s) => setGovCompanionConnected(Boolean(s?.govpass_connected)))
+      .catch(() => {});
+  }, []);
   const [webPassTabs, setWebPassTabs] = useState<WebPassTab[]>([]);
   const [activeWebPassTabId, setActiveWebPassTabId] = useState<string>("");
   const [promoDismissed, setPromoDismissed] = useState(false);
@@ -4434,51 +4441,55 @@ const MainSpaceApp: React.FC = () => {
         category: "App",
         run: () => setActiveApp("recordpass"),
       },
-      {
-        id: "cmd-app-govpass",
-        title: tr(
-          "GovPass — AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport",
-          "GovPass — AGENT-GOV 360 v4.1, AI Inventory & 7-pillar Passport"
-        ),
-        category: "App",
-        run: () => setActiveApp("govpass"),
-      },
-      {
-        id: "cmd-app-legalpass",
-        title: tr(
-          "LegalPass — AI-jogi kisokos, Metadata Scrubber & Art. 50 Stúdió",
-          "LegalPass — AI Legal Guide, Metadata Scrubber & Art. 50 Studio"
-        ),
-        category: "App",
-        run: () => setActiveApp("legalpass"),
-      },
-      {
-        id: "cmd-app-isopass",
-        title: tr(
-          "ISOPass — ISO/IEC 42001/27001/23894, SoA, Belső Audit & Auditori Szoba",
-          "ISOPass — ISO/IEC 42001/27001/23894, SoA, Audits & Auditor Room"
-        ),
-        category: "App",
-        run: () => setActiveApp("isopass"),
-      },
-      {
-        id: "cmd-app-nispass",
-        title: tr(
-          "NISPass — NIS2 / CRA Art. 14 / DORA, Elsősegély & SBOM",
-          "NISPass — NIS2 / CRA Art. 14 / DORA, First Aid & SBOM"
-        ),
-        category: "App",
-        run: () => setActiveApp("nispass"),
-      },
-      {
-        id: "cmd-app-privacypass",
-        title: tr(
-          "PrivacyPass — GDPR ROPA, DPIA, DSAR Kaszkád & k-anonimitás",
-          "PrivacyPass — GDPR ROPA, DPIA, DSAR Cascade & k-anonymity"
-        ),
-        category: "App",
-        run: () => setActiveApp("privacypass"),
-      },
+      ...(govCompanionConnected
+        ? [
+            {
+              id: "cmd-app-govpass",
+              title: tr(
+                "GovPass — AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport",
+                "GovPass — AGENT-GOV 360 v4.1, AI Inventory & 7-pillar Passport"
+              ),
+              category: "App",
+              run: () => setActiveApp("govpass"),
+            },
+            {
+              id: "cmd-app-legalpass",
+              title: tr(
+                "LegalPass — AI-jogi kisokos, Metadata Scrubber & Art. 50 Stúdió",
+                "LegalPass — AI Legal Guide, Metadata Scrubber & Art. 50 Studio"
+              ),
+              category: "App",
+              run: () => setActiveApp("legalpass"),
+            },
+            {
+              id: "cmd-app-isopass",
+              title: tr(
+                "ISOPass — ISO/IEC 42001/27001/23894, SoA, Belső Audit & Auditori Szoba",
+                "ISOPass — ISO/IEC 42001/27001/23894, SoA, Audits & Auditor Room"
+              ),
+              category: "App",
+              run: () => setActiveApp("isopass"),
+            },
+            {
+              id: "cmd-app-nispass",
+              title: tr(
+                "NISPass — NIS2 / CRA Art. 14 / DORA, Elsősegély & SBOM",
+                "NISPass — NIS2 / CRA Art. 14 / DORA, First Aid & SBOM"
+              ),
+              category: "App",
+              run: () => setActiveApp("nispass"),
+            },
+            {
+              id: "cmd-app-privacypass",
+              title: tr(
+                "PrivacyPass — GDPR ROPA, DPIA, DSAR Kaszkád & k-anonimitás",
+                "PrivacyPass — GDPR ROPA, DPIA, DSAR Cascade & k-anonymity"
+              ),
+              category: "App",
+              run: () => setActiveApp("privacypass"),
+            },
+          ]
+        : []),
       {
         id: "cmd-app-signpass",
         title: tr(
@@ -4522,7 +4533,7 @@ const MainSpaceApp: React.FC = () => {
         run: () => handleChangeTheme(theme === "dark" ? "light" : "dark"),
       },
     ],
-    [activeUri, handleChangeTheme, handleOpenMultiRename, lang, syncNav, t, theme, toggleHotlistUri, tr]
+    [activeUri, govCompanionConnected, handleChangeTheme, handleOpenMultiRename, lang, syncNav, t, theme, toggleHotlistUri, tr]
   );
 
   return (
@@ -4675,6 +4686,7 @@ const MainSpaceApp: React.FC = () => {
             activeApp={activeApp}
             favoriteApps={favoriteApps}
             uninstalledModules={uninstalledModules}
+            govCompanionConnected={govCompanionConnected}
             onReorderFavoriteApps={reorderFavoriteApps}
             activeWebApp={(() => {
               if (activeWorkspace?.default_app === "webpass" && activeWorkspace.web_menus && activeWorkspace.web_menus.length > 0) {
@@ -6534,61 +6546,65 @@ const MainSpaceApp: React.FC = () => {
                 <Mic size={16} />
                 <span>{"RecordPass"}</span>
               </button>
-              <button
-                data-mobile-app="govpass"
-                className={activeApp === "govpass" ? "active" : ""}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setActiveApp("govpass");
-                }}
-              >
-                <Shield size={16} />
-                <span>{"GovPass"}</span>
-              </button>
-              <button
-                data-mobile-app="legalpass"
-                className={activeApp === "legalpass" ? "active" : ""}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setActiveApp("legalpass");
-                }}
-              >
-                <Scale size={16} />
-                <span>{"LegalPass"}</span>
-              </button>
-              <button
-                data-mobile-app="isopass"
-                className={activeApp === "isopass" ? "active" : ""}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setActiveApp("isopass");
-                }}
-              >
-                <ClipboardCheck size={16} />
-                <span>{"ISOPass"}</span>
-              </button>
-              <button
-                data-mobile-app="nispass"
-                className={activeApp === "nispass" ? "active" : ""}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setActiveApp("nispass");
-                }}
-              >
-                <ShieldAlert size={16} />
-                <span>{"NISPass"}</span>
-              </button>
-              <button
-                data-mobile-app="privacypass"
-                className={activeApp === "privacypass" ? "active" : ""}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setActiveApp("privacypass");
-                }}
-              >
-                <Fingerprint size={16} />
-                <span>{"PrivacyPass"}</span>
-              </button>
+              {govCompanionConnected && (
+                <>
+                  <button
+                    data-mobile-app="govpass"
+                    className={activeApp === "govpass" ? "active" : ""}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setActiveApp("govpass");
+                    }}
+                  >
+                    <Shield size={16} />
+                    <span>{"GovPass"}</span>
+                  </button>
+                  <button
+                    data-mobile-app="legalpass"
+                    className={activeApp === "legalpass" ? "active" : ""}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setActiveApp("legalpass");
+                    }}
+                  >
+                    <Scale size={16} />
+                    <span>{"LegalPass"}</span>
+                  </button>
+                  <button
+                    data-mobile-app="isopass"
+                    className={activeApp === "isopass" ? "active" : ""}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setActiveApp("isopass");
+                    }}
+                  >
+                    <ClipboardCheck size={16} />
+                    <span>{"ISOPass"}</span>
+                  </button>
+                  <button
+                    data-mobile-app="nispass"
+                    className={activeApp === "nispass" ? "active" : ""}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setActiveApp("nispass");
+                    }}
+                  >
+                    <ShieldAlert size={16} />
+                    <span>{"NISPass"}</span>
+                  </button>
+                  <button
+                    data-mobile-app="privacypass"
+                    className={activeApp === "privacypass" ? "active" : ""}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setActiveApp("privacypass");
+                    }}
+                  >
+                    <Fingerprint size={16} />
+                    <span>{"PrivacyPass"}</span>
+                  </button>
+                </>
+              )}
               <button
                 data-mobile-app="signpass"
                 className={activeApp === "signpass" ? "active" : ""}

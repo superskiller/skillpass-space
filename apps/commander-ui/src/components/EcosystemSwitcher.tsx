@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { openExternalBrowserUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
+import { isGovernanceCompanionApp } from "../pass-sdk";
 import { SkillPassLogo } from "./SkillPassLogo";
 import type { HubTabId, SpaceAppId, WorkspaceDto } from "../types/api";
 
@@ -61,6 +62,7 @@ interface EcosystemSwitcherProps {
   activeWorkspaceId?: string;
   onSelectWorkspace?: (ws: WorkspaceDto) => void;
   onSelectApp: (app: SpaceAppId, hubTab?: HubTabId) => void;
+  govCompanionConnected?: boolean;
   variant?: "brand" | "button";
   brandTitle?: string;
   versionLabel?: string;
@@ -148,6 +150,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
   activeWorkspaceId = "default",
   onSelectWorkspace,
   onSelectApp,
+  govCompanionConnected = false,
   variant = "brand",
   brandTitle = "SkillPass Space",
   versionLabel,
@@ -489,6 +492,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
 
   const filteredModules = useMemo(() => {
     return spaceModules.filter((m) => {
+      if (!govCompanionConnected && isGovernanceCompanionApp(m.app)) return false;
       if (onlyFavorites && !favoriteApps.includes(m.app)) return false;
       if (!qLower) return true;
       return (
@@ -497,7 +501,7 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         m.keywords.toLowerCase().includes(qLower)
       );
     });
-  }, [spaceModules, onlyFavorites, favoriteApps, qLower]);
+  }, [spaceModules, govCompanionConnected, onlyFavorites, favoriteApps, qLower]);
 
   const filteredEcosystem = useMemo(() => {
     if (onlyFavorites) return [];

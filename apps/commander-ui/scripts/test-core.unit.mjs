@@ -1273,3 +1273,17 @@ describe("RecordPass CPU VAD & Helpers", () => {
     assert.equal(recordpassHelpers.uiLangToWhisperLang("ja"), "japanese");
   });
 });
+
+describe("Governance Companion Separation (v2.59.1)", () => {
+  test("manifest cleanly separates the 5 Governance suite IDs from core open-source modules", () => {
+    const manifestSrc = fs.readFileSync(path.join(UI_ROOT, "src/pass-sdk/manifest.ts"), "utf8");
+    const deckSrc = fs.readFileSync(path.join(UI_ROOT, "src/space-chrome/SpaceDeckDrawer.tsx"), "utf8");
+    const deckCss = fs.readFileSync(path.join(UI_ROOT, "src/styles/space-deck.css"), "utf8");
+    for (const id of ["govpass", "legalpass", "isopass", "nispass", "privacypass"]) {
+      assert.ok(manifestSrc.includes(`"${id}"`), `missing ${id} in GOVERNANCE_COMPANION_APP_IDS`);
+    }
+    assert.ok(manifestSrc.includes("export function isGovernanceCompanionApp("));
+    assert.ok(deckSrc.includes("isGovernanceCompanionApp(m.id) && !govConn?.govpass_connected"));
+    assert.ok(!/\.sp-deck-companion-list\s*\{[^}]*max-height:\s*340px/.test(deckCss), "companion list should not be capped at 340px");
+  });
+});

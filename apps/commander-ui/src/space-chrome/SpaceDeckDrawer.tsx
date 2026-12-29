@@ -38,7 +38,11 @@ import { STORE_CATALOG, type StoreItemKind } from "../components/StoreModal";
 import type { SettingsTab } from "../components/SettingsModal";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { useI18n } from "../i18n/I18nContext";
-import { getLocalizedModuleName, PASS_MODULE_REGISTRY } from "../pass-sdk";
+import {
+  getLocalizedModuleName,
+  isGovernanceCompanionApp,
+  PASS_MODULE_REGISTRY,
+} from "../pass-sdk";
 import { APP_VERSION_FALLBACK } from "../utils/appVersion";
 import { AppIconBadge } from "../utils/appIcons";
 import type {
@@ -267,14 +271,16 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
     if (!isOpen || activeTab !== "apps") return;
     let cancelled = false;
     const fallbackCompanions: CompanionAppDto[] = [
-      { slug: "everengine", app_id: "space.skillpass.everengine", name: "EverEngine AI Creative Agency", short_name: "EverEngine", tagline_hu: "Géphez kötött zárt AI ügynökség", tagline_en: "Machine-bound closed AI agency", accent: "#7C3AED", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
-      { slug: "vpe-studio", app_id: "space.skillpass.vpe", name: "VPE Studio", short_name: "VPE", tagline_hu: "Videó & Produkciós Stúdió", tagline_en: "Video & Production Studio", accent: "#0EA5E9", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "ai-creative-agency", app_id: "space.skillpass.ai-creative-agency", name: "EverEngine AI Creative Agency", short_name: "EverEngine", tagline_hu: "Géphez kötött zárt AI ügynökség", tagline_en: "Machine-bound closed AI agency", accent: "#7C3AED", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "vpe", app_id: "space.skillpass.vpe", name: "VPE Studio", short_name: "VPE", tagline_hu: "Videó & Produkciós Stúdió", tagline_en: "Video & Production Studio", accent: "#0EA5E9", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
       { slug: "sqe", app_id: "space.skillpass.sqe", name: "SQE", short_name: "SQE", tagline_hu: "Squeezie Engine Automatizáció", tagline_en: "Squeezie Engine Automation", accent: "#10B981", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
-      { slug: "cjm-guru", app_id: "space.skillpass.cjm", name: "CJM.Guru", short_name: "CJM", tagline_hu: tr("Ügyfélút-tervező", "Customer Journey Planner"), tagline_en: "Customer Journey Planner", accent: "#F59E0B", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
-      { slug: "cmn-studio", app_id: "space.skillpass.cmn", name: "CMN Studio", short_name: "CMN", tagline_hu: "Kommunikáció & Márka Stúdió", tagline_en: "Communication & Brand Studio", accent: "#EC4899", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "cjm", app_id: "space.skillpass.cjm", name: "CJM.Guru", short_name: "CJM", tagline_hu: tr("Ügyfélút-tervező", "Customer Journey Planner"), tagline_en: "Customer Journey Planner", accent: "#F59E0B", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "cmn", app_id: "space.skillpass.cmn", name: "CMN Studio", short_name: "CMN", tagline_hu: "Kommunikáció & Márka Stúdió", tagline_en: "Communication & Brand Studio", accent: "#EC4899", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
       { slug: "aisentinel", app_id: "space.skillpass.aisentinel", name: "AI Sentinel", short_name: "Sentinel", tagline_hu: "AI Biztonság & Felügyelet", tagline_en: "AI Security & Monitoring", accent: "#EF4444", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
       { slug: "smm", app_id: "space.skillpass.smm", name: "SMM", short_name: "SMM", tagline_hu: "Social Media Management", tagline_en: "Social Media Management", accent: "#06B6D4", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
       { slug: "aibuilder", app_id: "space.skillpass.aibuilder", name: "AI Builder Studio", short_name: "AI Builder", tagline_hu: "No-Code AI Builder Stúdió", tagline_en: "No-Code AI Builder Studio", accent: "#6366F1", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "aibizdev", app_id: "space.skillpass.aibizdev", name: "AI BizDev", short_name: "BizDev", tagline_hu: "AI BizDev & 60 KPI", tagline_en: "Business Dev & 60 Mgmt Tools", accent: "#0EA5E9", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
+      { slug: "governance", app_id: "space.skillpass.governance", name: "Governance Suite", short_name: "GovPass", tagline_hu: "AI Governance, ISO, NIS2 & Privacy", tagline_en: "AI Governance, ISO, NIS2 & Privacy", accent: "#475569", installed: false, running: false, bundle_path: "", daemon_url: "", version: "", pid: 0, machine_bound: true, binding_mode: "machine", device_bound_ok: true, authorized_for_account: true, closed_source: true, capabilities: [] },
     ];
     void api
       .shellCompanionApps()
@@ -296,6 +302,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
     () =>
       allModules.filter((m) => {
         if (!isModuleInstalledOnMachine(m.id, uninstalledModules)) return false;
+        if (isGovernanceCompanionApp(m.id) && !govConn?.govpass_connected) return false;
         if (!qLower) return true;
         const localizedName = getLocalizedModuleName(m, tr).toLowerCase();
         const localizedDesc = tr(m.descriptionHu, m.descriptionEn).toLowerCase();
@@ -307,7 +314,7 @@ export const SpaceDeckDrawer: React.FC<SpaceDeckDrawerProps> = ({
           m.descriptionEn.toLowerCase().includes(qLower)
         );
       }),
-    [allModules, uninstalledModules, qLower, tr]
+    [allModules, uninstalledModules, govConn?.govpass_connected, qLower, tr]
   );
 
   const filteredCompanions = useMemo(

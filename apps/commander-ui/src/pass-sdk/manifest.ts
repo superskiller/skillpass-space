@@ -467,6 +467,18 @@ export function resolvePopoutSpaceAppId(raw: string | null | undefined): SpaceAp
   return null;
 }
 
+export const GOVERNANCE_COMPANION_APP_IDS: ReadonlySet<SpaceAppId> = new Set([
+  "govpass",
+  "legalpass",
+  "isopass",
+  "nispass",
+  "privacypass",
+]);
+
+export function isGovernanceCompanionApp(id: SpaceAppId): boolean {
+  return GOVERNANCE_COMPANION_APP_IDS.has(id);
+}
+
 export function getMobileAppTitlesMap(): Record<SpaceAppId, string> {
   const out = {} as Record<SpaceAppId, string>;
   for (const key of Object.keys(PASS_MODULE_REGISTRY) as SpaceAppId[]) {

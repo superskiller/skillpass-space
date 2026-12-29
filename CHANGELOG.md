@@ -4,6 +4,15 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.59.1] - 2026-12-29
+
+### SpaceDeck Companion Column Full Height & Governance Companion Visibility Split
+- **Governance separation in UI shell (`isGovernanceCompanionApp`):** `GovPass`, `LegalPass`, `ISOPass`, `NISPass`, and `PrivacyPass` are now automatically hidden from the open-source `SkillPass Space Modulok (*Pass)` grid, sidebar (`AppRail`), `EcosystemSwitcher`, Command Palette, and Mobile Drawer whenever the separate closed-source `Governance` companion app (`superskiller/governance`) is not connected via `GovConnector`. The lightweight `Base Safety Floor` remains active inside core.
+- **SpaceDeck middle column full height (`space-deck.css`):** Removed the artificial `max-height: 340px` cap on `.sp-deck-companion-list` so `GÉPEN LÉVŐ ALKALMAZÁSOK` stretches cleanly down to the bottom of the dropdown drawer alongside Columns 1 and 3.
+- **Canonical 10-app companion fallback (`SpaceDeckDrawer.tsx`):** Updated `fallbackCompanions` to all 10 canonical slugs (`ai-creative-agency`, `vpe`, `sqe`, `cjm`, `cmn`, `aisentinel`, `smm`, `aibuilder`, `aibizdev`, `governance`).
+
+---
+
 ## [2.59.0] - 2026-12-29
 
 ### RecordPass — CPU-First Local Dictation Anywhere, Polish, Dictionary, Scratchpad, Meetings & Local MCP

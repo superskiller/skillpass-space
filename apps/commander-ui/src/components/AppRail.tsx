@@ -46,6 +46,7 @@ import { openAppWindow } from "../api/client";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { useI18n } from "../i18n/I18nContext";
 import { AppIconBadge } from "../utils/appIcons";
+import { isGovernanceCompanionApp } from "../pass-sdk";
 import { isModuleInstalledOnMachine } from "../utils/historyAndDrafts";
 import type { SpaceAppId, SyncDashboardDto, WorkspaceDto } from "../types/api";
 
@@ -60,6 +61,7 @@ interface AppRailProps {
   activeApp: SpaceAppId;
   favoriteApps: SpaceAppId[];
   uninstalledModules?: string[];
+  govCompanionConnected?: boolean;
   onReorderFavoriteApps?: (fromApp: SpaceAppId, toApp: SpaceAppId) => void;
   workspaces?: WorkspaceDto[];
   activeWorkspaceId?: string;
@@ -83,6 +85,7 @@ export const AppRail: React.FC<AppRailProps> = ({
   activeApp,
   favoriteApps,
   uninstalledModules = [],
+  govCompanionConnected = false,
   onReorderFavoriteApps,
   workspaces = [],
   activeWorkspaceId = "default",
@@ -485,7 +488,12 @@ export const AppRail: React.FC<AppRailProps> = ({
   };
 
   const visibleItems = favoriteApps
-    .filter((appId) => appId !== "dashboard" && isModuleInstalledOnMachine(appId, uninstalledModules))
+    .filter(
+      (appId) =>
+        appId !== "dashboard" &&
+        isModuleInstalledOnMachine(appId, uninstalledModules) &&
+        (govCompanionConnected || !isGovernanceCompanionApp(appId))
+    )
     .map((appId) => ({ id: appId, item: registry[appId] }))
     .filter((entry) => Boolean(entry.item));
 
