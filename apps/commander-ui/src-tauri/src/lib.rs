@@ -2,6 +2,7 @@
 mod autostart;
 #[cfg(not(mobile))]
 mod global_hotkeys;
+mod recordpass_native;
 mod talk_overlay;
 
 #[cfg(not(mobile))]
@@ -343,6 +344,17 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    #[cfg(target_os = "macos")]
+    let rp_menu_label = "RecordPass — Diktálás bárhol (⌥⇧D)";
+    #[cfg(not(target_os = "macos"))]
+    let rp_menu_label = "RecordPass — Diktálás bárhol (Alt+Shift+D)";
+    let recordpass_dictate_menu = MenuItem::with_id(
+        app,
+        "recordpass_dictate",
+        rp_menu_label,
+        true,
+        None::<&str>,
+    )?;
     let nav_copypass = MenuItem::with_id(
         app,
         "nav_copypass",
@@ -395,6 +407,7 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
             &nav_nodepass,
             &nav_copypass,
             &nav_screenpass,
+            &recordpass_dictate_menu,
             &nav_clippass,
             &sep3,
             &open_settings,
@@ -579,6 +592,16 @@ fn build_system_tray(app: &tauri::App) -> tauri::Result<()> {
                         channel_id: None,
                     },
                 ),
+                "recordpass_dictate" => {
+                    let app_clone = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = recordpass_native::toggle_record_overlay(
+                            app_clone,
+                            Some("dictate".to_string()),
+                        )
+                        .await;
+                    });
+                }
                 "open_settings" => navigate_in_app(
                     app,
                     TrayNavigatePayload {
@@ -704,6 +727,8 @@ struct GlobalShortcutsDto {
     talk_hub: String,
     clippass: String,
     screenpass: String,
+    recordpass_dictate: String,
+    recordpass_polish: String,
 }
 
 #[tauri::command]
@@ -714,6 +739,8 @@ fn get_global_shortcuts() -> GlobalShortcutsDto {
             talk_hub: "⌥⇧Space".to_string(),
             clippass: "⌥⇧C".to_string(),
             screenpass: "⌥⇧R".to_string(),
+            recordpass_dictate: "⌥⇧D".to_string(),
+            recordpass_polish: "⌥⇧P".to_string(),
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -722,6 +749,8 @@ fn get_global_shortcuts() -> GlobalShortcutsDto {
             talk_hub: "Alt+Shift+Space".to_string(),
             clippass: "Alt+Shift+C".to_string(),
             screenpass: "Alt+Shift+R".to_string(),
+            recordpass_dictate: "Alt+Shift+D".to_string(),
+            recordpass_polish: "Alt+Shift+P".to_string(),
         }
     }
 }
@@ -1775,7 +1804,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             #[cfg(not(mobile))]
-            if matches!(window.label(), "main" | "talk-bubble" | "talk-popover")
+            if matches!(window.label(), "main" | "talk-bubble" | "talk-popover" | "record-overlay")
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
                 api.prevent_close();
@@ -1817,7 +1846,14 @@ pub fn run() {
             talk_overlay::get_pending_talk_bubbles,
             talk_overlay::clear_pending_talk_bubble,
             talk_overlay::mark_talk_channel_read,
-            talk_overlay::set_talk_active_view
+            talk_overlay::set_talk_active_view,
+            recordpass_native::get_recordpass_native_permissions,
+            recordpass_native::open_accessibility_settings,
+            recordpass_native::capture_focused_app_context,
+            recordpass_native::paste_text_anywhere,
+            recordpass_native::capture_selected_text_anywhere,
+            recordpass_native::toggle_record_overlay,
+            recordpass_native::hide_record_overlay
         ])
         .build(tauri::generate_context!())
         .expect("error while building SkillPass Space");

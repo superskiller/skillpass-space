@@ -445,6 +445,87 @@ fn tool_defs() -> Vec<Value> {
                 "required": ["envelope_id"]
             }
         }),
+        json!({
+            "name": "recordpass_search_scratchpad_notes",
+            "description": "Search local RecordPass scratchpad notes directly from SQLCipher (zero network).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "query": { "type": "string" } }
+            }
+        }),
+        json!({
+            "name": "recordpass_get_scratchpad_note",
+            "description": "Get a single RecordPass scratchpad note by ID.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "note_id": { "type": "string" } },
+                "required": ["note_id"]
+            }
+        }),
+        json!({
+            "name": "recordpass_create_scratchpad_note",
+            "description": "Create a new RecordPass scratchpad note locally.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string" },
+                    "content": { "type": "string" },
+                    "pinned": { "type": "boolean" }
+                },
+                "required": ["content"]
+            }
+        }),
+        json!({
+            "name": "recordpass_update_scratchpad_note",
+            "description": "Update an existing RecordPass scratchpad note (automatically creates a version snapshot).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "note_id": { "type": "string" },
+                    "title": { "type": "string" },
+                    "content": { "type": "string" },
+                    "pinned": { "type": "boolean" },
+                    "finalized": { "type": "boolean" }
+                },
+                "required": ["note_id"]
+            }
+        }),
+        json!({
+            "name": "recordpass_search_meetings",
+            "description": "Search local RecordPass meetings and transcripts directly from SQLCipher.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "query": { "type": "string" } }
+            }
+        }),
+        json!({
+            "name": "recordpass_get_meeting",
+            "description": "Get a RecordPass meeting including notes, summary, action items, and transcripts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "meeting_id": { "type": "string" } },
+                "required": ["meeting_id"]
+            }
+        }),
+        json!({
+            "name": "recordpass_search_history",
+            "description": "Search RecordPass dictation history entries.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string" },
+                    "limit": { "type": "integer" }
+                }
+            }
+        }),
+        json!({
+            "name": "recordpass_list_dictionary",
+            "description": "List local RecordPass custom dictionary phrases and voice snippets.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "query": { "type": "string" } }
+            }
+        }),
     ]
 }
 
@@ -1823,6 +1904,82 @@ async fn execute_tool(
                 "SIGNPASS_MCP_FORBIDDEN_SIGN_ATTEMPT: AI agentek számára a dokumentumok aláírása szigorúan tiltott!"
             );
         }
+        "recordpass_search_scratchpad_notes" => {
+            let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let vault = state.vault.clone();
+            let notes = tokio::task::spawn_blocking(move || vault.list_recordpass_notes(&query, false)).await??;
+            Ok(serde_json::to_value(notes)?)
+        }
+        "recordpass_get_scratchpad_note" => {
+            let nid = args.get("note_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let vault = state.vault.clone();
+            let note = tokio::task::spawn_blocking(move || vault.get_recordpass_note(&nid)).await??
+                .with_context(|| "RecordPass note not found")?;
+            Ok(serde_json::to_value(note)?)
+        }
+        "recordpass_create_scratchpad_note" => {
+            let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let pinned = args.get("pinned").and_then(|v| v.as_bool()).unwrap_or(false);
+            let vault = state.vault.clone();
+            let note = tokio::task::spawn_blocking(move || {
+                vault.create_recordpass_note(filepass_vault::CreateRecordPassNoteReq { title, content, pinned })
+            })
+            .await??;
+            Ok(serde_json::to_value(note)?)
+        }
+        "recordpass_update_scratchpad_note" => {
+            let nid = args.get("note_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let req = filepass_vault::UpdateRecordPassNoteReq {
+                title: args.get("title").and_then(|v| v.as_str()).map(String::from),
+                content: args.get("content").and_then(|v| v.as_str()).map(String::from),
+                pinned: args.get("pinned").and_then(|v| v.as_bool()),
+                finalized: args.get("finalized").and_then(|v| v.as_bool()),
+                change_reason: Some("mcp_update".into()),
+                ..Default::default()
+            };
+            let vault = state.vault.clone();
+            let note = tokio::task::spawn_blocking(move || vault.update_recordpass_note(&nid, req)).await??;
+            Ok(serde_json::to_value(note)?)
+        }
+        "recordpass_search_meetings" => {
+            let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let vault = state.vault.clone();
+            let meetings = tokio::task::spawn_blocking(move || vault.list_recordpass_meetings(&query, false)).await??;
+            Ok(serde_json::to_value(meetings)?)
+        }
+        "recordpass_get_meeting" => {
+            let mid = args.get("meeting_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let vault = state.vault.clone();
+            let m = tokio::task::spawn_blocking(move || vault.get_recordpass_meeting(&mid)).await??
+                .with_context(|| "RecordPass meeting not found")?;
+            Ok(serde_json::to_value(m)?)
+        }
+        "recordpass_search_history" => {
+            let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(50) as usize;
+            let vault = state.vault.clone();
+            let hist = tokio::task::spawn_blocking(move || vault.list_recordpass_history(&query, limit)).await??;
+            Ok(serde_json::to_value(hist)?)
+        }
+        "recordpass_list_dictionary" => {
+            let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let vault = state.vault.clone();
+            let dict = tokio::task::spawn_blocking(move || vault.list_recordpass_dictionary(&query, false)).await??;
+            Ok(serde_json::to_value(dict)?)
+        }
+        "recordpass_start_recording" | "recordpass_paste_text" => {
+            crate::record_audit_event(
+                state,
+                "RECORDPASS_MCP_FORBIDDEN_CAPTURE",
+                "recordpass",
+                json!({ "tool": name, "agent_id": agent_id_opt }),
+            )
+            .await;
+            anyhow::bail!(
+                "RECORDPASS_MCP_FORBIDDEN_CAPTURE: AI agentek számára a mikrofon-rögzítés vagy globális szövegbeillesztés indítása tiltott!"
+            );
+        }
         _ => anyhow::bail!("Unknown MCP tool: {name}"),
     }
 }
@@ -1895,21 +2052,60 @@ pub(crate) async fn handle_mcp_jsonrpc_scoped(
                 ),
             }
         }
-        "resources/list" => rpc_ok(
-            id,
-            json!({
-                "resources": [
-                    { "uri": "skillpass://projects", "name": "ProjectPass Projects", "mimeType": "application/json" },
-                    { "uri": "skillpass://talk/channels", "name": "TalkPass Channels", "mimeType": "application/json" },
-                    { "uri": "skillpass://agents", "name": "AgentPass Registry", "mimeType": "application/json" },
-                    { "uri": "skillpass://drives", "name": "DrivePass Volumes", "mimeType": "application/json" },
-                    { "uri": "skillpass://contacts", "name": "ContactsPass Directory", "mimeType": "application/json" },
-                    { "uri": "skillpass://sync/status", "name": "SkillPass.space Sync Status", "mimeType": "application/json" }
-                ]
-            }),
-        ),
+        "resources/list" => {
+            let vault = state.vault.clone();
+            let (rp_notes, rp_meetings) = tokio::task::spawn_blocking(move || {
+                (
+                    vault.list_recordpass_notes("", false).unwrap_or_default(),
+                    vault.list_recordpass_meetings("", false).unwrap_or_default(),
+                )
+            })
+            .await
+            .unwrap_or_default();
+            let mut resources = vec![
+                json!({ "uri": "skillpass://projects", "name": "ProjectPass Projects", "mimeType": "application/json" }),
+                json!({ "uri": "skillpass://talk/channels", "name": "TalkPass Channels", "mimeType": "application/json" }),
+                json!({ "uri": "skillpass://agents", "name": "AgentPass Registry", "mimeType": "application/json" }),
+                json!({ "uri": "skillpass://drives", "name": "DrivePass Volumes", "mimeType": "application/json" }),
+                json!({ "uri": "skillpass://contacts", "name": "ContactsPass Directory", "mimeType": "application/json" }),
+                json!({ "uri": "skillpass://sync/status", "name": "SkillPass.space Sync Status", "mimeType": "application/json" }),
+            ];
+            for n in rp_notes.into_iter().take(50) {
+                resources.push(json!({
+                    "uri": format!("recordpass://note/{}", n.id),
+                    "name": format!("RecordPass Note: {}", n.title),
+                    "mimeType": "application/json"
+                }));
+            }
+            for m in rp_meetings.into_iter().take(50) {
+                resources.push(json!({
+                    "uri": format!("recordpass://meeting/{}", m.id),
+                    "name": format!("RecordPass Meeting: {}", m.title),
+                    "mimeType": "application/json"
+                }));
+            }
+            rpc_ok(id, json!({ "resources": resources }))
+        }
         "resources/read" => {
             let uri = params.get("uri").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some(note_id) = uri.strip_prefix("recordpass://note/") {
+                match execute_tool(state, "recordpass_get_scratchpad_note", &json!({ "note_id": note_id }), scoped).await {
+                    Ok(val) => {
+                        let text = serde_json::to_string_pretty(&val).unwrap_or_default();
+                        return rpc_ok(id, json!({ "contents": [{ "uri": uri, "mimeType": "application/json", "text": text }] }));
+                    }
+                    Err(e) => return rpc_err(id, -32000, format!("{e:#}")),
+                }
+            }
+            if let Some(meeting_id) = uri.strip_prefix("recordpass://meeting/") {
+                match execute_tool(state, "recordpass_get_meeting", &json!({ "meeting_id": meeting_id }), scoped).await {
+                    Ok(val) => {
+                        let text = serde_json::to_string_pretty(&val).unwrap_or_default();
+                        return rpc_ok(id, json!({ "contents": [{ "uri": uri, "mimeType": "application/json", "text": text }] }));
+                    }
+                    Err(e) => return rpc_err(id, -32000, format!("{e:#}")),
+                }
+            }
             let tool = match uri {
                 "skillpass://projects" => "skillpass_list_projects",
                 "skillpass://talk/channels" => "skillpass_list_talk_channels",
@@ -2539,6 +2735,63 @@ mod tests {
         assert!(send_blocked.is_err());
         let gov = load_agent_governance(&base);
         assert!(gov.approvals.iter().any(|a| a.tool == "signpass_send_envelope" && a.status == "pending"));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn recordpass_mcp_tools_resources_and_capture_hard_block() {
+        let base = std::env::temp_dir().join(format!(
+            "fp_recordpass_mcp_{}",
+            crate::generate_session_token()
+        ));
+        let cfg = DaemonConfig {
+            token: "mcp-rp-tok".to_string(),
+            locales_dir: base.join("locales"),
+            workspaces_dir: base.join("workspaces"),
+            vault_dir: base.join("vault"),
+            snapshots_dir: base.join("snapshots"),
+            use_memory_token_store: true,
+            ..DaemonConfig::default()
+        };
+        let srv = StandaloneMcpServer::open(&cfg);
+
+        let created = execute_tool(
+            &srv.state,
+            "recordpass_create_scratchpad_note",
+            &json!({ "title": "Voice Note", "content": "CPU Whisper teszt", "pinned": true }),
+            None,
+        )
+        .await
+        .expect("create scratchpad note");
+        let nid = created["id"].as_str().unwrap().to_string();
+
+        let searched = execute_tool(
+            &srv.state,
+            "recordpass_search_scratchpad_notes",
+            &json!({ "query": "whisper" }),
+            None,
+        )
+        .await
+        .expect("search scratchpad");
+        assert_eq!(searched.as_array().unwrap().len(), 1);
+
+        let uri = format!("recordpass://note/{nid}");
+        let read_res = handle_mcp_jsonrpc(
+            &srv.state,
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": { "uri": uri } }),
+        )
+        .await
+        .unwrap();
+        assert!(read_res["result"]["contents"][0]["text"].as_str().unwrap().contains("Voice Note"));
+
+        let block = execute_tool(&srv.state, "recordpass_start_recording", &json!({}), None).await;
+        assert!(block.is_err());
+        assert!(block.unwrap_err().to_string().contains("RECORDPASS_MCP_FORBIDDEN_CAPTURE"));
+
+        let block2 = execute_tool(&srv.state, "recordpass_paste_text", &json!({ "text": "x" }), None).await;
+        assert!(block2.is_err());
+        assert!(block2.unwrap_err().to_string().contains("RECORDPASS_MCP_FORBIDDEN_CAPTURE"));
 
         let _ = std::fs::remove_dir_all(&base);
     }

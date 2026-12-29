@@ -27,10 +27,12 @@ pub mod gov;
 pub mod gov_ext;
 pub mod harness;
 pub mod swarm_s1;
+pub mod recordpass;
 pub use ecc::*;
 pub use gov_ext::*;
 pub use harness::*;
 pub use swarm_s1::*;
+pub use recordpass::*;
 
 use anyhow::{Context, Result, bail};
 use argon2::Argon2;
@@ -640,6 +642,7 @@ impl VaultManager {
         init_anonim_schema(&conn)?;
         init_ecc_schema(&conn)?;
         gov::init_gov_schema(&conn)?;
+        init_recordpass_schema(&conn)?;
 
         let prefs_path = vault_dir.join("vault-prefs.json");
         let prefs: VaultPrefsFile = fs::read_to_string(&prefs_path)

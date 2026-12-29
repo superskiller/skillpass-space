@@ -246,6 +246,21 @@
   transform: scale(1.1);
 }
 
+.sp-orb-mic {
+  bottom: 2px;
+  left: 47px;
+  background: #fff1f2;
+  color: #e11d48;
+  border-color: rgba(225, 29, 72, 0.35);
+}
+
+.sp-orb-mic:hover {
+  background: #e11d48;
+  color: #ffffff;
+  border-color: #ffffff;
+  transform: scale(1.1);
+}
+
 .sp-orb-badge {
   position: absolute;
   bottom: 12px;

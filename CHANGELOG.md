@@ -4,6 +4,18 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.59.0] - 2026-12-29
+
+### RecordPass — CPU-First Local Dictation Anywhere, Polish, Dictionary, Scratchpad, Meetings & Local MCP
+- **New `RecordPass` module (`recordpass`)** implementing full Wispr Flow parity with zero cloud dependency by default:
+  - **Low-resource CPU Whisper WASM engine (`q8`, `numThreads = 1`):** `Xenova/whisper-tiny` default (~40 MB disk / ~120 MB RAM), optional `whisper-base` & `whisper-small`, **VAD silence trimming** (`trimSilenceAndDetectSpeech`), **5-min idle RAM unload** (`UNLOAD`), **15 s chunked Meeting Recorder** (`ChunkedPcm16kRecorder` + optional system audio mix), 30 Whisper languages, and Web Audio cues.
+  - **Cross-platform "Dictate Anywhere" & Global Polish:** Floating non-focus-stealing pill (`record-overlay`), global hotkeys (**`⌥⇧D` / `Alt+Shift+D`** toggle-start/stop & auto-paste, **`⌥⇧P` / `Alt+Shift+P`** polish selection), SkillPass Orb mic button, system tray entry, `AXIsProcessTrusted` check, System Settings deep links, and injection-safe stdin-piped clipboard/paste (`pbcopy`/`wl-copy`/`xclip` + Win32 `SetClipboardData`/`SendInput`).
+  - **SQLCipher Data Model (`crates/filepass-vault/src/recordpass.rs`):** 10 encrypted tables (`recordpass_history`, `recordpass_polish`, `recordpass_dictionary`, `recordpass_notes`, `recordpass_note_versions`, `recordpass_meetings`, `recordpass_meeting_versions`, `recordpass_links`, `recordpass_calendar_events`, `recordpass_settings`) plus pure-Rust formatter, spoken punctuation/newline commands, dictionary/snippets expander, local Polish, meeting summary/action-item extractor, and RFC 5545 `.ics` parser.
+  - **REST API & Local MCP (`crates/filepass-daemon/src/recordpass.rs`, `mcp.rs`):** Full `/api/recordpass/*` endpoints with BLAKE3 `audit_chain` logging, `NotesPass` export bridge, 8 local SQLCipher MCP tools, `recordpass://note/<id>` & `recordpass://meeting/<id>` resources, and unconditional HITL hard-block (`RECORDPASS_MCP_FORBIDDEN_CAPTURE`) for AI-initiated recording/pasting.
+  - **Design Kit v4 UI (`RecordPassView.tsx`, `RecordOverlayPill.tsx`, `recordpass.css`)** across all 7 tabs, 3-step setup wizard, light/dark themes, and 30-language i18n.
+
+---
+
 ## [2.58.2] - 2026-12-28
 
 ### Final Canonical Module Slugs & `legacy_slugs` Backward-Compatibility Aliases (`MSG-20261228-034-APP`)

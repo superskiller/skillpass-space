@@ -100,7 +100,7 @@ async function ensurePipeline(
 }
 
 interface WorkerRequest {
-  type: "LOAD" | "TRANSCRIBE";
+  type: "LOAD" | "TRANSCRIBE" | "UNLOAD";
   requestId?: string;
   modelId: string;
   audio?: Float32Array;
@@ -113,6 +113,20 @@ interface WorkerRequest {
 self.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) => {
   const msg = ev.data;
   if (!msg) return;
+
+  if (msg.type === "UNLOAD") {
+    try {
+      await activePipeline?.dispose?.();
+    } catch {
+      // ignore dispose errors
+    }
+    activePipeline = null;
+    loadPromise = null;
+    activeModelId = "";
+    activeMirrorKey = "";
+    self.postMessage({ type: "UNLOADED" });
+    return;
+  }
 
   if (msg.type === "LOAD") {
     try {

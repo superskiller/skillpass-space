@@ -17,7 +17,7 @@
   <key>NSDownloadsFolderUsageDescription</key>
   <string>SkillPass Space accesses your Downloads folder only when you browse, import, or save files and TalkPass attachments.</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>SkillPass Space uses Automation (Apple Events) only for optional Finder integration, CopyPass context actions, and user-approved RemotePass controls.</string>
+  <string>SkillPass Space uses Automation (Apple Events) for RecordPass global dictation paste, optional Finder integration, CopyPass context actions, and user-approved RemotePass controls.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

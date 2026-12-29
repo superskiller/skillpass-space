@@ -63,6 +63,7 @@ pub use mcp::run_mcp_stdio_loop;
 pub(crate) mod monitor;
 pub(crate) mod partners;
 pub(crate) mod peer_fs;
+pub(crate) mod recordpass;
 pub(crate) mod roles;
 pub(crate) mod routes_workspace;
 pub(crate) mod sign_pass;
@@ -1396,6 +1397,32 @@ fn build_router_and_state(
         .route("/api/cleanpass/trash", get(cleanpass::trash_status_handler))
         .route("/api/cleanpass/trash/empty", post(cleanpass::trash_empty_handler))
         .route("/api/cleanpass/trash/restore", post(cleanpass::trash_restore_handler))
+        // RecordPass — CPU-First Local Dictation, Polish, Dictionary, Scratchpad, Meetings & MCP
+        .route("/api/recordpass/status", get(recordpass::status_handler))
+        .route("/api/recordpass/settings", axum::routing::put(recordpass::save_settings_handler))
+        .route("/api/recordpass/history", get(recordpass::list_history_handler).post(recordpass::create_history_handler))
+        .route("/api/recordpass/history/purge", post(recordpass::purge_history_handler))
+        .route("/api/recordpass/history/{id}", axum::routing::put(recordpass::update_history_handler).delete(recordpass::delete_history_handler))
+        .route("/api/recordpass/format", post(recordpass::format_preview_handler))
+        .route("/api/recordpass/polish", get(recordpass::list_polish_handler).post(recordpass::create_polish_handler))
+        .route("/api/recordpass/polish/{id}", axum::routing::put(recordpass::update_polish_handler))
+        .route("/api/recordpass/dictionary", get(recordpass::list_dictionary_handler).post(recordpass::upsert_dictionary_handler))
+        .route("/api/recordpass/dictionary/{id}", axum::routing::put(recordpass::update_dictionary_handler).delete(recordpass::delete_dictionary_handler))
+        .route("/api/recordpass/notes", get(recordpass::list_notes_handler).post(recordpass::create_note_handler))
+        .route("/api/recordpass/notes/{id}", axum::routing::put(recordpass::update_note_handler).delete(recordpass::delete_note_handler))
+        .route("/api/recordpass/notes/{id}/versions", get(recordpass::list_note_versions_handler))
+        .route("/api/recordpass/notes/{id}/restore/{version_id}", post(recordpass::restore_note_version_handler))
+        .route("/api/recordpass/notes/{id}/to-notespass", post(recordpass::note_to_notespass_handler))
+        .route("/api/recordpass/meetings", get(recordpass::list_meetings_handler).post(recordpass::create_meeting_handler))
+        .route("/api/recordpass/meetings/{id}", axum::routing::put(recordpass::update_meeting_handler).delete(recordpass::delete_meeting_handler))
+        .route("/api/recordpass/meetings/{id}/versions", get(recordpass::list_meeting_versions_handler))
+        .route("/api/recordpass/meetings/{id}/extract-summary", post(recordpass::extract_meeting_summary_handler))
+        .route("/api/recordpass/links", get(recordpass::list_links_handler).post(recordpass::upsert_link_handler))
+        .route("/api/recordpass/links/{id}", axum::routing::put(recordpass::update_link_handler).delete(recordpass::delete_link_handler))
+        .route("/api/recordpass/calendar", get(recordpass::list_calendar_handler).post(recordpass::create_calendar_handler))
+        .route("/api/recordpass/calendar/import-ics", post(recordpass::import_ics_handler))
+        .route("/api/recordpass/calendar/{id}", axum::routing::delete(recordpass::delete_calendar_handler))
+        .route("/api/recordpass/export", get(recordpass::export_handler))
         .merge(gov::gov_router())
         .route(
             "/api/remote/permissions/request",
@@ -7876,6 +7903,16 @@ async fn apps_manifest_handler() -> impl IntoResponse {
             version: CURRENT_VERSION.into(),
             entry: "?app=notespass".into(),
             permissions: vec!["vault:catalog".into()],
+            status: "active".into(),
+        },
+        SkillPassAppManifest {
+            id: "recordpass".into(),
+            name: "RecordPass — CPU Diktálás, Meeting & MCP".into(),
+            kind: "app".into(),
+            tier: "free".into(),
+            version: CURRENT_VERSION.into(),
+            entry: "?app=recordpass".into(),
+            permissions: vec!["vault:catalog".into(), "audio:mic".into()],
             status: "active".into(),
         },
         SkillPassAppManifest {

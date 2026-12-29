@@ -338,6 +338,18 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
     webSupported: true,
     mobileSupported: true,
   },
+  recordpass: {
+    id: "recordpass",
+    passName: "RecordPass",
+    mobileTitle: "RecordPass",
+    descriptionHu: "Alacsony erőforrású CPU diktálás bárhol, szöveg Polish, szótár, meeting rögzítő & lokális MCP",
+    descriptionEn: "Low-resource CPU dictation anywhere, text Polish, dictionary, meeting recorder & local MCP",
+    permissions: ["recordpass:read", "recordpass:write", "audio:mic"],
+    supportsPopout: true,
+    supportsOsIntent: false,
+    webSupported: true,
+    mobileSupported: true,
+  },
   govpass: {
     id: "govpass",
     passName: "GovPass",

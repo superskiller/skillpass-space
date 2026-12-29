@@ -15,6 +15,7 @@ import {
   openTalkQuickHub,
   setTalkBubbleExpanded,
   snapTalkBubbleToEdge,
+  toggleRecordOverlay,
   toggleTalkPopover,
   type TalkOverlayVisibilityDto,
 } from "../api/client";
@@ -617,6 +618,10 @@ export const TalkBubbleOverlay: React.FC = () => {
           void openTalkQuickHub("clippass");
         }}
         onScreenshotClick={() => setScreenshotMenuOpen((v) => !v)}
+        onDictateClick={() => {
+          setScreenshotMenuOpen(false);
+          void toggleRecordOverlay("dictate");
+        }}
         onPointerDown={onPointerDownOrb}
       />
     </div>

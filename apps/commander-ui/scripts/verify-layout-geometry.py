@@ -1038,6 +1038,52 @@ def install_mock_daemon_routes(page) -> None:
                     "created_at_ms": 1765560000000,
                 }
             ]
+        elif ep == "/api/recordpass/status":
+            data = {
+                "cpu_cores": 8,
+                "total_ram_mb": 16384,
+                "available_ram_mb": 10240,
+                "recommended_model_id": "Xenova/whisper-tiny",
+                "has_whisper_cli": False,
+                "has_ollama": False,
+                "settings": {
+                    "model_id": "Xenova/whisper-tiny",
+                    "language": "hungarian",
+                    "vad_enabled": True,
+                    "vad_silence_threshold": 0.012,
+                    "idle_unload_sec": 300,
+                    "auto_paste": True,
+                    "restore_clipboard": True,
+                    "sound_cues": True,
+                    "capture_app_context": True,
+                    "capture_browser_url": False,
+                    "default_style": "natural",
+                    "app_style_rules": [],
+                    "retention_days": 90,
+                    "local_only_formatting": True,
+                    "ollama_model": "",
+                    "hotkey_dictate": "Option+Shift+D",
+                    "hotkey_polish": "Option+Shift+P",
+                    "preferred_mic": "",
+                    "wizard_completed": True,
+                },
+                "metrics": {
+                    "total_dictations": 2,
+                    "total_words": 48,
+                    "total_polish": 1,
+                    "total_dictionary_entries": 3,
+                    "total_notes": 1,
+                    "total_meetings": 1,
+                    "total_links": 1,
+                    "total_calendar_events": 1,
+                    "avg_asr_latency_ms": 420,
+                    "avg_paste_latency_ms": 35,
+                },
+                "mcp_http_url": "http://127.0.0.1:47832/mcp",
+                "mcp_tools": ["recordpass_search_scratchpad_notes", "recordpass_search_meetings"],
+            }
+        elif ep.startswith("/api/recordpass/"):
+            data = []
         elif ep == "/api/contacts/directory":
             data = {
                 "companies": [
@@ -1310,6 +1356,7 @@ def main() -> int:
                     "connectpass",
                     "brainpass",
                     "anonimpass",
+                    "recordpass",
                     "signpass",
                     "contactspass",
                     "organigrampass",
@@ -1336,7 +1383,7 @@ def main() -> int:
                                 terms_version: "2026.05-alpha"
                             }}));
                             localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({{
-                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
+                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "recordpass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
                             }}));
                             """
                         )
@@ -1576,7 +1623,7 @@ def main() -> int:
                             mpage.wait_for_timeout(180)
                             audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-canvas")
 
-                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass"):
+                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "recordpass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass"):
                             mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
                             mpage.wait_for_timeout(120)
                             mpage.locator(f".mobile-drawer-list button[data-mobile-app='{extra_mod}']").first.click()

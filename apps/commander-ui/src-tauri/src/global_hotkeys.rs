@@ -26,6 +26,24 @@ fn dispatch_hotkey_action(app: tauri::AppHandle, id: u32) {
                 .await;
             });
         }
+        4 => {
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::recordpass_native::toggle_record_overlay(
+                    app,
+                    Some("dictate".to_string()),
+                )
+                .await;
+            });
+        }
+        5 => {
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::recordpass_native::toggle_record_overlay(
+                    app,
+                    Some("polish".to_string()),
+                )
+                .await;
+            });
+        }
         _ => {}
     }
 }
@@ -140,6 +158,8 @@ pub fn register_global_hotkeys(app: tauri::AppHandle) {
             (1u32, 0x31u32, "Option+Shift+Space"),
             (2u32, 0x08u32, "Option+Shift+C"),
             (3u32, 0x0Fu32, "Option+Shift+R"),
+            (4u32, 0x02u32, "Option+Shift+D"),
+            (5u32, 0x23u32, "Option+Shift+P"),
         ] {
             let mut hk_ref: *mut c_void = ptr::null_mut();
             let reg = RegisterEventHotKey(
@@ -199,6 +219,8 @@ pub fn register_global_hotkeys(app: tauri::AppHandle) {
             (1i32, 0x20u32, "Alt+Shift+Space"),
             (2i32, 0x43u32, "Alt+Shift+C"),
             (3i32, 0x52u32, "Alt+Shift+R"),
+            (4i32, 0x44u32, "Alt+Shift+D"),
+            (5i32, 0x50u32, "Alt+Shift+P"),
         ] {
             let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, mods, vk) };
             if ok == 0 {

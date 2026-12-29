@@ -1,10 +1,16 @@
 import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
 import { resolveWhisperWorkerUrls } from "./sovereignty";
+import { trimSilenceAndDetectSpeech, type VadTrimResult } from "./recordpassHelpers";
+
+export { trimSilenceAndDetectSpeech, type VadTrimResult };
 
 export interface WhisperModelOption {
   id: string;
   labelHu: string;
   labelEn: string;
+  diskMb: number;
+  ramMb: number;
+  cpuTier: "recommended" | "balanced" | "heavy";
 }
 
 export const WHISPER_MODELS: WhisperModelOption[] = [
@@ -12,26 +18,60 @@ export const WHISPER_MODELS: WhisperModelOption[] = [
     id: "Xenova/whisper-tiny",
     labelHu: "Whisper Tiny (EU Cosmos alapértelmezett · ~40 MB)",
     labelEn: "Whisper Tiny (EU Cosmos default · ~40 MB)",
+    diskMb: 40,
+    ramMb: 120,
+    cpuTier: "recommended",
   },
   {
     id: "onnx-community/whisper-base",
     labelHu: "Whisper Base (Pontos · CPU ~75 MB)",
     labelEn: "Whisper Base (Balanced · CPU ~75 MB)",
+    diskMb: 75,
+    ramMb: 210,
+    cpuTier: "balanced",
   },
   {
     id: "onnx-community/whisper-small",
     labelHu: "Whisper Small (Legpontosabb magyar · ~240 MB)",
     labelEn: "Whisper Small (Highest accuracy · ~240 MB)",
+    diskMb: 240,
+    ramMb: 520,
+    cpuTier: "heavy",
   },
 ];
 
 export const WHISPER_LANGUAGES = [
+  { code: "auto", label: "Auto" },
   { code: "hungarian", label: "Magyar" },
   { code: "english", label: "English" },
   { code: "german", label: "Deutsch" },
   { code: "spanish", label: "Español" },
   { code: "french", label: "Français" },
-  { code: "auto", label: "Auto" },
+  { code: "italian", label: "Italiano" },
+  { code: "portuguese", label: "Português" },
+  { code: "dutch", label: "Nederlands" },
+  { code: "polish", label: "Polski" },
+  { code: "czech", label: "Čeština" },
+  { code: "slovak", label: "Slovenčina" },
+  { code: "romanian", label: "Română" },
+  { code: "serbian", label: "Srpski" },
+  { code: "croatian", label: "Hrvatski" },
+  { code: "bulgarian", label: "Български" },
+  { code: "turkish", label: "Türkçe" },
+  { code: "greek", label: "Ελληνικά" },
+  { code: "russian", label: "Русский" },
+  { code: "ukrainian", label: "Українська" },
+  { code: "danish", label: "Dansk" },
+  { code: "norwegian", label: "Norsk" },
+  { code: "swedish", label: "Svenska" },
+  { code: "hebrew", label: "עברית" },
+  { code: "arabic", label: "العربية" },
+  { code: "hindi", label: "हिन्दी" },
+  { code: "bengali", label: "বাংলা" },
+  { code: "chinese", label: "中文" },
+  { code: "japanese", label: "日本語" },
+  { code: "korean", label: "한국어" },
+  { code: "vietnamese", label: "Tiếng Việt" },
 ];
 
 export interface DictationState {
@@ -196,6 +236,10 @@ export class WhisperDictationController {
     resolve: () => void;
     reject: (err: Error) => void;
   }> = [];
+  private idleTimerId: number | null = null;
+  private idleUnloadSec = 300;
+  private vadEnabled = true;
+  private vadThreshold = 0.012;
 
   private state: DictationState = {
     phase: "idle",
@@ -273,6 +317,8 @@ export class WhisperDictationController {
         });
         const resolvers = this.loadResolvers.splice(0);
         resolvers.forEach((r) => r.resolve());
+      } else if (type === "UNLOADED") {
+        this.emit({ phase: "idle", readyModelId: "", progressPct: 0, progressFile: "" });
       } else if (type === "RESULT") {
         const reqId = String(data.requestId || "");
         const text = String(data.text || "");
@@ -283,6 +329,7 @@ export class WhisperDictationController {
           lastElapsedMs: elapsedMs,
           errorMsg: "",
         });
+        this.bumpIdleUnload();
         const entry = this.pending.get(reqId);
         if (entry) {
           this.pending.delete(reqId);
@@ -349,25 +396,74 @@ export class WhisperDictationController {
     }
   }
 
-  async stopAndTranscribe(language: string): Promise<{ text: string; elapsedMs: number }> {
-    const audio = this.recorder.stopAndCollect();
-    if (audio.length < 3200) {
-      this.emit({ phase: "idle", audioLevel: 0, durationSec: 0 });
-      return { text: "", elapsedMs: 0 };
+  configurePowerSaving(opts: { idleUnloadSec?: number; vadEnabled?: boolean; vadThreshold?: number }) {
+    if (typeof opts.idleUnloadSec === "number") {
+      this.idleUnloadSec = opts.idleUnloadSec;
     }
+    if (typeof opts.vadEnabled === "boolean") {
+      this.vadEnabled = opts.vadEnabled;
+    }
+    if (typeof opts.vadThreshold === "number") {
+      this.vadThreshold = opts.vadThreshold;
+    }
+  }
 
+  private bumpIdleUnload() {
+    if (this.idleTimerId !== null) {
+      window.clearTimeout(this.idleTimerId);
+      this.idleTimerId = null;
+    }
+    if (this.idleUnloadSec > 0) {
+      this.idleTimerId = window.setTimeout(() => {
+        this.unloadModel();
+      }, this.idleUnloadSec * 1000);
+    }
+  }
+
+  unloadModel() {
+    if (this.idleTimerId !== null) {
+      window.clearTimeout(this.idleTimerId);
+      this.idleTimerId = null;
+    }
+    if (this.worker && this.state.phase === "idle") {
+      this.worker.postMessage({ type: "UNLOAD", modelId: this.state.modelId });
+      this.emit({ readyModelId: "", progressPct: 0, progressFile: "" });
+    }
+  }
+
+  async transcribePcm(
+    pcm: Float32Array,
+    language: string
+  ): Promise<{ text: string; elapsedMs: number; speechDurationMs: number }> {
+    let audio = pcm;
+    let speechDurationMs = Math.round((pcm.length / 16000) * 1000);
+    if (this.vadEnabled) {
+      const vad = trimSilenceAndDetectSpeech(pcm, this.vadThreshold, 16000);
+      if (!vad.hasSpeech) {
+        this.emit({ phase: "idle", audioLevel: 0 });
+        return { text: "", elapsedMs: 0, speechDurationMs: 0 };
+      }
+      audio = vad.audio;
+      speechDurationMs = vad.speechDurationMs;
+    }
+    if (audio.length < 2400) {
+      this.emit({ phase: "idle", audioLevel: 0 });
+      return { text: "", elapsedMs: 0, speechDurationMs: 0 };
+    }
     const needDownload = this.state.readyModelId !== this.state.modelId;
     this.emit({
       phase: needDownload ? "loading" : "transcribing",
       audioLevel: 0,
       errorMsg: "",
     });
-
     const w = this.ensureWorker();
     const mirror = resolveWhisperWorkerUrls();
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     return new Promise((resolve, reject) => {
-      this.pending.set(requestId, { resolve, reject });
+      this.pending.set(requestId, {
+        resolve: (res) => resolve({ ...res, speechDurationMs }),
+        reject,
+      });
       w.postMessage(
         {
           type: "TRANSCRIBE",
@@ -382,16 +478,188 @@ export class WhisperDictationController {
     });
   }
 
+  async stopAndTranscribe(language: string): Promise<{ text: string; elapsedMs: number }> {
+    const audio = this.recorder.stopAndCollect();
+    const res = await this.transcribePcm(audio, language);
+    return { text: res.text, elapsedMs: res.elapsedMs };
+  }
+
   cancelRecording() {
     this.recorder.stopAndDiscard();
     this.emit({ phase: "idle", audioLevel: 0, durationSec: 0 });
   }
 
   dispose() {
+    if (this.idleTimerId !== null) {
+      window.clearTimeout(this.idleTimerId);
+      this.idleTimerId = null;
+    }
     this.recorder.stopAndDiscard();
     this.worker?.terminate();
     this.worker = null;
     this.pending.clear();
     this.loadResolvers = [];
+  }
+}
+
+export class ChunkedPcm16kRecorder {
+  private streams: MediaStream[] = [];
+  private ctx: AudioContext | null = null;
+  private processor: ScriptProcessorNode | null = null;
+  private chunks: Float32Array[] = [];
+  private sampleRate = 16000;
+  private chunkTimer: number | null = null;
+  private meterTimer: number | null = null;
+  private startedAt = 0;
+
+  async start(opts: {
+    includeSystemAudio?: boolean;
+    chunkSeconds?: number;
+    onChunk: (pcm16k: Float32Array, elapsedSec: number) => void;
+    onMeter?: (level: number, elapsedSec: number) => void;
+  }): Promise<{ gotSystemAudio: boolean }> {
+    this.stop();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Microphone unavailable");
+    }
+    const micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
+    this.streams = [micStream];
+
+    let gotSystemAudio = false;
+    let sysStream: MediaStream | null = null;
+    if (opts.includeSystemAudio && navigator.mediaDevices.getDisplayMedia) {
+      try {
+        sysStream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+        // Drop video tracks immediately to save CPU/RAM — we only need audio.
+        sysStream.getVideoTracks().forEach((t) => t.stop());
+        if (sysStream.getAudioTracks().length > 0) {
+          this.streams.push(sysStream);
+          gotSystemAudio = true;
+        }
+      } catch {
+        gotSystemAudio = false;
+      }
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx();
+    this.ctx = ctx;
+    this.sampleRate = ctx.sampleRate || 48000;
+    this.chunks = [];
+    this.startedAt = Date.now();
+
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const micSrc = ctx.createMediaStreamSource(micStream);
+    micSrc.connect(proc);
+    if (sysStream && sysStream.getAudioTracks().length > 0) {
+      const sysSrc = ctx.createMediaStreamSource(sysStream);
+      sysSrc.connect(proc);
+    }
+
+    let lastLevel = 0;
+    proc.onaudioprocess = (ev) => {
+      const ch = ev.inputBuffer.getChannelData(0);
+      this.chunks.push(new Float32Array(ch));
+      let sum = 0;
+      for (let i = 0; i < ch.length; i += 8) sum += Math.abs(ch[i]);
+      lastLevel = Math.min(1, (sum / (ch.length / 8)) * 5.5);
+    };
+    proc.connect(ctx.destination);
+    this.processor = proc;
+
+    const flush = () => {
+      if (this.chunks.length === 0) return;
+      const take = this.chunks.splice(0);
+      const total = take.reduce((a, b) => a + b.length, 0);
+      const merged = new Float32Array(total);
+      let off = 0;
+      for (const c of take) {
+        merged.set(c, off);
+        off += c.length;
+      }
+      const pcm = resampleTo16k(merged, this.sampleRate);
+      opts.onChunk(pcm, Math.floor((Date.now() - this.startedAt) / 1000));
+    };
+
+    const chunkMs = Math.max(8000, (opts.chunkSeconds || 15) * 1000);
+    this.chunkTimer = window.setInterval(flush, chunkMs);
+    this.meterTimer = window.setInterval(() => {
+      opts.onMeter?.(lastLevel, Math.floor((Date.now() - this.startedAt) / 1000));
+    }, 150);
+
+    return { gotSystemAudio };
+  }
+
+  flushAndStop(): Float32Array {
+    const take = this.chunks.splice(0);
+    const rate = this.sampleRate;
+    this.stop();
+    if (take.length === 0) return new Float32Array(0);
+    const total = take.reduce((a, b) => a + b.length, 0);
+    const merged = new Float32Array(total);
+    let off = 0;
+    for (const c of take) {
+      merged.set(c, off);
+      off += c.length;
+    }
+    return resampleTo16k(merged, rate);
+  }
+
+  stop() {
+    if (this.chunkTimer !== null) {
+      window.clearInterval(this.chunkTimer);
+      this.chunkTimer = null;
+    }
+    if (this.meterTimer !== null) {
+      window.clearInterval(this.meterTimer);
+      this.meterTimer = null;
+    }
+    try {
+      this.processor?.disconnect();
+    } catch {
+      // ignore
+    }
+    this.ctx?.close().catch(() => {});
+    this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+    this.streams = [];
+    this.processor = null;
+    this.ctx = null;
+    this.chunks = [];
+  }
+}
+
+export function playRecordCue(kind: "start" | "stop" | "success" | "error") {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const tones: Record<string, [number, number, number]> = {
+      start: [520, 680, 0.09],
+      stop: [520, 380, 0.09],
+      success: [660, 880, 0.11],
+      error: [260, 190, 0.16],
+    };
+    const [f1, f2, dur] = tones[kind] || tones.start;
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(f1, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(f2, ctx.currentTime + dur);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur + 0.02);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + dur + 0.03);
+    window.setTimeout(() => ctx.close().catch(() => {}), 250);
+  } catch {
+    // Web Audio unavailable — ignore silently
   }
 }

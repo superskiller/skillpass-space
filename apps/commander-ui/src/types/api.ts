@@ -1587,6 +1587,7 @@ export type SpaceAppId =
   | "signpass"
   | "projectpass"
   | "notespass"
+  | "recordpass"
   | "screenpass"
   | "clippass"
   | "autopass"

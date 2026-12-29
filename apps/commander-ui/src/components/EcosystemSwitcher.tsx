@@ -29,6 +29,7 @@ import {
   LayoutGrid,
   LifeBuoy,
   MessageSquare,
+  Mic,
   Monitor,
   Newspaper,
   Plug,
@@ -392,6 +393,12 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         label: "CleanPass",
         keywords: tr("cleanpass tárhely tisztító cache böngésző előzmény rust target node_modules duplikátum", "cleanpass disk cleaner cache browser history rust target node_modules duplicates"),
         icon: <Sparkles size={16} />,
+      },
+      {
+        app: "recordpass",
+        label: "RecordPass",
+        keywords: tr("recordpass diktálás hang átírás whisper cpu meeting polish szótár snippet mcp", "recordpass dictation voice transcription whisper cpu meeting polish dictionary snippet mcp"),
+        icon: <Mic size={16} />,
       },
       {
         app: "govpass",

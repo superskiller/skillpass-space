@@ -351,6 +351,10 @@
     "{0} géphez még nincs kijelölt felelős tulajdonos!",
     "OrganigramPass"
   ],
+  "{0} dict edits": [
+    "{0} szótár csere",
+    "Core UI"
+  ],
   "{0} discovered chat(s)": [
     "{0} felderített chat/csoport",
     "Core UI"
@@ -377,6 +381,10 @@
   ],
   "{0} entries": [
     "{0} bejegyzés",
+    "Core UI"
+  ],
+  "{0} events imported.": [
+    "{0} esemény importálva.",
     "Core UI"
   ],
   "{0} exceeds 25 MB; pick it from local drives for P2P transfer.": [
@@ -431,6 +439,10 @@
     "{0} GB RAM · {1} mag",
     "Core UI"
   ],
+  "{0} history items purged.": [
+    "{0} előzmény törölve.",
+    "Core UI"
+  ],
   "{0} images": [
     "{0} kép",
     "Core UI"
@@ -449,6 +461,10 @@
   ],
   "{0} item(s) will be moved to Trash (Shift+Delete = permanent).": [
     "{0} elem a Lomtárba kerül (Shift+Delete = végleges törlés).",
+    "Core UI"
+  ],
+  "{0} items": [
+    "{0} elem",
     "Core UI"
   ],
   "{0} left": [
@@ -543,6 +559,10 @@
     "{0} PII kulcspár",
     "Core UI"
   ],
+  "{0} Polish runs": [
+    "{0} Polish művelet",
+    "Core UI"
+  ],
   "{0} reminders": [
     "{0} emlékeztető",
     "Core UI"
@@ -627,6 +647,10 @@
     "{0} kötet",
     "Core UI"
   ],
+  "{0} words": [
+    "{0} szó",
+    "Core UI"
+  ],
   "{0} workspaces · {1} projects ({2} tasks) · {3} drives · {4} TalkPass rooms · {5} notes": [
     "{0} munkatér · {1} projekt ({2} feladat) · {3} meghajtó · {4} TalkPass szoba · {5} jegyzet",
     "Core UI"
@@ -657,6 +681,10 @@
   ],
   "{0}% used": [
     "{0}% foglalt",
+    "Core UI"
+  ],
+  "{0}×": [
+    "{0}×",
     "Core UI"
   ],
   "{0}Cloud: {1} — Click for details": [
@@ -995,6 +1023,10 @@
     "| Oszlop 1 | Oszlop 2 |",
     "EditPass"
   ],
+  "~{0} MB disk · ~{1} MB RAM · q8 WASM": [
+    "~{0} MB tárhely · ~{1} MB RAM · q8 WASM",
+    "Core UI"
+  ],
   "~{0} min": [
     "~{0} perc",
     "Core UI"
@@ -1215,6 +1247,10 @@
     "0 Ft SkillPass Digital ID (PAdES), Adobe Sign, DÁP/QTSP, PDF szerkesztő & ProjectPass Kanban",
     "Core UI"
   ],
+  "0 network calls": [
+    "0 felhőhívás",
+    "Core UI"
+  ],
   "0-GPU pause released.": [
     "0-GPU szünet felszabadítva.",
     "QueuePass"
@@ -1265,6 +1301,10 @@
   ],
   "1. Container preservation & mode: For Logs, node_modules, target, and cache folders, CleanPass cleans only inner contents and keeps folder ACLs intact. 'Move to Trash' stays recoverable; space is freed only when Trash is emptied.": [
     "1. Konténer-megőrzés és mód: A CleanPass a Logs, node_modules, target és gyorsítótár mappák esetében csak a belső elemeket tisztítja, a mappákat és azok jogosultságait megtartja. A 'Kukába' mód visszaállítható, a hely csak a Kuka ürítése után szabadul fel.",
+    "Core UI"
+  ],
+  "1. CPU model": [
+    "1. CPU modell",
     "Core UI"
   ],
   "1. Document": [
@@ -1349,6 +1389,10 @@
   ],
   "100% Local · $0 · P3/P4 OK": [
     "100% Lokális · 0 $ · P3/P4 OK",
+    "Core UI"
+  ],
+  "100% local formatting": [
+    "100% helyi formázás",
     "Core UI"
   ],
   "100% local processing": [
@@ -1437,6 +1481,10 @@
   ],
   "2. Paste partner's Answer code...": [
     "2. Illeszd be a másik fél Answer kódját...",
+    "Core UI"
+  ],
+  "2. Permissions": [
+    "2. Jogosultságok",
     "Core UI"
   ],
   "2. ProjectPass — Unified Projects, Tasks & Linked Drives": [
@@ -1538,6 +1586,10 @@
   "3. DrivePass Drives & File-Level SkillPass.space Sync": [
     "3. DrivePass Meghajtók & Fájl-szintű SkillPass.space Szinkron",
     "Settings & Auth"
+  ],
+  "3. Hotkeys": [
+    "3. Gyorsbillentyű",
+    "Core UI"
   ],
   "3. May C2PA / AudioSeal markers be stripped?": [
     "3. Törölhetők-e a C2PA / AudioSeal jelölések?",
@@ -1775,6 +1827,10 @@
     "A távoli gépen engedélyezni kell a Kisegítő lehetőségek (Accessibility) jogosultságot a vezérléshez.",
     "RemotePass"
   ],
+  "Accessibility settings": [
+    "Accessibility beállítások",
+    "Core UI"
+  ],
   "Accidental sensitive data upload to AI": [
     "Téves feltöltés / érzékeny adat AI-ba másolva",
     "Core UI"
@@ -1858,6 +1914,10 @@
   "Active AI Agents": [
     "Aktív AI Agentek",
     "TalkPass & AI"
+  ],
+  "Active app": [
+    "Aktív alkalmazás",
+    "Core UI"
   ],
   "Active config promoted": [
     "Aktív konfiguráció frissítve",
@@ -2027,6 +2087,10 @@
     "Új Enklávé felvétele",
     "QueuePass"
   ],
+  "Add entry": [
+    "Hozzáadás",
+    "Core UI"
+  ],
   "Add External Supplier": [
     "Külső beszállító felvétele",
     "OrganigramPass"
@@ -2053,6 +2117,10 @@
   ],
   "Add Instinct": [
     "Ösztön hozzáadása",
+    "Core UI"
+  ],
+  "Add jargon, brand names, or voice snippets.": [
+    "Adj hozzá szakkifejezéseket, márkaneveket vagy rövid parancs-snippeteket.",
     "Core UI"
   ],
   "Add member": [
@@ -2205,6 +2273,10 @@
   ],
   "Advanced (AdES / Free PAdES)": [
     "Fokozott (AdES / PAdES 0 Ft)",
+    "Core UI"
+  ],
+  "Advanced (Privacy, GDPR, Export & Ollama)": [
+    "Bővebben (Adatvédelem, GDPR, Export & Ollama)",
     "Core UI"
   ],
   "Advanced filter & sort": [
@@ -3079,6 +3151,10 @@
     "Bármekkora",
     "Core UI"
   ],
+  "Anywhere": [
+    "Bárhová",
+    "Core UI"
+  ],
   "API & private keys": [
     "API kulcsok / privát kulcsok",
     "Core UI"
@@ -3563,6 +3639,10 @@
     "Használatra jogosult felhasználók",
     "Core UI"
   ],
+  "Auto (per app)": [
+    "Auto (app alapján)",
+    "Core UI"
+  ],
   "Auto backup": [
     "Automatikus mentés",
     "Settings & Auth"
@@ -3605,6 +3685,14 @@
   ],
   "Auto-lock:": [
     "Auto-zárolás:",
+    "Core UI"
+  ],
+  "Auto-paste into active app": [
+    "Automatikus beillesztés",
+    "Core UI"
+  ],
+  "Auto-paste ready": [
+    "Auto-beillesztés kész",
     "Core UI"
   ],
   "Auto-Pause Reason:": [
@@ -3845,6 +3933,10 @@
   ],
   "Backup State to Cloud": [
     "Állapot mentése felhőbe",
+    "Core UI"
+  ],
+  "Balanced": [
+    "Kiegyensúlyozott",
     "Core UI"
   ],
   "Bandwidth cap:": [
@@ -4271,6 +4363,14 @@
     "Tömeges küldés sablon",
     "Core UI"
   ],
+  "Bullet list": [
+    "Felsorolás",
+    "Core UI"
+  ],
+  "Bullets": [
+    "Pontokba szedés",
+    "Core UI"
+  ],
   "Bundle name": [
     "Csomag neve",
     "Core UI"
@@ -4379,6 +4479,10 @@
     "Számítás…",
     "Core UI"
   ],
+  "Calendar & .ics import": [
+    "Naptár & .ics import",
+    "Core UI"
+  ],
   "Call": [
     "Hívás",
     "ContactsPass"
@@ -4453,6 +4557,10 @@
   ],
   "Capital Currency": [
     "Tőke pénznem",
+    "Core UI"
+  ],
+  "Capture browser URL": [
+    "Böngésző URL mentése",
     "Core UI"
   ],
   "Capture cancelled.": [
@@ -4603,6 +4711,10 @@
     "chat üzenet csatorna diktálás csapat",
     "Core UI"
   ],
+  "Chat tone": [
+    "Chat stílus",
+    "Core UI"
+  ],
   "Check": [
     "Ellenőrzés",
     "Core UI"
@@ -4715,6 +4827,10 @@
     "Klasszikus FTP szerver kapcsolat (port 21)",
     "CloudPass"
   ],
+  "Claude Desktop, Cursor, and other local MCP clients can search Scratchpad notes and meetings directly (AI-triggered mic recording is hard-blocked).": [
+    "Claude Desktop, Cursor és más helyi MCP kliensek közvetlenül olvashatják és kereshetik a Scratchpad jegyzeteket és meetingeket (mikrofon-rögzítés AI által tiltva).",
+    "Core UI"
+  ],
   "Clause (e.g. A.6.2)": [
     "Pont (pl. A.6.2)",
     "Core UI"
@@ -4729,6 +4845,10 @@
   ],
   "Clean selected ({0})": [
     "Kijelöltek tisztítása ({0})",
+    "Core UI"
+  ],
+  "Clean up": [
+    "Tisztítás",
     "Core UI"
   ],
   "Cleaner": [
@@ -4954,6 +5074,10 @@
   "Clipboard item": [
     "Vágólap elem",
     "ClipPass"
+  ],
+  "Clipboard mode": [
+    "Vágólap mód",
+    "Core UI"
   ],
   "Clipboard read error: {0}": [
     "Vágólap olvasási hiba: {0}",
@@ -5479,6 +5603,10 @@
     "Kész (+Kredit)",
     "QueuePass"
   ],
+  "Complete setup": [
+    "Varázsló befejezése",
+    "Core UI"
+  ],
   "Completed": [
     "Sikeres",
     "CopyPass"
@@ -5521,6 +5649,10 @@
   ],
   "Computing…": [
     "Számítás…",
+    "Core UI"
+  ],
+  "Concise": [
+    "Rövidítés",
     "Core UI"
   ],
   "Concurrency:": [
@@ -6027,6 +6159,14 @@
     "PDF elérési út vágólapra másolva.",
     "Core UI"
   ],
+  "Copied to clipboard": [
+    "Vágólapra másolva",
+    "Core UI"
+  ],
+  "Copied to clipboard (⌘V)": [
+    "Vágólapra másolva (⌘V)",
+    "Core UI"
+  ],
   "Copied to clipboard: {0}": [
     "Vágólapra másolva: {0}",
     "ClipPass"
@@ -6036,7 +6176,11 @@
     "AgentPass"
   ],
   "Copied!": [
-    "Másolva!",
+    "Vágólapra másolva",
+    "Core UI"
+  ],
+  "Copied.": [
+    "Másolva.",
     "Core UI"
   ],
   "copies": [
@@ -6125,6 +6269,10 @@
   ],
   "Copy IP address": [
     "IP cím másolása",
+    "Core UI"
+  ],
+  "Copy JSON": [
+    "JSON másolása",
     "Core UI"
   ],
   "Copy LAN URL": [
@@ -6275,6 +6423,10 @@
     "A kép előnézete nem tölthető be.",
     "Core UI"
   ],
+  "Could not start recording.": [
+    "Nem sikerült indítani a felvételt.",
+    "Core UI"
+  ],
   "Counter": [
     "Számláló",
     "Core UI"
@@ -6291,9 +6443,21 @@
     "CPU terhelés",
     "Core UI"
   ],
+  "CPU model": [
+    "CPU modell",
+    "Core UI"
+  ],
+  "CPU model preloaded!": [
+    "CPU modell előtöltve!",
+    "Core UI"
+  ],
   "CPU usage (%)": [
     "CPU terhelés (%)",
     "AutoPass"
+  ],
+  "CPU-first local dictation anywhere, text Polish, dictionary, meeting recorder & private MCP": [
+    "CPU-első helyi diktálás bárhol, szöveg Polish, szótár, meeting rögzítő és privát MCP",
+    "Core UI"
   ],
   "Crawler finished: {0} ingested ({1}).": [
     "Ütemezett indexelés kész: {0} elem ({1}).",
@@ -7375,6 +7539,10 @@
     "Fejlesztői Manifest",
     "SpaceDeck & Store"
   ],
+  "Developer": [
+    "Fejlesztői",
+    "Core UI"
+  ],
   "Developer View": [
     "Fejlesztői nézet",
     "SpaceDeck & Store"
@@ -7464,12 +7632,24 @@
     "Settings & Auth"
   ],
   "Dictate": [
-    "Diktál",
+    "Diktálás",
     "TalkPass & AI"
+  ],
+  "Dictate anywhere": [
+    "Diktálás bárhol",
+    "Core UI"
+  ],
+  "Dictate anywhere ({0})": [
+    "Diktálás bárhol ({0})",
+    "Core UI"
   ],
   "Dictate to Notes (CPU)": [
     "Diktálás jegyzetbe (CPU)",
     "TalkPass & AI"
+  ],
+  "Dictating": [
+    "Diktálás",
+    "Core UI"
   ],
   "Dictation": [
     "Diktálás",
@@ -7481,6 +7661,26 @@
   ],
   "Dictation error:": [
     "Diktálási hiba:",
+    "Core UI"
+  ],
+  "Dictations": [
+    "Diktálások",
+    "Core UI"
+  ],
+  "Dictionary": [
+    "Szótár",
+    "Core UI"
+  ],
+  "Dictionary & Snippets": [
+    "Szótár & Snippet",
+    "Core UI"
+  ],
+  "Dictionary entry saved.": [
+    "Szótár bejegyzés mentve.",
+    "Core UI"
+  ],
+  "Dictionary is empty": [
+    "A szótár még üres",
     "Core UI"
   ],
   "Did not reach the 80% threshold.": [
@@ -8251,6 +8451,10 @@
     "pl. IT / Vezetés / Pénzügy",
     "OrganigramPass"
   ],
+  "E.g. keep friendly and max 3 sentences…": [
+    "Pl. legyen barátságos és max 3 mondat…",
+    "Core UI"
+  ],
   "e.g. Main Studio Workstation": [
     "pl. Fő Vágó Gép",
     "Core UI"
@@ -8414,6 +8618,10 @@
   "Edit RolePass Matrix ↗": [
     "RolePass mátrix szerkesztése ↗",
     "OrganigramPass"
+  ],
+  "Edit saved.": [
+    "Javítás mentve.",
+    "Core UI"
   ],
   "Edit workspace": [
     "Munkatér szerkesztése",
@@ -9003,6 +9211,10 @@
     "Esemény forrása",
     "AutoPass"
   ],
+  "Event title": [
+    "Meeting neve",
+    "Core UI"
+  ],
   "Event-Driven (Files / Telegram)": [
     "Esemény alapú (Fájl / Telegram)",
     "AutoPass"
@@ -9135,6 +9347,10 @@
     "Lábléc felnyitása",
     "Core UI"
   ],
+  "Expandable snippet": [
+    "Hosszú sablon (Snippet)",
+    "Core UI"
+  ],
   "Expiration (days)": [
     "Lejárat (nap)",
     "Core UI"
@@ -9175,9 +9391,25 @@
     "Exportálás (SKILL.md + agent.yaml)",
     "Core UI"
   ],
+  "Export → NotesPass": [
+    "Export → NotesPass",
+    "Core UI"
+  ],
+  "Export all data (JSON)": [
+    "Összes adat exportálása (JSON)",
+    "Core UI"
+  ],
+  "Export downloaded (JSON).": [
+    "Export letöltve (JSON).",
+    "Core UI"
+  ],
   "Export error: {0}": [
     "Export hiba: {0}",
     "SpaceDeck & Store"
+  ],
+  "Export failed.": [
+    "Export hiba.",
+    "Core UI"
   ],
   "Export-protected, AI-queryable corporate brand data source.": [
     "Külső letöltés ellen védett, AI-lekérdezhető céges arculati adatforrás.",
@@ -9343,6 +9575,10 @@
     "Nem sikerült betölteni a képet.",
     "ScreenPass"
   ],
+  "Failed to load RecordPass data.": [
+    "Nem sikerült betölteni a RecordPass adatokat.",
+    "Core UI"
+  ],
   "Failed to load SignPass: {0}": [
     "SignPass betöltési hiba: {0}",
     "Core UI"
@@ -9350,6 +9586,10 @@
   "Failed to parse file (expected valid JSON or CSV).": [
     "Nem sikerült beolvasni a fájlt (JSON vagy CSV szükséges).",
     "Settings & Auth"
+  ],
+  "Failed to save.": [
+    "Hiba a mentéskor.",
+    "Core UI"
   ],
   "Failed to switch device: {0}": [
     "Eszközváltás sikertelen: {0}",
@@ -9426,6 +9666,14 @@
   "Feedback on GitHub": [
     "Visszajelzés GitHubon",
     "Settings & Auth"
+  ],
+  "Feedback saved!": [
+    "Köszönjük a visszajelzést!",
+    "Core UI"
+  ],
+  "Feedback saved.": [
+    "Visszajelzés rögzítve.",
+    "Core UI"
   ],
   "Fetch Web Commands": [
     "Webes parancsok lekérése",
@@ -9661,6 +9909,10 @@
   ],
   "Filter by who, action, host…": [
     "Keresés ki, mit, gép vagy csatorna szerint…",
+    "Core UI"
+  ],
+  "Filter dictionary…": [
+    "Szűrés a szótárban…",
     "Core UI"
   ],
   "Filter files or errors...": [
@@ -9975,9 +10227,17 @@
     "Kényszerített feltöltés kész (a korábbi felhő állapot az Előzményekben megmaradt).",
     "Settings & Auth"
   ],
+  "Formal email": [
+    "E-mail stílus",
+    "Core UI"
+  ],
   "Format": [
     "Formátum",
     "ModelPass"
+  ],
+  "Formatted": [
+    "Formázott nézet",
+    "Core UI"
   ],
   "Formatted / Wiped!": [
     "Formázva / Letörölve!",
@@ -10367,6 +10627,10 @@
     "Globális AI Atlasz · Everengine Kft. (Cloudflare Workers)",
     "SpaceDeck & Store"
   ],
+  "Global Polish": [
+    "Globális Polish",
+    "Core UI"
+  ],
   "Global Search": [
     "Globális keresés",
     "Core UI"
@@ -10453,6 +10717,10 @@
   ],
   "Graceful stop (SIGTERM — Owner permission)": [
     "Normál leállítás (SIGTERM — Tulajdonosi jog)",
+    "Core UI"
+  ],
+  "Grammar": [
+    "Helyesírás",
     "Core UI"
   ],
   "Grant": [
@@ -10677,6 +10945,10 @@
   ],
   "Headquarters Address": [
     "Székhely címe",
+    "Core UI"
+  ],
+  "Heavier CPU": [
+    "Nagyobb CPU",
     "Core UI"
   ],
   "Help": [
@@ -11155,6 +11427,10 @@
     "Import kész: {0} új személy, {1} új cég, {2} frissítve.",
     "Core UI"
   ],
+  "Import from .ics text": [
+    "Import .ics fájlból / szövegből",
+    "Core UI"
+  ],
   "Import JSON / CSV": [
     "JSON / CSV Import",
     "Settings & Auth"
@@ -11317,6 +11593,10 @@
   ],
   "Include Subfolders": [
     "Almappák bevonása",
+    "Core UI"
+  ],
+  "Include system audio (optional, if supported)": [
+    "Rendszerhang hozzáadása (opcionális, ha támogatott)",
     "Core UI"
   ],
   "Incoming": [
@@ -11653,6 +11933,10 @@
   ],
   "Invalid PSD file (header too short).": [
     "Érvénytelen PSD fájl (túl rövid fejléc).",
+    "Core UI"
+  ],
+  "Invalid URL.": [
+    "Érvénytelen URL.",
     "Core UI"
   ],
   "Inventory & Passport Pack": [
@@ -12279,6 +12563,10 @@
     "Mappa/útvonal csatolva.",
     "ProjectPass"
   ],
+  "Links & MCP": [
+    "Linkek & MCP",
+    "Core UI"
+  ],
   "Linux Wayland (Push + Tray)": [
     "Linux Wayland (Push + Tálca)",
     "Settings & Auth"
@@ -12309,6 +12597,10 @@
   ],
   "Listening": [
     "Diktálás aktív",
+    "Core UI"
+  ],
+  "Listening…": [
+    "Figyelek…",
     "Core UI"
   ],
   "Literacy Quiz (Art. 4)": [
@@ -12393,6 +12685,10 @@
   ],
   "Live Telemetry Stream": [
     "Élő telemetria stream",
+    "Core UI"
+  ],
+  "Live transcript (CPU)": [
+    "Élő transzkript (CPU)",
     "Core UI"
   ],
   "Live translation of messages & transcripts": [
@@ -12485,6 +12781,10 @@
   ],
   "Loading CPU model:": [
     "CPU modell letöltése / betöltése:",
+    "Core UI"
+  ],
+  "Loading CPU model: {0}% ({1})": [
+    "CPU modell betöltése: {0}% ({1})",
     "Core UI"
   ],
   "Loading folder…": [
@@ -12719,6 +13019,10 @@
     "Helyi hálózat (LAN)",
     "RemotePass"
   ],
+  "Local Ollama": [
+    "Helyi Ollama",
+    "Core UI"
+  ],
   "Local only": [
     "Csak helyben",
     "DrivePass"
@@ -12779,9 +13083,17 @@
     "Helyi szuverén munkatér aktív",
     "Core UI"
   ],
+  "Local SQLCipher MCP integration": [
+    "Helyi SQLCipher MCP integráció",
+    "Core UI"
+  ],
   "Local Storage": [
     "Helyi tárhely",
     "SpaceDeck & Store"
+  ],
+  "Local summary generated.": [
+    "Helyi összefoglaló elkészült.",
+    "Core UI"
   ],
   "Local system inventory ({0} · {1}) — CLI agents, desktop AI apps, MLX/Ollama models, folders & MCP": [
     "Lokális rendszer-leltár ({0} · {1}) — CLI agentek, asztali AI appok, MLX/Ollama modellek, mappák és MCP",
@@ -12926,6 +13238,14 @@
   "Low disk space warning (< 15 GB)": [
     "Kevés tárhely figyelmeztetés (< 15 GB)",
     "AutoPass"
+  ],
+  "Low RAM": [
+    "Alacsony RAM",
+    "Core UI"
+  ],
+  "Low-resource CPU dictation anywhere, text Polish, dictionary, meeting recorder & local MCP": [
+    "Alacsony erőforrású CPU diktálás bárhol, szöveg Polish, szótár, meeting rögzítő & lokális MCP",
+    "Core UI"
   ],
   "lowercase": [
     "kisbetűs",
@@ -13195,6 +13515,10 @@
     "Készre jelöl",
     "QueuePass"
   ],
+  "Markdown": [
+    "Markdown",
+    "Core UI"
+  ],
   "Markdown & IDE Guide": [
     "Markdown & IDE Tudásbázis",
     "EditPass"
@@ -13319,6 +13643,10 @@
     "MCP Konfigok",
     "AgentPass"
   ],
+  "MCP JSON copied.": [
+    "MCP JSON másolva.",
+    "Core UI"
+  ],
   "MCP Ready": [
     "MCP Kész",
     "AgentPass"
@@ -13365,6 +13693,34 @@
   ],
   "Meeting": [
     "Találkozó",
+    "Core UI"
+  ],
+  "Meeting notes": [
+    "Meeting jegyzet",
+    "Core UI"
+  ],
+  "Meeting recording stopped.": [
+    "Meeting felvétel leállítva.",
+    "Core UI"
+  ],
+  "Meeting saved.": [
+    "Meeting mentve.",
+    "Core UI"
+  ],
+  "Meeting title…": [
+    "Meeting címe…",
+    "Core UI"
+  ],
+  "Meeting URL": [
+    "Meeting URL",
+    "Core UI"
+  ],
+  "Meetings": [
+    "Meetingek",
+    "Core UI"
+  ],
+  "Meetings & Notes": [
+    "Meeting & Jegyzet",
     "Core UI"
   ],
   "Member": [
@@ -13531,8 +13887,16 @@
     "Mikrofon",
     "Core UI"
   ],
+  "Mic & AX": [
+    "Mikrofon & AX",
+    "Core UI"
+  ],
   "Microphone ({0})": [
     "Mikrofon ({0})",
+    "Core UI"
+  ],
+  "Microphone error": [
+    "Mikrofon hiba",
     "Core UI"
   ],
   "Microphone error: {0}": [
@@ -13542,6 +13906,14 @@
   "Microphone is unavailable in this browser/WebView.": [
     "A mikrofon nem elérhető ebben a böngészőben/WebView-ban.",
     "TalkPass & AI"
+  ],
+  "Microphone permission required.": [
+    "Mikrofon engedély szükséges.",
+    "Core UI"
+  ],
+  "Microphone settings": [
+    "Mikrofon beállítások",
+    "Core UI"
   ],
   "Microphone:": [
     "Mikrofon:",
@@ -14039,6 +14411,10 @@
     "Natív ablak",
     "SpaceDeck & Store"
   ],
+  "Natural": [
+    "Természetes",
+    "Core UI"
+  ],
   "Navy Ink": [
     "Éjkék tinta",
     "Core UI"
@@ -14175,6 +14551,10 @@
     "Új részletes feladat",
     "Core UI"
   ],
+  "New dictionary phrase or voice snippet": [
+    "Új szótár kifejezés vagy hang-snippet",
+    "Core UI"
+  ],
   "New Document to Sign": [
     "Új aláírandó dokumentum",
     "Core UI"
@@ -14233,6 +14613,10 @@
   ],
   "New Markdown File (.md) — F1": [
     "Új Markdown fájl (.md) — F1",
+    "Core UI"
+  ],
+  "New meeting": [
+    "Új meeting",
     "Core UI"
   ],
   "New member added to Organigram.": [
@@ -14631,6 +15015,10 @@
     "Nincs megjeleníthető gép.",
     "TalkPass & AI"
   ],
+  "No dictation history yet": [
+    "Még nincs diktálási előzmény",
+    "Core UI"
+  ],
   "No documents in this view": [
     "Nincs megjeleníthető dokumentum ebben a nézetben",
     "Core UI"
@@ -14654,6 +15042,10 @@
   "No exposed secrets found (ecc_shield OK).": [
     "Nem található nyílt titok (ecc_shield OK).",
     "ProjectPass"
+  ],
+  "No external AI or cloud calls.": [
+    "Nincs külső AI/felhő hívás.",
+    "Core UI"
   ],
   "No external supplier companies registered yet.": [
     "Még nincs felvett külső beszállító cég.",
@@ -15087,6 +15479,14 @@
     "Nincs kiválasztott forrás — kattints a „+ Forrás hozzáadása” gombra, vagy küldj ide fájlokat jobbklikkel!",
     "Core UI"
   ],
+  "No speech detected": [
+    "Nem hallottam beszédet",
+    "Core UI"
+  ],
+  "No speech detected (VAD).": [
+    "Nem volt felismerhető beszéd (VAD).",
+    "Core UI"
+  ],
   "No speech detected.": [
     "Nem volt felismerhető beszéd a felvételben.",
     "TalkPass & AI"
@@ -15125,6 +15525,10 @@
   ],
   "No text diff (new or non-code files).": [
     "Nincs szöveges diff (új vagy nem-kód fájlok).",
+    "Core UI"
+  ],
+  "No text selected": [
+    "Nincs kijelölt szöveg",
     "Core UI"
   ],
   "No transfer jobs in queue yet.": [
@@ -15239,9 +15643,21 @@
     "Jegyzet",
     "NotesPass"
   ],
+  "Note save failed.": [
+    "Jegyzet mentési hiba.",
+    "Core UI"
+  ],
   "Note title...": [
     "Jegyzet címe...",
     "NotesPass"
+  ],
+  "Note title…": [
+    "Jegyzet címe…",
+    "Core UI"
+  ],
+  "Note updated.": [
+    "Jegyzet frissítve.",
+    "Core UI"
   ],
   "Note: On macOS, APFS local snapshots (Time Machine) may delay visible free-space recovery for a few minutes.": [
     "Megjegyzés: macOS APFS helyi pillanatképek (Time Machine) miatt a felszabadított hely néha csak néhány perc múlva jelenik meg.",
@@ -15442,6 +15858,10 @@
   "Off (not synced)": [
     "Kikapcsolva (nem kerül fel)",
     "DrivePass"
+  ],
+  "OFF by default for privacy.": [
+    "Alapértelmezetten KI a magánszféra védelméért.",
+    "Core UI"
   ],
   "OFF by default. When enabled, legacy PCs can connect over LAN browser via a 6-digit PIN.": [
     "Alapértelmezetten KI. Ha bekapcsolod, régi böngészőből 6 jegyű PIN kóddal elérhető a TalkPass, BrowsePass és NotesPass.",
@@ -16551,6 +16971,14 @@
     "Jelszó (Basic Auth)",
     "Core UI"
   ],
+  "Paste": [
+    "Beillesztés",
+    "Core UI"
+  ],
+  "Paste anywhere": [
+    "Beillesztés bárhová",
+    "Core UI"
+  ],
   "Paste callback URL if blocked…": [
     "127.0.0.1/?code=... (ha böngésző nem ért el ide)",
     "Settings & Auth"
@@ -16569,6 +16997,10 @@
   ],
   "Paste marketing copy or HR workflow text...": [
     "Illessz be marketing szöveget vagy HR munkafolyamatot...",
+    "Core UI"
+  ],
+  "Paste or dictate text to polish…": [
+    "Illeszd be vagy diktáld ide a javítandó szöveget…",
     "Core UI"
   ],
   "Paste peer sp-peer://... URI (local LAN IP or Tailscale/WireGuard)": [
@@ -16598,6 +17030,14 @@
   "Paste the secret here — SkillPass Vault stores it securely.": [
     "Illeszd be a titkot ide — a SkillPass Vault biztonságosan tárolja.",
     "CloudPass"
+  ],
+  "Pasted!": [
+    "Beillesztve!",
+    "Core UI"
+  ],
+  "Pastes directly into the focused text field.": [
+    "Beilleszti a szöveget közvetlenül a fókuszált mezőbe.",
+    "Core UI"
   ],
   "Pasting {0} item(s)": [
     "{0} elem beillesztése elindítva",
@@ -17139,6 +17579,30 @@
     "Jegyzet / Szabályzat",
     "Core UI"
   ],
+  "Polish": [
+    "Polish",
+    "Core UI"
+  ],
+  "Polish error.": [
+    "Polish hiba.",
+    "Core UI"
+  ],
+  "Polish failed": [
+    "Polish hiba",
+    "Core UI"
+  ],
+  "Polished result appears here…": [
+    "A javított szöveg itt jelenik meg…",
+    "Core UI"
+  ],
+  "Polished!": [
+    "Polish kész!",
+    "Core UI"
+  ],
+  "Polishing selection…": [
+    "Kijelölt szöveg javítása…",
+    "Core UI"
+  ],
   "Polling LAN / VPN peers…": [
     "LAN / VPN szinkron próbálkozás…",
     "Core UI"
@@ -17241,6 +17705,14 @@
   ],
   "Preload": [
     "Előtöltés",
+    "Core UI"
+  ],
+  "Preload failed.": [
+    "Letöltési hiba.",
+    "Core UI"
+  ],
+  "Preload model now": [
+    "Modell előtöltése most",
     "Core UI"
   ],
   "Presence Only": [
@@ -17819,6 +18291,10 @@
     "Letöltés...",
     "ModelPass"
   ],
+  "Purge all history (GDPR)": [
+    "Összes előzmény törlése (GDPR)",
+    "Core UI"
+  ],
   "Push": [
     "Feltöltés",
     "Settings & Auth"
@@ -17937,6 +18413,10 @@
   ],
   "Quick Contract / Document PII Anonymizer": [
     "Gyors szerződés / dokumentum PII anonimizálás és rögzítés",
+    "Core UI"
+  ],
+  "Quick dictation (local CPU Whisper)": [
+    "Gyors diktálás (helyi CPU Whisper)",
     "Core UI"
   ],
   "Quick Index": [
@@ -18075,8 +18555,16 @@
     "Óradíj (SPC)",
     "QueuePass"
   ],
+  "Raw ASR": [
+    "Nyers ASR",
+    "Core UI"
+  ],
   "Raw samples: local-only": [
     "Nyers minta: local-only",
+    "Core UI"
+  ],
+  "Re-check": [
+    "Újraellenőrzés",
     "Core UI"
   ],
   "Re-detect": [
@@ -18263,6 +18751,10 @@
     "Rögzítés",
     "Core UI"
   ],
+  "Record (15 s chunks)": [
+    "Felvétel (15 mp chunk)",
+    "Core UI"
+  ],
   "Record agent sessions in channel": [
     "Agent Sessionök rögzítése csatornába",
     "Settings & Auth"
@@ -18287,9 +18779,41 @@
     "Rögzített videó felvétel",
     "ScreenPass"
   ],
+  "Recording active (Mic + System audio).": [
+    "Rögzítés aktív (Mikrofon + Rendszerhang).",
+    "Core UI"
+  ],
+  "Recording active (Mic only, 15 s chunks).": [
+    "Rögzítés aktív (Csak mikrofon, 15 mp chunk).",
+    "Core UI"
+  ],
   "Recording saved (.webm).": [
     "Beszélgetés felvétele letöltve (.webm).",
     "TalkPass & AI"
+  ],
+  "RecordPass — CPU Dictation Anywhere, Polish, Meetings & Local MCP": [
+    "RecordPass — CPU diktálás bárhol, Polish, Meeting & lokális MCP",
+    "Core UI"
+  ],
+  "RecordPass — Dictate anywhere": [
+    "RecordPass — Diktálás bárhol",
+    "Core UI"
+  ],
+  "RecordPass (CPU Dictation Anywhere, Polish, Meetings & MCP)": [
+    "RecordPass (CPU Diktálás bárhol, Polish, Meeting & MCP)",
+    "Core UI"
+  ],
+  "RecordPass dictation": [
+    "RecordPass diktálás",
+    "Core UI"
+  ],
+  "recordpass dictation voice transcription whisper cpu meeting polish dictionary snippet mcp": [
+    "recordpass diktálás hang átírás whisper cpu meeting polish szótár snippet mcp",
+    "Core UI"
+  ],
+  "RecordPass ready": [
+    "RecordPass kész",
+    "Core UI"
   ],
   "Recoverable space:": [
     "Visszanyerhető hely:",
@@ -18735,6 +19259,10 @@
     "Csere erre",
     "Core UI"
   ],
+  "Replacement text": [
+    "Csere szöveg (pl. SkillPass)",
+    "Core UI"
+  ],
   "Replaces names, emails, phones & companies with reversible IDs.": [
     "Nevek, e-mailek, telefonok és cégnevek cseréje visszafejthető kulcspárra.",
     "Core UI"
@@ -18911,6 +19439,10 @@
     "Visszaállítási pont létrehozva.",
     "Core UI"
   ],
+  "Restore clipboard": [
+    "Vágólap visszaállítása",
+    "Core UI"
+  ],
   "Restore complete: {0} files ({1}) to {2}{3}": [
     "Visszaállítás kész: {0} fájl ({1}) ide: {2}{3}",
     "DrivePass"
@@ -18947,6 +19479,10 @@
     "Visszaállítva: {0}",
     "EditPass"
   ],
+  "Restores previous clipboard content after 160 ms.": [
+    "160 ms után visszaállítja a korábbi vágólap tartalmat.",
+    "Core UI"
+  ],
   "Restoring…": [
     "Visszaállítás…",
     "Core UI"
@@ -18958,6 +19494,10 @@
   "Restricted to invited participants only.": [
     "Csak a meghívott résztvevők láthatják.",
     "TalkPass & AI"
+  ],
+  "Result & audit log": [
+    "Eredmény & audit előzmények",
+    "Core UI"
   ],
   "results": [
     "találat",
@@ -19034,6 +19574,10 @@
   "Reward / Shard (SPC)": [
     "Jutalom / szelet (SPC)",
     "QueuePass"
+  ],
+  "Rewrite & Polish": [
+    "Szöveg újrafogalmazása (Polish)",
+    "Core UI"
   ],
   "right": [
     "jobb",
@@ -19301,6 +19845,10 @@
   ],
   "Run Now": [
     "Futtatás most",
+    "Core UI"
+  ],
+  "Run Polish": [
+    "Polish futtatása",
     "Core UI"
   ],
   "Run Risk Test": [
@@ -19611,6 +20159,10 @@
     "Mentési hiba: {0}",
     "ClipPass"
   ],
+  "Save failed.": [
+    "Mentési hiba.",
+    "Core UI"
+  ],
   "Save Here": [
     "Mentés ide",
     "Core UI"
@@ -19747,6 +20299,10 @@
     "Layeres szerkeszthető PSD elmentve: {0}.psd ({1} réteg)",
     "ScreenPass"
   ],
+  "Saved links": [
+    "Mentett linkek",
+    "Core UI"
+  ],
   "Saved PNG + PSD locally: {0}": [
     "Mentve PNG + layeres PSD: {0}",
     "ScreenPass"
@@ -19761,6 +20317,10 @@
   ],
   "Saved to local log: “{0}” → Support Ticket Project / SkillPass Space app": [
     "Helyi naplóba mentve: „{0}” → Support Ticket Project / SkillPass Space app",
+    "Core UI"
+  ],
+  "Saved to Scratchpad.": [
+    "Mentve a Scratchpadba.",
     "Core UI"
   ],
   "Saved video: {0}": [
@@ -19935,6 +20495,14 @@
     "Hatókörök (Scopes)",
     "Core UI"
   ],
+  "Scratchpad": [
+    "Scratchpad",
+    "Core UI"
+  ],
+  "Scratchpad note created.": [
+    "Scratchpad jegyzet létrehozva.",
+    "Core UI"
+  ],
   "Screen": [
     "Képernyő",
     "Core UI"
@@ -20079,6 +20647,10 @@
     "ClipPass előzmények keresése…",
     "Core UI"
   ],
+  "Search dictation history…": [
+    "Keresés a diktálási előzményekben…",
+    "Core UI"
+  ],
   "Search documents": [
     "Dokumentum kereső",
     "Core UI"
@@ -20173,6 +20745,10 @@
   ],
   "Search who / what / target…": [
     "Keresés ki / mit / célpont alapján…",
+    "Core UI"
+  ],
+  "Search…": [
+    "Keresés…",
     "Core UI"
   ],
   "Searchable Library ({0})": [
@@ -20643,6 +21219,10 @@
     "Elküldve a FilePass Sync mappába ({0} elem)",
     "Core UI"
   ],
+  "Sent to NotesPass: {0}": [
+    "Átküldve a NotesPass-ba: {0}",
+    "Core UI"
+  ],
   "Sent to ProjectPass as a task!": [
     "Átadva a ProjectPass-nak feladatként!",
     "Core UI"
@@ -20705,6 +21285,10 @@
   ],
   "Settings pulled from SkillPass Space!": [
     "Beállítások letöltve a SkillPass Space-ből!",
+    "Core UI"
+  ],
+  "Settings saved.": [
+    "Beállítások mentve.",
     "Core UI"
   ],
   "Setup Guide": [
@@ -21527,6 +22111,10 @@
     "Kihagyva:",
     "Core UI"
   ],
+  "Skips silence for faster CPU inference.": [
+    "Átugorja a néma részeket, gyorsabb átírás és kevesebb terhelés.",
+    "Core UI"
+  ],
   "Sky": [
     "Égkék",
     "NotesPass"
@@ -21627,6 +22215,10 @@
     "Snapshot importálva és alkalmazva!",
     "Settings & Auth"
   ],
+  "Snippet": [
+    "Snippet",
+    "Core UI"
+  ],
   "SoA entry saved.": [
     "SoA bejegyzés mentve.",
     "Core UI"
@@ -21662,6 +22254,10 @@
   "Sort by": [
     "Rendezés",
     "ContactsPass"
+  ],
+  "Sound cues": [
+    "Hangjelzések",
+    "Core UI"
   ],
   "Source": [
     "Forrás",
@@ -21757,6 +22353,10 @@
   ],
   "Spoken language": [
     "Beszélt nyelv",
+    "Core UI"
+  ],
+  "Spoken phrase": [
+    "Hallott kifejezés (pl. szkillpassz)",
     "Core UI"
   ],
   "SQLCipher (AES-256) database encryption enabled — catalog.db encrypted.": [
@@ -21871,6 +22471,10 @@
     "Felvételhez előbb indíts videó/hanghívást vagy képernyőmegosztást.",
     "TalkPass & AI"
   ],
+  "Start a quick dictation here or press the global hotkey in any app.": [
+    "Indíts gyors diktálást itt, vagy használd a globális gyorsbillentyűt bármely alkalmazásban.",
+    "Core UI"
+  ],
   "Start Adobe OAuth": [
     "Adobe OAuth indítása",
     "Core UI"
@@ -21886,6 +22490,10 @@
   "Start Date": [
     "Kezdés dátuma",
     "ProjectPass"
+  ],
+  "Start dictation": [
+    "Diktálás indítása",
+    "Core UI"
   ],
   "Start DSAR": [
     "DSAR indítása",
@@ -21906,6 +22514,10 @@
   "Start in parallel": [
     "Párhuzamos indítás",
     "CopyPass"
+  ],
+  "Start meeting": [
+    "Meeting indítása",
+    "Core UI"
   ],
   "Start Move": [
     "Áthelyezés indítása",
@@ -22033,6 +22645,10 @@
   ],
   "Stop / Cancel": [
     "Művelet megszakítása (előzménybe kerül)",
+    "Core UI"
+  ],
+  "Stop & paste": [
+    "Leállítás és beillesztés",
     "Core UI"
   ],
   "Stop & Transcribe": [
@@ -22187,6 +22803,10 @@
     "STUN URL",
     "Settings & Auth"
   ],
+  "Style": [
+    "Stílus",
+    "Core UI"
+  ],
   "sub": [
     "alprojekt",
     "ProjectPass"
@@ -22319,6 +22939,10 @@
     "Alprojektek",
     "ProjectPass"
   ],
+  "Subtle chimes on start, stop, and success.": [
+    "Finom csipogás indításkor, leállításkor és sikernél.",
+    "Core UI"
+  ],
   "succeeded": [
     "sikeres",
     "CopyPass"
@@ -22326,6 +22950,10 @@
   "Suggestion: add \"- [ ] Next step\" checkboxes, or send to ProjectPass as a task!": [
     "Javaslat: adj hozzá „- [ ] Következő lépés” jelölőket, vagy küldd át ProjectPass feladatként!",
     "EditPass"
+  ],
+  "Summarize": [
+    "Összefoglaló",
+    "Core UI"
   ],
   "Summarizing…": [
     "AI elemzés…",
@@ -23007,6 +23635,10 @@
     "Team ID",
     "Core UI"
   ],
+  "Team ID (optional)": [
+    "Csapat ID (opcionális)",
+    "Core UI"
+  ],
   "Team Members": [
     "Csapattagok",
     "ProjectPass"
@@ -23163,6 +23795,10 @@
     "Tesztelés & Szkennelés",
     "AgentPass"
   ],
+  "Test floating pill": [
+    "Kapszula tesztelése",
+    "Core UI"
+  ],
   "Test Notification & Bubble": [
     "Teszt értesítés & buborék",
     "Settings & Auth"
@@ -23206,6 +23842,10 @@
   "Text label...": [
     "Írd be a feliratot...",
     "ScreenPass"
+  ],
+  "Text polished!": [
+    "Szöveg javítva!",
+    "Core UI"
   ],
   "Text sent": [
     "Szöveg elküldve",
@@ -23371,8 +24011,20 @@
     "Csak ez a munkatér",
     "ClipPass"
   ],
+  "Thoughts, drafts, voice notes…": [
+    "Gondolatok, vázlatok, hangjegyzet…",
+    "Core UI"
+  ],
   "Threshold: {0}%": [
     "Küszöb: {0}%",
+    "Core UI"
+  ],
+  "Thumbs down": [
+    "Nem tetszik",
+    "Core UI"
+  ],
+  "Thumbs up": [
+    "Tetszik",
     "Core UI"
   ],
   "Ticket created inside ProjectPass → Support Ticket Project → SkillPass Space app!": [
@@ -23663,12 +24315,28 @@
     "3-színű Lámpa",
     "Core UI"
   ],
+  "Transcribed and copied to clipboard!": [
+    "Szöveg átírva és vágólapra másolva!",
+    "Core UI"
+  ],
   "Transcribed in {0} ms (CPU)": [
     "Diktált szöveg beillesztve ({0} ms CPU)",
     "TalkPass & AI"
   ],
+  "Transcribed text appears here (spoken cues: 'new line', 'new paragraph', 'question mark')…": [
+    "A lediktált szöveg itt jelenik meg (mondhatod: 'új sor', 'új bekezdés', 'kérdőjel')…",
+    "Core UI"
+  ],
   "Transcribing locally on CPU…": [
     "Beszéd feldolgozása helyben CPU-n (Whisper ONNX)…",
+    "Core UI"
+  ],
+  "Transcribing on CPU…": [
+    "Átírás CPU-val…",
+    "Core UI"
+  ],
+  "Transcribing…": [
+    "Átírás…",
     "Core UI"
   ],
   "Transcript": [
@@ -23681,6 +24349,14 @@
   ],
   "Transcript ON": [
     "Átírás BE",
+    "Core UI"
+  ],
+  "Transcription error": [
+    "Átírási hiba",
+    "Core UI"
+  ],
+  "Transcription error.": [
+    "Átírási hiba.",
     "Core UI"
   ],
   "Transfer ~ \"{0}\"": [
@@ -23971,6 +24647,10 @@
     "Korlátlan AI",
     "Core UI"
   ],
+  "Unload RAM": [
+    "RAM felszabadítása",
+    "Core UI"
+  ],
   "Unlock": [
     "Feloldás jelszóval",
     "Core UI"
@@ -24247,6 +24927,10 @@
     "UX / Termék döntés",
     "Core UI"
   ],
+  "VAD silence trim (CPU saver)": [
+    "VAD csendvágás (CPU-takarékos)",
+    "Core UI"
+  ],
   "Valid": [
     "Ép & Hiteles",
     "Settings & Auth"
@@ -24431,6 +25115,14 @@
     "Verziótörténet",
     "EditPass"
   ],
+  "Version history ({0})": [
+    "Verziótörténet ({0})",
+    "Core UI"
+  ],
+  "Version restored.": [
+    "Verzió visszaállítva.",
+    "Core UI"
+  ],
   "versions": [
     "db",
     "Settings & Auth"
@@ -24438,6 +25130,10 @@
   "Versions": [
     "Verziók",
     "Settings & Auth"
+  ],
+  "Versions ({0})": [
+    "Verziók ({0})",
+    "Core UI"
   ],
   "Video": [
     "Videó",

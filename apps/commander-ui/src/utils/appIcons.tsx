@@ -19,6 +19,7 @@ import {
   HardDrive,
   LayoutGrid,
   MessageSquare,
+  Mic,
   Monitor,
   Plug,
   RefreshCw,
@@ -100,6 +101,13 @@ export const APP_ICON_META: Record<SpaceAppId, AppIconMeta> = {
     bg: "#F0F9FF",
     darkBg: "rgba(2, 132, 199, 0.2)",
     category: "data",
+  },
+  recordpass: {
+    icon: Mic,
+    color: "#E11D48",
+    bg: "#FFF1F2",
+    darkBg: "rgba(225, 29, 72, 0.2)",
+    category: "work",
   },
   projectpass: {
     icon: FolderKanban,

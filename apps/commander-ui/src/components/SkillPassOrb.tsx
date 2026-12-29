@@ -1,5 +1,5 @@
 import React from "react";
-import { Camera, Check, Clipboard, ExternalLink, LayoutGrid, WifiOff, X } from "lucide-react";
+import { Camera, Check, Clipboard, ExternalLink, LayoutGrid, Mic, WifiOff, X } from "lucide-react";
 import { useI18n } from "../i18n/I18nContext";
 import { SkillPassLogo } from "./SkillPassLogo";
 
@@ -15,6 +15,7 @@ export interface SkillPassOrbProps {
   openSpaceDeckTooltip?: string;
   screenshotTooltip?: string;
   clipPassTooltip?: string;
+  dictateTooltip?: string;
   screenshotActive?: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -22,6 +23,7 @@ export interface SkillPassOrbProps {
   onOpenSpaceDeck?: () => void;
   onScreenshotClick?: () => void;
   onClipPassClick?: () => void;
+  onDictateClick?: () => void;
   onPointerDown?: React.PointerEventHandler<HTMLElement>;
   onPointerMove?: React.PointerEventHandler<HTMLElement>;
   onPointerUp?: React.PointerEventHandler<HTMLElement>;
@@ -39,6 +41,7 @@ export const SkillPassOrb: React.FC<SkillPassOrbProps> = ({
   openSpaceDeckTooltip,
   screenshotTooltip,
   clipPassTooltip,
+  dictateTooltip,
   screenshotActive = false,
   onOpen,
   onClose,
@@ -46,6 +49,7 @@ export const SkillPassOrb: React.FC<SkillPassOrbProps> = ({
   onOpenSpaceDeck,
   onScreenshotClick,
   onClipPassClick,
+  onDictateClick,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -111,6 +115,22 @@ export const SkillPassOrb: React.FC<SkillPassOrbProps> = ({
           }}
         >
           <Clipboard size={11} strokeWidth={2.3} />
+        </button>
+      )}
+
+      {onDictateClick && (
+        <button
+          type="button"
+          className="sp-orb-moon sp-orb-mic"
+          title={dictateTooltip || tr("RecordPass — Diktálás bárhol", "RecordPass — Dictate anywhere")}
+          aria-label={dictateTooltip || tr("RecordPass — Diktálás bárhol", "RecordPass — Dictate anywhere")}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDictateClick();
+          }}
+        >
+          <Mic size={11} strokeWidth={2.4} />
         </button>
       )}
 

@@ -984,6 +984,179 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ path }),
     }),
+  // RecordPass — CPU-First Dictation, Polish, Dictionary, Scratchpad, Meetings & MCP
+  getRecordPassStatus: () =>
+    apiFetch<RecordPassCpuStatusDto>("/api/recordpass/status"),
+  saveRecordPassSettings: (req: RecordPassSettingsDto) =>
+    apiFetch<RecordPassSettingsDto>("/api/recordpass/settings", {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  listRecordPassHistory: (q = "", limit = 100) =>
+    apiFetch<RecordPassHistoryDto[]>(
+      `/api/recordpass/history?q=${encodeURIComponent(q)}&limit=${limit}`
+    ),
+  createRecordPassHistory: (req: Partial<RecordPassHistoryDto> & { asr_text: string; apply_formatting?: boolean }) =>
+    apiFetch<RecordPassHistoryDto>("/api/recordpass/history", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  updateRecordPassHistory: (id: string, req: Record<string, unknown>) =>
+    apiFetch<RecordPassHistoryDto>(`/api/recordpass/history/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  deleteRecordPassHistory: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/recordpass/history/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  purgeRecordPassHistory: (older_than_days?: number) =>
+    apiFetch<{ removed: number }>("/api/recordpass/history/purge", {
+      method: "POST",
+      body: JSON.stringify({ older_than_days }),
+    }),
+  formatRecordPassPreview: (req: { raw_text: string; style_preset?: string; app_name?: string }) =>
+    apiFetch<RecordPassFormatResultDto>("/api/recordpass/format", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  listRecordPassPolish: (limit = 60) =>
+    apiFetch<RecordPassPolishDto[]>(`/api/recordpass/polish?limit=${limit}`),
+  createRecordPassPolish: (req: {
+    initial_text: string;
+    app_name?: string;
+    instruction?: string;
+    prompt_name?: string;
+    shortcut_key?: string;
+    use_ollama?: boolean;
+    ollama_model?: string;
+  }) =>
+    apiFetch<RecordPassPolishDto>("/api/recordpass/polish", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  updateRecordPassPolish: (id: string, req: { undone?: boolean; feedback?: string; status?: string }) =>
+    apiFetch<{ updated: boolean }>(`/api/recordpass/polish/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  listRecordPassDictionary: (q = "") =>
+    apiFetch<RecordPassDictionaryDto[]>(`/api/recordpass/dictionary?q=${encodeURIComponent(q)}`),
+  upsertRecordPassDictionary: (req: {
+    phrase: string;
+    replacement: string;
+    team_dictionary_id?: string;
+    is_snippet?: boolean;
+    starred?: boolean;
+    source?: string;
+  }) =>
+    apiFetch<RecordPassDictionaryDto>("/api/recordpass/dictionary", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  updateRecordPassDictionary: (id: string, req: Partial<RecordPassDictionaryDto>) =>
+    apiFetch<{ updated: boolean }>(`/api/recordpass/dictionary/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  deleteRecordPassDictionary: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/recordpass/dictionary/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  listRecordPassNotes: (q = "") =>
+    apiFetch<RecordPassNoteDto[]>(`/api/recordpass/notes?q=${encodeURIComponent(q)}`),
+  createRecordPassNote: (req: { title: string; content: string; pinned?: boolean }) =>
+    apiFetch<RecordPassNoteDto>("/api/recordpass/notes", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  updateRecordPassNote: (id: string, req: Partial<RecordPassNoteDto> & { change_reason?: string }) =>
+    apiFetch<RecordPassNoteDto>(`/api/recordpass/notes/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  deleteRecordPassNote: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/recordpass/notes/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  listRecordPassNoteVersions: (id: string) =>
+    apiFetch<RecordPassNoteVersionDto[]>(`/api/recordpass/notes/${encodeURIComponent(id)}/versions`),
+  restoreRecordPassNoteVersion: (id: string, versionId: string) =>
+    apiFetch<RecordPassNoteDto>(
+      `/api/recordpass/notes/${encodeURIComponent(id)}/restore/${encodeURIComponent(versionId)}`,
+      { method: "POST" }
+    ),
+  exportRecordPassNoteToNotesPass: (id: string) =>
+    apiFetch<{ id: string; title: string }>(
+      `/api/recordpass/notes/${encodeURIComponent(id)}/to-notespass`,
+      { method: "POST" }
+    ),
+  listRecordPassMeetings: (q = "") =>
+    apiFetch<RecordPassMeetingDto[]>(`/api/recordpass/meetings?q=${encodeURIComponent(q)}`),
+  createRecordPassMeeting: (req: {
+    title: string;
+    content?: string;
+    live_transcript?: string;
+    calendar_event_id?: string;
+    source_mode?: string;
+    duration_ms?: number;
+  }) =>
+    apiFetch<RecordPassMeetingDto>("/api/recordpass/meetings", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  updateRecordPassMeeting: (id: string, req: Partial<RecordPassMeetingDto>) =>
+    apiFetch<RecordPassMeetingDto>(`/api/recordpass/meetings/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  deleteRecordPassMeeting: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/recordpass/meetings/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  listRecordPassMeetingVersions: (id: string) =>
+    apiFetch<RecordPassMeetingVersionDto[]>(
+      `/api/recordpass/meetings/${encodeURIComponent(id)}/versions`
+    ),
+  extractRecordPassMeetingSummary: (id: string) =>
+    apiFetch<RecordPassMeetingDto>(
+      `/api/recordpass/meetings/${encodeURIComponent(id)}/extract-summary`,
+      { method: "POST" }
+    ),
+  listRecordPassLinks: () =>
+    apiFetch<RecordPassLinkDto[]>("/api/recordpass/links"),
+  upsertRecordPassLink: (req: { url: string; title?: string; pinned?: boolean }) =>
+    apiFetch<RecordPassLinkDto>("/api/recordpass/links", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  updateRecordPassLink: (id: string, req: { title?: string; pinned?: boolean }) =>
+    apiFetch<{ updated: boolean }>(`/api/recordpass/links/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  deleteRecordPassLink: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/recordpass/links/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  listRecordPassCalendar: () =>
+    apiFetch<RecordPassCalendarEventDto[]>("/api/recordpass/calendar"),
+  createRecordPassCalendarEvent: (req: Partial<RecordPassCalendarEventDto> & { title: string }) =>
+    apiFetch<RecordPassCalendarEventDto>("/api/recordpass/calendar", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  importRecordPassIcs: (ics_text: string) =>
+    apiFetch<{ imported: number; events: RecordPassCalendarEventDto[] }>(
+      "/api/recordpass/calendar/import-ics",
+      { method: "POST", body: JSON.stringify({ ics_text }) }
+    ),
+  deleteRecordPassCalendarEvent: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/recordpass/calendar/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  exportRecordPassAll: () =>
+    apiFetch<Record<string, unknown>>("/api/recordpass/export"),
   revealPath: (uri: string) =>
     apiFetch<{ ok: boolean }>("/api/vfs/reveal", {
       method: "POST",
@@ -4711,6 +4884,8 @@ export interface GlobalShortcutsDto {
   talk_hub: string;
   clippass: string;
   screenpass: string;
+  recordpass_dictate: string;
+  recordpass_polish: string;
 }
 
 export async function getGlobalShortcuts(): Promise<GlobalShortcutsDto> {
@@ -4725,8 +4900,8 @@ export async function getGlobalShortcuts(): Promise<GlobalShortcutsDto> {
   const isMac =
     typeof navigator !== "undefined" && /mac|darwin/i.test(navigator.platform || navigator.userAgent);
   return isMac
-    ? { talk_hub: "⌥⇧Space", clippass: "⌥⇧C", screenpass: "⌥⇧R" }
-    : { talk_hub: "Alt+Shift+Space", clippass: "Alt+Shift+C", screenpass: "Alt+Shift+R" };
+    ? { talk_hub: "⌥⇧Space", clippass: "⌥⇧C", screenpass: "⌥⇧R", recordpass_dictate: "⌥⇧D", recordpass_polish: "⌥⇧P" }
+    : { talk_hub: "Alt+Shift+Space", clippass: "Alt+Shift+C", screenpass: "Alt+Shift+R", recordpass_dictate: "Alt+Shift+D", recordpass_polish: "Alt+Shift+P" };
 }
 
 export interface PendingBubbleMsgDto {
@@ -4955,4 +5130,352 @@ export interface GovConnectorStatusDto {
   timeout_ms: number;
   base_safety_floor_active: boolean;
   is_store_managed_build: boolean;
+}
+
+// ── RecordPass DTOs & Native Helpers ──────────────────────────────────────────
+
+export interface RecordPassAppStyleRule {
+  app_pattern: string;
+  style_preset: string;
+}
+
+export interface RecordPassSettingsDto {
+  model_id: string;
+  language: string;
+  vad_enabled: boolean;
+  vad_silence_threshold: number;
+  idle_unload_sec: number;
+  auto_paste: boolean;
+  restore_clipboard: boolean;
+  sound_cues: boolean;
+  capture_app_context: boolean;
+  capture_browser_url: boolean;
+  default_style: string;
+  app_style_rules: RecordPassAppStyleRule[];
+  retention_days: number;
+  local_only_formatting: boolean;
+  ollama_model: string;
+  hotkey_dictate: string;
+  hotkey_polish: string;
+  preferred_mic: string;
+  wizard_completed: boolean;
+}
+
+export interface RecordPassMetricsDto {
+  total_dictations: number;
+  total_words: number;
+  total_polish: number;
+  total_dictionary_entries: number;
+  total_notes: number;
+  total_meetings: number;
+  total_links: number;
+  total_calendar_events: number;
+  avg_asr_latency_ms: number;
+  avg_paste_latency_ms: number;
+}
+
+export interface RecordPassCpuStatusDto {
+  cpu_cores: number;
+  total_ram_mb: number;
+  available_ram_mb: number;
+  recommended_model_id: string;
+  has_whisper_cli: boolean;
+  has_ollama: boolean;
+  settings: RecordPassSettingsDto;
+  metrics: RecordPassMetricsDto;
+  mcp_http_url: string;
+  mcp_tools: string[];
+}
+
+export interface RecordPassHistoryDto {
+  id: string;
+  asr_text: string;
+  formatted_text: string;
+  edited_text: string;
+  tone_matched_text: string;
+  pasted_text: string;
+  app_name: string;
+  bundle_id: string;
+  window_title: string;
+  url: string;
+  language: string;
+  detected_language: string;
+  model_id: string;
+  style_preset: string;
+  mic_device: string;
+  duration_ms: number;
+  speech_duration_ms: number;
+  asr_latency_ms: number;
+  format_latency_ms: number;
+  paste_latency_ms: number;
+  word_count: number;
+  words_corrected: number;
+  dictionary_replacements: number;
+  paste_status: string;
+  status: string;
+  undone: boolean;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface RecordPassFormatResultDto {
+  formatted_text: string;
+  tone_matched_text: string;
+  resolved_style: string;
+  dictionary_replacements: number;
+  matched_dictionary_ids: string[];
+  word_count: number;
+  format_latency_ms: number;
+}
+
+export interface RecordPassPolishDto {
+  id: string;
+  initial_text: string;
+  polished_text: string;
+  initial_word_count: number;
+  polished_word_count: number;
+  app_name: string;
+  instruction: string;
+  prompt_name: string;
+  shortcut_key: string;
+  model_version: string;
+  used_provider: string;
+  processing_ms: number;
+  diff_count: number;
+  status: string;
+  undone: boolean;
+  feedback: string;
+  created_at_ms: number;
+}
+
+export interface RecordPassDictionaryDto {
+  id: string;
+  phrase: string;
+  replacement: string;
+  team_dictionary_id: string;
+  is_snippet: boolean;
+  manual_entry: boolean;
+  source: string;
+  frequency_used: number;
+  last_used_ms: number;
+  starred: boolean;
+  is_deleted: boolean;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface RecordPassNoteDto {
+  id: string;
+  title: string;
+  content: string;
+  content_preview: string;
+  searchable_content: string;
+  pinned: boolean;
+  finalized: boolean;
+  is_deleted: boolean;
+  linked_notespass_id: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface RecordPassNoteVersionDto {
+  id: string;
+  note_id: string;
+  version_num: number;
+  title: string;
+  content: string;
+  change_reason: string;
+  created_at_ms: number;
+}
+
+export interface RecordPassActionItemDto {
+  text: string;
+  done: boolean;
+}
+
+export interface RecordPassMeetingDto {
+  id: string;
+  title: string;
+  content: string;
+  live_transcript: string;
+  refined_transcript: string;
+  summary: string;
+  action_items: RecordPassActionItemDto[];
+  calendar_event_id: string;
+  source_mode: string;
+  duration_ms: number;
+  finalized: boolean;
+  is_deleted: boolean;
+  live_transcript_modified_at_ms: number;
+  refined_transcript_modified_at_ms: number;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface RecordPassMeetingVersionDto {
+  id: string;
+  meeting_id: string;
+  version_num: number;
+  title: string;
+  content: string;
+  summary: string;
+  created_at_ms: number;
+}
+
+export interface RecordPassLinkDto {
+  id: string;
+  url: string;
+  domain: string;
+  title: string;
+  copy_count: number;
+  pinned: boolean;
+  first_copied_at_ms: number;
+  last_copied_at_ms: number;
+}
+
+export interface RecordPassCalendarEventDto {
+  id: string;
+  external_id: string;
+  title: string;
+  start_at_ms: number;
+  end_at_ms: number;
+  conference_url: string;
+  status: string;
+  summary: string;
+  preread_title: string;
+  preread_content: string;
+  notified_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface RecordPassPermissionsDto {
+  platform: string;
+  accessibility_granted: boolean;
+  supports_global_hotkey: boolean;
+  supports_auto_paste: boolean;
+  supports_floating_overlay: boolean;
+  wayland_limited: boolean;
+  paste_tool_available: boolean;
+  detail: string;
+}
+
+export interface FocusedAppContextDto {
+  app_name: string;
+  bundle_id: string;
+  window_title: string;
+  browser_url: string;
+}
+
+export interface RecordPassPasteResultDto {
+  pasted: boolean;
+  method: string;
+  accessibility_missing: boolean;
+  latency_ms: number;
+  error?: string | null;
+}
+
+export async function getRecordPassNativePermissions(): Promise<RecordPassPermissionsDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<RecordPassPermissionsDto>("get_recordpass_native_permissions");
+    } catch {
+      // fallback below
+    }
+  }
+  return {
+    platform: "web",
+    accessibility_granted: false,
+    supports_global_hotkey: false,
+    supports_auto_paste: false,
+    supports_floating_overlay: false,
+    wayland_limited: false,
+    paste_tool_available: false,
+    detail: "Web mode — in-app dictation only",
+  };
+}
+
+export async function openAccessibilitySettings(section?: "accessibility" | "microphone" | "screen"): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("open_accessibility_settings", { section: section || "accessibility" });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function captureFocusedAppContext(captureUrl = false): Promise<FocusedAppContextDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<FocusedAppContextDto>("capture_focused_app_context", { captureUrl });
+    } catch {
+      // ignore
+    }
+  }
+  return { app_name: "", bundle_id: "", window_title: "", browser_url: "" };
+}
+
+export async function pasteTextAnywhere(
+  text: string,
+  targetApp?: string,
+  restoreClipboard = true
+): Promise<RecordPassPasteResultDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<RecordPassPasteResultDto>("paste_text_anywhere", {
+        text,
+        targetApp: targetApp || null,
+        restoreClipboard,
+      });
+    } catch (e) {
+      return {
+        pasted: false,
+        method: "error",
+        accessibility_missing: false,
+        latency_ms: 0,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+  try {
+    await navigator.clipboard?.writeText(text);
+    return { pasted: false, method: "clipboard_only", accessibility_missing: false, latency_ms: 0 };
+  } catch {
+    return { pasted: false, method: "unsupported", accessibility_missing: false, latency_ms: 0 };
+  }
+}
+
+export async function captureSelectedTextAnywhere(): Promise<string> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<string>("capture_selected_text_anywhere");
+  }
+  return "";
+}
+
+export async function toggleRecordOverlay(mode?: "dictate" | "polish"): Promise<boolean> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<boolean>("toggle_record_overlay", { mode: mode || null });
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function hideRecordOverlay(): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("hide_record_overlay");
+    } catch {
+      // ignore
+    }
+  }
 }

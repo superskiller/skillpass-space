@@ -29,6 +29,7 @@ import {
   HardDrive,
   LayoutGrid,
   MessageSquare,
+  Mic,
   Monitor,
   Package,
   Plug,
@@ -189,6 +190,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     signpass: "SkillPass · SignPass",
     projectpass: "SkillPass · ProjectPass",
     notespass: "SkillPass · NotesPass",
+    recordpass: "SkillPass · RecordPass",
     screenpass: "SkillPass · ScreenPass",
     clippass: "SkillPass · ClipPass",
     autopass: "SkillPass · AutoPass",
@@ -415,6 +417,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("CleanPass (Tárhelytisztító, Build Cache & Böngésző karbantartó)", "CleanPass (Disk Cleaner, Build Caches & Browser Maintenance)"),
       icon: <Sparkles size={18} />,
       onClick: () => onSelectApp("cleanpass"),
+    },
+    recordpass: {
+      label: "RecordPass",
+      title: tr("RecordPass (CPU Diktálás bárhol, Polish, Meeting & MCP)", "RecordPass (CPU Dictation Anywhere, Polish, Meetings & MCP)"),
+      icon: <Mic size={18} />,
+      onClick: () => onSelectApp("recordpass"),
     },
     govpass: {
       label: "GovPass",

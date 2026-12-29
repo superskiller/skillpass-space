@@ -24,6 +24,7 @@ let cleanpassHelpers;
 let filePaneHelpers;
 let historyAndDrafts;
 let supportTicketRouting;
+let recordpassHelpers;
 let tmpDir;
 
 before(async () => {
@@ -46,6 +47,7 @@ before(async () => {
       path.join(UI_ROOT, "src/utils/filePaneHelpers.ts"),
       path.join(UI_ROOT, "src/utils/historyAndDrafts.ts"),
       path.join(UI_ROOT, "src/utils/supportTicketRouting.ts"),
+      path.join(UI_ROOT, "src/utils/recordpassHelpers.ts"),
     ],
     bundle: true,
     splitting: true,
@@ -69,6 +71,7 @@ before(async () => {
   filePaneHelpers = await import(pathToFileURL(path.join(tmpDir, "filePaneHelpers.js")).href);
   historyAndDrafts = await import(pathToFileURL(path.join(tmpDir, "historyAndDrafts.js")).href);
   supportTicketRouting = await import(pathToFileURL(path.join(tmpDir, "supportTicketRouting.js")).href);
+  recordpassHelpers = await import(pathToFileURL(path.join(tmpDir, "recordpassHelpers.js")).href);
 });
 
 after(() => {
@@ -1244,5 +1247,29 @@ describe("Support Ticket Routing & Diagnostics Helpers (v2.51.2)", () => {
     assert.equal("mailgun_secret" in saved, false);
     assert.equal("access_token" in saved.nested, false);
     assert.equal("s3_secret_key" in saved.nested, false);
+  });
+});
+
+describe("RecordPass CPU VAD & Helpers", () => {
+  test("trimSilenceAndDetectSpeech drops pure silence", () => {
+    const silence = new Float32Array(16000);
+    const res = recordpassHelpers.trimSilenceAndDetectSpeech(silence, 0.012, 16000);
+    assert.equal(res.hasSpeech, false);
+    assert.equal(res.audio.length, 0);
+  });
+
+  test("trimSilenceAndDetectSpeech trims leading/trailing silence while preserving 200ms padding", () => {
+    const buf = new Float32Array(16000 * 3); // 3s
+    for (let i = 16000; i < 16000 + 8000; i++) {
+      buf[i] = 0.2 * Math.sin(i * 0.1);
+    }
+    const res = recordpassHelpers.trimSilenceAndDetectSpeech(buf, 0.012, 16000);
+    assert.equal(res.hasSpeech, true);
+    assert.ok(res.audio.length < buf.length);
+    assert.ok(res.speechDurationMs >= 800 && res.speechDurationMs <= 1100);
+    assert.equal(recordpassHelpers.formatDurationClock(125), "02:05");
+    assert.equal(recordpassHelpers.formatDurationClock(3665), "01:01:05");
+    assert.equal(recordpassHelpers.uiLangToWhisperLang("hu"), "hungarian");
+    assert.equal(recordpassHelpers.uiLangToWhisperLang("ja"), "japanese");
   });
 });

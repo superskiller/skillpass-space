@@ -34,6 +34,7 @@ import {
   Info,
   LayoutGrid,
   MessageSquare,
+  Mic,
   Monitor,
   MoveRight,
   Package,
@@ -70,6 +71,7 @@ import {
   subscribeTransferEvents,
   syncAndroidTheme,
   toggleTalkQuickHub,
+  toggleRecordOverlay,
 } from "./api/client";
 import {
   avatarColorForKey,
@@ -203,6 +205,12 @@ const AnonimPassView = lazy(() =>
 );
 const CleanPassView = lazy(() =>
   import("./components/CleanPassView").then((m) => ({ default: m.CleanPassView }))
+);
+const RecordPassView = lazy(() =>
+  import("./components/RecordPassView").then((m) => ({ default: m.RecordPassView }))
+);
+const RecordOverlayPill = lazy(() =>
+  import("./components/RecordOverlayPill").then((m) => ({ default: m.RecordOverlayPill }))
 );
 const GovPassView = lazy(() =>
   import("./components/GovPassView").then((m) => ({ default: m.GovPassView }))
@@ -4418,6 +4426,15 @@ const MainSpaceApp: React.FC = () => {
         run: () => setActiveApp("cleanpass"),
       },
       {
+        id: "cmd-app-recordpass",
+        title: tr(
+          "RecordPass — CPU diktálás bárhol, Polish, Meeting & lokális MCP",
+          "RecordPass — CPU Dictation Anywhere, Polish, Meetings & Local MCP"
+        ),
+        category: "App",
+        run: () => setActiveApp("recordpass"),
+      },
+      {
         id: "cmd-app-govpass",
         title: tr(
           "GovPass — AGENT-GOV 360 v4.1, AI-leltár & 7-pilléres Passport",
@@ -5834,6 +5851,16 @@ const MainSpaceApp: React.FC = () => {
                 />
               )}
 
+              {activeApp === "recordpass" && (
+                <RecordPassView
+                  isMobile={isMobile}
+                  onOpenNotesPass={() => setActiveApp("notespass")}
+                  onOpenProjectPass={() => setActiveApp("projectpass")}
+                  onOpenTalkPass={() => setActiveApp("talkpass")}
+                  onShowToast={showToast}
+                />
+              )}
+
               {activeApp === "govpass" && (
                 <GovPassView
                   isMobile={isMobile}
@@ -6072,6 +6099,7 @@ const MainSpaceApp: React.FC = () => {
           brainpass: { label: "BrainPass", icon: <Brain size={18} /> },
           anonimpass: { label: "AnonimPass", icon: <EyeOff size={18} /> },
           cleanpass: { label: "CleanPass", icon: <Sparkles size={18} /> },
+          recordpass: { label: "RecordPass", icon: <Mic size={18} /> },
           govpass: { label: "GovPass", icon: <Shield size={18} /> },
           legalpass: { label: "LegalPass", icon: <Scale size={18} /> },
           isopass: { label: "ISOPass", icon: <ClipboardCheck size={18} /> },
@@ -6494,6 +6522,17 @@ const MainSpaceApp: React.FC = () => {
               >
                 <Sparkles size={16} />
                 <span>{"CleanPass"}</span>
+              </button>
+              <button
+                data-mobile-app="recordpass"
+                className={activeApp === "recordpass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("recordpass");
+                }}
+              >
+                <Mic size={16} />
+                <span>{"RecordPass"}</span>
               </button>
               <button
                 data-mobile-app="govpass"
@@ -7996,6 +8035,13 @@ const MainSpaceApp: React.FC = () => {
             }}
             onOpenApp={() => setActiveApp("talkpass")}
             onScreenshotClick={() => setActiveApp("screenpass")}
+            onDictateClick={() => {
+              if (isMobile || !window.__TAURI_INTERNALS__) {
+                setActiveApp("recordpass");
+              } else {
+                void toggleRecordOverlay("dictate");
+              }
+            }}
             onClipPassClick={() => {
               setMobileQuickHubTab("clippass");
               setMobileQuickHubOpen(focusTalkChannelId || "chn_general");
@@ -8045,7 +8091,7 @@ const MainSpaceApp: React.FC = () => {
 export const App: React.FC = () => {
   const overlayMode = useMemo(() => {
     const m = new URLSearchParams(window.location.search).get("mode");
-    return m === "talk-bubble" || m === "talk-popover" ? m : null;
+    return m === "talk-bubble" || m === "talk-popover" || m === "record-overlay" ? m : null;
   }, []);
 
   if (overlayMode === "talk-bubble") {
@@ -8059,6 +8105,13 @@ export const App: React.FC = () => {
     return (
       <Suspense fallback={null}>
         <TalkMiniPopover />
+      </Suspense>
+    );
+  }
+  if (overlayMode === "record-overlay") {
+    return (
+      <Suspense fallback={null}>
+        <RecordOverlayPill />
       </Suspense>
     );
   }
