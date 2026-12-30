@@ -21,6 +21,104 @@ pub struct FocusedAppContextDto {
     pub browser_url: String,
     pub has_focused_text_input: bool,
     pub focused_role: String,
+    pub is_skillpass_frontmost: bool,
+    pub in_app_editable_active: bool,
+    pub in_app_context_hint: String,
+    pub ax_role_unknown: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct MacosSpeechStatusDto {
+    pub supported_platform: bool,
+    pub available: bool,
+    pub on_device: bool,
+    pub locale: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct NativeTranscribeResultDto {
+    pub ok: bool,
+    pub text: String,
+    pub elapsed_ms: u64,
+    pub engine: String,
+    pub model: String,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct InAppInsertEventPayload {
+    request_id: String,
+    text: String,
+}
+
+fn inapp_editable_slot() -> &'static std::sync::Mutex<(bool, String)> {
+    static SLOT: std::sync::OnceLock<std::sync::Mutex<(bool, String)>> = std::sync::OnceLock::new();
+    SLOT.get_or_init(|| std::sync::Mutex::new((false, String::new())))
+}
+
+#[cfg(not(mobile))]
+fn inapp_insert_waiters(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<bool>>>
+{
+    static MAP: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<bool>>>,
+    > = std::sync::OnceLock::new();
+    MAP.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn sp_macos_ax_focused_input(
+        role_buf: *mut std::ffi::c_char,
+        role_cap: usize,
+        out_editable: *mut i32,
+    ) -> i32;
+    fn sp_macos_speech_supports_on_device(locale_id: *const std::ffi::c_char) -> i32;
+    fn sp_macos_speech_transcribe_wav(
+        wav_path: *const std::ffi::c_char,
+        locale_id: *const std::ffi::c_char,
+        hints_nl: *const std::ffi::c_char,
+        out_buf: *mut std::ffi::c_char,
+        out_cap: usize,
+        err_buf: *mut std::ffi::c_char,
+        err_cap: usize,
+    ) -> i32;
+}
+
+#[cfg(target_os = "macos")]
+fn decode_base64_std(input: &str) -> Result<Vec<u8>, String> {
+    fn val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let clean: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if clean.len() % 4 != 0 {
+        return Err("Invalid base64 length".into());
+    }
+    let mut out = Vec::with_capacity((clean.len() / 4) * 3);
+    for chunk in clean.chunks_exact(4) {
+        let a = val(chunk[0]).ok_or_else(|| "Invalid base64 char".to_string())?;
+        let b = val(chunk[1]).ok_or_else(|| "Invalid base64 char".to_string())?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = val(chunk[2]).ok_or_else(|| "Invalid base64 char".to_string())?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                let d = val(chunk[3]).ok_or_else(|| "Invalid base64 char".to_string())?;
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -130,6 +228,27 @@ fn macos_run_static_osascript(script: &str) -> Option<String> {
 
 #[cfg(target_os = "macos")]
 fn macos_capture_context(capture_url: bool) -> FocusedAppContextDto {
+    // Sub-millisecond native AXUIElement probe first (avoids slow/unreliable System Events AX queries)
+    let mut role_buf = vec![0u8; 128];
+    let mut ax_editable: i32 = 0;
+    let got_ax = unsafe {
+        sp_macos_ax_focused_input(
+            role_buf.as_mut_ptr() as *mut std::ffi::c_char,
+            role_buf.len(),
+            &mut ax_editable,
+        )
+    };
+    let native_role = if got_ax != 0 {
+        unsafe {
+            std::ffi::CStr::from_ptr(role_buf.as_ptr() as *const std::ffi::c_char)
+                .to_string_lossy()
+                .trim()
+                .to_string()
+        }
+    } else {
+        String::new()
+    };
+
     let raw = macos_run_static_osascript_timeout(
         r#"tell application "System Events"
 set fp to first application process whose frontmost is true
@@ -142,31 +261,33 @@ set wt to ""
 try
 set wt to name of front window of fp
 end try
-set frole to ""
-try
-set fe to value of attribute "AXFocusedUIElement" of fp
-if fe is not missing value then
-set frole to role of fe
-end if
-end try
-return aname & "|||" & bid & "|||" & wt & "|||" & frole
+return aname & "|||" & bid & "|||" & wt
 end tell"#,
-        650,
+        500,
     )
     .unwrap_or_default();
     let mut parts = raw.split("|||");
     let app_name = parts.next().unwrap_or("").trim().to_string();
     let bundle_id = parts.next().unwrap_or("").trim().to_string();
     let window_title = parts.next().unwrap_or("").trim().to_string();
-    let focused_role = parts.next().unwrap_or("").trim().to_string();
+    let focused_role = native_role;
 
     let low_app = app_name.to_lowercase();
     let is_desktop_shell = matches!(low_app.as_str(), "finder" | "dock" | "loginwindow");
+    let is_skillpass_frontmost =
+        bundle_id == "space.skillpass.desktop" || low_app.contains("skillpass");
     let has_focused_text_input = !is_desktop_shell
-        && matches!(
-            focused_role.as_str(),
-            "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField" | "AXWebArea"
-        );
+        && (ax_editable != 0
+            || matches!(
+                focused_role.as_str(),
+                "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField" | "AXWebArea"
+            ));
+    let ax_role_unknown = focused_role.is_empty();
+
+    let (in_app_editable_active, in_app_context_hint) = inapp_editable_slot()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
 
     let mut browser_url = String::new();
     if capture_url {
@@ -191,6 +312,10 @@ end tell"#,
         browser_url,
         has_focused_text_input,
         focused_role,
+        is_skillpass_frontmost,
+        in_app_editable_active,
+        in_app_context_hint,
+        ax_role_unknown,
     }
 }
 
@@ -420,13 +545,22 @@ fn win_capture_context() -> FocusedAppContextDto {
         .unwrap_or(&title)
         .trim()
         .to_string();
+    let (in_app_editable_active, in_app_context_hint) = inapp_editable_slot()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let is_skillpass_frontmost = title.to_lowercase().contains("skillpass");
     FocusedAppContextDto {
         app_name,
         bundle_id: String::new(),
         window_title: title,
         browser_url: String::new(),
         has_focused_text_input: has_caret,
-        focused_role,
+        focused_role: focused_role.clone(),
+        is_skillpass_frontmost,
+        in_app_editable_active,
+        in_app_context_hint,
+        ax_role_unknown: focused_role.is_empty(),
     }
 }
 
@@ -943,3 +1077,255 @@ pub fn hide_record_overlay(app: tauri::AppHandle) {
 #[cfg(mobile)]
 #[tauri::command]
 pub fn hide_record_overlay(_app: tauri::AppHandle) {}
+
+#[tauri::command]
+pub fn set_recordpass_inapp_editable(active: bool, context_hint: Option<String>) {
+    if let Ok(mut slot) = inapp_editable_slot().lock() {
+        let clean_hint = context_hint.unwrap_or_default();
+        let tail = if clean_hint.chars().count() > 140 {
+            let skip = clean_hint.chars().count() - 140;
+            clean_hint.chars().skip(skip).collect::<String>()
+        } else {
+            clean_hint
+        };
+        *slot = (active, tail);
+    }
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub async fn insert_text_in_main_window(app: tauri::AppHandle, text: String) -> bool {
+    use tauri::{Emitter, Manager};
+    if text.is_empty() {
+        return false;
+    }
+    let Some(main_win) = app.get_webview_window("main") else {
+        return false;
+    };
+    let req_id = format!(
+        "ins_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+    if let Ok(mut map) = inapp_insert_waiters().lock() {
+        map.insert(req_id.clone(), tx);
+    }
+    let emitted = main_win.emit(
+        "recordpass-insert-text",
+        InAppInsertEventPayload {
+            request_id: req_id.clone(),
+            text,
+        },
+    );
+    if emitted.is_err() {
+        if let Ok(mut map) = inapp_insert_waiters().lock() {
+            map.remove(&req_id);
+        }
+        return false;
+    }
+    match tokio::time::timeout(std::time::Duration::from_millis(500), rx).await {
+        Ok(Ok(inserted)) => inserted,
+        _ => {
+            if let Ok(mut map) = inapp_insert_waiters().lock() {
+                map.remove(&req_id);
+            }
+            false
+        }
+    }
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn insert_text_in_main_window(_app: tauri::AppHandle, _text: String) -> bool {
+    false
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub fn ack_recordpass_inapp_insert(request_id: String, inserted: bool) {
+    if let Ok(mut map) = inapp_insert_waiters().lock()
+        && let Some(tx) = map.remove(&request_id)
+    {
+        let _ = tx.send(inserted);
+    }
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn ack_recordpass_inapp_insert(_request_id: String, _inserted: bool) {}
+
+#[tauri::command]
+pub fn get_macos_speech_status(locale: String) -> MacosSpeechStatusDto {
+    let clean_loc = if locale.trim().is_empty() {
+        "hu-HU".to_string()
+    } else {
+        locale.trim().to_string()
+    };
+    #[cfg(target_os = "macos")]
+    {
+        let c_loc = std::ffi::CString::new(clean_loc.as_str()).ok();
+        let on_device = c_loc
+            .as_ref()
+            .map(|c| unsafe { sp_macos_speech_supports_on_device(c.as_ptr()) != 0 })
+            .unwrap_or(false);
+        return MacosSpeechStatusDto {
+            supported_platform: true,
+            available: on_device,
+            on_device,
+            locale: clean_loc,
+        };
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        MacosSpeechStatusDto {
+            supported_platform: false,
+            available: false,
+            on_device: false,
+            locale: clean_loc,
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn transcribe_macos_speech_wav(
+    wav_base64: String,
+    locale: String,
+    hints: Vec<String>,
+) -> NativeTranscribeResultDto {
+    let t0 = Instant::now();
+    let clean_loc = if locale.trim().is_empty() {
+        "hu-HU".to_string()
+    } else {
+        locale.trim().to_string()
+    };
+    #[cfg(target_os = "macos")]
+    {
+        let bytes = match decode_base64_std(&wav_base64) {
+            Ok(b) if !b.is_empty() && b.len() <= 32 * 1024 * 1024 => b,
+            Ok(_) => {
+                return NativeTranscribeResultDto {
+                    ok: false,
+                    text: String::new(),
+                    elapsed_ms: 0,
+                    engine: "macos_speech".into(),
+                    model: clean_loc,
+                    error: Some("Invalid audio buffer size".into()),
+                };
+            }
+            Err(e) => {
+                return NativeTranscribeResultDto {
+                    ok: false,
+                    text: String::new(),
+                    elapsed_ms: 0,
+                    engine: "macos_speech".into(),
+                    model: clean_loc,
+                    error: Some(e),
+                };
+            }
+        };
+        let loc_copy = clean_loc.clone();
+        let hints_joined = hints
+            .into_iter()
+            .map(|s| s.replace(['\n', '\r'], " ").trim().to_string())
+            .filter(|s| !s.is_empty())
+            .take(40)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let res = tokio::task::spawn_blocking(move || -> Result<String, String> {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tmp = std::env::temp_dir().join(format!(
+                "sp_apple_speech_{}_{}.wav",
+                std::process::id(),
+                stamp
+            ));
+            std::fs::write(&tmp, &bytes).map_err(|e| format!("temp wav write: {e}"))?;
+            let c_path = std::ffi::CString::new(tmp.to_string_lossy().as_bytes())
+                .map_err(|_| "invalid temp path".to_string())?;
+            let c_loc = std::ffi::CString::new(loc_copy.as_str())
+                .map_err(|_| "invalid locale".to_string())?;
+            let c_hints = std::ffi::CString::new(hints_joined.as_str()).unwrap_or_default();
+            let mut out_buf = vec![0u8; 65_536];
+            let mut err_buf = vec![0u8; 1024];
+            let ok = unsafe {
+                sp_macos_speech_transcribe_wav(
+                    c_path.as_ptr(),
+                    c_loc.as_ptr(),
+                    c_hints.as_ptr(),
+                    out_buf.as_mut_ptr() as *mut std::ffi::c_char,
+                    out_buf.len(),
+                    err_buf.as_mut_ptr() as *mut std::ffi::c_char,
+                    err_buf.len(),
+                )
+            };
+            let _ = std::fs::remove_file(&tmp);
+            if ok != 0 {
+                let text = unsafe {
+                    std::ffi::CStr::from_ptr(out_buf.as_ptr() as *const std::ffi::c_char)
+                        .to_string_lossy()
+                        .trim()
+                        .to_string()
+                };
+                Ok(text)
+            } else {
+                let err = unsafe {
+                    std::ffi::CStr::from_ptr(err_buf.as_ptr() as *const std::ffi::c_char)
+                        .to_string_lossy()
+                        .trim()
+                        .to_string()
+                };
+                Err(if err.is_empty() {
+                    "Apple Speech failed".into()
+                } else {
+                    err
+                })
+            }
+        })
+        .await;
+        let elapsed_ms = t0.elapsed().as_millis() as u64;
+        return match res {
+            Ok(Ok(text)) => NativeTranscribeResultDto {
+                ok: true,
+                text,
+                elapsed_ms,
+                engine: "macos_speech".into(),
+                model: clean_loc,
+                error: None,
+            },
+            Ok(Err(e)) => NativeTranscribeResultDto {
+                ok: false,
+                text: String::new(),
+                elapsed_ms,
+                engine: "macos_speech".into(),
+                model: clean_loc,
+                error: Some(e),
+            },
+            Err(e) => NativeTranscribeResultDto {
+                ok: false,
+                text: String::new(),
+                elapsed_ms,
+                engine: "macos_speech".into(),
+                model: clean_loc,
+                error: Some(e.to_string()),
+            },
+        };
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (wav_base64, hints, t0);
+        NativeTranscribeResultDto {
+            ok: false,
+            text: String::new(),
+            elapsed_ms: 0,
+            engine: "macos_speech".into(),
+            model: clean_loc,
+            error: Some("Apple Speech is only available on macOS".into()),
+        }
+    }
+}

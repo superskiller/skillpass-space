@@ -2,20 +2,46 @@ use axum::Json;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use base64::Engine as _;
 use filepass_vault::{
     CreateNoteReq, CreateRecordPassCalendarEventReq, CreateRecordPassHistoryReq,
     CreateRecordPassMeetingReq, CreateRecordPassNoteReq, CreateRecordPassPolishReq,
     RecordPassMetricsDto, RecordPassSettingsDto, UpdateRecordPassDictionaryReq,
     UpdateRecordPassHistoryReq, UpdateRecordPassLinkReq, UpdateRecordPassMeetingReq,
     UpdateRecordPassNoteReq, UpdateRecordPassPolishReq, UpsertRecordPassDictionaryReq,
-    UpsertRecordPassLinkReq, extract_meeting_summary_local, format_dictation_local, parse_ics_events,
-    polish_text_local,
+    UpsertRecordPassLinkReq, build_asr_initial_prompt, extract_meeting_summary_local,
+    format_dictation_local, parse_ics_events, polish_text_local, validate_qa_polish_output,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use sysinfo::System;
 
 use crate::{AppState, api_err, record_audit_event};
+
+pub const ALLOWED_GGML_MODELS: &[(&str, u64)] = &[
+    ("ggml-large-v3-turbo-q5_0.bin", 574_041_195),
+    ("ggml-small-q5_1.bin", 190_085_487),
+    ("ggml-base-q5_1.bin", 59_707_625),
+];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NativeModelDownloadProgress {
+    pub model_file: String,
+    pub status: String,
+    pub bytes_downloaded: u64,
+    pub total_bytes: u64,
+    pub pct: u8,
+    pub source: String,
+    pub error: Option<String>,
+}
+
+fn model_downloads_map() -> &'static Mutex<HashMap<String, NativeModelDownloadProgress>> {
+    static MAP: OnceLock<Mutex<HashMap<String, NativeModelDownloadProgress>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RecordPassCpuStatusDto {
@@ -24,22 +50,266 @@ pub struct RecordPassCpuStatusDto {
     pub available_ram_mb: u64,
     pub recommended_model_id: String,
     pub has_whisper_cli: bool,
+    pub whisper_cli_path: String,
+    pub native_models_dir: String,
+    pub native_models_installed: Vec<String>,
     pub has_ollama: bool,
+    pub ollama_running: bool,
+    pub ollama_models: Vec<String>,
+    pub recommended_qa_model: String,
     pub settings: RecordPassSettingsDto,
     pub metrics: RecordPassMetricsDto,
     pub mcp_http_url: String,
     pub mcp_tools: Vec<String>,
 }
 
-fn probe_cli_exists(bin: &str) -> bool {
+fn skillpass_recordpass_data_dir() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("SkillPass")
+                .join("recordpass");
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            return PathBuf::from(local).join("SkillPass").join("recordpass");
+        }
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+            && !xdg.trim().is_empty()
+        {
+            return PathBuf::from(xdg).join("SkillPass").join("recordpass");
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("SkillPass")
+                .join("recordpass");
+        }
+    }
+    std::env::temp_dir().join("SkillPass").join("recordpass")
+}
+
+pub fn recordpass_native_models_dir() -> PathBuf {
+    skillpass_recordpass_data_dir().join("models")
+}
+
+fn recordpass_native_bin_dir() -> PathBuf {
+    skillpass_recordpass_data_dir().join("bin")
+}
+
+fn is_executable_file(p: &Path) -> bool {
+    if !p.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        p.metadata()
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn find_cli_in_path(bin: &str) -> Option<PathBuf> {
     let checker = if cfg!(target_os = "windows") { "where" } else { "which" };
-    std::process::Command::new(checker)
+    let out = std::process::Command::new(checker)
         .arg(bin)
-        .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let first = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .next()?
+        .trim()
+        .to_string();
+    if first.is_empty() {
+        return None;
+    }
+    let p = PathBuf::from(first);
+    if is_executable_file(&p) { Some(p) } else { None }
+}
+
+fn probe_cli_exists(bin: &str) -> bool {
+    find_cli_in_path(bin).is_some()
+}
+
+pub fn resolve_whisper_cli_path(configured: &str) -> Option<PathBuf> {
+    let trimmed = configured.trim();
+    if !trimmed.is_empty() {
+        let p = PathBuf::from(trimmed);
+        if is_executable_file(&p) {
+            return Some(p);
+        }
+    }
+    let bin_name = if cfg!(target_os = "windows") {
+        "whisper-cli.exe"
+    } else {
+        "whisper-cli"
+    };
+    let app_bin = recordpass_native_bin_dir().join(bin_name);
+    if is_executable_file(&app_bin) {
+        return Some(app_bin);
+    }
+    #[cfg(target_os = "macos")]
+    for cand in [
+        "/opt/homebrew/bin/whisper-cli",
+        "/usr/local/bin/whisper-cli",
+        "/opt/homebrew/bin/whisper-cpp",
+        "/usr/local/bin/whisper-cpp",
+    ] {
+        let p = PathBuf::from(cand);
+        if is_executable_file(&p) {
+            return Some(p);
+        }
+    }
+    for name in ["whisper-cli", "whisper-cpp", "whisper"] {
+        if let Some(p) = find_cli_in_path(name) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn list_installed_ggml_models(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for (fname, _) in ALLOWED_GGML_MODELS {
+        let p = dir.join(fname);
+        if let Ok(meta) = p.metadata()
+            && meta.is_file()
+            && meta.len() > 1_000_000
+        {
+            out.push((*fname).to_string());
+        }
+    }
+    out
+}
+
+fn pick_recommended_qa_model(models: &[String]) -> String {
+    let preferred = [
+        "qwen3:1.7b",
+        "qwen3:4b",
+        "qwen2.5:3b",
+        "qwen2.5:1.5b",
+        "gemma3:4b",
+        "gemma3:1b",
+        "gemma2:2b",
+        "llama3.2:3b",
+    ];
+    for p in preferred {
+        if let Some(hit) = models.iter().find(|m| m.eq_ignore_ascii_case(p)) {
+            return hit.clone();
+        }
+    }
+    for p in ["qwen3", "qwen2.5", "gemma3", "gemma2", "llama3.2"] {
+        if let Some(hit) = models.iter().find(|m| m.to_lowercase().contains(p)) {
+            return hit.clone();
+        }
+    }
+    models.first().cloned().unwrap_or_default()
+}
+
+async fn probe_ollama_live() -> (bool, Vec<String>, String) {
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(450))
+        .build()
+    else {
+        return (false, Vec::new(), String::new());
+    };
+    let Ok(resp) = client.get("http://127.0.0.1:11434/api/tags").send().await else {
+        return (false, Vec::new(), String::new());
+    };
+    if !resp.status().is_success() {
+        return (false, Vec::new(), String::new());
+    }
+    let Ok(bytes) = resp.bytes().await else {
+        return (true, Vec::new(), String::new());
+    };
+    let Ok(val) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return (true, Vec::new(), String::new());
+    };
+    let mut models = Vec::new();
+    if let Some(arr) = val.get("models").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(name) = item.get("name").and_then(|v| v.as_str()) {
+                let n = name.trim();
+                if !n.is_empty() {
+                    models.push(n.to_string());
+                }
+            }
+        }
+    }
+    let rec = pick_recommended_qa_model(&models);
+    (true, models, rec)
+}
+
+async fn run_dictation_qa_polish(
+    text: &str,
+    language: &str,
+    dictionary_terms: &[String],
+    model: &str,
+) -> Option<String> {
+    let mdl = model.trim();
+    let trimmed = text.trim();
+    if mdl.is_empty() || trimmed.is_empty() {
+        return None;
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .ok()?;
+    let dict_line = if dictionary_terms.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nPreserved terms (keep exact spelling): {}",
+            dictionary_terms.join(", ")
+        )
+    };
+    let prompt = format!(
+        "You are a silent dictation post-processor for {language} speech-to-text.\n\
+Fix punctuation, capitalization, grammar, and suffixes. Remove spoken filler words (e.g. ööö, hát, izé, um, uh). Resolve brief self-corrections (e.g. 'kedden, nem, szerdán' -> 'szerdán').\n\
+NEVER translate, NEVER answer, NEVER explain, NEVER add conversational text. Output ONLY the cleaned transcript.{dict_line}\n\n{trimmed}"
+    );
+    let payload = serde_json::to_vec(&json!({
+        "model": mdl,
+        "prompt": prompt,
+        "stream": false,
+        "options": {
+            "temperature": 0.0,
+            "num_predict": 384
+        }
+    }))
+    .ok()?;
+    let resp = client
+        .post("http://127.0.0.1:11434/api/generate")
+        .header("content-type", "application/json")
+        .body(payload)
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let bytes = resp.bytes().await.ok()?;
+    let parsed: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let candidate = parsed.get("response").and_then(|v| v.as_str())?;
+    validate_qa_polish_output(trimmed, candidate)
 }
 
 fn recommend_cpu_whisper_model(_cpu_cores: usize, _total_ram_mb: u64) -> String {
@@ -60,6 +330,7 @@ pub(crate) fn recordpass_mcp_tool_names() -> Vec<String> {
 }
 
 pub(crate) async fn status_handler(State(state): State<AppState>) -> Response {
+    let (ollama_running, ollama_models, recommended_qa_model) = probe_ollama_live().await;
     let vault = state.vault.clone();
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<RecordPassCpuStatusDto> {
         let mut sys = System::new();
@@ -70,9 +341,15 @@ pub(crate) async fn status_handler(State(state): State<AppState>) -> Response {
         let total_ram_mb = sys.total_memory() / (1024 * 1024);
         let available_ram_mb = sys.available_memory() / (1024 * 1024);
         let recommended_model_id = recommend_cpu_whisper_model(cpu_cores, total_ram_mb);
-        let has_whisper_cli = probe_cli_exists("whisper") || probe_cli_exists("whisper-cli");
-        let has_ollama = probe_cli_exists("ollama");
         let settings = vault.get_recordpass_settings()?;
+        let cli_path = resolve_whisper_cli_path(&settings.whisper_cli_path);
+        let has_whisper_cli = cli_path.is_some();
+        let whisper_cli_path = cli_path
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let models_dir = recordpass_native_models_dir();
+        let native_models_installed = list_installed_ggml_models(&models_dir);
+        let has_ollama = ollama_running || probe_cli_exists("ollama");
         let metrics = vault.recordpass_metrics()?;
         Ok(RecordPassCpuStatusDto {
             cpu_cores,
@@ -80,7 +357,13 @@ pub(crate) async fn status_handler(State(state): State<AppState>) -> Response {
             available_ram_mb,
             recommended_model_id,
             has_whisper_cli,
+            whisper_cli_path,
+            native_models_dir: models_dir.to_string_lossy().into_owned(),
+            native_models_installed,
             has_ollama,
+            ollama_running,
+            ollama_models,
+            recommended_qa_model,
             settings,
             metrics,
             mcp_http_url: "http://127.0.0.1:47832/mcp".to_string(),
@@ -152,12 +435,64 @@ pub(crate) async fn create_history_handler(
     State(state): State<AppState>,
     Json(req): Json<CreateRecordPassHistoryReq>,
 ) -> Response {
+    let want_qa = req.apply_formatting;
     let vault = state.vault.clone();
-    match tokio::task::spawn_blocking(move || vault.create_recordpass_history(req)).await {
-        Ok(Ok(item)) => (StatusCode::CREATED, Json(item)).into_response(),
-        Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
-        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    let created = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let item = vault.create_recordpass_history(req)?;
+        let settings = vault.get_recordpass_settings()?;
+        let dict = vault.list_recordpass_dictionary("", false).unwrap_or_default();
+        Ok((item, settings, dict))
+    })
+    .await;
+
+    let (mut item, settings, dict) = match created {
+        Ok(Ok(tuple)) => tuple,
+        Ok(Err(e)) => return api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+        Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    if want_qa && settings.auto_qa_polish {
+        let mut qa_model = if !settings.qa_ollama_model.trim().is_empty() {
+            settings.qa_ollama_model.trim().to_string()
+        } else if !settings.ollama_model.trim().is_empty() {
+            settings.ollama_model.trim().to_string()
+        } else {
+            String::new()
+        };
+        let (running, _models, rec) = probe_ollama_live().await;
+        if running {
+            if qa_model.is_empty() {
+                qa_model = rec;
+            }
+            if !qa_model.is_empty() {
+                let terms: Vec<String> = dict
+                    .iter()
+                    .filter(|d| !d.is_deleted && !d.replacement.trim().is_empty())
+                    .take(20)
+                    .map(|d| d.replacement.trim().to_string())
+                    .collect();
+                let source_text = if item.tone_matched_text.trim().is_empty() {
+                    item.formatted_text.clone()
+                } else {
+                    item.tone_matched_text.clone()
+                };
+                if let Some(polished) =
+                    run_dictation_qa_polish(&source_text, &item.language, &terms, &qa_model).await
+                {
+                    let vault2 = state.vault.clone();
+                    let hist_id = item.id.clone();
+                    let polished_clone = polished.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        vault2.set_recordpass_history_tone_matched(&hist_id, &polished_clone)
+                    })
+                    .await;
+                    item.tone_matched_text = polished;
+                }
+            }
+        }
     }
+
+    (StatusCode::CREATED, Json(item)).into_response()
 }
 
 pub(crate) async fn update_history_handler(
@@ -794,5 +1129,491 @@ pub(crate) async fn export_handler(State(state): State<AppState>) -> Response {
         }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct TranscribeNativeReq {
+    #[serde(default)]
+    pub wav_base64: String,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
+    pub model_file: String,
+    #[serde(default)]
+    pub context_hint: String,
+}
+
+fn strip_whisper_artifacts(text: &str) -> String {
+    let mut s = text.trim().to_string();
+    for tok in [
+        "[BLANK_AUDIO]",
+        "(silence)",
+        "[silence]",
+        "[Music]",
+        "(music)",
+        "[MUSIC]",
+    ] {
+        s = s.replace(tok, " ");
+    }
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn is_allowlisted_ggml_model(name: &str) -> Option<u64> {
+    ALLOWED_GGML_MODELS
+        .iter()
+        .find(|(f, _)| *f == name)
+        .map(|(_, sz)| *sz)
+}
+
+pub(crate) async fn transcribe_native_handler(
+    State(state): State<AppState>,
+    Json(req): Json<TranscribeNativeReq>,
+) -> Response {
+    let t0 = std::time::Instant::now();
+    let wav_b64 = req.wav_base64.trim();
+    if wav_b64.is_empty() {
+        return Json(json!({
+            "ok": false,
+            "text": "",
+            "elapsed_ms": 0,
+            "engine": "whisper-cli",
+            "model": req.model_file,
+            "error": "Empty audio buffer"
+        }))
+        .into_response();
+    }
+    let wav_bytes = match base64::engine::general_purpose::STANDARD.decode(wav_b64) {
+        Ok(b) if b.len() <= 32 * 1024 * 1024 => b,
+        Ok(_) => {
+            return Json(json!({
+                "ok": false,
+                "text": "",
+                "elapsed_ms": 0,
+                "engine": "whisper-cli",
+                "model": req.model_file,
+                "error": "Audio buffer exceeds 32 MB limit"
+            }))
+            .into_response();
+        }
+        Err(e) => {
+            return Json(json!({
+                "ok": false,
+                "text": "",
+                "elapsed_ms": 0,
+                "engine": "whisper-cli",
+                "model": req.model_file,
+                "error": format!("Invalid base64 WAV: {e}")
+            }))
+            .into_response();
+        }
+    };
+
+    let model_file = if req.model_file.trim().is_empty() {
+        "ggml-large-v3-turbo-q5_0.bin".to_string()
+    } else {
+        req.model_file.trim().to_string()
+    };
+    if is_allowlisted_ggml_model(&model_file).is_none() {
+        return Json(json!({
+            "ok": false,
+            "text": "",
+            "elapsed_ms": 0,
+            "engine": "whisper-cli",
+            "model": model_file,
+            "error": "Disallowed GGML model filename"
+        }))
+        .into_response();
+    }
+
+    let vault = state.vault.clone();
+    let context_hint = req.context_hint.clone();
+    let lang = req.language.trim().to_lowercase();
+    let res = tokio::task::spawn_blocking(move || -> Result<String, String> {
+        let settings = vault.get_recordpass_settings().map_err(|e| e.to_string())?;
+        let cli = resolve_whisper_cli_path(&settings.whisper_cli_path)
+            .ok_or_else(|| "whisper-cli binary not found".to_string())?;
+        let model_path = recordpass_native_models_dir().join(&model_file);
+        if !model_path.is_file() {
+            return Err(format!("Model not installed: {model_file}"));
+        }
+        let entries = vault.list_recordpass_dictionary("", false).unwrap_or_default();
+        let prompt = build_asr_initial_prompt(&entries, &context_hint);
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let temp_wav = std::env::temp_dir().join(format!(
+            "sp_rp_{}_{}.wav",
+            std::process::id(),
+            stamp
+        ));
+        std::fs::write(&temp_wav, &wav_bytes).map_err(|e| format!("temp wav write: {e}"))?;
+
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get().clamp(2, 8))
+            .unwrap_or(4);
+        let mut cmd = std::process::Command::new(&cli);
+        cmd.arg("-m")
+            .arg(&model_path)
+            .arg("-f")
+            .arg(&temp_wav)
+            .arg("--no-timestamps")
+            .arg("-nt")
+            .arg("-t")
+            .arg(threads.to_string())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        if !lang.is_empty() && lang != "auto" {
+            let iso = if lang.len() > 2 { &lang[..2] } else { &lang };
+            cmd.arg("-l").arg(iso);
+        }
+        if !prompt.is_empty() {
+            cmd.arg("--prompt").arg(&prompt);
+        }
+
+        let spawn_res = cmd.spawn();
+        let mut child = match spawn_res {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = std::fs::remove_file(&temp_wav);
+                return Err(format!("whisper-cli spawn failed: {e}"));
+            }
+        };
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let exit_status = loop {
+            match child.try_wait() {
+                Ok(Some(st)) => break Ok(st),
+                Ok(None) => {
+                    if std::time::Instant::now() >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break Err("whisper-cli timed out (30 s)".to_string());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break Err(format!("whisper-cli wait failed: {e}"));
+                }
+            }
+        };
+
+        let mut stdout_buf = String::new();
+        if let Some(mut out) = child.stdout.take() {
+            use std::io::Read;
+            let _ = out.read_to_string(&mut stdout_buf);
+        }
+        let _ = std::fs::remove_file(&temp_wav);
+
+        let st = exit_status?;
+        if !st.success() {
+            return Err(format!("whisper-cli exited with {st}"));
+        }
+        Ok(strip_whisper_artifacts(&stdout_buf))
+    })
+    .await;
+
+    let elapsed_ms = t0.elapsed().as_millis() as u64;
+    match res {
+        Ok(Ok(text)) => Json(json!({
+            "ok": true,
+            "text": text,
+            "elapsed_ms": elapsed_ms,
+            "engine": "whisper-cli",
+            "model": req.model_file,
+            "error": serde_json::Value::Null
+        }))
+        .into_response(),
+        Ok(Err(err)) => Json(json!({
+            "ok": false,
+            "text": "",
+            "elapsed_ms": elapsed_ms,
+            "engine": "whisper-cli",
+            "model": req.model_file,
+            "error": err
+        }))
+        .into_response(),
+        Err(e) => Json(json!({
+            "ok": false,
+            "text": "",
+            "elapsed_ms": elapsed_ms,
+            "engine": "whisper-cli",
+            "model": req.model_file,
+            "error": e.to_string()
+        }))
+        .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct DownloadNativeModelReq {
+    #[serde(default)]
+    pub model_file: String,
+    #[serde(default)]
+    pub allow_hf_fallback: bool,
+}
+
+fn update_dl_progress(entry: NativeModelDownloadProgress) {
+    if let Ok(mut map) = model_downloads_map().lock() {
+        map.insert(entry.model_file.clone(), entry);
+    }
+}
+
+pub(crate) async fn download_native_model_handler(
+    Json(req): Json<DownloadNativeModelReq>,
+) -> Response {
+    let model_file = req.model_file.trim().to_string();
+    let Some(expected_bytes) = is_allowlisted_ggml_model(&model_file) else {
+        return api_err(StatusCode::BAD_REQUEST, "Ismeretlen vagy nem engedélyezett GGML modell.");
+    };
+    let models_dir = recordpass_native_models_dir();
+    if let Err(e) = std::fs::create_dir_all(&models_dir) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("mkdir failed: {e}"));
+    }
+    let dest = models_dir.join(&model_file);
+    if dest.metadata().map(|m| m.len() > 1_000_000).unwrap_or(false) {
+        update_dl_progress(NativeModelDownloadProgress {
+            model_file: model_file.clone(),
+            status: "done".into(),
+            bytes_downloaded: expected_bytes,
+            total_bytes: expected_bytes,
+            pct: 100,
+            source: "local".into(),
+            error: None,
+        });
+        return Json(json!({ "ok": true, "status": "done", "model_file": model_file })).into_response();
+    }
+
+    let already_running = model_downloads_map()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&model_file).map(|p| p.status == "downloading"))
+        .unwrap_or(false);
+    if already_running {
+        return Json(json!({ "ok": true, "status": "downloading", "model_file": model_file })).into_response();
+    }
+
+    update_dl_progress(NativeModelDownloadProgress {
+        model_file: model_file.clone(),
+        status: "downloading".into(),
+        bytes_downloaded: 0,
+        total_bytes: expected_bytes,
+        pct: 0,
+        source: "eu_cosmos".into(),
+        error: None,
+    });
+
+    let allow_hf = req.allow_hf_fallback;
+    let model_bg = model_file.clone();
+    tokio::spawn(async move {
+        let mut sources = vec![(
+            "eu_cosmos",
+            format!("https://models.skillpass.space/hf/ggerganov/whisper.cpp/resolve/main/{model_bg}"),
+        )];
+        if allow_hf {
+            sources.push((
+                "huggingface",
+                format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{model_bg}"),
+            ));
+        }
+
+        let client = match reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(600))
+            .build()
+        {
+            Ok(c) => c,
+            Err(e) => {
+                update_dl_progress(NativeModelDownloadProgress {
+                    model_file: model_bg,
+                    status: "error".into(),
+                    bytes_downloaded: 0,
+                    total_bytes: expected_bytes,
+                    pct: 0,
+                    source: "eu_cosmos".into(),
+                    error: Some(e.to_string()),
+                });
+                return;
+            }
+        };
+
+        let mut last_err = String::from("Download failed");
+        let part_path = models_dir.join(format!("{model_bg}.part"));
+        for (src_name, url) in sources {
+            match client.get(&url).send().await {
+                Ok(mut resp) if resp.status().is_success() => {
+                    let total = resp.content_length().unwrap_or(expected_bytes);
+                    let mut file = match tokio::fs::File::create(&part_path).await {
+                        Ok(f) => f,
+                        Err(e) => {
+                            last_err = e.to_string();
+                            continue;
+                        }
+                    };
+                    let mut downloaded: u64 = 0;
+                    let mut write_err: Option<String> = None;
+                    use tokio::io::AsyncWriteExt;
+                    loop {
+                        match resp.chunk().await {
+                            Ok(Some(chunk)) => {
+                                if let Err(e) = file.write_all(&chunk).await {
+                                    write_err = Some(e.to_string());
+                                    break;
+                                }
+                                downloaded += chunk.len() as u64;
+                                let pct = if total > 0 {
+                                    ((downloaded.saturating_mul(100)) / total).min(99) as u8
+                                } else {
+                                    0
+                                };
+                                update_dl_progress(NativeModelDownloadProgress {
+                                    model_file: model_bg.clone(),
+                                    status: "downloading".into(),
+                                    bytes_downloaded: downloaded,
+                                    total_bytes: total,
+                                    pct,
+                                    source: src_name.into(),
+                                    error: None,
+                                });
+                            }
+                            Ok(None) => break,
+                            Err(e) => {
+                                write_err = Some(e.to_string());
+                                break;
+                            }
+                        }
+                    }
+                    let _ = file.flush().await;
+                    drop(file);
+                    if let Some(e) = write_err {
+                        let _ = tokio::fs::remove_file(&part_path).await;
+                        last_err = e;
+                        continue;
+                    }
+                    if downloaded < 1_000_000 {
+                        let _ = tokio::fs::remove_file(&part_path).await;
+                        last_err = "Downloaded file too small".into();
+                        continue;
+                    }
+                    if let Err(e) = tokio::fs::rename(&part_path, &dest).await {
+                        last_err = e.to_string();
+                        continue;
+                    }
+                    update_dl_progress(NativeModelDownloadProgress {
+                        model_file: model_bg,
+                        status: "done".into(),
+                        bytes_downloaded: downloaded,
+                        total_bytes: downloaded,
+                        pct: 100,
+                        source: src_name.into(),
+                        error: None,
+                    });
+                    return;
+                }
+                Ok(resp) => {
+                    last_err = format!("HTTP {} from {src_name}", resp.status());
+                }
+                Err(e) => {
+                    last_err = format!("{src_name}: {e}");
+                }
+            }
+        }
+        update_dl_progress(NativeModelDownloadProgress {
+            model_file: model_bg,
+            status: "error".into(),
+            bytes_downloaded: 0,
+            total_bytes: expected_bytes,
+            pct: 0,
+            source: "eu_cosmos".into(),
+            error: Some(last_err),
+        });
+    });
+
+    Json(json!({ "ok": true, "status": "downloading", "model_file": model_file })).into_response()
+}
+
+pub(crate) async fn native_model_progress_handler() -> Response {
+    let list: Vec<NativeModelDownloadProgress> = model_downloads_map()
+        .lock()
+        .map(|m| m.values().cloned().collect())
+        .unwrap_or_default();
+    Json(json!({ "downloads": list })).into_response()
+}
+
+pub(crate) async fn install_native_engine_handler() -> Response {
+    if let Some(existing) = resolve_whisper_cli_path("") {
+        return Json(json!({
+            "ok": true,
+            "started": false,
+            "detail": "whisper-cli már telepítve van.",
+            "cli_path": existing.to_string_lossy()
+        }))
+        .into_response();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+            .into_iter()
+            .find(|p| is_executable_file(Path::new(p)));
+        if let Some(brew_bin) = brew {
+            let brew_bin = brew_bin.to_string();
+            let spawned = std::process::Command::new(&brew_bin)
+                .args(["install", "whisper-cpp"])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+            return match spawned {
+                Ok(_) => Json(json!({
+                    "ok": true,
+                    "started": true,
+                    "detail": "Homebrew telepítés elindult a háttérben (brew install whisper-cpp). ~30-60 mp múlva frissítsd az állapotot.",
+                    "cli_path": ""
+                }))
+                .into_response(),
+                Err(e) => Json(json!({
+                    "ok": false,
+                    "started": false,
+                    "detail": format!("Homebrew hiba: {e}"),
+                    "cli_path": ""
+                }))
+                .into_response(),
+            };
+        }
+        return Json(json!({
+            "ok": false,
+            "started": false,
+            "detail": "Homebrew nem található. Telepítsd a whisper-cpp binárist, vagy add meg az elérési útját lent.",
+            "cli_path": ""
+        }))
+        .into_response();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Json(json!({
+            "ok": false,
+            "started": false,
+            "detail": "Másold a whisper-cli binárist a PATH-ba vagy a SkillPass/recordpass/bin mappába, vagy add meg a teljes útvonalát lent.",
+            "cli_path": ""
+        }))
+        .into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_artifacts_and_allowlist_work() {
+        assert_eq!(strip_whisper_artifacts("  [BLANK_AUDIO] Szia világ (silence) "), "Szia világ");
+        assert!(is_allowlisted_ggml_model("ggml-large-v3-turbo-q5_0.bin").is_some());
+        assert!(is_allowlisted_ggml_model("../evil.bin").is_none());
+        assert_eq!(
+            pick_recommended_qa_model(&["llama3:8b".into(), "qwen2.5:3b".into()]),
+            "qwen2.5:3b"
+        );
     }
 }

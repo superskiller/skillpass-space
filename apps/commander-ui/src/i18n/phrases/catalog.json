@@ -3135,6 +3135,10 @@
     "Válaszolj röviden és pontosan {{sender_name}} Telegram kérésére: {{command_args}}",
     "AutoPass"
   ],
+  "Anti-drift guard": [
+    "Anti-drift védelem",
+    "Core UI"
+  ],
   "Any (OR)": [
     "Bármely (VAGY)",
     "AutoPass"
@@ -3279,6 +3283,10 @@
     "Apple Silicon",
     "AgentPass"
   ],
+  "Apple Speech (macOS on-device)": [
+    "Apple Speech (macOS on-device)",
+    "Core UI"
+  ],
   "Applies across allowed machines": [
     "Összes engedélyezett gépre érvényes",
     "Core UI"
@@ -3374,6 +3382,10 @@
   "Ask AI Agent to reply": [
     "AI Agent válasz kérése az üzenetre",
     "TalkPass & AI"
+  ],
+  "ASR engine": [
+    "ASR motor",
+    "Core UI"
   ],
   "Assemble Agent Squad": [
     "Új Agent Squad (Csapat összeállítása)",
@@ -3643,8 +3655,16 @@
     "Használatra jogosult felhasználók",
     "Core UI"
   ],
+  "Auto": [
+    "Automatikus",
+    "Core UI"
+  ],
   "Auto (per app)": [
     "Auto (app alapján)",
+    "Core UI"
+  ],
+  "Auto (Recommended)": [
+    "Automatikus (Ajánlott)",
     "Core UI"
   ],
   "Auto backup": [
@@ -3742,6 +3762,10 @@
   "Automatic E2E encryption active (ChaCha20-Poly1305) — NotesPass, TalkPass & backups sync seamlessly without unlocking your local Vault.": [
     "Automatikus E2E titkosítás aktív (ChaCha20-Poly1305) — a jegyzetek, TalkPass és mentések a Vault külön nyitása nélkül is szinkronizálnak.",
     "Settings & Auth"
+  ],
+  "Automatic QA post-processing": [
+    "Automatikus magyar QA utófeldolgozás",
+    "Core UI"
   ],
   "Automatic version watcher active": [
     "Automata verziófigyelő aktív",
@@ -3957,6 +3981,10 @@
   ],
   "Bank Name": [
     "Bank neve",
+    "Core UI"
+  ],
+  "Base Q5 (Ultra-light · older machines)": [
+    "Base Q5 (Ultra könnyű · régebbi gépekre)",
     "Core UI"
   ],
   "Base Safety Floor active (L-MOD-2)": [
@@ -8107,9 +8135,17 @@
     "Dupla katt: szerkesztés",
     "Core UI"
   ],
+  "Download": [
+    "Letöltés",
+    "Core UI"
+  ],
   "Download & verify": [
     "Letöltés & ellenőrzés",
     "Settings & Auth"
+  ],
+  "Download failed.": [
+    "Letöltési hiba.",
+    "Core UI"
   ],
   "Download MLX or Ollama models, or run a machine scan.": [
     "Tölts le MLX vagy Ollama modelleket, vagy futtass újra szkennelést.",
@@ -11347,6 +11383,10 @@
     "Felügyelt autonómia",
     "AgentPass"
   ],
+  "Hybrid ASR Engine & Hungarian QA": [
+    "Hibrid ASR motor & Magyar QA",
+    "Core UI"
+  ],
   "I accept external GDPR Art. 25(2) transfer to Adobe Acrobat Sign.": [
     "Elfogadom a GDPR 25(2) külső adattovábbítást az Adobe Acrobat Sign felé.",
     "Core UI"
@@ -11851,6 +11891,10 @@
     "Csere & újraindítás",
     "Settings & Auth"
   ],
+  "Install failed.": [
+    "Telepítési hiba.",
+    "Core UI"
+  ],
   "Install for Local Test": [
     "Telepítés helyi tesztre",
     "SpaceDeck & Store"
@@ -11862,6 +11906,10 @@
   "Install OS Right-Click": [
     "Jobbklikk menü telepítése",
     "CopyPass"
+  ],
+  "Install whisper-cpp (Homebrew)": [
+    "whisper-cpp telepítése (Homebrew)",
+    "Core UI"
   ],
   "installed": [
     "telepítve",
@@ -12358,6 +12406,10 @@
   "Large raw media is never uploaded automatically — only metadata & configs.": [
     "Nagy fotók/videók nem töltődnek fel automatikusan, csak metaadatok és beállítások.",
     "SpaceDeck & Store"
+  ],
+  "Large v3 Turbo Q5 (Best for Hungarian · Metal/AVX2)": [
+    "Large v3 Turbo Q5 (Ajánlott magyarhoz · Metal/AVX2)",
+    "Core UI"
   ],
   "Largest Files": [
     "Legnagyobb fájlok (Top 50)",
@@ -13447,6 +13499,10 @@
     "Gépek: {0}",
     "Core UI"
   ],
+  "macOS dictation settings": [
+    "macOS diktálás beállítások",
+    "Core UI"
+  ],
   "macOS Finder Quick Action script copied to clipboard!": [
     "macOS Finder Quick Action szkript a vágólapra másolva!",
     "CopyPass"
@@ -14483,6 +14539,10 @@
     "Név*",
     "SpaceHub"
   ],
+  "Native model downloaded!": [
+    "Natív modell letöltve!",
+    "Core UI"
+  ],
   "Native OS FaceDetector unavailable — built-in local geometry + manual boxes active": [
     "Natív OS FaceDetector nem elérhető — beépített lokális geometria + manuális kijelölés aktív",
     "Core UI"
@@ -14494,6 +14554,10 @@
   "Native WebPass view active": [
     "Natív WebPass nézet aktív",
     "SpaceDeck & Store"
+  ],
+  "Native whisper.cpp (Metal / AVX2)": [
+    "Natív whisper.cpp (Metal / AVX2)",
+    "Core UI"
   ],
   "Native Window": [
     "Natív ablak",
@@ -16023,6 +16087,10 @@
     "Offline fájlátalakítás",
     "Core UI"
   ],
+  "Offline pack missing ({0})": [
+    "Offline csomag hiányzik ({0})",
+    "Core UI"
+  ],
   "Offline PDF Signature Verifier": [
     "Offline PDF Aláírás-Ellenőrző (Verify)",
     "Core UI"
@@ -16038,6 +16106,14 @@
   "Ollama Local URL": [
     "Ollama Lokális URL",
     "Settings & Auth"
+  ],
+  "Ollama offline": [
+    "Ollama nem fut",
+    "Core UI"
+  ],
+  "Ollama running": [
+    "Ollama aktív",
+    "Core UI"
   ],
   "ON": [
     "BE",
@@ -16102,6 +16178,10 @@
   "On-Demand Modular Ecosystem": [
     "Igény szerinti (On-Demand) moduláris ökoszisztéma",
     "SpaceDeck & Store"
+  ],
+  "On-device ready ({0})": [
+    "Offline kész ({0})",
+    "Core UI"
   ],
   "once — macOS applies new screen recording permissions only after a restart.": [
     "appot — a macOS csak újraindítás után érvényesíti az új képernyőfelvételi engedélyt.",
@@ -16613,6 +16693,10 @@
   ],
   "Optional agent.yaml…": [
     "Opcionális agent.yaml…",
+    "Core UI"
+  ],
+  "Optional custom whisper-cli path…": [
+    "Opcionális whisper-cli elérési út…",
     "Core UI"
   ],
   "Optional Webhook Authentication": [
@@ -18426,6 +18510,14 @@
   "QA & Security Standard": [
     "QA & Biztonsági Standard",
     "SpaceDeck & Store"
+  ],
+  "QA model": [
+    "QA modell",
+    "Core UI"
+  ],
+  "QA post-processing (local Ollama)": [
+    "Magyar QA utófeldolgozás (helyi Ollama)",
+    "Core UI"
   ],
   "QR code PNG downloaded.": [
     "QR kód PNG letöltve.",
@@ -20306,6 +20398,10 @@
   "Save Note": [
     "Hozzáírás mentése",
     "TalkPass & AI"
+  ],
+  "Save path": [
+    "Útvonal mentése",
+    "Core UI"
   ],
   "Save Preset": [
     "Jelenlegi mentése sablonként",
@@ -22293,6 +22389,10 @@
   ],
   "Slack, Telegram, Email, WhatsApp, SMS, Call, MCP, API & Webhooks with PQ Vault encryption": [
     "Slack, Telegram, E-mail, WhatsApp, SMS, Hívás, MCP, API & Webhook összekötő Vault titkosítással",
+    "Core UI"
+  ],
+  "Small Q5 (Balanced · fast CPU)": [
+    "Small Q5 (Kiegyensúlyozott · gyors CPU)",
     "Core UI"
   ],
   "Smallest disk first": [
@@ -25550,6 +25650,10 @@
   "Warns and opens a ProjectPass task when free space drops below 15 GB.": [
     "Figyelmeztet és ProjectPass teendőt nyit 15 GB szabad hely alatt.",
     "AutoPass"
+  ],
+  "WASM CPU (Fallback)": [
+    "WASM CPU (Fallback)",
+    "Core UI"
   ],
   "wasted:": [
     "pazarlás:",

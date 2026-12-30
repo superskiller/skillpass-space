@@ -32,10 +32,13 @@ import {
 } from "lucide-react";
 import {
   api,
+  getMacosSpeechStatus,
   getRecordPassNativePermissions,
   openAccessibilitySettings,
   pasteTextAnywhere,
   toggleRecordOverlay,
+  type MacosSpeechStatusDto,
+  type NativeModelDownloadProgressDto,
   type RecordPassCalendarEventDto,
   type RecordPassCpuStatusDto,
   type RecordPassDictionaryDto,
@@ -58,9 +61,10 @@ import {
   WHISPER_MODELS,
   WhisperDictationController,
   playRecordCue,
+  transcribePcmHybrid,
   type DictationState,
 } from "../utils/whisperDictation";
-import { formatDurationClock, makeNotesPassTitle } from "../utils/recordpassHelpers";
+import { formatDurationClock, makeNotesPassTitle, whisperLangToBcp47 } from "../utils/recordpassHelpers";
 import { AdvancedDisclosure, MinimalToggleSwitch } from "./AdvancedDisclosure";
 import {
   KitEmptyState,
@@ -110,7 +114,36 @@ const DEFAULT_SETTINGS: RecordPassSettingsDto = {
   hotkey_polish: "Option+Shift+P",
   preferred_mic: "",
   wizard_completed: false,
+  asr_engine: "auto",
+  native_whisper_model: "ggml-large-v3-turbo-q5_0.bin",
+  whisper_cli_path: "",
+  auto_qa_polish: true,
+  qa_ollama_model: "",
 };
+
+const NATIVE_GGML_MODELS = [
+  {
+    file: "ggml-large-v3-turbo-q5_0.bin",
+    labelHu: "Large v3 Turbo Q5 (Ajánlott magyarhoz · Metal/AVX2)",
+    labelEn: "Large v3 Turbo Q5 (Best for Hungarian · Metal/AVX2)",
+    sizeMb: 574,
+    tier: "recommended" as const,
+  },
+  {
+    file: "ggml-small-q5_1.bin",
+    labelHu: "Small Q5 (Kiegyensúlyozott · gyors CPU)",
+    labelEn: "Small Q5 (Balanced · fast CPU)",
+    sizeMb: 190,
+    tier: "balanced" as const,
+  },
+  {
+    file: "ggml-base-q5_1.bin",
+    labelHu: "Base Q5 (Ultra könnyű · régebbi gépekre)",
+    labelEn: "Base Q5 (Ultra-light · older machines)",
+    sizeMb: 60,
+    tier: "balanced" as const,
+  },
+];
 
 function fmtTime(ms: number, bcp47: string): string {
   if (!ms) return "—";
@@ -135,6 +168,11 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
     readViewCache<RecordPassCpuStatusDto>(CACHE_KEY_STATUS)
   );
   const [perms, setPerms] = useState<RecordPassPermissionsDto | null>(null);
+  const [speechStatus, setSpeechStatus] = useState<MacosSpeechStatusDto | null>(null);
+  const [modelDownloads, setModelDownloads] = useState<Record<string, NativeModelDownloadProgressDto>>({});
+  const [cliPathDraft, setCliPathDraft] = useState("");
+  const [installingEngine, setInstallingEngine] = useState(false);
+  const [lastEngineUsed, setLastEngineUsed] = useState("");
   const [settings, setSettings] = useState<RecordPassSettingsDto>(() =>
     readViewCache<RecordPassCpuStatusDto>(CACHE_KEY_STATUS)?.settings || DEFAULT_SETTINGS
   );
@@ -234,7 +272,9 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
       ]);
       setStatus(st);
       setSettings(st.settings);
+      setCliPathDraft(st.settings.whisper_cli_path || "");
       setPerms(pr);
+      void getMacosSpeechStatus(whisperLangToBcp47(st.settings.language)).then(setSpeechStatus);
       setHistory(hist);
       setPolishHistory(pol);
       setDictionary(dict);
@@ -299,7 +339,33 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
     if (dictState.phase === "recording") {
       if (settings.sound_cues) playRecordCue("stop");
       try {
-        const { text, elapsedMs } = await ctrl.stopAndTranscribe(settings.language);
+        const pcm = ctrl.stopAndCollectPcm();
+        const hyb = await transcribePcmHybrid({
+          pcm,
+          language: settings.language,
+          asrEngine: settings.asr_engine || "auto",
+          nativeWhisperModel: settings.native_whisper_model || "ggml-large-v3-turbo-q5_0.bin",
+          hasWhisperCli: Boolean(status?.has_whisper_cli),
+          nativeModelsInstalled: status?.native_models_installed || [],
+          dictionaryHints: dictionary
+            .filter((d) => !d.is_deleted && d.replacement.trim())
+            .slice(0, 30)
+            .map((d) => d.replacement.trim()),
+          contextHint: lastDictOutput.slice(-120),
+          controller: ctrl,
+          vadEnabled: settings.vad_enabled,
+          vadThreshold: settings.vad_silence_threshold,
+        });
+        const { text, elapsedMs } = hyb;
+        if (hyb.engineUsed !== "none") {
+          setLastEngineUsed(
+            hyb.engineUsed === "macos_speech"
+              ? "Apple Speech"
+              : hyb.engineUsed === "whisper_cli"
+                ? "whisper.cpp"
+                : "WASM CPU"
+          );
+        }
         if (!text.trim()) {
           toast(tr("Nem volt felismerhető beszéd (VAD).", "No speech detected (VAD)."));
           return;
@@ -318,7 +384,7 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
           asr_text: text,
           app_name: "RecordPass",
           language: settings.language,
-          model_id: settings.model_id,
+          model_id: hyb.modelUsed || settings.model_id,
           style_preset: quickStyle,
           asr_latency_ms: elapsedMs,
           apply_formatting: true,
@@ -693,12 +759,18 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
               <KitTruncate text={settings.model_id.split("/").pop() || "whisper-base"} />
             </div>
             <div className="rp-stat-sub">
-              {status
-                ? trf("{0} mag · {1} GB RAM", "{0} cores · {1} GB RAM", [
-                    status.cpu_cores,
-                    Math.round(status.available_ram_mb / 1024),
-                  ])
-                : "WASM q8"}
+              {lastEngineUsed
+                ? `${lastEngineUsed}`
+                : status?.has_whisper_cli && (status.native_models_installed || []).length > 0
+                  ? "whisper.cpp"
+                  : speechStatus?.on_device
+                    ? "Apple Speech"
+                    : status
+                      ? trf("{0} mag · {1} GB RAM", "{0} cores · {1} GB RAM", [
+                          status.cpu_cores,
+                          Math.round(status.available_ram_mb / 1024),
+                        ])
+                      : "WASM q8"}
             </div>
           </div>
           <div className="rp-stat-card">
@@ -1951,6 +2023,226 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                   </div>
                 </div>
               )}
+            </div>
+
+            <div className="rp-card accent-blue">
+              <div className="rp-card-head">
+                <div className="rp-card-title">
+                  <Sparkles size={15} color="#2563eb" />
+                  <span>{tr("Hibrid ASR motor & Magyar QA", "Hybrid ASR Engine & Hungarian QA")}</span>
+                </div>
+                <div className="sp-toolbar-wrap">
+                  <select
+                    className="rp-select"
+                    value={settings.asr_engine || "auto"}
+                    onChange={(e) => void persistSettings({ asr_engine: e.target.value })}
+                    aria-label={tr("ASR motor", "ASR engine")}
+                  >
+                    <option value="auto">{tr("Automatikus (Ajánlott)", "Auto (Recommended)")}</option>
+                    <option value="macos_speech">{tr("Apple Speech (macOS on-device)", "Apple Speech (macOS on-device)")}</option>
+                    <option value="whisper_cli">{tr("Natív whisper.cpp (Metal / AVX2)", "Native whisper.cpp (Metal / AVX2)")}</option>
+                    <option value="wasm">{tr("WASM CPU (Fallback)", "WASM CPU (Fallback)")}</option>
+                  </select>
+                </div>
+              </div>
+
+              {speechStatus?.supported_platform && (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, padding: "8px 10px", borderRadius: 8, background: "var(--panel-alt)", marginBottom: 10 }}>
+                  <div style={{ fontSize: 12.5, color: "var(--text)" }}>
+                    <strong>{"Apple Speech: "}</strong>
+                    <span className={`rp-badge ${speechStatus.on_device ? "ok" : "warn"}`}>
+                      {speechStatus.on_device
+                        ? trf("Offline kész ({0})", "On-device ready ({0})", [speechStatus.locale])
+                        : trf("Offline csomag hiányzik ({0})", "Offline pack missing ({0})", [speechStatus.locale])}
+                    </span>
+                  </div>
+                  {!speechStatus.on_device && (
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() => void openAccessibilitySettings("accessibility")}
+                    >
+                      <span>{tr("macOS diktálás beállítások", "macOS dictation settings")}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div style={{ fontSize: 12.5, marginBottom: 8, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <strong>{"whisper.cpp: "}</strong>
+                {status?.has_whisper_cli ? (
+                  <span className="rp-badge ok">
+                    {status.whisper_cli_path || tr("Telepítve", "Installed")}
+                  </span>
+                ) : (
+                  <>
+                    <span className="rp-badge warn">{tr("Nincs telepítve", "Not installed")}</span>
+                    {!isMobile && (
+                      <button
+                        type="button"
+                        className="btn-xs primary"
+                        disabled={installingEngine}
+                        onClick={async () => {
+                          setInstallingEngine(true);
+                          try {
+                            const r = await api.installRecordPassNativeEngine();
+                            toast(r.detail);
+                            if (r.cli_path) await refreshAll();
+                          } catch (e) {
+                            toast(e instanceof Error ? e.message : tr("Telepítési hiba.", "Install failed."));
+                          } finally {
+                            setInstallingEngine(false);
+                          }
+                        }}
+                      >
+                        <Download size={12} /> <span>{tr("whisper-cpp telepítése (Homebrew)", "Install whisper-cpp (Homebrew)")}</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+                <input
+                  className="rp-input"
+                  style={{ flex: "1 1 240px" }}
+                  value={cliPathDraft}
+                  onChange={(e) => setCliPathDraft(e.target.value)}
+                  placeholder={tr("Opcionális whisper-cli elérési út…", "Optional custom whisper-cli path…")}
+                />
+                <button
+                  type="button"
+                  className="btn-xs"
+                  onClick={() => void persistSettings({ whisper_cli_path: cliPathDraft.trim() })}
+                >
+                  <span>{tr("Útvonal mentése", "Save path")}</span>
+                </button>
+              </div>
+
+              <div className="rp-grid-3" style={{ marginBottom: 12 }}>
+                {NATIVE_GGML_MODELS.map((gm) => {
+                  const installed = (status?.native_models_installed || []).includes(gm.file);
+                  const dl = modelDownloads[gm.file];
+                  const isDl = dl?.status === "downloading";
+                  const selected = (settings.native_whisper_model || "ggml-large-v3-turbo-q5_0.bin") === gm.file;
+                  return (
+                    <div
+                      key={gm.file}
+                      className={`rp-model-card tier-${gm.tier}${selected ? " is-selected" : ""}`}
+                      onClick={() => void persistSettings({ native_whisper_model: gm.file })}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          void persistSettings({ native_whisper_model: gm.file });
+                        }
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                        <strong style={{ fontSize: 12 }}>{gm.file.replace("ggml-", "").replace(".bin", "")}</strong>
+                        <span className={`rp-badge ${installed ? "ok" : gm.tier === "recommended" ? "blue" : "warn"}`}>
+                          {installed ? tr("Telepítve", "Installed") : `${gm.sizeMb} MB`}
+                        </span>
+                      </div>
+                      <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{tr(gm.labelHu, gm.labelEn)}</span>
+                      {!installed && (
+                        <div style={{ marginTop: 4 }}>
+                          <button
+                            type="button"
+                            className="btn-xs primary"
+                            disabled={isDl}
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              try {
+                                await api.downloadRecordPassNativeModel({
+                                  model_file: gm.file,
+                                  allow_hf_fallback: true,
+                                });
+                                setModelDownloads((prev) => ({
+                                  ...prev,
+                                  [gm.file]: {
+                                    model_file: gm.file,
+                                    status: "downloading",
+                                    bytes_downloaded: 0,
+                                    total_bytes: gm.sizeMb * 1024 * 1024,
+                                    pct: 0,
+                                    source: "eu_cosmos",
+                                  },
+                                }));
+                                const poll = window.setInterval(() => {
+                                  void api
+                                    .getRecordPassNativeModelProgress()
+                                    .then((res) => {
+                                      const hit = res.downloads.find((d) => d.model_file === gm.file);
+                                      if (!hit) return;
+                                      setModelDownloads((p) => ({ ...p, [gm.file]: hit }));
+                                      if (hit.status === "done" || hit.status === "error") {
+                                        window.clearInterval(poll);
+                                        if (hit.status === "done") {
+                                          toast(tr("Natív modell letöltve!", "Native model downloaded!"));
+                                          void refreshAll();
+                                        } else {
+                                          toast(hit.error || tr("Letöltési hiba.", "Download failed."));
+                                        }
+                                      }
+                                    })
+                                    .catch(() => window.clearInterval(poll));
+                                }, 1200);
+                              } catch (err) {
+                                toast(err instanceof Error ? err.message : tr("Letöltési hiba.", "Download failed."));
+                              }
+                            }}
+                          >
+                            <Download size={11} />
+                            <span>
+                              {isDl ? `${dl?.pct || 0}%` : tr("Letöltés", "Download")}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <MinimalToggleSwitch
+                      checked={settings.auto_qa_polish !== false}
+                      onChange={(v) => void persistSettings({ auto_qa_polish: v })}
+                      ariaLabel={tr("Automatikus magyar QA utófeldolgozás", "Automatic QA post-processing")}
+                    />
+                    <strong style={{ fontSize: 13 }}>
+                      {tr("Magyar QA utófeldolgozás (helyi Ollama)", "QA post-processing (local Ollama)")}
+                    </strong>
+                    <span className={`rp-badge ${status?.ollama_running ? "ok" : "warn"}`}>
+                      {status?.ollama_running
+                        ? tr("Ollama aktív", "Ollama running")
+                        : tr("Ollama nem fut", "Ollama offline")}
+                    </span>
+                    <span className="rp-badge blue">
+                      {tr("Anti-drift védelem", "Anti-drift guard")}
+                    </span>
+                  </div>
+                  {(status?.ollama_models || []).length > 0 && (
+                    <select
+                      className="rp-select"
+                      value={settings.qa_ollama_model || status?.recommended_qa_model || ""}
+                      onChange={(e) => void persistSettings({ qa_ollama_model: e.target.value })}
+                      aria-label={tr("QA modell", "QA model")}
+                    >
+                      <option value="">{tr("Automatikus", "Auto")}</option>
+                      {(status?.ollama_models || []).map((om) => (
+                        <option key={om} value={om}>
+                          {om}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="rp-grid-2">

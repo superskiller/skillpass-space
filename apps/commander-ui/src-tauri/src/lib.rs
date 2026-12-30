@@ -1854,7 +1854,12 @@ pub fn run() {
             recordpass_native::capture_selected_text_anywhere,
             recordpass_native::toggle_record_overlay,
             recordpass_native::take_pending_record_overlay_trigger,
-            recordpass_native::hide_record_overlay
+            recordpass_native::hide_record_overlay,
+            recordpass_native::set_recordpass_inapp_editable,
+            recordpass_native::insert_text_in_main_window,
+            recordpass_native::ack_recordpass_inapp_insert,
+            recordpass_native::get_macos_speech_status,
+            recordpass_native::transcribe_macos_speech_wav
         ])
         .build(tauri::generate_context!())
         .expect("error while building SkillPass Space");

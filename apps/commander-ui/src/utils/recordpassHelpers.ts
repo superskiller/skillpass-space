@@ -261,3 +261,141 @@ export function collapseRepetitionLoop(text: string): string {
   }
   return out.join(" ").replace(/,\s*$/, "").trim();
 }
+
+const WHISPER_LANG_TO_ISO2: Record<string, string> = {
+  auto: "auto",
+  hungarian: "hu",
+  english: "en",
+  german: "de",
+  spanish: "es",
+  turkish: "tr",
+  romanian: "ro",
+  slovak: "sk",
+  serbian: "sr",
+  hebrew: "he",
+  arabic: "ar",
+  french: "fr",
+  russian: "ru",
+  ukrainian: "uk",
+  polish: "pl",
+  czech: "cs",
+  greek: "el",
+  portuguese: "pt",
+  chinese: "zh",
+  hindi: "hi",
+  bengali: "bn",
+  japanese: "ja",
+  korean: "ko",
+  italian: "it",
+  vietnamese: "vi",
+  dutch: "nl",
+  danish: "da",
+  norwegian: "no",
+  swedish: "sv",
+  bulgarian: "bg",
+  croatian: "hr",
+};
+
+const ISO2_TO_REGION = new Map<string, string>([
+  ["hu", "HU"],
+  ["en", "US"],
+  ["de", "DE"],
+  ["es", "ES"],
+  ["tr", "TR"],
+  ["ro", "RO"],
+  ["sk", "SK"],
+  ["sr", "RS"],
+  ["he", "IL"],
+  ["ar", "SA"],
+  ["fr", "FR"],
+  ["ru", "RU"],
+  ["uk", "UA"],
+  ["pl", "PL"],
+  ["cs", "CZ"],
+  ["el", "GR"],
+  ["pt", "PT"],
+  ["zh", "CN"],
+  ["hi", "IN"],
+  ["bn", "BD"],
+  ["ja", "JP"],
+  ["ko", "KR"],
+  ["it", "IT"],
+  ["vi", "VN"],
+  ["nl", "NL"],
+  ["da", "DK"],
+  ["no", "NO"],
+  ["sv", "SE"],
+  ["bg", "BG"],
+  ["hr", "HR"],
+]);
+
+export function whisperLangToIso2(lang?: string | null): string {
+  const key = (lang || "auto").trim().toLowerCase();
+  if (WHISPER_LANG_TO_ISO2[key]) return WHISPER_LANG_TO_ISO2[key];
+  if (key.length === 2 && ISO2_TO_REGION.has(key)) return key;
+  return "auto";
+}
+
+export function whisperLangToBcp47(lang?: string | null): string {
+  const iso = whisperLangToIso2(lang);
+  const code = iso === "auto" ? "hu" : iso;
+  const langTag = code === "no" ? "nb" : code;
+  const region = ISO2_TO_REGION.get(code);
+  return region ? `${langTag}-${region}` : "en-US";
+}
+
+/**
+ * Pure 44-byte RIFF PCM16 mono 16 kHz WAV encoder + chunked base64 output.
+ */
+export function encodePcm16kToWavBase64(pcm: Float32Array, sampleRate = 16000): string {
+  const numSamples = pcm.length;
+  const dataLen = numSamples * 2;
+  const buf = new ArrayBuffer(44 + dataLen);
+  const view = new DataView(buf);
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataLen, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // linear PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // byte rate
+  view.setUint16(32, 2, true); // block align
+  view.setUint16(34, 16, true); // bits per sample
+  writeStr(36, "data");
+  view.setUint32(40, dataLen, true);
+
+  let off = 44;
+  for (let i = 0; i < numSamples; i++) {
+    const s = Math.max(-1, Math.min(1, pcm[i]));
+    view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    off += 2;
+  }
+
+  const bytes = new Uint8Array(buf);
+  const chunk = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  if (typeof btoa === "function") {
+    return btoa(binary);
+  }
+  return Buffer.from(bytes).toString("base64");
+}
+
+/**
+ * Joins dictated text cleanly after `before`, adding a single space when continuing
+ * non-whitespace text unless `insert` starts with punctuation or a newline.
+ */
+export function smartJoinInsertedText(before: string, insert: string): string {
+  const ins = insert || "";
+  if (!ins) return "";
+  if (!before || /\s$/.test(before)) return ins;
+  if (/^[\s.,;:!?…)\]}>"”'\n\r]/.test(ins)) return ins;
+  return ` ${ins}`;
+}

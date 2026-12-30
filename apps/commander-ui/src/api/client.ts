@@ -1162,6 +1162,33 @@ export const api = {
     }),
   exportRecordPassAll: () =>
     apiFetch<Record<string, unknown>>("/api/recordpass/export"),
+  transcribeRecordPassNative: (req: {
+    wav_base64: string;
+    language: string;
+    model_file: string;
+    context_hint?: string;
+  }) =>
+    apiFetch<NativeTranscribeResultDto>("/api/recordpass/transcribe-native", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  downloadRecordPassNativeModel: (req: { model_file: string; allow_hf_fallback?: boolean }) =>
+    apiFetch<{ ok: boolean; status: string; model_file: string }>(
+      "/api/recordpass/native-model/download",
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    ),
+  getRecordPassNativeModelProgress: () =>
+    apiFetch<{ downloads: NativeModelDownloadProgressDto[] }>(
+      "/api/recordpass/native-model/progress"
+    ),
+  installRecordPassNativeEngine: () =>
+    apiFetch<{ ok: boolean; started: boolean; detail: string; cli_path: string }>(
+      "/api/recordpass/native-engine/install",
+      { method: "POST" }
+    ),
   revealPath: (uri: string) =>
     apiFetch<{ ok: boolean }>("/api/vfs/reveal", {
       method: "POST",
@@ -5176,6 +5203,11 @@ export interface RecordPassSettingsDto {
   hotkey_polish: string;
   preferred_mic: string;
   wizard_completed: boolean;
+  asr_engine?: string;
+  native_whisper_model?: string;
+  whisper_cli_path?: string;
+  auto_qa_polish?: boolean;
+  qa_ollama_model?: string;
 }
 
 export interface RecordPassMetricsDto {
@@ -5197,7 +5229,13 @@ export interface RecordPassCpuStatusDto {
   available_ram_mb: number;
   recommended_model_id: string;
   has_whisper_cli: boolean;
+  whisper_cli_path?: string;
+  native_models_dir?: string;
+  native_models_installed?: string[];
   has_ollama: boolean;
+  ollama_running?: boolean;
+  ollama_models?: string[];
+  recommended_qa_model?: string;
   settings: RecordPassSettingsDto;
   metrics: RecordPassMetricsDto;
   mcp_http_url: string;
@@ -5383,6 +5421,36 @@ export interface FocusedAppContextDto {
   browser_url: string;
   has_focused_text_input?: boolean;
   focused_role?: string;
+  is_skillpass_frontmost?: boolean;
+  in_app_editable_active?: boolean;
+  in_app_context_hint?: string;
+  ax_role_unknown?: boolean;
+}
+
+export interface MacosSpeechStatusDto {
+  supported_platform: boolean;
+  available: boolean;
+  on_device: boolean;
+  locale: string;
+}
+
+export interface NativeTranscribeResultDto {
+  ok: boolean;
+  text: string;
+  elapsed_ms: number;
+  engine: string;
+  model: string;
+  error?: string | null;
+}
+
+export interface NativeModelDownloadProgressDto {
+  model_file: string;
+  status: string;
+  bytes_downloaded: number;
+  total_bytes: number;
+  pct: number;
+  source: string;
+  error?: string | null;
 }
 
 export interface RecordPassPasteResultDto {
@@ -5514,4 +5582,90 @@ export async function hideRecordOverlay(): Promise<void> {
       // ignore
     }
   }
+}
+
+export async function setRecordPassInAppEditable(
+  active: boolean,
+  contextHint = ""
+): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("set_recordpass_inapp_editable", { active, contextHint });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function insertTextInMainWindow(text: string): Promise<boolean> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<boolean>("insert_text_in_main_window", { text });
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function ackRecordPassInAppInsert(
+  requestId: string,
+  inserted: boolean
+): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("ack_recordpass_inapp_insert", { requestId, inserted });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function getMacosSpeechStatus(locale: string): Promise<MacosSpeechStatusDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<MacosSpeechStatusDto>("get_macos_speech_status", { locale });
+    } catch {
+      // fallback below
+    }
+  }
+  return { supported_platform: false, available: false, on_device: false, locale };
+}
+
+export async function transcribeMacosSpeechWav(
+  wavBase64: string,
+  locale: string,
+  hints: string[]
+): Promise<NativeTranscribeResultDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<NativeTranscribeResultDto>("transcribe_macos_speech_wav", {
+        wavBase64,
+        locale,
+        hints,
+      });
+    } catch (e) {
+      return {
+        ok: false,
+        text: "",
+        elapsed_ms: 0,
+        engine: "macos_speech",
+        model: locale,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+  return {
+    ok: false,
+    text: "",
+    elapsed_ms: 0,
+    engine: "macos_speech",
+    model: locale,
+    error: "Web mode",
+  };
 }

@@ -4,6 +4,26 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.60.0] - 2026-12-30
+
+### Hybrid RecordPass Engine (Apple Speech + Native `whisper.cpp` Metal/AVX2 + Local Ollama QA) & In-App `<textarea>` Continuation
+- **In-app `<textarea>` / `<input>` / `[contenteditable]` cursor tracking (`recordpassInsert.ts`, `recordpass_native.rs`, `App.tsx`):**
+  - Continuously remembers the last focused editable element and caret selection inside the `main` window so clicking the Orb mic button or pressing `⌥⇧D` continues dictating right inside **NotesPass** (and every other module) instead of creating a duplicate note.
+  - Uses native React value setter + `input`/`change` events with `smartJoinInsertedText` spacing and ACK-verified IPC (`insert_text_in_main_window` / `ack_recordpass_inapp_insert`).
+- **Sub-millisecond macOS `AXUIElement` + On-Device `Speech.framework` (`macos_speech.m`, `build.rs`, `Info.plist`):**
+  - Compiled dual-arch (`arm64`/`x86_64`) via system `clang` (zero extra Rust crates / pure-Rust lockfile preserved).
+  - Probes external app focus editability in `< 1 ms` via `AXUIElementCopyAttributeValue` and treats unknown Chromium/WKWebView roles cleanly so auto-paste works reliably outside desktop shells.
+  - Supports fully offline `SFSpeechRecognizer` (`requiresOnDeviceRecognition = YES`, `addsPunctuation = YES`, `contextualStrings` from RecordPass dictionary) whenever the macOS language pack is installed.
+- **Cross-platform Native `whisper.cpp` (Metal / AVX2) & Model Downloader (`crates/filepass-daemon/src/recordpass.rs`):**
+  - Added `/api/recordpass/transcribe-native`, `/api/recordpass/native-model/download`, `/api/recordpass/native-model/progress`, and `/api/recordpass/native-engine/install` (1-click Homebrew `whisper-cpp` install on macOS).
+  - Injects RecordPass dictionary + active field context via `build_asr_initial_prompt` (`<= 220` chars UTF-8 safe).
+  - Allowlisted GGML models: `ggml-large-v3-turbo-q5_0.bin` (574 MB, recommended for Hungarian), `ggml-small-q5_1.bin` (190 MB), `ggml-base-q5_1.bin` (60 MB). Checks sovereign EU Cosmos mirror first with explicit opt-in fallback.
+- **Automatic Local Ollama Hungarian/Multilingual QA Post-Processing (`filepass-vault` + `filepass-daemon`):**
+  - Automatically cleans punctuation, grammar, suffixes, filler words, and self-corrections when local Ollama is running (`127.0.0.1:11434`, `temperature: 0.0`, `5 s` timeout).
+  - Protected by deterministic `validate_qa_polish_output` anti-drift guard rejecting empty replies, chatty meta-commentary, or drastic word-count drift (`< 50%` or `> 145% + 4 words`).
+
+---
+
 ## [2.59.3] - 2026-12-30
 
 ### NotesPass Modal Editor Collapse Fix & RecordPass Overlay / DSP / Whisper Refactor

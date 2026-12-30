@@ -204,6 +204,16 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   }, []);
 
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !pickerTarget && !showByoConfirm) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, pickerTarget, showByoConfirm]);
+
+  useEffect(() => {
     if (!task?.id) {
       setHarnessStatus(null);
       return;
@@ -673,7 +683,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             )}
 
           <div className="task-modal-field">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
               <label>{tr("Részletes leírás (Markdown)", "Detailed Description (Markdown)")}</label>
               <div className="seg-group">
                 <button

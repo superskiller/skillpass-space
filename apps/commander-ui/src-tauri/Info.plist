@@ -6,6 +6,8 @@
   <string>SkillPass Space needs camera access for TalkPass video calls and screen meetings.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>SkillPass Space needs microphone access for TalkPass audio calls, live speech transcription, and audio recording.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>SkillPass Space uses on-device Apple Speech Recognition for fast, offline RecordPass dictation.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>SkillPass Space uses the local network for P2P file sync, RemotePass, and TalkPass WebRTC calls.</string>
   <key>NSScreenCaptureUsageDescription</key>

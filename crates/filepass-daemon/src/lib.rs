@@ -1424,6 +1424,10 @@ fn build_router_and_state(
         .route("/api/recordpass/calendar/import-ics", post(recordpass::import_ics_handler))
         .route("/api/recordpass/calendar/{id}", axum::routing::delete(recordpass::delete_calendar_handler))
         .route("/api/recordpass/export", get(recordpass::export_handler))
+        .route("/api/recordpass/transcribe-native", post(recordpass::transcribe_native_handler))
+        .route("/api/recordpass/native-model/download", post(recordpass::download_native_model_handler))
+        .route("/api/recordpass/native-model/progress", get(recordpass::native_model_progress_handler))
+        .route("/api/recordpass/native-engine/install", post(recordpass::install_native_engine_handler))
         .merge(gov::gov_router())
         .route(
             "/api/remote/permissions/request",

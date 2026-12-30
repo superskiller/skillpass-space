@@ -91,6 +91,7 @@ import { FileShelfBar } from "./components/FileShelfBar";
 import { FolderPickerModal } from "./components/FolderPickerModal";
 import { normalizeToLocalUri } from "./utils/browseUtils";
 import { resolveDropPaneFromPosition } from "./utils/filePaneHelpers";
+import { installRecordPassInAppTargetTracker } from "./utils/recordpassInsert";
 import {
   FilePane,
   type FilePaneMeshDevice,
@@ -416,6 +417,7 @@ const MainSpaceApp: React.FC = () => {
     return raw && raw.trim() ? raw.trim() : null;
   }, []);
   const [activeApp, setActiveApp] = useState<SpaceAppId>(() => popoutApp ?? "dashboard");
+  useEffect(() => installRecordPassInAppTargetTracker(), []);
   const [hubTab, setHubTab] = useState<HubTabId>(() => {
     const raw = new URLSearchParams(window.location.search).get("app");
     if (

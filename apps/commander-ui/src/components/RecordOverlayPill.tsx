@@ -4,6 +4,7 @@ import {
   api,
   captureSelectedTextAnywhere,
   hideRecordOverlay,
+  insertTextInMainWindow,
   pasteTextAnywhere,
   takePendingRecordOverlayTrigger,
   type FocusedAppContextDto,
@@ -12,6 +13,7 @@ import { useI18n } from "../i18n/I18nContext";
 import {
   WhisperDictationController,
   playRecordCue,
+  transcribePcmHybrid,
   type DictationState,
 } from "../utils/whisperDictation";
 import { formatDurationClock, makeNotesPassTitle } from "../utils/recordpassHelpers";
@@ -33,6 +35,10 @@ export const RecordOverlayPill: React.FC = () => {
     browser_url: "",
     has_focused_text_input: false,
     focused_role: "",
+    is_skillpass_frontmost: false,
+    in_app_editable_active: false,
+    in_app_context_hint: "",
+    ax_role_unknown: true,
   });
   const settingsRef = useRef({
     model_id: "onnx-community/whisper-base",
@@ -45,6 +51,11 @@ export const RecordOverlayPill: React.FC = () => {
     idle_unload_sec: 300,
     ollama_model: "",
     local_only_formatting: true,
+    asr_engine: "auto",
+    native_whisper_model: "ggml-large-v3-turbo-q5_0.bin",
+    has_whisper_cli: false,
+    native_models_installed: [] as string[],
+    dictionary_hints: [] as string[],
   });
 
   const [phase, setPhase] = useState<OverlayPhase>("idle");
@@ -54,6 +65,7 @@ export const RecordOverlayPill: React.FC = () => {
   }, [phase]);
 
   const [targetApp, setTargetApp] = useState("");
+  const [engineBadge, setEngineBadge] = useState("");
   const [statusText, setStatusText] = useState("");
   const [dictState, setDictState] = useState<DictationState | null>(null);
   const [lastSavedText, setLastSavedText] = useState("");
@@ -98,7 +110,10 @@ export const RecordOverlayPill: React.FC = () => {
 
   const loadSettings = useCallback(async () => {
     try {
-      const st = await api.getRecordPassStatus();
+      const [st, dict] = await Promise.all([
+        api.getRecordPassStatus(),
+        api.listRecordPassDictionary("").catch(() => []),
+      ]);
       settingsRef.current = {
         model_id: st.settings.model_id || "onnx-community/whisper-base",
         language: st.settings.language || "hungarian",
@@ -110,6 +125,15 @@ export const RecordOverlayPill: React.FC = () => {
         idle_unload_sec: st.settings.idle_unload_sec || 300,
         ollama_model: st.settings.ollama_model || "",
         local_only_formatting: st.settings.local_only_formatting,
+        asr_engine: st.settings.asr_engine || "auto",
+        native_whisper_model:
+          st.settings.native_whisper_model || "ggml-large-v3-turbo-q5_0.bin",
+        has_whisper_cli: Boolean(st.has_whisper_cli),
+        native_models_installed: st.native_models_installed || [],
+        dictionary_hints: dict
+          .filter((d) => !d.is_deleted && d.replacement.trim())
+          .slice(0, 30)
+          .map((d) => d.replacement.trim()),
       };
       if (ctrlRef.current) {
         ctrlRef.current.setModel(settingsRef.current.model_id);
@@ -118,6 +142,19 @@ export const RecordOverlayPill: React.FC = () => {
           vadEnabled: settingsRef.current.vad_enabled,
           vadThreshold: settingsRef.current.vad_silence_threshold,
         });
+      }
+      const wantNative = settingsRef.current.asr_engine === "whisper_cli";
+      const hasNative =
+        settingsRef.current.has_whisper_cli &&
+        settingsRef.current.native_models_installed.includes(
+          settingsRef.current.native_whisper_model
+        );
+      if (wantNative || (settingsRef.current.asr_engine === "auto" && hasNative)) {
+        setEngineBadge("whisper.cpp");
+      } else {
+        setEngineBadge(
+          `${settingsRef.current.model_id.split("/").pop() || "whisper-base"} (CPU)`
+        );
       }
     } catch {
       // use safe CPU defaults
@@ -180,7 +217,30 @@ export const RecordOverlayPill: React.FC = () => {
       setPhase("transcribing");
       setStatusText(trRef.current("Átírás CPU-val…", "Transcribing on CPU…"));
       try {
-        const { text, elapsedMs } = await ctrl.stopAndTranscribe(settingsRef.current.language);
+        const pcm = ctrl.stopAndCollectPcm();
+        const hyb = await transcribePcmHybrid({
+          pcm,
+          language: settingsRef.current.language,
+          asrEngine: settingsRef.current.asr_engine,
+          nativeWhisperModel: settingsRef.current.native_whisper_model,
+          hasWhisperCli: settingsRef.current.has_whisper_cli,
+          nativeModelsInstalled: settingsRef.current.native_models_installed,
+          dictionaryHints: settingsRef.current.dictionary_hints,
+          contextHint: ctxRef.current.in_app_context_hint || "",
+          controller: ctrl,
+          vadEnabled: settingsRef.current.vad_enabled,
+          vadThreshold: settingsRef.current.vad_silence_threshold,
+        });
+        const { text, elapsedMs } = hyb;
+        if (hyb.engineUsed === "macos_speech") {
+          setEngineBadge("Apple Speech");
+        } else if (hyb.engineUsed === "whisper_cli") {
+          setEngineBadge("whisper.cpp");
+        } else if (hyb.engineUsed === "wasm") {
+          setEngineBadge(
+            `${settingsRef.current.model_id.split("/").pop() || "whisper-base"} (CPU)`
+          );
+        }
         if (!text.trim()) {
           setPhase("done");
           setStatusText(trRef.current("Nem hallottam beszédet", "No speech detected"));
@@ -195,48 +255,74 @@ export const RecordOverlayPill: React.FC = () => {
           window_title: ctxRef.current.window_title,
           url: ctxRef.current.browser_url,
           language: settingsRef.current.language,
-          model_id: settingsRef.current.model_id,
+          model_id: hyb.modelUsed || settingsRef.current.model_id,
           asr_latency_ms: elapsedMs,
           apply_formatting: true,
         });
         const outText = saved.tone_matched_text || saved.formatted_text || text;
         setLastSavedText(outText);
 
-        const canAutoPaste =
-          !forceNotesPass &&
-          settingsRef.current.auto_paste &&
-          Boolean(ctxRef.current.has_focused_text_input);
+        // Priority 1: explicit save as new NotesPass note
+        if (!forceNotesPass) {
+          // Priority 2: direct DOM caret insertion inside SkillPass Space (fixes NotesPass textarea!)
+          const tryInApp =
+            Boolean(ctxRef.current.in_app_editable_active) &&
+            (Boolean(ctxRef.current.is_skillpass_frontmost) || !ctxRef.current.app_name);
+          if (tryInApp) {
+            const inserted = await insertTextInMainWindow(outText);
+            if (inserted) {
+              await api.updateRecordPassHistory(saved.id, {
+                pasted_text: outText,
+                paste_status: "inapp_insert",
+                paste_latency_ms: 0,
+              });
+              if (settingsRef.current.sound_cues) playRecordCue("success");
+              setPhase("done");
+              setStatusText(trRef.current("Beillesztve!", "Pasted!"));
+              hideSoon(1600);
+              return;
+            }
+          }
 
-        if (canAutoPaste) {
-          const pasted = await pasteTextAnywhere(
-            outText,
-            ctxRef.current.app_name,
-            settingsRef.current.restore_clipboard
-          );
-          await api.updateRecordPassHistory(saved.id, {
-            pasted_text: outText,
-            paste_status: pasted.pasted ? "pasted" : pasted.method,
-            paste_latency_ms: pasted.latency_ms,
-          });
-          if (pasted.pasted) {
-            if (settingsRef.current.sound_cues) playRecordCue("success");
-            setPhase("done");
-            setStatusText(trRef.current("Beillesztve!", "Pasted!"));
-            hideSoon(2200);
-            return;
+          // Priority 3: OS auto-paste into external app when editable OR AX role unavailable (Chromium/WKWebView)
+          const lowApp = (ctxRef.current.app_name || "").toLowerCase();
+          const isDesktopShell =
+            lowApp === "finder" || lowApp === "dock" || lowApp === "loginwindow";
+          const canAutoPaste =
+            settingsRef.current.auto_paste &&
+            !isDesktopShell &&
+            (Boolean(ctxRef.current.has_focused_text_input) ||
+              Boolean(ctxRef.current.ax_role_unknown));
+
+          if (canAutoPaste) {
+            const pasted = await pasteTextAnywhere(
+              outText,
+              ctxRef.current.app_name,
+              settingsRef.current.restore_clipboard
+            );
+            await api.updateRecordPassHistory(saved.id, {
+              pasted_text: outText,
+              paste_status: pasted.pasted ? "pasted" : pasted.method,
+              paste_latency_ms: pasted.latency_ms,
+            });
+            if (pasted.pasted) {
+              if (settingsRef.current.sound_cues) playRecordCue("success");
+              setPhase("done");
+              setStatusText(trRef.current("Beillesztve!", "Pasted!"));
+              hideSoon(1800);
+              return;
+            }
           }
         }
 
-        // Fallback or explicit save: store directly into NotesPass + copy to clipboard
+        // Priority 4: Fallback or explicit save -> store directly into NotesPass + copy to clipboard
         const noteOk = await saveAsNotesPassNote(outText);
         await navigator.clipboard?.writeText(outText).catch(() => {});
-        if (!canAutoPaste) {
-          await api.updateRecordPassHistory(saved.id, {
-            pasted_text: outText,
-            paste_status: noteOk ? "notespass" : "clipboard_only",
-            paste_latency_ms: 0,
-          });
-        }
+        await api.updateRecordPassHistory(saved.id, {
+          pasted_text: outText,
+          paste_status: noteOk ? "notespass" : "clipboard_only",
+          paste_latency_ms: 0,
+        });
         if (settingsRef.current.sound_cues) playRecordCue(noteOk ? "success" : "stop");
         setPhase("done");
         if (forceNotesPass) {
@@ -245,7 +331,7 @@ export const RecordOverlayPill: React.FC = () => {
               ? trRef.current("NotesPass-ba mentve!", "Saved to NotesPass!")
               : trRef.current("Vágólapra másolva", "Copied to clipboard")
           );
-        } else if (!ctxRef.current.has_focused_text_input) {
+        } else if (!ctxRef.current.has_focused_text_input && !ctxRef.current.in_app_editable_active) {
           setStatusText(
             noteOk
               ? trRef.current("Nincs input — NotesPass-ba mentve!", "No input — saved to NotesPass!")
@@ -487,7 +573,7 @@ export const RecordOverlayPill: React.FC = () => {
               : statusText || tr("RecordPass kész", "RecordPass ready")}
           </div>
           <div className="rp-pill-sub">
-            {`${targetApp || tr("Bárhová", "Anywhere")} · ${modelShort} (CPU)`}
+            {`${targetApp || tr("Bárhová", "Anywhere")} · ${engineBadge || `${modelShort} (CPU)`}`}
           </div>
         </div>
 

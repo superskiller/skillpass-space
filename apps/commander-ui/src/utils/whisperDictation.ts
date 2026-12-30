@@ -1,9 +1,18 @@
+import {
+  api,
+  getMacosSpeechStatus,
+  transcribeMacosSpeechWav,
+} from "../api/client";
 import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
 import { resolveWhisperWorkerUrls } from "./sovereignty";
 import {
+  collapseRepetitionLoop,
   downsampleTo16kAntiAliased,
+  encodePcm16kToWavBase64,
   normalizeSpeechPcm,
   trimSilenceAndDetectSpeech,
+  whisperLangToBcp47,
+  whisperLangToIso2,
   type VadTrimResult,
 } from "./recordpassHelpers";
 
@@ -585,6 +594,10 @@ export class WhisperDictationController {
     });
   }
 
+  stopAndCollectPcm(): Float32Array {
+    return this.recorder.stopAndCollect();
+  }
+
   async stopAndTranscribe(language: string): Promise<{ text: string; elapsedMs: number }> {
     const audio = this.recorder.stopAndCollect();
     const res = await this.transcribePcm(audio, language);
@@ -791,4 +804,136 @@ export function playRecordCue(kind: "start" | "stop" | "success" | "error") {
   } catch {
     // Web Audio unavailable — ignore silently
   }
+}
+
+export interface HybridTranscribeResult {
+  text: string;
+  elapsedMs: number;
+  speechDurationMs: number;
+  engineUsed: "macos_speech" | "whisper_cli" | "wasm" | "none";
+  modelUsed: string;
+}
+
+export interface HybridTranscribeOptions {
+  pcm: Float32Array;
+  language: string;
+  asrEngine?: string;
+  nativeWhisperModel?: string;
+  hasWhisperCli?: boolean;
+  nativeModelsInstalled?: string[];
+  dictionaryHints?: string[];
+  contextHint?: string;
+  controller: WhisperDictationController;
+  vadEnabled?: boolean;
+  vadThreshold?: number;
+}
+
+/**
+ * Three-tier Hybrid ASR orchestrator:
+ *   1. macOS on-device Apple Speech.framework (when offline pack is installed for locale)
+ *   2. Native cross-platform whisper.cpp (Metal on macOS / AVX2 on Win & Linux)
+ *   3. Local WASM CPU fallback (Whisper Base q8)
+ */
+export async function transcribePcmHybrid(
+  opts: HybridTranscribeOptions
+): Promise<HybridTranscribeResult> {
+  const t0 = performance.now();
+  let audio = opts.pcm;
+  let speechDurationMs = Math.round((opts.pcm.length / 16000) * 1000);
+  if (opts.vadEnabled !== false) {
+    const vad = trimSilenceAndDetectSpeech(opts.pcm, opts.vadThreshold ?? 0.012, 16000);
+    if (!vad.hasSpeech) {
+      return { text: "", elapsedMs: 0, speechDurationMs: 0, engineUsed: "none", modelUsed: "" };
+    }
+    audio = vad.audio;
+    speechDurationMs = vad.speechDurationMs;
+  }
+  if (audio.length < 2400) {
+    return { text: "", elapsedMs: 0, speechDurationMs: 0, engineUsed: "none", modelUsed: "" };
+  }
+  audio = normalizeSpeechPcm(audio);
+
+  const requested = (opts.asrEngine || "auto").toLowerCase();
+  const bcp47 = whisperLangToBcp47(opts.language);
+  const iso2 = whisperLangToIso2(opts.language);
+  const nativeModel = opts.nativeWhisperModel || "ggml-large-v3-turbo-q5_0.bin";
+  const hasNativeModel = Boolean(
+    opts.hasWhisperCli &&
+      (opts.nativeModelsInstalled || []).includes(nativeModel)
+  );
+  const hints = (opts.dictionaryHints || []).slice(0, 30);
+
+  const order: Array<"macos_speech" | "whisper_cli" | "wasm"> =
+    requested === "macos_speech"
+      ? ["macos_speech", "wasm"]
+      : requested === "whisper_cli"
+        ? ["whisper_cli", "wasm"]
+        : requested === "wasm"
+          ? ["wasm"]
+          : ["macos_speech", "whisper_cli", "wasm"];
+
+  let wavB64: string | null = null;
+  const getWav = () => {
+    if (wavB64 === null) wavB64 = encodePcm16kToWavBase64(audio, 16000);
+    return wavB64;
+  };
+
+  for (const engine of order) {
+    if (engine === "macos_speech") {
+      try {
+        const st = await getMacosSpeechStatus(bcp47);
+        if (!st.on_device) continue;
+        const res = await transcribeMacosSpeechWav(getWav(), bcp47, hints);
+        if (res.ok && res.text.trim()) {
+          return {
+            text: collapseRepetitionLoop(res.text.trim()),
+            elapsedMs: res.elapsed_ms || Math.round(performance.now() - t0),
+            speechDurationMs,
+            engineUsed: "macos_speech",
+            modelUsed: bcp47,
+          };
+        }
+      } catch {
+        // fall through cleanly to next engine
+      }
+      continue;
+    }
+
+    if (engine === "whisper_cli") {
+      if (requested !== "whisper_cli" && !hasNativeModel) continue;
+      try {
+        const res = await api.transcribeRecordPassNative({
+          wav_base64: getWav(),
+          language: iso2,
+          model_file: nativeModel,
+          context_hint: opts.contextHint || "",
+        });
+        if (res.ok && res.text.trim()) {
+          return {
+            text: collapseRepetitionLoop(res.text.trim()),
+            elapsedMs: res.elapsed_ms || Math.round(performance.now() - t0),
+            speechDurationMs,
+            engineUsed: "whisper_cli",
+            modelUsed: nativeModel,
+          };
+        }
+      } catch {
+        // fall through cleanly to WASM CPU fallback
+      }
+      continue;
+    }
+
+    if (engine === "wasm") {
+      const wasmRes = await opts.controller.transcribePcm(audio, opts.language);
+      return {
+        text: collapseRepetitionLoop(wasmRes.text.trim()),
+        elapsedMs: wasmRes.elapsedMs || Math.round(performance.now() - t0),
+        speechDurationMs: wasmRes.speechDurationMs || speechDurationMs,
+        engineUsed: "wasm",
+        modelUsed: opts.controller.getState().modelId,
+      };
+    }
+  }
+
+  return { text: "", elapsedMs: Math.round(performance.now() - t0), speechDurationMs, engineUsed: "none", modelUsed: "" };
 }

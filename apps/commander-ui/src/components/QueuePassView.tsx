@@ -408,7 +408,7 @@ export const QueuePassView: React.FC<QueuePassViewProps> = ({
                   "L-MOD-6: P3/P4, D3/NDA, local_only, and sector:* jobs strictly run on own_machines (trust_tier <= 1)."
                 )}
               </div>
-              {localSched.slots.length > 0 && (
+              {Array.isArray(localSched?.slots) && localSched.slots.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {localSched.slots.slice(0, 6).map((slot) => (
                     <div

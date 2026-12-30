@@ -84,6 +84,14 @@ fn default_app_style_rules() -> Vec<RecordPassAppStyleRule> {
     ]
 }
 
+fn default_asr_engine() -> String {
+    "auto".to_string()
+}
+
+fn default_native_whisper_model() -> String {
+    "ggml-large-v3-turbo-q5_0.bin".to_string()
+}
+
 fn default_hotkey_dictate() -> String {
     if cfg!(target_os = "macos") {
         "Option+Shift+D".to_string()
@@ -148,6 +156,16 @@ pub struct RecordPassSettingsDto {
     pub preferred_mic: String,
     #[serde(default)]
     pub wizard_completed: bool,
+    #[serde(default = "default_asr_engine")]
+    pub asr_engine: String,
+    #[serde(default = "default_native_whisper_model")]
+    pub native_whisper_model: String,
+    #[serde(default)]
+    pub whisper_cli_path: String,
+    #[serde(default = "default_true")]
+    pub auto_qa_polish: bool,
+    #[serde(default)]
+    pub qa_ollama_model: String,
 }
 
 impl Default for RecordPassSettingsDto {
@@ -172,6 +190,11 @@ impl Default for RecordPassSettingsDto {
             hotkey_polish: default_hotkey_polish(),
             preferred_mic: String::new(),
             wizard_completed: false,
+            asr_engine: default_asr_engine(),
+            native_whisper_model: default_native_whisper_model(),
+            whisper_cli_path: String::new(),
+            auto_qa_polish: true,
+            qa_ollama_model: String::new(),
         }
     }
 }
@@ -1628,6 +1651,15 @@ impl VaultManager {
         Ok(row)
     }
 
+    pub fn set_recordpass_history_tone_matched(&self, id: &str, tone_matched: &str) -> Result<bool> {
+        let now = rp_now_ms();
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        Ok(conn.execute(
+            "UPDATE recordpass_history SET tone_matched_text = ?1, updated_at_ms = ?2 WHERE id = ?3",
+            params![tone_matched, now, id],
+        )? > 0)
+    }
+
     pub fn delete_recordpass_history(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
         Ok(conn.execute("DELETE FROM recordpass_history WHERE id = ?1", params![id])? > 0)
@@ -2700,4 +2732,181 @@ mod tests {
 
         let _ = fs::remove_dir_all(dir);
     }
+
+    #[test]
+    fn asr_initial_prompt_and_qa_guard_work() {
+        let mk_entry = |id: &str, rep: &str, starred: bool, freq: i64, deleted: bool| RecordPassDictionaryDto {
+            id: id.into(),
+            phrase: rep.to_lowercase(),
+            replacement: rep.into(),
+            team_dictionary_id: String::new(),
+            is_snippet: false,
+            manual_entry: true,
+            source: "manual".into(),
+            frequency_used: freq,
+            last_used_ms: 0,
+            starred,
+            is_deleted: deleted,
+            created_at_ms: 0,
+            updated_at_ms: 0,
+        };
+        let entries = vec![
+            mk_entry("1", "NotesPass", false, 2, false),
+            mk_entry("2", "SkillPass Space", true, 1, false),
+            mk_entry("3", "DeletedTerm", true, 99, true),
+        ];
+        let prompt = build_asr_initial_prompt(&entries, "Ez az előző mondat vége: ütemterv");
+        assert!(prompt.contains("SkillPass Space"));
+        assert!(prompt.contains("NotesPass"));
+        assert!(!prompt.contains("DeletedTerm"));
+        assert!(prompt.contains("ütemterv"));
+        assert!(prompt.chars().count() <= 220);
+
+        // Valid cleanup passes
+        assert_eq!(
+            validate_qa_polish_output(
+                "ööö hát holnap megbeszéljük a projekt ütemtervét",
+                "Holnap megbeszéljük a projekt ütemtervét."
+            ),
+            Some("Holnap megbeszéljük a projekt ütemtervét.".into())
+        );
+        // Strip accidental quotes
+        assert_eq!(
+            validate_qa_polish_output("szia peter", "\"Szia, Péter!\""),
+            Some("Szia, Péter!".into())
+        );
+        // Chatty meta-commentary rejected
+        assert_eq!(
+            validate_qa_polish_output("holnap megyek", "Természetesen! Íme a javított szöveg: Holnap megyek."),
+            None
+        );
+        assert_eq!(
+            validate_qa_polish_output("hello world test", "Here is the cleaned text: Hello world test."),
+            None
+        );
+        // Excessive expansion / hallucination rejected (> 145% + 4 words slack)
+        assert_eq!(
+            validate_qa_polish_output(
+                "holnap megyünk a meetingre",
+                "Holnap megyünk a meetingre és közben még nagyon sok új részletet hozzáadtam ami eredetileg egyáltalán nem hangzott el ebben a diktálásban sajnos"
+            ),
+            None
+        );
+        // Excessive truncation rejected (< 50%)
+        assert_eq!(
+            validate_qa_polish_output(
+                "egy kettő három négy öt hat hét nyolc",
+                "egy kettő"
+            ),
+            None
+        );
+    }
+}
+
+/// Builds a concise UTF-8-safe Whisper `initial_prompt` combining top dictionary terms
+/// and the trailing context of the active text field (capped to 220 chars).
+pub fn build_asr_initial_prompt(
+    entries: &[RecordPassDictionaryDto],
+    context_hint: &str,
+) -> String {
+    let mut active: Vec<&RecordPassDictionaryDto> = entries
+        .iter()
+        .filter(|e| !e.is_deleted && !e.replacement.trim().is_empty())
+        .collect();
+    active.sort_by(|a, b| {
+        b.starred
+            .cmp(&a.starred)
+            .then_with(|| b.frequency_used.cmp(&a.frequency_used))
+    });
+    let mut seen = HashSet::new();
+    let mut terms = Vec::new();
+    for e in active {
+        let t = e.replacement.trim();
+        let low = t.to_lowercase();
+        if seen.insert(low) {
+            terms.push(t);
+            if terms.len() >= 20 {
+                break;
+            }
+        }
+    }
+    let hint_trimmed = context_hint.trim();
+    let hint_tail = if hint_trimmed.chars().count() > 100 {
+        let skip = hint_trimmed.chars().count() - 100;
+        hint_trimmed.chars().skip(skip).collect::<String>()
+    } else {
+        hint_trimmed.to_string()
+    };
+
+    let mut out = String::new();
+    if !terms.is_empty() {
+        out.push_str(&terms.join(", "));
+    }
+    if !hint_tail.is_empty() {
+        if !out.is_empty() {
+            out.push_str(". ");
+        }
+        out.push_str(hint_tail.trim());
+    }
+    if out.chars().count() > 220 {
+        out.chars().take(220).collect::<String>().trim_end().to_string()
+    } else {
+        out
+    }
+}
+
+/// Deterministic anti-drift QA guard for local LLM dictation cleanup.
+/// Rejects empty output, chatty meta-commentary, or drastic word-count drift.
+pub fn validate_qa_polish_output(original: &str, candidate: &str) -> Option<String> {
+    let mut cleaned = candidate.trim().to_string();
+    if cleaned.starts_with("```") {
+        let mut lines: Vec<&str> = cleaned.lines().collect();
+        if !lines.is_empty() && lines[0].trim_start().starts_with("```") {
+            lines.remove(0);
+        }
+        if let Some(last) = lines.last()
+            && last.trim() == "```"
+        {
+            lines.pop();
+        }
+        cleaned = lines.join("\n").trim().to_string();
+    }
+    if (cleaned.starts_with('"') && cleaned.ends_with('"'))
+        || (cleaned.starts_with('„') && cleaned.ends_with('”'))
+    {
+        let chars: Vec<char> = cleaned.chars().collect();
+        if chars.len() >= 2 {
+            cleaned = chars[1..chars.len() - 1].iter().collect::<String>().trim().to_string();
+        }
+    }
+    if cleaned.is_empty() {
+        return None;
+    }
+
+    let low = cleaned.to_lowercase();
+    for bad in [
+        "íme",
+        "persze",
+        "természetesen",
+        "here is",
+        "sure,",
+        "certainly",
+        "of course",
+    ] {
+        if low.starts_with(bad) {
+            return None;
+        }
+    }
+
+    let orig_words = count_words(original).max(0) as usize;
+    let cand_words = count_words(&cleaned).max(0) as usize;
+    if orig_words >= 4 {
+        if cand_words * 100 < orig_words * 50 {
+            return None;
+        }
+        if cand_words * 100 > orig_words * 145 + 400 {
+            return None;
+        }
+    }
+    Some(cleaned)
 }

@@ -1374,6 +1374,55 @@ describe("RecordPass CPU VAD & Helpers", () => {
       assert.ok(workerSrc.includes(tok), `missing ${tok} in whisperWorker.ts`);
     }
   });
+
+  test("encodePcm16kToWavBase64 produces valid 44-byte RIFF PCM16 WAV header", () => {
+    const pcm = new Float32Array([0, 0.5, -0.5, 1.0, -1.0]);
+    const b64 = recordpassHelpers.encodePcm16kToWavBase64(pcm, 16000);
+    const buf = Buffer.from(b64, "base64");
+    assert.equal(buf.toString("ascii", 0, 4), "RIFF");
+    assert.equal(buf.toString("ascii", 8, 12), "WAVE");
+    assert.equal(buf.toString("ascii", 12, 16), "fmt ");
+    assert.equal(buf.readUInt16LE(20), 1); // PCM
+    assert.equal(buf.readUInt16LE(22), 1); // mono
+    assert.equal(buf.readUInt32LE(24), 16000); // sample rate
+    assert.equal(buf.readUInt16LE(34), 16); // bits per sample
+    assert.equal(buf.toString("ascii", 36, 40), "data");
+    assert.equal(buf.readUInt32LE(40), pcm.length * 2);
+    assert.equal(buf.length, 44 + pcm.length * 2);
+    assert.equal(buf.readInt16LE(44), 0);
+    assert.ok(buf.readInt16LE(46) > 16000 && buf.readInt16LE(46) < 16500);
+    assert.ok(buf.readInt16LE(48) < -16000 && buf.readInt16LE(48) > -16500);
+  });
+
+  test("whisperLangToIso2, whisperLangToBcp47, and smartJoinInsertedText behave accurately", () => {
+    assert.equal(recordpassHelpers.whisperLangToIso2("hungarian"), "hu");
+    assert.equal(recordpassHelpers.whisperLangToBcp47("hungarian"), "hu-HU");
+    assert.equal(recordpassHelpers.whisperLangToIso2("japanese"), "ja");
+    assert.equal(recordpassHelpers.whisperLangToBcp47("japanese"), "ja-JP");
+    assert.equal(recordpassHelpers.whisperLangToIso2("auto"), "auto");
+
+    assert.equal(recordpassHelpers.smartJoinInsertedText("Szia", "világ"), " világ");
+    assert.equal(recordpassHelpers.smartJoinInsertedText("Szia ", "világ"), "világ");
+    assert.equal(recordpassHelpers.smartJoinInsertedText("Szia", ", Péter!"), ", Péter!");
+    assert.equal(recordpassHelpers.smartJoinInsertedText("", "Első mondat."), "Első mondat.");
+  });
+
+  test("macOS Speech.framework bridge, Info.plist usage string, and in-app tracker are wired", () => {
+    const plist = fs.readFileSync(path.join(UI_ROOT, "src-tauri/Info.plist"), "utf8");
+    assert.ok(plist.includes("NSSpeechRecognitionUsageDescription"));
+    const buildRs = fs.readFileSync(path.join(UI_ROOT, "src-tauri/build.rs"), "utf8");
+    assert.ok(buildRs.includes("src/macos_speech.m"));
+    assert.ok(buildRs.includes("arm64") && buildRs.includes("x86_64"));
+    const objc = fs.readFileSync(path.join(UI_ROOT, "src-tauri/src/macos_speech.m"), "utf8");
+    assert.ok(objc.includes("sp_macos_ax_focused_input"));
+    assert.ok(objc.includes("sp_macos_speech_transcribe_wav"));
+    assert.ok(objc.includes("requiresOnDeviceRecognition = YES"));
+    const appSrc = fs.readFileSync(path.join(UI_ROOT, "src/App.tsx"), "utf8");
+    assert.ok(appSrc.includes("installRecordPassInAppTargetTracker"));
+    const insSrc = fs.readFileSync(path.join(UI_ROOT, "src/utils/recordpassInsert.ts"), "utf8");
+    assert.ok(insSrc.includes("recordpass-insert-text"));
+    assert.ok(insSrc.includes("ackRecordPassInAppInsert"));
+  });
 });
 
 describe("Governance Companion Separation (v2.59.1)", () => {
