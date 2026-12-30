@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / Lim inn",
   "Vision model (e.g. qwen2.5vl:7b)": "Vision-modell (f.eks. qwen2.5vl:7b)",
   "With bomb & traversal limits": "Med bombe- og traversal-begrensninger",
-  "Write .md / .anon.md to disk": "Skriv .md / .anon.md til disk"
+  "Write .md / .anon.md to disk": "Skriv .md / .anon.md til disk",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (EU Cosmos standard · nøyaktig · ~75 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (Ultralett · best for engelsk · ~40 MB)"
 }

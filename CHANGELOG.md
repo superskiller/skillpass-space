@@ -4,6 +4,23 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.59.3] - 2026-12-30
+
+### NotesPass Modal Editor Collapse Fix & RecordPass Overlay / DSP / Whisper Refactor
+- **NotesPass modal textarea collapse fix (`design-kit.css`, `superapp.css`):** Excluded `.keep-modal-editor-textarea` from generic `:is(..., .modal-box) textarea` and `.modal-box textarea` overrides (`min-height: 76px`) and enforced full-height flex sizing (`flex: 1 1 auto; min-height: 280px; height: 100%;`) inside `.keep-modal-canvas` and `.keep-modal-split-grid`.
+- **RecordPass overlay ACL & re-trigger lifecycle (`capabilities/default.json`, `recordpass_native.rs`, `lib.rs`, `RecordOverlayPill.tsx`):**
+  - Added `"record-overlay"` to `capabilities/default.json` `windows` so Tauri IPC/events work inside the floating overlay window (previously blocked silently by ACL, breaking re-triggers).
+  - Added `PENDING_OVERLAY_TRIGGER` + `take_pending_record_overlay_trigger` command so first launch reliably receives focused app context (`app_name`, `has_focused_text_input`) without event race conditions, and subsequent triggers emit directly to `win.emit("recordpass-overlay-trigger", payload)`.
+  - Made the left mic status dot clickable to start/retry or stop dictation directly from the pill.
+- **RecordPass audio DSP, Whisper speed, Hungarian accuracy & anti-hallucination (`recordpassHelpers.ts`, `whisperDictation.ts`, `whisperWorker.ts`, `filepass-vault`):**
+  - Added triangular-weighted anti-aliased downsampler (`downsampleTo16kAntiAliased`) eliminating 48 kHz → 16 kHz aliasing distortion, DC-removal/gain normalizer (`normalizeSpeechPcm`), and deterministic loop guard (`collapseRepetitionLoop`).
+  - Configured `AudioContext({ sampleRate: 16000 })` (with fallback + `ctx.resume()`), zeroed output buffer, and routed `ScriptProcessorNode` through a muted `GainNode(0)` to prevent echo/feedback.
+  - Added background model pre-warming (`preloadBackground`) during recording without clobbering `phase === "recording"`.
+  - Tuned Whisper decoding for CPU speed and zero repetition loops (`return_timestamps: false`, `no_repeat_ngram_size: 4`, `repetition_penalty: 1.15`, dynamic `max_new_tokens`, chunking only above `28 s`).
+  - Upgraded default model from `Xenova/whisper-tiny` to `onnx-community/whisper-base` across Rust & UI, with an idempotent one-time Vault migration (`migration_whisper_base_v2593`).
+
+---
+
 ## [2.59.2] - 2026-12-29
 
 ### RecordPass macOS WASM Backend Fix, Freeze Prevention & NotesPass Auto-Save

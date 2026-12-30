@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / Вставка",
   "Vision model (e.g. qwen2.5vl:7b)": "Модель Vision (наприклад, qwen2.5vl:7b)",
   "With bomb & traversal limits": "Із захистом від ZIP-бомб і обходу шляхів",
-  "Write .md / .anon.md to disk": "Записати .md / .anon.md на диск"
+  "Write .md / .anon.md to disk": "Записати .md / .anon.md на диск",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (типово EU Cosmos · точна · ~75 МБ)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (Надлегка · краще для англійської · ~40 МБ)"
 }

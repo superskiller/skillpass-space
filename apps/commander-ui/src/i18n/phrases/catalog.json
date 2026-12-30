@@ -25767,8 +25767,8 @@
     "Whisper AI",
     "Settings & Auth"
   ],
-  "Whisper Base (Balanced · CPU ~75 MB)": [
-    "Whisper Base (Pontos · CPU ~75 MB)",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": [
+    "Whisper Base (EU Cosmos alapértelmezett · pontos magyar · ~75 MB)",
     "TalkPass & AI"
   ],
   "Whisper CPU model loading timed out (90 s).": [
@@ -25779,8 +25779,8 @@
     "Whisper Small (Legpontosabb magyar · ~240 MB)",
     "TalkPass & AI"
   ],
-  "Whisper Tiny (EU Cosmos default · ~40 MB)": [
-    "Whisper Tiny (EU Cosmos alapértelmezett · ~40 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": [
+    "Whisper Tiny (Ultra könnyű · angolhoz ajánlott · ~40 MB)",
     "TalkPass & AI"
   ],
   "Whiteboard": [

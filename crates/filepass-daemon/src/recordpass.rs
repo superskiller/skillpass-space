@@ -42,12 +42,8 @@ fn probe_cli_exists(bin: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn recommend_cpu_whisper_model(cpu_cores: usize, total_ram_mb: u64) -> String {
-    if total_ram_mb >= 16_384 && cpu_cores >= 8 {
-        "onnx-community/whisper-base".to_string()
-    } else {
-        "Xenova/whisper-tiny".to_string()
-    }
+fn recommend_cpu_whisper_model(_cpu_cores: usize, _total_ram_mb: u64) -> String {
+    "onnx-community/whisper-base".to_string()
 }
 
 pub(crate) fn recordpass_mcp_tool_names() -> Vec<String> {

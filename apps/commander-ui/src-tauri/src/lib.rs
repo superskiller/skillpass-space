@@ -1853,6 +1853,7 @@ pub fn run() {
             recordpass_native::paste_text_anywhere,
             recordpass_native::capture_selected_text_anywhere,
             recordpass_native::toggle_record_overlay,
+            recordpass_native::take_pending_record_overlay_trigger,
             recordpass_native::hide_record_overlay
         ])
         .build(tauri::generate_context!())

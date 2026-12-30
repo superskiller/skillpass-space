@@ -5488,6 +5488,23 @@ export async function toggleRecordOverlay(mode?: "dictate" | "polish"): Promise<
   return false;
 }
 
+export async function takePendingRecordOverlayTrigger(): Promise<{
+  mode: string;
+  context: FocusedAppContextDto;
+} | null> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<{ mode: string; context: FocusedAppContextDto } | null>(
+        "take_pending_record_overlay_trigger"
+      );
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export async function hideRecordOverlay(): Promise<void> {
   if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
     try {

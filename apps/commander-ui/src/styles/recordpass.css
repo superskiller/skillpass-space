@@ -329,6 +329,17 @@
   background: #e11d48;
   color: #fff;
   flex-shrink: 0;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.rp-pill-dot:disabled {
+  cursor: default;
+}
+
+.rp-pill-dot:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
 .rp-pill-dot.is-busy { background: #2563eb; }

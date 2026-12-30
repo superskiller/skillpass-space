@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / Επικόλληση",
   "Vision model (e.g. qwen2.5vl:7b)": "Μοντέλο Vision (π.χ. qwen2.5vl:7b)",
   "With bomb & traversal limits": "Με όρια προστασίας από βόμβες ZIP & traversal",
-  "Write .md / .anon.md to disk": "Εγγραφή .md / .anon.md στον δίσκο"
+  "Write .md / .anon.md to disk": "Εγγραφή .md / .anon.md στον δίσκο",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (προεπιλογή EU Cosmos · ακριβές · ~75 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (Εξαιρετικά ελαφρύ · ιδανικό για αγγλικά · ~40 MB)"
 }

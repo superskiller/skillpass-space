@@ -3970,6 +3970,7 @@ button.talk-chip.is-clickable:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
+  flex: 1 1 auto;
   min-height: 290px;
 }
 
@@ -3978,9 +3979,12 @@ button.talk-chip.is-clickable:hover {
   padding-left: 16px;
 }
 
+.modal-box.keep-modal .keep-modal-editor-textarea,
 .keep-modal-editor-textarea {
+  flex: 1 1 auto;
   width: 100%;
   min-height: 280px;
+  height: 100%;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -3992,6 +3996,11 @@ button.talk-chip.is-clickable:hover {
   letter-spacing: -0.005em;
   resize: vertical;
   padding: 4px 2px;
+  box-sizing: border-box;
+}
+
+.keep-modal-split-grid .keep-modal-editor-textarea {
+  min-height: 290px;
 }
 
 .keep-modal-editor-textarea:focus {
@@ -12338,7 +12347,7 @@ button.talk-chip.is-clickable:hover {
 .modal-box input[type="password"],
 .modal-box input[type="url"],
 .modal-box select,
-.modal-box textarea {
+.modal-box textarea:not(.keep-modal-editor-textarea) {
   border: 1px solid var(--border-strong, #cbd5e1);
   background: var(--panel);
   color: var(--text-strong, var(--text));

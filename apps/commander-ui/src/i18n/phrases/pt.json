@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / Colar",
   "Vision model (e.g. qwen2.5vl:7b)": "Modelo de visão (ex.: qwen2.5vl:7b)",
   "With bomb & traversal limits": "Com limites contra bomba ZIP e traversal",
-  "Write .md / .anon.md to disk": "Gravar .md / .anon.md no disco"
+  "Write .md / .anon.md to disk": "Gravar .md / .anon.md no disco",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (padrão EU Cosmos · preciso · ~75 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (Ultraleve · ideal para inglês · ~40 MB)"
 }

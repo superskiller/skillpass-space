@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / पेस्ट",
   "Vision model (e.g. qwen2.5vl:7b)": "विज़न मॉडल (उदा. qwen2.5vl:7b)",
   "With bomb & traversal limits": "बम और ट्रैवर्सल सीमाओं के साथ",
-  "Write .md / .anon.md to disk": ".md / .anon.md को डिस्क पर सहेजें"
+  "Write .md / .anon.md to disk": ".md / .anon.md को डिस्क पर सहेजें",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (EU Cosmos डिफ़ॉल्ट · सटीक · ~75 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (अति-हल्का · अंग्रेज़ी के लिए सर्वोत्तम · ~40 MB)"
 }

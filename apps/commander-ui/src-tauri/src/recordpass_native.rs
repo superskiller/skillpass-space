@@ -822,6 +822,27 @@ pub async fn capture_selected_text_anywhere() -> Result<String, String> {
 const RECORD_OVERLAY_LABEL: &str = "record-overlay";
 
 #[cfg(not(mobile))]
+fn pending_overlay_slot(
+) -> &'static std::sync::Mutex<Option<RecordPassOverlayTriggerPayload>> {
+    static PENDING_OVERLAY_TRIGGER: std::sync::OnceLock<
+        std::sync::Mutex<Option<RecordPassOverlayTriggerPayload>>,
+    > = std::sync::OnceLock::new();
+    PENDING_OVERLAY_TRIGGER.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub fn take_pending_record_overlay_trigger() -> Option<RecordPassOverlayTriggerPayload> {
+    pending_overlay_slot().lock().ok().and_then(|mut g| g.take())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn take_pending_record_overlay_trigger() -> Option<RecordPassOverlayTriggerPayload> {
+    None
+}
+
+#[cfg(not(mobile))]
 fn record_overlay_position(app: &tauri::AppHandle, w: f64, h: f64) -> (f64, f64) {
     if let Some(m) = app.primary_monitor().ok().flatten() {
         let scale = m.scale_factor().max(1.0);
@@ -853,12 +874,17 @@ pub async fn toggle_record_overlay(
         .await
         .unwrap_or_default();
 
-    let win = if let Some(existing) = app.get_webview_window(RECORD_OVERLAY_LABEL) {
+    let payload = RecordPassOverlayTriggerPayload {
+        mode: clean_mode.clone(),
+        context,
+    };
+
+    let (win, was_created) = if let Some(existing) = app.get_webview_window(RECORD_OVERLAY_LABEL) {
         if existing.is_visible().unwrap_or(false) && mode.is_none() {
             let _ = existing.hide();
             return Ok(false);
         }
-        existing
+        (existing, false)
     } else {
         let (px, py) = record_overlay_position(&app, 412.0, 76.0);
         let url = WebviewUrl::App(format!("index.html?mode=record-overlay&action={clean_mode}").into());
@@ -876,20 +902,23 @@ pub async fn toggle_record_overlay(
             .build()
             .map_err(|e| e.to_string())?;
         let _ = built.set_position(LogicalPosition::new(px, py));
-        built
+        (built, true)
     };
 
     let (px, py) = record_overlay_position(&app, 412.0, 76.0);
     let _ = win.set_position(LogicalPosition::new(px, py));
     let _ = win.set_size(tauri::LogicalSize::new(412.0, 76.0));
     let _ = win.show();
-    let _ = app.emit(
-        "recordpass-overlay-trigger",
-        RecordPassOverlayTriggerPayload {
-            mode: clean_mode,
-            context,
-        },
-    );
+    if was_created {
+        if let Ok(mut slot) = pending_overlay_slot().lock() {
+            *slot = Some(payload);
+        }
+    } else {
+        if let Ok(mut slot) = pending_overlay_slot().lock() {
+            *slot = None;
+        }
+        let _ = win.emit("recordpass-overlay-trigger", payload);
+    }
     Ok(true)
 }
 

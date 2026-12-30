@@ -20,7 +20,7 @@ fn default_true() -> bool {
 }
 
 fn default_model_id() -> String {
-    "Xenova/whisper-tiny".to_string()
+    "onnx-community/whisper-base".to_string()
 }
 
 fn default_language() -> String {
@@ -619,7 +619,7 @@ pub fn init_recordpass_schema(conn: &Connection) -> Result<()> {
             url TEXT NOT NULL DEFAULT '',
             language TEXT NOT NULL DEFAULT 'hungarian',
             detected_language TEXT NOT NULL DEFAULT '',
-            model_id TEXT NOT NULL DEFAULT 'Xenova/whisper-tiny',
+            model_id TEXT NOT NULL DEFAULT 'onnx-community/whisper-base',
             style_preset TEXT NOT NULL DEFAULT 'natural',
             mic_device TEXT NOT NULL DEFAULT '',
             duration_ms INTEGER NOT NULL DEFAULT 0,
@@ -1364,9 +1364,37 @@ impl VaultManager {
                 |r| r.get(0),
             )
             .optional()?;
-        Ok(raw
+        let mut settings: RecordPassSettingsDto = raw
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default())
+            .unwrap_or_default();
+        // One-time upgrade from legacy tiny default to whisper-base for much better Hungarian accuracy
+        let migrated: Option<String> = conn
+            .query_row(
+                "SELECT id FROM recordpass_settings WHERE id = 'migration_whisper_base_v2593'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if migrated.is_none() {
+            let now = rp_now_ms();
+            if settings.model_id == "Xenova/whisper-tiny" {
+                settings.model_id = "onnx-community/whisper-base".to_string();
+                let json = serde_json::to_string(&settings).context("serialize recordpass settings")?;
+                conn.execute(
+                    "INSERT INTO recordpass_settings (id, payload_json, updated_at_ms)
+                     VALUES ('default', ?1, ?2)
+                     ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at_ms = excluded.updated_at_ms",
+                    params![json, now],
+                )?;
+            }
+            conn.execute(
+                "INSERT INTO recordpass_settings (id, payload_json, updated_at_ms)
+                 VALUES ('migration_whisper_base_v2593', '{\"migrated\":true}', ?1)
+                 ON CONFLICT(id) DO NOTHING",
+                params![now],
+            )?;
+        }
+        Ok(settings)
     }
 
     pub fn save_recordpass_settings(&self, settings: &RecordPassSettingsDto) -> Result<RecordPassSettingsDto> {

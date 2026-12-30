@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / Dán",
   "Vision model (e.g. qwen2.5vl:7b)": "Mô hình Vision (vd. qwen2.5vl:7b)",
   "With bomb & traversal limits": "Có giới hạn chống bom nén & traversal",
-  "Write .md / .anon.md to disk": "Ghi tệp .md / .anon.md xuống ổ đĩa"
+  "Write .md / .anon.md to disk": "Ghi tệp .md / .anon.md xuống ổ đĩa",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (mặc định EU Cosmos · chính xác · ~75 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (Siêu nhẹ · tốt nhất cho tiếng Anh · ~40 MB)"
 }

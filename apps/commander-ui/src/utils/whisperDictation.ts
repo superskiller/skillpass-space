@@ -1,6 +1,11 @@
 import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
 import { resolveWhisperWorkerUrls } from "./sovereignty";
-import { trimSilenceAndDetectSpeech, type VadTrimResult } from "./recordpassHelpers";
+import {
+  downsampleTo16kAntiAliased,
+  normalizeSpeechPcm,
+  trimSilenceAndDetectSpeech,
+  type VadTrimResult,
+} from "./recordpassHelpers";
 
 export { trimSilenceAndDetectSpeech, type VadTrimResult };
 
@@ -15,19 +20,19 @@ export interface WhisperModelOption {
 
 export const WHISPER_MODELS: WhisperModelOption[] = [
   {
-    id: "Xenova/whisper-tiny",
-    labelHu: "Whisper Tiny (EU Cosmos alapértelmezett · ~40 MB)",
-    labelEn: "Whisper Tiny (EU Cosmos default · ~40 MB)",
-    diskMb: 40,
-    ramMb: 120,
+    id: "onnx-community/whisper-base",
+    labelHu: "Whisper Base (EU Cosmos alapértelmezett · pontos magyar · ~75 MB)",
+    labelEn: "Whisper Base (EU Cosmos default · accurate · ~75 MB)",
+    diskMb: 75,
+    ramMb: 210,
     cpuTier: "recommended",
   },
   {
-    id: "onnx-community/whisper-base",
-    labelHu: "Whisper Base (Pontos · CPU ~75 MB)",
-    labelEn: "Whisper Base (Balanced · CPU ~75 MB)",
-    diskMb: 75,
-    ramMb: 210,
+    id: "Xenova/whisper-tiny",
+    labelHu: "Whisper Tiny (Ultra könnyű · angolhoz ajánlott · ~40 MB)",
+    labelEn: "Whisper Tiny (Ultra-light · best for English · ~40 MB)",
+    diskMb: 40,
+    ramMb: 120,
     cpuTier: "balanced",
   },
   {
@@ -87,21 +92,7 @@ export interface DictationState {
 }
 
 function resampleTo16k(input: Float32Array, srcRate: number): Float32Array {
-  const targetRate = 16000;
-  if (srcRate === targetRate || input.length === 0) {
-    return input;
-  }
-  const ratio = srcRate / targetRate;
-  const outLen = Math.max(1, Math.round(input.length / ratio));
-  const out = new Float32Array(outLen);
-  for (let i = 0; i < outLen; i++) {
-    const pos = i * ratio;
-    const i0 = Math.floor(pos);
-    const i1 = Math.min(input.length - 1, i0 + 1);
-    const frac = pos - i0;
-    out[i] = input[i0] * (1 - frac) + input[i1] * frac;
-  }
-  return out;
+  return downsampleTo16kAntiAliased(input, srcRate, 16000);
 }
 
 export class Pcm16kRecorder {
@@ -109,6 +100,7 @@ export class Pcm16kRecorder {
   private ctx: AudioContext | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private processor: ScriptProcessorNode | null = null;
+  private silentGain: GainNode | null = null;
   private chunks: Float32Array[] = [];
   private sampleRate = 16000;
   private startedAt = 0;
@@ -149,7 +141,19 @@ export class Pcm16kRecorder {
       );
     }
 
-    const ctx = new AudioCtx();
+    let ctx: AudioContext;
+    try {
+      ctx = new AudioCtx({ sampleRate: 16000 });
+    } catch {
+      ctx = new AudioCtx();
+    }
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        // ignore resume errors
+      }
+    }
     this.ctx = ctx;
     this.sampleRate = ctx.sampleRate || 48000;
     this.chunks = [];
@@ -157,11 +161,14 @@ export class Pcm16kRecorder {
 
     const src = ctx.createMediaStreamSource(this.stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const silentGain = ctx.createGain();
+    silentGain.gain.value = 0;
     let lastLevel = 0;
 
     proc.onaudioprocess = (ev) => {
       const ch = ev.inputBuffer.getChannelData(0);
       this.chunks.push(new Float32Array(ch));
+      ev.outputBuffer.getChannelData(0).fill(0);
       let sum = 0;
       for (let i = 0; i < ch.length; i += 8) {
         sum += Math.abs(ch[i]);
@@ -170,9 +177,11 @@ export class Pcm16kRecorder {
     };
 
     src.connect(proc);
-    proc.connect(ctx.destination);
+    proc.connect(silentGain);
+    silentGain.connect(ctx.destination);
     this.source = src;
     this.processor = proc;
+    this.silentGain = silentGain;
 
     this.timerId = window.setInterval(() => {
       const sec = Math.floor((Date.now() - this.startedAt) / 1000);
@@ -208,6 +217,11 @@ export class Pcm16kRecorder {
       // ignore
     }
     try {
+      this.silentGain?.disconnect();
+    } catch {
+      // ignore
+    }
+    try {
       this.source?.disconnect();
     } catch {
       // ignore
@@ -217,6 +231,7 @@ export class Pcm16kRecorder {
     }
     this.stream?.getTracks().forEach((t) => t.stop());
     this.processor = null;
+    this.silentGain = null;
     this.source = null;
     this.ctx = null;
     this.stream = null;
@@ -347,8 +362,9 @@ export class WhisperDictationController {
         });
       } else if (type === "READY") {
         const readyModelId = String(data.modelId || this.state.modelId);
+        // Never clobber an active recording phase back to idle when background pre-warm finishes
         this.emit({
-          phase: "idle",
+          phase: this.state.phase === "recording" ? "recording" : "idle",
           readyModelId,
           progressPct: 100,
           progressFile: "",
@@ -443,6 +459,18 @@ export class WhisperDictationController {
     });
   }
 
+  private preloadBackground(modelId?: string): void {
+    const target = modelId || this.state.modelId;
+    if (this.state.readyModelId === target || this.loadResolvers.length > 0) return;
+    try {
+      const w = this.ensureWorker();
+      const mirror = resolveWhisperWorkerUrls();
+      w.postMessage({ type: "LOAD", modelId: target, ...mirror });
+    } catch {
+      // non-fatal — transcribePcm will trigger load if needed
+    }
+  }
+
   async startRecording(): Promise<void> {
     this.emit({ phase: "recording", audioLevel: 0, durationSec: 0, errorMsg: "" });
     try {
@@ -451,6 +479,8 @@ export class WhisperDictationController {
           this.emit({ audioLevel, durationSec });
         }
       });
+      // Pre-warm the ONNX WASM pipeline in the background while the user is speaking
+      this.preloadBackground(this.state.modelId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.emit({ phase: "error", errorMsg: msg });
@@ -512,6 +542,7 @@ export class WhisperDictationController {
       this.emit({ phase: "idle", audioLevel: 0 });
       return { text: "", elapsedMs: 0, speechDurationMs: 0 };
     }
+    audio = normalizeSpeechPcm(audio);
     const needDownload = this.state.readyModelId !== this.state.modelId;
     this.emit({
       phase: needDownload ? "loading" : "transcribing",
@@ -629,13 +660,27 @@ export class ChunkedPcm16kRecorder {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
+    let ctx: AudioContext;
+    try {
+      ctx = new AudioCtx({ sampleRate: 16000 });
+    } catch {
+      ctx = new AudioCtx();
+    }
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        // ignore resume errors
+      }
+    }
     this.ctx = ctx;
     this.sampleRate = ctx.sampleRate || 48000;
     this.chunks = [];
     this.startedAt = Date.now();
 
     const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const silentGain = ctx.createGain();
+    silentGain.gain.value = 0;
     const micSrc = ctx.createMediaStreamSource(micStream);
     micSrc.connect(proc);
     if (sysStream && sysStream.getAudioTracks().length > 0) {
@@ -647,11 +692,13 @@ export class ChunkedPcm16kRecorder {
     proc.onaudioprocess = (ev) => {
       const ch = ev.inputBuffer.getChannelData(0);
       this.chunks.push(new Float32Array(ch));
+      ev.outputBuffer.getChannelData(0).fill(0);
       let sum = 0;
       for (let i = 0; i < ch.length; i += 8) sum += Math.abs(ch[i]);
       lastLevel = Math.min(1, (sum / (ch.length / 8)) * 5.5);
     };
-    proc.connect(ctx.destination);
+    proc.connect(silentGain);
+    silentGain.connect(ctx.destination);
     this.processor = proc;
 
     const flush = () => {

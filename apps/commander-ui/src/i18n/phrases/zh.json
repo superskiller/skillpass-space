@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / 粘贴",
   "Vision model (e.g. qwen2.5vl:7b)": "视觉模型（例如 qwen2.5vl:7b）",
   "With bomb & traversal limits": "含压缩炸弹与路径遍历限制",
-  "Write .md / .anon.md to disk": "将 .md / .anon.md 写入磁盘"
+  "Write .md / .anon.md to disk": "将 .md / .anon.md 写入磁盘",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base（EU Cosmos 默认 · 精准 · ~75 MB）",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny（超轻量 · 英语推荐 · ~40 MB）"
 }

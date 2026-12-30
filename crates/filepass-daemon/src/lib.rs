@@ -2768,7 +2768,7 @@ fn default_whisper_lang() -> String {
     "hu".to_string()
 }
 fn default_whisper_model() -> String {
-    "Xenova/whisper-tiny".to_string()
+    "onnx-community/whisper-base".to_string()
 }
 fn default_stream_quality() -> String {
     "balanced".to_string()

@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / 붙여 넣기",
   "Vision model (e.g. qwen2.5vl:7b)": "비전 모델 (예: qwen2.5vl:7b)",
   "With bomb & traversal limits": "압축 폭탄 및 경로 순회 제한 포함",
-  "Write .md / .anon.md to disk": "디스크에 .md / .anon.md 저장"
+  "Write .md / .anon.md to disk": "디스크에 .md / .anon.md 저장",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (EU Cosmos 기본값 · 정확 · ~75 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (초경량 · 영어 권장 · ~40 MB)"
 }

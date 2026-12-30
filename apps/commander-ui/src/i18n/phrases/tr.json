@@ -7262,5 +7262,7 @@
   "URL / Paste": "URL / Yapıştır",
   "Vision model (e.g. qwen2.5vl:7b)": "Vision modeli (ör. qwen2.5vl:7b)",
   "With bomb & traversal limits": "ZIP bombası ve dizin aşımı sınırlarıyla",
-  "Write .md / .anon.md to disk": ".md / .anon.md dosyalarını diske yaz"
+  "Write .md / .anon.md to disk": ".md / .anon.md dosyalarını diske yaz",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (EU Cosmos varsayılanı · doğru · ~75 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (Ultra hafif · İngilizce için ideal · ~40 MB)"
 }

@@ -172,8 +172,8 @@
   box-sizing: border-box;
 }
 
-/* Textareas remain resizable and auto-height */
-:is(.suite-page, .superapp-view, .vault-view, .clippass-detail, .modal-box) textarea {
+/* Textareas remain resizable and auto-height (NotesPass modal editor manages its own full-height canvas) */
+:is(.suite-page, .superapp-view, .vault-view, .clippass-detail, .modal-box) textarea:not(.keep-modal-editor-textarea) {
   font-family: inherit;
   font-size: 13px;
   line-height: 1.45;

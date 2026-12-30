@@ -1,4 +1,5 @@
 import { env, pipeline } from "@huggingface/transformers";
+import { collapseRepetitionLoop } from "../utils/recordpassHelpers";
 
 // Ensure free, offline-cacheable CPU (WASM) execution inside Tauri/mobile WebViews
 const DEFAULT_EU_WASM_BASE = "https://models.skillpass.space/transformers/4.3.2/dist/";
@@ -187,21 +188,29 @@ self.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) => {
         msg.modelsRemoteHost,
         msg.offlineOnly
       );
+      const audioSec = msg.audio.length / 16000;
       const opts: Record<string, unknown> = {
         task: "transcribe",
-        chunk_length_s: 30,
-        stride_length_s: 5,
+        return_timestamps: false,
+        no_repeat_ngram_size: 4,
+        repetition_penalty: 1.15,
+        max_new_tokens: Math.min(256, Math.max(48, Math.ceil(audioSec * 12))),
       };
+      if (audioSec > 28) {
+        opts.chunk_length_s = 28;
+        opts.stride_length_s = 4;
+      }
       if (msg.language && msg.language !== "auto") {
         opts.language = msg.language;
       }
       const output = await transcriber(msg.audio, opts);
       const rawText = Array.isArray(output) ? output[0]?.text || "" : output?.text || "";
+      const cleaned = collapseRepetitionLoop(rawText.trim());
       const elapsedMs = Math.round(performance.now() - t0);
       self.postMessage({
         type: "RESULT",
         requestId: msg.requestId,
-        text: rawText.trim(),
+        text: cleaned,
         elapsedMs,
       });
     } catch (err) {

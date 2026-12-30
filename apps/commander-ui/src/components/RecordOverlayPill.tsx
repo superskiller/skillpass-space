@@ -5,6 +5,7 @@ import {
   captureSelectedTextAnywhere,
   hideRecordOverlay,
   pasteTextAnywhere,
+  takePendingRecordOverlayTrigger,
   type FocusedAppContextDto,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
@@ -34,7 +35,7 @@ export const RecordOverlayPill: React.FC = () => {
     focused_role: "",
   });
   const settingsRef = useRef({
-    model_id: "Xenova/whisper-tiny",
+    model_id: "onnx-community/whisper-base",
     language: "hungarian",
     restore_clipboard: true,
     sound_cues: true,
@@ -99,7 +100,7 @@ export const RecordOverlayPill: React.FC = () => {
     try {
       const st = await api.getRecordPassStatus();
       settingsRef.current = {
-        model_id: st.settings.model_id || "Xenova/whisper-tiny",
+        model_id: st.settings.model_id || "onnx-community/whisper-base",
         language: st.settings.language || "hungarian",
         restore_clipboard: st.settings.restore_clipboard,
         sound_cues: st.settings.sound_cues,
@@ -354,43 +355,69 @@ export const RecordOverlayPill: React.FC = () => {
 
   // Mount controller and Tauri overlay listener ONCE to prevent worker recreation/freezing
   useEffect(() => {
-    const ctrl = new WhisperDictationController("Xenova/whisper-tiny");
+    const ctrl = new WhisperDictationController("onnx-community/whisper-base");
     ctrlRef.current = ctrl;
     const unsub = ctrl.subscribe((s) => setDictState(s));
 
     let unlisten: (() => void) | null = null;
     let disposed = false;
+
+    const triggerInitial = () => {
+      if (disposed) return;
+      const params = new URLSearchParams(window.location.search);
+      const initialAction = params.get("action");
+      if (initialAction === "polish") {
+        void runQuickPolishRef.current(ctxRef.current);
+      } else if (initialAction === "dictate") {
+        void startDictationRef.current(ctxRef.current);
+      }
+    };
+
     if (window.__TAURI_INTERNALS__) {
-      import("@tauri-apps/api/event").then(({ listen }) => {
-        listen<{ mode: string; context: FocusedAppContextDto }>(
-          "recordpass-overlay-trigger",
-          (ev) => {
-            if (disposed) return;
-            const payload = ev.payload;
-            if (payload?.mode === "polish") {
-              void runQuickPolishRef.current(payload.context || ctxRef.current);
-            } else if (phaseRef.current === "recording") {
-              void stopAndFinalizeRef.current(false);
-            } else {
-              void startDictationRef.current(payload?.context || ctxRef.current);
+      import("@tauri-apps/api/event")
+        .then(({ listen }) =>
+          listen<{ mode: string; context: FocusedAppContextDto }>(
+            "recordpass-overlay-trigger",
+            (ev) => {
+              if (disposed) return;
+              const payload = ev.payload;
+              if (payload?.mode === "polish") {
+                void runQuickPolishRef.current(payload.context || ctxRef.current);
+              } else if (phaseRef.current === "recording") {
+                void stopAndFinalizeRef.current(false);
+              } else {
+                void startDictationRef.current(payload?.context || ctxRef.current);
+              }
             }
-          }
-        ).then((fn) => {
+          )
+        )
+        .then((fn) => {
           if (disposed) {
             fn();
-          } else {
-            unlisten = fn;
+            return;
           }
+          unlisten = fn;
+        })
+        .catch(() => {
+          // listener unavailable — fall back to pending trigger / URL param
+        })
+        .finally(() => {
+          if (disposed) return;
+          void takePendingRecordOverlayTrigger().then((pending) => {
+            if (disposed) return;
+            if (pending) {
+              if (pending.mode === "polish") {
+                void runQuickPolishRef.current(pending.context || ctxRef.current);
+              } else {
+                void startDictationRef.current(pending.context || ctxRef.current);
+              }
+            } else {
+              triggerInitial();
+            }
+          });
         });
-      });
-    }
-
-    const params = new URLSearchParams(window.location.search);
-    const initialAction = params.get("action");
-    if (initialAction === "polish") {
-      void runQuickPolishRef.current(ctxRef.current);
-    } else if (initialAction === "dictate") {
-      void startDictationRef.current(ctxRef.current);
+    } else {
+      triggerInitial();
     }
 
     return () => {
@@ -405,12 +432,33 @@ export const RecordOverlayPill: React.FC = () => {
   const level = dictState?.audioLevel || 0;
   const dur = dictState?.durationSec || 0;
   const isBusy = phase === "transcribing" || phase === "polishing";
-  const modelShort = settingsRef.current.model_id.split("/").pop() || "whisper-tiny";
+  const modelShort = settingsRef.current.model_id.split("/").pop() || "whisper-base";
 
   return (
     <div className="rp-pill-stage">
       <div className="rp-pill" role="dialog" aria-label={tr("RecordPass diktálás", "RecordPass dictation")}>
-        <span className={`rp-pill-dot${isBusy ? " is-busy" : phase === "done" ? " is-ok" : ""}`}>
+        <button
+          type="button"
+          className={`rp-pill-dot${isBusy ? " is-busy" : phase === "done" ? " is-ok" : ""}`}
+          disabled={isBusy}
+          onClick={() => {
+            if (phase === "recording") {
+              void stopAndFinalize(false);
+            } else if (!isBusy) {
+              void startDictation(ctxRef.current);
+            }
+          }}
+          title={
+            phase === "recording"
+              ? tr("Leállítás és beillesztés", "Stop & paste")
+              : tr("Diktálás indítása", "Start dictation")
+          }
+          aria-label={
+            phase === "recording"
+              ? tr("Leállítás és beillesztés", "Stop & paste")
+              : tr("Diktálás indítása", "Start dictation")
+          }
+        >
           {isBusy ? (
             <Loader2 size={14} className="spin" />
           ) : phase === "done" ? (
@@ -418,7 +466,7 @@ export const RecordOverlayPill: React.FC = () => {
           ) : (
             <Mic size={14} />
           )}
-        </span>
+        </button>
 
         {phase === "recording" && (
           <div className="rp-vu-wrap" aria-hidden="true">

@@ -1296,6 +1296,84 @@ describe("RecordPass CPU VAD & Helpers", () => {
     const tauriConf = fs.readFileSync(path.join(UI_ROOT, "src-tauri/tauri.conf.json"), "utf8");
     assert.ok(tauriConf.includes("script-src 'self' 'wasm-unsafe-eval' blob:"));
   });
+
+  test("downsampleTo16kAntiAliased preserves 1 kHz speech and attenuates 16 kHz alias", () => {
+    const srcRate = 48000;
+    const n = 4800; // 100 ms
+    const speech = new Float32Array(n);
+    const alias = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      speech[i] = Math.sin((2 * Math.PI * 1000 * i) / srcRate);
+      alias[i] = Math.sin((2 * Math.PI * 16000 * i) / srcRate);
+    }
+    const dsSpeech = recordpassHelpers.downsampleTo16kAntiAliased(speech, srcRate, 16000);
+    const dsAlias = recordpassHelpers.downsampleTo16kAntiAliased(alias, srcRate, 16000);
+    assert.equal(dsSpeech.length, 1600);
+    const rms = (arr) => {
+      let s = 0;
+      for (let i = 100; i < arr.length - 100; i++) s += arr[i] * arr[i];
+      return Math.sqrt(s / (arr.length - 200));
+    };
+    const rSpeech = rms(dsSpeech);
+    const rAlias = rms(dsAlias);
+    assert.ok(rSpeech > 0.65, `expected preserved 1kHz RMS > 0.65, got ${rSpeech}`);
+    assert.ok(rAlias < 0.25, `expected attenuated 16kHz alias RMS < 0.25, got ${rAlias}`);
+  });
+
+  test("normalizeSpeechPcm removes DC offset and scales quiet speech without boosting silence", () => {
+    const quiet = new Float32Array(1600);
+    for (let i = 0; i < quiet.length; i++) {
+      quiet[i] = 0.05 + 0.1 * Math.sin(i * 0.2);
+    }
+    const normQuiet = recordpassHelpers.normalizeSpeechPcm(quiet);
+    let mean = 0;
+    let peak = 0;
+    for (let i = 0; i < normQuiet.length; i++) {
+      mean += normQuiet[i];
+      peak = Math.max(peak, Math.abs(normQuiet[i]));
+    }
+    assert.ok(Math.abs(mean / normQuiet.length) < 0.005, "DC offset should be removed");
+    assert.ok(peak >= 0.58 && peak <= 0.72, `expected normalized peak ~0.6-0.7, got ${peak}`);
+
+    const silence = new Float32Array(1600).fill(0.001);
+    const normSil = recordpassHelpers.normalizeSpeechPcm(silence);
+    let silPeak = 0;
+    for (let i = 0; i < normSil.length; i++) silPeak = Math.max(silPeak, Math.abs(normSil[i]));
+    assert.ok(silPeak < 0.001, "silence should remain silent");
+  });
+
+  test("collapseRepetitionLoop removes Whisper Hungarian hallucination loops", () => {
+    const looped =
+      "Aki van, hogy a kivetván, hogy a kivetván, hogy a kivetván, hogy a kivetván,";
+    const cleaned = recordpassHelpers.collapseRepetitionLoop(looped);
+    assert.equal(cleaned, "Aki van, hogy a kivetván");
+    const normal = "Ma megbeszéljük a projekt ütemtervét és a költségvetést.";
+    assert.equal(recordpassHelpers.collapseRepetitionLoop(normal), normal);
+  });
+
+  test("record-overlay ACL, NotesPass textarea exclusion, and Whisper decoding params are wired", () => {
+    const cap = JSON.parse(
+      fs.readFileSync(path.join(UI_ROOT, "src-tauri/capabilities/default.json"), "utf8")
+    );
+    assert.ok(
+      Array.isArray(cap.windows) && cap.windows.includes("record-overlay"),
+      "capabilities/default.json must include record-overlay"
+    );
+    const dkCss = fs.readFileSync(path.join(UI_ROOT, "src/styles/design-kit.css"), "utf8");
+    const saCss = fs.readFileSync(path.join(UI_ROOT, "src/styles/superapp.css"), "utf8");
+    assert.ok(dkCss.includes("textarea:not(.keep-modal-editor-textarea)"));
+    assert.ok(saCss.includes(".modal-box textarea:not(.keep-modal-editor-textarea)"));
+
+    const workerSrc = fs.readFileSync(path.join(UI_ROOT, "src/workers/whisperWorker.ts"), "utf8");
+    for (const tok of [
+      "no_repeat_ngram_size",
+      "repetition_penalty",
+      "max_new_tokens",
+      "collapseRepetitionLoop",
+    ]) {
+      assert.ok(workerSrc.includes(tok), `missing ${tok} in whisperWorker.ts`);
+    }
+  });
 });
 
 describe("Governance Companion Separation (v2.59.1)", () => {

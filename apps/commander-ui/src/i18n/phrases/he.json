@@ -6647,5 +6647,7 @@
   "URL / Paste": "URL / הדבקה",
   "Vision model (e.g. qwen2.5vl:7b)": "מודל Vision (למשל qwen2.5vl:7b)",
   "With bomb & traversal limits": "עם מגבלות פצצת ZIP ו-traversal",
-  "Write .md / .anon.md to disk": "כתוב .md / .anon.md לדיסק"
+  "Write .md / .anon.md to disk": "כתוב .md / .anon.md לדיסק",
+  "Whisper Base (EU Cosmos default · accurate · ~75 MB)": "Whisper Base (ברירת מחדל EU Cosmos · מדויק · ~75 MB)",
+  "Whisper Tiny (Ultra-light · best for English · ~40 MB)": "Whisper Tiny (קל במיוחד · מומלץ לאנגלית · ~40 MB)"
 }

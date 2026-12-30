@@ -91,7 +91,7 @@ const CACHE_KEY_STATUS = "recordpass_status_v1";
 const CACHE_KEY_HISTORY = "recordpass_history_v1";
 
 const DEFAULT_SETTINGS: RecordPassSettingsDto = {
-  model_id: "Xenova/whisper-tiny",
+  model_id: "onnx-community/whisper-base",
   language: "hungarian",
   vad_enabled: true,
   vad_silence_threshold: 0.012,
@@ -150,7 +150,7 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
   const ctrlRef = useRef<WhisperDictationController | null>(null);
   const [dictState, setDictState] = useState<DictationState>({
     phase: "idle",
-    modelId: "Xenova/whisper-tiny",
+    modelId: "onnx-community/whisper-base",
     readyModelId: "",
     progressPct: 0,
     progressFile: "",
@@ -690,7 +690,7 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
           <div className="rp-stat-card accent-emerald">
             <div className="rp-stat-label">{tr("CPU modell", "CPU model")}</div>
             <div className="rp-stat-value" style={{ fontSize: 14 }}>
-              <KitTruncate text={settings.model_id.split("/").pop() || "whisper-tiny"} />
+              <KitTruncate text={settings.model_id.split("/").pop() || "whisper-base"} />
             </div>
             <div className="rp-stat-sub">
               {status
