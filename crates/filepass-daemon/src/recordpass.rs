@@ -57,6 +57,8 @@ pub struct RecordPassCpuStatusDto {
     pub ollama_running: bool,
     pub ollama_models: Vec<String>,
     pub recommended_qa_model: String,
+    pub cloud_asr_configured: bool,
+    pub cloud_asr_provider: String,
     pub settings: RecordPassSettingsDto,
     pub metrics: RecordPassMetricsDto,
     pub mcp_http_url: String,
@@ -341,8 +343,11 @@ pub(crate) async fn status_handler(State(state): State<AppState>) -> Response {
         let total_ram_mb = sys.total_memory() / (1024 * 1024);
         let available_ram_mb = sys.available_memory() / (1024 * 1024);
         let recommended_model_id = recommend_cpu_whisper_model(cpu_cores, total_ram_mb);
-        let settings = vault.get_recordpass_settings()?;
-        let cli_path = resolve_whisper_cli_path(&settings.whisper_cli_path);
+        let settings_raw = vault.get_recordpass_settings()?;
+        let cloud_asr_configured = !settings_raw.cloud_asr_provider.trim().is_empty()
+            && !settings_raw.cloud_asr_api_key.trim().is_empty();
+        let cloud_asr_provider = settings_raw.cloud_asr_provider.trim().to_lowercase();
+        let cli_path = resolve_whisper_cli_path(&settings_raw.whisper_cli_path);
         let has_whisper_cli = cli_path.is_some();
         let whisper_cli_path = cli_path
             .map(|p| p.to_string_lossy().into_owned())
@@ -351,6 +356,10 @@ pub(crate) async fn status_handler(State(state): State<AppState>) -> Response {
         let native_models_installed = list_installed_ggml_models(&models_dir);
         let has_ollama = ollama_running || probe_cli_exists("ollama");
         let metrics = vault.recordpass_metrics()?;
+        let mut settings = settings_raw;
+        if !settings.cloud_asr_api_key.is_empty() {
+            settings.cloud_asr_api_key = "__KEEP__".to_string();
+        }
         Ok(RecordPassCpuStatusDto {
             cpu_cores,
             total_ram_mb,
@@ -364,6 +373,8 @@ pub(crate) async fn status_handler(State(state): State<AppState>) -> Response {
             ollama_running,
             ollama_models,
             recommended_qa_model,
+            cloud_asr_configured,
+            cloud_asr_provider,
             settings,
             metrics,
             mcp_http_url: "http://127.0.0.1:47832/mcp".to_string(),
@@ -383,9 +394,19 @@ pub(crate) async fn save_settings_handler(
     Json(req): Json<RecordPassSettingsDto>,
 ) -> Response {
     let vault = state.vault.clone();
-    let req_copy = req.clone();
-    match tokio::task::spawn_blocking(move || vault.save_recordpass_settings(&req_copy)).await {
-        Ok(Ok(saved)) => {
+    let mut req_copy = req.clone();
+    match tokio::task::spawn_blocking(move || {
+        if req_copy.cloud_asr_api_key == "__KEEP__" {
+            let existing = vault.get_recordpass_settings().unwrap_or_default();
+            req_copy.cloud_asr_api_key = existing.cloud_asr_api_key;
+        }
+        req_copy.cloud_asr_provider = req_copy.cloud_asr_provider.trim().to_lowercase();
+        req_copy.cloud_asr_model = req_copy.cloud_asr_model.trim().to_string();
+        vault.save_recordpass_settings(&req_copy)
+    })
+    .await
+    {
+        Ok(Ok(mut saved)) => {
             record_audit_event(
                 &state,
                 "recordpass_settings_updated",
@@ -397,9 +418,15 @@ pub(crate) async fn save_settings_handler(
                     "capture_browser_url": saved.capture_browser_url,
                     "local_only_formatting": saved.local_only_formatting,
                     "retention_days": saved.retention_days,
+                    "cloud_asr_provider": saved.cloud_asr_provider,
+                    "cloud_asr_configured": !saved.cloud_asr_api_key.is_empty(),
+                    "macos_speech_allow_server": saved.macos_speech_allow_server,
                 }),
             )
             .await;
+            if !saved.cloud_asr_api_key.is_empty() {
+                saved.cloud_asr_api_key = "__KEEP__".to_string();
+            }
             Json(saved).into_response()
         }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
@@ -1602,6 +1629,331 @@ pub(crate) async fn install_native_engine_handler() -> Response {
     }
 }
 
+#[derive(Debug, Deserialize, Default)]
+pub struct CloudTranscribeReq {
+    #[serde(default)]
+    pub wav_base64: String,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub context_hint: Option<String>,
+}
+
+fn sanitize_cloud_model_name(raw: &str, fallback: &str) -> String {
+    let clean: String = raw
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        .take(64)
+        .collect::<String>()
+        .replace("..", "");
+    if clean.is_empty() || clean.starts_with('.') {
+        fallback.to_string()
+    } else {
+        clean
+    }
+}
+
+fn build_multipart_wav(
+    boundary: &str,
+    fields: &[(&str, &str)],
+    file_field: &str,
+    filename: &str,
+    wav_bytes: &[u8],
+) -> Vec<u8> {
+    let mut body = Vec::with_capacity(wav_bytes.len() + 512);
+    for (k, v) in fields {
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"{k}\"\r\n\r\n").as_bytes(),
+        );
+        body.extend_from_slice(v.as_bytes());
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(
+        format!(
+            "Content-Disposition: form-data; name=\"{file_field}\"; filename=\"{filename}\"\r\nContent-Type: audio/wav\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(wav_bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    body
+}
+
+pub(crate) async fn transcribe_cloud_handler(
+    State(state): State<AppState>,
+    Json(req): Json<CloudTranscribeReq>,
+) -> Response {
+    let t0 = std::time::Instant::now();
+    let wav_bytes = match base64::engine::general_purpose::STANDARD.decode(req.wav_base64.trim()) {
+        Ok(b) if !b.is_empty() && b.len() <= 24 * 1024 * 1024 => b,
+        _ => {
+            return Json(json!({
+                "ok": false,
+                "text": "",
+                "elapsed_ms": 0,
+                "engine": "cloud_byok",
+                "model": "",
+                "error": "Érvénytelen audio buffer méret."
+            }))
+            .into_response();
+        }
+    };
+
+    let vault = state.vault.clone();
+    let context_hint = req.context_hint.clone().unwrap_or_default();
+    let (settings, prompt_hint) = match tokio::task::spawn_blocking(move || {
+        let st = vault.get_recordpass_settings().unwrap_or_default();
+        let dict = vault.list_recordpass_dictionary("", false).unwrap_or_default();
+        let prompt = build_asr_initial_prompt(&dict, &context_hint);
+        (st, prompt)
+    })
+    .await
+    {
+        Ok(v) => v,
+        Err(e) => {
+            return api_err(StatusCode::INTERNAL_SERVER_ERROR, e);
+        }
+    };
+
+    let provider = req
+        .provider
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(settings.cloud_asr_provider.as_str())
+        .trim()
+        .to_lowercase();
+    let api_key = settings.cloud_asr_api_key.trim().to_string();
+    if provider.is_empty() || api_key.is_empty() {
+        return Json(json!({
+            "ok": false,
+            "text": "",
+            "elapsed_ms": 0,
+            "engine": "cloud_byok",
+            "model": provider,
+            "error": "Cloud Pro BYOK nincs konfigurálva (szolgáltató / API kulcs hiányzik)."
+        }))
+        .into_response();
+    }
+
+    let raw_model = req
+        .model
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(settings.cloud_asr_model.as_str());
+    let lang_iso = req.language.trim().to_lowercase();
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(25))
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return Json(json!({
+                "ok": false,
+                "text": "",
+                "elapsed_ms": t0.elapsed().as_millis() as u64,
+                "engine": "cloud_byok",
+                "model": provider,
+                "error": format!("HTTP client error: {e}")
+            }))
+            .into_response();
+        }
+    };
+
+    let boundary = format!(
+        "----SkillPassRP{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let (model_used, resp_res) = match provider.as_str() {
+        "groq" => {
+            let model = sanitize_cloud_model_name(raw_model, "whisper-large-v3-turbo");
+            let mut fields: Vec<(&str, &str)> = vec![
+                ("model", model.as_str()),
+                ("response_format", "json"),
+                ("temperature", "0"),
+            ];
+            if !lang_iso.is_empty() && lang_iso != "auto" {
+                fields.push(("language", lang_iso.as_str()));
+            }
+            if !prompt_hint.is_empty() {
+                fields.push(("prompt", prompt_hint.as_str()));
+            }
+            let body = build_multipart_wav(&boundary, &fields, "file", "dictation.wav", &wav_bytes);
+            let r = client
+                .post("https://api.groq.com/openai/v1/audio/transcriptions")
+                .header("Authorization", format!("Bearer {api_key}"))
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(body)
+                .send()
+                .await;
+            (format!("groq:{model}"), r)
+        }
+        "openai" => {
+            let model = sanitize_cloud_model_name(raw_model, "gpt-4o-transcribe");
+            let mut fields: Vec<(&str, &str)> = vec![
+                ("model", model.as_str()),
+                ("response_format", "json"),
+                ("temperature", "0"),
+            ];
+            if !lang_iso.is_empty() && lang_iso != "auto" {
+                fields.push(("language", lang_iso.as_str()));
+            }
+            if !prompt_hint.is_empty() {
+                fields.push(("prompt", prompt_hint.as_str()));
+            }
+            let body = build_multipart_wav(&boundary, &fields, "file", "dictation.wav", &wav_bytes);
+            let r = client
+                .post("https://api.openai.com/openai/v1/audio/transcriptions")
+                .header("Authorization", format!("Bearer {api_key}"))
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(body)
+                .send()
+                .await;
+            (format!("openai:{model}"), r)
+        }
+        "elevenlabs" => {
+            let model = sanitize_cloud_model_name(raw_model, "scribe_v1");
+            let mut fields: Vec<(&str, &str)> = vec![("model_id", model.as_str())];
+            if !lang_iso.is_empty() && lang_iso != "auto" {
+                fields.push(("language_code", lang_iso.as_str()));
+            }
+            let body = build_multipart_wav(&boundary, &fields, "file", "dictation.wav", &wav_bytes);
+            let r = client
+                .post("https://api.elevenlabs.io/v1/speech-to-text")
+                .header("xi-api-key", api_key)
+                .header(
+                    "Content-Type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(body)
+                .send()
+                .await;
+            (format!("elevenlabs:{model}"), r)
+        }
+        "gemini" => {
+            let model = sanitize_cloud_model_name(raw_model, "gemini-2.5-flash");
+            let lang_label = if !lang_iso.is_empty() && lang_iso != "auto" {
+                lang_iso.as_str()
+            } else {
+                "the spoken language"
+            };
+            let hint_line = if prompt_hint.is_empty() {
+                String::new()
+            } else {
+                format!(" Vocabulary/context hints: {prompt_hint}.")
+            };
+            let instruction = format!(
+                "Transcribe the spoken audio verbatim in {lang_label} with accurate punctuation, capitalization, and diacritics.{hint_line} Output ONLY the transcript text with no explanations or quotes."
+            );
+            let url = format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            );
+            let payload = serde_json::to_vec(&json!({
+                "contents": [{
+                    "parts": [
+                        { "text": instruction },
+                        { "inline_data": { "mime_type": "audio/wav", "data": req.wav_base64.trim() } }
+                    ]
+                }],
+                "generationConfig": { "temperature": 0.0 }
+            }))
+            .unwrap_or_default();
+            let r = client
+                .post(url)
+                .header("x-goog-api-key", api_key)
+                .header("content-type", "application/json")
+                .body(payload)
+                .send()
+                .await;
+            (format!("gemini:{model}"), r)
+        }
+        other => {
+            return Json(json!({
+                "ok": false,
+                "text": "",
+                "elapsed_ms": 0,
+                "engine": "cloud_byok",
+                "model": other,
+                "error": format!("Nem támogatott Cloud ASR szolgáltató: {other}")
+            }))
+            .into_response();
+        }
+    };
+
+    let elapsed_ms = t0.elapsed().as_millis() as u64;
+    let resp = match resp_res {
+        Ok(r) => r,
+        Err(e) => {
+            return Json(json!({
+                "ok": false,
+                "text": "",
+                "elapsed_ms": elapsed_ms,
+                "engine": "cloud_byok",
+                "model": model_used,
+                "error": format!("Hálózati hiba: {e}")
+            }))
+            .into_response();
+        }
+    };
+    let status = resp.status();
+    let body_bytes = resp.bytes().await.unwrap_or_default();
+    if !status.is_success() {
+        let snippet = String::from_utf8_lossy(&body_bytes)
+            .chars()
+            .take(180)
+            .collect::<String>();
+        return Json(json!({
+            "ok": false,
+            "text": "",
+            "elapsed_ms": elapsed_ms,
+            "engine": "cloud_byok",
+            "model": model_used,
+            "error": format!("HTTP {status}: {snippet}")
+        }))
+        .into_response();
+    }
+    let parsed: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap_or_default();
+    let raw_text = if provider == "gemini" {
+        parsed
+            .pointer("/candidates/0/content/parts/0/text")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    } else {
+        parsed
+            .get("text")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let text = strip_whisper_artifacts(&raw_text);
+    Json(json!({
+        "ok": true,
+        "text": text,
+        "elapsed_ms": elapsed_ms,
+        "engine": "cloud_byok",
+        "model": model_used,
+        "error": null
+    }))
+    .into_response()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1615,5 +1967,27 @@ mod tests {
             pick_recommended_qa_model(&["llama3:8b".into(), "qwen2.5:3b".into()]),
             "qwen2.5:3b"
         );
+    }
+
+    #[test]
+    fn cloud_multipart_and_model_sanitizer_work() {
+        assert_eq!(
+            sanitize_cloud_model_name("../bad model?x=1", "whisper-large-v3-turbo"),
+            "badmodelx1"
+        );
+        assert_eq!(sanitize_cloud_model_name("   ", "scribe_v1"), "scribe_v1");
+        let body = build_multipart_wav(
+            "BND123",
+            &[("model", "whisper-large-v3-turbo"), ("language", "hu")],
+            "file",
+            "dictation.wav",
+            b"RIFFWAVE",
+        );
+        let s = String::from_utf8_lossy(&body);
+        assert!(s.contains("--BND123\r\n"));
+        assert!(s.contains("name=\"model\"\r\n\r\nwhisper-large-v3-turbo"));
+        assert!(s.contains("name=\"file\"; filename=\"dictation.wav\""));
+        assert!(s.contains("RIFFWAVE"));
+        assert!(s.ends_with("--BND123--\r\n"));
     }
 }

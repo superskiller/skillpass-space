@@ -8,13 +8,15 @@ export interface VadTrimResult {
 }
 
 /**
- * Pure CPU-friendly energy VAD + leading/trailing silence trimmer (16 kHz mono PCM).
- * Keeps 200 ms safety padding on both ends so first/last syllables are never clipped.
+ * Adaptive CPU-friendly energy VAD + leading/trailing silence trimmer (16 kHz mono PCM).
+ * Computes peak RMS first, adapts threshold for quiet mics, keeps 280 ms padding on both
+ * ends, and optionally keeps the full recording instead of dropping quiet user speech.
  */
 export function trimSilenceAndDetectSpeech(
   pcm: Float32Array,
-  threshold = 0.012,
-  sampleRate = 16000
+  threshold = 0.004,
+  sampleRate = 16000,
+  opts?: { allowQuietFallback?: boolean }
 ): VadTrimResult {
   if (!pcm || pcm.length === 0) {
     return {
@@ -27,13 +29,11 @@ export function trimSilenceAndDetectSpeech(
     };
   }
   const winSize = Math.max(160, Math.round(sampleRate * 0.02)); // 20 ms frames
-  const padSamples = Math.round(sampleRate * 0.2); // 200 ms padding
+  const padSamples = Math.round(sampleRate * 0.28); // 280 ms padding
   const numFrames = Math.ceil(pcm.length / winSize);
+  const frameRms = new Float32Array(numFrames);
 
-  let firstActive = -1;
-  let lastActive = -1;
   let peakRms = 0;
-
   for (let f = 0; f < numFrames; f++) {
     const start = f * winSize;
     const end = Math.min(pcm.length, start + winSize);
@@ -42,14 +42,43 @@ export function trimSilenceAndDetectSpeech(
       sumSq += pcm[i] * pcm[i];
     }
     const rms = Math.sqrt(sumSq / Math.max(1, end - start));
+    frameRms[f] = rms;
     if (rms > peakRms) peakRms = rms;
-    if (rms >= threshold) {
+  }
+
+  // Truly dead/muted microphone — no usable signal
+  if (peakRms < 0.0006) {
+    return {
+      audio: new Float32Array(0),
+      hasSpeech: false,
+      speechDurationMs: 0,
+      trimmedLeadMs: 0,
+      trimmedTrailMs: 0,
+      peakRms,
+    };
+  }
+
+  const effThreshold = Math.max(0.0015, Math.min(threshold, peakRms * 0.14));
+  let firstActive = -1;
+  let lastActive = -1;
+  for (let f = 0; f < numFrames; f++) {
+    if (frameRms[f] >= effThreshold) {
       if (firstActive === -1) firstActive = f;
       lastActive = f;
     }
   }
 
   if (firstActive === -1 || lastActive === -1) {
+    if (opts?.allowQuietFallback !== false && pcm.length >= Math.round(sampleRate * 0.35)) {
+      return {
+        audio: pcm,
+        hasSpeech: true,
+        speechDurationMs: Math.round((pcm.length / sampleRate) * 1000),
+        trimmedLeadMs: 0,
+        trimmedTrailMs: 0,
+        peakRms,
+      };
+    }
     return {
       audio: new Float32Array(0),
       hasSpeech: false,
@@ -183,8 +212,9 @@ export function downsampleTo16kAntiAliased(
 }
 
 /**
- * Removes DC offset and gently normalizes quiet speech toward 0.7 peak (max 6x gain).
- * Leaves silence untouched so noise floor is never boosted into Whisper hallucinations.
+ * Removes DC offset and normalizes quiet speech toward 0.88 peak (max 24x gain)
+ * with gentle soft saturation above 0.92 so peaks never clip harshly.
+ * Leaves dead silence (< 0.0008 peak) untouched.
  */
 export function normalizeSpeechPcm(pcm: Float32Array): Float32Array {
   if (!pcm || pcm.length === 0) return pcm;
@@ -199,14 +229,20 @@ export function normalizeSpeechPcm(pcm: Float32Array): Float32Array {
   }
 
   let gain = 1;
-  if (peak > 0.004 && peak < 0.55) {
-    gain = Math.min(6, 0.7 / peak);
+  if (peak >= 0.0008 && peak < 0.72) {
+    gain = Math.min(24, 0.88 / peak);
   }
 
   const out = new Float32Array(pcm.length);
   for (let i = 0; i < pcm.length; i++) {
     const v = (pcm[i] - mean) * gain;
-    out[i] = v > 1 ? 1 : v < -1 ? -1 : v;
+    if (v > 0.92) {
+      out[i] = 0.92 + 0.08 * Math.tanh((v - 0.92) / 0.08);
+    } else if (v < -0.92) {
+      out[i] = -0.92 - 0.08 * Math.tanh((-v - 0.92) / 0.08);
+    } else {
+      out[i] = v;
+    }
   }
   return out;
 }
@@ -386,6 +422,46 @@ export function encodePcm16kToWavBase64(pcm: Float32Array, sampleRate = 16000): 
     return btoa(binary);
   }
   return Buffer.from(bytes).toString("base64");
+}
+
+/**
+ * Decodes a base64-encoded 44-byte RIFF PCM16 mono WAV back into Float32Array [-1, 1].
+ */
+export function decodeWavBase64ToPcm16k(wavBase64: string): Float32Array {
+  if (!wavBase64) return new Float32Array(0);
+  let bytes: Uint8Array;
+  if (typeof atob === "function") {
+    const bin = atob(wavBase64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } else {
+    bytes = new Uint8Array(Buffer.from(wavBase64, "base64"));
+  }
+  if (bytes.length <= 44) return new Float32Array(0);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let dataOffset = 44;
+  let dataLen = bytes.length - 44;
+  // Scan chunks safely in case extra metadata precedes `data`
+  if (bytes.length >= 12 && view.getUint32(0, false) === 0x52494646) {
+    let pos = 12;
+    while (pos + 8 <= bytes.length) {
+      const id = view.getUint32(pos, false);
+      const sz = view.getUint32(pos + 4, true);
+      if (id === 0x64617461) {
+        dataOffset = pos + 8;
+        dataLen = Math.min(sz, bytes.length - dataOffset);
+        break;
+      }
+      pos += 8 + sz + (sz % 2);
+    }
+  }
+  const count = Math.floor(dataLen / 2);
+  const out = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const sample = view.getInt16(dataOffset + i * 2, true);
+    out[i] = sample < 0 ? sample / 0x8000 : sample / 0x7fff;
+  }
+  return out;
 }
 
 /**

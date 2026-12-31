@@ -47,7 +47,7 @@ export const RecordOverlayPill: React.FC = () => {
     sound_cues: true,
     auto_paste: true,
     vad_enabled: true,
-    vad_silence_threshold: 0.012,
+    vad_silence_threshold: 0.004,
     idle_unload_sec: 300,
     ollama_model: "",
     local_only_formatting: true,
@@ -56,6 +56,12 @@ export const RecordOverlayPill: React.FC = () => {
     has_whisper_cli: false,
     native_models_installed: [] as string[],
     dictionary_hints: [] as string[],
+    preferred_mic: "",
+    use_native_mac_audio: true,
+    macos_speech_allow_server: false,
+    cloud_asr_provider: "",
+    cloud_asr_model: "",
+    cloud_asr_configured: false,
   });
 
   const [phase, setPhase] = useState<OverlayPhase>("idle");
@@ -121,7 +127,7 @@ export const RecordOverlayPill: React.FC = () => {
         sound_cues: st.settings.sound_cues,
         auto_paste: st.settings.auto_paste,
         vad_enabled: st.settings.vad_enabled,
-        vad_silence_threshold: st.settings.vad_silence_threshold || 0.012,
+        vad_silence_threshold: st.settings.vad_silence_threshold || 0.004,
         idle_unload_sec: st.settings.idle_unload_sec || 300,
         ollama_model: st.settings.ollama_model || "",
         local_only_formatting: st.settings.local_only_formatting,
@@ -134,6 +140,12 @@ export const RecordOverlayPill: React.FC = () => {
           .filter((d) => !d.is_deleted && d.replacement.trim())
           .slice(0, 30)
           .map((d) => d.replacement.trim()),
+        preferred_mic: st.settings.preferred_mic || "",
+        use_native_mac_audio: st.settings.use_native_mac_audio !== false,
+        macos_speech_allow_server: Boolean(st.settings.macos_speech_allow_server),
+        cloud_asr_provider: st.cloud_asr_provider || st.settings.cloud_asr_provider || "",
+        cloud_asr_model: st.settings.cloud_asr_model || "",
+        cloud_asr_configured: Boolean(st.cloud_asr_configured),
       };
       if (ctrlRef.current) {
         ctrlRef.current.setModel(settingsRef.current.model_id);
@@ -143,13 +155,21 @@ export const RecordOverlayPill: React.FC = () => {
           vadThreshold: settingsRef.current.vad_silence_threshold,
         });
       }
+      const hasCloud =
+        settingsRef.current.cloud_asr_configured &&
+        Boolean(settingsRef.current.cloud_asr_provider);
       const wantNative = settingsRef.current.asr_engine === "whisper_cli";
       const hasNative =
         settingsRef.current.has_whisper_cli &&
         settingsRef.current.native_models_installed.includes(
           settingsRef.current.native_whisper_model
         );
-      if (wantNative || (settingsRef.current.asr_engine === "auto" && hasNative)) {
+      if (hasCloud && (settingsRef.current.asr_engine === "auto" || settingsRef.current.asr_engine === "cloud_byok")) {
+        const p = settingsRef.current.cloud_asr_provider;
+        setEngineBadge(
+          p === "groq" ? "Groq" : p === "openai" ? "OpenAI" : p === "gemini" ? "Gemini" : p === "elevenlabs" ? "ElevenLabs" : "Cloud Pro"
+        );
+      } else if (wantNative || (settingsRef.current.asr_engine === "auto" && hasNative)) {
         setEngineBadge("whisper.cpp");
       } else {
         setEngineBadge(
@@ -195,8 +215,14 @@ export const RecordOverlayPill: React.FC = () => {
       try {
         setPhase("recording");
         setStatusText(trRef.current("Figyelek…", "Listening…"));
-        if (settingsRef.current.sound_cues) playRecordCue("start");
-        await ctrl.startRecording();
+        if (settingsRef.current.sound_cues) {
+          playRecordCue("start");
+          await new Promise((r) => window.setTimeout(r, 140));
+        }
+        await ctrl.startRecording({
+          preferredDeviceId: settingsRef.current.preferred_mic || undefined,
+          useNativeMacAudio: settingsRef.current.use_native_mac_audio,
+        });
       } catch (e) {
         if (settingsRef.current.sound_cues) playRecordCue("error");
         setPhase("error");
@@ -217,14 +243,19 @@ export const RecordOverlayPill: React.FC = () => {
       setPhase("transcribing");
       setStatusText(trRef.current("Átírás CPU-val…", "Transcribing on CPU…"));
       try {
-        const pcm = ctrl.stopAndCollectPcm();
+        const cap = await ctrl.stopAndCollectAudio();
         const hyb = await transcribePcmHybrid({
-          pcm,
+          pcm: cap.pcm,
+          wavBase64: cap.wavBase64,
           language: settingsRef.current.language,
           asrEngine: settingsRef.current.asr_engine,
           nativeWhisperModel: settingsRef.current.native_whisper_model,
           hasWhisperCli: settingsRef.current.has_whisper_cli,
           nativeModelsInstalled: settingsRef.current.native_models_installed,
+          cloudAsrProvider: settingsRef.current.cloud_asr_provider,
+          cloudAsrModel: settingsRef.current.cloud_asr_model,
+          cloudAsrConfigured: settingsRef.current.cloud_asr_configured,
+          macosSpeechAllowServer: settingsRef.current.macos_speech_allow_server,
           dictionaryHints: settingsRef.current.dictionary_hints,
           contextHint: ctxRef.current.in_app_context_hint || "",
           controller: ctrl,
@@ -232,7 +263,12 @@ export const RecordOverlayPill: React.FC = () => {
           vadThreshold: settingsRef.current.vad_silence_threshold,
         });
         const { text, elapsedMs } = hyb;
-        if (hyb.engineUsed === "macos_speech") {
+        if (hyb.engineUsed === "cloud_byok") {
+          const p = settingsRef.current.cloud_asr_provider;
+          setEngineBadge(
+            p === "groq" ? "Groq" : p === "openai" ? "OpenAI" : p === "gemini" ? "Gemini" : p === "elevenlabs" ? "ElevenLabs" : "Cloud Pro"
+          );
+        } else if (hyb.engineUsed === "macos_speech") {
           setEngineBadge("Apple Speech");
         } else if (hyb.engineUsed === "whisper_cli") {
           setEngineBadge("whisper.cpp");
@@ -243,9 +279,13 @@ export const RecordOverlayPill: React.FC = () => {
         }
         if (!text.trim()) {
           setPhase("done");
-          setStatusText(trRef.current("Nem hallottam beszédet", "No speech detected"));
+          setStatusText(
+            hyb.emptyReason === "mic_silent"
+              ? trRef.current("Mikrofon néma", "Microphone silent")
+              : trRef.current("Üres átírás", "Empty transcript")
+          );
           busyRef.current = false;
-          hideSoon(1100);
+          hideSoon(1300);
           return;
         }
         const saved = await api.createRecordPassHistory({

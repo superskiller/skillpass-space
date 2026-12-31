@@ -28,7 +28,7 @@ fn default_language() -> String {
 }
 
 fn default_vad_threshold() -> f64 {
-    0.012
+    0.004
 }
 
 fn default_idle_unload_sec() -> u64 {
@@ -166,6 +166,16 @@ pub struct RecordPassSettingsDto {
     pub auto_qa_polish: bool,
     #[serde(default)]
     pub qa_ollama_model: String,
+    #[serde(default)]
+    pub macos_speech_allow_server: bool,
+    #[serde(default)]
+    pub cloud_asr_provider: String,
+    #[serde(default)]
+    pub cloud_asr_model: String,
+    #[serde(default)]
+    pub cloud_asr_api_key: String,
+    #[serde(default = "default_true")]
+    pub use_native_mac_audio: bool,
 }
 
 impl Default for RecordPassSettingsDto {
@@ -195,6 +205,11 @@ impl Default for RecordPassSettingsDto {
             whisper_cli_path: String::new(),
             auto_qa_polish: true,
             qa_ollama_model: String::new(),
+            macos_speech_allow_server: false,
+            cloud_asr_provider: String::new(),
+            cloud_asr_model: String::new(),
+            cloud_asr_api_key: String::new(),
+            use_native_mac_audio: true,
         }
     }
 }
@@ -1417,6 +1432,33 @@ impl VaultManager {
                 params![now],
             )?;
         }
+        // One-time lowering of overly aggressive legacy VAD threshold (0.012 -> 0.004)
+        let vad_migrated: Option<String> = conn
+            .query_row(
+                "SELECT id FROM recordpass_settings WHERE id = 'migration_vad_v2610'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if vad_migrated.is_none() {
+            let now = rp_now_ms();
+            if settings.vad_silence_threshold > 0.01 {
+                settings.vad_silence_threshold = 0.004;
+                let json = serde_json::to_string(&settings).context("serialize recordpass settings")?;
+                conn.execute(
+                    "INSERT INTO recordpass_settings (id, payload_json, updated_at_ms)
+                     VALUES ('default', ?1, ?2)
+                     ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at_ms = excluded.updated_at_ms",
+                    params![json, now],
+                )?;
+            }
+            conn.execute(
+                "INSERT INTO recordpass_settings (id, payload_json, updated_at_ms)
+                 VALUES ('migration_vad_v2610', '{\"migrated\":true}', ?1)
+                 ON CONFLICT(id) DO NOTHING",
+                params![now],
+            )?;
+        }
         Ok(settings)
     }
 
@@ -2594,9 +2636,11 @@ impl VaultManager {
     }
 
     pub fn export_recordpass_all(&self) -> Result<RecordPassExportDto> {
+        let mut settings = self.get_recordpass_settings()?;
+        settings.cloud_asr_api_key.clear();
         Ok(RecordPassExportDto {
             exported_at_ms: rp_now_ms(),
-            settings: self.get_recordpass_settings()?,
+            settings,
             history: self.list_recordpass_history("", 500)?,
             polish: self.list_recordpass_polish(200)?,
             dictionary: self.list_recordpass_dictionary("", true)?,
@@ -2800,6 +2844,24 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn v2610_settings_defaults_and_export_redaction_work() {
+        let dir = std::env::temp_dir().join(format!("rp_v2610_{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let vault = VaultManager::open(dir.clone()).unwrap();
+        let mut st = vault.get_recordpass_settings().unwrap();
+        assert!((st.vad_silence_threshold - 0.004).abs() < 1e-6);
+        assert!(!st.macos_speech_allow_server);
+        assert!(st.use_native_mac_audio);
+        st.cloud_asr_provider = "groq".into();
+        st.cloud_asr_api_key = "gsk_super_secret_test".into();
+        vault.save_recordpass_settings(&st).unwrap();
+        let exp = vault.export_recordpass_all().unwrap();
+        assert!(exp.settings.cloud_asr_api_key.is_empty());
+        assert_eq!(exp.settings.cloud_asr_provider, "groq");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

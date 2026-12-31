@@ -1915,6 +1915,10 @@
     "Aktív AI Agentek",
     "TalkPass & AI"
   ],
+  "Active ASR engine": [
+    "Aktív ASR motor",
+    "Core UI"
+  ],
   "Active config promoted": [
     "Aktív konfiguráció frissítve",
     "Core UI"
@@ -3199,6 +3203,10 @@
     "API Kulcs Fejléc neve",
     "Core UI"
   ],
+  "API key saved (enter new key)": [
+    "API kulcs elmentve (új kulcs beírása)",
+    "Core UI"
+  ],
   "API Key Value": [
     "API Kulcs értéke",
     "Core UI"
@@ -3283,8 +3291,12 @@
     "Apple Silicon",
     "AgentPass"
   ],
-  "Apple Speech (macOS on-device)": [
-    "Apple Speech (macOS on-device)",
+  "Apple Speech (macOS)": [
+    "Apple Speech (macOS)",
+    "Core UI"
+  ],
+  "Apple system dictation (online fallback)": [
+    "Apple rendszer-diktálás (online fallback)",
     "Core UI"
   ],
   "Applies across allowed machines": [
@@ -4479,6 +4491,10 @@
     "BYO CLI Fiókhigiénia nyilatkozat",
     "Core UI"
   ],
+  "BYOK Cloud HD": [
+    "BYOK felhős HD",
+    "Core UI"
+  ],
   "Bypass queue and start immediately in parallel": [
     "Várólista megkerülése és azonnali párhuzamos indítás",
     "Core UI"
@@ -4955,6 +4971,10 @@
     "Szűrők törlése",
     "Core UI"
   ],
+  "Clear key": [
+    "Kulcs törlése",
+    "Core UI"
+  ],
   "Clear search": [
     "Keresés törlése",
     "ContactsPass"
@@ -5331,9 +5351,21 @@
     "Felhő útvonal hozzáadva a projekthez!",
     "CloudPass"
   ],
+  "Cloud Pro (BYOK)": [
+    "Felhős Pro (BYOK)",
+    "Core UI"
+  ],
+  "Cloud Pro ASR (BYOK — Opt-in)": [
+    "Felhős Pro ASR (BYOK — Opt-in)",
+    "Core UI"
+  ],
   "Cloud Profile": [
     "Felhő profil",
     "SpaceDeck & Store"
+  ],
+  "Cloud provider": [
+    "Felhős szolgáltató",
+    "Core UI"
   ],
   "Cloud Saved Transfer Snapshots ({0})": [
     "Felhőben & lokális profilban tárolt átviteli csomagok ({0})",
@@ -6519,10 +6551,6 @@
     "CPU terhelés",
     "Core UI"
   ],
-  "CPU model": [
-    "CPU modell",
-    "Core UI"
-  ],
   "CPU model preloaded!": [
     "CPU modell előtöltve!",
     "Core UI"
@@ -7279,6 +7307,10 @@
     "Alapértelmezett gép típus",
     "Settings & Auth"
   ],
+  "Default microphone": [
+    "Alapértelmezett mikrofon",
+    "Core UI"
+  ],
   "default model": [
     "alapmodell",
     "ContactsPass"
@@ -7870,6 +7902,10 @@
   "Disabled": [
     "Tiltva",
     "ContactsPass"
+  ],
+  "Disabled (100% local)": [
+    "Kikapcsolva (100% helyi)",
+    "Core UI"
   ],
   "Disabled (Default)": [
     "Kikapcsolva (Alapértelmezett)",
@@ -8866,6 +8902,10 @@
   "Enable anti-exfiltration protection so learning DBs can only be queried via AI inference without raw export.": [
     "Kapcsold be az adatszivárgás-védelmet, hogy a tanuló adatbázist csak AI inference kérdezhesse, de nyersen ne lehessen ellopni/exportálni.",
     "Settings & Auth"
+  ],
+  "Enable Apple Dictation": [
+    "Apple Diktálás bekapcsolása",
+    "Core UI"
   ],
   "Enable automated email reminders": [
     "Automatikus e-mail emlékeztető engedélyezése",
@@ -10290,6 +10330,10 @@
   "for": [
     "a",
     "RemotePass"
+  ],
+  "For accurate Hungarian transcription, switch to native Metal/AVX2 (large-v3-turbo), Apple Dictation, or your own Cloud Pro key.": [
+    "Pontos magyar felismeréshez válts natív Metal/AVX2 motorra (large-v3-turbo), Apple Diktálásra vagy saját kulcsos Felhős Pro motorra.",
+    "Core UI"
   ],
   "For confidential, internal, and public data — strictly on organization or partner nodes covered by a signed DPA and Zero-Trust tunnel.": [
     "Confidential, internal és public adatokhoz — kizárólag érvényes adatfeldolgozói szerződéssel (DPA) és Zero-Trust alagúttal védett szervezeti/partner csomóponton.",
@@ -11899,6 +11943,10 @@
     "Telepítés helyi tesztre",
     "SpaceDeck & Store"
   ],
+  "Install Hungarian HD engine": [
+    "Magyar HD motor telepítése",
+    "Core UI"
+  ],
   "Install new version now ({0})": [
     "Új verzió telepítése most ({0})",
     "Settings & Auth"
@@ -13371,6 +13419,10 @@
     "Alacsony RAM",
     "Core UI"
   ],
+  "Low-accuracy fallback mode (whisper-base WASM)": [
+    "Alacsony pontosságú tartalék mód (whisper-base WASM)",
+    "Core UI"
+  ],
   "Low-resource CPU dictation anywhere, text Polish, dictionary, meeting recorder & local MCP": [
     "Alacsony erőforrású CPU diktálás bárhol, szöveg Polish, szótár, meeting rögzítő & lokális MCP",
     "Core UI"
@@ -14039,6 +14091,10 @@
     "Mikrofon & AX",
     "Core UI"
   ],
+  "Microphone": [
+    "Mikrofon",
+    "Core UI"
+  ],
   "Microphone ({0})": [
     "Mikrofon ({0})",
     "Core UI"
@@ -14057,6 +14113,10 @@
   ],
   "Microphone settings": [
     "Mikrofon beállítások",
+    "Core UI"
+  ],
+  "Microphone signal was silent — check selected microphone and OS permissions.": [
+    "A mikrofon nem adott hangjelet — ellenőrizd a mikrofonválasztást és a rendszerengedélyt.",
     "Core UI"
   ],
   "Microphone:": [
@@ -14158,6 +14218,10 @@
   "Model": [
     "Modell",
     "AgentPass"
+  ],
+  "Model (optional)": [
+    "Modell (opcionális)",
+    "Core UI"
   ],
   "Model Cache": [
     "Modell cache",
@@ -14538,6 +14602,10 @@
   "Name*": [
     "Név*",
     "SpaceHub"
+  ],
+  "Native macOS CoreAudio capture": [
+    "Natív macOS CoreAudio rögzítés",
+    "Core UI"
   ],
   "Native model downloaded!": [
     "Natív modell letöltve!",
@@ -15635,10 +15703,6 @@
     "Nincs kiválasztott forrás — kattints a „+ Forrás hozzáadása” gombra, vagy küldj ide fájlokat jobbklikkel!",
     "Core UI"
   ],
-  "No speech detected (VAD).": [
-    "Nem volt felismerhető beszéd (VAD).",
-    "Core UI"
-  ],
   "No speech detected.": [
     "Nem volt felismerhető beszéd a felvételben.",
     "TalkPass & AI"
@@ -16015,6 +16079,10 @@
     "Kikapcsolva (nem kerül fel)",
     "DrivePass"
   ],
+  "Off by default · Sends audio only with your own API key": [
+    "Alapból kikapcsolva · Csak saját API kulccsal küld hangot",
+    "Core UI"
+  ],
   "OFF by default for privacy.": [
     "Alapértelmezetten KI a magánszféra védelméért.",
     "Core UI"
@@ -16085,10 +16153,6 @@
   ],
   "Offline File Converter": [
     "Offline fájlátalakítás",
-    "Core UI"
-  ],
-  "Offline pack missing ({0})": [
-    "Offline csomag hiányzik ({0})",
     "Core UI"
   ],
   "Offline PDF Signature Verifier": [
@@ -16178,6 +16242,10 @@
   "On-Demand Modular Ecosystem": [
     "Igény szerinti (On-Demand) moduláris ökoszisztéma",
     "SpaceDeck & Store"
+  ],
+  "On-device ({0})": [
+    "Offline ({0})",
+    "Core UI"
   ],
   "On-device ready ({0})": [
     "Offline kész ({0})",
@@ -20383,6 +20451,10 @@
     "Mentés ide",
     "Core UI"
   ],
+  "Save key": [
+    "Kulcs mentése",
+    "Core UI"
+  ],
   "Save Locally": [
     "Mentés ~/SkillPass/ScreenPass",
     "ScreenPass"
@@ -23495,6 +23567,10 @@
     "Szinkron…",
     "SpaceDeck & Store"
   ],
+  "System (CoreAudio)": [
+    "Rendszer (CoreAudio)",
+    "Core UI"
+  ],
   "System / Gallery": [
     "Rendszer / Galéria",
     "Core UI"
@@ -23517,6 +23593,10 @@
   ],
   "System diagnostics": [
     "Rendszer diagnosztika",
+    "Core UI"
+  ],
+  "System dictation ({0})": [
+    "Rendszer-diktálás ({0})",
     "Core UI"
   ],
   "System Hostname": [
@@ -23542,6 +23622,10 @@
   "System Prompts": [
     "System Promptok",
     "AgentPass"
+  ],
+  "System ready · offline pack missing ({0})": [
+    "Rendszer elérhető · offline csomag nincs ({0})",
+    "Core UI"
   ],
   "System Settings → Privacy & Security": [
     "Rendszerbeállítások → Adatvédelem és biztonság",
@@ -24133,6 +24217,10 @@
   ],
   "The local database (catalog.db) is encrypted with SQLCipher (AES-256) by default. As an advanced setting, users may freely disable encryption to switch to plaintext SQLite.": [
     "A helyi adatbázis (catalog.db) alapértelmezés szerint SQLCipher (AES-256) titkosítással védve tárolódik az eszközön. Haladó beállításként a felhasználó szabadon kikapcsolhatja a titkosítást (nyílt SQLite módra).",
+    "Core UI"
+  ],
+  "The recognizer returned empty text — try again or switch to an HD engine.": [
+    "A felismerő üres szöveget adott vissza — próbáld újra vagy válts HD motorra.",
     "Core UI"
   ],
   "Theme": [
@@ -24826,6 +24914,10 @@
   "Unassigned Department": [
     "Osztály nélküli",
     "OrganigramPass"
+  ],
+  "Unavailable ({0})": [
+    "Nem elérhető ({0})",
+    "Core UI"
   ],
   "unchanged": [
     "változatlan",
@@ -25655,6 +25747,10 @@
     "WASM CPU (Fallback)",
     "Core UI"
   ],
+  "WASM CPU fallback (low accuracy)": [
+    "WASM CPU fallback (alacsony magyar pontosság)",
+    "Core UI"
+  ],
   "wasted:": [
     "pazarlás:",
     "Core UI"
@@ -26209,6 +26305,10 @@
   ],
   "Your 24-word BIP39 Quantum Recovery Phrase (store offline safely!):": [
     "24 szavas BIP39 kvantumbiztos helyreállító szavaid (mentsd el biztonságos helyre!):",
+    "Core UI"
+  ],
+  "Your API key…": [
+    "Saját API kulcs…",
     "Core UI"
   ],
   "Your decision locks atomically and immediately resumes the agent session.": [

@@ -1333,7 +1333,7 @@ describe("RecordPass CPU VAD & Helpers", () => {
       peak = Math.max(peak, Math.abs(normQuiet[i]));
     }
     assert.ok(Math.abs(mean / normQuiet.length) < 0.005, "DC offset should be removed");
-    assert.ok(peak >= 0.58 && peak <= 0.72, `expected normalized peak ~0.6-0.7, got ${peak}`);
+    assert.ok(peak >= 0.8 && peak <= 0.94, `expected normalized peak ~0.88, got ${peak}`);
 
     const silence = new Float32Array(1600).fill(0.001);
     const normSil = recordpassHelpers.normalizeSpeechPcm(silence);
@@ -1416,7 +1416,9 @@ describe("RecordPass CPU VAD & Helpers", () => {
     const objc = fs.readFileSync(path.join(UI_ROOT, "src-tauri/src/macos_speech.m"), "utf8");
     assert.ok(objc.includes("sp_macos_ax_focused_input"));
     assert.ok(objc.includes("sp_macos_speech_transcribe_wav"));
-    assert.ok(objc.includes("requiresOnDeviceRecognition = YES"));
+    assert.ok(objc.includes("req.requiresOnDeviceRecognition ="));
+    assert.ok(objc.includes("allow_server"));
+    assert.ok(objc.includes("sp_macos_audio_start"));
     const appSrc = fs.readFileSync(path.join(UI_ROOT, "src/App.tsx"), "utf8");
     assert.ok(appSrc.includes("installRecordPassInAppTargetTracker"));
     const insSrc = fs.readFileSync(path.join(UI_ROOT, "src/utils/recordpassInsert.ts"), "utf8");
@@ -1436,5 +1438,63 @@ describe("Governance Companion Separation (v2.59.1)", () => {
     assert.ok(manifestSrc.includes("export function isGovernanceCompanionApp("));
     assert.ok(deckSrc.includes("isGovernanceCompanionApp(m.id) && !govConn?.govpass_connected"));
     assert.ok(!/\.sp-deck-companion-list\s*\{[^}]*max-height:\s*340px/.test(deckCss), "companion list should not be capped at 340px");
+  });
+});
+
+describe("RecordPass v2 Audio & Adaptive VAD (v2.61.0)", () => {
+  test("adaptive VAD keeps quiet speech and rejects truly dead mic", () => {
+    const quiet = new Float32Array(16000); // 1s at 16kHz
+    for (let i = 3200; i < 12800; i++) {
+      quiet[i] = 0.006 * Math.sin((2 * Math.PI * 220 * i) / 16000);
+    }
+    const resQuiet = recordpassHelpers.trimSilenceAndDetectSpeech(quiet, 0.004, 16000);
+    assert.equal(resQuiet.hasSpeech, true);
+    assert.ok(resQuiet.audio.length >= 9600);
+
+    const dead = new Float32Array(16000).fill(0.0001);
+    const resDead = recordpassHelpers.trimSilenceAndDetectSpeech(dead, 0.004, 16000);
+    assert.equal(resDead.hasSpeech, false);
+  });
+
+  test("adaptive VAD quiet fallback preserves sustained ultra-quiet recording", () => {
+    const ultraQuiet = new Float32Array(16000);
+    for (let i = 0; i < ultraQuiet.length; i++) {
+      ultraQuiet[i] = 0.0011 * Math.sin((2 * Math.PI * 180 * i) / 16000);
+    }
+    const res = recordpassHelpers.trimSilenceAndDetectSpeech(ultraQuiet, 0.004, 16000, {
+      allowQuietFallback: true,
+    });
+    assert.equal(res.hasSpeech, true);
+    assert.equal(res.audio.length, ultraQuiet.length);
+  });
+
+  test("WAV encode/decode round-trip preserves mono 16 kHz PCM samples", () => {
+    const src = new Float32Array(800);
+    for (let i = 0; i < src.length; i++) {
+      src[i] = 0.45 * Math.sin((2 * Math.PI * 440 * i) / 16000);
+    }
+    const b64 = recordpassHelpers.encodePcm16kToWavBase64(src, 16000);
+    const dec = recordpassHelpers.decodeWavBase64ToPcm16k(b64);
+    assert.equal(dec.length, src.length);
+    for (let i = 0; i < src.length; i += 25) {
+      assert.ok(Math.abs(dec[i] - src[i]) < 0.001, `mismatch at ${i}: ${dec[i]} vs ${src[i]}`);
+    }
+  });
+
+  test("normalizeSpeechPcm removes DC offset and soft-limits quiet boosted peaks", () => {
+    const dcQuiet = new Float32Array(400);
+    for (let i = 0; i < dcQuiet.length; i++) {
+      dcQuiet[i] = 0.1 + 0.02 * Math.sin((2 * Math.PI * 300 * i) / 16000);
+    }
+    const norm = recordpassHelpers.normalizeSpeechPcm(dcQuiet);
+    let mean = 0;
+    let peak = 0;
+    for (let i = 0; i < norm.length; i++) {
+      mean += norm[i];
+      peak = Math.max(peak, Math.abs(norm[i]));
+    }
+    mean /= norm.length;
+    assert.ok(Math.abs(mean) < 0.001, `DC offset remained: ${mean}`);
+    assert.ok(peak > 0.45 && peak <= 0.55, `unexpected normalized peak (24x capped): ${peak}`);
   });
 });

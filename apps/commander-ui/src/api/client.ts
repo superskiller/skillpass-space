@@ -1172,6 +1172,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify(req),
     }),
+  transcribeRecordPassCloud: (req: {
+    wav_base64: string;
+    language: string;
+    provider?: string;
+    model?: string;
+    context_hint?: string;
+  }) =>
+    apiFetch<NativeTranscribeResultDto>("/api/recordpass/transcribe-cloud", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
   downloadRecordPassNativeModel: (req: { model_file: string; allow_hf_fallback?: boolean }) =>
     apiFetch<{ ok: boolean; status: string; model_file: string }>(
       "/api/recordpass/native-model/download",
@@ -5208,6 +5219,11 @@ export interface RecordPassSettingsDto {
   whisper_cli_path?: string;
   auto_qa_polish?: boolean;
   qa_ollama_model?: string;
+  macos_speech_allow_server?: boolean;
+  cloud_asr_provider?: string;
+  cloud_asr_model?: string;
+  cloud_asr_api_key?: string;
+  use_native_mac_audio?: boolean;
 }
 
 export interface RecordPassMetricsDto {
@@ -5236,6 +5252,8 @@ export interface RecordPassCpuStatusDto {
   ollama_running?: boolean;
   ollama_models?: string[];
   recommended_qa_model?: string;
+  cloud_asr_configured?: boolean;
+  cloud_asr_provider?: string;
   settings: RecordPassSettingsDto;
   metrics: RecordPassMetricsDto;
   mcp_http_url: string;
@@ -5639,7 +5657,8 @@ export async function getMacosSpeechStatus(locale: string): Promise<MacosSpeechS
 export async function transcribeMacosSpeechWav(
   wavBase64: string,
   locale: string,
-  hints: string[]
+  hints: string[],
+  allowServer = false
 ): Promise<NativeTranscribeResultDto> {
   if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
     try {
@@ -5648,6 +5667,7 @@ export async function transcribeMacosSpeechWav(
         wavBase64,
         locale,
         hints,
+        allowServer,
       });
     } catch (e) {
       return {
@@ -5668,4 +5688,72 @@ export async function transcribeMacosSpeechWav(
     model: locale,
     error: "Web mode",
   };
+}
+
+export interface NativeMicRecordingDto {
+  ok: boolean;
+  wav_base64: string;
+  peak_rms: number;
+  duration_ms: number;
+  error?: string | null;
+}
+
+export async function startNativeMicRecording(): Promise<boolean> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<boolean>("start_native_mic_recording");
+  }
+  return false;
+}
+
+export async function getNativeMicLevel(): Promise<number> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<number>("get_native_mic_level");
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+export async function stopNativeMicRecording(): Promise<NativeMicRecordingDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<NativeMicRecordingDto>("stop_native_mic_recording");
+    } catch (e) {
+      return {
+        ok: false,
+        wav_base64: "",
+        peak_rms: 0,
+        duration_ms: 0,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+  return { ok: false, wav_base64: "", peak_rms: 0, duration_ms: 0, error: "Not Tauri" };
+}
+
+export async function cancelNativeMicRecording(): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("cancel_native_mic_recording");
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function openDictationSettings(): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("open_dictation_settings");
+    } catch {
+      // ignore
+    }
+  }
 }

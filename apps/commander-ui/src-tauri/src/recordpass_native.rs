@@ -46,6 +46,15 @@ pub struct NativeTranscribeResultDto {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
+pub struct NativeMicRecordingDto {
+    pub ok: bool,
+    pub wav_base64: String,
+    pub peak_rms: f32,
+    pub duration_ms: u64,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 struct InAppInsertEventPayload {
     request_id: String,
     text: String,
@@ -73,16 +82,56 @@ unsafe extern "C" {
         role_cap: usize,
         out_editable: *mut i32,
     ) -> i32;
-    fn sp_macos_speech_supports_on_device(locale_id: *const std::ffi::c_char) -> i32;
+    fn sp_macos_speech_status(
+        locale_id: *const std::ffi::c_char,
+        out_available: *mut i32,
+        out_on_device: *mut i32,
+    );
     fn sp_macos_speech_transcribe_wav(
         wav_path: *const std::ffi::c_char,
         locale_id: *const std::ffi::c_char,
         hints_nl: *const std::ffi::c_char,
+        allow_server: i32,
         out_buf: *mut std::ffi::c_char,
         out_cap: usize,
         err_buf: *mut std::ffi::c_char,
         err_cap: usize,
     ) -> i32;
+    fn sp_macos_audio_start(err_buf: *mut std::ffi::c_char, err_cap: usize) -> i32;
+    fn sp_macos_audio_level() -> f32;
+    fn sp_macos_audio_stop_wav(
+        wav_out_path: *const std::ffi::c_char,
+        out_peak_rms: *mut f32,
+        out_duration_ms: *mut i32,
+        err_buf: *mut std::ffi::c_char,
+        err_cap: usize,
+    ) -> i32;
+    fn sp_macos_audio_cancel();
+}
+
+#[cfg(target_os = "macos")]
+fn encode_base64_std(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((n >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(n & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
 }
 
 #[cfg(target_os = "macos")]
@@ -1167,15 +1216,17 @@ pub fn get_macos_speech_status(locale: String) -> MacosSpeechStatusDto {
     };
     #[cfg(target_os = "macos")]
     {
-        let c_loc = std::ffi::CString::new(clean_loc.as_str()).ok();
-        let on_device = c_loc
-            .as_ref()
-            .map(|c| unsafe { sp_macos_speech_supports_on_device(c.as_ptr()) != 0 })
-            .unwrap_or(false);
+        let mut avail: i32 = 0;
+        let mut on_dev: i32 = 0;
+        if let Ok(c_loc) = std::ffi::CString::new(clean_loc.as_str()) {
+            unsafe {
+                sp_macos_speech_status(c_loc.as_ptr(), &mut avail, &mut on_dev);
+            }
+        }
         return MacosSpeechStatusDto {
             supported_platform: true,
-            available: on_device,
-            on_device,
+            available: avail != 0,
+            on_device: on_dev != 0,
             locale: clean_loc,
         };
     }
@@ -1195,6 +1246,7 @@ pub async fn transcribe_macos_speech_wav(
     wav_base64: String,
     locale: String,
     hints: Vec<String>,
+    allow_server: Option<bool>,
 ) -> NativeTranscribeResultDto {
     let t0 = Instant::now();
     let clean_loc = if locale.trim().is_empty() {
@@ -1202,6 +1254,7 @@ pub async fn transcribe_macos_speech_wav(
     } else {
         locale.trim().to_string()
     };
+    let server_flag = if allow_server.unwrap_or(false) { 1 } else { 0 };
     #[cfg(target_os = "macos")]
     {
         let bytes = match decode_base64_std(&wav_base64) {
@@ -1258,6 +1311,7 @@ pub async fn transcribe_macos_speech_wav(
                     c_path.as_ptr(),
                     c_loc.as_ptr(),
                     c_hints.as_ptr(),
+                    server_flag,
                     out_buf.as_mut_ptr() as *mut std::ffi::c_char,
                     out_buf.len(),
                     err_buf.as_mut_ptr() as *mut std::ffi::c_char,
@@ -1318,7 +1372,7 @@ pub async fn transcribe_macos_speech_wav(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (wav_base64, hints, t0);
+        let _ = (wav_base64, hints, server_flag, t0);
         NativeTranscribeResultDto {
             ok: false,
             text: String::new(),
@@ -1327,5 +1381,166 @@ pub async fn transcribe_macos_speech_wav(
             model: clean_loc,
             error: Some("Apple Speech is only available on macOS".into()),
         }
+    }
+}
+
+#[tauri::command]
+pub async fn start_native_mic_recording() -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        tokio::task::spawn_blocking(|| {
+            let mut err_buf = vec![0u8; 512];
+            let ok = unsafe {
+                sp_macos_audio_start(err_buf.as_mut_ptr() as *mut std::ffi::c_char, err_buf.len())
+            };
+            if ok != 0 {
+                Ok(true)
+            } else {
+                let err = unsafe {
+                    std::ffi::CStr::from_ptr(err_buf.as_ptr() as *const std::ffi::c_char)
+                        .to_string_lossy()
+                        .trim()
+                        .to_string()
+                };
+                Err(if err.is_empty() {
+                    "Failed to start CoreAudio microphone".into()
+                } else {
+                    err
+                })
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub fn get_native_mic_level() -> f32 {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe { sp_macos_audio_level() }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        0.0
+    }
+}
+
+#[tauri::command]
+pub async fn stop_native_mic_recording() -> NativeMicRecordingDto {
+    #[cfg(target_os = "macos")]
+    {
+        let res = tokio::task::spawn_blocking(|| -> Result<NativeMicRecordingDto, String> {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tmp = std::env::temp_dir().join(format!(
+                "sp_coreaudio_{}_{}.wav",
+                std::process::id(),
+                stamp
+            ));
+            let c_path = std::ffi::CString::new(tmp.to_string_lossy().as_bytes())
+                .map_err(|_| "invalid temp wav path".to_string())?;
+            let mut peak_rms: f32 = 0.0;
+            let mut duration_ms: i32 = 0;
+            let mut err_buf = vec![0u8; 512];
+            let ok = unsafe {
+                sp_macos_audio_stop_wav(
+                    c_path.as_ptr(),
+                    &mut peak_rms,
+                    &mut duration_ms,
+                    err_buf.as_mut_ptr() as *mut std::ffi::c_char,
+                    err_buf.len(),
+                )
+            };
+            if ok == 0 {
+                let _ = std::fs::remove_file(&tmp);
+                let err = unsafe {
+                    std::ffi::CStr::from_ptr(err_buf.as_ptr() as *const std::ffi::c_char)
+                        .to_string_lossy()
+                        .trim()
+                        .to_string()
+                };
+                return Err(if err.is_empty() {
+                    "CoreAudio stop failed".into()
+                } else {
+                    err
+                });
+            }
+            let bytes = std::fs::read(&tmp).map_err(|e| format!("read temp wav: {e}"))?;
+            let _ = std::fs::remove_file(&tmp);
+            Ok(NativeMicRecordingDto {
+                ok: true,
+                wav_base64: encode_base64_std(&bytes),
+                peak_rms,
+                duration_ms: duration_ms.max(0) as u64,
+                error: None,
+            })
+        })
+        .await;
+        return match res {
+            Ok(Ok(dto)) => dto,
+            Ok(Err(e)) => NativeMicRecordingDto {
+                ok: false,
+                wav_base64: String::new(),
+                peak_rms: 0.0,
+                duration_ms: 0,
+                error: Some(e),
+            },
+            Err(e) => NativeMicRecordingDto {
+                ok: false,
+                wav_base64: String::new(),
+                peak_rms: 0.0,
+                duration_ms: 0,
+                error: Some(e.to_string()),
+            },
+        };
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        NativeMicRecordingDto {
+            ok: false,
+            wav_base64: String::new(),
+            peak_rms: 0.0,
+            duration_ms: 0,
+            error: Some("Native CoreAudio capture is macOS-only".into()),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn cancel_native_mic_recording() {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe { sp_macos_audio_cancel() };
+    }
+}
+
+#[tauri::command]
+pub fn open_dictation_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", "ms-settings:speech"])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        Ok(())
     }
 }

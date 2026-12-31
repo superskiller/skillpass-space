@@ -1,12 +1,17 @@
 import {
   api,
+  cancelNativeMicRecording,
   getMacosSpeechStatus,
+  getNativeMicLevel,
+  startNativeMicRecording,
+  stopNativeMicRecording,
   transcribeMacosSpeechWav,
 } from "../api/client";
 import { getActiveUiLang, translatePair } from "../i18n/I18nContext";
 import { resolveWhisperWorkerUrls } from "./sovereignty";
 import {
   collapseRepetitionLoop,
+  decodeWavBase64ToPcm16k,
   downsampleTo16kAntiAliased,
   encodePcm16kToWavBase64,
   normalizeSpeechPcm,
@@ -104,6 +109,26 @@ function resampleTo16k(input: Float32Array, srcRate: number): Float32Array {
   return downsampleTo16kAntiAliased(input, srcRate, 16000);
 }
 
+export interface AudioInputDeviceOption {
+  deviceId: string;
+  label: string;
+}
+
+export async function listAudioInputDevices(): Promise<AudioInputDeviceOption[]> {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return all
+      .filter((d) => d.kind === "audioinput")
+      .map((d, idx) => ({
+        deviceId: d.deviceId,
+        label: d.label || `Microphone ${idx + 1}`,
+      }));
+  } catch {
+    return [];
+  }
+}
+
 export class Pcm16kRecorder {
   private stream: MediaStream | null = null;
   private ctx: AudioContext | null = null;
@@ -115,7 +140,10 @@ export class Pcm16kRecorder {
   private startedAt = 0;
   private timerId: number | null = null;
 
-  async start(onMeter: (level: number, durationSec: number) => void): Promise<void> {
+  async start(
+    onMeter: (level: number, durationSec: number) => void,
+    deviceId?: string
+  ): Promise<void> {
     this.stopAndDiscard();
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error(
@@ -127,15 +155,23 @@ export class Pcm16kRecorder {
       );
     }
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-      video: false,
-    });
+    const baseAudio: MediaTrackConstraints = {
+      channelCount: 1,
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: true,
+    };
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: deviceId ? { ...baseAudio, deviceId: { exact: deviceId } } : baseAudio,
+        video: false,
+      });
+    } catch {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: baseAudio,
+        video: false,
+      });
+    }
 
     const AudioCtx =
       window.AudioContext ||
@@ -150,12 +186,8 @@ export class Pcm16kRecorder {
       );
     }
 
-    let ctx: AudioContext;
-    try {
-      ctx = new AudioCtx({ sampleRate: 16000 });
-    } catch {
-      ctx = new AudioCtx();
-    }
+    // Use native hardware sample rate in WebView and downsample with our anti-aliased filter
+    const ctx = new AudioCtx();
     if (ctx.state === "suspended") {
       try {
         await ctx.resume();
@@ -178,11 +210,15 @@ export class Pcm16kRecorder {
       const ch = ev.inputBuffer.getChannelData(0);
       this.chunks.push(new Float32Array(ch));
       ev.outputBuffer.getChannelData(0).fill(0);
-      let sum = 0;
-      for (let i = 0; i < ch.length; i += 8) {
-        sum += Math.abs(ch[i]);
+      let sumSq = 0;
+      const step = 4;
+      let cnt = 0;
+      for (let i = 0; i < ch.length; i += step) {
+        sumSq += ch[i] * ch[i];
+        cnt++;
       }
-      lastLevel = Math.min(1, (sum / (ch.length / 8)) * 5.5);
+      const rms = Math.sqrt(sumSq / Math.max(1, cnt));
+      lastLevel = Math.min(1, rms * 14);
     };
 
     src.connect(proc);
@@ -195,7 +231,7 @@ export class Pcm16kRecorder {
     this.timerId = window.setInterval(() => {
       const sec = Math.floor((Date.now() - this.startedAt) / 1000);
       onMeter(lastLevel, sec);
-    }, 120);
+    }, 90);
   }
 
   stopAndCollect(): Float32Array {
@@ -271,7 +307,10 @@ export class WhisperDictationController {
   private idleTimerId: number | null = null;
   private idleUnloadSec = 300;
   private vadEnabled = true;
-  private vadThreshold = 0.012;
+  private vadThreshold = 0.004;
+  private usingNativeMic = false;
+  private nativePollTimer: number | null = null;
+  private nativeStartedAt = 0;
 
   private state: DictationState = {
     phase: "idle",
@@ -480,16 +519,56 @@ export class WhisperDictationController {
     }
   }
 
-  async startRecording(): Promise<void> {
+  private clearNativePoll() {
+    if (this.nativePollTimer !== null) {
+      window.clearInterval(this.nativePollTimer);
+      this.nativePollTimer = null;
+    }
+  }
+
+  async startRecording(opts?: {
+    preferredDeviceId?: string;
+    useNativeMacAudio?: boolean;
+  }): Promise<"native_coreaudio" | "webview"> {
+    this.clearNativePoll();
+    this.usingNativeMic = false;
     this.emit({ phase: "recording", audioLevel: 0, durationSec: 0, errorMsg: "" });
+    const tryNative =
+      opts?.useNativeMacAudio !== false &&
+      !opts?.preferredDeviceId &&
+      typeof window !== "undefined" &&
+      Boolean(window.__TAURI_INTERNALS__) &&
+      /Mac/i.test(navigator.platform || navigator.userAgent);
+    if (tryNative) {
+      try {
+        const started = await startNativeMicRecording();
+        if (started) {
+          this.usingNativeMic = true;
+          this.nativeStartedAt = Date.now();
+          this.nativePollTimer = window.setInterval(() => {
+            if (this.state.phase !== "recording") return;
+            const sec = Math.floor((Date.now() - this.nativeStartedAt) / 1000);
+            void getNativeMicLevel().then((lv) => {
+              if (this.state.phase === "recording") {
+                this.emit({ audioLevel: Math.max(0, Math.min(1, lv)), durationSec: sec });
+              }
+            });
+          }, 90);
+          return "native_coreaudio";
+        }
+      } catch {
+        // Fall through cleanly to WebView getUserMedia
+      }
+    }
     try {
       await this.recorder.start((audioLevel, durationSec) => {
         if (this.state.phase === "recording") {
           this.emit({ audioLevel, durationSec });
         }
-      });
-      // Pre-warm the ONNX WASM pipeline in the background while the user is speaking
+      }, opts?.preferredDeviceId);
+      // Pre-warm the ONNX WASM pipeline in the background only if needed
       this.preloadBackground(this.state.modelId);
+      return "webview";
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.emit({ phase: "error", errorMsg: msg });
@@ -594,6 +673,42 @@ export class WhisperDictationController {
     });
   }
 
+  async stopAndCollectAudio(): Promise<{
+    pcm: Float32Array;
+    wavBase64?: string;
+    peakRms: number;
+    source: "native_coreaudio" | "webview";
+  }> {
+    if (this.usingNativeMic) {
+      this.clearNativePoll();
+      this.usingNativeMic = false;
+      this.emit({ phase: "transcribing", audioLevel: 0 });
+      const res = await stopNativeMicRecording();
+      if (!res.ok) {
+        this.emit({ phase: "idle", audioLevel: 0 });
+        throw new Error(res.error || "CoreAudio stop failed");
+      }
+      const pcm = decodeWavBase64ToPcm16k(res.wav_base64);
+      return {
+        pcm,
+        wavBase64: res.wav_base64,
+        peakRms: res.peak_rms || 0,
+        source: "native_coreaudio",
+      };
+    }
+    const pcm = this.recorder.stopAndCollect();
+    let peakRms = 0;
+    const win = 320;
+    for (let i = 0; i < pcm.length; i += win) {
+      const end = Math.min(pcm.length, i + win);
+      let s = 0;
+      for (let j = i; j < end; j++) s += pcm[j] * pcm[j];
+      const rms = Math.sqrt(s / Math.max(1, end - i));
+      if (rms > peakRms) peakRms = rms;
+    }
+    return { pcm, peakRms, source: "webview" };
+  }
+
   stopAndCollectPcm(): Float32Array {
     return this.recorder.stopAndCollect();
   }
@@ -605,11 +720,22 @@ export class WhisperDictationController {
   }
 
   cancelRecording() {
-    this.recorder.stopAndDiscard();
+    this.clearNativePoll();
+    if (this.usingNativeMic) {
+      this.usingNativeMic = false;
+      void cancelNativeMicRecording();
+    } else {
+      this.recorder.stopAndDiscard();
+    }
     this.emit({ phase: "idle", audioLevel: 0, durationSec: 0 });
   }
 
   dispose() {
+    this.clearNativePoll();
+    if (this.usingNativeMic) {
+      this.usingNativeMic = false;
+      void cancelNativeMicRecording();
+    }
     if (this.idleTimerId !== null) {
       window.clearTimeout(this.idleTimerId);
       this.idleTimerId = null;
@@ -810,17 +936,25 @@ export interface HybridTranscribeResult {
   text: string;
   elapsedMs: number;
   speechDurationMs: number;
-  engineUsed: "macos_speech" | "whisper_cli" | "wasm" | "none";
+  engineUsed: "cloud_byok" | "whisper_cli" | "macos_speech" | "wasm" | "none";
   modelUsed: string;
+  peakRms: number;
+  emptyReason?: "mic_silent" | "empty_asr";
 }
 
 export interface HybridTranscribeOptions {
   pcm: Float32Array;
+  wavBase64?: string;
   language: string;
   asrEngine?: string;
   nativeWhisperModel?: string;
   hasWhisperCli?: boolean;
   nativeModelsInstalled?: string[];
+  cloudAsrProvider?: string;
+  cloudAsrModel?: string;
+  cloudAsrConfigured?: boolean;
+  macosSpeechAllowServer?: boolean;
+  allowQuietFallback?: boolean;
   dictionaryHints?: string[];
   contextHint?: string;
   controller: WhisperDictationController;
@@ -829,10 +963,11 @@ export interface HybridTranscribeOptions {
 }
 
 /**
- * Three-tier Hybrid ASR orchestrator:
- *   1. macOS on-device Apple Speech.framework (when offline pack is installed for locale)
+ * Four-tier Hybrid ASR orchestrator:
+ *   1. Opt-in Cloud Pro BYOK (Groq / OpenAI / Gemini / ElevenLabs — ONLY when user configured key)
  *   2. Native cross-platform whisper.cpp (Metal on macOS / AVX2 on Win & Linux)
- *   3. Local WASM CPU fallback (Whisper Base q8)
+ *   3. macOS Apple Speech.framework (on-device, or server-backed only when user opted in)
+ *   4. Local WASM CPU fallback (Whisper Base q8)
  */
 export async function transcribePcmHybrid(
   opts: HybridTranscribeOptions
@@ -840,16 +975,40 @@ export async function transcribePcmHybrid(
   const t0 = performance.now();
   let audio = opts.pcm;
   let speechDurationMs = Math.round((opts.pcm.length / 16000) * 1000);
+  let peakRms = 0;
+
   if (opts.vadEnabled !== false) {
-    const vad = trimSilenceAndDetectSpeech(opts.pcm, opts.vadThreshold ?? 0.012, 16000);
+    const vad = trimSilenceAndDetectSpeech(
+      opts.pcm,
+      opts.vadThreshold ?? 0.004,
+      16000,
+      { allowQuietFallback: opts.allowQuietFallback !== false }
+    );
+    peakRms = vad.peakRms;
     if (!vad.hasSpeech) {
-      return { text: "", elapsedMs: 0, speechDurationMs: 0, engineUsed: "none", modelUsed: "" };
+      return {
+        text: "",
+        elapsedMs: 0,
+        speechDurationMs: 0,
+        engineUsed: "none",
+        modelUsed: "",
+        peakRms,
+        emptyReason: "mic_silent",
+      };
     }
     audio = vad.audio;
     speechDurationMs = vad.speechDurationMs;
   }
   if (audio.length < 2400) {
-    return { text: "", elapsedMs: 0, speechDurationMs: 0, engineUsed: "none", modelUsed: "" };
+    return {
+      text: "",
+      elapsedMs: 0,
+      speechDurationMs: 0,
+      engineUsed: "none",
+      modelUsed: "",
+      peakRms,
+      emptyReason: "mic_silent",
+    };
   }
   audio = normalizeSpeechPcm(audio);
 
@@ -861,16 +1020,19 @@ export async function transcribePcmHybrid(
     opts.hasWhisperCli &&
       (opts.nativeModelsInstalled || []).includes(nativeModel)
   );
+  const hasCloudByok = Boolean(opts.cloudAsrProvider && opts.cloudAsrConfigured);
   const hints = (opts.dictionaryHints || []).slice(0, 30);
 
-  const order: Array<"macos_speech" | "whisper_cli" | "wasm"> =
-    requested === "macos_speech"
-      ? ["macos_speech", "wasm"]
+  const order: Array<"cloud_byok" | "whisper_cli" | "macos_speech" | "wasm"> =
+    requested === "cloud_byok"
+      ? ["cloud_byok", "whisper_cli", "macos_speech", "wasm"]
       : requested === "whisper_cli"
-        ? ["whisper_cli", "wasm"]
-        : requested === "wasm"
-          ? ["wasm"]
-          : ["macos_speech", "whisper_cli", "wasm"];
+        ? ["whisper_cli", "macos_speech", "wasm"]
+        : requested === "macos_speech"
+          ? ["macos_speech", "whisper_cli", "wasm"]
+          : requested === "wasm"
+            ? ["wasm"]
+            : ["cloud_byok", "whisper_cli", "macos_speech", "wasm"];
 
   let wavB64: string | null = null;
   const getWav = () => {
@@ -879,22 +1041,28 @@ export async function transcribePcmHybrid(
   };
 
   for (const engine of order) {
-    if (engine === "macos_speech") {
+    if (engine === "cloud_byok") {
+      if (!hasCloudByok) continue;
       try {
-        const st = await getMacosSpeechStatus(bcp47);
-        if (!st.on_device) continue;
-        const res = await transcribeMacosSpeechWav(getWav(), bcp47, hints);
+        const res = await api.transcribeRecordPassCloud({
+          wav_base64: getWav(),
+          language: iso2,
+          provider: opts.cloudAsrProvider,
+          model: opts.cloudAsrModel,
+          context_hint: opts.contextHint || "",
+        });
         if (res.ok && res.text.trim()) {
           return {
             text: collapseRepetitionLoop(res.text.trim()),
             elapsedMs: res.elapsed_ms || Math.round(performance.now() - t0),
             speechDurationMs,
-            engineUsed: "macos_speech",
-            modelUsed: bcp47,
+            engineUsed: "cloud_byok",
+            modelUsed: res.model || `${opts.cloudAsrProvider}`,
+            peakRms,
           };
         }
       } catch {
-        // fall through cleanly to next engine
+        // fall through cleanly to local engine
       }
       continue;
     }
@@ -915,25 +1083,59 @@ export async function transcribePcmHybrid(
             speechDurationMs,
             engineUsed: "whisper_cli",
             modelUsed: nativeModel,
+            peakRms,
           };
         }
       } catch {
-        // fall through cleanly to WASM CPU fallback
+        // fall through cleanly to next engine
+      }
+      continue;
+    }
+
+    if (engine === "macos_speech") {
+      try {
+        const st = await getMacosSpeechStatus(bcp47);
+        const allowServer = Boolean(opts.macosSpeechAllowServer);
+        if (!st.on_device && !(allowServer && st.available)) continue;
+        const res = await transcribeMacosSpeechWav(getWav(), bcp47, hints, allowServer);
+        if (res.ok && res.text.trim()) {
+          return {
+            text: collapseRepetitionLoop(res.text.trim()),
+            elapsedMs: res.elapsed_ms || Math.round(performance.now() - t0),
+            speechDurationMs,
+            engineUsed: "macos_speech",
+            modelUsed: bcp47,
+            peakRms,
+          };
+        }
+      } catch {
+        // fall through cleanly to WASM fallback
       }
       continue;
     }
 
     if (engine === "wasm") {
       const wasmRes = await opts.controller.transcribePcm(audio, opts.language);
+      const clean = collapseRepetitionLoop(wasmRes.text.trim());
       return {
-        text: collapseRepetitionLoop(wasmRes.text.trim()),
+        text: clean,
         elapsedMs: wasmRes.elapsedMs || Math.round(performance.now() - t0),
         speechDurationMs: wasmRes.speechDurationMs || speechDurationMs,
         engineUsed: "wasm",
         modelUsed: opts.controller.getState().modelId,
+        peakRms,
+        emptyReason: clean ? undefined : "empty_asr",
       };
     }
   }
 
-  return { text: "", elapsedMs: Math.round(performance.now() - t0), speechDurationMs, engineUsed: "none", modelUsed: "" };
+  return {
+    text: "",
+    elapsedMs: Math.round(performance.now() - t0),
+    speechDurationMs,
+    engineUsed: "none",
+    modelUsed: "",
+    peakRms,
+    emptyReason: "empty_asr",
+  };
 }

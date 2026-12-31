@@ -4,6 +4,21 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.61.0] - 2026-12-31
+
+### RecordPass v2 Refactor (Native CoreAudio Capture, Adaptive VAD, 1-Click HD Setup & Opt-in Cloud Pro BYOK)
+- **Native macOS CoreAudio `AVAudioEngine` capture (`macos_speech.m`, `recordpass_native.rs`, `build.rs`):**
+  - Captures crisp 16 kHz mono float32 directly from CoreAudio via `AVAudioEngine` + `AVAudioConverter` (bypasses quiet WKWebView `ScriptProcessorNode`), with live RMS metering (`get_native_mic_level`), microphone selector dropdown, and `140 ms` post-chime delay so start beeps are never transcribed.
+- **Adaptive VAD & boosted soft-limited normalization (`recordpassHelpers.ts`, `crates/filepass-vault/src/recordpass.rs`):**
+  - Lowered default VAD threshold `0.012 → 0.004` (with one-time `migration_vad_v2610`), added adaptive peak-relative gating (`280 ms` padding), quiet-recording fallback instead of dropping speech, DC-offset removal + up to `24×` soft-limited gain, and `decodeWavBase64ToPcm16k`.
+- **1-Click Hungarian HD Engine Banner & Apple Speech Server Opt-in (`RecordPassView.tsx`, `RecordOverlayPill.tsx`):**
+  - Main Dictation tab displays a real **Active ASR Engine** KPI card, 14-bar responsive audio level meter, and an actionable 1-click upgrade banner when running in low-accuracy `whisper-base` WASM fallback mode.
+  - Added opt-in **Apple system dictation fallback** (`macos_speech_allow_server`, OFF by default) and `open_dictation_settings()` button.
+- **Opt-in Cloud Pro BYOK ASR (`POST /api/recordpass/transcribe-cloud`):**
+  - Supports user-supplied keys for **Groq** (`whisper-large-v3-turbo`), **OpenAI** (`gpt-4o-transcribe`), **Gemini** (`gemini-2.5-flash`), and **ElevenLabs** (`scribe_v1`) with pure-Rust multipart builder, strict HTTPS allowlist, model sanitizer, `__KEEP__` sentinel redaction, and export key clearing.
+
+---
+
 ## [2.60.0] - 2026-12-30
 
 ### Hybrid RecordPass Engine (Apple Speech + Native `whisper.cpp` Metal/AVX2 + Local Ollama QA) & In-App `<textarea>` Continuation

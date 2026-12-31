@@ -35,6 +35,7 @@ import {
   getMacosSpeechStatus,
   getRecordPassNativePermissions,
   openAccessibilitySettings,
+  openDictationSettings,
   pasteTextAnywhere,
   toggleRecordOverlay,
   type MacosSpeechStatusDto,
@@ -60,8 +61,10 @@ import {
   WHISPER_LANGUAGES,
   WHISPER_MODELS,
   WhisperDictationController,
+  listAudioInputDevices,
   playRecordCue,
   transcribePcmHybrid,
+  type AudioInputDeviceOption,
   type DictationState,
 } from "../utils/whisperDictation";
 import { formatDurationClock, makeNotesPassTitle, whisperLangToBcp47 } from "../utils/recordpassHelpers";
@@ -98,7 +101,7 @@ const DEFAULT_SETTINGS: RecordPassSettingsDto = {
   model_id: "onnx-community/whisper-base",
   language: "hungarian",
   vad_enabled: true,
-  vad_silence_threshold: 0.012,
+  vad_silence_threshold: 0.004,
   idle_unload_sec: 300,
   auto_paste: true,
   restore_clipboard: true,
@@ -119,6 +122,11 @@ const DEFAULT_SETTINGS: RecordPassSettingsDto = {
   whisper_cli_path: "",
   auto_qa_polish: true,
   qa_ollama_model: "",
+  macos_speech_allow_server: false,
+  cloud_asr_provider: "",
+  cloud_asr_model: "",
+  cloud_asr_api_key: "",
+  use_native_mac_audio: true,
 };
 
 const NATIVE_GGML_MODELS = [
@@ -172,7 +180,12 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
   const [modelDownloads, setModelDownloads] = useState<Record<string, NativeModelDownloadProgressDto>>({});
   const [cliPathDraft, setCliPathDraft] = useState("");
   const [installingEngine, setInstallingEngine] = useState(false);
+  const [oneClickInstalling, setOneClickInstalling] = useState(false);
   const [lastEngineUsed, setLastEngineUsed] = useState("");
+  const [audioDevices, setAudioDevices] = useState<AudioInputDeviceOption[]>([]);
+  const [activeCaptureSource, setActiveCaptureSource] = useState<"native_coreaudio" | "webview" | "">("");
+  const [cloudKeyDraft, setCloudKeyDraft] = useState("");
+  const [cloudModelDraft, setCloudModelDraft] = useState("");
   const [settings, setSettings] = useState<RecordPassSettingsDto>(() =>
     readViewCache<RecordPassCpuStatusDto>(CACHE_KEY_STATUS)?.settings || DEFAULT_SETTINGS
   );
@@ -273,8 +286,10 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
       setStatus(st);
       setSettings(st.settings);
       setCliPathDraft(st.settings.whisper_cli_path || "");
+      setCloudModelDraft(st.settings.cloud_asr_model || "");
       setPerms(pr);
       void getMacosSpeechStatus(whisperLangToBcp47(st.settings.language)).then(setSpeechStatus);
+      void listAudioInputDevices().then(setAudioDevices);
       setHistory(hist);
       setPolishHistory(pol);
       setDictionary(dict);
@@ -333,20 +348,142 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
     [settings, toast, tr]
   );
 
+  const formatCloudLabel = useCallback((provider?: string) => {
+    const p = (provider || "").toLowerCase();
+    if (p === "groq") return "Groq Pro";
+    if (p === "openai") return "OpenAI Pro";
+    if (p === "gemini") return "Gemini Pro";
+    if (p === "elevenlabs") return "ElevenLabs Pro";
+    return "Cloud Pro";
+  }, []);
+
+  const resolvedEngineInfo = useMemo(() => {
+    const req = (settings.asr_engine || "auto").toLowerCase();
+    const nativeFile = settings.native_whisper_model || "ggml-large-v3-turbo-q5_0.bin";
+    const hasNative = Boolean(
+      status?.has_whisper_cli && (status.native_models_installed || []).includes(nativeFile)
+    );
+    const hasCloud = Boolean(
+      status?.cloud_asr_configured && (status.cloud_asr_provider || settings.cloud_asr_provider)
+    );
+    const speechReady = Boolean(
+      speechStatus?.on_device || (settings.macos_speech_allow_server && speechStatus?.available)
+    );
+    if (hasCloud && (req === "auto" || req === "cloud_byok")) {
+      const lbl = formatCloudLabel(status?.cloud_asr_provider || settings.cloud_asr_provider);
+      return {
+        label: lbl,
+        sub: settings.cloud_asr_model || tr("BYOK felhős HD", "BYOK Cloud HD"),
+        isFallbackWasm: false,
+      };
+    }
+    if (hasNative && (req === "auto" || req === "whisper_cli")) {
+      return {
+        label: nativeFile.replace("ggml-", "").replace(".bin", ""),
+        sub: "whisper.cpp · Metal / AVX2",
+        isFallbackWasm: false,
+      };
+    }
+    if (speechReady && (req === "auto" || req === "macos_speech")) {
+      return {
+        label: "Apple Speech",
+        sub: speechStatus?.on_device
+          ? trf("Offline ({0})", "On-device ({0})", [speechStatus?.locale || ""])
+          : trf("Rendszer-diktálás ({0})", "System dictation ({0})", [speechStatus?.locale || ""]),
+        isFallbackWasm: false,
+      };
+    }
+    return {
+      label: settings.model_id.split("/").pop() || "whisper-base",
+      sub: tr("WASM CPU fallback (alacsony magyar pontosság)", "WASM CPU fallback (low accuracy)"),
+      isFallbackWasm: true,
+    };
+  }, [formatCloudLabel, settings, speechStatus, status, tr, trf]);
+
+  const startNativeModelDownload = useCallback(
+    async (modelFile: string, sizeMb: number) => {
+      try {
+        await api.downloadRecordPassNativeModel({
+          model_file: modelFile,
+          allow_hf_fallback: true,
+        });
+        setModelDownloads((prev) => ({
+          ...prev,
+          [modelFile]: {
+            model_file: modelFile,
+            status: "downloading",
+            bytes_downloaded: 0,
+            total_bytes: sizeMb * 1024 * 1024,
+            pct: 0,
+            source: "eu_cosmos",
+          },
+        }));
+        const poll = window.setInterval(() => {
+          void api
+            .getRecordPassNativeModelProgress()
+            .then((res) => {
+              const hit = res.downloads.find((d) => d.model_file === modelFile);
+              if (!hit) return;
+              setModelDownloads((p) => ({ ...p, [modelFile]: hit }));
+              if (hit.status === "done" || hit.status === "error") {
+                window.clearInterval(poll);
+                if (hit.status === "done") {
+                  toast(tr("Natív modell letöltve!", "Native model downloaded!"));
+                  void refreshAll();
+                } else {
+                  toast(hit.error || tr("Letöltési hiba.", "Download failed."));
+                }
+              }
+            })
+            .catch(() => window.clearInterval(poll));
+        }, 1200);
+      } catch (err) {
+        toast(err instanceof Error ? err.message : tr("Letöltési hiba.", "Download failed."));
+      }
+    },
+    [refreshAll, toast, tr]
+  );
+
+  const handleOneClickHdSetup = useCallback(async () => {
+    setOneClickInstalling(true);
+    try {
+      if (!status?.has_whisper_cli && !isMobile) {
+        const res = await api.installRecordPassNativeEngine();
+        toast(res.detail);
+      }
+      const targetModel = "ggml-large-v3-turbo-q5_0.bin";
+      if (!(status?.native_models_installed || []).includes(targetModel)) {
+        await startNativeModelDownload(targetModel, 574);
+      }
+      await persistSettings({ native_whisper_model: targetModel, asr_engine: "auto" });
+      await refreshAll();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : tr("Telepítési hiba.", "Install failed."));
+    } finally {
+      setOneClickInstalling(false);
+    }
+  }, [isMobile, persistSettings, refreshAll, startNativeModelDownload, status, toast, tr]);
+
   const handleDictateToggle = async (target: "dictate" | "polish" | "note") => {
     const ctrl = ctrlRef.current;
     if (!ctrl) return;
     if (dictState.phase === "recording") {
       if (settings.sound_cues) playRecordCue("stop");
       try {
-        const pcm = ctrl.stopAndCollectPcm();
+        const cap = await ctrl.stopAndCollectAudio();
+        setActiveCaptureSource("");
         const hyb = await transcribePcmHybrid({
-          pcm,
+          pcm: cap.pcm,
+          wavBase64: cap.wavBase64,
           language: settings.language,
           asrEngine: settings.asr_engine || "auto",
           nativeWhisperModel: settings.native_whisper_model || "ggml-large-v3-turbo-q5_0.bin",
           hasWhisperCli: Boolean(status?.has_whisper_cli),
           nativeModelsInstalled: status?.native_models_installed || [],
+          cloudAsrProvider: status?.cloud_asr_provider || settings.cloud_asr_provider || "",
+          cloudAsrModel: settings.cloud_asr_model || "",
+          cloudAsrConfigured: Boolean(status?.cloud_asr_configured),
+          macosSpeechAllowServer: Boolean(settings.macos_speech_allow_server),
           dictionaryHints: dictionary
             .filter((d) => !d.is_deleted && d.replacement.trim())
             .slice(0, 30)
@@ -359,15 +496,31 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
         const { text, elapsedMs } = hyb;
         if (hyb.engineUsed !== "none") {
           setLastEngineUsed(
-            hyb.engineUsed === "macos_speech"
-              ? "Apple Speech"
-              : hyb.engineUsed === "whisper_cli"
-                ? "whisper.cpp"
-                : "WASM CPU"
+            hyb.engineUsed === "cloud_byok"
+              ? formatCloudLabel(status?.cloud_asr_provider || settings.cloud_asr_provider)
+              : hyb.engineUsed === "macos_speech"
+                ? "Apple Speech"
+                : hyb.engineUsed === "whisper_cli"
+                  ? "whisper.cpp"
+                  : "WASM CPU"
           );
         }
         if (!text.trim()) {
-          toast(tr("Nem volt felismerhető beszéd (VAD).", "No speech detected (VAD)."));
+          if (hyb.emptyReason === "mic_silent") {
+            toast(
+              tr(
+                "A mikrofon nem adott hangjelet — ellenőrizd a mikrofonválasztást és a rendszerengedélyt.",
+                "Microphone signal was silent — check selected microphone and OS permissions."
+              )
+            );
+          } else {
+            toast(
+              tr(
+                "A felismerő üres szöveget adott vissza — próbáld újra vagy válts HD motorra.",
+                "The recognizer returned empty text — try again or switch to an HD engine."
+              )
+            );
+          }
           return;
         }
         if (target === "polish") {
@@ -396,6 +549,7 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
         if (settings.sound_cues) playRecordCue("success");
         toast(tr("Szöveg átírva és vágólapra másolva!", "Transcribed and copied to clipboard!"));
       } catch (e) {
+        setActiveCaptureSource("");
         if (settings.sound_cues) playRecordCue("error");
         toast(e instanceof Error ? e.message : tr("Átírási hiba.", "Transcription error."));
       }
@@ -403,9 +557,18 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
     }
     setRecordTarget(target);
     try {
-      if (settings.sound_cues) playRecordCue("start");
-      await ctrl.startRecording();
+      if (settings.sound_cues) {
+        playRecordCue("start");
+        await new Promise((r) => window.setTimeout(r, 140));
+      }
+      const src = await ctrl.startRecording({
+        preferredDeviceId: settings.preferred_mic || undefined,
+        useNativeMacAudio: settings.use_native_mac_audio !== false,
+      });
+      setActiveCaptureSource(src);
+      void listAudioInputDevices().then(setAudioDevices);
     } catch (e) {
+      setActiveCaptureSource("");
       if (settings.sound_cues) playRecordCue("error");
       toast(e instanceof Error ? e.message : tr("Mikrofon engedély szükséges.", "Microphone permission required."));
     }
@@ -512,13 +675,37 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
   };
 
   const handleToggleMeetingRecord = async () => {
+    const runChunk = async (pcm: Float32Array) => {
+      if (!ctrlRef.current) return "";
+      const hyb = await transcribePcmHybrid({
+        pcm,
+        language: settings.language,
+        asrEngine: settings.asr_engine || "auto",
+        nativeWhisperModel: settings.native_whisper_model || "ggml-large-v3-turbo-q5_0.bin",
+        hasWhisperCli: Boolean(status?.has_whisper_cli),
+        nativeModelsInstalled: status?.native_models_installed || [],
+        cloudAsrProvider: status?.cloud_asr_provider || settings.cloud_asr_provider || "",
+        cloudAsrModel: settings.cloud_asr_model || "",
+        cloudAsrConfigured: Boolean(status?.cloud_asr_configured),
+        macosSpeechAllowServer: Boolean(settings.macos_speech_allow_server),
+        dictionaryHints: dictionary
+          .filter((d) => !d.is_deleted && d.replacement.trim())
+          .slice(0, 30)
+          .map((d) => d.replacement.trim()),
+        controller: ctrlRef.current,
+        vadEnabled: settings.vad_enabled,
+        vadThreshold: settings.vad_silence_threshold,
+      });
+      return hyb.text;
+    };
+
     if (meetingRecording) {
       const rem = meetingRecRef.current?.flushAndStop();
       setMeetingRecording(false);
       setMeetingLevel(0);
       if (rem && rem.length > 3200 && ctrlRef.current && meetingIdRef.current) {
         try {
-          const { text } = await ctrlRef.current.transcribePcm(rem, settings.language);
+          const text = await runChunk(rem);
           if (text.trim()) {
             const stamp = formatDurationClock(meetingElapsedSec);
             setMeetingTranscript((prev) => {
@@ -561,8 +748,7 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
           setMeetingElapsedSec(sec);
         },
         onChunk: (pcm, sec) => {
-          if (!ctrlRef.current) return;
-          void ctrlRef.current.transcribePcm(pcm, settings.language).then(({ text }) => {
+          void runChunk(pcm).then((text) => {
             if (!text.trim()) return;
             const stamp = formatDurationClock(sec);
             setMeetingTranscript((prev) => {
@@ -754,23 +940,12 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
         {/* Summary KPI row */}
         <div className="rp-header-stats">
           <div className="rp-stat-card accent-emerald">
-            <div className="rp-stat-label">{tr("CPU modell", "CPU model")}</div>
+            <div className="rp-stat-label">{tr("Aktív ASR motor", "Active ASR engine")}</div>
             <div className="rp-stat-value" style={{ fontSize: 14 }}>
-              <KitTruncate text={settings.model_id.split("/").pop() || "whisper-base"} />
+              <KitTruncate text={resolvedEngineInfo.label} />
             </div>
             <div className="rp-stat-sub">
-              {lastEngineUsed
-                ? `${lastEngineUsed}`
-                : status?.has_whisper_cli && (status.native_models_installed || []).length > 0
-                  ? "whisper.cpp"
-                  : speechStatus?.on_device
-                    ? "Apple Speech"
-                    : status
-                      ? trf("{0} mag · {1} GB RAM", "{0} cores · {1} GB RAM", [
-                          status.cpu_cores,
-                          Math.round(status.available_ram_mb / 1024),
-                        ])
-                      : "WASM q8"}
+              {lastEngineUsed ? `${lastEngineUsed} · ${resolvedEngineInfo.sub}` : resolvedEngineInfo.sub}
             </div>
           </div>
           <div className="rp-stat-card">
@@ -804,6 +979,26 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                   <span>{tr("Gyors diktálás (helyi CPU Whisper)", "Quick dictation (local CPU Whisper)")}</span>
                 </div>
                 <div className="sp-toolbar-wrap">
+                  {audioDevices.length > 0 && (
+                    <select
+                      className="rp-select"
+                      style={{ maxWidth: 190 }}
+                      value={settings.preferred_mic || ""}
+                      onChange={(e) => void persistSettings({ preferred_mic: e.target.value })}
+                      aria-label={tr("Mikrofon", "Microphone")}
+                    >
+                      <option value="">
+                        {speechStatus?.supported_platform && settings.use_native_mac_audio !== false
+                          ? tr("Rendszer (CoreAudio)", "System (CoreAudio)")
+                          : tr("Alapértelmezett mikrofon", "Default microphone")}
+                      </option>
+                      {audioDevices.map((d) => (
+                        <option key={d.deviceId} value={d.deviceId}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <select
                     className="rp-select"
                     value={settings.language}
@@ -855,6 +1050,66 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                 </div>
               </div>
 
+              {resolvedEngineInfo.isFallbackWasm && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    padding: "10px 12px",
+                    marginBottom: 10,
+                    borderRadius: 10,
+                    border: "1px solid rgba(245, 158, 11, 0.35)",
+                    background: "rgba(245, 158, 11, 0.08)",
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, lineHeight: 1.45, maxWidth: 560, color: "var(--text)" }}>
+                    <strong>{tr("Alacsony pontosságú tartalék mód (whisper-base WASM)", "Low-accuracy fallback mode (whisper-base WASM)")}</strong>
+                    <div style={{ color: "var(--muted)", fontSize: 12 }}>
+                      {tr(
+                        "Pontos magyar felismeréshez válts natív Metal/AVX2 motorra (large-v3-turbo), Apple Diktálásra vagy saját kulcsos Felhős Pro motorra.",
+                        "For accurate Hungarian transcription, switch to native Metal/AVX2 (large-v3-turbo), Apple Dictation, or your own Cloud Pro key."
+                      )}
+                    </div>
+                  </div>
+                  <div className="sp-toolbar-wrap">
+                    {!isMobile && (
+                      <button
+                        type="button"
+                        className="btn-xs primary"
+                        disabled={oneClickInstalling || modelDownloads["ggml-large-v3-turbo-q5_0.bin"]?.status === "downloading"}
+                        onClick={() => void handleOneClickHdSetup()}
+                      >
+                        <Download size={12} />
+                        <span>
+                          {modelDownloads["ggml-large-v3-turbo-q5_0.bin"]?.status === "downloading"
+                            ? `${modelDownloads["ggml-large-v3-turbo-q5_0.bin"]?.pct || 0}%`
+                            : tr("Magyar HD motor telepítése", "Install Hungarian HD engine")}
+                        </span>
+                      </button>
+                    )}
+                    {speechStatus?.supported_platform && speechStatus.available && !settings.macos_speech_allow_server && (
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => void persistSettings({ macos_speech_allow_server: true, asr_engine: "auto" })}
+                      >
+                        <span>{tr("Apple Diktálás bekapcsolása", "Enable Apple Dictation")}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() => setTab("settings")}
+                    >
+                      <span>{tr("Felhős Pro (BYOK)", "Cloud Pro (BYOK)")}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {dictState.phase === "loading" && (
                 <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 8 }}>
                   {trf("CPU modell betöltése: {0}% ({1})", "Loading CPU model: {0}% ({1})", [
@@ -865,14 +1120,31 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
               )}
 
               {dictState.phase === "recording" && (
-                <div className="rp-vu-wrap" style={{ marginBottom: 8 }} aria-hidden="true">
-                  {[0.35, 0.7, 1.0, 0.65, 0.9, 0.5, 0.75, 0.4].map((w, i) => (
-                    <span
-                      key={i}
-                      className="rp-vu-bar"
-                      style={{ height: `${Math.max(4, Math.round(dictState.audioLevel * 20 * w + 4))}px` }}
-                    />
-                  ))}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
+                  <div className="rp-vu-wrap" aria-hidden="true">
+                    {[0.3, 0.55, 0.85, 1.0, 0.7, 0.9, 0.5, 0.8, 0.95, 0.6, 0.75, 0.45, 0.65, 0.35].map((w, i) => {
+                      const active = dictState.audioLevel * 1.15 >= (i % 7) * 0.1 + 0.05;
+                      const barColor =
+                        dictState.audioLevel > 0.82
+                          ? "#ef4444"
+                          : dictState.audioLevel > 0.25
+                            ? "#10b981"
+                            : "#f59e0b";
+                      return (
+                        <span
+                          key={i}
+                          className="rp-vu-bar"
+                          style={{
+                            height: `${Math.max(4, Math.round(dictState.audioLevel * 22 * w + 4))}px`,
+                            background: active ? barColor : "var(--border)",
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <span className={`rp-badge ${dictState.audioLevel > 0.08 ? "ok" : "warn"}`}>
+                    {activeCaptureSource === "native_coreaudio" ? "CoreAudio · 16 kHz" : "WebView · 16 kHz"}
+                  </span>
                 </div>
               )}
 
@@ -2039,7 +2311,8 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                     aria-label={tr("ASR motor", "ASR engine")}
                   >
                     <option value="auto">{tr("Automatikus (Ajánlott)", "Auto (Recommended)")}</option>
-                    <option value="macos_speech">{tr("Apple Speech (macOS on-device)", "Apple Speech (macOS on-device)")}</option>
+                    <option value="cloud_byok">{tr("Felhős Pro (BYOK)", "Cloud Pro (BYOK)")}</option>
+                    <option value="macos_speech">{tr("Apple Speech (macOS)", "Apple Speech (macOS)")}</option>
                     <option value="whisper_cli">{tr("Natív whisper.cpp (Metal / AVX2)", "Native whisper.cpp (Metal / AVX2)")}</option>
                     <option value="wasm">{tr("WASM CPU (Fallback)", "WASM CPU (Fallback)")}</option>
                   </select>
@@ -2047,24 +2320,44 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
               </div>
 
               {speechStatus?.supported_platform && (
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, padding: "8px 10px", borderRadius: 8, background: "var(--panel-alt)", marginBottom: 10 }}>
-                  <div style={{ fontSize: 12.5, color: "var(--text)" }}>
-                    <strong>{"Apple Speech: "}</strong>
-                    <span className={`rp-badge ${speechStatus.on_device ? "ok" : "warn"}`}>
-                      {speechStatus.on_device
-                        ? trf("Offline kész ({0})", "On-device ready ({0})", [speechStatus.locale])
-                        : trf("Offline csomag hiányzik ({0})", "Offline pack missing ({0})", [speechStatus.locale])}
-                    </span>
-                  </div>
-                  {!speechStatus.on_device && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 12px", borderRadius: 8, background: "var(--panel-alt)", marginBottom: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                    <div style={{ fontSize: 12.5, color: "var(--text)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <strong>{"Apple Speech: "}</strong>
+                      <span className={`rp-badge ${speechStatus.on_device ? "ok" : speechStatus.available ? "blue" : "warn"}`}>
+                        {speechStatus.on_device
+                          ? trf("Offline kész ({0})", "On-device ready ({0})", [speechStatus.locale])
+                          : speechStatus.available
+                            ? trf("Rendszer elérhető · offline csomag nincs ({0})", "System ready · offline pack missing ({0})", [speechStatus.locale])
+                            : trf("Nem elérhető ({0})", "Unavailable ({0})", [speechStatus.locale])}
+                      </span>
+                    </div>
                     <button
                       type="button"
                       className="btn-xs"
-                      onClick={() => void openAccessibilitySettings("accessibility")}
+                      onClick={() => void openDictationSettings()}
                     >
                       <span>{tr("macOS diktálás beállítások", "macOS dictation settings")}</span>
                     </button>
-                  )}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                      <MinimalToggleSwitch
+                        checked={Boolean(settings.macos_speech_allow_server)}
+                        onChange={(v) => void persistSettings({ macos_speech_allow_server: v })}
+                        ariaLabel={tr("Apple rendszer-diktálás (online fallback)", "Apple system dictation (online fallback)")}
+                      />
+                      <span>{tr("Apple rendszer-diktálás (online fallback)", "Apple system dictation (online fallback)")}</span>
+                    </label>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                      <MinimalToggleSwitch
+                        checked={settings.use_native_mac_audio !== false}
+                        onChange={(v) => void persistSettings({ use_native_mac_audio: v })}
+                        ariaLabel={tr("Natív macOS CoreAudio rögzítés", "Native macOS CoreAudio capture")}
+                      />
+                      <span>{tr("Natív macOS CoreAudio rögzítés", "Native macOS CoreAudio capture")}</span>
+                    </label>
+                  </div>
                 </div>
               )}
 
@@ -2154,44 +2447,7 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                             disabled={isDl}
                             onClick={async (e) => {
                               e.stopPropagation();
-                              try {
-                                await api.downloadRecordPassNativeModel({
-                                  model_file: gm.file,
-                                  allow_hf_fallback: true,
-                                });
-                                setModelDownloads((prev) => ({
-                                  ...prev,
-                                  [gm.file]: {
-                                    model_file: gm.file,
-                                    status: "downloading",
-                                    bytes_downloaded: 0,
-                                    total_bytes: gm.sizeMb * 1024 * 1024,
-                                    pct: 0,
-                                    source: "eu_cosmos",
-                                  },
-                                }));
-                                const poll = window.setInterval(() => {
-                                  void api
-                                    .getRecordPassNativeModelProgress()
-                                    .then((res) => {
-                                      const hit = res.downloads.find((d) => d.model_file === gm.file);
-                                      if (!hit) return;
-                                      setModelDownloads((p) => ({ ...p, [gm.file]: hit }));
-                                      if (hit.status === "done" || hit.status === "error") {
-                                        window.clearInterval(poll);
-                                        if (hit.status === "done") {
-                                          toast(tr("Natív modell letöltve!", "Native model downloaded!"));
-                                          void refreshAll();
-                                        } else {
-                                          toast(hit.error || tr("Letöltési hiba.", "Download failed."));
-                                        }
-                                      }
-                                    })
-                                    .catch(() => window.clearInterval(poll));
-                                }, 1200);
-                              } catch (err) {
-                                toast(err instanceof Error ? err.message : tr("Letöltési hiba.", "Download failed."));
-                              }
+                              await startNativeModelDownload(gm.file, gm.sizeMb);
                             }}
                           >
                             <Download size={11} />
@@ -2204,6 +2460,87 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                     </div>
                   );
                 })}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, marginBottom: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: 13 }}>
+                      {tr("Felhős Pro ASR (BYOK — Opt-in)", "Cloud Pro ASR (BYOK — Opt-in)")}
+                    </strong>
+                    <span className={`rp-badge ${status?.cloud_asr_configured ? "ok" : "warn"}`}>
+                      {status?.cloud_asr_configured
+                        ? formatCloudLabel(status.cloud_asr_provider)
+                        : tr("Kikapcsolva", "Disabled")}
+                    </span>
+                  </div>
+                  <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                    {tr("Alapból kikapcsolva · Csak saját API kulccsal küld hangot", "Off by default · Sends audio only with your own API key")}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <select
+                    className="rp-select"
+                    value={settings.cloud_asr_provider || ""}
+                    onChange={(e) => void persistSettings({ cloud_asr_provider: e.target.value })}
+                    aria-label={tr("Felhős szolgáltató", "Cloud provider")}
+                  >
+                    <option value="">{tr("Kikapcsolva (100% helyi)", "Disabled (100% local)")}</option>
+                    <option value="groq">{"Groq (whisper-large-v3-turbo)"}</option>
+                    <option value="openai">{"OpenAI (gpt-4o-transcribe)"}</option>
+                    <option value="gemini">{"Gemini (gemini-2.5-flash)"}</option>
+                    <option value="elevenlabs">{"ElevenLabs (scribe_v1)"}</option>
+                  </select>
+                  <input
+                    className="rp-input"
+                    style={{ flex: "1 1 160px" }}
+                    value={cloudModelDraft}
+                    onChange={(e) => setCloudModelDraft(e.target.value)}
+                    placeholder={tr("Modell (opcionális)", "Model (optional)")}
+                  />
+                  <input
+                    className="rp-input"
+                    style={{ flex: "1 1 190px" }}
+                    type="password"
+                    value={cloudKeyDraft}
+                    onChange={(e) => setCloudKeyDraft(e.target.value)}
+                    placeholder={
+                      status?.cloud_asr_configured
+                        ? tr("API kulcs elmentve (új kulcs beírása)", "API key saved (enter new key)")
+                        : tr("Saját API kulcs…", "Your API key…")
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="btn-xs primary"
+                    onClick={async () => {
+                      const patch: Partial<RecordPassSettingsDto> = {
+                        cloud_asr_model: cloudModelDraft.trim(),
+                      };
+                      if (cloudKeyDraft.trim()) {
+                        patch.cloud_asr_api_key = cloudKeyDraft.trim();
+                      }
+                      await persistSettings(patch);
+                      setCloudKeyDraft("");
+                      await refreshAll();
+                    }}
+                  >
+                    <span>{tr("Kulcs mentése", "Save key")}</span>
+                  </button>
+                  {status?.cloud_asr_configured && (
+                    <button
+                      type="button"
+                      className="btn-xs danger"
+                      onClick={async () => {
+                        await persistSettings({ cloud_asr_api_key: "", cloud_asr_provider: "" });
+                        setCloudKeyDraft("");
+                        await refreshAll();
+                      }}
+                    >
+                      <span>{tr("Kulcs törlése", "Clear key")}</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
