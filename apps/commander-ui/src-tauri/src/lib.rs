@@ -1864,6 +1864,11 @@ pub fn run() {
             recordpass_native::get_native_mic_level,
             recordpass_native::stop_native_mic_recording,
             recordpass_native::cancel_native_mic_recording,
+            recordpass_native::drain_native_mic_chunk,
+            recordpass_native::set_native_mic_paused,
+            recordpass_native::set_record_overlay_minimized,
+            recordpass_native::broadcast_record_bg_status,
+            recordpass_native::send_record_bg_command,
             recordpass_native::open_dictation_settings
         ])
         .build(tauri::generate_context!())

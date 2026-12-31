@@ -4,6 +4,26 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.62.0] - 2026-12-31
+
+### Unified Cloud Sync Coordinator, Global Synced Trash (`Kuka`) & Unlimited Chunked RecordPass
+- **Universal `sync_tombstones` & Global Trash (`crates/filepass-vault/src/suite.rs`, `superapp.rs`, `recordpass.rs`):**
+  - Eliminates deleted note/entity resurrection during cloud pulls by recording tombstones across Notes, Projects, Tasks, Talk channels, Remote hosts, Contacts, Tickets, Agents, Clipboard items, Automations, and RecordPass notes/meetings/dictionary entries.
+  - Upgraded `export_superapp_snapshot` / `import_superapp_snapshot` with Phase 1 (tombstones applied first) → Phase 2 (LWW entities guarded against tombstones) and RecordPass snapshot sync.
+  - Added list / restore / purge / empty Trash APIs.
+- **Single-flight Daemon Sync Coordinator (`crates/filepass-daemon/src/sync_coordinator.rs`, `lib.rs`, `recordpass.rs`):**
+  - Debounced auto-push (`1200 ms`), background pull loop (`45 s` idle / `15 s` backoff up to `120 s`), ETag `If-None-Match` `304` fast pull, `412` conflict retry (up to 3 attempts), and 6 new routes under `/api/sync/coordinator/*` and `/api/sync/trash*`.
+  - Wired RecordPass dictionary/note handlers into `schedule_superapp_cloud_sync`.
+- **Global Trash UI & Coordinator Status (`SpaceSyncCenter.tsx`, `NotesPassView.tsx`, `AppTopbar.tsx`, `App.tsx`):**
+  - Added live Coordinator status + 1-click **"Teljes szinkron most"** + **"Közös Kuka"** panel in `SpaceSyncCenter`.
+  - Added **`Kuka (N)`** toolbar pill, Trash grid view, Restore / Delete forever / Empty Trash controls, and `"skillpass-sync-updated"` auto-refresh in `NotesPassView` (switched autosave push to `runSyncCoordinator`).
+  - Added 30 s + focus `getSyncCoordinatorStatus()` polling and live status cues on `AppTopbar`'s sync pill.
+- **Unlimited Chunked RecordPass + Draggable Background Pill (`macos_speech.m`, `recordpass_native.rs`, `whisperDictation.ts`, `RecordOverlayPill.tsx`, `RecordPassView.tsx`, `AppTopbar.tsx`, `App.tsx`):**
+  - Added `max_recording_minutes` (default `0` = unlimited) and `chunk_interval_sec` (default `60 s`) with continuous `AVAudioEngine` segment draining (`sp_macos_audio_drain_wav`, `60 min`/segment cap, `g_paused`) and incremental Vault persistence.
+  - Added draggable floating overlay pill (`core:window:allow-start-dragging`, preserves dragged position), Pause/Resume, Minimize-to-background, persistent shared controller across tab/app switches, compact pulsing `REC` pill in `AppTopbar`, and persistent bottom REC bar while actively recording.
+
+---
+
 ## [2.61.0] - 2026-12-31
 
 ### RecordPass v2 Refactor (Native CoreAudio Capture, Adaptive VAD, 1-Click HD Setup & Opt-in Cloud Pro BYOK)

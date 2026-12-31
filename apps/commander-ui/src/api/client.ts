@@ -1200,6 +1200,33 @@ export const api = {
       "/api/recordpass/native-engine/install",
       { method: "POST" }
     ),
+  getSyncCoordinatorStatus: () =>
+    apiFetch<SyncCoordinatorStatusDto>("/api/sync/coordinator/status"),
+  runSyncCoordinator: () =>
+    apiFetch<SyncCoordinatorStatusDto>("/api/sync/coordinator/run", {
+      method: "POST",
+    }),
+  listSyncTrash: (entityType?: string) =>
+    apiFetch<{ items: SyncTombstoneDto[] }>(
+      entityType
+        ? `/api/sync/trash?entity_type=${encodeURIComponent(entityType)}`
+        : "/api/sync/trash"
+    ),
+  restoreSyncTrashItem: (entity_type: string, entity_id: string) =>
+    apiFetch<{ ok: boolean }>("/api/sync/trash/restore", {
+      method: "POST",
+      body: JSON.stringify({ entity_type, entity_id }),
+    }),
+  purgeSyncTrashItem: (entity_type: string, entity_id: string) =>
+    apiFetch<{ ok: boolean }>("/api/sync/trash/purge", {
+      method: "POST",
+      body: JSON.stringify({ entity_type, entity_id }),
+    }),
+  emptySyncTrash: (entity_type?: string) =>
+    apiFetch<{ ok: boolean; purged: number }>("/api/sync/trash/empty", {
+      method: "POST",
+      body: JSON.stringify({ entity_type: entity_type || "" }),
+    }),
   revealPath: (uri: string) =>
     apiFetch<{ ok: boolean }>("/api/vfs/reveal", {
       method: "POST",
@@ -5224,6 +5251,35 @@ export interface RecordPassSettingsDto {
   cloud_asr_model?: string;
   cloud_asr_api_key?: string;
   use_native_mac_audio?: boolean;
+  max_recording_minutes?: number;
+  chunk_interval_sec?: number;
+}
+
+export interface SyncTombstoneDto {
+  entity_type: string;
+  entity_id: string;
+  state: "trashed" | "purged" | string;
+  deleted_at_ms: number;
+  device_id?: string;
+  title?: string;
+  payload_json?: string;
+}
+
+export interface SyncCoordinatorStatusDto {
+  phase: "idle" | "syncing" | "offline_queued" | "auth_required" | "zk_locked" | "disabled" | "error" | string;
+  cloud_sync_enabled: boolean;
+  authenticated: boolean;
+  dirty: boolean;
+  pending_changes: number;
+  revision: number;
+  last_sync_at_ms: number;
+  last_pull_at_ms: number;
+  last_push_at_ms: number;
+  last_etag: string;
+  last_error: string;
+  consecutive_failures: number;
+  trash_count: number;
+  p2p_peers_synced: number;
 }
 
 export interface RecordPassMetricsDto {
@@ -5752,6 +5808,68 @@ export async function openDictationSettings(): Promise<void> {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("open_dictation_settings");
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function drainNativeMicChunk(): Promise<NativeMicRecordingDto> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke<NativeMicRecordingDto>("drain_native_mic_chunk");
+    } catch (e) {
+      return {
+        ok: false,
+        wav_base64: "",
+        peak_rms: 0,
+        duration_ms: 0,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+  return { ok: false, wav_base64: "", peak_rms: 0, duration_ms: 0, error: "Not Tauri" };
+}
+
+export async function setNativeMicPaused(paused: boolean): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("set_native_mic_paused", { paused });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function setRecordOverlayMinimized(minimized: boolean): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("set_record_overlay_minimized", { minimized });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function broadcastRecordBgStatus(payload: Record<string, unknown>): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("broadcast_record_bg_status", { payload });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function sendRecordBgCommand(command: string): Promise<void> {
+  if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("send_record_bg_command", { command });
     } catch {
       // ignore
     }

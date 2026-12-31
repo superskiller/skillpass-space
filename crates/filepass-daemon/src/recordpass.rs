@@ -761,7 +761,10 @@ pub(crate) async fn upsert_dictionary_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.upsert_recordpass_dictionary(req)).await {
-        Ok(Ok(item)) => (StatusCode::CREATED, Json(item)).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            (StatusCode::CREATED, Json(item)).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -774,7 +777,12 @@ pub(crate) async fn update_dictionary_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.update_recordpass_dictionary(&id, req)).await {
-        Ok(Ok(ok)) => Json(json!({ "updated": ok })).into_response(),
+        Ok(Ok(ok)) => {
+            if ok {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(json!({ "updated": ok })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -786,7 +794,12 @@ pub(crate) async fn delete_dictionary_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_recordpass_dictionary(&id)).await {
-        Ok(Ok(deleted)) => Json(json!({ "deleted": deleted })).into_response(),
+        Ok(Ok(deleted)) => {
+            if deleted {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(json!({ "deleted": deleted })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -812,7 +825,10 @@ pub(crate) async fn create_note_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.create_recordpass_note(req)).await {
-        Ok(Ok(item)) => (StatusCode::CREATED, Json(item)).into_response(),
+        Ok(Ok(item)) => {
+            crate::schedule_superapp_cloud_sync(&state);
+            (StatusCode::CREATED, Json(item)).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -837,6 +853,7 @@ pub(crate) async fn update_note_handler(
                 )
                 .await;
             }
+            crate::schedule_superapp_cloud_sync(&state);
             Json(item).into_response()
         }
         Ok(Err(e)) => api_err(StatusCode::NOT_FOUND, format!("{e:#}")),
@@ -850,7 +867,12 @@ pub(crate) async fn delete_note_handler(
 ) -> Response {
     let vault = state.vault.clone();
     match tokio::task::spawn_blocking(move || vault.delete_recordpass_note(&id, false)).await {
-        Ok(Ok(deleted)) => Json(json!({ "deleted": deleted })).into_response(),
+        Ok(Ok(deleted)) => {
+            if deleted {
+                crate::schedule_superapp_cloud_sync(&state);
+            }
+            Json(json!({ "deleted": deleted })).into_response()
+        }
         Ok(Err(e)) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }

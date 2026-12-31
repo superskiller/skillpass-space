@@ -92,6 +92,10 @@ fn default_native_whisper_model() -> String {
     "ggml-large-v3-turbo-q5_0.bin".to_string()
 }
 
+fn default_chunk_interval_sec() -> u32 {
+    60
+}
+
 fn default_hotkey_dictate() -> String {
     if cfg!(target_os = "macos") {
         "Option+Shift+D".to_string()
@@ -176,6 +180,10 @@ pub struct RecordPassSettingsDto {
     pub cloud_asr_api_key: String,
     #[serde(default = "default_true")]
     pub use_native_mac_audio: bool,
+    #[serde(default)]
+    pub max_recording_minutes: u32,
+    #[serde(default = "default_chunk_interval_sec")]
+    pub chunk_interval_sec: u32,
 }
 
 impl Default for RecordPassSettingsDto {
@@ -210,6 +218,8 @@ impl Default for RecordPassSettingsDto {
             cloud_asr_model: String::new(),
             cloud_asr_api_key: String::new(),
             use_native_mac_audio: true,
+            max_recording_minutes: 0,
+            chunk_interval_sec: default_chunk_interval_sec(),
         }
     }
 }
@@ -1973,6 +1983,23 @@ impl VaultManager {
 
     pub fn delete_recordpass_dictionary(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        if let Ok(Some(phrase)) = conn
+            .query_row(
+                "SELECT phrase FROM recordpass_dictionary WHERE id = ?1",
+                params![id],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+        {
+            let _ = Self::record_sync_tombstone_conn(
+                &conn,
+                "recordpass_dictionary",
+                id,
+                "purged",
+                &phrase,
+                "",
+            );
+        }
         Ok(conn.execute("DELETE FROM recordpass_dictionary WHERE id = ?1", params![id])? > 0)
     }
 
@@ -2154,6 +2181,23 @@ impl VaultManager {
 
     pub fn delete_recordpass_note(&self, id: &str, hard: bool) -> Result<bool> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        let title: String = conn
+            .query_row(
+                "SELECT title FROM recordpass_notes WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap_or(None)
+            .unwrap_or_default();
+        let _ = Self::record_sync_tombstone_conn(
+            &conn,
+            "recordpass_note",
+            id,
+            if hard { "purged" } else { "trashed" },
+            &title,
+            "",
+        );
         if hard {
             let _ = conn.execute("DELETE FROM recordpass_note_versions WHERE note_id = ?1", params![id]);
             Ok(conn.execute("DELETE FROM recordpass_notes WHERE id = ?1", params![id])? > 0)
@@ -2413,6 +2457,23 @@ impl VaultManager {
 
     pub fn delete_recordpass_meeting(&self, id: &str, hard: bool) -> Result<bool> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("Vault DB lock poisoned"))?;
+        let title: String = conn
+            .query_row(
+                "SELECT title FROM recordpass_meetings WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap_or(None)
+            .unwrap_or_default();
+        let _ = Self::record_sync_tombstone_conn(
+            &conn,
+            "recordpass_meeting",
+            id,
+            if hard { "purged" } else { "trashed" },
+            &title,
+            "",
+        );
         if hard {
             let _ = conn.execute("DELETE FROM recordpass_meeting_versions WHERE meeting_id = ?1", params![id]);
             Ok(conn.execute("DELETE FROM recordpass_meetings WHERE id = ?1", params![id])? > 0)

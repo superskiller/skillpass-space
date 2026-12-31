@@ -1498,3 +1498,73 @@ describe("RecordPass v2 Audio & Adaptive VAD (v2.61.0)", () => {
     assert.ok(peak > 0.45 && peak <= 0.55, `unexpected normalized peak (24x capped): ${peak}`);
   });
 });
+
+describe("Unified Sync Coordinator, Global Trash & Unlimited Chunked RecordPass (v2.62.0)", () => {
+  test("Tauri capabilities permit dragging floating RecordPass overlay pill", () => {
+    const cap = JSON.parse(
+      fs.readFileSync(path.join(UI_ROOT, "src-tauri/capabilities/default.json"), "utf8")
+    );
+    assert.ok(
+      Array.isArray(cap.permissions) && cap.permissions.includes("core:window:allow-start-dragging"),
+      "missing core:window:allow-start-dragging in default.json"
+    );
+  });
+
+  test("RecordPass defaults to unlimited chunked recording with 60 s segment draining", () => {
+    const rpVault = fs.readFileSync(
+      path.join(UI_ROOT, "../../crates/filepass-vault/src/recordpass.rs"),
+      "utf8"
+    );
+    assert.ok(rpVault.includes("max_recording_minutes: u32"), "missing max_recording_minutes field");
+    assert.ok(rpVault.includes("chunk_interval_sec: u32"), "missing chunk_interval_sec field");
+    assert.ok(rpVault.includes("default_chunk_interval_sec"), "missing default_chunk_interval_sec");
+    assert.ok(rpVault.includes("max_recording_minutes: 0"), "default max_recording_minutes should be 0 (unlimited)");
+
+    const objc = fs.readFileSync(path.join(UI_ROOT, "src-tauri/src/macos_speech.m"), "utf8");
+    assert.ok(objc.includes("sp_macos_audio_drain_wav"), "missing sp_macos_audio_drain_wav");
+    assert.ok(objc.includes("sp_macos_audio_set_paused"), "missing sp_macos_audio_set_paused");
+
+    const rpView = fs.readFileSync(path.join(UI_ROOT, "src/components/RecordPassView.tsx"), "utf8");
+    assert.ok(rpView.includes("getSharedRecordPassController"), "RecordPassView must use persistent shared controller");
+
+    const pillSrc = fs.readFileSync(path.join(UI_ROOT, "src/components/RecordOverlayPill.tsx"), "utf8");
+    assert.ok(pillSrc.includes("startDragging"), "RecordOverlayPill must support dragging");
+    assert.ok(pillSrc.includes("broadcastRecordBgStatus"), "RecordOverlayPill must broadcast bg status");
+  });
+
+  test("Sync Coordinator and Global Trash API bindings + NotesPass Kuka wiring exist", () => {
+    const clientSrc = fs.readFileSync(path.join(UI_ROOT, "src/api/client.ts"), "utf8");
+    for (const sym of [
+      "getSyncCoordinatorStatus",
+      "runSyncCoordinator",
+      "listSyncTrash",
+      "restoreSyncTrashItem",
+      "purgeSyncTrashItem",
+      "emptySyncTrash",
+      "sendRecordBgCommand",
+      "setRecordOverlayMinimized",
+    ]) {
+      assert.ok(clientSrc.includes(sym), `missing ${sym} in api/client.ts`);
+    }
+
+    const daemonLib = fs.readFileSync(
+      path.join(UI_ROOT, "../../crates/filepass-daemon/src/lib.rs"),
+      "utf8"
+    );
+    assert.ok(daemonLib.includes("mod sync_coordinator;"), "daemon missing sync_coordinator module");
+    assert.ok(daemonLib.includes("/api/sync/coordinator/status"), "daemon missing coordinator status route");
+    assert.ok(daemonLib.includes("/api/sync/trash"), "daemon missing trash route");
+
+    const notesSrc = fs.readFileSync(path.join(UI_ROOT, "src/components/NotesPassView.tsx"), "utf8");
+    assert.ok(notesSrc.includes("api.listSyncTrash(\"note\")"), "NotesPassView missing note trash loader");
+    assert.ok(notesSrc.includes(".runSyncCoordinator()"), "NotesPassView should push via runSyncCoordinator");
+    assert.ok(notesSrc.includes("skillpass-sync-updated"), "NotesPassView should refresh on skillpass-sync-updated");
+    assert.ok(notesSrc.includes("item.payload_json"), "NotesPassView should read payload_json from SyncTombstoneDto");
+    assert.ok(notesSrc.includes("from \"../api/client\""), "SyncTombstoneDto should be imported from ../api/client");
+
+    const appSrc = fs.readFileSync(path.join(UI_ROOT, "src/App.tsx"), "utf8");
+    assert.ok(appSrc.includes("topbar-rec-pill") === false, "topbar-rec-pill belongs in AppTopbar");
+    assert.ok(appSrc.includes("bottom-rec-bar"), "App.tsx missing bottom-rec-bar");
+    assert.ok(appSrc.includes("getSyncCoordinatorStatus"), "App.tsx missing sync coordinator poller");
+  });
+});

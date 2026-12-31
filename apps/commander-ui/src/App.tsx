@@ -39,8 +39,11 @@ import {
   Monitor,
   MoveRight,
   Package,
+  Pause,
+  Play,
   Plug,
   Plus,
+  Radio,
   RefreshCw,
   Scale,
   Settings,
@@ -48,6 +51,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Square,
   Trash2,
   Users as SuiteUsersIcon,
   X,
@@ -67,13 +71,22 @@ import {
   openExternalBrowserUrl,
   openWebPassWindow,
   registerAndroidDaemonForTalkPush,
+  sendRecordBgCommand,
+  setRecordOverlayMinimized,
   showAndroidTalkNotification,
   startSkillPassLogin,
   subscribeTransferEvents,
   syncAndroidTheme,
   toggleTalkQuickHub,
   toggleRecordOverlay,
+  type SyncCoordinatorStatusDto,
 } from "./api/client";
+import {
+  dispatchBgRecordAction,
+  getBgRecordStatus,
+  subscribeBgRecordStatus,
+  type BgRecordStatus,
+} from "./utils/whisperDictation";
 import {
   avatarColorForKey,
   formatTalkNotificationContent,
@@ -513,6 +526,9 @@ const MainSpaceApp: React.FC = () => {
   const [profileHistory, setProfileHistory] = useState<ProfileHistoryEntryDto[]>([]);
   const [pendingConflict, setPendingConflict] = useState<CloudPushConflictDto | null>(null);
   const [syncBusy, setSyncBusy] = useState<boolean>(false);
+  const [syncCoordStatus, setSyncCoordStatus] = useState<SyncCoordinatorStatusDto | null>(null);
+  const lastSyncRevisionRef = useRef<number>(-1);
+  const [bgRecordStatus, setBgRecordStatus] = useState<BgRecordStatus>(() => getBgRecordStatus());
   const [deckRequest, setDeckRequest] = useState<{ tab: SpaceDeckTab; nonce: number } | null>(null);
   const [deckOpen, setDeckOpen] = useState<boolean>(false);
   const [navHistory, setNavHistory] = useState<UnifiedHistoryState>(() =>
@@ -3320,6 +3336,117 @@ const MainSpaceApp: React.FC = () => {
     };
   }, [authStatus?.authenticated, profileConfig?.sync_mask?.cloud_sync_enabled, broadcastDatabaseSync]);
 
+  // Unified Sync Coordinator status poller (30 s + focus)
+  useEffect(() => {
+    let disposed = false;
+    const pollCoord = async () => {
+      try {
+        const st = await api.getSyncCoordinatorStatus();
+        if (disposed || !st) return;
+        setSyncCoordStatus(st);
+        if (lastSyncRevisionRef.current >= 0 && st.revision > lastSyncRevisionRef.current) {
+          window.dispatchEvent(new CustomEvent("skillpass-sync-updated"));
+          broadcastDatabaseSync(Date.now());
+        }
+        lastSyncRevisionRef.current = st.revision;
+      } catch {
+        // daemon unavailable
+      }
+    };
+    void pollCoord();
+    const timer = window.setInterval(() => {
+      void pollCoord();
+    }, 30_000);
+    const onFocus = () => {
+      void pollCoord();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [broadcastDatabaseSync]);
+
+  // Persistent Background RecordPass status (in-app singleton + Tauri overlay events)
+  useEffect(() => {
+    const unsubLocal = subscribeBgRecordStatus((st) => {
+      setBgRecordStatus(st);
+    });
+    let disposed = false;
+    let unlistenTauri: (() => void) | null = null;
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      import("@tauri-apps/api/event")
+        .then(({ listen }) =>
+          listen<BgRecordStatus>("recordpass-bg-status", (ev) => {
+            if (!disposed && ev.payload) {
+              setBgRecordStatus(ev.payload);
+            }
+          })
+        )
+        .then((fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlistenTauri = fn;
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      disposed = true;
+      unsubLocal();
+      try {
+        unlistenTauri?.();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
+  const handleBgRecordPauseToggle = useCallback(() => {
+    const cmd = bgRecordStatus.paused ? "resume" : "pause";
+    if (bgRecordStatus.source === "overlay") {
+      void sendRecordBgCommand(cmd);
+    } else {
+      dispatchBgRecordAction(cmd);
+    }
+  }, [bgRecordStatus.paused, bgRecordStatus.source]);
+
+  const handleBgRecordStop = useCallback(() => {
+    if (bgRecordStatus.source === "overlay") {
+      void sendRecordBgCommand("stop");
+    } else {
+      dispatchBgRecordAction("stop");
+    }
+  }, [bgRecordStatus.source]);
+
+  const handleBgRecordOpen = useCallback(() => {
+    if (bgRecordStatus.source === "overlay") {
+      void setRecordOverlayMinimized(false);
+      void sendRecordBgCommand("show");
+    } else {
+      dispatchBgRecordAction("show");
+      setActiveApp("recordpass");
+    }
+  }, [bgRecordStatus.source]);
+
+  const handleRunUnifiedSync = useCallback(() => {
+    setSyncBusy(true);
+    api
+      .runSyncCoordinator()
+      .then((st) => {
+        setSyncCoordStatus(st);
+        lastSyncRevisionRef.current = st.revision;
+        window.dispatchEvent(new CustomEvent("skillpass-sync-updated"));
+        broadcastDatabaseSync(Date.now());
+      })
+      .catch((err) => {
+        showToastRef.current?.(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => setSyncBusy(false));
+  }, [broadcastDatabaseSync]);
+
   const handleSyncNotesNow = useCallback(async (): Promise<{
     ok: boolean;
     error?: string;
@@ -4584,6 +4711,12 @@ const MainSpaceApp: React.FC = () => {
         profileHistory={profileHistory}
         pendingConflict={pendingConflict}
         syncBusy={syncBusy}
+        syncCoordStatus={syncCoordStatus}
+        bgRecordStatus={bgRecordStatus}
+        onBgRecordPauseToggle={handleBgRecordPauseToggle}
+        onBgRecordStop={handleBgRecordStop}
+        onBgRecordOpen={handleBgRecordOpen}
+        onRunUnifiedSync={handleRunUnifiedSync}
         deckRequest={deckRequest}
         onToggleFavoriteApp={toggleFavoriteApp}
         onToggleInstalledApp={handleToggleInstalledApp}
@@ -8143,6 +8276,89 @@ const MainSpaceApp: React.FC = () => {
               />
             </Suspense>
           </div>
+        </div>
+      )}
+
+      {bgRecordStatus?.active && !popoutNoteId && (
+        <div
+          className="sp-bg-rec-bar"
+          data-testid="bottom-rec-bar"
+          style={{
+            position: "fixed",
+            left: "50%",
+            transform: "translateX(-50%)",
+            bottom: isMobile ? 64 : 12,
+            zIndex: 920,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            maxWidth: "calc(100vw - 24px)",
+            padding: "6px 10px",
+            borderRadius: 999,
+            border: "1px solid rgba(220, 38, 38, 0.35)",
+            background: "var(--surface)",
+            boxShadow: "0 8px 24px rgba(15, 23, 42, 0.14)",
+            fontSize: 12,
+            whiteSpace: "nowrap",
+          }}
+        >
+          <Radio
+            size={13}
+            className={bgRecordStatus.paused ? "" : "spin"}
+            style={{ color: bgRecordStatus.paused ? "#D97706" : "#DC2626", flexShrink: 0 }}
+          />
+          <button
+            type="button"
+            onClick={handleBgRecordOpen}
+            style={{
+              border: "none",
+              background: "transparent",
+              color: "var(--text)",
+              padding: 0,
+              cursor: "pointer",
+              font: "inherit",
+              fontWeight: 600,
+              fontVariantNumeric: "tabular-nums",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+            title={tr("Felvétel megnyitása", "Open recording")}
+          >
+            <span>
+              {bgRecordStatus.paused ? tr("Szünet", "Paused") : "REC"}{" "}
+              {(() => {
+                const s = Math.max(0, Math.floor(bgRecordStatus.elapsedSec));
+                const h = Math.floor(s / 3600);
+                const m = Math.floor((s % 3600) / 60);
+                const r = s % 60;
+                return h > 0
+                  ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`
+                  : `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+              })()}
+            </span>
+            <span className="muted-sm" style={{ fontWeight: 500 }}>
+              #{bgRecordStatus.chunkCount || 1}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="btn-xs"
+            onClick={handleBgRecordPauseToggle}
+            style={{ padding: "2px 6px", minHeight: 22 }}
+            title={bgRecordStatus.paused ? tr("Folytatás", "Resume") : tr("Szünet", "Pause")}
+          >
+            {bgRecordStatus.paused ? <Play size={11} /> : <Pause size={11} />}
+          </button>
+          <button
+            type="button"
+            className="btn-xs danger"
+            onClick={handleBgRecordStop}
+            style={{ padding: "2px 6px", minHeight: 22 }}
+            title={tr("Leállítás", "Stop")}
+          >
+            <Square size={10} fill="currentColor" />
+          </button>
         </div>
       )}
 

@@ -1,8 +1,10 @@
 import {
   api,
   cancelNativeMicRecording,
+  drainNativeMicChunk,
   getMacosSpeechStatus,
   getNativeMicLevel,
+  setNativeMicPaused,
   startNativeMicRecording,
   stopNativeMicRecording,
   transcribeMacosSpeechWav,
@@ -139,6 +141,8 @@ export class Pcm16kRecorder {
   private sampleRate = 16000;
   private startedAt = 0;
   private timerId: number | null = null;
+  private paused = false;
+  private lastLevel = 0;
 
   async start(
     onMeter: (level: number, durationSec: number) => void,
@@ -204,9 +208,15 @@ export class Pcm16kRecorder {
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     const silentGain = ctx.createGain();
     silentGain.gain.value = 0;
-    let lastLevel = 0;
+    this.paused = false;
+    this.lastLevel = 0;
 
     proc.onaudioprocess = (ev) => {
+      if (this.paused) {
+        this.lastLevel = 0;
+        ev.outputBuffer.getChannelData(0).fill(0);
+        return;
+      }
       const ch = ev.inputBuffer.getChannelData(0);
       this.chunks.push(new Float32Array(ch));
       ev.outputBuffer.getChannelData(0).fill(0);
@@ -218,7 +228,7 @@ export class Pcm16kRecorder {
         cnt++;
       }
       const rms = Math.sqrt(sumSq / Math.max(1, cnt));
-      lastLevel = Math.min(1, rms * 14);
+      this.lastLevel = Math.min(1, rms * 14);
     };
 
     src.connect(proc);
@@ -230,8 +240,26 @@ export class Pcm16kRecorder {
 
     this.timerId = window.setInterval(() => {
       const sec = Math.floor((Date.now() - this.startedAt) / 1000);
-      onMeter(lastLevel, sec);
+      onMeter(this.paused ? 0 : this.lastLevel, sec);
     }, 90);
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    if (paused) this.lastLevel = 0;
+  }
+
+  drainChunk(): Float32Array {
+    if (this.chunks.length === 0) return new Float32Array(0);
+    const take = this.chunks.splice(0);
+    const totalLen = take.reduce((acc, c) => acc + c.length, 0);
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (const c of take) {
+      merged.set(c, offset);
+      offset += c.length;
+    }
+    return resampleTo16k(merged, this.sampleRate);
   }
 
   stopAndCollect(): Float32Array {
@@ -311,6 +339,7 @@ export class WhisperDictationController {
   private usingNativeMic = false;
   private nativePollTimer: number | null = null;
   private nativeStartedAt = 0;
+  private paused = false;
 
   private state: DictationState = {
     phase: "idle",
@@ -671,6 +700,53 @@ export class WhisperDictationController {
         [audio.buffer]
       );
     });
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    if (this.usingNativeMic) {
+      void setNativeMicPaused(paused);
+    } else {
+      this.recorder.setPaused(paused);
+    }
+    if (paused && this.state.phase === "recording") {
+      this.emit({ audioLevel: 0 });
+    }
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  async drainChunkAudio(): Promise<{
+    pcm: Float32Array;
+    wavBase64?: string;
+    peakRms: number;
+    source: "native_coreaudio" | "webview";
+  }> {
+    if (this.usingNativeMic) {
+      const res = await drainNativeMicChunk();
+      if (!res.ok) {
+        return { pcm: new Float32Array(0), peakRms: 0, source: "native_coreaudio" };
+      }
+      return {
+        pcm: decodeWavBase64ToPcm16k(res.wav_base64),
+        wavBase64: res.wav_base64,
+        peakRms: res.peak_rms || 0,
+        source: "native_coreaudio",
+      };
+    }
+    const pcm = this.recorder.drainChunk();
+    let peakRms = 0;
+    const win = 320;
+    for (let i = 0; i < pcm.length; i += win) {
+      const end = Math.min(pcm.length, i + win);
+      let s = 0;
+      for (let j = i; j < end; j++) s += pcm[j] * pcm[j];
+      const rms = Math.sqrt(s / Math.max(1, end - i));
+      if (rms > peakRms) peakRms = rms;
+    }
+    return { pcm, peakRms, source: "webview" };
   }
 
   async stopAndCollectAudio(): Promise<{
@@ -1138,4 +1214,75 @@ export async function transcribePcmHybrid(
     peakRms,
     emptyReason: "empty_asr",
   };
+}
+
+// =========================================================================
+// Shared Persistent Background Recording Session (survives tab/app switches)
+// =========================================================================
+
+export interface BgRecordStatus {
+  active: boolean;
+  paused: boolean;
+  elapsedSec: number;
+  maxMinutes: number; // 0 = unlimited
+  chunkCount: number;
+  wordCount: number;
+  engineLabel: string;
+  source: "view" | "overlay";
+  minimized: boolean;
+  target: "dictate" | "polish" | "note";
+}
+
+let sharedController: WhisperDictationController | null = null;
+export function getSharedRecordPassController(initialModelId?: string): WhisperDictationController {
+  if (!sharedController) {
+    sharedController = new WhisperDictationController(initialModelId);
+  }
+  return sharedController;
+}
+
+const DEFAULT_BG_STATUS: BgRecordStatus = {
+  active: false,
+  paused: false,
+  elapsedSec: 0,
+  maxMinutes: 0,
+  chunkCount: 0,
+  wordCount: 0,
+  engineLabel: "",
+  source: "view",
+  minimized: false,
+  target: "dictate",
+};
+
+let currentBgStatus: BgRecordStatus = { ...DEFAULT_BG_STATUS };
+const bgListeners = new Set<(st: BgRecordStatus) => void>();
+let bgActionHandler: ((cmd: "pause" | "resume" | "stop" | "show") => void) | null = null;
+
+export function getBgRecordStatus(): BgRecordStatus {
+  return currentBgStatus;
+}
+
+export function emitBgRecordStatus(next: BgRecordStatus) {
+  currentBgStatus = next;
+  for (const fn of bgListeners) {
+    fn(currentBgStatus);
+  }
+}
+
+export function subscribeBgRecordStatus(fn: (st: BgRecordStatus) => void): () => void {
+  bgListeners.add(fn);
+  fn(currentBgStatus);
+  return () => {
+    bgListeners.delete(fn);
+  };
+}
+
+export function registerBgRecordActionHandler(
+  fn: ((cmd: "pause" | "resume" | "stop" | "show") => void) | null
+) {
+  bgActionHandler = fn;
+}
+
+export function dispatchBgRecordAction(cmd: "pause" | "resume" | "stop" | "show") {
+  bgActionHandler?.(cmd);
 }

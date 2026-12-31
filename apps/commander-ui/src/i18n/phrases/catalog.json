@@ -319,6 +319,10 @@
     "{0} chat",
     "Core UI"
   ],
+  "{0} chunks": [
+    "{0} szakasz",
+    "Core UI"
+  ],
   "{0} copied to clipboard!": [
     "{0} vágólapra másolva!",
     "RemotePass"
@@ -541,6 +545,10 @@
   ],
   "{0} pending · {1} skipped": [
     "{0} fájl várakozik · {1} kihagyva",
+    "Core UI"
+  ],
+  "{0} pending changes": [
+    "{0} függő módosítás",
     "Core UI"
   ],
   "{0} physical / {1} logical · {2}": [
@@ -3919,6 +3927,10 @@
     "Vissza a listához",
     "Core UI"
   ],
+  "Back to notes": [
+    "Vissza a jegyzetekhez",
+    "NotesPass"
+  ],
   "Back to parent task": [
     "Vissza a szülő feladathoz",
     "Core UI"
@@ -3944,7 +3956,11 @@
     "Core UI"
   ],
   "Background": [
-    "Háttér",
+    "Háttérbe",
+    "Core UI"
+  ],
+  "Background recording ({0} chunks) — click to open": [
+    "Háttérben futó felvétel ({0} szakasz) — kattints a megnyitáshoz",
     "Core UI"
   ],
   "Backup": [
@@ -4887,6 +4903,10 @@
     "Pipáld ki, mit törölhet",
     "Core UI"
   ],
+  "Chunk every:": [
+    "Darabolás:",
+    "Core UI"
+  ],
   "Classic FTP server connection (port 21)": [
     "Klasszikus FTP szerver kapcsolat (port 21)",
     "CloudPass"
@@ -5786,6 +5806,10 @@
   "Configure which apps and widgets each member can access (e.g. ": [
     "Állítsd be, ki mely alkalmazásokat és widgeteket láthatja (pl. ",
     "Settings & Auth"
+  ],
+  "Configured recording limit reached — saving…": [
+    "Elérted a beállított időkorlátot — felvétel mentése…",
+    "Core UI"
   ],
   "Confirm & resume": [
     "Megerősítés & folytatás",
@@ -7387,6 +7411,10 @@
     "Mező törlése",
     "Core UI"
   ],
+  "Delete forever": [
+    "Végleges törlés",
+    "NotesPass"
+  ],
   "Delete item (Del)": [
     "Elem törlése (Del)",
     "ScreenPass"
@@ -7474,6 +7502,14 @@
   "Deleted / Stopped": [
     "Törölt / Megszakított",
     "CopyPass"
+  ],
+  "Deleted note": [
+    "Törölt jegyzet",
+    "NotesPass"
+  ],
+  "Deleted notes stay here and propagate to Trash across synced devices — they will not reappear from the cloud.": [
+    "A törölt jegyzetek itt maradnak és minden szinkronizált eszközön a Kukába kerülnek — nem jönnek vissza a felhőből.",
+    "NotesPass"
   ],
   "Deleting grant…": [
     "Partner törlése…",
@@ -8239,6 +8275,10 @@
     "Tervezet, jóváhagyás, kiküldve, részben aláírva, aláírva & lezárva",
     "Core UI"
   ],
+  "Drag floating recorder": [
+    "Húzd el a lebegő rögzítőt",
+    "Core UI"
+  ],
   "Drag to reorder live": [
     "Húzd a kívánt helyre — a bal oldali sáv élőben követi",
     "Core UI"
@@ -8886,6 +8926,14 @@
   "Empty start (0% · accurate tracking)": [
     "Üres indítás (0% · pontos haladáskövetés)",
     "Settings & Auth"
+  ],
+  "Empty trash": [
+    "Kuka ürítése",
+    "SpaceDeck & Store"
+  ],
+  "Empty Trash": [
+    "Kuka ürítése",
+    "NotesPass"
   ],
   "en": [
     "hu",
@@ -10591,6 +10639,10 @@
     "Teljes beállítások",
     "SpaceDeck & Store"
   ],
+  "Full sync complete (Cloud + Trash + P2P).": [
+    "Teljes szinkron kész (Felhő + Kuka + P2P).",
+    "SpaceDeck & Store"
+  ],
   "Full View & Edit on Local LAN Only": [
     "Egész gépet lát & módosít csak helyi LAN-on",
     "Core UI"
@@ -10774,6 +10826,10 @@
   "Global Search": [
     "Globális keresés",
     "Core UI"
+  ],
+  "Global Synced Trash": [
+    "Közös Kuka (minden szinkronizált modul)",
+    "SpaceDeck & Store"
   ],
   "Go": [
     "Ugrás",
@@ -13799,6 +13855,10 @@
     "Max LAN késleltetés (ms)",
     "Core UI"
   ],
+  "Max length:": [
+    "Max hossz:",
+    "Core UI"
+  ],
   "Max RAM usage (%)": [
     "Max RAM használat (%)",
     "Core UI"
@@ -14161,6 +14221,10 @@
   ],
   "Minimal": [
     "Minimális őr",
+    "Core UI"
+  ],
+  "Minimize to background": [
+    "Háttérbe küldés",
     "Core UI"
   ],
   "Mirror Drive with CopyPass": [
@@ -15747,6 +15811,10 @@
     "Jelenleg nincs aktív vagy korábbi CopyPass feladat.",
     "CopyPass"
   ],
+  "No trashed items across synced modules.": [
+    "Nincs törölt elem a szinkronizált kukában.",
+    "SpaceDeck & Store"
+  ],
   "No valid contacts found in input.": [
     "Nem található importálható kontakt a szövegben.",
     "Core UI"
@@ -15855,6 +15923,18 @@
     "Jegyzet",
     "NotesPass"
   ],
+  "Note moved to Trash (synced across devices).": [
+    "A jegyzet a Kukába került (minden eszközön szinkronizálva).",
+    "NotesPass"
+  ],
+  "Note permanently deleted.": [
+    "Jegyzet véglegesen törölve.",
+    "NotesPass"
+  ],
+  "Note restored from Trash.": [
+    "Jegyzet visszaállítva a Kukából.",
+    "NotesPass"
+  ],
   "Note save failed.": [
     "Jegyzet mentési hiba.",
     "Core UI"
@@ -15923,6 +16003,10 @@
     "Jegyzet mentve.",
     "TalkPass & AI"
   ],
+  "Notes Trash emptied.": [
+    "Jegyzet Kuka ürítve.",
+    "NotesPass"
+  ],
   "Notes, checklists and quick capture": [
     "Jegyzetek, checklistek és gyors rögzítés",
     "Core UI"
@@ -15978,6 +16062,10 @@
   "NotesPass save failed.": [
     "NotesPass mentési hiba.",
     "Core UI"
+  ],
+  "NotesPass Trash is empty.": [
+    "A NotesPass Kuka üres.",
+    "NotesPass"
   ],
   "Notice · Remote Monitoring": [
     "Mt. 11/A. § · Távoli figyelés",
@@ -16157,6 +16245,14 @@
   ],
   "Offline PDF Signature Verifier": [
     "Offline PDF Aláírás-Ellenőrző (Verify)",
+    "Core UI"
+  ],
+  "Offline queued": [
+    "Offline sorban áll",
+    "SpaceDeck & Store"
+  ],
+  "Offline queued: {0} changes": [
+    "Offline sorban áll: {0} módosítás",
     "Core UI"
   ],
   "Offline Shield Active (0 internet) · Space Deck": [
@@ -16585,6 +16681,10 @@
   ],
   "Open ProjectPass tasks": [
     "Nyitott ProjectPass feladatok",
+    "Core UI"
+  ],
+  "Open recording": [
+    "Felvétel megnyitása",
     "Core UI"
   ],
   "Open RemotePass": [
@@ -17348,7 +17448,7 @@
     "CopyPass"
   ],
   "Paused": [
-    "Szünetel",
+    "Szünet",
     "AutoPass"
   ],
   "Paused ({0})": [
@@ -18555,6 +18655,10 @@
     "Tiszta Rust MarkItDown motor — PDF, Office, EPUB, EML/MSG, HTML, ZIP, kép/hang → Markdown (önálló + AnonimPass híd)",
     "Core UI"
   ],
+  "Purge": [
+    "Törlés",
+    "SpaceDeck & Store"
+  ],
   "Purge all history (GDPR)": [
     "Összes előzmény törlése (GDPR)",
     "Core UI"
@@ -18654,6 +18758,10 @@
   "Queued ({0})": [
     "Várakozik ({0})",
     "QueuePass"
+  ],
+  "Queued: {0}": [
+    "Sorban: {0}",
+    "Core UI"
   ],
   "QueuePass": [
     "QueuePass",
@@ -19061,6 +19169,10 @@
   ],
   "Recording active (Mic only, 15 s chunks).": [
     "Rögzítés aktív (Csak mikrofon, 15 mp chunk).",
+    "Core UI"
+  ],
+  "Recording continues in background — track it on the top REC badge.": [
+    "A felvétel a háttérben tovább fut — fent a REC jelzőn látod.",
     "Core UI"
   ],
   "Recording saved (.webm).": [
@@ -19784,7 +19896,7 @@
     "ContactsPass"
   ],
   "Resume": [
-    "Folytat",
+    "Folytatás",
     "QueuePass"
   ],
   "Resumed": [
@@ -22968,7 +23080,7 @@
     "Core UI"
   ],
   "Stop": [
-    "Leállít",
+    "Leállítás",
     "RemotePass"
   ],
   "Stop / Cancel": [
@@ -22993,6 +23105,10 @@
   ],
   "Stop reason": [
     "Leállítás oka",
+    "Core UI"
+  ],
+  "Stop recording": [
+    "Felvétel leállítása",
     "Core UI"
   ],
   "Stop Running App": [
@@ -23423,6 +23539,10 @@
     "Szinkron & Verziók",
     "SpaceDeck & Store"
   ],
+  "Sync All Now": [
+    "Teljes szinkron most",
+    "SpaceDeck & Store"
+  ],
   "Sync conflict — resolve in the Sync tab!": [
     "Verzióütközés — válassz megoldást a Szinkron fülön!",
     "Core UI"
@@ -23442,6 +23562,14 @@
   "Sync drive inventory to SkillPass.space": [
     "Meghajtó leltár szinkronizálása SkillPass.space-re",
     "Settings & Auth"
+  ],
+  "Sync error": [
+    "Szinkron hiba",
+    "Core UI"
+  ],
+  "Sync error: {0}": [
+    "Szinkron hiba: {0}",
+    "Core UI"
   ],
   "Sync failed": [
     "Szinkron hiba",
@@ -23542,6 +23670,10 @@
   "Synced to SkillPass Space cloud!": [
     "SkillPass Space felhőbe szinkronizálva!",
     "Core UI"
+  ],
+  "Synced Trash (restore or permanently delete notes)": [
+    "Szinkronizált Kuka (törölt jegyzetek visszaállítása vagy végleges törlése)",
+    "NotesPass"
   ],
   "Synchronization started ({0} jobs, {1} deletes) with SafeCopy.": [
     "Szinkron elindítva ({0} feladat, {1} törlés) a folytatható SafeCopy motorral.",
@@ -24765,7 +24897,7 @@
   ],
   "Trash ({0})": [
     "Kuka ({0})",
-    "Core UI"
+    "NotesPass"
   ],
   "Trash contents: {0} ({1} items)": [
     "Kuka tartalma: {0} ({1} elem)",
@@ -24995,8 +25127,16 @@
     "Korlátlan",
     "CopyPass"
   ],
+  "Unlimited (recommended)": [
+    "Végtelen (ajánlott)",
+    "Core UI"
+  ],
   "Unlimited AI": [
     "Korlátlan AI",
+    "Core UI"
+  ],
+  "Unlimited chunked long recording": [
+    "Folyamatos (végtelen) darabolt felvétel",
     "Core UI"
   ],
   "Unload RAM": [
@@ -26375,6 +26515,10 @@
     "Zero-Knowledge előnézet",
     "Settings & Auth"
   ],
+  "Zero-Knowledge vault is locked for sync.": [
+    "A Zero-Knowledge trezor zárolva van a szinkronhoz.",
+    "Core UI"
+  ],
   "Zero-server Iroh QUIC peer-to-peer mesh over WireGuard, Tailscale, or local LAN IPs.": [
     "Külső szerver nélküli Iroh QUIC gép-gép kapcsolat WireGuard, Tailscale vagy LAN IP-ken keresztül.",
     "Settings & Auth"
@@ -26382,6 +26526,10 @@
   "Zero-Trust External Partner Tunnels (Accountant / Vendor)": [
     "Zero-Trust Külső Partner Alagutak (Könyvelő / Beszállító)",
     "Core UI"
+  ],
+  "ZK locked": [
+    "ZK zárolva",
+    "SpaceDeck & Store"
   ],
   "ZK Sync Delta": [
     "ZK Szinkron Delta",

@@ -98,7 +98,15 @@ unsafe extern "C" {
         err_cap: usize,
     ) -> i32;
     fn sp_macos_audio_start(err_buf: *mut std::ffi::c_char, err_cap: usize) -> i32;
+    fn sp_macos_audio_set_paused(paused: i32);
     fn sp_macos_audio_level() -> f32;
+    fn sp_macos_audio_drain_wav(
+        wav_out_path: *const std::ffi::c_char,
+        out_peak_rms: *mut f32,
+        out_duration_ms: *mut i32,
+        err_buf: *mut std::ffi::c_char,
+        err_cap: usize,
+    ) -> i32;
     fn sp_macos_audio_stop_wav(
         wav_out_path: *const std::ffi::c_char,
         out_peak_rms: *mut f32,
@@ -1069,11 +1077,11 @@ pub async fn toggle_record_overlay(
         }
         (existing, false)
     } else {
-        let (px, py) = record_overlay_position(&app, 412.0, 76.0);
+        let (px, py) = record_overlay_position(&app, 476.0, 76.0);
         let url = WebviewUrl::App(format!("index.html?mode=record-overlay&action={clean_mode}").into());
         let built = WebviewWindowBuilder::new(&app, RECORD_OVERLAY_LABEL, url)
             .title("RecordPass")
-            .inner_size(412.0, 76.0)
+            .inner_size(476.0, 76.0)
             .position(px, py)
             .decorations(false)
             .transparent(true)
@@ -1088,9 +1096,11 @@ pub async fn toggle_record_overlay(
         (built, true)
     };
 
-    let (px, py) = record_overlay_position(&app, 412.0, 76.0);
-    let _ = win.set_position(LogicalPosition::new(px, py));
-    let _ = win.set_size(tauri::LogicalSize::new(412.0, 76.0));
+    if was_created {
+        let (px, py) = record_overlay_position(&app, 476.0, 76.0);
+        let _ = win.set_position(LogicalPosition::new(px, py));
+    }
+    let _ = win.set_size(tauri::LogicalSize::new(476.0, 76.0));
     let _ = win.show();
     if was_created {
         if let Ok(mut slot) = pending_overlay_slot().lock() {
@@ -1520,6 +1530,140 @@ pub fn cancel_native_mic_recording() {
         unsafe { sp_macos_audio_cancel() };
     }
 }
+
+#[tauri::command]
+pub fn set_native_mic_paused(paused: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe { sp_macos_audio_set_paused(if paused { 1 } else { 0 }) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = paused;
+    }
+}
+
+#[tauri::command]
+pub async fn drain_native_mic_chunk() -> NativeMicRecordingDto {
+    #[cfg(target_os = "macos")]
+    {
+        let res = tokio::task::spawn_blocking(|| -> Result<NativeMicRecordingDto, String> {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tmp = std::env::temp_dir().join(format!(
+                "sp_coreaudio_chunk_{}_{}.wav",
+                std::process::id(),
+                stamp
+            ));
+            let c_path = std::ffi::CString::new(tmp.to_string_lossy().as_bytes())
+                .map_err(|_| "invalid temp wav path".to_string())?;
+            let mut peak_rms: f32 = 0.0;
+            let mut duration_ms: i32 = 0;
+            let mut err_buf = vec![0u8; 512];
+            let ok = unsafe {
+                sp_macos_audio_drain_wav(
+                    c_path.as_ptr(),
+                    &mut peak_rms,
+                    &mut duration_ms,
+                    err_buf.as_mut_ptr() as *mut std::ffi::c_char,
+                    err_buf.len(),
+                )
+            };
+            if ok == 0 {
+                let _ = std::fs::remove_file(&tmp);
+                let err = unsafe {
+                    std::ffi::CStr::from_ptr(err_buf.as_ptr() as *const std::ffi::c_char)
+                        .to_string_lossy()
+                        .trim()
+                        .to_string()
+                };
+                return Err(if err.is_empty() {
+                    "CoreAudio drain failed".into()
+                } else {
+                    err
+                });
+            }
+            let bytes = std::fs::read(&tmp).map_err(|e| format!("read temp wav: {e}"))?;
+            let _ = std::fs::remove_file(&tmp);
+            Ok(NativeMicRecordingDto {
+                ok: true,
+                wav_base64: encode_base64_std(&bytes),
+                peak_rms,
+                duration_ms: duration_ms.max(0) as u64,
+                error: None,
+            })
+        })
+        .await;
+        return match res {
+            Ok(Ok(dto)) => dto,
+            Ok(Err(e)) => NativeMicRecordingDto {
+                ok: false,
+                wav_base64: String::new(),
+                peak_rms: 0.0,
+                duration_ms: 0,
+                error: Some(e),
+            },
+            Err(e) => NativeMicRecordingDto {
+                ok: false,
+                wav_base64: String::new(),
+                peak_rms: 0.0,
+                duration_ms: 0,
+                error: Some(e.to_string()),
+            },
+        };
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        NativeMicRecordingDto {
+            ok: false,
+            wav_base64: String::new(),
+            peak_rms: 0.0,
+            duration_ms: 0,
+            error: Some("Native CoreAudio capture is macOS-only".into()),
+        }
+    }
+}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub fn set_record_overlay_minimized(app: tauri::AppHandle, minimized: bool) {
+    use tauri::Manager;
+    if let Some(win) = app.get_webview_window(RECORD_OVERLAY_LABEL) {
+        if minimized {
+            let _ = win.hide();
+        } else {
+            let _ = win.show();
+        }
+    }
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn set_record_overlay_minimized(_app: tauri::AppHandle, _minimized: bool) {}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub fn broadcast_record_bg_status(app: tauri::AppHandle, payload: serde_json::Value) {
+    use tauri::Emitter;
+    let _ = app.emit("recordpass-bg-status", payload);
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn broadcast_record_bg_status(_app: tauri::AppHandle, _payload: serde_json::Value) {}
+
+#[cfg(not(mobile))]
+#[tauri::command]
+pub fn send_record_bg_command(app: tauri::AppHandle, command: String) {
+    use tauri::Emitter;
+    let _ = app.emit_to(RECORD_OVERLAY_LABEL, "recordpass-bg-command", command);
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn send_record_bg_command(_app: tauri::AppHandle, _command: String) {}
 
 #[tauri::command]
 pub fn open_dictation_settings() -> Result<(), String> {

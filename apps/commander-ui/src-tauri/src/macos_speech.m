@@ -221,12 +221,13 @@ int sp_macos_speech_transcribe_wav(
 // Native CoreAudio AVAudioEngine 16 kHz mono float32 recorder (macOS)
 // =========================================================================
 
-static const NSUInteger kSpMaxSamples = 16000UL * 600UL; // 10 minutes
+static const NSUInteger kSpMaxSamples = 16000UL * 3600UL; // 60 minutes per un-drained segment (unlimited with chunk draining)
 static NSObject *g_audio_lock = nil;
 static AVAudioEngine *g_audio_engine = nil;
 static NSMutableData *g_pcm_buf = nil;
 static float g_live_level = 0.0f;
 static BOOL g_recording = NO;
+static BOOL g_paused = NO;
 
 static NSObject *sp_audio_lock(void) {
     static dispatch_once_t onceToken;
@@ -247,6 +248,7 @@ static void sp_audio_stop_locked(void) {
         g_audio_engine = nil;
     }
     g_recording = NO;
+    g_paused = NO;
     g_live_level = 0.0f;
 }
 
@@ -339,6 +341,10 @@ int sp_macos_audio_start(char *err_buf, size_t err_cap) {
 
                 @synchronized (sp_audio_lock()) {
                     if (!g_recording || !g_pcm_buf) return;
+                    if (g_paused) {
+                        g_live_level = 0.0f;
+                        return;
+                    }
                     g_live_level = level;
                     NSUInteger curSamples = [g_pcm_buf length] / sizeof(float);
                     if (curSamples < kSpMaxSamples) {
@@ -358,15 +364,23 @@ int sp_macos_audio_start(char *err_buf, size_t err_cap) {
             }
             g_audio_engine = engine;
             g_recording = YES;
+            g_paused = NO;
             g_live_level = 0.0f;
             return 1;
         }
     }
 }
 
+void sp_macos_audio_set_paused(int paused) {
+    @synchronized (sp_audio_lock()) {
+        g_paused = paused ? YES : NO;
+        if (g_paused) g_live_level = 0.0f;
+    }
+}
+
 float sp_macos_audio_level(void) {
     @synchronized (sp_audio_lock()) {
-        return g_recording ? g_live_level : 0.0f;
+        return (g_recording && !g_paused) ? g_live_level : 0.0f;
     }
 }
 
@@ -380,6 +394,96 @@ static void sp_write_u32_le(uint8_t *p, uint32_t v) {
 static void sp_write_u16_le(uint8_t *p, uint16_t v) {
     p[0] = (uint8_t)(v & 0xFF);
     p[1] = (uint8_t)((v >> 8) & 0xFF);
+}
+
+static int sp_write_pcm_wav_file(
+    NSData *snapshot,
+    const char *wav_out_path,
+    float *out_peak_rms,
+    int *out_duration_ms,
+    char *err_buf,
+    size_t err_cap
+) {
+    if (!wav_out_path || wav_out_path[0] == '\0') {
+        sp_copy_cstr(err_buf, err_cap, @"Empty output WAV path");
+        return 0;
+    }
+    NSUInteger numSamples = snapshot ? ([snapshot length] / sizeof(float)) : 0;
+    const float *pcm = snapshot ? (const float *)[snapshot bytes] : NULL;
+
+    float peakRms = 0.0f;
+    if (pcm && numSamples > 0) {
+        NSUInteger win = 320;
+        for (NSUInteger i = 0; i < numSamples; i += win) {
+            NSUInteger end = i + win;
+            if (end > numSamples) end = numSamples;
+            double sumSq = 0.0;
+            for (NSUInteger j = i; j < end; j++) {
+                double v = (double)pcm[j];
+                sumSq += v * v;
+            }
+            float rms = (float)sqrt(sumSq / (double)(end - i));
+            if (rms > peakRms) peakRms = rms;
+        }
+    }
+    int durMs = (int)(((long long)numSamples * 1000LL) / 16000LL);
+    if (out_peak_rms) *out_peak_rms = peakRms;
+    if (out_duration_ms) *out_duration_ms = durMs;
+
+    uint32_t dataLen = (uint32_t)(numSamples * sizeof(int16_t));
+    NSMutableData *wav = [NSMutableData dataWithLength:44 + dataLen];
+    uint8_t *dst = (uint8_t *)[wav mutableBytes];
+    memcpy(dst + 0, "RIFF", 4);
+    sp_write_u32_le(dst + 4, 36 + dataLen);
+    memcpy(dst + 8, "WAVE", 4);
+    memcpy(dst + 12, "fmt ", 4);
+    sp_write_u32_le(dst + 16, 16);
+    sp_write_u16_le(dst + 20, 1);
+    sp_write_u16_le(dst + 22, 1);
+    sp_write_u32_le(dst + 24, 16000);
+    sp_write_u32_le(dst + 28, 32000);
+    sp_write_u16_le(dst + 32, 2);
+    sp_write_u16_le(dst + 34, 16);
+    memcpy(dst + 36, "data", 4);
+    sp_write_u32_le(dst + 40, dataLen);
+
+    int16_t *out16 = (int16_t *)(dst + 44);
+    for (NSUInteger i = 0; i < numSamples; i++) {
+        float s = pcm[i];
+        if (s > 1.0f) s = 1.0f;
+        if (s < -1.0f) s = -1.0f;
+        out16[i] = (s < 0.0f) ? (int16_t)(s * 32768.0f) : (int16_t)(s * 32767.0f);
+    }
+
+    NSString *pathNs = [NSString stringWithUTF8String:wav_out_path];
+    NSError *writeErr = nil;
+    if (![wav writeToFile:pathNs options:NSDataWritingAtomic error:&writeErr]) {
+        sp_copy_cstr(err_buf, err_cap, writeErr.localizedDescription ?: @"Failed to write WAV file");
+        return 0;
+    }
+    return 1;
+}
+
+/// Drains accumulated PCM samples to a WAV file WITHOUT stopping the engine (for unlimited chunked recording).
+int sp_macos_audio_drain_wav(
+    const char *wav_out_path,
+    float *out_peak_rms,
+    int *out_duration_ms,
+    char *err_buf,
+    size_t err_cap
+) {
+    if (out_peak_rms) *out_peak_rms = 0.0f;
+    if (out_duration_ms) *out_duration_ms = 0;
+    if (err_buf && err_cap > 0) err_buf[0] = '\0';
+
+    @autoreleasepool {
+        NSData *snapshot = nil;
+        @synchronized (sp_audio_lock()) {
+            snapshot = g_pcm_buf ? [g_pcm_buf copy] : nil;
+            if (g_pcm_buf) [g_pcm_buf setLength:0];
+        }
+        return sp_write_pcm_wav_file(snapshot, wav_out_path, out_peak_rms, out_duration_ms, err_buf, err_cap);
+    }
 }
 
 /// Stops native recording and writes a 44-byte RIFF PCM16 mono 16 kHz WAV file.
@@ -402,65 +506,7 @@ int sp_macos_audio_stop_wav(
             snapshot = g_pcm_buf ? [g_pcm_buf copy] : nil;
             g_pcm_buf = nil;
         }
-        if (!wav_out_path || wav_out_path[0] == '\0') {
-            sp_copy_cstr(err_buf, err_cap, @"Empty output WAV path");
-            return 0;
-        }
-        NSUInteger numSamples = snapshot ? ([snapshot length] / sizeof(float)) : 0;
-        const float *pcm = snapshot ? (const float *)[snapshot bytes] : NULL;
-
-        // Compute 20 ms window peak RMS
-        float peakRms = 0.0f;
-        if (pcm && numSamples > 0) {
-            NSUInteger win = 320;
-            for (NSUInteger i = 0; i < numSamples; i += win) {
-                NSUInteger end = i + win;
-                if (end > numSamples) end = numSamples;
-                double sumSq = 0.0;
-                for (NSUInteger j = i; j < end; j++) {
-                    double v = (double)pcm[j];
-                    sumSq += v * v;
-                }
-                float rms = (float)sqrt(sumSq / (double)(end - i));
-                if (rms > peakRms) peakRms = rms;
-            }
-        }
-        int durMs = (int)(((long long)numSamples * 1000LL) / 16000LL);
-        if (out_peak_rms) *out_peak_rms = peakRms;
-        if (out_duration_ms) *out_duration_ms = durMs;
-
-        uint32_t dataLen = (uint32_t)(numSamples * sizeof(int16_t));
-        NSMutableData *wav = [NSMutableData dataWithLength:44 + dataLen];
-        uint8_t *dst = (uint8_t *)[wav mutableBytes];
-        memcpy(dst + 0, "RIFF", 4);
-        sp_write_u32_le(dst + 4, 36 + dataLen);
-        memcpy(dst + 8, "WAVE", 4);
-        memcpy(dst + 12, "fmt ", 4);
-        sp_write_u32_le(dst + 16, 16);
-        sp_write_u16_le(dst + 20, 1); // PCM
-        sp_write_u16_le(dst + 22, 1); // mono
-        sp_write_u32_le(dst + 24, 16000);
-        sp_write_u32_le(dst + 28, 32000);
-        sp_write_u16_le(dst + 32, 2);
-        sp_write_u16_le(dst + 34, 16);
-        memcpy(dst + 36, "data", 4);
-        sp_write_u32_le(dst + 40, dataLen);
-
-        int16_t *out16 = (int16_t *)(dst + 44);
-        for (NSUInteger i = 0; i < numSamples; i++) {
-            float s = pcm[i];
-            if (s > 1.0f) s = 1.0f;
-            if (s < -1.0f) s = -1.0f;
-            out16[i] = (s < 0.0f) ? (int16_t)(s * 32768.0f) : (int16_t)(s * 32767.0f);
-        }
-
-        NSString *pathNs = [NSString stringWithUTF8String:wav_out_path];
-        NSError *writeErr = nil;
-        if (![wav writeToFile:pathNs options:NSDataWritingAtomic error:&writeErr]) {
-            sp_copy_cstr(err_buf, err_cap, writeErr.localizedDescription ?: @"Failed to write WAV file");
-            return 0;
-        }
-        return 1;
+        return sp_write_pcm_wav_file(snapshot, wav_out_path, out_peak_rms, out_duration_ms, err_buf, err_cap);
     }
 }
 

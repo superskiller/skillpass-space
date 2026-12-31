@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Default capability for FilePass 2.0 Commander",
   "windows": ["main", "app-*", "note-*", "talk-bubble", "talk-popover", "record-overlay"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
 }

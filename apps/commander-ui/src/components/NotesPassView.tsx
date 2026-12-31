@@ -40,6 +40,7 @@ import {
   Plus,
   Quote,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings,
   Shield,
@@ -51,7 +52,7 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { api, openNoteWindow } from "../api/client";
+import { api, openNoteWindow, type SyncTombstoneDto } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import { SaveActionButton, saveContentToDisk } from "./SaveActionButton";
 import { ModuleSkeleton } from "./ModuleSkeleton";
@@ -317,6 +318,8 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
   const [newFolderName, setNewFolderName] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "notes" | "tasks">("all");
   const [showArchived, setShowArchived] = useState(false);
+  const [showTrash, setShowTrash] = useState(false);
+  const [trashedNotes, setTrashedNotes] = useState<SyncTombstoneDto[]>([]);
   const [openColorCardId, setOpenColorCardId] = useState<string | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(null);
@@ -455,12 +458,15 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
   const loadAll = useCallback(async () => {
     if (!hasNotesCacheRef.current) setLoading(true);
     try {
-      const [nList, pList] = await Promise.all([
+      const [nList, pList, tRes] = await Promise.all([
         api.listNotes(),
         api.listProjects().catch(() => [] as ProjectDto[]),
+        api.listSyncTrash("note").catch(() => ({ items: [] as SyncTombstoneDto[] })),
       ]);
+      const tList = tRes.items;
       setNotes(nList);
       setProjects(pList);
+      setTrashedNotes(tList);
       hasNotesCacheRef.current = true;
       writeViewCache("notespass_v1", { notes: nList, projects: pList });
       if (pList.length > 0 && !promoteProjectIdRef.current) {
@@ -506,10 +512,13 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
         cloudPushTimerRef.current = window.setTimeout(() => {
           cloudPushTimerRef.current = null;
           api
-            .profileCloudPush()
-            .then(() => setLastCloudSyncAt(Date.now()))
+            .runSyncCoordinator()
+            .then(() => {
+              setLastCloudSyncAt(Date.now());
+              window.dispatchEvent(new CustomEvent("skillpass-sync-updated"));
+            })
             .catch(() => {});
-        }, 3000);
+        }, 2500);
       }
     },
     [notesCloudSyncEnabled]
@@ -584,11 +593,16 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
     if (standaloneNoteId) return;
     let disposed = false;
     const refreshSilently = () => {
-      Promise.all([api.listNotes(), api.listProjects().catch(() => null)])
-        .then(([nList, pList]) => {
+      Promise.all([
+        api.listNotes(),
+        api.listProjects().catch(() => null),
+        api.listSyncTrash("note").then((r) => r.items).catch(() => null),
+      ])
+        .then(([nList, pList, tList]) => {
           if (disposed) return;
           setNotes(nList);
           if (pList) setProjects(pList);
+          if (tList) setTrashedNotes(tList);
         })
         .catch(() => {});
     };
@@ -605,9 +619,11 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
       if (e.key === "skillpass_notes_sync_ping") refreshSilently();
     };
     const onFocus = () => refreshSilently();
+    const onSyncUpdated = () => refreshSilently();
 
     window.addEventListener("storage", onStorage);
     window.addEventListener("focus", onFocus);
+    window.addEventListener("skillpass-sync-updated", onSyncUpdated);
     return () => {
       disposed = true;
       try {
@@ -617,6 +633,7 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
       }
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("skillpass-sync-updated", onSyncUpdated);
     };
   }, [standaloneNoteId]);
 
@@ -1309,7 +1326,50 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
     try {
       await api.deleteNote(id);
       setNotes((prev) => prev.filter((x) => x.id !== id));
+      onShowToast(
+        tr(
+          "A jegyzet a Kukába került (minden eszközön szinkronizálva).",
+          "Note moved to Trash (synced across devices)."
+        )
+      );
+      api
+        .listSyncTrash("note")
+        .then((r) => setTrashedNotes(r.items))
+        .catch(() => {});
       notifyNotesChanged(id);
+    } catch (err) {
+      onShowToast(String(err));
+    }
+  };
+
+  const handleRestoreTrashed = async (entityId: string) => {
+    try {
+      await api.restoreSyncTrashItem("note", entityId);
+      onShowToast(tr("Jegyzet visszaállítva a Kukából.", "Note restored from Trash."));
+      await loadAll();
+      notifyNotesChanged(entityId);
+    } catch (err) {
+      onShowToast(String(err));
+    }
+  };
+
+  const handlePurgeTrashed = async (entityId: string) => {
+    try {
+      await api.purgeSyncTrashItem("note", entityId);
+      setTrashedNotes((prev) => prev.filter((x) => x.entity_id !== entityId));
+      onShowToast(tr("Jegyzet véglegesen törölve.", "Note permanently deleted."));
+      notifyNotesChanged(entityId);
+    } catch (err) {
+      onShowToast(String(err));
+    }
+  };
+
+  const handleEmptyNotesTrash = async () => {
+    try {
+      await api.emptySyncTrash("note");
+      setTrashedNotes([]);
+      onShowToast(tr("Jegyzet Kuka ürítve.", "Notes Trash emptied."));
+      notifyNotesChanged("*");
     } catch (err) {
       onShowToast(String(err));
     }
@@ -1891,10 +1951,21 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
               </div>
               <button
                 type="button"
-                className={`btn-sm ${showArchived ? "primary" : ""}`}
-                onClick={() => setShowArchived((v) => !v)}
+                className={`btn-sm ${!showTrash && showArchived ? "primary" : ""}`}
+                onClick={() => {
+                  setShowTrash(false);
+                  setShowArchived((v) => !v);
+                }}
               >
-                <Archive size={14} /> {showArchived ? tr("Archívum", "Archived") : tr("Aktívak", "Active")}
+                <Archive size={14} /> {showArchived && !showTrash ? tr("Archívum", "Archived") : tr("Aktívak", "Active")}
+              </button>
+              <button
+                type="button"
+                className={`btn-sm ${showTrash ? "primary" : ""}`}
+                onClick={() => setShowTrash((v) => !v)}
+                title={tr("Szinkronizált Kuka (törölt jegyzetek visszaállítása vagy végleges törlése)", "Synced Trash (restore or permanently delete notes)")}
+              >
+                <Trash2 size={14} /> {trf("Kuka ({0})", "Trash ({0})", [trashedNotes.length])}
               </button>
               <button type="button" className="icon-btn" onClick={loadAll}>
                 <RefreshCw size={15} />
@@ -2291,7 +2362,108 @@ export const NotesPassView: React.FC<NotesPassViewProps> = ({
         </form>
       )}
 
-      {loading && notes.length === 0 ? (
+      {showTrash ? (
+        <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              flexWrap: "wrap",
+              padding: "10px 12px",
+              borderRadius: 10,
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+              <Trash2 size={15} style={{ flexShrink: 0, color: "var(--danger, #DC2626)" }} />
+              <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                {tr(
+                  "A törölt jegyzetek itt maradnak és minden szinkronizált eszközön a Kukába kerülnek — nem jönnek vissza a felhőből.",
+                  "Deleted notes stay here and propagate to Trash across synced devices — they will not reappear from the cloud."
+                )}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn-xs"
+                onClick={() => setShowTrash(false)}
+              >
+                {tr("Vissza a jegyzetekhez", "Back to notes")}
+              </button>
+              {trashedNotes.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-xs danger"
+                  onClick={() => void handleEmptyNotesTrash()}
+                >
+                  <Trash2 size={12} /> {tr("Kuka ürítése", "Empty Trash")}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {trashedNotes.length === 0 ? (
+            <div className="superapp-empty">
+              {tr("A NotesPass Kuka üres.", "NotesPass Trash is empty.")}
+            </div>
+          ) : (
+            <div className="keep-masonry">
+              {trashedNotes.map((item) => {
+                let parsedTitle = item.title || tr("Törölt jegyzet", "Deleted note");
+                let parsedBody = "";
+                try {
+                  const snap = item.payload_json ? JSON.parse(item.payload_json) : null;
+                  if (snap && typeof snap === "object") {
+                    if (typeof snap.title === "string" && snap.title.trim()) {
+                      parsedTitle = snap.title.trim();
+                    }
+                    if (typeof snap.body === "string") {
+                      parsedBody = snap.body.trim();
+                    }
+                  }
+                } catch {
+                  // ignore malformed snapshot
+                }
+                return (
+                  <article key={`${item.entity_type}:${item.entity_id}`} className="keep-card friendly" style={{ opacity: 0.88 }}>
+                    <div className="keep-card-body">
+                      <div className="keep-card-title">{parsedTitle}</div>
+                      {parsedBody && (
+                        <div className="keep-card-text" style={{ WebkitLineClamp: 4 }}>
+                          {parsedBody}
+                        </div>
+                      )}
+                      <div className="muted-sm" style={{ marginTop: 6, fontSize: 11 }}>
+                        {new Date(item.deleted_at_ms).toLocaleString(bcp47)}
+                      </div>
+                    </div>
+                    <div className="keep-card-footer" style={{ justifyContent: "space-between", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-xs"
+                        onClick={() => void handleRestoreTrashed(item.entity_id)}
+                      >
+                        <RotateCcw size={12} /> {tr("Visszaállítás", "Restore")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-xs danger"
+                        onClick={() => void handlePurgeTrashed(item.entity_id)}
+                      >
+                        <Trash2 size={12} /> {tr("Végleges törlés", "Delete forever")}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : loading && notes.length === 0 ? (
         <ModuleSkeleton variant="masonry" />
       ) : filtered.length === 0 ? (
         <div className="superapp-empty">

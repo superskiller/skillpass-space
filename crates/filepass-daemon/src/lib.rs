@@ -65,6 +65,7 @@ pub(crate) mod monitor;
 pub(crate) mod partners;
 pub(crate) mod peer_fs;
 pub(crate) mod recordpass;
+pub(crate) mod sync_coordinator;
 pub(crate) mod roles;
 pub(crate) mod routes_workspace;
 pub(crate) mod sign_pass;
@@ -1105,6 +1106,12 @@ fn build_router_and_state(
         .route("/api/ops/compare/duplicates", post(ops_compare_duplicates_handler))
         .route("/api/ops/inspect", get(ops_inspect_handler))
         .route("/api/sync/dashboard", get(sync_dashboard_handler))
+        .route("/api/sync/coordinator/status", get(sync_coordinator::coordinator_status_handler))
+        .route("/api/sync/coordinator/run", post(sync_coordinator::coordinator_run_handler))
+        .route("/api/sync/trash", get(sync_coordinator::list_trash_handler))
+        .route("/api/sync/trash/restore", post(sync_coordinator::restore_trash_handler))
+        .route("/api/sync/trash/purge", post(sync_coordinator::purge_trash_handler))
+        .route("/api/sync/trash/empty", post(sync_coordinator::empty_trash_handler))
         .route("/api/sync/now", post(sync_now_handler))
         .route("/api/sync/toggle-pause", post(sync_toggle_pause_handler))
         .route("/api/sync/key", post(sync_set_key_handler))
@@ -2261,6 +2268,7 @@ pub async fn start_daemon(cfg: DaemonConfig) -> Result<DaemonHandle> {
     peer_fs::spawn_peer_mesh_warmer(bg_state.clone(), sched_stop_rx.clone());
     file_tools::spawn_fast_index_watcher(bg_state.clone(), sched_stop_rx.clone());
     talk_mesh::spawn_talk_mesh_sync_loop(bg_state.clone(), sched_stop_rx.clone());
+    sync_coordinator::spawn_background_sync_loop(bg_state.clone(), sched_stop_rx.clone());
     spawn_space_remote_command_poller(bg_state.clone(), sched_stop_rx.clone());
     if !cfg.use_memory_token_store {
         connect::spawn_telegram_poller_loop(bg_state.clone(), sched_stop_rx.clone());
@@ -3053,8 +3061,8 @@ pub struct TermsAcceptanceRecord {
 
 pub const CURRENT_TERMS_VERSION: &str = "2026.05-alpha";
 const CLOUD_PROFILE_SECTIONS_AAD: &str = "skillpass-zk/v1/profile-sections";
-const HEADER_ZK_AEAD: &str = "x-skillpass-zk-aead";
-const HEADER_ZK_AEAD_VAL: &str = "spzk1-chacha20poly1305";
+pub(crate) const HEADER_ZK_AEAD: &str = "x-skillpass-zk-aead";
+pub(crate) const HEADER_ZK_AEAD_VAL: &str = "spzk1-chacha20poly1305";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpaceProfileConfig {
@@ -3097,7 +3105,7 @@ impl Default for SpaceProfileConfig {
     }
 }
 
-fn seal_profile_for_cloud(
+pub(crate) fn seal_profile_for_cloud(
     vault: &filepass_vault::VaultManager,
     account_sub: &str,
     mut cfg: SpaceProfileConfig,
@@ -3108,7 +3116,7 @@ fn seal_profile_for_cloud(
     Ok(cfg)
 }
 
-fn open_profile_from_cloud(
+pub(crate) fn open_profile_from_cloud(
     vault: &filepass_vault::VaultManager,
     account_sub: &str,
     mut cfg: SpaceProfileConfig,
@@ -3305,7 +3313,7 @@ fn legacy_profile_file_path(state: &AppState) -> PathBuf {
         .join("space-profile.json")
 }
 
-fn profile_file_path_for(state: &AppState, sub: Option<&str>) -> PathBuf {
+pub(crate) fn profile_file_path_for(state: &AppState, sub: Option<&str>) -> PathBuf {
     if let Some(s) = sub.map(str::trim).filter(|s| !s.is_empty()) {
         let isolated = profiles_base_dir(state).join(sub_slug(s)).join("profile.json");
         if isolated.is_file() {
@@ -3322,7 +3330,7 @@ fn profile_file_path_for(state: &AppState, sub: Option<&str>) -> PathBuf {
     legacy_profile_file_path(state)
 }
 
-async fn resolve_active_profile_sub(state: &AppState) -> Option<String> {
+pub(crate) async fn resolve_active_profile_sub(state: &AppState) -> Option<String> {
     let auth_st = state.auth.status().await;
     if let Some(user) = auth_st.user {
         return Some(user.sub);
@@ -3491,7 +3499,7 @@ fn load_saved_locales(dir: &Path) -> Vec<CustomLocale> {
     out
 }
 
-fn save_profile_file(path: &Path, cfg: &SpaceProfileConfig) -> Result<()> {
+pub(crate) fn save_profile_file(path: &Path, cfg: &SpaceProfileConfig) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -3501,7 +3509,7 @@ fn save_profile_file(path: &Path, cfg: &SpaceProfileConfig) -> Result<()> {
     Ok(())
 }
 
-fn filter_profile_by_mask(cfg: &SpaceProfileConfig, mask: &ProfileSyncMask) -> SpaceProfileConfig {
+pub(crate) fn filter_profile_by_mask(cfg: &SpaceProfileConfig, mask: &ProfileSyncMask) -> SpaceProfileConfig {
     let mut filtered = cfg.clone();
     filtered.etag = None;
     filtered.zk_sections_envelope = None;
@@ -3564,7 +3572,7 @@ pub(crate) async fn load_enriched_profile(state: &AppState) -> Result<SpaceProfi
     Ok(cfg)
 }
 
-fn apply_profile_import_sync(
+pub(crate) fn apply_profile_import_sync(
     state_ws_dir: &Path,
     state_loc_dir: &Path,
     profile_path: &Path,
@@ -4086,7 +4094,7 @@ async fn profile_put_handler(
     }
 }
 
-fn build_snapshot_export_mask(mask: &ProfileSyncMask) -> filepass_vault::SnapshotExportMask {
+pub(crate) fn build_snapshot_export_mask(mask: &ProfileSyncMask) -> filepass_vault::SnapshotExportMask {
     filepass_vault::SnapshotExportMask {
         projects: mask.projects,
         talkpass: mask.talkpass,
@@ -4588,7 +4596,7 @@ async fn webpass_probe_handler(
     Json(out).into_response()
 }
 
-fn validate_cloud_endpoint(raw: &str) -> Result<String> {
+pub(crate) fn validate_cloud_endpoint(raw: &str) -> Result<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         anyhow::bail!("A SkillPass.space felhőszinkron végpont URL nincs megadva.");
@@ -13321,6 +13329,11 @@ async fn start_now_transfer_handler(
 /// Debounced background pull → LWW merge → push of the SuperApp snapshot (projects/tasks/etc.)
 /// when cloud sync is enabled and the user is authenticated.
 pub(crate) fn schedule_superapp_cloud_sync(state: &AppState) {
+    sync_coordinator::mark_dirty_and_schedule(state);
+}
+
+#[allow(dead_code)]
+fn _legacy_schedule_superapp_cloud_sync(state: &AppState) {
     use std::sync::atomic::{AtomicU64, Ordering};
     static GEN: AtomicU64 = AtomicU64::new(0);
     let my_gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;

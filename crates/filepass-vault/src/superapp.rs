@@ -1350,6 +1350,20 @@ pub struct SnapshotExportMask {
     pub clipboard_items: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncTombstoneDto {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub state: String, // "trashed" | "purged"
+    pub deleted_at_ms: u64,
+    #[serde(default)]
+    pub device_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub payload_json: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SuperAppSnapshotDto {
     #[serde(default)]
@@ -1380,6 +1394,14 @@ pub struct SuperAppSnapshotDto {
     pub automations: Option<Vec<crate::AutomationDto>>,
     #[serde(default)]
     pub clipboard_items: Option<Vec<crate::ClipboardItemDto>>,
+    #[serde(default)]
+    pub tombstones: Option<Vec<SyncTombstoneDto>>,
+    #[serde(default)]
+    pub recordpass_notes: Option<Vec<crate::RecordPassNoteDto>>,
+    #[serde(default)]
+    pub recordpass_meetings: Option<Vec<crate::RecordPassMeetingDto>>,
+    #[serde(default)]
+    pub recordpass_dictionary: Option<Vec<crate::RecordPassDictionaryDto>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1402,6 +1424,10 @@ pub struct SnapshotImportStats {
     pub automations_imported: usize,
     #[serde(default)]
     pub clipboard_items_imported: usize,
+    #[serde(default)]
+    pub tombstones_applied: usize,
+    #[serde(default)]
+    pub recordpass_imported: usize,
 }
 
 fn default_agent_kind() -> String {
@@ -1838,6 +1864,10 @@ impl VaultManager {
 
     pub fn delete_project(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(proj)) = self.read_project_by_id(&conn, id) {
+            let payload = serde_json::to_string(&proj).unwrap_or_default();
+            let _ = Self::record_sync_tombstone_conn(&conn, "project", id, "trashed", &proj.name, &payload);
+        }
         let deleted_parent: String = conn
             .query_row(
                 "SELECT parent_id FROM projects WHERE id=?1",
@@ -2237,6 +2267,56 @@ impl VaultManager {
 
     pub fn delete_project_task(&self, project_id: &str, task_id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(task)) = conn
+            .query_row(
+                "SELECT id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms,
+                        assignee_kind, executor_agent_id, fallback_agent_id, active_session_id, worktree_branch, accountable_human_id, reviewer_human_id, reporter_human_id
+                 FROM project_tasks WHERE project_id=?1 AND id=?2",
+                params![project_id, task_id],
+                |r| {
+                    let chk_json: String = r.get(11)?;
+                    let att_json: String = r.get(12)?;
+                    let raw_ak: String = r.get::<_, String>(16).unwrap_or_default();
+                    Ok(ProjectTaskDto {
+                        id: r.get(0)?,
+                        project_id: r.get(1)?,
+                        board_id: r.get(2)?,
+                        parent_task_id: r.get(3)?,
+                        title: r.get(4)?,
+                        description: r.get(5)?,
+                        status: r.get(6)?,
+                        priority: r.get(7)?,
+                        assignee: r.get(8)?,
+                        assignee_kind: if raw_ak.trim().is_empty() { "human".to_string() } else { raw_ak },
+                        executor_agent_id: r.get::<_, String>(17).unwrap_or_default(),
+                        fallback_agent_id: r.get::<_, String>(18).unwrap_or_default(),
+                        active_session_id: r.get::<_, String>(19).unwrap_or_default(),
+                        worktree_branch: r.get::<_, String>(20).unwrap_or_default(),
+                        accountable_human_id: r.get::<_, String>(21).unwrap_or_default(),
+                        reviewer_human_id: r.get::<_, String>(22).unwrap_or_default(),
+                        reporter_human_id: r.get::<_, String>(23).unwrap_or_default(),
+                        due_date: r.get(9)?,
+                        folder_uri: r.get(10)?,
+                        checklist: serde_json::from_str(&chk_json).unwrap_or_default(),
+                        attachments: serde_json::from_str(&att_json).unwrap_or_default(),
+                        source_ref: r.get(13)?,
+                        created_at_ms: r.get::<_, i64>(14)? as u64,
+                        updated_at_ms: r.get::<_, i64>(15)? as u64,
+                    })
+                },
+            )
+            .optional()
+        {
+            let payload = serde_json::to_string(&task).unwrap_or_default();
+            let _ = Self::record_sync_tombstone_conn(
+                &conn,
+                "project_task",
+                task_id,
+                "trashed",
+                &task.title,
+                &payload,
+            );
+        }
         let rows = conn.execute(
             "DELETE FROM project_tasks WHERE project_id=?1 AND id=?2",
             params![project_id, task_id],
@@ -2602,6 +2682,12 @@ impl VaultManager {
 
     pub fn delete_talk_channel(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(name)) = conn
+            .query_row("SELECT name FROM talk_channels WHERE id=?1", params![id], |r| r.get::<_, String>(0))
+            .optional()
+        {
+            let _ = Self::record_sync_tombstone_conn(&conn, "talk_channel", id, "purged", &name, "");
+        }
         conn.execute("DELETE FROM talk_messages WHERE channel_id=?1", params![id])?;
         let rows = conn.execute("DELETE FROM talk_channels WHERE id=?1", params![id])?;
         Ok(rows > 0)
@@ -3229,6 +3315,12 @@ impl VaultManager {
 
     pub fn delete_remote_host(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(name)) = conn
+            .query_row("SELECT name FROM remote_hosts WHERE id=?1", params![id], |r| r.get::<_, String>(0))
+            .optional()
+        {
+            let _ = Self::record_sync_tombstone_conn(&conn, "remote_host", id, "purged", &name, "");
+        }
         let rows = conn.execute("DELETE FROM remote_hosts WHERE id=?1", params![id])?;
         Ok(rows > 0)
     }
@@ -3654,6 +3746,30 @@ impl VaultManager {
 
     pub fn delete_contact(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(ct)) = conn
+            .query_row(
+                "SELECT id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms FROM contacts WHERE id=?1",
+                params![id],
+                |r| {
+                    Ok(ContactDto {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        email: r.get(2)?,
+                        phone: r.get(3)?,
+                        company: r.get(4)?,
+                        role_tag: r.get(5)?,
+                        skillpass_id: r.get(6)?,
+                        source: r.get(7)?,
+                        notes: r.get(8)?,
+                        created_at_ms: r.get::<_, i64>(9)? as u64,
+                    })
+                },
+            )
+            .optional()
+        {
+            let payload = serde_json::to_string(&ct).unwrap_or_default();
+            let _ = Self::record_sync_tombstone_conn(&conn, "contact", id, "trashed", &ct.name, &payload);
+        }
         let rows = conn.execute("DELETE FROM contacts WHERE id=?1", params![id])?;
         Ok(rows > 0)
     }
@@ -4124,6 +4240,12 @@ impl VaultManager {
 
     pub fn delete_ticket(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(title)) = conn
+            .query_row("SELECT title FROM tickets WHERE id=?1", params![id], |r| r.get::<_, String>(0))
+            .optional()
+        {
+            let _ = Self::record_sync_tombstone_conn(&conn, "ticket", id, "purged", &title, "");
+        }
         let rows = conn.execute("DELETE FROM tickets WHERE id=?1", params![id])?;
         Ok(rows > 0)
     }
@@ -4258,6 +4380,12 @@ impl VaultManager {
 
     pub fn delete_agent(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(name)) = conn
+            .query_row("SELECT name FROM agents WHERE id=?1", params![id], |r| r.get::<_, String>(0))
+            .optional()
+        {
+            let _ = Self::record_sync_tombstone_conn(&conn, "agent", id, "purged", &name, "");
+        }
         let rows = conn.execute("DELETE FROM agents WHERE id=?1", params![id])?;
         Ok(rows > 0)
     }
@@ -4550,6 +4678,41 @@ impl VaultManager {
         } else {
             None
         };
+        let tombstones = {
+            let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+            let cutoff = now_unix_ms().saturating_sub(90 * 24 * 60 * 60 * 1000) as i64;
+            let _ = conn.execute(
+                "DELETE FROM sync_tombstones WHERE state = 'purged' AND deleted_at_ms < ?1",
+                params![cutoff],
+            );
+            let mut stmt = conn.prepare(
+                "SELECT entity_type, entity_id, state, deleted_at_ms, device_id, title, payload_json
+                 FROM sync_tombstones
+                 WHERE state = 'trashed' OR deleted_at_ms >= ?1
+                 ORDER BY deleted_at_ms DESC LIMIT 2000",
+            )?;
+            let rows = stmt.query_map(params![cutoff], |r| {
+                Ok(SyncTombstoneDto {
+                    entity_type: r.get(0)?,
+                    entity_id: r.get(1)?,
+                    state: r.get(2)?,
+                    deleted_at_ms: r.get::<_, i64>(3)? as u64,
+                    device_id: r.get(4)?,
+                    title: r.get(5)?,
+                    payload_json: r.get(6)?,
+                })
+            })?;
+            Some(rows.filter_map(Result::ok).collect::<Vec<_>>())
+        };
+        let (recordpass_notes, recordpass_meetings, recordpass_dictionary) = if mask.notes {
+            (
+                self.list_recordpass_notes("", false).ok(),
+                self.list_recordpass_meetings("", false).ok(),
+                self.list_recordpass_dictionary("", true).ok(),
+            )
+        } else {
+            (None, None, None)
+        };
 
         Ok(SuperAppSnapshotDto {
             projects,
@@ -4566,6 +4729,10 @@ impl VaultManager {
             notes,
             automations,
             clipboard_items,
+            tombstones,
+            recordpass_notes,
+            recordpass_meetings,
+            recordpass_dictionary,
         })
     }
 
@@ -4573,8 +4740,61 @@ impl VaultManager {
         let mut stats = SnapshotImportStats::default();
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
 
+        // PHASE 1: Merge incoming tombstones FIRST and purge superseded active rows!
+        if let Some(tombstones) = &snap.tombstones {
+            for tb in tombstones {
+                let existing: Option<(i64, String)> = conn
+                    .query_row(
+                        "SELECT deleted_at_ms, state FROM sync_tombstones WHERE entity_type=?1 AND entity_id=?2",
+                        params![&tb.entity_type, &tb.entity_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                let win_incoming = match existing {
+                    None => true,
+                    Some((local_ts, ref local_state)) => {
+                        (tb.deleted_at_ms as i64) > local_ts
+                            || ((tb.deleted_at_ms as i64) == local_ts
+                                && tb.state == "purged"
+                                && local_state != "purged")
+                    }
+                };
+                if win_incoming {
+                    conn.execute(
+                        "INSERT INTO sync_tombstones (entity_type, entity_id, state, deleted_at_ms, device_id, title, payload_json)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                         ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+                           state=excluded.state,
+                           deleted_at_ms=excluded.deleted_at_ms,
+                           device_id=excluded.device_id,
+                           title=excluded.title,
+                           payload_json=excluded.payload_json",
+                        params![
+                            &tb.entity_type,
+                            &tb.entity_id,
+                            &tb.state,
+                            tb.deleted_at_ms as i64,
+                            &tb.device_id,
+                            &tb.title,
+                            if tb.state == "purged" { "" } else { tb.payload_json.as_str() },
+                        ],
+                    )?;
+                }
+                let effective_ts = existing
+                    .as_ref()
+                    .map(|(lt, _)| (*lt).max(tb.deleted_at_ms as i64))
+                    .unwrap_or(tb.deleted_at_ms as i64);
+                if Self::apply_tombstone_delete_conn(&conn, &tb.entity_type, &tb.entity_id, effective_ts) {
+                    stats.tombstones_applied += 1;
+                }
+            }
+        }
+
         if let Some(projects) = &snap.projects {
             for p in projects {
+                if Self::is_superseded_by_tombstone_conn(&conn, "project", &p.id, p.updated_at_ms as i64) {
+                    continue;
+                }
                 // LWW merge: only overwrite project row if incoming updated_at_ms >= local updated_at_ms
                 let existing_proj_ts: Option<i64> = conn
                     .query_row(
@@ -4613,6 +4833,9 @@ impl VaultManager {
                     )?;
                 }
                 for t in &p.tasks {
+                    if Self::is_superseded_by_tombstone_conn(&conn, "project_task", &t.id, t.updated_at_ms as i64) {
+                        continue;
+                    }
                     // LWW merge per task so Win + Mac task edits union cleanly without losing newer updates
                     let existing_task_ts: Option<i64> = conn
                         .query_row(
@@ -4653,6 +4876,9 @@ impl VaultManager {
 
         if let Some(channels) = &snap.talk_channels {
             for c in channels {
+                if Self::is_superseded_by_tombstone_conn(&conn, "talk_channel", &c.id, c.created_at_ms as i64) {
+                    continue;
+                }
                 if Self::upsert_talk_channel_synced_conn(&conn, c)? {
                     stats.talk_channels_imported += 1;
                 }
@@ -4669,6 +4895,9 @@ impl VaultManager {
 
         if let Some(contacts) = &snap.contacts {
             for ct in contacts {
+                if Self::is_superseded_by_tombstone_conn(&conn, "contact", &ct.id, ct.created_at_ms as i64) {
+                    continue;
+                }
                 conn.execute(
                     "INSERT OR REPLACE INTO contacts (id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -4717,6 +4946,9 @@ impl VaultManager {
 
         if let Some(agents) = &snap.agents {
             for a in agents {
+                if Self::is_superseded_by_tombstone_conn(&conn, "agent", &a.id, a.updated_at_ms as i64) {
+                    continue;
+                }
                 let caps_json = serde_json::to_string(&a.capabilities)?;
                 conn.execute(
                     "INSERT OR REPLACE INTO agents (id, name, provider, kind, endpoint_url, model_name, binary_path, status, capabilities_json, notes, created_at_ms, updated_at_ms)
@@ -4749,6 +4981,9 @@ impl VaultManager {
 
         if let Some(hosts) = &snap.remote_hosts {
             for h in hosts {
+                if Self::is_superseded_by_tombstone_conn(&conn, "remote_host", &h.id, h.last_seen_ms as i64) {
+                    continue;
+                }
                 conn.execute(
                     "INSERT OR REPLACE INTO remote_hosts (id, name, peer_id, host_os, endpoint_url, access_pin, unattended_enabled, kind, notes, last_seen_ms, created_at_ms)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
@@ -4779,6 +5014,9 @@ impl VaultManager {
 
         if let Some(tickets) = &snap.tickets {
             for tk in tickets {
+                if Self::is_superseded_by_tombstone_conn(&conn, "ticket", &tk.id, tk.updated_at_ms as i64) {
+                    continue;
+                }
                 conn.execute(
                     "INSERT OR REPLACE INTO tickets (id, title, category, priority, status, body, external_url, created_by, created_at_ms, updated_at_ms)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -4801,6 +5039,9 @@ impl VaultManager {
 
         if let Some(notes) = &snap.notes {
             for n in notes {
+                if Self::is_superseded_by_tombstone_conn(&conn, "note", &n.id, n.updated_at_ms as i64) {
+                    continue;
+                }
                 let existing_updated: Option<i64> = conn
                     .query_row(
                         "SELECT updated_at_ms FROM notes WHERE id=?1",
@@ -4847,6 +5088,9 @@ impl VaultManager {
 
         if let Some(rules) = &snap.automations {
             for a in rules {
+                if Self::is_superseded_by_tombstone_conn(&conn, "automation", &a.id, a.updated_at_ms as i64) {
+                    continue;
+                }
                 let existing_updated: Option<i64> = conn
                     .query_row(
                         "SELECT updated_at_ms FROM automations WHERE id=?1",
@@ -4902,6 +5146,9 @@ impl VaultManager {
 
         if let Some(clips) = &snap.clipboard_items {
             for c in clips {
+                if Self::is_superseded_by_tombstone_conn(&conn, "clipboard_item", &c.id, c.updated_at_ms as i64) {
+                    continue;
+                }
                 let existing_updated: Option<i64> = conn
                     .query_row(
                         "SELECT updated_at_ms FROM clipboard_items WHERE id=?1",
@@ -4945,7 +5192,440 @@ impl VaultManager {
             }
         }
 
+        if let Some(rp_notes) = &snap.recordpass_notes {
+            for n in rp_notes {
+                if Self::is_superseded_by_tombstone_conn(&conn, "recordpass_note", &n.id, n.updated_at_ms) {
+                    continue;
+                }
+                let existing_ts: Option<i64> = conn
+                    .query_row("SELECT updated_at_ms FROM recordpass_notes WHERE id=?1", params![&n.id], |r| r.get(0))
+                    .optional()?;
+                if existing_ts.is_some_and(|ts| ts > n.updated_at_ms) {
+                    continue;
+                }
+                conn.execute(
+                    "INSERT OR REPLACE INTO recordpass_notes (id, title, content, content_preview, searchable_content, pinned, finalized, is_deleted, synced, created_at_ms, updated_at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10)",
+                    params![
+                        &n.id, &n.title, &n.content, &n.content_preview, &n.searchable_content,
+                        if n.pinned { 1 } else { 0 },
+                        if n.finalized { 1 } else { 0 },
+                        if n.is_deleted { 1 } else { 0 },
+                        n.created_at_ms, n.updated_at_ms
+                    ],
+                )?;
+                stats.recordpass_imported += 1;
+            }
+        }
+
+        if let Some(rp_meetings) = &snap.recordpass_meetings {
+            for m in rp_meetings {
+                if Self::is_superseded_by_tombstone_conn(&conn, "recordpass_meeting", &m.id, m.updated_at_ms) {
+                    continue;
+                }
+                let existing_ts: Option<i64> = conn
+                    .query_row("SELECT updated_at_ms FROM recordpass_meetings WHERE id=?1", params![&m.id], |r| r.get(0))
+                    .optional()?;
+                if existing_ts.is_some_and(|ts| ts > m.updated_at_ms) {
+                    continue;
+                }
+                let items_json = serde_json::to_string(&m.action_items).unwrap_or_else(|_| "[]".into());
+                conn.execute(
+                    "INSERT OR REPLACE INTO recordpass_meetings (id, title, content, live_transcript, refined_transcript, summary, action_items_json, duration_ms, source_mode, finalized, is_deleted, synced, live_transcript_modified_at_ms, refined_transcript_modified_at_ms, created_at_ms, updated_at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, ?12, ?13, ?14, ?15)",
+                    params![
+                        &m.id, &m.title, &m.content, &m.live_transcript, &m.refined_transcript,
+                        &m.summary, &items_json, m.duration_ms, &m.source_mode,
+                        if m.finalized { 1 } else { 0 },
+                        if m.is_deleted { 1 } else { 0 },
+                        m.live_transcript_modified_at_ms, m.refined_transcript_modified_at_ms,
+                        m.created_at_ms, m.updated_at_ms
+                    ],
+                )?;
+                stats.recordpass_imported += 1;
+            }
+        }
+
+        if let Some(rp_dict) = &snap.recordpass_dictionary {
+            for d in rp_dict {
+                if Self::is_superseded_by_tombstone_conn(&conn, "recordpass_dictionary", &d.id, d.updated_at_ms) {
+                    continue;
+                }
+                let existing_ts: Option<i64> = conn
+                    .query_row("SELECT updated_at_ms FROM recordpass_dictionary WHERE id=?1", params![&d.id], |r| r.get(0))
+                    .optional()?;
+                if existing_ts.is_some_and(|ts| ts > d.updated_at_ms) {
+                    continue;
+                }
+                conn.execute(
+                    "INSERT OR REPLACE INTO recordpass_dictionary (id, phrase, replacement, team_dictionary_id, is_snippet, starred, frequency_used, last_used_ms, manual_entry, source, is_deleted, created_at_ms, updated_at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                    params![
+                        &d.id, &d.phrase, &d.replacement, &d.team_dictionary_id,
+                        if d.is_snippet { 1 } else { 0 },
+                        if d.starred { 1 } else { 0 },
+                        d.frequency_used, d.last_used_ms,
+                        if d.manual_entry { 1 } else { 0 },
+                        &d.source,
+                        if d.is_deleted { 1 } else { 0 },
+                        d.created_at_ms, d.updated_at_ms
+                    ],
+                )?;
+                stats.recordpass_imported += 1;
+            }
+        }
+
         Ok(stats)
+    }
+
+    // =====================================================================
+    // Unified Sync Tombstones & Trash (`Kuka`)
+    // =====================================================================
+
+    pub(crate) fn record_sync_tombstone_conn(
+        conn: &Connection,
+        entity_type: &str,
+        entity_id: &str,
+        state: &str,
+        title: &str,
+        payload_json: &str,
+    ) -> Result<()> {
+        let now = now_unix_ms() as i64;
+        let stored_payload = if state == "purged" { "" } else { payload_json };
+        conn.execute(
+            "INSERT INTO sync_tombstones (entity_type, entity_id, state, deleted_at_ms, device_id, title, payload_json)
+             VALUES (?1, ?2, ?3, ?4, '', ?5, ?6)
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+               state=excluded.state,
+               deleted_at_ms=excluded.deleted_at_ms,
+               title=CASE WHEN TRIM(excluded.title) != '' THEN excluded.title ELSE sync_tombstones.title END,
+               payload_json=excluded.payload_json",
+            params![entity_type, entity_id, state, now, title, stored_payload],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn clear_sync_tombstone_conn(
+        conn: &Connection,
+        entity_type: &str,
+        entity_id: &str,
+    ) -> Result<()> {
+        conn.execute(
+            "DELETE FROM sync_tombstones WHERE entity_type=?1 AND entity_id=?2",
+            params![entity_type, entity_id],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn is_superseded_by_tombstone_conn(
+        conn: &Connection,
+        entity_type: &str,
+        entity_id: &str,
+        incoming_updated_ms: i64,
+    ) -> bool {
+        let row: Option<i64> = conn
+            .query_row(
+                "SELECT deleted_at_ms FROM sync_tombstones WHERE entity_type=?1 AND entity_id=?2",
+                params![entity_type, entity_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap_or(None);
+        match row {
+            None => false,
+            Some(del_ts) if incoming_updated_ms > del_ts => {
+                // Restored or recreated more recently on another device — clear stale tombstone
+                let _ = Self::clear_sync_tombstone_conn(conn, entity_type, entity_id);
+                false
+            }
+            Some(_) => true,
+        }
+    }
+
+    fn apply_tombstone_delete_conn(
+        conn: &Connection,
+        entity_type: &str,
+        entity_id: &str,
+        deleted_at_ms: i64,
+    ) -> bool {
+        let rows = match entity_type {
+            "note" => conn.execute(
+                "DELETE FROM notes WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "project" => {
+                let ts: Option<i64> = conn
+                    .query_row("SELECT updated_at_ms FROM projects WHERE id=?1", params![entity_id], |r| r.get(0))
+                    .optional()
+                    .unwrap_or(None);
+                if ts.is_some_and(|t| t <= deleted_at_ms) {
+                    let _ = conn.execute("DELETE FROM project_folders WHERE project_id=?1", params![entity_id]);
+                    let _ = conn.execute("DELETE FROM project_tasks WHERE project_id=?1", params![entity_id]);
+                    conn.execute("DELETE FROM projects WHERE id=?1", params![entity_id])
+                } else {
+                    Ok(0)
+                }
+            }
+            "project_task" => conn.execute(
+                "DELETE FROM project_tasks WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "contact" => conn.execute(
+                "DELETE FROM contacts WHERE id=?1 AND created_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "automation" => conn.execute(
+                "DELETE FROM automations WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "clipboard_item" => conn.execute(
+                "DELETE FROM clipboard_items WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "agent" => conn.execute(
+                "DELETE FROM agents WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "remote_host" => conn.execute(
+                "DELETE FROM remote_hosts WHERE id=?1 AND last_seen_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "ticket" => conn.execute(
+                "DELETE FROM tickets WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "talk_channel" => {
+                let ts: Option<i64> = conn
+                    .query_row("SELECT created_at_ms FROM talk_channels WHERE id=?1", params![entity_id], |r| r.get(0))
+                    .optional()
+                    .unwrap_or(None);
+                if ts.is_some_and(|t| t <= deleted_at_ms) {
+                    let _ = conn.execute("DELETE FROM talk_messages WHERE channel_id=?1", params![entity_id]);
+                    conn.execute("DELETE FROM talk_channels WHERE id=?1", params![entity_id])
+                } else {
+                    Ok(0)
+                }
+            }
+            "recordpass_note" => conn.execute(
+                "DELETE FROM recordpass_notes WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "recordpass_meeting" => conn.execute(
+                "DELETE FROM recordpass_meetings WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            "recordpass_dictionary" => conn.execute(
+                "DELETE FROM recordpass_dictionary WHERE id=?1 AND updated_at_ms <= ?2",
+                params![entity_id, deleted_at_ms],
+            ),
+            _ => Ok(0),
+        };
+        rows.unwrap_or(0) > 0
+    }
+
+    pub fn list_sync_tombstones(
+        &self,
+        include_purged: bool,
+        entity_type_filter: Option<&str>,
+    ) -> Result<Vec<SyncTombstoneDto>> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut sql = String::from(
+            "SELECT entity_type, entity_id, state, deleted_at_ms, device_id, title, payload_json
+             FROM sync_tombstones WHERE 1=1",
+        );
+        let mut p_vec: Vec<String> = Vec::new();
+        if !include_purged {
+            sql.push_str(" AND state = 'trashed'");
+        }
+        if let Some(et) = entity_type_filter.map(str::trim).filter(|s| !s.is_empty()) {
+            sql.push_str(" AND entity_type = ?1");
+            p_vec.push(et.to_string());
+        }
+        sql.push_str(" ORDER BY deleted_at_ms DESC LIMIT 500");
+        let mut stmt = conn.prepare(&sql)?;
+        let map_row = |r: &rusqlite::Row<'_>| {
+            Ok(SyncTombstoneDto {
+                entity_type: r.get(0)?,
+                entity_id: r.get(1)?,
+                state: r.get(2)?,
+                deleted_at_ms: r.get::<_, i64>(3)? as u64,
+                device_id: r.get(4)?,
+                title: r.get(5)?,
+                payload_json: r.get(6)?,
+            })
+        };
+        let out = if let Some(et) = p_vec.first() {
+            stmt.query_map(params![et], map_row)?
+                .filter_map(Result::ok)
+                .collect()
+        } else {
+            stmt.query_map([], map_row)?
+                .filter_map(Result::ok)
+                .collect()
+        };
+        Ok(out)
+    }
+
+    pub fn purge_sync_trash_item(&self, entity_type: &str, entity_id: &str) -> Result<bool> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let now = now_unix_ms() as i64;
+        let rows = conn.execute(
+            "INSERT INTO sync_tombstones (entity_type, entity_id, state, deleted_at_ms, device_id, title, payload_json)
+             VALUES (?1, ?2, 'purged', ?3, '', '', '')
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+               state='purged', deleted_at_ms=?3, payload_json=''",
+            params![entity_type, entity_id, now],
+        )?;
+        Self::apply_tombstone_delete_conn(&conn, entity_type, entity_id, now);
+        Ok(rows > 0)
+    }
+
+    pub fn empty_sync_trash(&self, entity_type_filter: Option<&str>) -> Result<usize> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let now = now_unix_ms() as i64;
+        let count = if let Some(et) = entity_type_filter.map(str::trim).filter(|s| !s.is_empty()) {
+            conn.execute(
+                "UPDATE sync_tombstones SET state='purged', deleted_at_ms=?1, payload_json=''
+                 WHERE state='trashed' AND entity_type=?2",
+                params![now, et],
+            )?
+        } else {
+            conn.execute(
+                "UPDATE sync_tombstones SET state='purged', deleted_at_ms=?1, payload_json=''
+                 WHERE state='trashed'",
+                params![now],
+            )?
+        };
+        Ok(count)
+    }
+
+    pub fn restore_sync_trash_item(&self, entity_type: &str, entity_id: &str) -> Result<bool> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let row: Option<(String, String, i64)> = conn
+            .query_row(
+                "SELECT state, payload_json, deleted_at_ms FROM sync_tombstones WHERE entity_type=?1 AND entity_id=?2",
+                params![entity_type, entity_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((state, payload_json, deleted_at_ms)) = row else {
+            return Ok(false);
+        };
+        if state != "trashed" || payload_json.trim().is_empty() {
+            return Ok(false);
+        }
+        // Strictly newer than deletion tombstone so other devices accept the restore
+        let now = (now_unix_ms() as i64).max(deleted_at_ms + 1);
+        match entity_type {
+            "note" => {
+                let n: crate::NoteDto = serde_json::from_str(&payload_json)?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO notes (
+                        id, title, body, color, pinned, archived, labels_json, checklist_json,
+                        linked_project_id, linked_task_id, folder, parent_note_id, attachments_json, sync_scope, share_scope, created_at_ms, updated_at_ms
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                    params![
+                        &n.id, &n.title, &n.body, &n.color,
+                        if n.pinned { 1 } else { 0 },
+                        if n.archived { 1 } else { 0 },
+                        serde_json::to_string(&n.labels)?,
+                        serde_json::to_string(&n.checklist)?,
+                        &n.linked_project_id, &n.linked_task_id, &n.folder, &n.parent_note_id,
+                        serde_json::to_string(&n.attachments)?,
+                        &n.sync_scope, &n.share_scope,
+                        n.created_at_ms as i64, now,
+                    ],
+                )?;
+            }
+            "project" => {
+                let p: ProjectDto = serde_json::from_str(&payload_json)?;
+                let tags_json = serde_json::to_string(&p.tags)?;
+                let members_json = serde_json::to_string(&p.members)?;
+                let boards_json = serde_json::to_string(&sanitize_boards_or_default(p.boards))?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO projects (id, name, description, status, color, tags_json, owner_email, client_name, owner_name, start_date, due_date, budget, priority, repository_url, members_json, parent_id, department, boards_json, created_at_ms, updated_at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+                    params![
+                        &p.id, &p.name, &p.description, &p.status, &p.color, &tags_json, &p.owner_email,
+                        &p.client_name, &p.owner_name, &p.start_date, &p.due_date, &p.budget, &p.priority,
+                        &p.repository_url, &members_json, &p.parent_id, &p.department, &boards_json,
+                        p.created_at_ms as i64, now,
+                    ],
+                )?;
+            }
+            "project_task" => {
+                let t: ProjectTaskDto = serde_json::from_str(&payload_json)?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO project_tasks (id, project_id, board_id, parent_task_id, title, description, status, priority, assignee, due_date, folder_uri, checklist_json, attachments_json, source_ref, created_at_ms, updated_at_ms, assignee_kind, executor_agent_id, fallback_agent_id, active_session_id, worktree_branch, accountable_human_id, reviewer_human_id, reporter_human_id)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+                    params![
+                        &t.id, &t.project_id,
+                        if t.board_id.trim().is_empty() { "default" } else { t.board_id.as_str() },
+                        &t.parent_task_id, &t.title, &t.description, &t.status, &t.priority, &t.assignee,
+                        &t.due_date, &t.folder_uri,
+                        serde_json::to_string(&t.checklist)?,
+                        serde_json::to_string(&t.attachments)?,
+                        &t.source_ref, t.created_at_ms as i64, now,
+                        if t.assignee_kind.trim().is_empty() { "human" } else { t.assignee_kind.as_str() },
+                        &t.executor_agent_id, &t.fallback_agent_id, &t.active_session_id,
+                        &t.worktree_branch, &t.accountable_human_id, &t.reviewer_human_id, &t.reporter_human_id
+                    ],
+                )?;
+            }
+            "contact" => {
+                let ct: ContactDto = serde_json::from_str(&payload_json)?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO contacts (id, name, email, phone, company, role_tag, skillpass_id, source, notes, created_at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        &ct.id, &ct.name, &ct.email, &ct.phone, &ct.company, &ct.role_tag,
+                        &ct.skillpass_id, &ct.source, &ct.notes, now,
+                    ],
+                )?;
+            }
+            "automation" => {
+                let a: crate::AutomationDto = serde_json::from_str(&payload_json)?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO automations (
+                        id, name, description, enabled, trigger_kind, schedule_kind, schedule_expr,
+                        interval_minutes, event_type, action_kind, action_config_json,
+                        last_run_ms, next_run_ms, last_status, run_count, created_at_ms, updated_at_ms,
+                        watch_path, threshold_mb, threshold_count, condition_logic, conditions_json, actions_json, cooldown_minutes
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+                    params![
+                        &a.id, &a.name, &a.description, if a.enabled { 1 } else { 0 },
+                        &a.trigger_kind, &a.schedule_kind, &a.schedule_expr, a.interval_minutes.max(1) as i64,
+                        &a.event_type, &a.action_kind, serde_json::to_string(&a.action_config)?,
+                        a.last_run_ms as i64, a.next_run_ms as i64, &a.last_status, a.run_count as i64,
+                        a.created_at_ms as i64, now, &a.watch_path, a.threshold_mb, a.threshold_count as i64,
+                        if a.condition_logic.is_empty() { "all" } else { a.condition_logic.as_str() },
+                        serde_json::to_string(&a.conditions)?,
+                        serde_json::to_string(&a.actions)?,
+                        a.cooldown_minutes.max(1) as i64,
+                    ],
+                )?;
+            }
+            "clipboard_item" => {
+                let c: crate::ClipboardItemDto = serde_json::from_str(&payload_json)?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO clipboard_items (
+                        id, kind, title, content, image_data, source_app, tags_json, pinned, favorite,
+                        workspace_id, sync_scope, share_scope, created_at_ms, updated_at_ms
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                    params![
+                        &c.id, &c.kind, &c.title, &c.content, &c.image_data, &c.source_app,
+                        serde_json::to_string(&c.tags)?,
+                        if c.pinned { 1 } else { 0 },
+                        if c.favorite { 1 } else { 0 },
+                        &c.workspace_id, &c.sync_scope, &c.share_scope,
+                        c.created_at_ms as i64, now,
+                    ],
+                )?;
+            }
+            _ => return Ok(false),
+        }
+        Self::clear_sync_tombstone_conn(&conn, entity_type, entity_id)?;
+        Ok(true)
     }
 
     // =====================================================================
@@ -7301,5 +7981,71 @@ mod tests {
         assert!(dec_bob.reason.contains("lejárt"));
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sync_tombstone_prevents_note_resurrection_and_supports_trash_restore_and_purge() {
+        let dir_a = std::env::temp_dir().join(format!("rp_tb_a_{}", uuid::Uuid::new_v4().simple()));
+        let dir_b = std::env::temp_dir().join(format!("rp_tb_b_{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir_a).unwrap();
+        std::fs::create_dir_all(&dir_b).unwrap();
+        let va = VaultManager::open(dir_a.clone()).unwrap();
+        let vb = VaultManager::open(dir_b.clone()).unwrap();
+        let mask = SnapshotExportMask {
+            notes: true,
+            projects: true,
+            contacts: true,
+            ..Default::default()
+        };
+
+        // 1. Create note on Vault A and sync to Vault B
+        let note = va
+            .create_note(crate::CreateNoteReq {
+                title: "Fontos jegyzet".into(),
+                body: "Ne vesszen el!".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let s1 = va.export_superapp_snapshot(&mask).unwrap();
+        vb.import_superapp_snapshot(&s1).unwrap();
+        assert_eq!(vb.list_notes().unwrap().len(), 1);
+
+        // 2. Delete note on Vault A -> enters trash tombstone; stale S1 MUST NOT resurrect it!
+        assert!(va.delete_note(&note.id).unwrap());
+        assert!(va.list_notes().unwrap().is_empty());
+        assert_eq!(va.list_sync_tombstones(false, Some("note")).unwrap().len(), 1);
+        va.import_superapp_snapshot(&s1).unwrap();
+        assert!(va.list_notes().unwrap().is_empty(), "stale snapshot must not resurrect deleted note");
+
+        // 3. Export S2 (with tombstone) from A -> import into B -> B deletes note and puts it in B's trash!
+        let s2 = va.export_superapp_snapshot(&mask).unwrap();
+        let stats_b = vb.import_superapp_snapshot(&s2).unwrap();
+        assert!(stats_b.tombstones_applied >= 1);
+        assert!(vb.list_notes().unwrap().is_empty());
+        assert_eq!(vb.list_sync_tombstones(false, Some("note")).unwrap().len(), 1);
+
+        // 4. Restore note on Vault B -> export S3 -> import into A -> A restores note!
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert!(vb.restore_sync_trash_item("note", &note.id).unwrap());
+        assert_eq!(vb.list_notes().unwrap().len(), 1);
+        assert!(vb.list_sync_tombstones(false, Some("note")).unwrap().is_empty());
+        let s3 = vb.export_superapp_snapshot(&mask).unwrap();
+        va.import_superapp_snapshot(&s3).unwrap();
+        assert_eq!(va.list_notes().unwrap().len(), 1, "cross-device restore must propagate");
+
+        // 5. Delete + Purge on Vault A -> export S4 -> import into B -> purged and cannot be resurrected by S3!
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert!(va.delete_note(&note.id).unwrap());
+        assert!(va.purge_sync_trash_item("note", &note.id).unwrap());
+        assert!(va.list_sync_tombstones(false, Some("note")).unwrap().is_empty());
+        let s4 = va.export_superapp_snapshot(&mask).unwrap();
+        vb.import_superapp_snapshot(&s4).unwrap();
+        assert!(vb.list_notes().unwrap().is_empty());
+        assert!(vb.list_sync_tombstones(false, Some("note")).unwrap().is_empty());
+        vb.import_superapp_snapshot(&s3).unwrap();
+        assert!(vb.list_notes().unwrap().is_empty(), "purged tombstone must block stale restore snapshot");
+
+        let _ = std::fs::remove_dir_all(&dir_a);
+        let _ = std::fs::remove_dir_all(&dir_b);
     }
 }

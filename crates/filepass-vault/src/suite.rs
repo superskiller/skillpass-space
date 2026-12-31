@@ -53,6 +53,18 @@ pub fn init_suite_schema(conn: &Connection) -> Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(pinned DESC, updated_at_ms DESC);
 
+        CREATE TABLE IF NOT EXISTS sync_tombstones (
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'trashed',
+            deleted_at_ms INTEGER NOT NULL,
+            device_id TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (entity_type, entity_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sync_tombstones_state_ts ON sync_tombstones(state, deleted_at_ms DESC);
+
         CREATE TABLE IF NOT EXISTS automations (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
@@ -2392,6 +2404,7 @@ impl VaultManager {
                 now as i64,
             ],
         )?;
+        let _ = Self::clear_sync_tombstone_conn(&conn, "note", &id);
         self.read_note_by_id(&conn, &id)?
             .context("Created note missing")
     }
@@ -2457,12 +2470,22 @@ impl VaultManager {
                 id,
             ],
         )?;
+        let _ = Self::clear_sync_tombstone_conn(&conn, "note", id);
         self.read_note_by_id(&conn, id)?
             .context("Updated note missing")
     }
 
     pub fn delete_note(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(note)) = self.read_note_by_id(&conn, id) {
+            let title = if !note.title.trim().is_empty() {
+                note.title.trim().to_string()
+            } else {
+                note.body.lines().next().unwrap_or("").chars().take(60).collect()
+            };
+            let payload = serde_json::to_string(&note).unwrap_or_default();
+            let _ = Self::record_sync_tombstone_conn(&conn, "note", id, "trashed", &title, &payload);
+        }
         let rows = conn.execute("DELETE FROM notes WHERE id=?1", params![id])?;
         Ok(rows > 0)
     }
@@ -2719,6 +2742,29 @@ impl VaultManager {
 
     pub fn delete_clipboard_item(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(item)) = conn
+            .query_row(
+                "SELECT id, kind, title, content, image_data, source_app, tags_json, pinned, favorite, workspace_id, sync_scope, share_scope, created_at_ms, updated_at_ms FROM clipboard_items WHERE id=?1",
+                params![id],
+                Self::row_to_clipboard_item,
+            )
+            .optional()
+        {
+            let title = if !item.title.trim().is_empty() {
+                item.title.trim().to_string()
+            } else {
+                item.content.lines().next().unwrap_or("").chars().take(60).collect()
+            };
+            let payload = serde_json::to_string(&item).unwrap_or_default();
+            let _ = Self::record_sync_tombstone_conn(
+                &conn,
+                "clipboard_item",
+                id,
+                "trashed",
+                &title,
+                &payload,
+            );
+        }
         let rows = conn.execute("DELETE FROM clipboard_items WHERE id=?1", params![id])?;
         Ok(rows > 0)
     }
@@ -2865,6 +2911,24 @@ impl VaultManager {
 
     pub fn delete_automation(&self, id: &str) -> Result<bool> {
         let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        if let Ok(Some(rule)) = conn
+            .query_row(
+                &format!("SELECT {} FROM automations WHERE id=?1", Self::AUTOMATION_COLS),
+                params![id],
+                Self::row_to_automation,
+            )
+            .optional()
+        {
+            let payload = serde_json::to_string(&rule).unwrap_or_default();
+            let _ = Self::record_sync_tombstone_conn(
+                &conn,
+                "automation",
+                id,
+                "trashed",
+                &rule.name,
+                &payload,
+            );
+        }
         conn.execute("DELETE FROM automation_runs WHERE automation_id=?1", params![id])?;
         let rows = conn.execute("DELETE FROM automations WHERE id=?1", params![id])?;
         Ok(rows > 0)

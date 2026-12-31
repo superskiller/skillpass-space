@@ -12,7 +12,10 @@ import {
   Link2,
   Loader2,
   Mic,
+  Minimize2,
+  Pause,
   Pin,
+  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -61,8 +64,12 @@ import {
   WHISPER_LANGUAGES,
   WHISPER_MODELS,
   WhisperDictationController,
+  emitBgRecordStatus,
+  getBgRecordStatus,
+  getSharedRecordPassController,
   listAudioInputDevices,
   playRecordCue,
+  registerBgRecordActionHandler,
   transcribePcmHybrid,
   type AudioInputDeviceOption,
   type DictationState,
@@ -127,6 +134,8 @@ const DEFAULT_SETTINGS: RecordPassSettingsDto = {
   cloud_asr_model: "",
   cloud_asr_api_key: "",
   use_native_mac_audio: true,
+  max_recording_minutes: 0,
+  chunk_interval_sec: 60,
 };
 
 const NATIVE_GGML_MODELS = [
@@ -213,6 +222,23 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
   const [quickStyle, setQuickStyle] = useState("auto");
   const [lastDictOutput, setLastDictOutput] = useState("");
   const [recordTarget, setRecordTarget] = useState<"dictate" | "polish" | "note">("dictate");
+  const [recPaused, setRecPaused] = useState(false);
+  const [recElapsedSec, setRecElapsedSec] = useState(0);
+  const [recChunkCount, setRecChunkCount] = useState(0);
+  const recPausedRef = useRef(false);
+  const recElapsedRef = useRef(0);
+  const recChunkCountRef = useRef(0);
+  const recChunkTimerRef = useRef<number | null>(null);
+  const recTickTimerRef = useRef<number | null>(null);
+  const liveOutputRef = useRef("");
+  const liveHistIdRef = useRef<string | null>(null);
+  const recTargetRef = useRef<"dictate" | "polish" | "note">("dictate");
+  useEffect(() => {
+    liveOutputRef.current = lastDictOutput;
+  }, [lastDictOutput]);
+  useEffect(() => {
+    recTargetRef.current = recordTarget;
+  }, [recordTarget]);
 
   // Polish state
   const [polishInput, setPolishInput] = useState("");
@@ -315,14 +341,34 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
   }, [toast, tr]);
 
   useEffect(() => {
-    const ctrl = new WhisperDictationController(settings.model_id);
+    // Shared singleton controller so recording continues when user navigates to other modules
+    const ctrl = getSharedRecordPassController(settings.model_id);
     ctrlRef.current = ctrl;
     const unsub = ctrl.subscribe((s) => setDictState(s));
+    const existingBg = getBgRecordStatus();
+    if (existingBg.active && existingBg.source === "view") {
+      setRecPaused(existingBg.paused);
+      recPausedRef.current = existingBg.paused;
+      setRecElapsedSec(existingBg.elapsedSec);
+      recElapsedRef.current = existingBg.elapsedSec;
+      setRecChunkCount(existingBg.chunkCount);
+      recChunkCountRef.current = existingBg.chunkCount;
+    }
     void refreshAll();
     return () => {
       unsub();
-      meetingRecRef.current?.stop();
-      ctrl.dispose();
+      if (recChunkTimerRef.current !== null) {
+        window.clearInterval(recChunkTimerRef.current);
+        recChunkTimerRef.current = null;
+      }
+      if (recTickTimerRef.current !== null) {
+        window.clearInterval(recTickTimerRef.current);
+        recTickTimerRef.current = null;
+      }
+      // Do NOT dispose shared controller while recording so background capture keeps running!
+      if (ctrl.getState().phase !== "recording") {
+        meetingRecRef.current?.stop();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -464,49 +510,107 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
     }
   }, [isMobile, persistSettings, refreshAll, startNativeModelDownload, status, toast, tr]);
 
+  const clearLongRecTimers = useCallback(() => {
+    if (recChunkTimerRef.current !== null) {
+      window.clearInterval(recChunkTimerRef.current);
+      recChunkTimerRef.current = null;
+    }
+    if (recTickTimerRef.current !== null) {
+      window.clearInterval(recTickTimerRef.current);
+      recTickTimerRef.current = null;
+    }
+  }, []);
+
+  const syncBgBar = useCallback(
+    (active: boolean) => {
+      const words = liveOutputRef.current.trim()
+        ? liveOutputRef.current.trim().split(/\s+/).length
+        : 0;
+      emitBgRecordStatus({
+        active,
+        paused: recPausedRef.current,
+        elapsedSec: recElapsedRef.current,
+        maxMinutes: settings.max_recording_minutes || 0,
+        chunkCount: recChunkCountRef.current,
+        wordCount: words,
+        engineLabel: resolvedEngineInfo.label,
+        source: "view",
+        minimized: false,
+        target: recTargetRef.current,
+      });
+    },
+    [resolvedEngineInfo.label, settings.max_recording_minutes]
+  );
+
+  const transcribeViewChunk = useCallback(
+    async (ctrl: WhisperDictationController, isFinal: boolean) => {
+      const cap = isFinal ? await ctrl.stopAndCollectAudio() : await ctrl.drainChunkAudio();
+      if (!cap.pcm || cap.pcm.length < 2400) {
+        return { text: "", hyb: null };
+      }
+      const hyb = await transcribePcmHybrid({
+        pcm: cap.pcm,
+        wavBase64: cap.wavBase64,
+        language: settings.language,
+        asrEngine: settings.asr_engine || "auto",
+        nativeWhisperModel: settings.native_whisper_model || "ggml-large-v3-turbo-q5_0.bin",
+        hasWhisperCli: Boolean(status?.has_whisper_cli),
+        nativeModelsInstalled: status?.native_models_installed || [],
+        cloudAsrProvider: status?.cloud_asr_provider || settings.cloud_asr_provider || "",
+        cloudAsrModel: settings.cloud_asr_model || "",
+        cloudAsrConfigured: Boolean(status?.cloud_asr_configured),
+        macosSpeechAllowServer: Boolean(settings.macos_speech_allow_server),
+        dictionaryHints: dictionary
+          .filter((d) => !d.is_deleted && d.replacement.trim())
+          .slice(0, 30)
+          .map((d) => d.replacement.trim()),
+        contextHint: liveOutputRef.current.slice(-120),
+        controller: ctrl,
+        vadEnabled: settings.vad_enabled,
+        vadThreshold: settings.vad_silence_threshold,
+      });
+      if (hyb.engineUsed !== "none") {
+        setLastEngineUsed(
+          hyb.engineUsed === "cloud_byok"
+            ? formatCloudLabel(status?.cloud_asr_provider || settings.cloud_asr_provider)
+            : hyb.engineUsed === "macos_speech"
+              ? "Apple Speech"
+              : hyb.engineUsed === "whisper_cli"
+                ? "whisper.cpp"
+                : "WASM CPU"
+        );
+      }
+      return { text: hyb.text.trim(), hyb };
+    },
+    [dictionary, formatCloudLabel, settings, status]
+  );
+
+  const handleTogglePauseDictation = useCallback(() => {
+    const ctrl = ctrlRef.current;
+    if (!ctrl || dictState.phase !== "recording") return;
+    const next = !recPausedRef.current;
+    ctrl.setPaused(next);
+    recPausedRef.current = next;
+    setRecPaused(next);
+    syncBgBar(true);
+  }, [dictState.phase, syncBgBar]);
+
+  const stopDictationRef = useRef<(target: "dictate" | "polish" | "note") => Promise<void>>(async () => {});
+
   const handleDictateToggle = async (target: "dictate" | "polish" | "note") => {
     const ctrl = ctrlRef.current;
     if (!ctrl) return;
     if (dictState.phase === "recording") {
+      clearLongRecTimers();
       if (settings.sound_cues) playRecordCue("stop");
       try {
-        const cap = await ctrl.stopAndCollectAudio();
+        const { text: tailText, hyb } = await transcribeViewChunk(ctrl, true);
         setActiveCaptureSource("");
-        const hyb = await transcribePcmHybrid({
-          pcm: cap.pcm,
-          wavBase64: cap.wavBase64,
-          language: settings.language,
-          asrEngine: settings.asr_engine || "auto",
-          nativeWhisperModel: settings.native_whisper_model || "ggml-large-v3-turbo-q5_0.bin",
-          hasWhisperCli: Boolean(status?.has_whisper_cli),
-          nativeModelsInstalled: status?.native_models_installed || [],
-          cloudAsrProvider: status?.cloud_asr_provider || settings.cloud_asr_provider || "",
-          cloudAsrModel: settings.cloud_asr_model || "",
-          cloudAsrConfigured: Boolean(status?.cloud_asr_configured),
-          macosSpeechAllowServer: Boolean(settings.macos_speech_allow_server),
-          dictionaryHints: dictionary
-            .filter((d) => !d.is_deleted && d.replacement.trim())
-            .slice(0, 30)
-            .map((d) => d.replacement.trim()),
-          contextHint: lastDictOutput.slice(-120),
-          controller: ctrl,
-          vadEnabled: settings.vad_enabled,
-          vadThreshold: settings.vad_silence_threshold,
-        });
-        const { text, elapsedMs } = hyb;
-        if (hyb.engineUsed !== "none") {
-          setLastEngineUsed(
-            hyb.engineUsed === "cloud_byok"
-              ? formatCloudLabel(status?.cloud_asr_provider || settings.cloud_asr_provider)
-              : hyb.engineUsed === "macos_speech"
-                ? "Apple Speech"
-                : hyb.engineUsed === "whisper_cli"
-                  ? "whisper.cpp"
-                  : "WASM CPU"
-          );
-        }
-        if (!text.trim()) {
-          if (hyb.emptyReason === "mic_silent") {
+        setRecPaused(false);
+        recPausedRef.current = false;
+        syncBgBar(false);
+        if (!tailText && recChunkCountRef.current === 0) {
+          if (hyb?.emptyReason === "mic_silent") {
             toast(
               tr(
                 "A mikrofon nem adott hangjelet — ellenőrizd a mikrofonválasztást és a rendszerengedélyt.",
@@ -523,39 +627,58 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
           }
           return;
         }
+        const text = tailText;
         if (target === "polish") {
-          setPolishInput((prev) => (prev ? `${prev} ${text}` : text));
+          if (text) setPolishInput((prev) => (prev ? `${prev} ${text}` : text));
           if (settings.sound_cues) playRecordCue("success");
           return;
         }
         if (target === "note") {
-          setNoteContent((prev) => (prev ? `${prev}\n${text}` : text));
+          if (text) setNoteContent((prev) => (prev ? `${prev}\n${text}` : text));
           if (settings.sound_cues) playRecordCue("success");
           return;
         }
-        const saved = await api.createRecordPassHistory({
-          asr_text: text,
-          app_name: "RecordPass",
-          language: settings.language,
-          model_id: hyb.modelUsed || settings.model_id,
-          style_preset: quickStyle,
-          asr_latency_ms: elapsedMs,
-          apply_formatting: true,
-        });
-        const formatted = saved.tone_matched_text || saved.formatted_text || text;
+        const finalText = recChunkCountRef.current > 0
+          ? [liveOutputRef.current, text].filter((s) => s.trim()).join(" ").trim()
+          : text;
+        if (!finalText) return;
+        const saved = liveHistIdRef.current
+          ? await api.updateRecordPassHistory(liveHistIdRef.current, { edited_text: finalText })
+          : await api.createRecordPassHistory({
+              asr_text: finalText,
+              app_name: "RecordPass",
+              language: settings.language,
+              model_id: hyb?.modelUsed || settings.model_id,
+              style_preset: quickStyle,
+              asr_latency_ms: hyb?.elapsedMs || 0,
+              apply_formatting: true,
+            });
+        liveHistIdRef.current = null;
+        const formatted = saved.edited_text || saved.tone_matched_text || saved.formatted_text || finalText;
         setLastDictOutput(formatted);
-        setHistory((prev) => [saved, ...prev]);
+        liveOutputRef.current = formatted;
+        setHistory((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
         await navigator.clipboard?.writeText(formatted).catch(() => {});
         if (settings.sound_cues) playRecordCue("success");
         toast(tr("Szöveg átírva és vágólapra másolva!", "Transcribed and copied to clipboard!"));
       } catch (e) {
         setActiveCaptureSource("");
+        syncBgBar(false);
         if (settings.sound_cues) playRecordCue("error");
         toast(e instanceof Error ? e.message : tr("Átírási hiba.", "Transcription error."));
       }
       return;
     }
     setRecordTarget(target);
+    recTargetRef.current = target;
+    setRecPaused(false);
+    recPausedRef.current = false;
+    setRecElapsedSec(0);
+    recElapsedRef.current = 0;
+    setRecChunkCount(0);
+    recChunkCountRef.current = 0;
+    liveHistIdRef.current = null;
+    clearLongRecTimers();
     try {
       if (settings.sound_cues) {
         playRecordCue("start");
@@ -567,12 +690,82 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
       });
       setActiveCaptureSource(src);
       void listAudioInputDevices().then(setAudioDevices);
+      syncBgBar(true);
+      recTickTimerRef.current = window.setInterval(() => {
+        if (recPausedRef.current) return;
+        recElapsedRef.current += 1;
+        setRecElapsedSec(recElapsedRef.current);
+        syncBgBar(true);
+        const maxMin = settings.max_recording_minutes || 0;
+        if (maxMin > 0 && recElapsedRef.current >= maxMin * 60) {
+          toast(tr("Elérted a beállított időkorlátot — felvétel mentése…", "Configured recording limit reached — saving…"));
+          void stopDictationRef.current(recTargetRef.current);
+        }
+      }, 1000);
+      const chunkMs = Math.max(20, settings.chunk_interval_sec || 60) * 1000;
+      recChunkTimerRef.current = window.setInterval(() => {
+        if (recPausedRef.current || !ctrlRef.current) return;
+        void transcribeViewChunk(ctrlRef.current, false).then(({ text }) => {
+          if (!text) return;
+          recChunkCountRef.current += 1;
+          setRecChunkCount(recChunkCountRef.current);
+          if (recTargetRef.current === "polish") {
+            setPolishInput((prev) => (prev ? `${prev} ${text}` : text));
+          } else if (recTargetRef.current === "note") {
+            setNoteContent((prev) => (prev ? `${prev}\n${text}` : text));
+          } else {
+            const joined = liveOutputRef.current ? `${liveOutputRef.current} ${text}` : text;
+            liveOutputRef.current = joined;
+            setLastDictOutput(joined);
+            if (!liveHistIdRef.current) {
+              void api
+                .createRecordPassHistory({
+                  asr_text: joined,
+                  app_name: "RecordPass",
+                  language: settings.language,
+                  model_id: settings.native_whisper_model || settings.model_id,
+                  style_preset: quickStyle,
+                  apply_formatting: false,
+                })
+                .then((saved) => {
+                  liveHistIdRef.current = saved.id;
+                  setHistory((prev) => [saved, ...prev]);
+                })
+                .catch(() => {});
+            } else {
+              void api
+                .updateRecordPassHistory(liveHistIdRef.current, { edited_text: joined })
+                .then((upd) => {
+                  setHistory((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                })
+                .catch(() => {});
+            }
+          }
+          syncBgBar(true);
+        });
+      }, chunkMs);
     } catch (e) {
+      clearLongRecTimers();
+      syncBgBar(false);
       setActiveCaptureSource("");
       if (settings.sound_cues) playRecordCue("error");
       toast(e instanceof Error ? e.message : tr("Mikrofon engedély szükséges.", "Microphone permission required."));
     }
   };
+
+  useEffect(() => {
+    stopDictationRef.current = (t) => handleDictateToggle(t);
+    registerBgRecordActionHandler((cmd) => {
+      if (cmd === "pause" && !recPausedRef.current) handleTogglePauseDictation();
+      else if (cmd === "resume" && recPausedRef.current) handleTogglePauseDictation();
+      else if (cmd === "stop") void stopDictationRef.current(recTargetRef.current);
+    });
+    return () => {
+      if (!ctrlRef.current || ctrlRef.current.getState().phase !== "recording") {
+        registerBgRecordActionHandler(null);
+      }
+    };
+  });
 
   const handleRunPolish = async () => {
     if (!polishInput.trim()) return;
@@ -1145,6 +1338,36 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                   <span className={`rp-badge ${dictState.audioLevel > 0.08 ? "ok" : "warn"}`}>
                     {activeCaptureSource === "native_coreaudio" ? "CoreAudio · 16 kHz" : "WebView · 16 kHz"}
                   </span>
+                  <span className="rp-badge blue">
+                    {formatDurationClock(recElapsedSec || dictState.durationSec)}
+                    {(settings.max_recording_minutes || 0) === 0
+                      ? ` · ${tr("Végtelen", "Unlimited")}`
+                      : ` / ${settings.max_recording_minutes}m`}
+                  </span>
+                  {recChunkCount > 0 && (
+                    <span className="rp-badge ok">
+                      {trf("{0} szakasz", "{0} chunks", [recChunkCount])}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={handleTogglePauseDictation}
+                  >
+                    {recPaused ? <Play size={11} /> : <Pause size={11} />}
+                    <span>{recPaused ? tr("Folytatás", "Resume") : tr("Szünet", "Pause")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-xs"
+                    onClick={() => {
+                      syncBgBar(true);
+                      toast(tr("A felvétel a háttérben tovább fut — fent a REC jelzőn látod.", "Recording continues in background — track it on the top REC badge."));
+                    }}
+                  >
+                    <Minimize2 size={11} />
+                    <span>{tr("Háttérbe", "Background")}</span>
+                  </button>
                 </div>
               )}
 
@@ -2460,6 +2683,45 @@ export const RecordPassView: React.FC<RecordPassViewProps> = ({
                     </div>
                   );
                 })}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, marginBottom: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                  <strong style={{ fontSize: 13 }}>
+                    {tr("Folyamatos (végtelen) darabolt felvétel", "Unlimited chunked long recording")}
+                  </strong>
+                  <div className="sp-toolbar-wrap">
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                      <span style={{ color: "var(--muted)" }}>{tr("Max hossz:", "Max length:")}</span>
+                      <select
+                        className="rp-select"
+                        value={settings.max_recording_minutes ?? 0}
+                        onChange={(e) => void persistSettings({ max_recording_minutes: Number(e.target.value) })}
+                      >
+                        <option value={0}>{tr("Végtelen (ajánlott)", "Unlimited (recommended)")}</option>
+                        <option value={15}>{"15 min"}</option>
+                        <option value={30}>{"30 min"}</option>
+                        <option value={60}>{"60 min"}</option>
+                        <option value={120}>{"120 min"}</option>
+                        <option value={240}>{"240 min"}</option>
+                      </select>
+                    </label>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                      <span style={{ color: "var(--muted)" }}>{tr("Darabolás:", "Chunk every:")}</span>
+                      <select
+                        className="rp-select"
+                        value={settings.chunk_interval_sec ?? 60}
+                        onChange={(e) => void persistSettings({ chunk_interval_sec: Number(e.target.value) })}
+                      >
+                        <option value={20}>{"20 s"}</option>
+                        <option value={30}>{"30 s"}</option>
+                        <option value={60}>{"60 s"}</option>
+                        <option value={120}>{"120 s"}</option>
+                        <option value={300}>{"300 s"}</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
               </div>
 
               <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, marginBottom: 10 }}>

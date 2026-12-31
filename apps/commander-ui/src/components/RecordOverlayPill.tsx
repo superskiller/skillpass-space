@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Loader2, Mic, Square, StickyNote, X } from "lucide-react";
+import { Check, GripHorizontal, Loader2, Mic, Minimize2, Pause, Play, Square, StickyNote, X } from "lucide-react";
 import {
   api,
+  broadcastRecordBgStatus,
   captureSelectedTextAnywhere,
   hideRecordOverlay,
   insertTextInMainWindow,
   pasteTextAnywhere,
+  setRecordOverlayMinimized,
   takePendingRecordOverlayTrigger,
   type FocusedAppContextDto,
 } from "../api/client";
@@ -62,7 +64,24 @@ export const RecordOverlayPill: React.FC = () => {
     cloud_asr_provider: "",
     cloud_asr_model: "",
     cloud_asr_configured: false,
+    max_recording_minutes: 0,
+    chunk_interval_sec: 60,
   });
+
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+  const [chunkCount, setChunkCount] = useState(0);
+  const accumulatedRef = useRef("");
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const elapsedRef = useRef(0);
+  const chunkCountRef = useRef(0);
+  const chunkTimerRef = useRef<number | null>(null);
+  const tickTimerRef = useRef<number | null>(null);
+  const liveHistoryIdRef = useRef<string | null>(null);
+  const minimizedRef = useRef(false);
 
   const [phase, setPhase] = useState<OverlayPhase>("idle");
   const phaseRef = useRef<OverlayPhase>("idle");
@@ -146,6 +165,8 @@ export const RecordOverlayPill: React.FC = () => {
         cloud_asr_provider: st.cloud_asr_provider || st.settings.cloud_asr_provider || "",
         cloud_asr_model: st.settings.cloud_asr_model || "",
         cloud_asr_configured: Boolean(st.cloud_asr_configured),
+        max_recording_minutes: st.settings.max_recording_minutes ?? 0,
+        chunk_interval_sec: Math.max(20, st.settings.chunk_interval_sec ?? 60),
       };
       if (ctrlRef.current) {
         ctrlRef.current.setModel(settingsRef.current.model_id);
@@ -197,15 +218,125 @@ export const RecordOverlayPill: React.FC = () => {
     }
   }, []);
 
+  const clearBgTimers = useCallback(() => {
+    if (chunkTimerRef.current !== null) {
+      window.clearInterval(chunkTimerRef.current);
+      chunkTimerRef.current = null;
+    }
+    if (tickTimerRef.current !== null) {
+      window.clearInterval(tickTimerRef.current);
+      tickTimerRef.current = null;
+    }
+  }, []);
+
+  const publishBgStatus = useCallback(
+    (active: boolean, engineLbl?: string) => {
+      const words = accumulatedRef.current.trim()
+        ? accumulatedRef.current.trim().split(/\s+/).length
+        : 0;
+      void broadcastRecordBgStatus({
+        active,
+        paused: pausedRef.current,
+        elapsedSec: elapsedRef.current,
+        maxMinutes: settingsRef.current.max_recording_minutes || 0,
+        chunkCount: chunkCountRef.current,
+        wordCount: words,
+        engineLabel: engineLbl || engineBadge || "",
+        source: "overlay",
+        minimized: minimizedRef.current,
+        target: "dictate",
+      });
+    },
+    [engineBadge]
+  );
+
+  const transcribeOverlayChunk = useCallback(
+    async (ctrl: WhisperDictationController, isFinal: boolean) => {
+      try {
+        const cap = isFinal ? await ctrl.stopAndCollectAudio() : await ctrl.drainChunkAudio();
+        if (!cap.pcm || cap.pcm.length < 2400) return { text: "", hyb: null };
+        const hyb = await transcribePcmHybrid({
+          pcm: cap.pcm,
+          wavBase64: cap.wavBase64,
+          language: settingsRef.current.language,
+          asrEngine: settingsRef.current.asr_engine,
+          nativeWhisperModel: settingsRef.current.native_whisper_model,
+          hasWhisperCli: settingsRef.current.has_whisper_cli,
+          nativeModelsInstalled: settingsRef.current.native_models_installed,
+          cloudAsrProvider: settingsRef.current.cloud_asr_provider,
+          cloudAsrModel: settingsRef.current.cloud_asr_model,
+          cloudAsrConfigured: settingsRef.current.cloud_asr_configured,
+          macosSpeechAllowServer: settingsRef.current.macos_speech_allow_server,
+          dictionaryHints: settingsRef.current.dictionary_hints,
+          contextHint: accumulatedRef.current.slice(-120) || ctxRef.current.in_app_context_hint || "",
+          controller: ctrl,
+          vadEnabled: settingsRef.current.vad_enabled,
+          vadThreshold: settingsRef.current.vad_silence_threshold,
+        });
+        if (hyb.engineUsed === "cloud_byok") {
+          const p = settingsRef.current.cloud_asr_provider;
+          setEngineBadge(
+            p === "groq" ? "Groq" : p === "openai" ? "OpenAI" : p === "gemini" ? "Gemini" : p === "elevenlabs" ? "ElevenLabs" : "Cloud Pro"
+          );
+        } else if (hyb.engineUsed === "macos_speech") {
+          setEngineBadge("Apple Speech");
+        } else if (hyb.engineUsed === "whisper_cli") {
+          setEngineBadge("whisper.cpp");
+        } else if (hyb.engineUsed === "wasm") {
+          setEngineBadge(`${settingsRef.current.model_id.split("/").pop() || "whisper-base"} (CPU)`);
+        }
+        return { text: hyb.text.trim(), hyb };
+      } catch {
+        return { text: "", hyb: null };
+      }
+    },
+    []
+  );
+
+  const togglePause = useCallback(() => {
+    const ctrl = ctrlRef.current;
+    if (!ctrl || phaseRef.current !== "recording") return;
+    const next = !pausedRef.current;
+    ctrl.setPaused(next);
+    pausedRef.current = next;
+    setPaused(next);
+    publishBgStatus(true);
+  }, [publishBgStatus]);
+
+  const minimizeOverlay = useCallback(() => {
+    minimizedRef.current = true;
+    publishBgStatus(phaseRef.current === "recording");
+    void setRecordOverlayMinimized(true);
+  }, [publishBgStatus]);
+
+  const startDragOverlay = useCallback((e: React.MouseEvent) => {
+    if ((e.target as HTMLElement)?.closest("button")) return;
+    if (window.__TAURI_INTERNALS__) {
+      import("@tauri-apps/api/window")
+        .then(({ getCurrentWindow }) => getCurrentWindow().startDragging())
+        .catch(() => {});
+    }
+  }, []);
+
   const startDictation = useCallback(
     async (context: FocusedAppContextDto) => {
       clearHideTimer();
+      clearBgTimers();
       ctxRef.current = context;
       setTargetApp(context.app_name || trRef.current("Aktív alkalmazás", "Active app"));
       if (busyRef.current) return;
       busyRef.current = true;
       setLastSavedText("");
       setSavedToNotesPass(false);
+      setPaused(false);
+      pausedRef.current = false;
+      setChunkCount(0);
+      chunkCountRef.current = 0;
+      accumulatedRef.current = "";
+      setElapsedSec(0);
+      elapsedRef.current = 0;
+      liveHistoryIdRef.current = null;
+      minimizedRef.current = false;
       await loadSettings();
       const ctrl = ctrlRef.current;
       if (!ctrl) {
@@ -223,7 +354,50 @@ export const RecordOverlayPill: React.FC = () => {
           preferredDeviceId: settingsRef.current.preferred_mic || undefined,
           useNativeMacAudio: settingsRef.current.use_native_mac_audio,
         });
+        publishBgStatus(true);
+        tickTimerRef.current = window.setInterval(() => {
+          if (phaseRef.current !== "recording" || pausedRef.current) return;
+          elapsedRef.current += 1;
+          setElapsedSec(elapsedRef.current);
+          publishBgStatus(true);
+          const maxMin = settingsRef.current.max_recording_minutes || 0;
+          if (maxMin > 0 && elapsedRef.current >= maxMin * 60) {
+            void stopAndFinalizeRef.current(true);
+          }
+        }, 1000);
+        const chunkMs = Math.max(20, settingsRef.current.chunk_interval_sec || 60) * 1000;
+        chunkTimerRef.current = window.setInterval(() => {
+          if (phaseRef.current !== "recording" || pausedRef.current || !ctrlRef.current) return;
+          void transcribeOverlayChunk(ctrlRef.current, false).then(({ text }) => {
+            if (!text) return;
+            chunkCountRef.current += 1;
+            setChunkCount(chunkCountRef.current);
+            const joined = accumulatedRef.current ? `${accumulatedRef.current} ${text}` : text;
+            accumulatedRef.current = joined;
+            publishBgStatus(true);
+            if (!liveHistoryIdRef.current) {
+              void api
+                .createRecordPassHistory({
+                  asr_text: joined,
+                  app_name: ctxRef.current.app_name || "RecordPass",
+                  language: settingsRef.current.language,
+                  model_id: settingsRef.current.native_whisper_model || settingsRef.current.model_id,
+                  apply_formatting: false,
+                })
+                .then((saved) => {
+                  liveHistoryIdRef.current = saved.id;
+                })
+                .catch(() => {});
+            } else {
+              void api
+                .updateRecordPassHistory(liveHistoryIdRef.current, { edited_text: joined })
+                .catch(() => {});
+            }
+          });
+        }, chunkMs);
       } catch (e) {
+        clearBgTimers();
+        publishBgStatus(false);
         if (settingsRef.current.sound_cues) playRecordCue("error");
         setPhase("error");
         setStatusText(e instanceof Error ? e.message : trRef.current("Mikrofon hiba", "Microphone error"));
@@ -231,7 +405,7 @@ export const RecordOverlayPill: React.FC = () => {
         hideSoon(2200);
       }
     },
-    [clearHideTimer, hideSoon, loadSettings]
+    [clearBgTimers, clearHideTimer, hideSoon, loadSettings, publishBgStatus, transcribeOverlayChunk]
   );
 
   const stopAndFinalize = useCallback(
@@ -239,48 +413,23 @@ export const RecordOverlayPill: React.FC = () => {
       const ctrl = ctrlRef.current;
       if (!ctrl || phaseRef.current !== "recording") return;
       clearHideTimer();
+      clearBgTimers();
       if (settingsRef.current.sound_cues) playRecordCue("stop");
       setPhase("transcribing");
-      setStatusText(trRef.current("Átírás CPU-val…", "Transcribing on CPU…"));
+      setStatusText(trRef.current("Átírás…", "Transcribing…"));
+      publishBgStatus(false);
+      if (minimizedRef.current) {
+        minimizedRef.current = false;
+        void setRecordOverlayMinimized(false);
+      }
       try {
-        const cap = await ctrl.stopAndCollectAudio();
-        const hyb = await transcribePcmHybrid({
-          pcm: cap.pcm,
-          wavBase64: cap.wavBase64,
-          language: settingsRef.current.language,
-          asrEngine: settingsRef.current.asr_engine,
-          nativeWhisperModel: settingsRef.current.native_whisper_model,
-          hasWhisperCli: settingsRef.current.has_whisper_cli,
-          nativeModelsInstalled: settingsRef.current.native_models_installed,
-          cloudAsrProvider: settingsRef.current.cloud_asr_provider,
-          cloudAsrModel: settingsRef.current.cloud_asr_model,
-          cloudAsrConfigured: settingsRef.current.cloud_asr_configured,
-          macosSpeechAllowServer: settingsRef.current.macos_speech_allow_server,
-          dictionaryHints: settingsRef.current.dictionary_hints,
-          contextHint: ctxRef.current.in_app_context_hint || "",
-          controller: ctrl,
-          vadEnabled: settingsRef.current.vad_enabled,
-          vadThreshold: settingsRef.current.vad_silence_threshold,
-        });
-        const { text, elapsedMs } = hyb;
-        if (hyb.engineUsed === "cloud_byok") {
-          const p = settingsRef.current.cloud_asr_provider;
-          setEngineBadge(
-            p === "groq" ? "Groq" : p === "openai" ? "OpenAI" : p === "gemini" ? "Gemini" : p === "elevenlabs" ? "ElevenLabs" : "Cloud Pro"
-          );
-        } else if (hyb.engineUsed === "macos_speech") {
-          setEngineBadge("Apple Speech");
-        } else if (hyb.engineUsed === "whisper_cli") {
-          setEngineBadge("whisper.cpp");
-        } else if (hyb.engineUsed === "wasm") {
-          setEngineBadge(
-            `${settingsRef.current.model_id.split("/").pop() || "whisper-base"} (CPU)`
-          );
-        }
-        if (!text.trim()) {
+        const { text: tailText, hyb } = await transcribeOverlayChunk(ctrl, true);
+        const fullText = [accumulatedRef.current, tailText].filter((s) => s.trim()).join(" ").trim();
+        const elapsedMs = hyb?.elapsedMs || 0;
+        if (!fullText) {
           setPhase("done");
           setStatusText(
-            hyb.emptyReason === "mic_silent"
+            hyb?.emptyReason === "mic_silent"
               ? trRef.current("Mikrofon néma", "Microphone silent")
               : trRef.current("Üres átírás", "Empty transcript")
           );
@@ -288,18 +437,23 @@ export const RecordOverlayPill: React.FC = () => {
           hideSoon(1300);
           return;
         }
-        const saved = await api.createRecordPassHistory({
-          asr_text: text,
-          app_name: ctxRef.current.app_name,
-          bundle_id: ctxRef.current.bundle_id,
-          window_title: ctxRef.current.window_title,
-          url: ctxRef.current.browser_url,
-          language: settingsRef.current.language,
-          model_id: hyb.modelUsed || settingsRef.current.model_id,
-          asr_latency_ms: elapsedMs,
-          apply_formatting: true,
-        });
-        const outText = saved.tone_matched_text || saved.formatted_text || text;
+        const text = fullText;
+        const saved = liveHistoryIdRef.current
+          ? await api.updateRecordPassHistory(liveHistoryIdRef.current, { edited_text: text })
+          : await api.createRecordPassHistory({
+              asr_text: text,
+              app_name: ctxRef.current.app_name,
+              bundle_id: ctxRef.current.bundle_id,
+              window_title: ctxRef.current.window_title,
+              url: ctxRef.current.browser_url,
+              language: settingsRef.current.language,
+              model_id: hyb?.modelUsed || settingsRef.current.model_id,
+              asr_latency_ms: elapsedMs,
+              apply_formatting: true,
+            });
+        liveHistoryIdRef.current = null;
+        accumulatedRef.current = "";
+        const outText = saved.edited_text || saved.tone_matched_text || saved.formatted_text || text;
         setLastSavedText(outText);
 
         // Priority 1: explicit save as new NotesPass note
@@ -471,13 +625,17 @@ export const RecordOverlayPill: React.FC = () => {
 
   const cancel = useCallback(() => {
     clearHideTimer();
+    clearBgTimers();
     ctrlRef.current?.cancelRecording();
     busyRef.current = false;
+    setPaused(false);
+    pausedRef.current = false;
+    publishBgStatus(false);
     setPhase("idle");
     setLastSavedText("");
     setSavedToNotesPass(false);
     void hideRecordOverlay();
-  }, [clearHideTimer]);
+  }, [clearBgTimers, clearHideTimer, publishBgStatus]);
 
   // Mount controller and Tauri overlay listener ONCE to prevent worker recreation/freezing
   useEffect(() => {
@@ -486,6 +644,7 @@ export const RecordOverlayPill: React.FC = () => {
     const unsub = ctrl.subscribe((s) => setDictState(s));
 
     let unlisten: (() => void) | null = null;
+    let unlistenBgCmd: (() => void) | null = null;
     let disposed = false;
 
     const triggerInitial = () => {
@@ -542,6 +701,30 @@ export const RecordOverlayPill: React.FC = () => {
             }
           });
         });
+
+      import("@tauri-apps/api/event")
+        .then(({ listen }) =>
+          listen<string>("recordpass-bg-command", (ev) => {
+            if (disposed) return;
+            const cmd = ev.payload;
+            if (cmd === "pause" && !pausedRef.current) {
+              togglePause();
+            } else if (cmd === "resume" && pausedRef.current) {
+              togglePause();
+            } else if (cmd === "stop") {
+              void stopAndFinalizeRef.current(false);
+            } else if (cmd === "show") {
+              minimizedRef.current = false;
+              void setRecordOverlayMinimized(false);
+              publishBgStatus(phaseRef.current === "recording");
+            }
+          })
+        )
+        .then((fn) => {
+          if (disposed) fn();
+          else unlistenBgCmd = fn;
+        })
+        .catch(() => {});
     } else {
       triggerInitial();
     }
@@ -550,19 +733,33 @@ export const RecordOverlayPill: React.FC = () => {
       disposed = true;
       unsub();
       unlisten?.();
+      unlistenBgCmd?.();
+      clearBgTimers();
       ctrl.dispose();
       ctrlRef.current = null;
     };
   }, []);
 
   const level = dictState?.audioLevel || 0;
-  const dur = dictState?.durationSec || 0;
+  const dur = elapsedSec || dictState?.durationSec || 0;
   const isBusy = phase === "transcribing" || phase === "polishing";
   const modelShort = settingsRef.current.model_id.split("/").pop() || "whisper-base";
 
   return (
     <div className="rp-pill-stage">
-      <div className="rp-pill" role="dialog" aria-label={tr("RecordPass diktálás", "RecordPass dictation")}>
+      <div
+        className="rp-pill"
+        role="dialog"
+        aria-label={tr("RecordPass diktálás", "RecordPass dictation")}
+        onMouseDown={startDragOverlay}
+      >
+        <div
+          data-tauri-drag-region=""
+          style={{ display: "inline-flex", alignItems: "center", cursor: "grab", opacity: 0.65, paddingRight: 2 }}
+          title={tr("Húzd el a lebegő rögzítőt", "Drag floating recorder")}
+        >
+          <GripHorizontal size={14} />
+        </div>
         <button
           type="button"
           className={`rp-pill-dot${isBusy ? " is-busy" : phase === "done" ? " is-ok" : ""}`}
@@ -609,16 +806,38 @@ export const RecordOverlayPill: React.FC = () => {
         <div className="rp-pill-meta">
           <div className="rp-pill-title">
             {phase === "recording"
-              ? `${tr("Diktálás", "Dictating")} · ${formatDurationClock(dur)}`
+              ? `${paused ? tr("Szünet", "Paused") : tr("Diktálás", "Dictating")} · ${formatDurationClock(dur)}${chunkCount > 0 ? ` · #${chunkCount}` : ""}`
               : statusText || tr("RecordPass kész", "RecordPass ready")}
           </div>
           <div className="rp-pill-sub">
-            {`${targetApp || tr("Bárhová", "Anywhere")} · ${engineBadge || `${modelShort} (CPU)`}`}
+            {`${targetApp || tr("Bárhová", "Anywhere")} · ${engineBadge || `${modelShort} (CPU)`}${
+              (settingsRef.current.max_recording_minutes || 0) === 0
+                ? ""
+                : ` · max ${settingsRef.current.max_recording_minutes}m`
+            }`}
           </div>
         </div>
 
         {phase === "recording" && (
           <>
+            <button
+              type="button"
+              className="rp-pill-btn"
+              onClick={togglePause}
+              title={paused ? tr("Folytatás", "Resume") : tr("Szünet", "Pause")}
+              aria-label={paused ? tr("Folytatás", "Resume") : tr("Szünet", "Pause")}
+            >
+              {paused ? <Play size={12} /> : <Pause size={12} />}
+            </button>
+            <button
+              type="button"
+              className="rp-pill-btn"
+              onClick={minimizeOverlay}
+              title={tr("Háttérbe küldés", "Minimize to background")}
+              aria-label={tr("Háttérbe küldés", "Minimize to background")}
+            >
+              <Minimize2 size={12} />
+            </button>
             <button
               type="button"
               className="rp-pill-btn is-note"

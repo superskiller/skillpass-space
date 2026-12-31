@@ -22,6 +22,7 @@ import {
   Package,
   Pencil,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   Settings,
@@ -32,7 +33,18 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { api, getGlobalShortcuts, isStoreManagedBuild, notifyWebPassOverlay, openExternalBrowserUrl, setDaemonStoreBuildFlag, startSkillPassLogin, toggleTalkQuickHub } from "../api/client";
+import {
+  api,
+  getGlobalShortcuts,
+  isStoreManagedBuild,
+  notifyWebPassOverlay,
+  openExternalBrowserUrl,
+  setDaemonStoreBuildFlag,
+  startSkillPassLogin,
+  toggleTalkQuickHub,
+  type SyncCoordinatorStatusDto,
+} from "../api/client";
+import type { BgRecordStatus } from "../utils/whisperDictation";
 import { useI18n } from "../i18n/I18nContext";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
 import { getLocalizedModuleName, getMobileAppTitlesMap, PASS_MODULE_REGISTRY } from "../pass-sdk";
@@ -124,6 +136,12 @@ interface AppTopbarProps {
   profileHistory?: ProfileHistoryEntryDto[];
   pendingConflict?: CloudPushConflictDto | null;
   syncBusy?: boolean;
+  syncCoordStatus?: SyncCoordinatorStatusDto | null;
+  bgRecordStatus?: BgRecordStatus | null;
+  onBgRecordPauseToggle?: () => void;
+  onBgRecordStop?: () => void;
+  onBgRecordOpen?: () => void;
+  onRunUnifiedSync?: () => void;
   deckRequest?: { tab: SpaceDeckTab; nonce: number } | null;
   onToggleFavoriteApp: (app: SpaceAppId) => void;
   onApplyFavoritePreset?: (apps: SpaceAppId[], label: string) => void;
@@ -200,6 +218,16 @@ function fmtCompactBytes(bytes: number): string {
   return `${val >= 100 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
 }
 
+function fmtRecClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const mm = String(m).padStart(2, "0");
+  const rr = String(r).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${rr}` : `${mm}:${rr}`;
+}
+
 export const AppTopbar: React.FC<AppTopbarProps> = ({
   isMobile,
   theme,
@@ -222,6 +250,12 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   profileHistory = [],
   pendingConflict = null,
   syncBusy = false,
+  syncCoordStatus = null,
+  bgRecordStatus = null,
+  onBgRecordPauseToggle: _onBgRecordPauseToggle,
+  onBgRecordStop,
+  onBgRecordOpen,
+  onRunUnifiedSync: _onRunUnifiedSync,
   deckRequest,
   onToggleFavoriteApp,
   onApplyFavoritePreset,
@@ -1026,6 +1060,79 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
 
         {/* Right Compact Ring Gauges + Activation Sync Pill + Utilities */}
         <div className="sp-topbar-right">
+          {bgRecordStatus?.active && (
+            <div
+              className="sp-topbar-rec-pill"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                padding: "2px 6px",
+                borderRadius: 999,
+                border: "1px solid rgba(220, 38, 38, 0.35)",
+                background: bgRecordStatus.paused
+                  ? "rgba(245, 158, 11, 0.14)"
+                  : "rgba(220, 38, 38, 0.12)",
+                color: bgRecordStatus.paused ? "#B45309" : "#DC2626",
+                fontSize: 11,
+                fontWeight: 700,
+                lineHeight: 1.2,
+                flexShrink: 0,
+                whiteSpace: "nowrap",
+              }}
+              data-testid="topbar-rec-pill"
+            >
+              <button
+                type="button"
+                onClick={() => onBgRecordOpen?.()}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  border: "none",
+                  background: "transparent",
+                  color: "inherit",
+                  padding: 0,
+                  cursor: "pointer",
+                  font: "inherit",
+                }}
+                title={trf(
+                  "Háttérben futó felvétel ({0} szakasz) — kattints a megnyitáshoz",
+                  "Background recording ({0} chunks) — click to open",
+                  [bgRecordStatus.chunkCount || 1]
+                )}
+              >
+                <Radio size={11} className={bgRecordStatus.paused ? "" : "spin"} />
+                <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {bgRecordStatus.paused ? "II" : "REC"} {fmtRecClock(bgRecordStatus.elapsedSec)}
+                </span>
+              </button>
+              {onBgRecordStop && (
+                <button
+                  type="button"
+                  onClick={() => onBgRecordStop()}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    border: "none",
+                    background: "rgba(220, 38, 38, 0.16)",
+                    color: "#DC2626",
+                    borderRadius: 999,
+                    width: 16,
+                    height: 16,
+                    padding: 0,
+                    cursor: "pointer",
+                  }}
+                  title={tr("Felvétel leállítása", "Stop recording")}
+                  aria-label={tr("Felvétel leállítása", "Stop recording")}
+                >
+                  <Square size={8} fill="currentColor" />
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Compact Dual SVG Ring Capsule */}
           <button
             type="button"
@@ -1091,7 +1198,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             <button
               type="button"
               className={`sp-sync-pill ${
-                pendingConflict
+                pendingConflict || syncCoordStatus?.phase === "error" || syncCoordStatus?.phase === "zk_locked"
                   ? "conflict"
                   : !authStatus?.authenticated
                     ? "nudge sp-cta-glow"
@@ -1102,10 +1209,18 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               onClick={() => toggleDeckAt("sync")}
               aria-expanded={deckOpen && deckTab === "sync"}
               title={
-                tr("SkillPass Space Szinkron, Beállítások & Git Verzióelőzmények", "SkillPass Space Sync & Version History")
+                syncCoordStatus?.phase === "error" && syncCoordStatus.last_error
+                  ? trf("Szinkron hiba: {0}", "Sync error: {0}", [syncCoordStatus.last_error])
+                  : syncCoordStatus?.phase === "zk_locked"
+                    ? tr("A Zero-Knowledge trezor zárolva van a szinkronhoz.", "Zero-Knowledge vault is locked for sync.")
+                    : syncCoordStatus?.phase === "offline_queued"
+                      ? trf("Offline sorban áll: {0} módosítás", "Offline queued: {0} changes", [syncCoordStatus.pending_changes])
+                      : tr("SkillPass Space Szinkron, Beállítások & Git Verzióelőzmények", "SkillPass Space Sync & Version History")
               }
             >
-              {pendingConflict ? (
+              {syncCoordStatus?.phase === "syncing" || syncBusy ? (
+                <RefreshCw size={13} className="spin" />
+              ) : pendingConflict || syncCoordStatus?.phase === "error" || syncCoordStatus?.phase === "zk_locked" ? (
                 <AlertTriangle size={13} />
               ) : authStatus?.authenticated && isCloudSyncOn ? (
                 <Monitor size={13} />
@@ -1115,17 +1230,35 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
               <span className="sp-sync-label">
                 {pendingConflict
                   ? tr("Ütközés!", "Conflict")
-                  : !authStatus?.authenticated
-                    ? "SkillPass.ID"
-                    : !isCloudSyncOn
-                      ? tr("Szinkron", "Setup Sync")
-                      : totalPeers > 0
-                        ? trf("Gépek: {0} online ({1})", "Devices: {0} online ({1})", [
-                            onlinePeers,
-                            totalPeers,
-                          ])
-                        : tr("1 gép · Szinkron", "1 device · Synced")}
+                  : syncCoordStatus?.phase === "zk_locked"
+                    ? tr("ZK zárolva", "ZK locked")
+                    : syncCoordStatus?.phase === "error"
+                      ? tr("Szinkron hiba", "Sync error")
+                      : syncCoordStatus?.phase === "offline_queued"
+                        ? trf("Sorban: {0}", "Queued: {0}", [syncCoordStatus.pending_changes])
+                        : !authStatus?.authenticated
+                          ? "SkillPass.ID"
+                          : !isCloudSyncOn
+                            ? tr("Szinkron", "Setup Sync")
+                            : totalPeers > 0
+                              ? trf("Gépek: {0} online ({1})", "Devices: {0} online ({1})", [
+                                  onlinePeers,
+                                  totalPeers,
+                                ])
+                              : tr("1 gép · Szinkron", "1 device · Synced")}
               </span>
+              {Boolean(syncCoordStatus && syncCoordStatus.pending_changes > 0 && syncCoordStatus.phase !== "offline_queued") && (
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: 999,
+                    background: "#F59E0B",
+                    flexShrink: 0,
+                  }}
+                  title={trf("{0} függő módosítás", "{0} pending changes", [syncCoordStatus?.pending_changes ?? 0])}
+                />
+              )}
             </button>
           )}
 

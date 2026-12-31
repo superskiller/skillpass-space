@@ -23,7 +23,7 @@ import {
   Upload,
   Wifi,
 } from "lucide-react";
-import { api } from "../api/client";
+import { api, type SyncCoordinatorStatusDto, type SyncTombstoneDto } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import {
   decryptJsonWithPassphrase,
@@ -162,6 +162,52 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
   const [fleetLoading, setFleetLoading] = useState(false);
   const [fleetBusyKey, setFleetBusyKey] = useState<string | null>(null);
   const [fleetNotice, setFleetNotice] = useState<{ text: string; isError: boolean } | null>(null);
+  const [coordStatus, setCoordStatus] = useState<SyncCoordinatorStatusDto | null>(null);
+  const [coordBusy, setCoordBusy] = useState(false);
+  const [trashItems, setTrashItems] = useState<SyncTombstoneDto[]>([]);
+  const [showGlobalTrash, setShowGlobalTrash] = useState(false);
+
+  const loadCoordAndTrash = useCallback(async () => {
+    try {
+      const [cs, trRes] = await Promise.all([
+        api.getSyncCoordinatorStatus().catch(() => null),
+        api.listSyncTrash().catch(() => ({ items: [] as SyncTombstoneDto[] })),
+      ]);
+      if (cs) setCoordStatus(cs);
+      setTrashItems(trRes.items || []);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCoordAndTrash();
+  }, [loadCoordAndTrash]);
+
+  const handleRunUnifiedCoordinator = async () => {
+    setCoordBusy(true);
+    setFleetNotice(null);
+    try {
+      const dto = await api.runSyncCoordinator();
+      setCoordStatus(dto);
+      await loadCoordAndTrash();
+      window.dispatchEvent(new CustomEvent("skillpass-sync-updated"));
+      setFleetNotice({
+        text:
+          dto.phase === "idle"
+            ? tr("Teljes szinkron kész (Felhő + Kuka + P2P).", "Full sync complete (Cloud + Trash + P2P).")
+            : dto.last_error || dto.phase,
+        isError: dto.phase === "error" || dto.phase === "zk_locked",
+      });
+    } catch (err) {
+      setFleetNotice({
+        text: err instanceof Error ? err.message : String(err),
+        isError: true,
+      });
+    } finally {
+      setCoordBusy(false);
+    }
+  };
 
   const fmtVer = (v?: string) => {
     const clean = (v || "").trim().replace(/^v+/i, "");
@@ -530,12 +576,30 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
       {/* Top Status & Quick Action Bar */}
       <div className="sp-sync-active-bar">
         <div className="sp-sync-status-info">
-          <span className="pill-badge ok">
-            <CheckCircle2 size={12} /> {tr("SkillPass Cloud Aktív", "Cloud Sync Active")}
+          <span
+            className={`pill-badge ${
+              coordStatus?.phase === "error" || coordStatus?.phase === "zk_locked"
+                ? "danger"
+                : coordStatus?.phase === "offline_queued"
+                  ? "warn"
+                  : "ok"
+            }`}
+          >
+            <CheckCircle2 size={12} />{" "}
+            {coordStatus?.phase === "syncing"
+              ? tr("Szinkronizálás…", "Syncing…")
+              : coordStatus?.phase === "offline_queued"
+                ? tr("Offline sorban áll", "Offline queued")
+                : coordStatus?.phase === "zk_locked"
+                  ? tr("ZK zárolva", "ZK locked")
+                  : tr("SkillPass Cloud Aktív", "Cloud Sync Active")}
           </span>
           <span className="muted-sm">
             {usedMb} MB / {quotaMb} MB
             {profileConfig?.etag ? ` · ETag ${profileConfig.etag.replace(/"/g, "").slice(0, 8)}` : ""}
+            {coordStatus && coordStatus.pending_changes > 0
+              ? ` · ${coordStatus.pending_changes} ${tr("függőben", "pending")}`
+              : ""}
           </span>
         </div>
 
@@ -543,6 +607,15 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
           <button
             type="button"
             className="btn-sm primary"
+            disabled={busy || coordBusy}
+            onClick={() => void handleRunUnifiedCoordinator()}
+          >
+            <RefreshCw size={13} className={coordBusy ? "spin" : ""} />
+            <span>{tr("Teljes szinkron most", "Sync All Now")}</span>
+          </button>
+          <button
+            type="button"
+            className="btn-sm"
             disabled={busy || !profileConfig}
             onClick={() => profileConfig && void onCloudPush(profileConfig)}
           >
@@ -560,6 +633,17 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
           </button>
           <button
             type="button"
+            className={`btn-sm ${showGlobalTrash ? "danger" : ""}`}
+            onClick={() => {
+              setShowGlobalTrash((v) => !v);
+              void loadCoordAndTrash();
+            }}
+          >
+            <Trash2 size={13} />
+            <span>{trf("Kuka ({0})", "Trash ({0})", [trashItems.length])}</span>
+          </button>
+          <button
+            type="button"
             className={`btn-sm ${showMaskEditor ? "primary" : ""}`}
             onClick={() => setShowMaskEditor((v) => !v)}
           >
@@ -573,6 +657,86 @@ export const SpaceSyncCenter: React.FC<SpaceSyncCenterProps> = ({
           )}
         </div>
       </div>
+
+      {showGlobalTrash && (
+        <div className="sp-fleet-card" style={{ marginTop: 10 }}>
+          <div className="sp-fleet-head">
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <Trash2 size={14} color="#dc2626" />
+              <strong>{tr("Közös Kuka (minden szinkronizált modul)", "Global Synced Trash")}</strong>
+              <span className="pill-badge">{trashItems.length}</span>
+            </div>
+            {trashItems.length > 0 && (
+              <button
+                type="button"
+                className="btn-xs danger"
+                onClick={async () => {
+                  await api.emptySyncTrash();
+                  await loadCoordAndTrash();
+                  window.dispatchEvent(new CustomEvent("skillpass-sync-updated"));
+                }}
+              >
+                <Trash2 size={11} />
+                <span>{tr("Kuka ürítése", "Empty trash")}</span>
+              </button>
+            )}
+          </div>
+          {trashItems.length === 0 ? (
+            <div className="muted-sm" style={{ padding: "8px 0" }}>
+              {tr("Nincs törölt elem a szinkronizált kukában.", "No trashed items across synced modules.")}
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto" }}>
+              {trashItems.map((it) => (
+                <div
+                  key={`${it.entity_type}:${it.entity_id}`}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    padding: "6px 8px",
+                    border: "1px solid var(--border)",
+                    borderRadius: 8,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                    <span className="pill-badge">{it.entity_type}</span>
+                    <strong style={{ fontSize: 12.5 }}>{it.title || it.entity_id}</strong>
+                  </div>
+                  <div style={{ display: "flex", gap: 4 }}>
+                    <button
+                      type="button"
+                      className="btn-xs primary"
+                      onClick={async () => {
+                        await api.restoreSyncTrashItem(it.entity_type, it.entity_id);
+                        await loadCoordAndTrash();
+                        window.dispatchEvent(new CustomEvent("skillpass-sync-updated"));
+                      }}
+                    >
+                      <RotateCcw size={11} />
+                      <span>{tr("Visszaállítás", "Restore")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-xs danger"
+                      onClick={async () => {
+                        await api.purgeSyncTrashItem(it.entity_type, it.entity_id);
+                        await loadCoordAndTrash();
+                        window.dispatchEvent(new CustomEvent("skillpass-sync-updated"));
+                      }}
+                    >
+                      <Trash2 size={11} />
+                      <span>{tr("Törlés", "Purge")}</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Inline Conflict Resolver */}
       {pendingConflict && profileConfig && (
