@@ -1209,21 +1209,21 @@ export const api = {
   listSyncTrash: (entityType?: string) =>
     apiFetch<{ items: SyncTombstoneDto[] }>(
       entityType
-        ? `/api/sync/trash?entity_type=${encodeURIComponent(entityType)}`
-        : "/api/sync/trash"
+        ? `/api/sync/entity-trash?entity_type=${encodeURIComponent(entityType)}`
+        : "/api/sync/entity-trash"
     ),
   restoreSyncTrashItem: (entity_type: string, entity_id: string) =>
-    apiFetch<{ ok: boolean }>("/api/sync/trash/restore", {
+    apiFetch<{ ok: boolean }>("/api/sync/entity-trash/restore", {
       method: "POST",
       body: JSON.stringify({ entity_type, entity_id }),
     }),
   purgeSyncTrashItem: (entity_type: string, entity_id: string) =>
-    apiFetch<{ ok: boolean }>("/api/sync/trash/purge", {
+    apiFetch<{ ok: boolean }>("/api/sync/entity-trash/purge", {
       method: "POST",
       body: JSON.stringify({ entity_type, entity_id }),
     }),
   emptySyncTrash: (entity_type?: string) =>
-    apiFetch<{ ok: boolean; purged: number }>("/api/sync/trash/empty", {
+    apiFetch<{ ok: boolean; purged: number }>("/api/sync/entity-trash/empty", {
       method: "POST",
       body: JSON.stringify({ entity_type: entity_type || "" }),
     }),

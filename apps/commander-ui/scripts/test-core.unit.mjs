@@ -1553,7 +1553,8 @@ describe("Unified Sync Coordinator, Global Trash & Unlimited Chunked RecordPass 
     );
     assert.ok(daemonLib.includes("mod sync_coordinator;"), "daemon missing sync_coordinator module");
     assert.ok(daemonLib.includes("/api/sync/coordinator/status"), "daemon missing coordinator status route");
-    assert.ok(daemonLib.includes("/api/sync/trash"), "daemon missing trash route");
+    assert.ok(daemonLib.includes("/api/sync/entity-trash"), "daemon missing entity-trash route");
+    assert.ok(daemonLib.includes("/api/sync/trash/restore"), "daemon must preserve legacy P2P trash restore route");
 
     const notesSrc = fs.readFileSync(path.join(UI_ROOT, "src/components/NotesPassView.tsx"), "utf8");
     assert.ok(notesSrc.includes("api.listSyncTrash(\"note\")"), "NotesPassView missing note trash loader");
@@ -1566,5 +1567,31 @@ describe("Unified Sync Coordinator, Global Trash & Unlimited Chunked RecordPass 
     assert.ok(appSrc.includes("topbar-rec-pill") === false, "topbar-rec-pill belongs in AppTopbar");
     assert.ok(appSrc.includes("bottom-rec-bar"), "App.tsx missing bottom-rec-bar");
     assert.ok(appSrc.includes("getSyncCoordinatorStatus"), "App.tsx missing sync coordinator poller");
+  });
+
+  test("filepass-daemon Axum router has zero duplicate (method, path) routes", () => {
+    const daemonLib = fs.readFileSync(
+      path.join(UI_ROOT, "../../crates/filepass-daemon/src/lib.rs"),
+      "utf8"
+    );
+    const seen = new Map();
+    const duplicates = [];
+    const lines = daemonLib.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/\.route\(\s*"([^"]+)"\s*,\s*(.*)/);
+      if (!m) continue;
+      const routePath = m[1];
+      const rest = m[2];
+      const methods = [...rest.matchAll(/\b(get|post|put|delete|patch)\s*\(/g)].map((x) => x[1]);
+      for (const method of methods.length > 0 ? methods : ["any"]) {
+        const key = `${method} ${routePath}`;
+        if (seen.has(key)) {
+          duplicates.push(`${key} (lines ${seen.get(key)} and ${i + 1})`);
+        } else {
+          seen.set(key, i + 1);
+        }
+      }
+    }
+    assert.equal(duplicates.length, 0, `Duplicate Axum routes found:\n${duplicates.join("\n")}`);
   });
 });

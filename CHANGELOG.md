@@ -4,6 +4,15 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.62.1] - 2027-01-02
+
+### Hotfix: Eliminate Axum Startup Crash on Duplicate Trash Route
+- **Moved Global Entity Trash endpoints to `/api/sync/entity-trash*`:** Resolved a fatal runtime panic in `crates/filepass-daemon/src/lib.rs` (`Overlapping method route. Handler for POST /api/sync/trash/restore already exists`) that caused macOS `v2.62.0` builds to abort immediately on launch (`SIGABRT` via `NSAppleEventManager` → `objc_exception_rethrow`).
+- **Preserved legacy P2P folder sync Trash restore:** Kept `POST /api/sync/trash/restore` (`sync_restore_trash_handler` / `api.syncRestoreTrash`) intact for full backward compatibility.
+- **Added regression guards:** Added `daemon_router_builds_without_overlapping_routes` (`start_daemon` boot + HTTP 200 smoke test on `/api/sync/coordinator/status` and `/api/sync/entity-trash`) and a static duplicate `(method, path)` Axum route checker in `test-core.unit.mjs`.
+
+---
+
 ## [2.62.0] - 2026-12-31
 
 ### Unified Cloud Sync Coordinator, Global Synced Trash (`Kuka`) & Unlimited Chunked RecordPass

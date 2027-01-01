@@ -1108,10 +1108,10 @@ fn build_router_and_state(
         .route("/api/sync/dashboard", get(sync_dashboard_handler))
         .route("/api/sync/coordinator/status", get(sync_coordinator::coordinator_status_handler))
         .route("/api/sync/coordinator/run", post(sync_coordinator::coordinator_run_handler))
-        .route("/api/sync/trash", get(sync_coordinator::list_trash_handler))
-        .route("/api/sync/trash/restore", post(sync_coordinator::restore_trash_handler))
-        .route("/api/sync/trash/purge", post(sync_coordinator::purge_trash_handler))
-        .route("/api/sync/trash/empty", post(sync_coordinator::empty_trash_handler))
+        .route("/api/sync/entity-trash", get(sync_coordinator::list_trash_handler))
+        .route("/api/sync/entity-trash/restore", post(sync_coordinator::restore_trash_handler))
+        .route("/api/sync/entity-trash/purge", post(sync_coordinator::purge_trash_handler))
+        .route("/api/sync/entity-trash/empty", post(sync_coordinator::empty_trash_handler))
         .route("/api/sync/now", post(sync_now_handler))
         .route("/api/sync/toggle-pause", post(sync_toggle_pause_handler))
         .route("/api/sync/key", post(sync_set_key_handler))
@@ -14114,6 +14114,53 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
+
+    #[tokio::test]
+    async fn daemon_router_builds_without_overlapping_routes() {
+        let base_tmp = std::env::temp_dir().join(format!(
+            "filepass_router_boot_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&base_tmp);
+        fs::create_dir_all(&base_tmp).unwrap();
+
+        let mut handle = start_daemon(DaemonConfig {
+            bind_addr: "127.0.0.1:0".to_string(),
+            token: "router-boot-token".to_string(),
+            static_dir: None,
+            locales_dir: base_tmp.join("locales"),
+            workspaces_dir: base_tmp.join("workspaces"),
+            vault_dir: base_tmp.join("vault"),
+            snapshots_dir: base_tmp.join("snapshots"),
+            use_memory_token_store: true,
+            ..DaemonConfig::default()
+        })
+        .await
+        .expect("daemon router must build without overlapping routes");
+
+        for path in ["/api/sync/coordinator/status", "/api/sync/entity-trash"] {
+            let mut s = TcpStream::connect(handle.addr).await.unwrap();
+            let req = format!(
+                "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: router-boot-token\r\nConnection: close\r\n\r\n"
+            );
+            s.write_all(req.as_bytes()).await.unwrap();
+            let mut out = Vec::new();
+            s.read_to_end(&mut out).await.unwrap();
+            let resp = String::from_utf8_lossy(&out);
+            assert!(
+                resp.starts_with("HTTP/1.1 200"),
+                "expected 200 for {path}, got: {}",
+                resp.lines().next().unwrap_or("")
+            );
+        }
+
+        handle.shutdown();
+        let _ = fs::remove_dir_all(&base_tmp);
+    }
 
     #[tokio::test]
     async fn daemon_enforces_token_and_lists_volumes() {
