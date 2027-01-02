@@ -4,6 +4,22 @@ Minden új verzió külön kiadásként jelenik meg szekvenciális verziószámm
 
 ---
 
+## [2.63.0] - 2027-01-02
+
+### TalkPass TF.js 2.0 Smart Composer & Agents (M1) + LivePass Webinar/Meeting Module (M2)
+- **TalkPass smart-quote-safe parser & TF.js 2.0 (`talkIntentTf.ts`, `TalkPassView.tsx`):**
+  - Fixed macOS typographic quotes (`“”„«»`) so `+"SkillPass Space APP” #TalkPass` cleanly parses two separate tokens (`+` project and `#` task) without bleeding across sigils.
+  - Upgraded on-device TensorFlow.js classifier from 5 to **8 intent classes** (`append_to_task`, `edit_task`, `create_task`, `create_project`, `create_project_and_task`, `assign_task`, `invoke_agent`, `general_chat`) plus `rankEntitiesWithTf` cosine similarity matching (`tf.matMul`) and HU/EN due-date / priority / status slot extraction.
+  - Eliminated premature DB mutation on autocomplete click and eliminated overlapping popover/TF.js cards; introduced a unified 4-mode action bar (**Append / Edit / New task / Mention only**) with explicit HITL agent approval toggle.
+  - Added 1-click **LivePass** launch button directly inside the TalkPass header.
+- **LivePass standalone module (`LivePassView.tsx`, `livepassHelpers.ts`, `filepass-vault`, `filepass-daemon`):**
+  - Added `livepass_rooms` table, CRUD methods, and `rotate_livepass_invite_hash` (256-bit CSPRNG token; SHA-256 hash stored only).
+  - Added 5 non-overlapping daemon routes under `/api/livepass/rooms*` (verified by `daemon_router_builds_without_overlapping_routes` and static Axum collision check).
+  - Full Design Kit v4 module with Live Stage (Hybrid P2P + `live.skillpass.space` LiveKit SFU adapter, Screen Share + Presenter PiP, Lobby, Raise Hand, Reactions, Recording), Rooms & Scheduling (guest link with no app install required), Audience Q&A / Polls / Shared Whiteboard, and Server/Security tab.
+- **M3 (`live.skillpass.space` server & browser portal):** Complete specification written to `specification/LIVEPASS_MASTER_SPEC_AND_RESEARCH.md` and handed off via Session Bus (`MSG-20270102-001`) to `web` (`5515d2dc-d14b-4c01-a2ce-0ffc14aaaf13`).
+
+---
+
 ## [2.62.1] - 2027-01-02
 
 ### Hotfix: Eliminate Axum Startup Crash on Duplicate Trash Route

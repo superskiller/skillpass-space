@@ -1592,6 +1592,7 @@ export type SpaceAppId =
   | "clippass"
   | "autopass"
   | "talkpass"
+  | "livepass"
   | "remotepass"
   | "agentpass"
   | "contactspass"

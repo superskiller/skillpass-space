@@ -76,10 +76,18 @@ import type {
 } from "../types/api";
 import {
   analyzeTalkIntent,
+  detectActiveTrigger,
+  extractDueDate,
+  extractPrioritySlot,
+  extractStatusSlot,
   extractTalkTokens,
+  formatSymmetricTalkToken,
   initTalkIntentModel,
+  normalizeSmartQuotes,
   parseTalkSlashCommand,
+  rankEntitiesWithTf,
   type TalkIntentPrediction,
+  type TalkTaskActionMode,
 } from "../utils/talkIntentTf";
 import { TalkCallEngine } from "../utils/webrtcCall";
 import {
@@ -101,6 +109,7 @@ interface TalkPassViewProps {
   isMobile?: boolean;
   onOpenProjectPass?: (projectId?: string) => void;
   onOpenContactsPass?: () => void;
+  onOpenLivePass?: () => void;
   onOpenUriInFilePass: (uri: string) => void;
   onShowToast: (msg: string) => void;
   currentUserLabel?: string;
@@ -148,7 +157,8 @@ function renderMessageWithChips(
   text: string,
   onChipClick?: (sigil: "@" | "+" | "#", value: string) => void
 ): React.ReactNode {
-  const parts = text.split(/([@+#](?:"[^"\n]{1,80}"|[\p{L}\p{N}._-]{2,48}))/gu);
+  const normalized = normalizeSmartQuotes(text);
+  const parts = normalized.split(/([@+#](?:"[^"\n]{1,80}"|[\p{L}\p{N}._-]{2,48}))/gu);
   return parts.map((part, i) => {
     const quoted = part.length > 3 && part[1] === '"' && part.endsWith('"');
     const displayPart = quoted ? part[0] + part.slice(2, -1) : part;
@@ -281,6 +291,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   isMobile = false,
   onOpenProjectPass,
   onOpenContactsPass,
+  onOpenLivePass,
   onOpenUriInFilePass,
   onShowToast,
   currentUserLabel,
@@ -395,7 +406,18 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const [taskTokenMode, setTaskTokenMode] = useState<"auto" | "create" | "mention_only">("auto");
+  const [taskTokenMode, setTaskTokenMode] = useState<TalkTaskActionMode>("append");
+  const [stagedTaskRef, setStagedTaskRef] = useState<{
+    projectId: string;
+    taskId: string;
+    taskTitle: string;
+  } | null>(null);
+  const [stagedProjectRef, setStagedProjectRef] = useState<{
+    id: string;
+    name: string;
+    isNew: boolean;
+  } | null>(null);
+  const [agentApproved, setAgentApproved] = useState(false);
   const [chipTaskModal, setChipTaskModal] = useState<{
     projectId: string;
     projectName: string;
@@ -1047,30 +1069,17 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   };
 
   const detectTrigger = (val: string, caretPos: number | null) => {
-    const pos = caretPos ?? val.length;
-    const before = val.slice(0, pos);
-    const quoted = /(?:^|\s)([@+#])"([^"\n]{0,80})$/.exec(before);
-    if (quoted) {
-      const sigil = quoted[1] as "@" | "+" | "#";
-      const query = quoted[2];
-      const startIdx = before.length - (query.length + 2);
-      setTriggerMatch({ sigil, query, startIdx, endIdx: pos });
-      setTriggerHighlight(0);
-      return;
-    }
-    const unquoted = /(?:^|\s)([@+#])([^\n",.;!?]{0,60})$/.exec(before);
-    if (!unquoted) {
+    const match = detectActiveTrigger(val, caretPos);
+    if (!match) {
       setTriggerMatch(null);
       return;
     }
-    const sigil = unquoted[1] as "@" | "+" | "#";
-    const query = unquoted[2];
-    if (query.trimStart().split(/\s+/).filter(Boolean).length > 4) {
-      setTriggerMatch(null);
-      return;
-    }
-    const startIdx = before.length - (query.length + 1);
-    setTriggerMatch({ sigil, query, startIdx, endIdx: pos });
+    setTriggerMatch({
+      sigil: match.sigil,
+      query: match.query,
+      startIdx: match.startIdx,
+      endIdx: match.endIdx,
+    });
     setTriggerHighlight(0);
   };
 
@@ -1122,46 +1131,66 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
     }
 
     if (triggerMatch.sigil === "+") {
-      const existing: TriggerSuggestion[] = projects
-        .filter((p) => p.name.toLowerCase().includes(q))
-        .slice(0, 6)
-        .map((p) => ({
-          id: `prj_${p.id}`,
-          label: `+${p.name}`,
-          sublabel: trf("{0} feladat · Projekt csatolása", "{0} tasks · Link project", [p.tasks.length]),
-          value: p.id,
-        }));
+      const ranked = rankEntitiesWithTf(
+        q,
+        projects.map((p) => ({ id: p.id, label: p.name, meta: p })),
+        6
+      );
+      const existing: TriggerSuggestion[] = ranked.map((r) => ({
+        id: `prj_${r.id}`,
+        label: `+${r.label}`,
+        sublabel: trf(
+          "{0} feladat · {1}% egyezés",
+          "{0} tasks · {1}% match",
+          [r.meta?.tasks.length ?? 0, Math.round(r.score * 100)]
+        ),
+        value: r.label,
+      }));
       if (triggerMatch.query.trim().length >= 2) {
         const clean = triggerMatch.query.trim();
-        existing.push({
-          id: "create_project",
-          label: trf("+ Új projekt létrehozása és csatolása: \"{0}\"", "+ Create and link project: \"{0}\"", [clean]),
-          sublabel: tr("Azonnali ProjectPass projekt", "Instant ProjectPass project"),
-          isCreate: true,
-          value: clean,
-        });
+        if (!existing.some((e) => e.value.toLowerCase() === clean.toLowerCase())) {
+          existing.push({
+            id: "create_project",
+            label: trf("+ Új projekt létrehozása: \"{0}\"", "+ Create project: \"{0}\"", [clean]),
+            sublabel: tr("Mentés üzenet küldésekor", "Saved when sending message"),
+            isCreate: true,
+            value: clean,
+          });
+        }
       }
       return existing;
     }
 
-    const taskPool = linkedProject ? linkedProject.tasks : projects.flatMap((p) => p.tasks);
-    const existing: TriggerSuggestion[] = taskPool
-      .filter((tsk) => tsk.title.toLowerCase().includes(q))
-      .slice(0, 6)
-      .map((tsk) => ({
-        id: `tsk_${tsk.id}`,
-        label: `#${tsk.title}`,
-        sublabel: `${tsk.status}${tsk.assignee ? ` · @${tsk.assignee}` : ""}`,
-        value: tsk.title,
-      }));
+    const taskPool = (linkedProject ? [linkedProject, ...projects.filter((p) => p.id !== linkedProject.id)] : projects).flatMap((p) =>
+      p.tasks.map((tsk) => ({ project: p, task: tsk }))
+    );
+    const rankedTasks = rankEntitiesWithTf(
+      q,
+      taskPool.map((x) => ({
+        id: `${x.project.id}::${x.task.id}`,
+        label: x.task.title,
+        meta: x,
+      })),
+      6
+    );
+    const existing: TriggerSuggestion[] = rankedTasks.map((r) => ({
+      id: `tsk_${r.id}`,
+      label: `#${r.label}`,
+      sublabel: trf(
+        "Meglévő · {0} · {1}% ({2})",
+        "Existing · {0} · {1}% ({2})",
+        [r.meta?.task.status || "todo", Math.round(r.score * 100), r.meta?.project.name || ""]
+      ),
+      value: r.label,
+    }));
     if (triggerMatch.query.trim().length >= 2) {
       const clean = triggerMatch.query.trim();
       existing.push({
         id: "create_task",
         label: trf("+ Új feladat létrehozása: \"{0}\"", "+ Create new task: \"{0}\"", [clean]),
         sublabel: linkedProject
-          ? trf("Projektbe: {0}", "In project: {0}", [linkedProject.name])
-          : tr("Új / aktuális projektbe", "In new / current project"),
+          ? trf("Projektbe: {0} (küldéskor)", "In project: {0} (on send)", [linkedProject.name])
+          : tr("Új / aktuális projektbe (küldéskor)", "In new / current project (on send)"),
         isCreate: true,
         value: clean,
       });
@@ -1245,47 +1274,41 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
   const handleSelectSuggestion = async (item: TriggerSuggestion) => {
     if (!triggerMatch) return;
     const rawRest = msgInput.slice(triggerMatch.endIdx);
-    const trailing = rawRest.startsWith('"') ? rawRest.slice(1) : rawRest;
-    const tokenText = /\s/.test(item.value)
-      ? `${triggerMatch.sigil}"${item.value}"`
-      : `${triggerMatch.sigil}${item.value}`;
+    const trailing = /^["\u201D\u201E\u00BB]/.test(rawRest) ? rawRest.slice(1) : rawRest;
+    const tokenText = formatSymmetricTalkToken(triggerMatch.sigil, item.value);
 
-    try {
-      if (triggerMatch.sigil === "@") {
-        const matchedAgent = directory?.agents.find(
-          (a) => a.name.toLowerCase() === item.value.toLowerCase()
-        );
-        if (matchedAgent) {
-          setSelectedAgentId(matchedAgent.id);
-        } else {
-          await invitePersonByName(item.value);
-        }
-      } else if (triggerMatch.sigil === "+") {
-        const prj = await ensureAndLinkProject(item.value, !item.isCreate);
-        if (prj) {
-          const cleanTok = /\s/.test(prj.name) ? `+"${prj.name}"` : `+${prj.name}`;
-          const next =
-            msgInput.slice(0, triggerMatch.startIdx) +
-            cleanTok +
-            " " +
-            trailing;
-          setMsgInput(next);
-          setTriggerMatch(null);
-          inputRef.current?.focus();
-          return;
-        }
-      } else if (triggerMatch.sigil === "#" && item.isCreate) {
-        await createTaskQuick(item.value, linkedProject, activeChannel?.participants[0]);
+    // Stage selections cleanly in the Unified Composer Action Bar — NEVER mutate DB prematurely!
+    if (triggerMatch.sigil === "@") {
+      const matchedAgent = directory?.agents.find(
+        (a) => a.name.toLowerCase() === item.value.toLowerCase()
+      );
+      if (matchedAgent) {
+        setSelectedAgentId(matchedAgent.id);
+        setAgentApproved(false); // require explicit HITL approval before running
       }
-    } catch (e) {
-      onShowToast(String(e));
+    } else if (triggerMatch.sigil === "+") {
+      if (item.isCreate) {
+        setStagedProjectRef({ id: "", name: item.value, isNew: true });
+      } else {
+        const prj = projects.find((p) => p.name.toLowerCase() === item.value.toLowerCase());
+        setStagedProjectRef(prj ? { id: prj.id, name: prj.name, isNew: false } : null);
+      }
+    } else if (triggerMatch.sigil === "#") {
+      if (item.isCreate) {
+        setStagedTaskRef(null);
+        setTaskTokenMode("create");
+      } else if (item.id.startsWith("tsk_") && item.id.includes("::")) {
+        const [pid, tid] = item.id.slice(4).split("::");
+        setStagedTaskRef({ projectId: pid, taskId: tid, taskTitle: item.value });
+        setTaskTokenMode("append");
+      }
     }
 
     const next =
       msgInput.slice(0, triggerMatch.startIdx) +
       tokenText +
       " " +
-      trailing;
+      trailing.replace(/^\s+/, "");
     setMsgInput(next);
     setTriggerMatch(null);
     inputRef.current?.focus();
@@ -1449,31 +1472,63 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       }
 
       const parsedTokens = extractTalkTokens(trimmed);
-      for (const person of parsedTokens.mentions) {
-        const isAg = directory?.agents.some(
-          (a) => a.name.toLowerCase() === person.toLowerCase()
+      const inferredDue = extractDueDate(trimmed);
+      const inferredPriority = extractPrioritySlot(trimmed);
+      const inferredStatus = extractStatusSlot(trimmed);
+      const humanMentions = parsedTokens.mentions.filter(
+        (person) =>
+          !directory?.agents.some((a) => a.name.toLowerCase() === person.toLowerCase())
+      );
+
+      for (const person of humanMentions) {
+        await invitePersonByName(person).catch(() => {});
+      }
+      if (stagedProjectRef?.id) {
+        resolvedProject = await ensureAndLinkProject(stagedProjectRef.id, true).catch(
+          () => resolvedProject
         );
-        if (!isAg) {
-          await invitePersonByName(person).catch(() => {});
+      } else {
+        for (const prjTok of parsedTokens.projects) {
+          const fuzzyPrj = rankEntitiesWithTf(
+            prjTok,
+            projects.map((p) => ({ id: p.id, label: p.name, meta: p })),
+            1
+          ).find((x) => x.score >= 0.78);
+          resolvedProject = await ensureAndLinkProject(
+            fuzzyPrj ? fuzzyPrj.id : prjTok,
+            Boolean(fuzzyPrj)
+          ).catch(() => resolvedProject);
         }
       }
-      for (const prjTok of parsedTokens.projects) {
-        resolvedProject = await ensureAndLinkProject(prjTok, false).catch(() => resolvedProject);
-      }
+
       if (taskTokenMode !== "mention_only") {
-        for (const tskTok of parsedTokens.tasks) {
+        const taskTokensToProcess =
+          parsedTokens.tasks.length > 0
+            ? parsedTokens.tasks
+            : stagedTaskRef?.taskTitle
+              ? [stagedTaskRef.taskTitle]
+              : [];
+        for (const tskTok of taskTokensToProcess) {
           const cleanTsk = tskTok.trim();
-          const lowTsk = cleanTsk.toLowerCase();
           const candidateProjects = resolvedProject
             ? [resolvedProject, ...projects.filter((p) => p.id !== resolvedProject?.id)]
             : projects;
           let existingHit: { proj: ProjectDto; task: ProjectDto["tasks"][number] } | null = null;
           if (taskTokenMode !== "create") {
-            for (const p of candidateProjects) {
-              const t = p.tasks.find((x) => x.title.trim().toLowerCase() === lowTsk);
-              if (t) {
-                existingHit = { proj: p, task: t };
-                break;
+            if (stagedTaskRef?.taskId && stagedTaskRef?.projectId) {
+              const sp = candidateProjects.find((p) => p.id === stagedTaskRef.projectId);
+              const st = sp?.tasks.find((t) => t.id === stagedTaskRef.taskId);
+              if (sp && st) existingHit = { proj: sp, task: st };
+            }
+            if (!existingHit) {
+              const allTaskCandidates = candidateProjects.flatMap((p) =>
+                p.tasks.map((t) => ({ id: `${p.id}::${t.id}`, label: t.title, meta: { proj: p, task: t } }))
+              );
+              const fuzzyHit = rankEntitiesWithTf(cleanTsk, allTaskCandidates, 1).find(
+                (r) => r.score >= 0.62
+              );
+              if (fuzzyHit?.meta) {
+                existingHit = fuzzyHit.meta;
               }
             }
           }
@@ -1487,7 +1542,12 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
               .updateProjectTask(existingHit.proj.id, existingHit.task.id, {
                 description: nextDesc,
                 assignee:
-                  existingHit.task.assignee || parsedTokens.mentions[0] || undefined,
+                  taskTokenMode === "edit" && humanMentions[0]
+                    ? humanMentions[0]
+                    : existingHit.task.assignee || humanMentions[0] || undefined,
+                due_date: inferredDue || undefined,
+                priority: inferredPriority || undefined,
+                status: inferredStatus || undefined,
               })
               .catch(() => null);
             if (updTask) {
@@ -1502,21 +1562,25 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                 )
               );
               onShowToast(
-                trf("Hozzáírva a feladathoz (#{0})", "Appended note to task (#{0})", [
-                  existingHit.task.title,
-                ])
+                taskTokenMode === "edit"
+                  ? trf("Feladat szerkesztve (#{0})", "Task updated (#{0})", [existingHit.task.title])
+                  : trf("Hozzáírva a feladathoz (#{0})", "Appended note to task (#{0})", [
+                      existingHit.task.title,
+                    ])
               );
             }
           } else {
             await createTaskQuick(
               cleanTsk,
               resolvedProject,
-              parsedTokens.mentions[0] || "",
-              ""
+              humanMentions[0] || "",
+              inferredDue
             ).catch(() => {});
           }
         }
       }
+      setStagedTaskRef(null);
+      setStagedProjectRef(null);
 
       // Send a direct TalkPass notification/Chat-Head ping to mentioned non-self SkillPass.ID users
       for (const person of parsedTokens.mentions) {
@@ -1595,7 +1659,12 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
         selectedAgentId ||
         (activeChannel.target_type === "dm_agent" ? activeChannel.target_id || "" : "");
 
-      if (targetAgent && trimmed) {
+      const canInvokeAgent =
+        Boolean(targetAgent && trimmed) &&
+        (activeChannel.target_type === "dm_agent" || agentApproved);
+
+      if (canInvokeAgent) {
+        setAgentApproved(false);
         api
           .sendTalkAgentReply(activeChannel.id, {
             agent_id: targetAgent,
@@ -1607,9 +1676,14 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
           .catch((e) => onShowToast(String(e)));
       }
 
-      // Non-blocking intent prediction after releasing send lock
+      // Non-blocking TF.js 2.0 intent prediction with fuzzy project/task/agent matching
       void analyzeTalkIntent(trimmed, {
         currentProjectName: resolvedProject?.name || linkedProject?.name,
+        projects: projects.map((p) => ({ id: p.id, name: p.name })),
+        tasks: projects.flatMap((p) =>
+          p.tasks.map((t) => ({ id: t.id, title: t.title, projectId: p.id }))
+        ),
+        agents: (directory?.agents || []).map((a) => ({ id: a.id, name: a.name })),
       }).then((pred) => {
         if (pred) {
           setTfPrediction(pred);
@@ -1663,7 +1737,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
       }
 
       const confirmText = `${tr("TensorFlow.js művelet végrehajtva:", "TensorFlow.js action executed:")} +${createdPrj?.name || tfDraftProject}${
-        tfPrediction.intent !== "create_project" && tfPrediction.intent !== "invite_person"
+        tfPrediction.intent !== "create_project"
           ? ` · #${tfDraftTask}`
           : ""
       }${tfDraftAssignee ? ` · @${tfDraftAssignee}` : ""}`;
@@ -2816,6 +2890,19 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                         ? tr("Lebegő fejek elrejtése", "Hide Floating Heads")
                         : tr("Lebegő fejek megnyitása", "Open Floating Heads")}
                   </button>
+                  {onOpenLivePass && (
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={onOpenLivePass}
+                      title={tr(
+                        "LivePass előadás / webinárium indítása (live.skillpass.space)",
+                        "Start LivePass presentation / webinar (live.skillpass.space)"
+                      )}
+                    >
+                      <Video size={13} /> {tr("LivePass Előadás", "LivePass")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn-sm"
@@ -3294,7 +3381,7 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
                   <div ref={messagesEndRef} style={{ height: 2, flexShrink: 0 }} />
                 </div>
 
-                {tfPrediction && (
+                {tfPrediction && !(triggerMatch && triggerSuggestions.length > 0) && (
                   <div className="tf-intent-card">
                     <div className="tf-intent-head">
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -3485,42 +3572,71 @@ export const TalkPassView: React.FC<TalkPassViewProps> = ({
 
                   {(composerTokens.mentions.length > 0 ||
                     composerTokens.projects.length > 0 ||
-                    composerTokens.tasks.length > 0) && (
+                    composerTokens.tasks.length > 0 ||
+                    Boolean(stagedTaskRef || stagedProjectRef || selectedAgentId)) && (
                     <div className="talk-composer-intent-bar">
                       <Sparkles size={12} color="#2563eb" />
                       <span>
-                        {composerTokens.projects.length > 0 &&
-                          `${tr("Projekt", "Project")}: +${composerTokens.projects.join(", +")} `}
-                        {composerTokens.tasks.length > 0 &&
-                          `${tr("Feladat", "Task")}: #${composerTokens.tasks.join(", #")} `}
+                        {(composerTokens.projects.length > 0 || stagedProjectRef) &&
+                          `${tr("Projekt", "Project")}: +${stagedProjectRef?.name || composerTokens.projects.join(", +")} `}
+                        {(composerTokens.tasks.length > 0 || stagedTaskRef) &&
+                          `${tr("Feladat", "Task")}: #${stagedTaskRef?.taskTitle || composerTokens.tasks.join(", #")} `}
                         {composerTokens.mentions.length > 0 &&
                           `${tr("Értesítés", "Notify")}: @${composerTokens.mentions.join(", @")}`}
                       </span>
-                      {composerTokens.tasks.length > 0 && (
-                        <div style={{ display: "inline-flex", gap: 4, marginLeft: "auto", flexWrap: "wrap" }}>
+                      <div style={{ display: "inline-flex", gap: 4, marginLeft: "auto", flexWrap: "wrap", alignItems: "center" }}>
+                        {(composerTokens.tasks.length > 0 || stagedTaskRef) && (
+                          <>
+                            <button
+                              type="button"
+                              className={`btn-xs ${taskTokenMode === "append" ? "primary" : ""}`}
+                              onClick={() => setTaskTokenMode("append")}
+                            >
+                              {tr("Hozzáírás", "Append")}
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn-xs ${taskTokenMode === "edit" ? "primary" : ""}`}
+                              onClick={() => setTaskTokenMode("edit")}
+                            >
+                              {tr("Szerkesztés", "Edit")}
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn-xs ${taskTokenMode === "create" ? "primary" : ""}`}
+                              onClick={() => {
+                                setStagedTaskRef(null);
+                                setTaskTokenMode("create");
+                              }}
+                            >
+                              {tr("Új feladat", "New task")}
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn-xs ${taskTokenMode === "mention_only" ? "primary" : ""}`}
+                              onClick={() => setTaskTokenMode("mention_only")}
+                            >
+                              {tr("Csak említés", "Mention only")}
+                            </button>
+                          </>
+                        )}
+                        {selectedAgentId && activeChannel.target_type !== "dm_agent" && (
                           <button
                             type="button"
-                            className={`btn-xs ${taskTokenMode === "auto" ? "primary" : ""}`}
-                            onClick={() => setTaskTokenMode("auto")}
+                            className={`btn-xs ${agentApproved ? "primary" : ""}`}
+                            onClick={() => setAgentApproved((v) => !v)}
+                            title={tr(
+                              "Emberi jóváhagyás az AI Agent futtatásához ezen az üzeneten",
+                              "Human approval to run AI Agent on this message"
+                            )}
                           >
-                            {tr("Hozzáírás / Új", "Append / New")}
+                            <Bot size={11} />{" "}
+                            {agentApproved
+                              ? tr("Agent jóváhagyva", "Agent approved")
+                              : tr("Agent jóváhagyása", "Approve agent")}
                           </button>
-                          <button
-                            type="button"
-                            className={`btn-xs ${taskTokenMode === "create" ? "primary" : ""}`}
-                            onClick={() => setTaskTokenMode("create")}
-                          >
-                            {tr("Mindig új feladat", "Always new task")}
-                          </button>
-                          <button
-                            type="button"
-                            className={`btn-xs ${taskTokenMode === "mention_only" ? "primary" : ""}`}
-                            onClick={() => setTaskTokenMode("mention_only")}
-                          >
-                            {tr("Csak említés", "Mention only")}
-                          </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   )}
 

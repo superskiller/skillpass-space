@@ -258,6 +258,25 @@ pub fn init_superapp_schema(conn: &Connection) -> Result<()> {
             updated_at_ms INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_connect_messages_channel ON connect_messages(channel_id, created_at_ms DESC);
+        CREATE TABLE IF NOT EXISTS livepass_rooms (
+            id TEXT PRIMARY KEY,
+            slug TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'meeting',
+            host_name TEXT NOT NULL DEFAULT '',
+            linked_talk_channel_id TEXT NOT NULL DEFAULT '',
+            linked_project_id TEXT NOT NULL DEFAULT '',
+            transport_mode TEXT NOT NULL DEFAULT 'hybrid',
+            sfu_url TEXT NOT NULL DEFAULT 'wss://live.skillpass.space/rtc',
+            e2ee_enabled INTEGER NOT NULL DEFAULT 1,
+            lobby_enabled INTEGER NOT NULL DEFAULT 1,
+            invite_token_hash TEXT NOT NULL DEFAULT '',
+            scheduled_at_ms INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'scheduled',
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_livepass_rooms_status ON livepass_rooms(status, updated_at_ms DESC);
         ",
     )
     .context("Failed to initialize Super App schema")?;
@@ -6951,6 +6970,340 @@ fn sanitize_clipboard_items_for_cloud(
     out
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LivePassRoomDto {
+    pub id: String,
+    pub slug: String,
+    pub title: String,
+    pub mode: String,
+    pub host_name: String,
+    pub linked_talk_channel_id: String,
+    pub linked_project_id: String,
+    pub transport_mode: String,
+    pub sfu_url: String,
+    pub e2ee_enabled: bool,
+    pub lobby_enabled: bool,
+    pub has_invite_token: bool,
+    pub scheduled_at_ms: i64,
+    pub status: String,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CreateLivePassRoomInput {
+    pub slug: Option<String>,
+    pub title: String,
+    pub mode: Option<String>,
+    pub host_name: Option<String>,
+    pub linked_talk_channel_id: Option<String>,
+    pub linked_project_id: Option<String>,
+    pub transport_mode: Option<String>,
+    pub sfu_url: Option<String>,
+    pub e2ee_enabled: Option<bool>,
+    pub lobby_enabled: Option<bool>,
+    pub scheduled_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UpdateLivePassRoomInput {
+    pub title: Option<String>,
+    pub mode: Option<String>,
+    pub host_name: Option<String>,
+    pub linked_talk_channel_id: Option<String>,
+    pub linked_project_id: Option<String>,
+    pub transport_mode: Option<String>,
+    pub sfu_url: Option<String>,
+    pub e2ee_enabled: Option<bool>,
+    pub lobby_enabled: Option<bool>,
+    pub scheduled_at_ms: Option<i64>,
+    pub status: Option<String>,
+}
+
+fn sanitize_livepass_slug(raw: &str) -> String {
+    let mut out = String::new();
+    let mut prev_dash = false;
+    for ch in raw.trim().to_lowercase().chars() {
+        let mapped = match ch {
+            'á' | 'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'ö' | 'ő' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' | 'ű' => 'u',
+            c if c.is_ascii_alphanumeric() => c,
+            _ => '-',
+        };
+        if mapped == '-' {
+            if !prev_dash && !out.is_empty() {
+                out.push('-');
+            }
+            prev_dash = true;
+        } else {
+            out.push(mapped);
+            prev_dash = false;
+        }
+        if out.len() >= 48 {
+            break;
+        }
+    }
+    let clean = out.trim_matches('-').to_string();
+    if clean.is_empty() {
+        format!("live-{}", &Uuid::new_v4().simple().to_string()[..8])
+    } else {
+        clean
+    }
+}
+
+fn row_to_livepass_room(row: &rusqlite::Row<'_>) -> rusqlite::Result<LivePassRoomDto> {
+    let token_hash: String = row.get(11)?;
+    Ok(LivePassRoomDto {
+        id: row.get(0)?,
+        slug: row.get(1)?,
+        title: row.get(2)?,
+        mode: row.get(3)?,
+        host_name: row.get(4)?,
+        linked_talk_channel_id: row.get(5)?,
+        linked_project_id: row.get(6)?,
+        transport_mode: row.get(7)?,
+        sfu_url: row.get(8)?,
+        e2ee_enabled: row.get::<_, i64>(9)? != 0,
+        lobby_enabled: row.get::<_, i64>(10)? != 0,
+        has_invite_token: !token_hash.trim().is_empty(),
+        scheduled_at_ms: row.get(12)?,
+        status: row.get(13)?,
+        created_at_ms: row.get(14)?,
+        updated_at_ms: row.get(15)?,
+    })
+}
+
+impl VaultManager {
+    pub fn list_livepass_rooms(&self) -> Result<Vec<LivePassRoomDto>> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, slug, title, mode, host_name, linked_talk_channel_id, linked_project_id,
+                    transport_mode, sfu_url, e2ee_enabled, lobby_enabled, invite_token_hash,
+                    scheduled_at_ms, status, created_at_ms, updated_at_ms
+             FROM livepass_rooms
+             ORDER BY updated_at_ms DESC",
+        )?;
+        let rows = stmt.query_map([], row_to_livepass_room)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_livepass_room(&self, id: &str) -> Result<Option<LivePassRoomDto>> {
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, slug, title, mode, host_name, linked_talk_channel_id, linked_project_id,
+                    transport_mode, sfu_url, e2ee_enabled, lobby_enabled, invite_token_hash,
+                    scheduled_at_ms, status, created_at_ms, updated_at_ms
+             FROM livepass_rooms WHERE id = ?1",
+        )?;
+        let mut rows = stmt.query([id])?;
+        if let Some(r) = rows.next()? {
+            Ok(Some(row_to_livepass_room(r)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn create_livepass_room(&self, req: CreateLivePassRoomInput) -> Result<LivePassRoomDto> {
+        let title = req.title.trim();
+        if title.is_empty() {
+            anyhow::bail!("LivePass room title is required");
+        }
+        let id = format!("lvp_{}", Uuid::new_v4().simple());
+        let base_slug = sanitize_livepass_slug(req.slug.as_deref().unwrap_or(title));
+        let now = now_unix_ms() as i64;
+        let mode = match req.mode.as_deref() {
+            Some("webinar") => "webinar",
+            _ => "meeting",
+        };
+        let transport_mode = match req.transport_mode.as_deref() {
+            Some("sfu") => "sfu",
+            Some("p2p") => "p2p",
+            _ => "hybrid",
+        };
+        let sfu_url = req
+            .sfu_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("wss://live.skillpass.space/rtc")
+            .to_string();
+        let e2ee = req.e2ee_enabled.unwrap_or(true);
+        let lobby = req.lobby_enabled.unwrap_or(true);
+
+        let conn = self.conn.lock().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut final_slug = base_slug.clone();
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM livepass_rooms WHERE slug = ?1",
+                [&final_slug],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if exists > 0 {
+            final_slug = format!("{base_slug}-{}", &id[4..8]);
+        }
+
+        let host_name = req.host_name.unwrap_or_default().trim().to_string();
+        let linked_talk_channel_id = req.linked_talk_channel_id.unwrap_or_default().trim().to_string();
+        let linked_project_id = req.linked_project_id.unwrap_or_default().trim().to_string();
+
+        conn.execute(
+            "INSERT INTO livepass_rooms (
+                id, slug, title, mode, host_name, linked_talk_channel_id, linked_project_id,
+                transport_mode, sfu_url, e2ee_enabled, lobby_enabled, invite_token_hash,
+                scheduled_at_ms, status, created_at_ms, updated_at_ms
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, '', ?12, 'scheduled', ?13, ?13)",
+            params![
+                id,
+                final_slug,
+                title,
+                mode,
+                host_name,
+                linked_talk_channel_id,
+                linked_project_id,
+                transport_mode,
+                sfu_url,
+                if e2ee { 1i64 } else { 0i64 },
+                if lobby { 1i64 } else { 0i64 },
+                req.scheduled_at_ms.unwrap_or(0),
+                now
+            ],
+        )?;
+
+        Ok(LivePassRoomDto {
+            id,
+            slug: final_slug,
+            title: title.to_string(),
+            mode: mode.to_string(),
+            host_name,
+            linked_talk_channel_id,
+            linked_project_id,
+            transport_mode: transport_mode.to_string(),
+            sfu_url,
+            e2ee_enabled: e2ee,
+            lobby_enabled: lobby,
+            has_invite_token: false,
+            scheduled_at_ms: req.scheduled_at_ms.unwrap_or(0),
+            status: "scheduled".to_string(),
+            created_at_ms: now,
+            updated_at_ms: now,
+        })
+    }
+
+    pub fn update_livepass_room(
+        &self,
+        id: &str,
+        req: UpdateLivePassRoomInput,
+    ) -> Result<Option<LivePassRoomDto>> {
+        let Some(mut cur) = self.get_livepass_room(id)? else {
+            return Ok(None);
+        };
+        if let Some(v) = req.title {
+            let t = v.trim();
+            if !t.is_empty() {
+                cur.title = t.to_string();
+            }
+        }
+        if let Some(v) = req.mode {
+            cur.mode = if v == "webinar" { "webinar".into() } else { "meeting".into() };
+        }
+        if let Some(v) = req.host_name {
+            cur.host_name = v.trim().to_string();
+        }
+        if let Some(v) = req.linked_talk_channel_id {
+            cur.linked_talk_channel_id = v.trim().to_string();
+        }
+        if let Some(v) = req.linked_project_id {
+            cur.linked_project_id = v.trim().to_string();
+        }
+        if let Some(v) = req.transport_mode {
+            cur.transport_mode = match v.as_str() {
+                "sfu" => "sfu".into(),
+                "p2p" => "p2p".into(),
+                _ => "hybrid".into(),
+            };
+        }
+        if let Some(v) = req.sfu_url {
+            let s = v.trim();
+            if !s.is_empty() {
+                cur.sfu_url = s.to_string();
+            }
+        }
+        if let Some(v) = req.e2ee_enabled {
+            cur.e2ee_enabled = v;
+        }
+        if let Some(v) = req.lobby_enabled {
+            cur.lobby_enabled = v;
+        }
+        if let Some(v) = req.scheduled_at_ms {
+            cur.scheduled_at_ms = v;
+        }
+        if let Some(v) = req.status {
+            cur.status = match v.as_str() {
+                "lobby" | "live" | "ended" | "archived" => v,
+                _ => "scheduled".into(),
+            };
+        }
+        cur.updated_at_ms = now_unix_ms() as i64;
+        self.conn
+            .lock()
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            .execute(
+            "UPDATE livepass_rooms SET
+                title = ?2, mode = ?3, host_name = ?4, linked_talk_channel_id = ?5,
+                linked_project_id = ?6, transport_mode = ?7, sfu_url = ?8,
+                e2ee_enabled = ?9, lobby_enabled = ?10, scheduled_at_ms = ?11,
+                status = ?12, updated_at_ms = ?13
+             WHERE id = ?1",
+            params![
+                cur.id,
+                cur.title,
+                cur.mode,
+                cur.host_name,
+                cur.linked_talk_channel_id,
+                cur.linked_project_id,
+                cur.transport_mode,
+                cur.sfu_url,
+                if cur.e2ee_enabled { 1i64 } else { 0i64 },
+                if cur.lobby_enabled { 1i64 } else { 0i64 },
+                cur.scheduled_at_ms,
+                cur.status,
+                cur.updated_at_ms
+            ],
+        )?;
+        Ok(Some(cur))
+    }
+
+    pub fn delete_livepass_room(&self, id: &str) -> Result<bool> {
+        let changed = self
+            .conn
+            .lock()
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            .execute("DELETE FROM livepass_rooms WHERE id = ?1", [id])?;
+        Ok(changed > 0)
+    }
+
+    pub fn rotate_livepass_invite_hash(&self, id: &str, sha256_hash: &str) -> Result<bool> {
+        let now = now_unix_ms() as i64;
+        let changed = self
+            .conn
+            .lock()
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            .execute(
+                "UPDATE livepass_rooms SET invite_token_hash = ?2, updated_at_ms = ?3 WHERE id = ?1",
+                params![id, sha256_hash, now],
+            )?;
+        Ok(changed > 0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -8047,5 +8400,64 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir_a);
         let _ = std::fs::remove_dir_all(&dir_b);
+    }
+
+    #[test]
+    fn livepass_rooms_crud_and_invite_hash_work() {
+        let tmp = std::env::temp_dir().join(format!(
+            "skillpass_livepass_{}",
+            Uuid::new_v4().simple()
+        ));
+        let vm = VaultManager::open(tmp.clone()).unwrap();
+
+        let created = vm
+            .create_livepass_room(CreateLivePassRoomInput {
+                slug: Some("demo-webinar".into()),
+                title: "Q1 Product Webinar".into(),
+                mode: Some("webinar".into()),
+                host_name: Some("Istvan".into()),
+                linked_talk_channel_id: Some("chn_1".into()),
+                linked_project_id: Some("prj_1".into()),
+                transport_mode: Some("hybrid".into()),
+                sfu_url: None,
+                e2ee_enabled: Some(true),
+                lobby_enabled: Some(true),
+                scheduled_at_ms: Some(1_800_000_000_000),
+            })
+            .unwrap();
+        assert_eq!(created.slug, "demo-webinar");
+        assert_eq!(created.mode, "webinar");
+        assert!(created.e2ee_enabled);
+        assert!(created.lobby_enabled);
+        assert!(!created.has_invite_token);
+
+        let rooms = vm.list_livepass_rooms().unwrap();
+        assert_eq!(rooms.len(), 1);
+
+        let updated = vm
+            .update_livepass_room(
+                &created.id,
+                UpdateLivePassRoomInput {
+                    title: Some("Q1 Live Keynote".into()),
+                    status: Some("live".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated.title, "Q1 Live Keynote");
+        assert_eq!(updated.status, "live");
+
+        assert!(
+            vm.rotate_livepass_invite_hash(&created.id, "sha256_hash_demo_only")
+                .unwrap()
+        );
+        let after_hash = vm.list_livepass_rooms().unwrap();
+        assert!(after_hash[0].has_invite_token);
+
+        assert!(vm.delete_livepass_room(&created.id).unwrap());
+        assert!(vm.list_livepass_rooms().unwrap().is_empty());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

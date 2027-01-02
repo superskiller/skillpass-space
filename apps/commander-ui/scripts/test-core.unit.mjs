@@ -1595,3 +1595,43 @@ describe("Unified Sync Coordinator, Global Trash & Unlimited Chunked RecordPass 
     assert.equal(duplicates.length, 0, `Duplicate Axum routes found:\n${duplicates.join("\n")}`);
   });
 });
+
+describe("TalkPass TF.js 2.0 Smart Quotes & LivePass Helpers (v2.63.0)", () => {
+  test("smart quotes and symmetric @/+/ # tokens prevent bleed across sigils", () => {
+    const src = fs.readFileSync(path.join(UI_ROOT, "src/utils/talkIntentTf.ts"), "utf8");
+    assert.ok(src.includes("export function normalizeSmartQuotes("));
+    assert.ok(src.includes("export function detectActiveTrigger("));
+    assert.ok(src.includes("export function rankEntitiesWithTf"));
+    assert.ok(src.includes("\"append_to_task\""));
+    assert.ok(src.includes("\"edit_task\""));
+    assert.ok(src.includes("\"invoke_agent\""));
+
+    const talkSrc = fs.readFileSync(path.join(UI_ROOT, "src/components/TalkPassView.tsx"), "utf8");
+    assert.ok(talkSrc.includes("detectActiveTrigger("));
+    assert.ok(talkSrc.includes("rankEntitiesWithTf("));
+    assert.ok(talkSrc.includes("normalizeSmartQuotes("));
+    assert.ok(talkSrc.includes("agentApproved"));
+    assert.ok(talkSrc.includes("onOpenLivePass"));
+  });
+
+  test("LivePass module, helpers, manifest, icon, and routes are wired without collisions", () => {
+    const helpers = fs.readFileSync(path.join(UI_ROOT, "src/utils/livepassHelpers.ts"), "utf8");
+    assert.ok(helpers.includes("selectLivePassTransport"));
+    assert.ok(helpers.includes("buildLivePassGuestUrl"));
+    assert.ok(helpers.includes("tallyLivePoll"));
+    assert.ok(helpers.includes("sortLiveQaItems"));
+
+    const manifest = fs.readFileSync(path.join(UI_ROOT, "src/pass-sdk/manifest.ts"), "utf8");
+    assert.ok(manifest.includes('id: "livepass"'));
+
+    const icons = fs.readFileSync(path.join(UI_ROOT, "src/utils/appIcons.tsx"), "utf8");
+    assert.ok(icons.includes("livepass:"));
+
+    const daemonLib = fs.readFileSync(
+      path.join(UI_ROOT, "../../crates/filepass-daemon/src/lib.rs"),
+      "utf8"
+    );
+    assert.ok(daemonLib.includes("/api/livepass/rooms"));
+    assert.ok(daemonLib.includes("/api/livepass/rooms/{id}/invite-token"));
+  });
+});

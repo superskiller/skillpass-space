@@ -42,6 +42,7 @@ import {
   Sparkles,
   Star,
   Users,
+  Video,
 } from "lucide-react";
 import { openAppWindow } from "../api/client";
 import { localizeBuiltinWorkspaceName } from "../i18n/builtinNames";
@@ -203,6 +204,7 @@ export const AppRail: React.FC<AppRailProps> = ({
     drives: "SkillPass · DrivePass",
     cloudpass: "SkillPass · CloudPass & FTP",
     talkpass: `SkillPass · ${t("shell.talkpass")}`,
+    livepass: "SkillPass · LivePass",
     remotepass: "SkillPass · RemotePass & NodePass",
     agentpass: "SkillPass · AgentPass & MCP",
     contactspass: tr("SkillPass · ContactsPass & Cégek", "SkillPass · ContactsPass & Companies"),
@@ -434,6 +436,12 @@ export const AppRail: React.FC<AppRailProps> = ({
       title: tr("RecordPass (CPU Diktálás bárhol, Polish, Meeting & MCP)", "RecordPass (CPU Dictation Anywhere, Polish, Meetings & MCP)"),
       icon: <Mic size={18} />,
       onClick: () => onSelectApp("recordpass"),
+    },
+    livepass: {
+      label: "LivePass",
+      title: tr("LivePass (Előadás, Webinárium & Meeting — live.skillpass.space)", "LivePass (Presentations, Webinars & Meetings — live.skillpass.space)"),
+      icon: <Video size={18} />,
+      onClick: () => onSelectApp("livepass"),
     },
     govpass: {
       label: "GovPass",

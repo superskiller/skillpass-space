@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   StickyNote,
   Users,
+  Video,
   Network,
   Sparkles,
   Zap,
@@ -108,6 +109,13 @@ export const APP_ICON_META: Record<SpaceAppId, AppIconMeta> = {
     color: "#E11D48",
     bg: "#FFF1F2",
     darkBg: "rgba(225, 29, 72, 0.2)",
+    category: "work",
+  },
+  livepass: {
+    icon: Video,
+    color: "#0EA5E9",
+    bg: "#F0F9FF",
+    darkBg: "rgba(14, 165, 233, 0.2)",
     category: "work",
   },
   projectpass: {

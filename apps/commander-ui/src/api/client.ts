@@ -1227,6 +1227,54 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ entity_type: entity_type || "" }),
     }),
+  listLivePassRooms: () =>
+    apiFetch<{ items: LivePassRoomDto[] }>("/api/livepass/rooms"),
+  createLivePassRoom: (payload: {
+    slug?: string;
+    title: string;
+    mode?: "meeting" | "webinar";
+    host_name?: string;
+    linked_talk_channel_id?: string;
+    linked_project_id?: string;
+    transport_mode?: "hybrid" | "sfu" | "p2p";
+    sfu_url?: string;
+    e2ee_enabled?: boolean;
+    lobby_enabled?: boolean;
+    scheduled_at_ms?: number;
+  }) =>
+    apiFetch<LivePassRoomDto>("/api/livepass/rooms", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateLivePassRoom: (
+    id: string,
+    payload: Partial<{
+      title: string;
+      mode: "meeting" | "webinar";
+      host_name: string;
+      linked_talk_channel_id: string;
+      linked_project_id: string;
+      transport_mode: "hybrid" | "sfu" | "p2p";
+      sfu_url: string;
+      e2ee_enabled: boolean;
+      lobby_enabled: boolean;
+      scheduled_at_ms: number;
+      status: "scheduled" | "lobby" | "live" | "ended" | "archived";
+    }>
+  ) =>
+    apiFetch<LivePassRoomDto>(`/api/livepass/rooms/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteLivePassRoom: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/livepass/rooms/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  createLivePassInviteToken: (id: string) =>
+    apiFetch<{ guest_url: string; token_preview: string; expires_at_ms: number }>(
+      `/api/livepass/rooms/${encodeURIComponent(id)}/invite-token`,
+      { method: "POST" }
+    ),
   revealPath: (uri: string) =>
     apiFetch<{ ok: boolean }>("/api/vfs/reveal", {
       method: "POST",
@@ -5280,6 +5328,25 @@ export interface SyncCoordinatorStatusDto {
   consecutive_failures: number;
   trash_count: number;
   p2p_peers_synced: number;
+}
+
+export interface LivePassRoomDto {
+  id: string;
+  slug: string;
+  title: string;
+  mode: "meeting" | "webinar" | string;
+  host_name: string;
+  linked_talk_channel_id: string;
+  linked_project_id: string;
+  transport_mode: "hybrid" | "sfu" | "p2p" | string;
+  sfu_url: string;
+  e2ee_enabled: boolean;
+  lobby_enabled: boolean;
+  has_invite_token: boolean;
+  scheduled_at_ms: number;
+  status: "scheduled" | "lobby" | "live" | "ended" | "archived" | string;
+  created_at_ms: number;
+  updated_at_ms: number;
 }
 
 export interface RecordPassMetricsDto {

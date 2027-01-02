@@ -627,8 +627,8 @@
     "{0} lépés",
     "Core UI"
   ],
-  "{0} tasks · Link project": [
-    "{0} feladat · Projekt csatolása",
+  "{0} tasks · {1}% match": [
+    "{0} feladat · {1}% egyezés",
     "TalkPass & AI"
   ],
   "{0} tasks ingested into ProjectPass and logged in TalkPass!": [
@@ -758,6 +758,10 @@
   "%": [
     "%",
     "AutoPass"
+  ],
+  "• 1–4 peers: P2P WebRTC (turn.skillpass.space)\n• 5–500+ / webinar: LiveKit SFU (Apache-2.0)\n• 256-bit CSPRNG guest link (SHA-256 hash stored)\n• Cloudflare DNS Only + Caddy TLS 1.3": [
+    "• 1–4 fő: P2P WebRTC (turn.skillpass.space)\n• 5–500+ fő / előadás: LiveKit SFU (Apache-2.0)\n• 256-bites CSPRNG vendéglink (csak SHA-256 hash tárolva)\n• Cloudflare DNS Only (szürke felhő) + Caddy TLS 1.3",
+    "Core UI"
   ],
   "°C": [
     "°C",
@@ -895,10 +899,6 @@
     "+ CPU %",
     "AutoPass"
   ],
-  "+ Create and link project: \"{0}\"": [
-    "+ Új projekt létrehozása és csatolása: \"{0}\"",
-    "TalkPass & AI"
-  ],
   "+ Create Job": [
     "+ Új feladat-köteg",
     "QueuePass"
@@ -909,6 +909,10 @@
   ],
   "+ Create new task: \"{0}\"": [
     "+ Új feladat létrehozása: \"{0}\"",
+    "TalkPass & AI"
+  ],
+  "+ Create project: \"{0}\"": [
+    "+ Új projekt létrehozása: \"{0}\"",
     "TalkPass & AI"
   ],
   "+ Employee": [
@@ -1526,6 +1530,10 @@
   "25 keys / batch": [
     "25 kulcs / kör",
     "Settings & Auth"
+  ],
+  "256-bit guest link copied (watch in browser without app).": [
+    "256-bites vendéglink vágólapra másolva (app nélkül nézhető).",
+    "Core UI"
   ],
   "3 copies: {0}%": [
     "3 másolat: {0}%",
@@ -2271,6 +2279,14 @@
     "Adminisztrátor",
     "Settings & Auth"
   ],
+  "Admit": [
+    "Beenged",
+    "Core UI"
+  ],
+  "Admitted: {0}": [
+    "Beengedve: {0}",
+    "Core UI"
+  ],
   "Adobe Developer Console (eu1/eu2) OAuth": [
     "Adobe Developer Console (eu1/eu2) OAuth · Callback: https://app.skillpass.space/api/v1/signpass/oauth/adobe_sign/callback",
     "Core UI"
@@ -2338,6 +2354,10 @@
   "Agent Actions Awaiting Human Approval ({0})": [
     "Emberi jóváhagyásra váró AI Agent műveletek ({0})",
     "ProjectPass"
+  ],
+  "Agent approved": [
+    "Agent jóváhagyva",
+    "TalkPass & AI"
   ],
   "Agent blueprint saved.": [
     "Agent Studio konfiguráció elmentve.",
@@ -2959,13 +2979,13 @@
     "Mindig tiltott titkos kulcsok:",
     "AgentPass"
   ],
-  "Always new task": [
-    "Mindig új feladat",
-    "TalkPass & AI"
-  ],
   "Always pass": [
     "Mindig áthalad",
     "AutoPass"
+  ],
+  "Always SFU": [
+    "Mindig SFU (live.skillpass.space)",
+    "Core UI"
   ],
   "Always writes a *.scrubbed.* copy; preserves C2PA / AudioSeal / Art. 50 provenance markers.": [
     "Mindig új *.scrubbed.* másolatot készít; a C2PA / AudioSeal / Art. 50 eredetjelöléseket kötelezően megőrzi.",
@@ -3271,9 +3291,13 @@
     "Megjelenik a FilePass meghajtók között, azonnal böngészhető.",
     "CloudPass"
   ],
-  "Append / New": [
-    "Hozzáírás / Új",
+  "Append": [
+    "Hozzáírás",
     "TalkPass & AI"
+  ],
+  "Append note to existing task": [
+    "Hozzáírás meglévő feladathoz",
+    "Core UI"
   ],
   "Append note to task": [
     "Hozzáírás a feladathoz",
@@ -3334,6 +3358,10 @@
   "Approve & Send": [
     "Jóváhagyás & Küldés",
     "Core UI"
+  ],
+  "Approve agent": [
+    "Agent jóváhagyása",
+    "TalkPass & AI"
   ],
   "apps": [
     "app",
@@ -3399,6 +3427,10 @@
     "Kérdezd {0} AI agentet...",
     "TalkPass & AI"
   ],
+  "Ask a question...": [
+    "Kérdés az előadóhoz...",
+    "Core UI"
+  ],
   "Ask AI Agent to reply": [
     "AI Agent válasz kérése az üzenetre",
     "TalkPass & AI"
@@ -3450,6 +3482,10 @@
   "Assign Machine (optional)": [
     "Gép hozzárendelése (opcionális)",
     "OrganigramPass"
+  ],
+  "Assign owner / invite": [
+    "Felelős kijelölése / meghívás",
+    "Core UI"
   ],
   "Assign Person to Company": [
     "Személy céghez kötése",
@@ -3590,6 +3626,10 @@
   "Attestation:": [
     "Attestáció:",
     "QueuePass"
+  ],
+  "Audience Q&A": [
+    "Közönség Q&A",
+    "Core UI"
   ],
   "Audio": [
     "Hang",
@@ -5058,6 +5098,10 @@
   "Click for full view & control →": [
     "Kattints a részletes nézethez és vezérléshez →",
     "RemotePass"
+  ],
+  "Click Go Live or Share Screen to start presenting.": [
+    "Kattints az „Élő indítása” vagy a „Képernyőmegosztás” gombra a közvetítéshez.",
+    "Core UI"
   ],
   "Click Insert to add formatted Markdown blocks at the cursor.": [
     "Kattints a „Beszúrás” gombra a szintaxis azonnali beillesztéséhez.",
@@ -6675,6 +6719,10 @@
     "Létrehozás 1 kattintással",
     "TalkPass & AI"
   ],
+  "Create LivePass room or webinar": [
+    "Új LivePass szoba vagy webinárium",
+    "Core UI"
+  ],
   "Create My Signature": [
     "Saját aláírásom beállítása",
     "Core UI"
@@ -6717,6 +6765,10 @@
   ],
   "Create Passport": [
     "Passport létrehozása",
+    "Core UI"
+  ],
+  "Create poll": [
+    "Új szavazás",
     "Core UI"
   ],
   "Create Project": [
@@ -7537,6 +7589,10 @@
   ],
   "Delta Sync": [
     "Delta Sync",
+    "Core UI"
+  ],
+  "Demo guest": [
+    "Teszt vendég",
     "Core UI"
   ],
   "Deny": [
@@ -8675,6 +8731,10 @@
     "pl. Céges Google Drive / Synology SFTP",
     "CloudPass"
   ],
+  "E2EE encryption (Zero-Knowledge media)": [
+    "E2EE titkosítás (Zero-Knowledge média)",
+    "Core UI"
+  ],
   "E2EE XChaCha20-Poly1305 relay · EU data center (Amsterdam / AMS-1), decoupled from Big-Tech providers": [
     "E2EE XChaCha20-Poly1305 relé · EU adatközpontban (Amszterdam / AMS-1) futó, Big-Tech szolgáltatóktól függetlenített infrastruktúra",
     "Core UI"
@@ -8750,6 +8810,10 @@
   "Edit Datasheet →": [
     "Adatlap szerkesztése →",
     "ProjectPass"
+  ],
+  "Edit existing task": [
+    "Meglévő feladat szerkesztése",
+    "Core UI"
   ],
   "Edit in EditPass": [
     "Szerkesztés (EditPass)",
@@ -9091,6 +9155,10 @@
     "Befejezés",
     "Core UI"
   ],
+  "End live": [
+    "Előadás vége",
+    "Core UI"
+  ],
   "End-to-end encrypted full backup to SkillPass.space cloud.": [
     "Titkosított (E2E) biztonsági másolat a SkillPass.space felhőbe.",
     "DrivePass"
@@ -9331,6 +9399,10 @@
     "EU Cosmos Felhő + P2P (Alapértelmezett)",
     "Settings & Auth"
   ],
+  "EU Cosmos SFU Server": [
+    "EU Cosmos SFU Szerver",
+    "Core UI"
+  ],
   "EU GDPR & 3-2-1 Compliance Report": [
     "EU GDPR & 3-2-1 Kriptográfiai Audit Riport",
     "Core UI"
@@ -9494,6 +9566,10 @@
   "EXIF Photo preset": [
     "EXIF Fotó minta",
     "Core UI"
+  ],
+  "Existing · {0} · {1}% ({2})": [
+    "Meglévő · {0} · {1}% ({2})",
+    "TalkPass & AI"
   ],
   "Existing file will be overwritten": [
     "Létező fájl felül lesz írva",
@@ -10835,6 +10911,10 @@
     "Ugrás",
     "Core UI"
   ],
+  "Go Live": [
+    "Élő indítása",
+    "Core UI"
+  ],
   "Go to IAM -> Users -> Create Access Key.": [
     "Lépj az IAM -> Users menüpontba -> Create Access Key.",
     "CloudPass"
@@ -11055,8 +11135,16 @@
     "Védelem & Human Loop",
     "AgentPass"
   ],
+  "Guest": [
+    "Vendég",
+    "Core UI"
+  ],
   "Guest call link copied to clipboard.": [
     "Vendég híváslink vágólapra másolva.",
+    "Core UI"
+  ],
+  "Guest link": [
+    "Vendéglink",
     "Core UI"
   ],
   "Guest Test": [
@@ -11069,6 +11157,10 @@
   ],
   "Guide": [
     "Útmutató",
+    "Core UI"
+  ],
+  "Hand up": [
+    "Kéz fent",
     "Core UI"
   ],
   "Handed off to @{0}.": [
@@ -11455,6 +11547,10 @@
     "Emberi Jóváhagyási Sor (Human-in-the-Loop)",
     "AgentPass"
   ],
+  "Human approval to run AI Agent on this message": [
+    "Emberi jóváhagyás az AI Agent futtatásához ezen az üzeneten",
+    "TalkPass & AI"
+  ],
   "Human decisions only": [
     "Csak emberi döntések",
     "TalkPass & AI"
@@ -11482,6 +11578,14 @@
   "Human-on-the-Loop": [
     "Felügyelt autonómia",
     "AgentPass"
+  ],
+  "Hybrid (P2P + SFU)": [
+    "Hibrid (P2P + SFU)",
+    "Core UI"
+  ],
+  "Hybrid & Zero-Knowledge Security": [
+    "Hibrid & Zero-Knowledge védelem",
+    "Core UI"
   ],
   "Hybrid ASR Engine & Hungarian QA": [
     "Hibrid ASR motor & Magyar QA",
@@ -11679,8 +11783,8 @@
     "Mobil áruházi kiadásban a frissítéseket a Google Play / Apple App Store kezeli.",
     "Settings & Auth"
   ],
-  "In new / current project": [
-    "Új / aktuális projektbe",
+  "In new / current project (on send)": [
+    "Új / aktuális projektbe (küldéskor)",
     "TalkPass & AI"
   ],
   "In online mode (unless Offline mode is checked), the client connects to EU-datacenter Cosmos endpoints (Iron Mountain AMS-1, Haarlem, Netherlands; SSD Nodes / Strasmore, Inc., subprocessor Hivelocity, LLC — GDPR DPA + EU SCCs + mandatory client-side SPZK1 encryption).": [
@@ -11715,8 +11819,8 @@
     "Folyamatban / Vázlat",
     "Core UI"
   ],
-  "In project: {0}": [
-    "Projektbe: {0}",
+  "In project: {0} (on send)": [
+    "Projektbe: {0} (küldéskor)",
     "TalkPass & AI"
   ],
   "In room": [
@@ -12055,10 +12159,6 @@
     "Azonnali P2P Sync",
     "AutoPass"
   ],
-  "Instant ProjectPass project": [
-    "Azonnali ProjectPass projekt",
-    "TalkPass & AI"
-  ],
   "Instinct evolved into skill": [
     "Ösztön skill-lé alakítva",
     "Core UI"
@@ -12179,13 +12279,13 @@
     "Meghívás / P2P",
     "Core UI"
   ],
+  "Invite link": [
+    "Vendéglink",
+    "Core UI"
+  ],
   "Invite members & room privacy": [
     "Tagok meghívása és szoba láthatósága",
     "TalkPass & AI"
-  ],
-  "Invite participant": [
-    "Résztvevő meghívása",
-    "Core UI"
   ],
   "Invite participant or browser guest": [
     "Résztvevő vagy böngészős vendég meghívása",
@@ -12217,6 +12317,10 @@
   ],
   "Invoicing / Payout": [
     "Utalás / Számlázás",
+    "Core UI"
+  ],
+  "Invoke AI Agent (approval required)": [
+    "AI Agent bevonása (jóváhagyással)",
     "Core UI"
   ],
   "IP copied: {0}": [
@@ -12891,8 +12995,16 @@
     "Élő figyelés",
     "Core UI"
   ],
+  "Live Polls": [
+    "Élő Szavazás (Poll)",
+    "Core UI"
+  ],
   "Live project progress, open tasks, drives and sync health — all in one view.": [
     "Projektek állapota, nyitott feladatok, meghajtók és szinkron — egy helyen.",
+    "Core UI"
+  ],
+  "Live Q&A & Polls": [
+    "Live Q&A & Szavazás",
     "Core UI"
   ],
   "Live Registry": [
@@ -12907,6 +13019,10 @@
     "Élő riport",
     "AutoPass"
   ],
+  "Live Stage": [
+    "Élő Színpad",
+    "Core UI"
+  ],
   "Live Telemetry Stream": [
     "Élő telemetria stream",
     "Core UI"
@@ -12918,6 +13034,34 @@
   "Live translation of messages & transcripts": [
     "Üzenetek és átiratok élő fordítása",
     "Settings & Auth"
+  ],
+  "LivePass": [
+    "LivePass Előadás",
+    "TalkPass & AI"
+  ],
+  "LivePass — Presentations, Webinars & Video Meetings (live.skillpass.space)": [
+    "LivePass — Előadás, webinárium & videómeeting (live.skillpass.space)",
+    "Core UI"
+  ],
+  "LivePass (Presentations, Webinars & Meetings — live.skillpass.space)": [
+    "LivePass (Előadás, Webinárium & Meeting — live.skillpass.space)",
+    "Core UI"
+  ],
+  "LivePass recording downloaded (.webm).": [
+    "LivePass felvétel letöltve (.webm).",
+    "Core UI"
+  ],
+  "LivePass room created: {0}": [
+    "LivePass szoba létrehozva: {0}",
+    "Core UI"
+  ],
+  "LivePass room deleted.": [
+    "LivePass szoba törölve.",
+    "Core UI"
+  ],
+  "livepass webinar presentation zoom meet teams screen share conference live.skillpass.space e2ee": [
+    "livepass előadás webinárium zoom meet teams képernyőmegosztás konferencia live.skillpass.space e2ee",
+    "Core UI"
   ],
   "LLM / MCP": [
     "LLM / MCP",
@@ -13050,6 +13194,14 @@
   "Loading…": [
     "Betöltés…",
     "EditPass"
+  ],
+  "Lobby ({0})": [
+    "Váróterem ({0})",
+    "Core UI"
+  ],
+  "Lobby approval for guests": [
+    "Váróterem (Lobby) vendégeknek",
+    "Core UI"
   ],
   "Local": [
     "Helyi",
@@ -13952,7 +14104,7 @@
     "AgentPass"
   ],
   "Meeting": [
-    "Találkozó",
+    "Meeting",
     "Core UI"
   ],
   "Meeting notes": [
@@ -15399,6 +15551,10 @@
     "Nincs GPU adat",
     "Core UI"
   ],
+  "No guests waiting in lobby.": [
+    "Nincs várakozó vendég.",
+    "Core UI"
+  ],
   "No history yet.": [
     "Még nincs előzmény.",
     "Core UI"
@@ -15446,6 +15602,10 @@
   "No linked projects or tasks.": [
     "Nincs kapcsolódó projekt vagy feladat.",
     "ContactsPass"
+  ],
+  "No LivePass rooms yet. Create one above and share your live.skillpass.space link!": [
+    "Még nincs LivePass szobád. Hozz létre egyet felül, és oszd meg a live.skillpass.space linket!",
+    "Core UI"
   ],
   "No local backups yet. Click Backup Current Version above or install an update.": [
     "Még nincs helyi mentés. Kattints a fenti gombra vagy telepíts egy frissítést az automatikus mentéshez.",
@@ -15639,6 +15799,10 @@
     "Nincs karanténozott futás.",
     "Core UI"
   ],
+  "No questions yet.": [
+    "Még nincs kérdés.",
+    "Core UI"
+  ],
   "No recent notes or pending signatures yet.": [
     "Még nincs rögzített jegyzet vagy folyamatban lévő aláírás.",
     "Core UI"
@@ -15674,6 +15838,10 @@
   "No RolePass roles assigned yet. Pick a role above to grant permissions.": [
     "Nincs kiosztott RolePass szerepkör. Válassz fentről egy szerepkört a jogosultságok megadásához.",
     "ContactsPass"
+  ],
+  "No room selected": [
+    "Nincs kiválasztott szoba",
+    "Core UI"
   ],
   "No ROPA entries yet": [
     "Még nincs ROPA bejegyzés",
@@ -15877,6 +16045,10 @@
   ],
   "Not an Adobe Photoshop (.psd) file format.": [
     "Nem Adobe Photoshop (.psd) fájlformátum.",
+    "Core UI"
+  ],
+  "Not checked": [
+    "Ellenőrizetlen",
     "Core UI"
   ],
   "Not initialized yet": [
@@ -16579,6 +16751,10 @@
     "Kép / Képernyőkép megnyitása",
     "ScreenPass"
   ],
+  "Open in browser": [
+    "Megnyitás böngészőben",
+    "Core UI"
+  ],
   "Open in ContactsPass": [
     "Megnyitás ContactsPass-ban",
     "Core UI"
@@ -16869,6 +17045,10 @@
   ],
   "Optional Webhook Authentication": [
     "Opcionális Webhook hitelesítés",
+    "Core UI"
+  ],
+  "Options (one per line)...": [
+    "Opciók (soronként egy)...",
     "Core UI"
   ],
   "OR": [
@@ -17195,9 +17375,17 @@
     "P2P gépek",
     "ClipPass"
   ],
+  "P2P fallback (SFU pending M3 deploy)": [
+    "P2P fallback (SFU előkészítés alatt)",
+    "Core UI"
+  ],
   "P2P Mesh": [
     "P2P Mesh",
     "SpaceDeck & Store"
+  ],
+  "P2P only (1–4)": [
+    "Csak P2P (1–4 fő)",
+    "Core UI"
   ],
   "P2P own devices": [
     "P2P saját gépek",
@@ -17959,6 +18147,10 @@
     "A javított szöveg itt jelenik meg…",
     "Core UI"
   ],
+  "Poll question...": [
+    "Szavazás kérdése...",
+    "Core UI"
+  ],
   "Polling LAN / VPN peers…": [
     "LAN / VPN szinkron próbálkozás…",
     "Core UI"
@@ -18074,6 +18266,22 @@
   "Presence Only": [
     "Jelenlét",
     "ContactsPass"
+  ],
+  "Presentations, webinars & video meetings — watch in browser without installing an app": [
+    "Előadások, webináriumok és videómeetingek — böngészőből app nélkül nézhető",
+    "Core UI"
+  ],
+  "Presentations, webinars & video meetings (screen share, E2EE, watch in browser without app — live.skillpass.space)": [
+    "Előadás, webinárium & videómeeting (képernyőmegosztás, E2EE, böngészős nézés app nélkül — live.skillpass.space)",
+    "Core UI"
+  ],
+  "Presenter camera": [
+    "Előadó kamera",
+    "Core UI"
+  ],
+  "Presenter picture-in-picture": [
+    "Előadó kép-a-képben (PiP)",
+    "Core UI"
   ],
   "Preserve timestamps": [
     "Időbélyegek megőrzése",
@@ -18575,6 +18783,10 @@
     "Protokoll aktiválva: {0}",
     "AgentPass"
   ],
+  "Provide a question and at least 2 options.": [
+    "Adj meg kérdést és legalább 2 válaszlehetőséget.",
+    "Core UI"
+  ],
   "Provider": [
     "Szolgáltató",
     "AgentPass"
@@ -18678,6 +18890,10 @@
   "Push Now": [
     "Mentés felhőbe",
     "SpaceDeck & Store"
+  ],
+  "Q&A, Polls & Board": [
+    "Q&A, Szavazás & Tábla",
+    "Core UI"
   ],
   "QA & Security Standard": [
     "QA & Biztonsági Standard",
@@ -18819,6 +19035,10 @@
     "Gyorsvezérlő",
     "ClipPass"
   ],
+  "Quick LivePass Session": [
+    "Gyors LivePass Előadás",
+    "Core UI"
+  ],
   "Quick notes, checklists and folders.": [
     "Gyors jegyzetek, checklistek és mappák.",
     "Core UI"
@@ -18911,6 +19131,10 @@
     "RAG Forrásnapló",
     "Core UI"
   ],
+  "Raise hand": [
+    "Kézfeltevés",
+    "Core UI"
+  ],
   "RAM (>88%) OR Disk (<12%) ➔ TalkPass & Task": [
     "RAM (>88%) VAGY Lemez (<12%) ➔ TalkPass & Feladat",
     "AutoPass"
@@ -18977,6 +19201,10 @@
   ],
   "Re-test": [
     "Újramérés",
+    "Core UI"
+  ],
+  "Reaction": [
+    "Reakció",
     "Core UI"
   ],
   "Read": [
@@ -20739,6 +20967,10 @@
     "Videó elmentve: {0}",
     "ScreenPass"
   ],
+  "Saved when sending message": [
+    "Mentés üzenet küldésekor",
+    "TalkPass & AI"
+  ],
   "Saved: {0}": [
     "Mentve: {0}",
     "Core UI"
@@ -20922,6 +21154,10 @@
   "Screen & System Audio Recording": [
     "Képernyőfelvétel és rendszerhang-rögzítés",
     "RemotePass"
+  ],
+  "Screen Share": [
+    "Képernyőmegosztás",
+    "Core UI"
   ],
   "Screen sharing interrupted: {0}": [
     "Képernyőmegosztás megszakítva: {0}",
@@ -21651,6 +21887,10 @@
     "Sorozatos",
     "AgentPass"
   ],
+  "Server & Security": [
+    "Szerver & Biztonság",
+    "Core UI"
+  ],
   "Server password / token": [
     "Szerver jelszó / token",
     "Core UI"
@@ -21670,6 +21910,10 @@
   "Session Title (optional)": [
     "Munkamenet címe (opcionális)",
     "AgentPass"
+  ],
+  "Session title...": [
+    "Előadás / meeting címe...",
+    "Core UI"
   ],
   "Set as my default save folder": [
     "Beállítás saját mentési mappának",
@@ -21722,6 +21966,10 @@
   "SFTP / SSH Server Connection Setup": [
     "SFTP / SSH szerver kapcsolat beállítása",
     "CloudPass"
+  ],
+  "SFU Online": [
+    "SFU Online",
+    "Core UI"
   ],
   "SHA-256 hash pin (OWASP ASI04)": [
     "SHA-256 hash pin (OWASP ASI04)",
@@ -21822,6 +22070,10 @@
   "Shared team": [
     "Megosztott csapat",
     "ClipPass"
+  ],
+  "Shared Whiteboard": [
+    "Közös Rajztábla",
+    "Core UI"
   ],
   "SharePass & TicketsPass (shares & tickets)": [
     "SharePass & TicketsPass (megosztások és jegyek)",
@@ -22835,6 +23087,10 @@
     "CRM fázis",
     "AutoPass"
   ],
+  "Stage & Speakers ({0})": [
+    "Színpad & Résztvevők ({0})",
+    "Core UI"
+  ],
   "Stage all changed files (-A)": [
     "Összes módosított fájl (-A)",
     "EditPass"
@@ -22915,6 +23171,10 @@
     "Adobe OAuth indítása",
     "Core UI"
   ],
+  "Start camera or screen share before recording.": [
+    "Indíts kamerát vagy képernyőmegosztást a felvételhez.",
+    "Core UI"
+  ],
   "Start Chat": [
     "Beszélgetés indítása",
     "SpaceHub"
@@ -22950,6 +23210,10 @@
   "Start in parallel": [
     "Párhuzamos indítás",
     "CopyPass"
+  ],
+  "Start LivePass presentation / webinar (live.skillpass.space)": [
+    "LivePass előadás / webinárium indítása (live.skillpass.space)",
+    "TalkPass & AI"
   ],
   "Start meeting": [
     "Meeting indítása",
@@ -23105,6 +23369,10 @@
   ],
   "Stop reason": [
     "Leállítás oka",
+    "Core UI"
+  ],
+  "Stop Rec": [
+    "Felvétel állj",
     "Core UI"
   ],
   "Stop recording": [
@@ -23410,6 +23678,10 @@
   "Summary + Test plan": [
     "Összefoglaló + Teszt terv",
     "AgentPass"
+  ],
+  "Summary saved to NotesPass!": [
+    "Összefoglaló elmentve a NotesPass-ba!",
+    "Core UI"
   ],
   "Super App": [
     "Szuperapp",
@@ -24055,6 +24327,10 @@
     "Feladat címe*",
     "Core UI"
   ],
+  "Task updated (#{0})": [
+    "Feladat szerkesztve (#{0})",
+    "TalkPass & AI"
+  ],
   "Task updated.": [
     "Feladat frissítve.",
     "ProjectPass"
@@ -24113,6 +24389,10 @@
   ],
   "Team ID (optional)": [
     "Csapat ID (opcionális)",
+    "Core UI"
+  ],
+  "Team meeting": [
+    "Csapat meeting",
     "Core UI"
   ],
   "Team Members": [
@@ -25700,7 +25980,7 @@
     "CloudPass"
   ],
   "Viewer": [
-    "Partner",
+    "Néző",
     "RemotePass"
   ],
   "Violet": [
@@ -25967,6 +26247,14 @@
     "Webhook Aláíró Kulcs (HMAC Secret)",
     "Core UI"
   ],
+  "Webinar": [
+    "Webinárium",
+    "Core UI"
+  ],
+  "Webinar / Presentation": [
+    "Előadás / Webinárium",
+    "Core UI"
+  ],
   "WebPass (Embedded ecosystem & web browser)": [
     "WebPass (Beágyazott ökoszisztéma & web böngésző)",
     "Core UI"
@@ -26099,6 +26387,10 @@
     "Hol:",
     "Core UI"
   ],
+  "Which feature should we demo first?": [
+    "Melyik funkciót próbáljuk ki először?",
+    "Core UI"
+  ],
   "Whisper / Model Mirror URL": [
     "Whisper / Modell tükör URL",
     "Settings & Auth"
@@ -26126,6 +26418,10 @@
   "Whiteboard": [
     "Rajztábla",
     "TalkPass & AI"
+  ],
+  "Whiteboard snapshot saved.": [
+    "Rajztábla pillanatkép mentve.",
+    "Core UI"
   ],
   "Who:": [
     "Ki:",
@@ -26434,6 +26730,10 @@
   "You": [
     "Te",
     "TalkPass & AI"
+  ],
+  "You (Host)": [
+    "Te (Előadó)",
+    "Core UI"
   ],
   "You are interacting with an AI assistant (EU AI Act Art. 50). Responses may contain inaccuracies — human review is required before legal, financial, or business decisions.": [
     "Mesterséges intelligencia alapú asszisztenssel beszélgetsz (EU AI Act 50. cikk). A válaszok hibát vagy pontatlanságot tartalmazhatnak — jogi, pénzügyi vagy üzleti döntés előtt emberi ellenőrzés szükséges.",

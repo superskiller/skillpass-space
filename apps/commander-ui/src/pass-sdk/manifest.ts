@@ -362,6 +362,18 @@ export const PASS_MODULE_REGISTRY: Record<SpaceAppId, PassModuleManifest> = {
     webSupported: true,
     mobileSupported: true,
   },
+  livepass: {
+    id: "livepass",
+    passName: "LivePass",
+    mobileTitle: "LivePass",
+    descriptionHu: "Előadás, webinárium & videómeeting (képernyőmegosztás, E2EE, böngészős nézés app nélkül — live.skillpass.space)",
+    descriptionEn: "Presentations, webinars & video meetings (screen share, E2EE, watch in browser without app — live.skillpass.space)",
+    permissions: ["livepass:read", "livepass:write", "audio:mic", "camera:video"],
+    supportsPopout: true,
+    supportsOsIntent: false,
+    webSupported: true,
+    mobileSupported: true,
+  },
   govpass: {
     id: "govpass",
     passName: "GovPass",

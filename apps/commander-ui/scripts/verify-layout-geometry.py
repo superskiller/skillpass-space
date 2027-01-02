@@ -1084,6 +1084,29 @@ def install_mock_daemon_routes(page) -> None:
             }
         elif ep.startswith("/api/recordpass/"):
             data = []
+        elif ep == "/api/livepass/rooms":
+            data = {
+                "items": [
+                    {
+                        "id": "lvp_demo",
+                        "slug": "demo-webinar",
+                        "title": "SkillPass Live Demo",
+                        "mode": "webinar",
+                        "host_name": "István",
+                        "linked_talk_channel_id": "",
+                        "linked_project_id": "",
+                        "transport_mode": "hybrid",
+                        "sfu_url": "wss://live.skillpass.space/rtc",
+                        "e2ee_enabled": True,
+                        "lobby_enabled": True,
+                        "has_invite_token": False,
+                        "scheduled_at_ms": 0,
+                        "status": "scheduled",
+                        "created_at_ms": 1765560000000,
+                        "updated_at_ms": 1765560000000,
+                    }
+                ]
+            }
         elif ep == "/api/contacts/directory":
             data = {
                 "companies": [
@@ -1357,6 +1380,7 @@ def main() -> int:
                     "brainpass",
                     "anonimpass",
                     "recordpass",
+                    "livepass",
                     "signpass",
                     "contactspass",
                     "organigrampass",
@@ -1383,7 +1407,7 @@ def main() -> int:
                                 terms_version: "2026.05-alpha"
                             }}));
                             localStorage.setItem("skillpass_ws_favorite_apps_v1", JSON.stringify({{
-                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "recordpass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
+                                default: ["filepass", "talkpass", "notespass", "projectpass", "drives", "copypass", "monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "recordpass", "livepass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass", "cloudpass", "agentpass", "modelpass", "vault"]
                             }}));
                             """
                         )
@@ -1623,7 +1647,7 @@ def main() -> int:
                             mpage.wait_for_timeout(180)
                             audit_page(mpage, merrors, f"{lang} | {vp_tag} | screenpass-canvas")
 
-                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "recordpass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass"):
+                        for extra_mod in ("monitorpass", "rolepass", "connectpass", "brainpass", "anonimpass", "recordpass", "livepass", "signpass", "contactspass", "organigrampass", "autopass", "queuepass"):
                             mpage.locator("nav.mobile-bottom-nav button[data-mobile-app='more']").first.click()
                             mpage.wait_for_timeout(120)
                             mpage.locator(f".mobile-drawer-list button[data-mobile-app='{extra_mod}']").first.click()

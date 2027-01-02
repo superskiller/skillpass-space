@@ -54,6 +54,7 @@ import {
   Square,
   Trash2,
   Users as SuiteUsersIcon,
+  Video,
   X,
 } from "lucide-react";
 import {
@@ -226,6 +227,9 @@ const CleanPassView = lazy(() =>
 );
 const RecordPassView = lazy(() =>
   import("./components/RecordPassView").then((m) => ({ default: m.RecordPassView }))
+);
+const LivePassView = lazy(() =>
+  import("./components/LivePassView").then((m) => ({ default: m.LivePassView }))
 );
 const RecordOverlayPill = lazy(() =>
   import("./components/RecordOverlayPill").then((m) => ({ default: m.RecordOverlayPill }))
@@ -4584,6 +4588,15 @@ const MainSpaceApp: React.FC = () => {
         category: "App",
         run: () => setActiveApp("recordpass"),
       },
+      {
+        id: "cmd-app-livepass",
+        title: tr(
+          "LivePass — Előadás, webinárium & videómeeting (live.skillpass.space)",
+          "LivePass — Presentations, Webinars & Video Meetings (live.skillpass.space)"
+        ),
+        category: "App",
+        run: () => setActiveApp("livepass"),
+      },
       ...(govCompanionConnected
         ? [
             {
@@ -5632,6 +5645,7 @@ const MainSpaceApp: React.FC = () => {
                     setActiveApp("projectpass");
                   }}
                   onOpenContactsPass={() => setActiveApp("contactspass")}
+                  onOpenLivePass={() => setActiveApp("livepass")}
                   onOpenUriInFilePass={openUriInFilePass}
                   onShowToast={showToast}
                 />
@@ -6022,6 +6036,16 @@ const MainSpaceApp: React.FC = () => {
                 />
               )}
 
+              {activeApp === "livepass" && (
+                <LivePassView
+                  isMobile={isMobile}
+                  onOpenTalkPass={() => setActiveApp("talkpass")}
+                  onOpenNotesPass={() => setActiveApp("notespass")}
+                  onOpenProjectPass={() => setActiveApp("projectpass")}
+                  onShowToast={showToast}
+                />
+              )}
+
               {activeApp === "govpass" && (
                 <GovPassView
                   isMobile={isMobile}
@@ -6266,6 +6290,7 @@ const MainSpaceApp: React.FC = () => {
           clippass: { label: "ClipPass", icon: <Clipboard size={18} /> },
           autopass: { label: "AutoPass", icon: <SuiteZapIcon size={18} /> },
           talkpass: { label: t("shell.talkpass"), icon: <MessageSquare size={18} /> },
+          livepass: { label: "LivePass", icon: <Video size={18} /> },
           remotepass: { label: "RemotePass", icon: <Monitor size={18} /> },
           agentpass: { label: "AgentPass", icon: <Bot size={18} /> },
           contactspass: { label: tr("Kapcsolatok", "Contacts"), icon: <SuiteUsersIcon size={18} /> },
@@ -6725,6 +6750,17 @@ const MainSpaceApp: React.FC = () => {
               >
                 <Mic size={16} />
                 <span>{"RecordPass"}</span>
+              </button>
+              <button
+                data-mobile-app="livepass"
+                className={activeApp === "livepass" ? "active" : ""}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveApp("livepass");
+                }}
+              >
+                <Video size={16} />
+                <span>{"LivePass"}</span>
               </button>
               {govCompanionConnected && (
                 <>

@@ -44,6 +44,7 @@ import {
   ShieldCheck,
   Star,
   Users,
+  Video,
   X,
 } from "lucide-react";
 import { openExternalBrowserUrl } from "../api/client";
@@ -409,6 +410,12 @@ export const EcosystemSwitcher: React.FC<EcosystemSwitcherProps> = ({
         label: "RecordPass",
         keywords: tr("recordpass diktálás hang átírás whisper cpu meeting polish szótár snippet mcp", "recordpass dictation voice transcription whisper cpu meeting polish dictionary snippet mcp"),
         icon: <Mic size={16} />,
+      },
+      {
+        app: "livepass",
+        label: "LivePass",
+        keywords: tr("livepass előadás webinárium zoom meet teams képernyőmegosztás konferencia live.skillpass.space e2ee", "livepass webinar presentation zoom meet teams screen share conference live.skillpass.space e2ee"),
+        icon: <Video size={16} />,
       },
       {
         app: "govpass",

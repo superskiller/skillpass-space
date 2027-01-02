@@ -1112,6 +1112,9 @@ fn build_router_and_state(
         .route("/api/sync/entity-trash/restore", post(sync_coordinator::restore_trash_handler))
         .route("/api/sync/entity-trash/purge", post(sync_coordinator::purge_trash_handler))
         .route("/api/sync/entity-trash/empty", post(sync_coordinator::empty_trash_handler))
+        .route("/api/livepass/rooms", get(livepass_list_rooms_handler).post(livepass_create_room_handler))
+        .route("/api/livepass/rooms/{id}", axum::routing::patch(livepass_update_room_handler).delete(livepass_delete_room_handler))
+        .route("/api/livepass/rooms/{id}/invite-token", post(livepass_invite_token_handler))
         .route("/api/sync/now", post(sync_now_handler))
         .route("/api/sync/toggle-pause", post(sync_toggle_pause_handler))
         .route("/api/sync/key", post(sync_set_key_handler))
@@ -11445,6 +11448,76 @@ async fn sync_rename_folder_handler(
     }
 }
 
+async fn livepass_list_rooms_handler(State(state): State<AppState>) -> Response {
+    match state.vault.list_livepass_rooms() {
+        Ok(items) => Json(serde_json::json!({ "items": items })).into_response(),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+    }
+}
+
+async fn livepass_create_room_handler(
+    State(state): State<AppState>,
+    Json(req): Json<filepass_vault::CreateLivePassRoomInput>,
+) -> Response {
+    match state.vault.create_livepass_room(req) {
+        Ok(room) => (StatusCode::CREATED, Json(room)).into_response(),
+        Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+    }
+}
+
+async fn livepass_update_room_handler(
+    State(state): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(req): Json<filepass_vault::UpdateLivePassRoomInput>,
+) -> Response {
+    match state.vault.update_livepass_room(&id, req) {
+        Ok(Some(room)) => Json(room).into_response(),
+        Ok(None) => api_err(StatusCode::NOT_FOUND, "LivePass room not found"),
+        Err(e) => api_err(StatusCode::BAD_REQUEST, format!("{e:#}")),
+    }
+}
+
+async fn livepass_delete_room_handler(
+    State(state): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    match state.vault.delete_livepass_room(&id) {
+        Ok(true) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Ok(false) => api_err(StatusCode::NOT_FOUND, "LivePass room not found"),
+        Err(e) => api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+    }
+}
+
+async fn livepass_invite_token_handler(
+    State(state): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    let room = match state.vault.get_livepass_room(&id) {
+        Ok(Some(r)) => r,
+        Ok(None) => return api_err(StatusCode::NOT_FOUND, "LivePass room not found"),
+        Err(e) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+    };
+    let mut raw = [0u8; 32]; // 256-bit CSPRNG token
+    rand::rng().fill_bytes(&mut raw);
+    let token = hex::encode(raw);
+    let hash_hex = hex::encode(Sha256::digest(token.as_bytes()));
+    if let Err(e) = state.vault.rotate_livepass_invite_hash(&id, &hash_hex) {
+        return api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"));
+    }
+    let expires_at_ms = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0))
+        + 7 * 24 * 3600 * 1000;
+    let guest_url = format!("https://live.skillpass.space/r/{}?t={token}", room.slug);
+    Json(serde_json::json!({
+        "guest_url": guest_url,
+        "token_preview": format!("{}…", &token[..8]),
+        "expires_at_ms": expires_at_ms
+    }))
+    .into_response()
+}
+
 async fn sync_restore_trash_handler(
     State(state): State<AppState>,
     Json(req): Json<SyncRestoreTrashReq>,
@@ -14142,7 +14215,7 @@ mod tests {
         .await
         .expect("daemon router must build without overlapping routes");
 
-        for path in ["/api/sync/coordinator/status", "/api/sync/entity-trash"] {
+        for path in ["/api/sync/coordinator/status", "/api/sync/entity-trash", "/api/livepass/rooms"] {
             let mut s = TcpStream::connect(handle.addr).await.unwrap();
             let req = format!(
                 "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FilePass-Token: router-boot-token\r\nConnection: close\r\n\r\n"
